@@ -69,6 +69,9 @@ export class ExampleWorkspace {
     () => this.backedSample && this.enrolled() && this.binding()?.method === 'pin-argon2id',
   );
 
+  readonly hasBinding = computed(() => this.binding() !== null);
+  private readonly canResumeTarget = computed(() => !this.backedSample || (this.enrolled() && this.hasBinding()));
+
   private readonly params = this.backedSample
     ? toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap })
     : toSignal(this.route.paramMap, { initialValue: this.route.snapshot.paramMap });
@@ -101,19 +104,18 @@ export class ExampleWorkspace {
 
   readonly vault = this.privateResource.vault;
   readonly status = computed(() => vaultMessage(this.vault.state()));
-  readonly showPin = computed(
-    () =>
-      this.methodLoaded() &&
-      (this.binding()?.method === 'pin-argon2id' ||
-        (!this.binding() && (this.capabilities.prf() === 'unavailable' || this.pinSetupSelected()))),
-  );
-  readonly showPrf = computed(
-    () =>
-      this.methodLoaded() &&
-      (this.binding()?.method === 'passkey-prf' ||
-        (!this.binding() && ['available', 'unknown'].includes(this.capabilities.prf()))),
-  );
-  readonly hasBinding = computed(() => this.binding() !== null);
+  readonly showPin = computed(() => {
+    const binding = this.methodLoaded() ? this.binding() : undefined;
+    const canSetUpPin = binding === null && (this.capabilities.prf() === 'unavailable' || this.pinSetupSelected());
+
+    return binding?.method === 'pin-argon2id' || canSetUpPin;
+  });
+  readonly showPrf = computed(() => {
+    const binding = this.methodLoaded() ? this.binding() : undefined;
+    const canSetUpPrf = binding === null && ['available', 'unknown'].includes(this.capabilities.prf());
+
+    return binding?.method === 'passkey-prf' || canSetUpPrf;
+  });
   readonly canUnlockPin = computed(
     () => this.available() || (this.retainedPin() && !this.navigation.active() && this.sameSession()),
   );
@@ -142,11 +144,11 @@ export class ExampleWorkspace {
   readonly target = this.targetState.asReadonly();
 
   openWorkspace(workspace: ExampleWorkspacePage['items'][number]) {
-    return this.run((signal) => this.workspaceDirectory.openWorkspace(workspace, signal, () => this.current(signal)));
+    return this.run((cancel) => this.workspaceDirectory.openWorkspace(workspace, cancel, () => this.current(cancel)));
   }
 
   async discoverWorkspaces(after?: string): Promise<void> {
-    await this.run((signal) => this.workspaceDirectory.load(signal, after));
+    await this.run((abortSignal) => this.workspaceDirectory.load(abortSignal, after));
   }
 
   selectPinSetup(): void {
@@ -168,20 +170,20 @@ export class ExampleWorkspace {
   }
 
   createWorkspace() {
-    return this.run((signal) =>
-      this.workspaceDirectory.createWorkspace(this.backedSample, signal, () => this.current(signal)),
+    return this.run((abortSignal) =>
+      this.workspaceDirectory.createWorkspace(this.backedSample, abortSignal, () => this.current(abortSignal)),
     );
   }
 
   deleteSelected() {
-    return this.run((signal) => this.workspaceDirectory.deleteSelected(signal));
+    return this.run((abortSignal) => this.workspaceDirectory.deleteSelected(abortSignal));
   }
 
   enrollRecovery() {
-    return this.run(async (signal) => {
+    return this.run(async (abortSignal) => {
       await this.privateResource.enrollWithMethod(this.requiredTarget(), this.binding()?.method);
 
-      this.current(signal);
+      this.current(abortSignal);
       this.noticeState.set($localize`:@@vaultRecoveryEnabled:Your recovery key is ready to use.`);
     });
   }
@@ -200,7 +202,7 @@ export class ExampleWorkspace {
   }
 
   async saveCloud(): Promise<void> {
-    await this.run(async (signal) => {
+    await this.run(async (abortSignal) => {
       const target = this.requiredTarget();
       const current = this.cloud();
       const shared = {
@@ -215,25 +217,25 @@ export class ExampleWorkspace {
         current
           ? { ...shared, kind: 'update', id: current.id, expectedRevision: current.revision }
           : { ...shared, kind: 'create' },
-        signal,
+        abortSignal,
       );
 
-      this.current(signal);
+      this.current(abortSignal);
 
-      await this.loadCloud(target, signal);
+      await this.loadCloud(target, abortSignal);
 
-      this.current(signal);
+      this.current(abortSignal);
       this.noticeState.set($localize`:@@persistenceCloudSaved:Saved the note. The server can read it.`);
     });
   }
 
   async unlock(initialize = false): Promise<void> {
-    await this.run(async (signal) => {
+    await this.run(async (abortSignal) => {
       if (this.backedSample && !(initialize ? this.canInitialize() : this.enrolled() && this.hasBinding())) {
         throw new VaultError('unavailable');
       }
 
-      await this.openSelectedVault(signal, initialize);
+      await this.openSelectedVault(abortSignal, initialize);
     });
   }
 
@@ -244,11 +246,15 @@ export class ExampleWorkspace {
     this.pinDraft.set('');
     this.pinConfirmation.set('');
 
-    await this.run(async (signal) => {
+    await this.run(async (abortSignal) => {
       const resuming = this.resumingPinSetup();
       const pinSelected = resuming || this.pinSetupSelected();
 
-      if (initialize && (!this.showPin() || (this.backedSample && (!this.canInitialize() || !pinSelected)))) {
+      const pinSetupBlocked = initialize && !this.showPin();
+      const backedSetupIncomplete =
+        initialize && !pinSetupBlocked && this.backedSample && (!this.canInitialize() || !pinSelected);
+
+      if (pinSetupBlocked || backedSetupIncomplete) {
         throw new VaultError('unsupported-prf');
       }
 
@@ -257,7 +263,7 @@ export class ExampleWorkspace {
           throw new VaultError('unavailable');
         }
 
-        return this.openSelectedVault(signal, initialize, pin);
+        return this.openSelectedVault(abortSignal, initialize, pin);
       });
     });
   }
@@ -273,16 +279,16 @@ export class ExampleWorkspace {
       return;
     }
 
-    await this.run((signal) =>
-      this.editor.persist(this.requiredTarget(), () => this.current(signal), this.checkBackup),
+    await this.run((abortSignal) =>
+      this.editor.persist(this.requiredTarget(), () => this.current(abortSignal), this.checkBackup),
     );
   }
 
   async savePrivate(): Promise<void> {
-    await this.run(async (signal) => {
+    await this.run(async (abortSignal) => {
       await this.privateResource.save(this.requiredTarget(), this.privateDraft());
 
-      this.current(signal);
+      this.current(abortSignal);
 
       this.privateDraft.set('');
       this.noticeState.set(
@@ -310,16 +316,22 @@ export class ExampleWorkspace {
     this.privateResource.close();
   }
 
-  private async openSelectedVault(signal: AbortSignal, initialize: boolean, pin?: Uint8Array) {
+  private async openSelectedVault(abortSignal: AbortSignal, initialize: boolean, pin?: Uint8Array) {
     const deferServer = Boolean(pin && !initialize && !this.available());
     const target = this.requiredTarget(deferServer);
-    const onlineMode = this.backedSample && !initialize && !pin ? 'verify' : 'sync';
-    const mode = deferServer ? 'local' : onlineMode;
+    const syncMode = this.backedSample && !initialize && !pin ? 'verify' : 'sync';
 
     await openWithBindingRefresh(
-      () => this.privateResource.unlock(target, this.policy.current()?.rpId ?? '', initialize, pin, mode),
-      () => this.loadBinding(target, signal, deferServer),
-      () => this.current(signal),
+      () =>
+        this.privateResource.unlock(
+          target,
+          this.policy.current()?.rpId ?? '',
+          initialize,
+          pin,
+          deferServer ? 'local' : syncMode,
+        ),
+      () => this.loadBinding(target, abortSignal, deferServer),
+      () => this.current(abortSignal),
       () => !pin && this.capabilities.unavailable(),
     );
 
@@ -331,11 +343,11 @@ export class ExampleWorkspace {
   private readonly checkBackup = () => this.watchCursor.set(this.backedSample && this.vaultReady() ? 0 : null);
 
   private runSync(operation: (target: ExampleTarget) => Promise<void>, background = false): Promise<void> {
-    return this.run((signal) => {
+    return this.run((abortSignal) => {
       const target = this.requiredTarget();
       const work = () => operation(target);
 
-      return this.backedSample ? this.editor.track(work, () => this.current(signal), this.checkBackup) : work();
+      return this.backedSample ? this.editor.track(work, () => this.current(abortSignal), this.checkBackup) : work();
     }, background);
   }
 
@@ -349,33 +361,25 @@ export class ExampleWorkspace {
     return target;
   }
 
-  private async loadBinding(target: ExampleTarget, signal: AbortSignal, localOnly = false): Promise<void> {
+  private async loadBinding(target: ExampleTarget, abortSignal: AbortSignal, localOnly = false): Promise<void> {
     const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
-    let state: { binding: WrappingContext | undefined; phase: 'unknown' | 'empty' | 'enrolled' } | undefined = {
-      binding,
-      phase: 'unknown',
-    };
+    const readEnrollment = () =>
+      localOnly
+        ? this.workspaceDirectory.verifiedEnrollment(binding, abortSignal)
+        : this.workspaceDirectory.enrollment(target, binding, abortSignal);
+    const state = await (this.backedSample ? readEnrollment() : { binding, phase: 'unknown' as const });
 
-    if (this.backedSample) {
-      const enrollment = localOnly
-        ? this.workspaceDirectory.verifiedEnrollment(binding, signal)
-        : this.workspaceDirectory.enrollment(target, binding, signal);
-      const resolved = await enrollment;
-
-      state = resolved;
-    }
-
-    this.current(signal);
+    this.current(abortSignal);
 
     this.binding.set(state?.binding ?? null);
     this.backedScope.set(state?.phase ?? 'unknown');
     this.methodLoaded.set(Boolean(state));
   }
 
-  private async loadCloud(target: ExampleTarget, signal: AbortSignal) {
-    const raw = await this.api.vault(`${exampleRecordsPath(target)}?limit=1`, undefined, signal);
+  private async loadCloud(target: ExampleTarget, abortSignal: AbortSignal) {
+    const raw = await this.api.vault(`${exampleRecordsPath(target)}?limit=1`, undefined, abortSignal);
 
-    this.current(signal);
+    this.current(abortSignal);
     const value = cloudSchema.parse(raw).items[0] ?? null;
 
     this.cloud.set(value);
@@ -388,10 +392,10 @@ export class ExampleWorkspace {
     return session.full() && session.operationVersion() === version && session.user()?.id === ownerId;
   }
 
-  private current(signal: AbortSignal): void {
+  private current(abortSignal: AbortSignal): void {
     if (
-      signal.aborted ||
-      signal !== this.controller.signal ||
+      abortSignal.aborted ||
+      abortSignal !== this.controller.signal ||
       this.navigationSignal?.aborted ||
       this.navigationSignal !== this.navigation.context().cancellation ||
       this.navigation.active() ||
@@ -430,10 +434,12 @@ export class ExampleWorkspace {
     this.deleting.set(null);
     this.busyState.set(null);
 
-    if (this.backedSample) {
-      this.watchCursor.set(null);
-      this.syncStatus.reset();
+    if (!this.backedSample) {
+      return;
     }
+
+    this.watchCursor.set(null);
+    this.syncStatus.reset();
   }
 
   private async run(work: (signal: AbortSignal) => Promise<void>, background = false): Promise<void> {
@@ -441,22 +447,22 @@ export class ExampleWorkspace {
       return;
     }
 
-    const signal = this.controller.signal;
+    const abortSignal = this.controller.signal;
 
     this.busyState.set(background ? 'background' : 'interactive');
 
     this.noticeState.set(background ? this.notice() : '');
 
     try {
-      this.current(signal);
+      this.current(abortSignal);
 
-      await work(signal);
+      await work(abortSignal);
     } catch (error) {
-      if (!signal.aborted && signal === this.controller.signal) {
+      if (!abortSignal.aborted && abortSignal === this.controller.signal) {
         this.noticeState.set(vaultWorkspaceNotice(error, this.backedSample, this.privateResource.pending()));
       }
     } finally {
-      if (signal === this.controller.signal && !signal.aborted) {
+      if (abortSignal === this.controller.signal && !abortSignal.aborted) {
         this.busyState.set(null);
       }
     }
@@ -558,37 +564,33 @@ export class ExampleWorkspace {
         return;
       }
 
-      void this.run(async (signal) => {
+      void this.run(async (abortSignal) => {
         const target = readExampleTarget(params);
         const policy = this.policy.hydrate();
 
         this.targetState.set(target);
 
         if (this.backedSample && target) {
-          await this.loadBinding(target, signal, true);
+          await this.loadBinding(target, abortSignal, true);
         }
 
         if (!this.retainedPin()) {
           await policy;
 
-          this.current(signal);
+          this.current(abortSignal);
         }
 
-        if (!this.backedSample && !this.available()) {
-          return;
-        }
-
-        if (target) {
+        if (target && (this.backedSample || this.available())) {
           if (!this.bindingLoaded()) {
-            await this.loadBinding(target, signal);
+            await this.loadBinding(target, abortSignal);
           }
 
-          if (!this.backedSample || (this.enrolled() && this.hasBinding())) {
+          if (this.canResumeTarget()) {
             const deferServer = !this.available();
 
             await this.privateResource.resume(target, this.policy.current()?.rpId ?? '', deferServer);
 
-            this.current(signal);
+            this.current(abortSignal);
 
             if (deferServer) {
               this.checkBackup();
@@ -596,10 +598,10 @@ export class ExampleWorkspace {
           }
 
           if (!this.backedSample) {
-            await this.loadCloud(target, signal);
+            await this.loadCloud(target, abortSignal);
           }
-        } else if (this.backedSample) {
-          await this.workspaceDirectory.load(signal);
+        } else if (!target && this.backedSample) {
+          await this.workspaceDirectory.load(abortSignal);
         }
       });
     });

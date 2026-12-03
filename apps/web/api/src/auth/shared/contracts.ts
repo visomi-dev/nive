@@ -1,4 +1,4 @@
-import type { ValidationErrors } from '@visomi-stack/web-backend-shared';
+import type { RouteContract, ValidationErrors } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
 
 export const emptyBody = z.strictObject({});
@@ -59,8 +59,8 @@ export const commonErrors = {
     content: { 'application/json': { schema: errorSchema } },
   },
 };
-export const cookieSecurity = [{ sessionCookie: [] }, { localSessionCookie: [] }];
-export const csrfSecurity = [
+export const cookieSecurity: RouteContract['security'] = [{ sessionCookie: [] }, { localSessionCookie: [] }];
+export const csrfSecurity: RouteContract['security'] = [
   { sessionCookie: [], csrf: [] },
   { localSessionCookie: [], csrf: [] },
 ];

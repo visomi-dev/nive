@@ -344,7 +344,7 @@ it('retries a throttled restore page and commits the complete pull without resta
     if (cursors.length === 2) {
       throttled();
 
-      throw new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '2' }) });
+      return Promise.reject(new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '2' }) }));
     }
 
     return {
@@ -382,14 +382,10 @@ it('authenticates and displays an authorized historical generation while retaini
 
   await f.resource.unlock(f.target, 'synthetic.example.test', false);
 
-  expect(f.vault.connect).toHaveBeenCalledWith(
-    f.binding,
-    'synthetic.example.test',
-    false,
-    undefined,
-    undefined,
-    undefined,
-  );
+  expect(f.vault.connect).toHaveBeenCalledWith(f.binding, 'synthetic.example.test', false, {
+    unlock: undefined,
+    initialKey: undefined,
+  });
 
   expect(f.vault.readEnvelope).toHaveBeenCalledWith(f.envelope, false);
   expect(f.vault.readEnvelope).toHaveBeenCalledWith(f.envelope);
@@ -508,14 +504,10 @@ it('restores an already opened local scope for its new view with a membership re
 
   expect(f.api.vault.mock.calls).toEqual([[expect.stringMatching(/\/devices$/), undefined, expect.any(AbortSignal)]]);
   expect(f.vault.canResume).toHaveBeenCalledWith(f.binding);
-  expect(f.vault.connect).toHaveBeenCalledWith(
-    f.binding,
-    'synthetic.example.test',
-    false,
-    undefined,
-    undefined,
-    undefined,
-  );
+  expect(f.vault.connect).toHaveBeenCalledWith(f.binding, 'synthetic.example.test', false, {
+    unlock: undefined,
+    initialKey: undefined,
+  });
 
   expect(f.vault.readEnvelope).toHaveBeenCalledWith(f.envelope);
   f.resource.close();

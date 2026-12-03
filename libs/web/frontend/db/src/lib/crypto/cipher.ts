@@ -14,14 +14,14 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
-export function encodeBytes(bytes: Uint8Array): string {
+export function encodeBytes(data: Uint8Array): string {
   let binary = '';
 
-  for (const byte of bytes) {
+  for (const byte of data) {
     binary += String.fromCharCode(byte);
   }
 
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
 
 export function decodeBytes(encoded: string, length: number): Uint8Array<ArrayBuffer> {
@@ -29,7 +29,9 @@ export function decodeBytes(encoded: string, length: number): Uint8Array<ArrayBu
     throw new CryptoContractError('malformed');
   }
 
-  return Uint8Array.from(atob(encoded.replace(/-/g, '+').replace(/_/g, '/')), (character) => character.charCodeAt(0));
+  return Uint8Array.from(atob(encoded.replaceAll('-', '+').replaceAll('_', '/')), (character) =>
+    character.charCodeAt(0),
+  );
 }
 
 function bytes(value: Uint8Array): Uint8Array<ArrayBuffer> {

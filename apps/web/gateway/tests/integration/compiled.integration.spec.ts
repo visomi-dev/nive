@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request as nodeRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createServer } from 'node:net';
-import { join, resolve } from 'node:path';
+import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -19,7 +19,7 @@ import { loadApi } from '../../src/api-module';
 import { loadSite } from '../../src/site-module';
 
 const execute = promisify(execFile);
-const root = resolve(import.meta.dirname, '../../../../..');
+const root = resolvePath(import.meta.dirname, '../../../../..');
 const output = join(root, 'dist/apps/web/gateway');
 let directory: string;
 let postgres: Awaited<ReturnType<typeof testPostgres>>;
@@ -120,11 +120,13 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
     diagnostics += String(chunk);
   });
   const cleanup = async () => {
-    if (child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGKILL');
-
-      await exit;
+    if (!(child.exitCode === null && child.signalCode === null)) {
+      return;
     }
+
+    child.kill('SIGKILL');
+
+    await exit;
   };
 
   try {
@@ -137,10 +139,12 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
         reject(new Error('gateway_test_startup_failed'));
       });
       child.stdout.on('data', () => {
-        if (logs.includes('"event":"runtime.started"')) {
-          clearTimeout(deadline);
-          ready();
+        if (!logs.includes('"event":"runtime.started"')) {
+          return;
         }
+
+        clearTimeout(deadline);
+        ready();
       });
     });
   } catch (error) {
@@ -211,17 +215,17 @@ describe('compiled ESM gateway and embedded API', () => {
     try {
       const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
         const request = nodeRequest(
-          gateway.url + '/en/?reviewMarker=synthetic_private_query',
+          `${gateway.url}/en/?reviewMarker=synthetic_private_query`,
           {
             method: 'TRACE',
           },
-          (response) => {
+          (incoming) => {
             let body = '';
 
-            response.on('data', (chunk) => {
+            incoming.on('data', (chunk) => {
               body += String(chunk);
             });
-            response.on('end', () => resolve({ status: response.statusCode!, body }));
+            incoming.on('end', () => resolve({ status: incoming.statusCode!, body }));
           },
         );
 
@@ -249,7 +253,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
     try {
       const headers = { 'x-forwarded-for': '192.0.2.1' };
-      const document = await fetch(gateway.url + '/app/en/foundations', { headers });
+      const document = await fetch(`${gateway.url}/app/en/foundations`, { headers });
       const html = await document.text();
       const stylesheet = html.match(/href="([^"]+\.css)"/)?.[1];
 
@@ -257,7 +261,7 @@ describe('compiled ESM gateway and embedded API', () => {
       expect(stylesheet).toBeTruthy();
 
       for (let count = 0; count < 60; count++) {
-        const response = await fetch(gateway.url + '/app/en/ssr-limit-probe', { headers, method: 'OPTIONS' });
+        const response = await fetch(`${gateway.url}/app/en/ssr-limit-probe`, { headers, method: 'OPTIONS' });
 
         await response.arrayBuffer();
 
@@ -265,7 +269,7 @@ describe('compiled ESM gateway and embedded API', () => {
         expect(response.headers.get('allow')).toBe('GET, HEAD');
       }
 
-      const unsupported = await fetch(gateway.url + '/app/unsupported/ssr-limit-probe', { headers });
+      const unsupported = await fetch(`${gateway.url}/app/unsupported/ssr-limit-probe`, { headers });
 
       expect(unsupported.status).toBe(404);
       expect(unsupported.headers.has('ratelimit')).toBe(false);
@@ -274,8 +278,8 @@ describe('compiled ESM gateway and embedded API', () => {
 
       for (let client = 1; client <= 10; client++) {
         for (let count = client === 1 ? 1 : 0; count < 60; count++) {
-          const response = await fetch(gateway.url + '/app/en/ssr-limit-probe', {
-            headers: { 'x-forwarded-for': '192.0.2.' + client },
+          const response = await fetch(`${gateway.url}/app/en/ssr-limit-probe`, {
+            headers: { 'x-forwarded-for': `192.0.2.${client}` },
             redirect: 'manual',
           });
 
@@ -285,7 +289,7 @@ describe('compiled ESM gateway and embedded API', () => {
         }
 
         if (client === 1) {
-          const limited = await fetch(gateway.url + '/app/en/foundations', {
+          const limited = await fetch(`${gateway.url}/app/en/foundations`, {
             headers: { ...headers, accept: 'text/html' },
           });
 
@@ -296,7 +300,7 @@ describe('compiled ESM gateway and embedded API', () => {
         }
       }
 
-      const rejected = await fetch(gateway.url + '/app/en/foundations', {
+      const rejected = await fetch(`${gateway.url}/app/en/foundations`, {
         headers: { 'x-forwarded-for': '192.0.2.11' },
         redirect: 'manual',
       });
@@ -306,7 +310,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
       await expect(rejected.json()).resolves.toEqual({ error: 'rate_limited' });
 
-      const asset = await fetch(new URL(stylesheet!, gateway.url + '/app/en/'), { headers });
+      const asset = await fetch(new URL(stylesheet!, `${gateway.url}/app/en/`), { headers });
 
       expect(asset.status).toBe(200);
       expect(asset.headers.get('content-type')).toContain('text/css');
@@ -373,7 +377,7 @@ describe('compiled ESM gateway and embedded API', () => {
     const gateway = await launch();
 
     try {
-      const specification = await fetch(gateway.url + '/api/openapi.json');
+      const specification = await fetch(`${gateway.url}/api/openapi.json`);
       const document = await specification.json();
 
       expect(specification.status).toBe(200);
@@ -411,14 +415,14 @@ describe('compiled ESM gateway and embedded API', () => {
     const gateway = await launch(postgres.url, undefined, true);
 
     try {
-      const response = await fetch(gateway.url + '/api/auth/session', {
+      const response = await fetch(`${gateway.url}/api/auth/session`, {
         headers: { 'x-forwarded-proto': 'https' },
       });
       const anonymous = await response.json();
 
       expect(response.status).toBe(200);
       expect(response.headers.getSetCookie()).toEqual([]);
-      const mutation = await fetch(gateway.url + '/api/auth/passkeys/registration/options', {
+      const mutation = await fetch(`${gateway.url}/api/auth/passkeys/registration/options`, {
         method: 'POST',
         headers: {
           origin: gateway.url.replace('http:', 'https:'),
@@ -444,7 +448,7 @@ describe('compiled ESM gateway and embedded API', () => {
   ])(
     'uses one inherited auth chain with real PostgreSQL, valid WebAuthn and pool cleanup ($trustProxy)',
     async ({ trustProxy, secure }) => {
-      const name = 'gateway_' + randomUUID();
+      const name = `gateway_${randomUUID()}`;
       const connection = new URL(postgres.url);
 
       connection.searchParams.set('application_name', name);
@@ -455,7 +459,7 @@ describe('compiled ESM gateway and embedded API', () => {
       let token = '';
       let requests = 0;
       const request = async (method: string, path: string, body?: unknown) => {
-        const response = await fetch(gateway.url + '/api/auth' + path, {
+        const response = await fetch(`${gateway.url}/api/auth${path}`, {
           method,
           headers: {
             origin: authOrigin,
@@ -516,8 +520,14 @@ describe('compiled ESM gateway and embedded API', () => {
         expect(registered.status).toBe(201);
         expect(cookie).not.toBe(originalCookie);
         token = registered.body.csrfToken;
-        const code = messages[messages.length - 1].match(/\b\d{6}\b/)![0];
-        const mail = messages[messages.length - 1].replace(/=\r?\n/g, '').replace(/=3D/g, '=');
+        const sent = messages.at(-1);
+        const code = sent?.match(/\b\d{6}\b/)?.[0];
+
+        if (!sent || !code) {
+          throw new Error('Expected a registration email with a verification code');
+        }
+
+        const mail = sent.replaceAll(/=\r?\n/g, '').replaceAll('=3D', '=');
 
         expect(mail).toContain(`${authOrigin}/static/brand/email/v2/nive.png`);
         const verified = await request('POST', '/email/verify', { flowId: registered.body.flowId, code });
@@ -538,12 +548,9 @@ describe('compiled ESM gateway and embedded API', () => {
         const pending = await request('POST', '/passkeys/authentication/options', {});
         const login = await request('POST', '/passkeys/authentication/verify', {
           challengeId: pending.body.challengeId,
-          response: device.authenticate(
-            pending.body.options.challenge,
-            authOrigin,
-            '127.0.0.1',
-            registered.body.user.id,
-          ),
+          response: device.authenticate(pending.body.options.challenge, authOrigin, '127.0.0.1', {
+            userId: registered.body.user.id,
+          }),
         });
 
         expect(login.status).toBe(200);

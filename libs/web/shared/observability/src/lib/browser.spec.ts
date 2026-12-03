@@ -18,7 +18,7 @@ function fixture(configuration: unknown = config, automatic = true) {
   let grant = automatic ? 'grant' : undefined;
   const consent = {
     permit: () => grant,
-    subscribe: () => () => undefined,
+    subscribe: () => noop,
     blocked: () => false,
     decided: () => true,
     decide: () => undefined,
@@ -52,7 +52,7 @@ describe('browser error capture policy', () => {
     const error = new TypeError(marker);
 
     error.stack = `TypeError: ${marker}\n at synthetic (https://frontend.example.test/_astro/synthetic.js:2:3)`;
-    expect(browserScreen('/en/customer/' + marker)).toBe('unknown');
+    expect(browserScreen(`/en/customer/${marker}`)).toBe('unknown');
     expect(browserErrorKind(error)).toBe('TypeError');
     expect(browserErrorKind({ name: marker })).toBe('unknown');
     error.name = marker;
@@ -181,7 +181,7 @@ describe('browser error capture policy', () => {
       browser as unknown as Window,
       {
         permit: () => 'grant',
-        subscribe: () => () => undefined,
+        subscribe: () => noop,
         blocked: () => false,
         decided: () => true,
         decide: () => undefined,
@@ -240,7 +240,7 @@ describe('browser error capture policy', () => {
     f.reporter.stop();
   });
 
-  it('retains only bounded, deduplicated descriptions and expires them without a transport', () => {
+  it('retains only bounded, deduplicated descriptions and expires them without a transport', async () => {
     vi.useFakeTimers();
 
     try {
@@ -250,11 +250,14 @@ describe('browser error capture policy', () => {
       for (const ErrorKind of errors) {
         const error = new ErrorKind(marker);
 
-        f.reporter.report('unhandled_exception', error);
-        f.reporter.report('unhandled_exception', new ErrorKind(marker));
+        await f.reporter.report('unhandled_exception', error);
+
+        await f.reporter.report('unhandled_exception', new ErrorKind(marker));
       }
       expect(f.reporter.pending()).toHaveLength(5);
-      f.reporter.report('unhandled_rejection', { private: marker });
+
+      await f.reporter.report('unhandled_rejection', { private: marker });
+
       const pending = f.reporter.pending();
 
       expect(pending.map(({ kind }) => kind)).toEqual([
@@ -277,8 +280,10 @@ describe('browser error capture policy', () => {
   it('sends only the selected report without changing consent or backfilling on acceptance', async () => {
     const f = fixture(config, false);
 
-    f.reporter.report('unhandled_exception', new Error(marker));
-    f.reporter.report('unhandled_rejection', new TypeError(marker));
+    await f.reporter.report('unhandled_exception', new Error(marker));
+
+    await f.reporter.report('unhandled_rejection', new TypeError(marker));
+
     const [first, second] = f.reporter.pending();
 
     const sent = await f.reporter.sendPending(second);
@@ -327,3 +332,5 @@ describe('browser error capture policy', () => {
     f.reporter.stop();
   });
 });
+
+const noop = () => undefined;

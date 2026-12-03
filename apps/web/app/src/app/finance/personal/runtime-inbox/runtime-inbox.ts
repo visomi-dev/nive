@@ -26,10 +26,12 @@ export class RuntimeInbox {
     event.preventDefault();
     const data = new FormData(form);
 
-    if (event.isTrusted && data.has('consent')) {
-      form.reset();
-      void this.run(() => this.inbox.pair(String(data.get('code') ?? '')));
+    if (!(event.isTrusted && data.has('consent'))) {
+      return;
     }
+
+    form.reset();
+    void this.run(() => this.inbox.pair(String(data.get('code') ?? '')));
   }
 
   protected authorize(event: Event, form: HTMLFormElement): void {

@@ -135,84 +135,112 @@ export function reviewGroup(ledger: Ledger, batch: ImportGroup, group: ReviewedG
     ([, left], [, right]) => Number(left.decision.action === 'link') - Number(right.decision.action === 'link'),
   );
 
-  for (const [index, { id, row, decision }] of ordered) {
-    if (decision.action === 'skip') {
-      continue;
-    }
-
-    const source = batch.rows[index].source;
-
-    if (row.currency !== destination.currency) {
-      throw new Error('currency_mismatch');
-    }
-
-    const movement = movementInput.parse({
-      kind: row.kind,
-      accountId,
-      amountMinor: row.amountMinor,
-      date: row.date,
-      note: row.note,
-    });
-    const existing = next.movements.find(
-      (entry) => entry.movement.accountId === accountId && entry.sources?.some((other) => sameReference(other, source)),
-    );
-
-    if (existing && (decision.action !== 'link' || existing.id !== decision.targetId)) {
-      throw new Error('duplicate_reference');
-    }
-
-    if (decision.action === 'post') {
-      next = postMovement(next, id, movement);
-    }
-
-    const targetId = decision.action === 'link' ? decision.targetId : id;
-    const target = next.movements.find((entry) => entry.id === targetId);
-
-    if (
-      !target ||
-      target.movement.accountId !== accountId ||
-      target.movement.kind !== movement.kind ||
-      target.movement.amountMinor !== movement.amountMinor
-    ) {
-      throw new Error('match_invalid');
-    }
-
-    const sources = target.sources ?? [];
-
-    if (decision.action === 'link' && row.category && target.category && row.category !== target.category) {
-      throw new Error('category_conflict');
-    }
-
-    const linked = sources.some((item) => JSON.stringify(item) === JSON.stringify(source));
-
-    if (!linked || (!target.category && row.category)) {
-      const updated = {
-        ...target,
-        ...(row.category ? { category: row.category } : {}),
-        sources: linked ? sources : [...sources, source],
-      };
-
-      next = { ...next, movements: next.movements.map((entry) => (entry === target ? updated : entry)) };
+  for (const [index, reviewed] of ordered) {
+    if (reviewed.decision.action !== 'skip') {
+      next = applyImportRow(next, destination, reviewed, batch.rows[index].source);
     }
   }
 
+  return ledgerSchema.parse(applyImportBudgets(next, accountId, budgets));
+}
+
+function matchesMovement(actual: Ledger['movements'][number]['movement'], expected: z.infer<typeof movementInput>) {
+  return (
+    actual.accountId === expected.accountId &&
+    actual.kind === expected.kind &&
+    actual.amountMinor === expected.amountMinor
+  );
+}
+
+function applyImportRow(
+  ledger: Ledger,
+  { id: accountId, currency: accountCurrency }: Ledger['accounts'][number],
+  { id, row, decision }: ReviewedRow,
+  source: ImportSource,
+): Ledger {
+  let next = ledger;
+
+  if (row.currency !== accountCurrency) {
+    throw new Error('currency_mismatch');
+  }
+
+  const movement = movementInput.parse({
+    kind: row.kind,
+    accountId,
+    amountMinor: row.amountMinor,
+    date: row.date,
+    note: row.note,
+  });
+  const existing = next.movements.find(
+    (entry) => entry.movement.accountId === accountId && entry.sources?.some((other) => sameReference(other, source)),
+  );
+
+  if (existing && (decision.action !== 'link' || existing.id !== decision.targetId)) {
+    throw new Error('duplicate_reference');
+  }
+
+  if (decision.action === 'post') {
+    next = postMovement(next, id, movement);
+  }
+
+  const targetId = decision.action === 'link' ? decision.targetId : id;
+  const target = next.movements.find((entry) => entry.id === targetId);
+
+  if (!target || !matchesMovement(target.movement, movement)) {
+    throw new Error('match_invalid');
+  }
+
+  return attachImportSource(next, target, row, decision, source);
+}
+
+function attachImportSource(
+  ledger: Ledger,
+  target: Ledger['movements'][number],
+  row: ImportRow,
+  decision: ImportDecision,
+  source: ImportSource,
+): Ledger {
+  const sources = target.sources ?? [];
+
+  if (decision.action === 'link' && row.category && target.category && row.category !== target.category) {
+    throw new Error('category_conflict');
+  }
+
+  const linked = sources.some((item) => JSON.stringify(item) === JSON.stringify(source));
+
+  if (!linked || (!target.category && row.category)) {
+    const updated = {
+      ...target,
+      ...(row.category ? { category: row.category } : {}),
+      sources: linked ? sources : [...sources, source],
+    };
+
+    return { ...ledger, movements: ledger.movements.map((entry) => (entry === target ? updated : entry)) };
+  }
+
+  return ledger;
+}
+
+function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGroup['budgets']): Ledger {
   const seen = new Set<string>();
+  let next = ledger;
 
   for (const budget of budgets) {
     const value = periodBudget.parse({ ...budget, accountId });
     const key = JSON.stringify([value.month, value.category]);
+    const hasBasis = ledger.movements.some(
+      ({ movement, category }) =>
+        movement.accountId === accountId &&
+        movement.kind === 'expense' &&
+        category === value.category &&
+        value.basisMonths.includes(movement.date.slice(0, 7)),
+    );
 
     if (
       seen.has(key) ||
       value.basisMonths.some((month) => month >= value.month) ||
       new Set(value.basisMonths).size !== value.basisMonths.length ||
-      !next.movements.some(
-        ({ movement, category }) =>
-          movement.accountId === accountId &&
-          movement.kind === 'expense' &&
-          category === value.category &&
-          value.basisMonths.includes(movement.date.slice(0, 7)),
-      )
+      !hasBasis
     ) {
       throw new Error('budget_basis_invalid');
     }
@@ -229,5 +257,5 @@ export function reviewGroup(ledger: Ledger, batch: ImportGroup, group: ReviewedG
     };
   }
 
-  return ledgerSchema.parse(next);
+  return next;
 }

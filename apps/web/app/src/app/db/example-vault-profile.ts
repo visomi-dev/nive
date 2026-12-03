@@ -23,10 +23,10 @@ export class ExampleVaultProfile {
   }
 
   hydrate() {
-    const { signal } = this.controller;
+    const { signal: abortSignal } = this.controller;
 
-    const request = this.api.vault('/policy', undefined, signal).then((raw) => {
-      signal.throwIfAborted();
+    const request = this.api.vault('/policy', undefined, abortSignal).then((raw) => {
+      abortSignal.throwIfAborted();
       const profile = this.parse(raw);
 
       this.value.set(profile);

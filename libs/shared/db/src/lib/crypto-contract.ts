@@ -12,9 +12,16 @@ export function canonicalBase64url(value: string): boolean {
     return false;
   }
 
-  const last = alphabet.indexOf(value[value.length - 1]);
+  const last = alphabet.indexOf(value.at(-1) ?? '');
 
-  return value.length % 4 === 2 ? (last & 15) === 0 : value.length % 4 === 3 ? (last & 3) === 0 : true;
+  switch (value.length % 4) {
+    case 2:
+      return (last & 15) === 0;
+    case 3:
+      return (last & 3) === 0;
+    default:
+      return true;
+  }
 }
 
 export function encodedBytes(length: number) {
@@ -48,15 +55,22 @@ export function scopeTuple(scope: CryptoScope) {
 }
 
 export function scopeContains(key: CryptoScope, target: CryptoScope): boolean {
-  return (
-    key.tenantId === target.tenantId &&
-    (key.kind === 'tenant' ||
-      (key.kind === 'group' && target.kind !== 'tenant' && key.groupId === target.groupId) ||
-      (key.kind === 'resource' &&
-        target.kind === 'resource' &&
-        key.resourceId === target.resourceId &&
-        key.groupId === target.groupId))
-  );
+  const sameTenant = key.tenantId === target.tenantId;
+
+  if (!sameTenant) {
+    return false;
+  }
+
+  switch (key.kind) {
+    case 'tenant':
+      return true;
+    case 'group':
+      return target.kind !== 'tenant' && key.groupId === target.groupId;
+    case 'resource':
+      return target.kind === 'resource' && key.resourceId === target.resourceId && key.groupId === target.groupId;
+    default:
+      return false;
+  }
 }
 
 export const keyDomainSchema = z.strictObject({
@@ -216,7 +230,7 @@ export function deserializeDataEnvelope(serialized: string): DataEnvelope {
 
 /** Runtime-neutral boundary; a platform supplies its own opaque key handle. */
 export type VaultCrypto<Key> = {
-  importDataKey(bytes: Uint8Array): Promise<Key>;
-  seal(key: Key, context: DataContext, plaintext: Uint8Array): Promise<DataEnvelope>;
-  open(key: Key, expected: DataContext, envelope: unknown): Promise<Uint8Array>;
+  importDataKey: (bytes: Uint8Array) => Promise<Key>;
+  seal: (key: Key, context: DataContext, plaintext: Uint8Array) => Promise<DataEnvelope>;
+  open: (key: Key, expected: DataContext, envelope: unknown) => Promise<Uint8Array>;
 };

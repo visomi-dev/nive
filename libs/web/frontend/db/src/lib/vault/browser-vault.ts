@@ -22,10 +22,11 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 
-import { WebCryptoCipher } from '../crypto/cipher';
+import type { WebCryptoCipher } from '../crypto/cipher';
 import type { WebCryptoDevices } from '../crypto/devices';
 
 import { assertRecoveryPolicy, withRecoverySecret } from './recovery';
+import { vaultFailureState } from './vault-failure';
 import { LocalPasskeyEnrollment, type LocalPasskeyStorage } from './local-passkey';
 import {
   hasStoredHistory,
@@ -42,6 +43,8 @@ type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: VaultUnlo
 export class BrowserVault implements VaultPort {
   private readonly recoveryOperations = new Set<VaultUnlock>();
   private readonly localEnrollment = new LocalPasskeyEnrollment();
+  private readonly changed: (state: VaultState) => void;
+  private readonly channel?: BroadcastChannel;
 
   private phase: VaultState = 'locked';
   private epoch = 0;
@@ -55,14 +58,16 @@ export class BrowserVault implements VaultPort {
     private readonly storage: VaultStorage & { readonly localPasskeys?: LocalPasskeyStorage },
     private readonly unlocker: VaultUnlock,
     private readonly crypto: WebCryptoCipher,
-    private readonly changed: (state: VaultState) => void = () => undefined,
-    private readonly channel?: BroadcastChannel,
+    options: { changed?: (state: VaultState) => void; channel?: BroadcastChannel } = {},
   ) {
+    this.changed = options.changed ?? (() => undefined);
+    this.channel = options.channel;
+
     if (!protocolIdSchema.safeParse(ownerId).success) {
       throw new VaultError('unavailable');
     }
 
-    channel?.addEventListener('message', this.message);
+    this.channel?.addEventListener('message', this.message);
   }
 
   get state(): VaultState {
@@ -88,7 +93,11 @@ export class BrowserVault implements VaultPort {
     const binding = this.retainedBinding(key);
 
     try {
-      await storeHistoricalKey(this.storage, this.unlocker, this.crypto, binding, supplied, () => this.current(epoch));
+      await storeHistoricalKey(this.storage, this.unlocker, this.crypto, {
+        binding,
+        supplied,
+        current: () => this.current(epoch),
+      });
     } catch (error) {
       throw this.failure(error, epoch);
     }
@@ -116,14 +125,11 @@ export class BrowserVault implements VaultPort {
     }
 
     const epoch = this.epoch;
-    const { key, wrapped } = await storeGenerationKey(
-      this.storage,
-      this.unlocker,
-      this.crypto,
+    const { key, wrapped } = await storeGenerationKey(this.storage, this.unlocker, this.crypto, {
       binding,
-      () => this.current(epoch),
+      current: () => this.current(epoch),
       supplied,
-    );
+    });
 
     this.current(epoch);
     this.epoch++;
@@ -310,11 +316,19 @@ export class BrowserVault implements VaultPort {
 
   async installRecovery(
     policy: ProductPolicy,
-    recoveryContext: WrappingContext,
-    envelope: WrappedKey,
-    recovery: VaultUnlock,
-    localContext: WrappingContext,
-    minimumGeneration: number,
+    {
+      recoveryContext,
+      envelope,
+      recovery,
+      localContext,
+      minimumGeneration,
+    }: {
+      recoveryContext: WrappingContext;
+      envelope: WrappedKey;
+      recovery: VaultUnlock;
+      localContext: WrappingContext;
+      minimumGeneration: number;
+    },
   ): Promise<void> {
     const binding = this.context(recoveryContext);
     const local = this.context(localContext);
@@ -483,15 +497,12 @@ export class BrowserVault implements VaultPort {
     exhausted?: boolean,
   ) {
     const epoch = this.epoch;
-    const { key, wrapped } = await storeGenerationKey(
-      this.storage,
-      unlock,
-      this.crypto,
+    const { key, wrapped } = await storeGenerationKey(this.storage, unlock, this.crypto, {
       binding,
-      () => this.current(epoch),
+      current: () => this.current(epoch),
       supplied,
       exhausted,
-    );
+    });
 
     this.current(epoch);
     this.selectKey(binding, key, wrapped);
@@ -538,7 +549,11 @@ export class BrowserVault implements VaultPort {
     const epoch = this.epoch;
 
     try {
-      const result = await withStoredKey(this.storage, unlock, this.crypto, binding, () => this.current(epoch), work);
+      const result = await withStoredKey(this.storage, unlock, this.crypto, {
+        binding,
+        current: () => this.current(epoch),
+        work,
+      });
 
       return result;
     } catch (error) {
@@ -595,22 +610,8 @@ export class BrowserVault implements VaultPort {
       return new VaultError('stale-operation');
     }
 
-    const code =
-      error instanceof VaultError ? error.code : error instanceof CryptoContractError ? error.code : 'unavailable';
-    const state: VaultState =
-      code === 'quota' || code === 'quota-exceeded'
-        ? 'quota'
-        : code === 'recovery-required'
-          ? 'recovery-required'
-          : code === 'unsupported-prf'
-            ? 'unsupported-prf'
-            : code === 'cancelled'
-              ? 'cancelled'
-              : code === 'origin-mismatch'
-                ? 'origin-mismatch'
-                : ['integrity-failure', 'context-mismatch', 'key-invalid', 'malformed', 'corrupt'].includes(code)
-                  ? 'corrupt'
-                  : 'unavailable';
+    const code = error instanceof VaultError || error instanceof CryptoContractError ? error.code : 'unavailable';
+    const state = vaultFailureState(code);
 
     this.setState(state);
 

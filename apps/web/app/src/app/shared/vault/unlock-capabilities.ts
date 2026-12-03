@@ -14,7 +14,7 @@ export class UnlockCapabilities {
     this.support.set('unavailable');
   }
 
-  private readonly initialize = afterNextRender(async () => {
+  private async checkPrfSupport(): Promise<void> {
     const view = this.document.defaultView;
     const credential = view?.PublicKeyCredential;
 
@@ -27,12 +27,19 @@ export class UnlockCapabilities {
     try {
       const capabilities = await credential.getClientCapabilities?.();
 
-      this.support.set(
-        capabilities ? (capabilities['extension:prf'] === true ? 'available' : 'unavailable') : 'unknown',
-      );
+      if (capabilities) {
+        this.support.set(capabilities['extension:prf'] === true ? 'available' : 'unavailable');
+      } else {
+        this.support.set('unknown');
+      }
     } catch {
       // A failed capability probe is not proof that a credential cannot perform PRF.
       this.support.set('unknown');
     }
+  }
+
+  private readonly initialize = afterNextRender(() => {
+    // The client capability probe runs after rendering without blocking it.
+    void this.checkPrfSupport();
   });
 }

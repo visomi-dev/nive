@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 it('finishes an interrupted identity only when its existing wrapper can be unlocked', async () => {
   const page = await browser.newPage();
@@ -48,7 +48,7 @@ it('finishes an interrupted identity only when its existing wrapper can be unloc
 
         return { restore, sameIdentity: next.signing === first.signing && next.encryption === first.encryption };
       },
-      { vector },
+      { vector: loadVector },
     );
 
     expect(result).toEqual({ restore: 'unavailable', sameIdentity: true });
@@ -196,7 +196,7 @@ describe('actual Chromium PRF device identity custody', () => {
             afterLock,
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -282,7 +282,7 @@ it('rejects a delayed previous identity unlock without replacing a newer unlocke
           custody.close();
         }
       },
-      { vector },
+      { vector: loadVector },
     );
 
     expect(result).toEqual({ oldResult: 'stale-operation', newerRetained: true });

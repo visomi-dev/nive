@@ -43,10 +43,12 @@ export function observeWebVitals(
   }
 
   function sample(name: BrowserPerformanceMetric, value: number | undefined): void {
-    if (value !== undefined && reported.get(name) !== value) {
-      reported.set(name, value);
-      report(name, value);
+    if (!(value !== undefined && reported.get(name) !== value)) {
+      return;
     }
+
+    reported.set(name, value);
+    report(name, value);
   }
 
   function recordInteractions(entries: PerformanceEntry[]): void {
@@ -118,15 +120,17 @@ export function observeWebVitals(
     sample('lcp', lcp);
     sample('cls', hasLayoutShift ? cls : undefined);
 
-    if (interactions.length > 0) {
-      // Chromium interaction IDs advance by seven when interactionCount is unavailable.
-      const total =
-        (performance as Performance & { interactionCount?: number }).interactionCount ??
-        (lastInteraction - firstInteraction) / 7 + 1;
-      const percentile = Math.min(interactions.length - 1, Math.floor(total / 50));
-
-      sample('inp', interactions[percentile].duration);
+    if (interactions.length === 0) {
+      return;
     }
+
+    // Chromium interaction IDs advance by seven when interactionCount is unavailable.
+    const total =
+      (performance as Performance & { interactionCount?: number }).interactionCount ??
+      (lastInteraction - firstInteraction) / 7 + 1;
+    const percentile = Math.min(interactions.length - 1, Math.floor(total / 50));
+
+    sample('inp', interactions[percentile].duration);
   }
 
   if (observers.length > 0) {

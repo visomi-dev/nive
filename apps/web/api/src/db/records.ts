@@ -6,7 +6,7 @@ import { operationIdSchema, retentionDayMs, type DomainPolicy } from '@visomi-st
 import { and, asc, eq, gt, ilike, isNull, not, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { Access, input, type ScopeAccess, type SessionActor } from '../access/service';
+import { type Access, input, type ScopeAccess, type SessionActor } from '../access/service';
 
 import { requireCurrentOperation } from './operation-time';
 
@@ -47,8 +47,8 @@ const publicRecord = {
 };
 
 type RecordNotifications = {
-  recipients(context: ScopeAccess, visibleToReaders: boolean): Promise<string[]>;
-  publish(userId: string): Promise<void>;
+  recipients: (context: ScopeAccess, visibleToReaders: boolean) => Promise<string[]>;
+  publish: (userId: string) => Promise<void>;
 };
 
 /** Server-readable adapter. It never accepts ciphertext-only domain policies. */
@@ -72,7 +72,7 @@ export class SaasRecords {
 
       await this.useRecordRole?.(context);
 
-      const search = page.search?.replace(/[\\%_]/g, '\\$&');
+      const search = page.search?.replaceAll(/[\\%_]/g, '\\$&');
       const items = await context.tx
         .select(publicRecord)
         .from(records)
@@ -172,36 +172,10 @@ export class SaasRecords {
       let visibleToReaders = value.kind !== 'delete' && value.audience === 'scope';
 
       if (value.kind === 'create') {
-        this.sharing(context, value.audience === 'scope');
-        const id = randomUUID();
-        const now = new Date();
-        const active = this.retention(policy, now.getTime());
+        const created = await this.createRecord(context, policy, domain, value);
 
-        if (active && this.useRecordRole) {
-          const expired = await tx
-            .update(records)
-            .set({ title: '', body: '', deletedAt: now, updatedAt: now })
-            .where(and(this.predicate(context, policy), isNull(records.deletedAt), not(active)))
-            .returning({ audience: records.audience });
-
-          visibleToReaders ||= expired.some((note) => note.audience === 'scope');
-        }
-
-        await this.quota(context, policy, value.title, value.body);
-
-        await tx.insert(records).values({
-          id,
-          tenantId: context.target.tenantId,
-          scopeId: context.scope.id,
-          domain,
-          ownerId: actor.principal.id,
-          title: value.title,
-          body: value.body,
-          audience: value.audience,
-          revision: 1,
-        });
-
-        result = { id, revision: 1, deleted: false };
+        result = created.result;
+        visibleToReaders ||= created.expiredShared;
       } else {
         const [current] = await tx
           .select()
@@ -233,14 +207,7 @@ export class SaasRecords {
 
         await tx
           .update(records)
-          .set({
-            title: value.kind === 'delete' ? '' : value.title,
-            body: value.kind === 'delete' ? '' : value.body,
-            audience: value.kind === 'delete' ? current.audience : value.audience,
-            deletedAt: value.kind === 'delete' ? new Date() : null,
-            updatedAt: new Date(),
-            revision: value.expectedRevision + 1,
-          })
+          .set(recordUpdate(value, current.audience))
           .where(
             and(
               eq(records.tenantId, context.target.tenantId),
@@ -280,11 +247,52 @@ export class SaasRecords {
   private domain(name: string): DomainPolicy {
     const policy = this.access.policy.domains.find((entry) => entry.domain === name);
 
-    if (!policy || policy.readers !== 'server-authorized') {
+    if (policy?.readers !== 'server-authorized') {
       throw new HttpError(409, 'domain_adapter_incompatible');
     }
 
     return policy;
+  }
+
+  private async createRecord(
+    context: ScopeAccess,
+    policy: DomainPolicy,
+    domain: string,
+    value: Extract<z.output<typeof recordMutationSchema>, { kind: 'create' }>,
+  ) {
+    const { tx } = context;
+
+    this.sharing(context, value.audience === 'scope');
+    const id = randomUUID();
+    const now = new Date();
+    const active = this.retention(policy, now.getTime());
+    let expiredShared = false;
+
+    if (active && this.useRecordRole) {
+      const expired = await tx
+        .update(records)
+        .set({ title: '', body: '', deletedAt: now, updatedAt: now })
+        .where(and(this.predicate(context, policy), isNull(records.deletedAt), not(active)))
+        .returning({ audience: records.audience });
+
+      expiredShared = expired.some((note) => note.audience === 'scope');
+    }
+
+    await this.quota(context, policy, value.title, value.body);
+
+    await tx.insert(records).values({
+      id,
+      tenantId: context.target.tenantId,
+      scopeId: context.scope.id,
+      domain,
+      ownerId: context.actor.principal.id,
+      title: value.title,
+      body: value.body,
+      audience: value.audience,
+      revision: 1,
+    });
+
+    return { result: { id, revision: 1, deleted: false }, expiredShared };
   }
 
   private scope(context: ScopeAccess, policy: DomainPolicy) {
@@ -345,4 +353,18 @@ export class SaasRecords {
       throw new HttpError(413, 'quota_exceeded');
     }
   }
+}
+
+function recordUpdate(
+  value: Exclude<z.output<typeof recordMutationSchema>, { kind: 'create' }>,
+  audience: (typeof records.$inferSelect)['audience'],
+) {
+  return {
+    title: value.kind === 'delete' ? '' : value.title,
+    body: value.kind === 'delete' ? '' : value.body,
+    audience: value.kind === 'delete' ? audience : value.audience,
+    deletedAt: value.kind === 'delete' ? new Date() : null,
+    updatedAt: new Date(),
+    revision: value.expectedRevision + 1,
+  };
 }

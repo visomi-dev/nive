@@ -68,19 +68,17 @@ export class DeviceCustody {
       previousCheckpoint: null,
     };
     this.devices = new WebCryptoDevices(crypto);
-    this.vault = new BrowserVault(
-      this.binding.ownerId,
-      storage,
-      unlock,
-      new WebCryptoCipher(crypto),
-      (state) => {
-        if (state !== 'ready') {
-          this.identity = undefined;
-          this.epoch++;
+    this.vault = new BrowserVault(this.binding.ownerId, storage, unlock, new WebCryptoCipher(crypto), {
+      changed: (state) => {
+        if (!(state !== 'ready')) {
+          return;
         }
+
+        this.identity = undefined;
+        this.epoch++;
       },
       channel,
-    );
+    });
   }
 
   get ready(): boolean {

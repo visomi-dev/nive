@@ -186,7 +186,7 @@ it('clears the approver form after the exchange ends and blocks another submissi
   const { pairing } = await setup();
 
   vi.spyOn(ExamplePairingEnrollment.prototype, 'approve').mockImplementation(
-    async (_proof, _owner, _signal, _existing, verify) => {
+    async (_proof, _owner, _signal, { verification: verify }) => {
       if (typeof verify === 'function') {
         await verify(signer);
       }
@@ -224,7 +224,7 @@ it('keeps the current review available after a transient exchange read failure',
   const { pairing } = await setup();
 
   vi.spyOn(ExamplePairingEnrollment.prototype, 'approve').mockImplementation(
-    async (_proof, _owner, _signal, _existing, verify) => {
+    async (_proof, _owner, _signal, { verification: verify }) => {
       if (typeof verify === 'function') {
         await verify(signer);
       }

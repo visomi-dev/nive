@@ -24,7 +24,7 @@ export class VaultSyncStatus {
       return 'waiting';
     }
 
-    return !this.online() && phase !== 'idle' ? 'offline' : phase;
+    return this.online() || phase === 'idle' ? phase : 'offline';
   });
 
   readonly lastSyncedAt = this.lastSuccess.asReadonly();

@@ -31,7 +31,7 @@ it('denies pull, watch, push and delivery to a frozen device that still has read
 
   await grant(scoped, 'manager');
 
-  const devicesPath = vaultBase(scoped.target) + '/devices';
+  const devicesPath = `${vaultBase(scoped.target)}/devices`;
   const proof = await request(f.member, scoped.target, memberDevice);
   const initial = await membershipHead(f.owner, scoped.target);
   const approval = await transition(ownerDevice, initial, {
@@ -41,19 +41,19 @@ it('denies pull, watch, push and delivery to a frozen device that still has read
     delivery: deliver(proof),
   });
 
-  await expect(f.owner.call(devicesPath + '/approve', 'POST', approval)).resolves.toMatchObject({ status: 200 });
+  await expect(f.owner.call(`${devicesPath}/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
 
-  const syncPath = vaultBase(scoped.target) + '/sync';
+  const syncPath = `${vaultBase(scoped.target)}/sync`;
   const epoch = approval.payload.epoch;
   const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
   const session = { id: f.member.actor.sessionId, user: f.member.actor.principal, csrf: f.member.browserAuth.csrf };
   const signSync = (body: unknown) =>
-    authorize(memberDevice, proof.key, epoch, 'sync', body, createOperationId(globalThis.crypto));
+    authorize(memberDevice, proof.key, epoch, 'sync', { body, operationId: createOperationId(globalThis.crypto) });
   const pull = () =>
-    f.member.call(syncPath + '/pull', 'POST', { ...read, authorization: signSync(syncReadBody(read, session.csrf)) });
+    f.member.call(`${syncPath}/pull`, 'POST', { ...read, authorization: signSync(syncReadBody(read, session.csrf)) });
   const watch = () => createVaultWatch(resource.db)(session, signSync(syncWatchBody(session.csrf)));
   const delivery = () => f.member.call(`${devicesPath}/${memberDevice.id}/delivery`);
-  const write = () => f.member.call(syncPath + '/push', 'POST', push(memberDevice, proof, read.head, epoch));
+  const write = () => f.member.call(`${syncPath}/push`, 'POST', push(memberDevice, proof, { head: read.head, epoch }));
 
   await expect(write()).resolves.toMatchObject({ status: 200 });
 

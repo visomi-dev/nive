@@ -49,16 +49,21 @@ export class ImportAccount {
 
     const matches = existing.filter((item) => item.name === proposed?.name && item.currency === proposed.currency);
 
-    return matches.length === 1 ? matches[0].id : proposed && !matches.length ? 'new' : '';
+    if (matches.length === 1) {
+      return matches[0].id;
+    }
+
+    return proposed && matches.length === 0 ? 'new' : '';
   });
   protected readonly draft = linkedSignal(() => {
     const batch = this.group();
     const account = batch.account && 'name' in batch.account ? batch.account : null;
+    const code: Currency | '' = account?.currency ?? '';
 
     return {
       id: crypto.randomUUID(),
       name: account?.name ?? '',
-      code: account?.currency ?? ('' as Currency | ''),
+      code,
       opening:
         account?.currency && account.openingMinor !== null ? formatMoney(account.openingMinor, account.currency) : '',
       budgets: batch.budgets.map((line) => ({ ...line, include: true, months: line.basisMonths.join(', ') })),
@@ -95,8 +100,8 @@ export class ImportAccount {
       source.format.toUpperCase(),
       source.document,
       source.sheet,
-      source.row ? $localize`:@@importRowLabel:Row` + ' ' + source.row : '',
-      source.page ? $localize`:@@importPageLabel:Page` + ' ' + source.page : '',
+      source.row ? `${$localize`:@@importRowLabel:Row`} ${source.row}` : '',
+      source.page ? `${$localize`:@@importPageLabel:Page`} ${source.page}` : '',
       source.reference,
     ]
       .filter(Boolean)
@@ -133,8 +138,14 @@ export class ImportAccount {
 
     return [
       ...saved,
-      ...earlier.map((item) => ({ id: item.id, label: this.sourceLabel(item.original) + ' · ' + item.note })),
+      ...earlier.map((item) => ({ id: item.id, label: `${this.sourceLabel(item.original)} · ${item.note}` })),
     ];
+  }
+
+  protected needsReview(row: ImportRow): boolean {
+    return (
+      row.needsReview || row.source.format === 'cfdi' || !row.kind || !row.amountMinor || !row.date || !row.currency
+    );
   }
 
   protected displayMinor(amount: string): string {
@@ -143,7 +154,7 @@ export class ImportAccount {
         ? this.draft().code
         : this.store.ledger()?.accounts.find(({ id }) => id === this.account())?.currency;
 
-    return code ? code + ' ' + formatMoney(amount, code) : amount;
+    return code ? `${code} ${formatMoney(amount, code)}` : amount;
   }
 
   protected review(event: Event): void {

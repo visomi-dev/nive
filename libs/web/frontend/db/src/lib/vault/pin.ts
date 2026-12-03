@@ -53,31 +53,16 @@ export class PinUnlock implements VaultUnlock {
 
       pin = suppliedPin;
 
-      if (epoch !== this.epoch || signal.aborted) {
-        throw new VaultError('cancelled');
-      }
+      this.current(epoch, signal);
 
       if (!isVaultPin(pin)) {
         throw new VaultError('pin-invalid');
       }
 
-      if (deriving) {
-        throw new VaultError('unavailable');
-      }
+      const result = await derivePin(pin, context.methodId);
 
-      deriving = true;
-
-      try {
-        const result = await argon2id({ ...parameters, password: pin, salt: decodeBytes(context.methodId, 32) });
-
-        derived = result;
-      } finally {
-        deriving = false;
-      }
-
-      if (epoch !== this.epoch || signal.aborted) {
-        throw new VaultError('cancelled');
-      }
+      derived = result;
+      this.current(epoch, signal);
 
       this.identity = identity;
       this.secretBytes = Uint8Array.from(derived);
@@ -98,5 +83,27 @@ export class PinUnlock implements VaultUnlock {
     this.secretBytes?.fill(0);
     this.secretBytes = undefined;
     this.identity = undefined;
+  }
+
+  private current(epoch: number, signal: AbortSignal): void {
+    if (epoch !== this.epoch || signal.aborted) {
+      throw new VaultError('cancelled');
+    }
+  }
+}
+
+async function derivePin(pin: Uint8Array, methodId: string): Promise<Uint8Array> {
+  if (deriving) {
+    throw new VaultError('unavailable');
+  }
+
+  deriving = true;
+
+  try {
+    const result = await argon2id({ ...parameters, password: pin, salt: decodeBytes(methodId, 32) });
+
+    return result;
+  } finally {
+    deriving = false;
   }
 }

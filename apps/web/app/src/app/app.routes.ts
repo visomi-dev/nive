@@ -104,10 +104,15 @@ export const appRoutes: Routes = [
       {
         path: '',
         canMatch: [
-          (_route, segments) =>
-            segments.length === 2 &&
-            ((segments[0].path === 'db-example' && segments[1].path === 'vault') ||
-              (segments[0].path === 'vault' && segments[1].path === 'unlock')),
+          (_route, segments) => {
+            if (segments.length !== 2) {
+              return false;
+            }
+
+            const isVaultExample = segments[0].path === 'db-example' && segments[1].path === 'vault';
+
+            return isVaultExample || (segments[0].path === 'vault' && segments[1].path === 'unlock');
+          },
         ],
         loadChildren: () => import('./db/example/vault/vault-routes').then((m) => m.vaultRoutes),
       },

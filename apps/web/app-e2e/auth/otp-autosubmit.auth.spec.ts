@@ -42,7 +42,7 @@ async function paste(input: Locator, code: string) {
   await input.focus();
 
   await input.evaluate((element, value) => {
-    const formatted = value.slice(0, 3) + '-' + value.slice(3);
+    const formatted = `${value.slice(0, 3)}-${value.slice(3)}`;
     const event = new Event('paste', { bubbles: true, cancelable: true });
 
     Object.defineProperty(event, 'clipboardData', { value: { getData: () => formatted } });

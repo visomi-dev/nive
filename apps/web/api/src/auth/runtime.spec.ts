@@ -169,13 +169,17 @@ describe('explicit session and Passport initialization', () => {
     async (serialized) => {
       const deserialize = vi.spyOn(Passport.prototype, 'deserializeUser');
       const f = fixture();
-      const callback = deserialize.mock.calls[0][0] as (
-        user: unknown,
-        done: (...args: unknown[]) => void,
-      ) => Promise<void>;
+      const callback = deserialize.mock.calls[0][0];
+
+      if (typeof callback !== 'function' || callback.length !== 2) {
+        throw new Error('Expected a Passport deserializer');
+      }
+
       const done = vi.fn();
 
-      await callback(serialized, done);
+      callback(serialized, done);
+
+      await vi.waitFor(() => expect(done).toHaveBeenCalled());
 
       expect(done).toHaveBeenCalledExactlyOnceWith(null, false);
       expect(f.database.select).not.toHaveBeenCalled();
@@ -201,10 +205,12 @@ describe('explicit session and Passport initialization', () => {
           .mockResolvedValueOnce(state === 'active' ? [{ id: 'synthetic-credential' }] : []);
       }
 
-      const callback = deserialize.mock.calls[0][0] as (
-        user: unknown,
-        done: (...args: unknown[]) => void,
-      ) => Promise<void>;
+      const callback = deserialize.mock.calls[0][0];
+
+      if (typeof callback !== 'function' || callback.length !== 2) {
+        throw new Error('Expected a Passport deserializer');
+      }
+
       const done = vi.fn();
       const user = {
         id: 'synthetic-user',
@@ -218,7 +224,9 @@ describe('explicit session and Passport initialization', () => {
         authenticatedAt: 123,
       };
 
-      await callback(user, done);
+      callback(user, done);
+
+      await vi.waitFor(() => expect(done).toHaveBeenCalled());
 
       if (state === 'unavailable') {
         expect(done).toHaveBeenCalledExactlyOnceWith(new Error('authentication_unavailable'));

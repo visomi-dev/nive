@@ -8,13 +8,28 @@ import type { RuntimeInbox } from './inbox';
 
 const host = '127.0.0.1';
 
+type Loopback = { broker: Broker; inbox: RuntimeInbox; control: DeviceControl; origin: string };
+
+const routes = new Set([
+  '/device/challenge',
+  '/device/control',
+  '/pair',
+  '/next',
+  '/reply',
+  '/revoke',
+  '/inbox/pair',
+  '/inbox/authorize',
+  '/inbox/status',
+  '/inbox/finish',
+  '/inbox/revoke',
+]);
+
 export async function startLoopback(broker: Broker, origin: string, code: string, openInbox: () => RuntimeInbox) {
-  let inbox: RuntimeInbox;
-  let control: DeviceControl;
+  let runtime: Loopback;
   const server = createServer(
     { requestTimeout: 6000, headersTimeout: 4000, keepAliveTimeout: 1000 },
     (request, response) => {
-      void handle(request, response, broker, inbox, control, origin).catch(() => send(response, 400));
+      void handle(request, response, runtime).catch(() => send(response, 400));
     },
   );
 
@@ -33,8 +48,9 @@ export async function startLoopback(broker: Broker, origin: string, code: string
 
   try {
     // The listener owns the port before loading durable state.
-    inbox = openInbox();
-    control = new DeviceControl(broker, inbox, code);
+    const inbox = openInbox();
+
+    runtime = { broker, inbox, control: new DeviceControl(broker, inbox, code), origin };
 
     return { inbox, stop };
   } catch (error) {
@@ -44,15 +60,10 @@ export async function startLoopback(broker: Broker, origin: string, code: string
   }
 }
 
-async function handle(
-  request: IncomingMessage,
-  response: ServerResponse,
-  broker: Broker,
-  inbox: RuntimeInbox,
-  control: DeviceControl,
-  origin: string,
-) {
-  if (request.headers.host !== host + ':' + runtimePort || request.headers.origin !== origin) {
+async function handle(request: IncomingMessage, response: ServerResponse, runtime: Loopback): Promise<void> {
+  const { control, origin } = runtime;
+
+  if (request.headers.host !== `${host}:${runtimePort}` || request.headers.origin !== origin) {
     send(response, 403);
 
     return;
@@ -60,23 +71,9 @@ async function handle(
 
   response.setHeader('Access-Control-Allow-Origin', origin);
   response.setHeader('Vary', 'Origin');
-  const route = request.url;
+  const route = request.url ?? '';
 
-  if (
-    ![
-      '/device/challenge',
-      '/device/control',
-      '/pair',
-      '/next',
-      '/reply',
-      '/revoke',
-      '/inbox/pair',
-      '/inbox/authorize',
-      '/inbox/status',
-      '/inbox/finish',
-      '/inbox/revoke',
-    ].includes(route ?? '')
-  ) {
+  if (!routes.has(route)) {
     send(response, 404);
 
     return;
@@ -97,6 +94,67 @@ async function handle(
     return;
   }
 
+  if (route === '/device/challenge' || route === '/device/control') {
+    await handleDevice(route, request, response, control);
+
+    return;
+  }
+
+  await handleAuthorized(route, request, response, runtime);
+}
+
+async function handleAuthorized(
+  route: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  runtime: Loopback,
+): Promise<void> {
+  const { inbox } = runtime;
+  const authorization = request.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
+
+  if (!authorization || (route.startsWith('/inbox/') && inbox.controlKey())) {
+    send(response, 403);
+
+    return;
+  }
+
+  const value = await body(request, 64_000);
+
+  if (route.startsWith('/inbox/')) {
+    handleInbox(route, response, authorization, value, runtime);
+
+    return;
+  }
+
+  handleBroker(route, response, authorization, value, runtime);
+}
+
+function handleBroker(
+  route: string,
+  response: ServerResponse,
+  authorization: string,
+  value: unknown,
+  { broker, inbox }: Loopback,
+): void {
+  if (route === '/reply') {
+    send(response, broker.reply(authorization, value) ? 204 : 403);
+  } else if (route === '/revoke') {
+    send(response, broker.revoke(authorization) ? 204 : 403);
+  } else if (route === '/pair') {
+    send(response, !inbox.enrolled() && broker.pair(authorization, value) ? 204 : 403);
+  } else {
+    const next = broker.next(authorization);
+
+    send(response, next ? 200 : 403, next);
+  }
+}
+
+async function handleDevice(
+  route: '/device/challenge' | '/device/control',
+  request: IncomingMessage,
+  response: ServerResponse,
+  control: DeviceControl,
+): Promise<void> {
   if (route === '/device/challenge') {
     const value = await body(request, 64);
 
@@ -111,34 +169,27 @@ async function handle(
     return;
   }
 
-  if (route === '/device/control') {
-    const value = await body(request, controlByteLimit * 2 + 256);
-    const answer = await control.exchange(value);
+  const value = await body(request, controlByteLimit * 2 + 256);
+  const answer = await control.exchange(value);
 
-    send(response, answer ? 200 : 403, answer);
+  send(response, answer ? 200 : 403, answer);
+}
 
-    return;
-  }
+function handleInbox(
+  route: string,
+  response: ServerResponse,
+  authorization: string,
+  value: unknown,
+  { broker, inbox }: Loopback,
+): void {
+  if (route === '/inbox/pair') {
+    const paired = broker.canPair(authorization) && inbox.pair(value);
 
-  const authorization = request.headers.authorization?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
-
-  if (!authorization || (route?.startsWith('/inbox/') && inbox.controlKey())) {
-    send(response, 403);
-
-    return;
-  }
-
-  const value = await body(request, 64_000);
-
-  if (route === '/pair') {
-    send(response, !inbox.enrolled() && broker.pair(authorization, value) ? 204 : 403);
-  } else if (route === '/inbox/pair') {
-    if (broker.canPair(authorization) && inbox.pair(value)) {
+    if (paired) {
       broker.expirePairing();
-      send(response, 204);
-    } else {
-      send(response, 403);
     }
+
+    send(response, paired ? 204 : 403);
   } else if (route === '/inbox/authorize') {
     const key = bearer.safeParse(value);
 
@@ -148,22 +199,15 @@ async function handle(
 
     send(response, status ? 200 : 403, status);
   } else if (route === '/inbox/revoke') {
-    if (inbox.revoke(authorization)) {
-      broker.close();
-      send(response, 204);
-    } else {
-      send(response, 403);
-    }
-  } else if (route === '/inbox/finish') {
-    send(response, inbox.finish(authorization, value) ? 204 : 403);
-  } else if (route === '/reply') {
-    send(response, broker.reply(authorization, value) ? 204 : 403);
-  } else if (route === '/revoke') {
-    send(response, broker.revoke(authorization) ? 204 : 403);
-  } else {
-    const next = broker.next(authorization);
+    const revoked = inbox.revoke(authorization);
 
-    send(response, next ? 200 : 403, next);
+    if (revoked) {
+      broker.close();
+    }
+
+    send(response, revoked ? 204 : 403);
+  } else {
+    send(response, inbox.finish(authorization, value) ? 204 : 403);
   }
 }
 

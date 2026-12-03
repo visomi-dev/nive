@@ -80,6 +80,13 @@ function replicaLabel(id: string, revision: number) {
   return new TextEncoder().encode(JSON.stringify(['nive.runtime-ledger', 1, id, revision]));
 }
 
+function validGrant(state: StoredInbox, { proposalKey, snapshot }: z.infer<typeof deviceGrant>): boolean {
+  const keyMatches = !proposalKey || matches(proposalKey, state.keyProof);
+  const snapshotIsCurrent = !snapshot || snapshot.revision >= (state.revision ?? 0);
+
+  return keyMatches && snapshotIsCurrent;
+}
+
 /** A disposable copy and an inbox. The browser remains the writer of record. */
 export class RuntimeInbox {
   private readonly file: string;
@@ -94,18 +101,20 @@ export class RuntimeInbox {
     this.file = join(directory, 'import-inbox.json');
     const file = lstatSync(this.file, { throwIfNoEntry: false });
 
-    if (file) {
-      if (
-        !file.isFile() ||
-        (file.mode & 0o077) !== 0 ||
-        file.uid !== process.getuid?.() ||
-        file.size > controlByteLimit * 2 + 130_000
-      ) {
-        throw new Error('private_inbox_required');
-      }
-
-      this.state = storedInbox.parse(JSON.parse(readFileSync(this.file, 'utf8')));
+    if (!file) {
+      return;
     }
+
+    if (
+      !file.isFile() ||
+      (file.mode & 0o077) !== 0 ||
+      file.uid !== process.getuid?.() ||
+      file.size > controlByteLimit * 2 + 130_000
+    ) {
+      throw new Error('private_inbox_required');
+    }
+
+    this.state = storedInbox.parse(JSON.parse(readFileSync(this.file, 'utf8')));
   }
 
   enrolled(): boolean {
@@ -151,10 +160,7 @@ export class RuntimeInbox {
 
     const { capabilities: grants, proposalKey, snapshot } = grant.data;
 
-    if (
-      (proposalKey && !matches(proposalKey, state.keyProof)) ||
-      (snapshot && snapshot.revision < (state.revision ?? 0))
-    ) {
+    if (!validGrant(state, grant.data)) {
       return false;
     }
 
@@ -256,19 +262,44 @@ export class RuntimeInbox {
       return { error: 'permission_denied' };
     }
 
-    if (call.capability === 'read-summary') {
-      if (!lease.snapshotKey || !state.replica || state.revision === undefined) {
-        return { error: 'locked' };
-      }
+    return call.capability === 'read-summary'
+      ? this.readSummary(state, lease, call)
+      : this.queueProposal(state, lease, call);
+  }
 
-      const { ledger, revision, capturedAt } = deviceSnapshot.parse(
-        open(lease.snapshotKey, replicaLabel(state.id, state.revision), state.replica),
-      );
-      const result = summarize({ ...ledger, imports: [] }, call.input.month);
-
-      return this.active() ? { ...result, snapshot: { revision, capturedAt } } : { error: 'expired' };
+  lock(): void {
+    if (!this.lease) {
+      return;
     }
 
+    clearTimeout(this.lease.timer);
+    this.lease.proposalKey?.fill(0);
+    this.lease.snapshotKey?.fill(0);
+    this.lease = undefined;
+  }
+
+  private readSummary(
+    state: StoredInbox,
+    lease: Lease,
+    call: Extract<RuntimeCall, { capability: 'read-summary' }>,
+  ): RuntimeResult {
+    if (!lease.snapshotKey || !state.replica || state.revision === undefined) {
+      return { error: 'locked' };
+    }
+
+    const { ledger, revision, capturedAt } = deviceSnapshot.parse(
+      open(lease.snapshotKey, replicaLabel(state.id, state.revision), state.replica),
+    );
+    const result = summarize({ ...ledger, imports: [] }, call.input.month);
+
+    return this.active() ? { ...result, snapshot: { revision, capturedAt } } : { error: 'expired' };
+  }
+
+  private queueProposal(
+    state: StoredInbox,
+    lease: Lease,
+    call: Exclude<RuntimeCall, { capability: 'read-summary' }>,
+  ): RuntimeResult {
     const key = lease.proposalKey;
 
     if (!key) {
@@ -311,15 +342,6 @@ export class RuntimeInbox {
     return { proposalId: requestId, status: 'pending' };
   }
 
-  lock(): void {
-    if (this.lease) {
-      clearTimeout(this.lease.timer);
-      this.lease.proposalKey?.fill(0);
-      this.lease.snapshotKey?.fill(0);
-      this.lease = undefined;
-    }
-  }
-
   private active() {
     if (this.lease && (this.now() >= this.lease.expiresAt || performance.now() >= this.lease.monotonicDeadline)) {
       this.lock();
@@ -334,7 +356,7 @@ export class RuntimeInbox {
 
   private write(value: StoredInbox): void {
     const parsed = storedInbox.parse(value);
-    const temporary = this.file + '.' + randomBytes(12).toString('hex');
+    const temporary = `${this.file}.${randomBytes(12).toString('hex')}`;
 
     try {
       writeFileSync(temporary, JSON.stringify(parsed), { mode: 0o600, flag: 'wx', flush: true });

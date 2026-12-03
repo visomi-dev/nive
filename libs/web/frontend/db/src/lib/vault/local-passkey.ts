@@ -11,8 +11,8 @@ import type { WebCryptoCipher } from '../crypto/cipher';
 import { withUnwrappedKey } from './stored-key';
 
 export type LocalPasskeyStorage = {
-  get(id: string): Promise<WrappedKey | undefined>;
-  add(pin: WrappedKey, passkey: WrappedKey, signal: AbortSignal): Promise<void>;
+  get: (id: string) => Promise<WrappedKey | undefined>;
+  add: (pin: WrappedKey, passkey: WrappedKey, signal: AbortSignal) => Promise<void>;
 };
 
 export function isLocalPasskeyOf(pin: WrappingContext, passkey: WrappingContext): boolean {
@@ -55,7 +55,11 @@ export class LocalPasskeyEnrollment {
     this.pending = controller;
 
     try {
-      const wrapped = await wrapLocalPasskey(original, context, pin, passkey, crypto, cancellation, assertCurrent);
+      const wrapped = await wrapLocalPasskey(original, context, pin, passkey, {
+        crypto,
+        signal: cancellation,
+        current: assertCurrent,
+      });
 
       assertCurrent();
 
@@ -77,9 +81,7 @@ async function wrapLocalPasskey(
   context: WrappingContext,
   pin: VaultUnlock,
   passkey: VaultUnlock,
-  crypto: WebCryptoCipher,
-  signal: AbortSignal,
-  current: () => void,
+  { crypto, signal, current }: { crypto: WebCryptoCipher; signal: AbortSignal; current: () => void },
 ): Promise<WrappedKey> {
   const cancel = () => passkey.cancel();
   let secret: Uint8Array | undefined;
@@ -93,9 +95,11 @@ async function wrapLocalPasskey(
     secret = verified;
     current();
 
-    const wrapped = await withUnwrappedKey(pin, crypto, original.context, original, current, (raw) =>
-      crypto.wrap(verified, raw, context),
-    );
+    const wrapped = await withUnwrappedKey(pin, crypto, original.context, {
+      envelope: original,
+      current,
+      work: (raw) => crypto.wrap(verified, raw, context),
+    });
 
     return wrapped;
   } finally {

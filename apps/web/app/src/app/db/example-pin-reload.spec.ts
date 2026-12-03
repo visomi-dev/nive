@@ -113,17 +113,17 @@ it.each([
   });
 
   const harness = await RouterTestingHarness.create();
-  const query = '?' + new URLSearchParams(target);
+  const query = `?${new URLSearchParams(target)}`;
   const router = TestBed.inject(Router);
 
-  await harness.navigateByUrl('/db-example/vault' + query, VaultExample);
+  await harness.navigateByUrl(`/db-example/vault${query}`, VaultExample);
 
   const workspace = harness.routeDebugElement!.injector.get(ExampleWorkspace);
   const input = () => harness.routeNativeElement?.querySelector<HTMLInputElement>('input');
 
   await vi.waitFor(() => expect(input()?.disabled).toBe(false));
 
-  expect(router.url).toBe('/vault/unlock' + query);
+  expect(router.url).toBe(`/vault/unlock${query}`);
   expect(request).toHaveBeenCalledExactlyOnceWith('/policy', undefined, expect.any(AbortSignal));
   expect(workspace.available()).toBe(false);
 
@@ -139,7 +139,7 @@ it.each([
 
   await workspace.unlockWithPin();
 
-  await vi.waitFor(() => expect(router.url).toBe('/db-example/vault' + query));
+  await vi.waitFor(() => expect(router.url).toBe(`/db-example/vault${query}`));
 
   expect(unlock).toHaveBeenCalledExactlyOnceWith(
     target,

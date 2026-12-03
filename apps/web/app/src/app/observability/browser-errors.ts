@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ErrorHandler, Service, inject, isDevMode } from '@angular/core';
+import type { ErrorHandler } from '@angular/core';
+import { Service, inject, isDevMode } from '@angular/core';
 
 import { BrowserTelemetry } from './browser-telemetry';
 

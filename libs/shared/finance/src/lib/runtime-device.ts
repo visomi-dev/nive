@@ -76,7 +76,7 @@ function additionalData(message: Pick<DeviceMessage, 'operation' | 'challenge'>,
 
 /** The random pairing code is a one-use secret distinct from the long-lived per-device control key. */
 export async function pairingControlKey(crypto: typeof globalThis.crypto, code: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', encoder.encode('nive.device-pairing.v1:' + code));
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`nive.device-pairing.v1:${code}`));
 
   return hex(new Uint8Array(digest));
 }

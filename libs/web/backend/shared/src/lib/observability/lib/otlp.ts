@@ -10,26 +10,26 @@ export function otlpSpanProcessors(env: NodeJS.ProcessEnv): SpanProcessor[] {
   const traceEndpoint = env['OTEL_EXPORTER_OTLP_TRACES_ENDPOINT'];
   const traceProtocol = env['OTEL_EXPORTER_OTLP_TRACES_PROTOCOL'];
 
-  if (!receiver && !protocol && !headers && !traceHeaders && !traceEndpoint && !traceProtocol) {
+  if ([receiver, protocol, headers, traceHeaders, traceEndpoint, traceProtocol].every((value) => !value)) {
     return [];
+  }
+
+  if (!receiver) {
+    throw new Error('observability_configuration_invalid');
   }
 
   let endpoint: URL;
   let authorization: string;
 
   try {
-    endpoint = new URL(receiver!);
+    endpoint = new URL(receiver);
     authorization = decodeURIComponent(/^authorization=([^,]+)$/i.exec(headers?.trim() ?? '')?.[1] ?? '');
   } catch {
     throw new Error('observability_configuration_invalid');
   }
 
   if (
-    !['http:', 'https:'].includes(endpoint.protocol) ||
-    !privateReceiver(endpoint.hostname) ||
-    endpoint.username ||
-    endpoint.password ||
-    /[?#]/.test(receiver!) ||
+    !validReceiver(endpoint, receiver) ||
     protocol !== 'http/protobuf' ||
     !validAuthorization(authorization) ||
     traceHeaders ||
@@ -75,4 +75,14 @@ function validAuthorization(value: string): boolean {
   const separator = credentials.indexOf(58); // Basic encodes a username and password separated by a colon.
 
   return separator > 0 && separator < credentials.length - 1 && credentials.toString('base64') === basic;
+}
+
+function validReceiver(endpoint: URL, receiver: string): boolean {
+  return (
+    ['http:', 'https:'].includes(endpoint.protocol) &&
+    privateReceiver(endpoint.hostname) &&
+    !endpoint.username &&
+    !endpoint.password &&
+    !/[?#]/.test(receiver)
+  );
 }

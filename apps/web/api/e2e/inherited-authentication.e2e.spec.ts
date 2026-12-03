@@ -7,12 +7,14 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import express from 'express';
 import { authenticator } from '@visomi-stack/dev-testing';
 
+import type * as ApiApp from '../src/app';
+
 import { expect, authTest as test } from './fixtures/http';
 import { testDatabasePool } from './support/database';
 
 const { createApp, authConfig, createAuthentication } = require(
   resolve(__dirname, '../../../../dist/apps/web/api/app'),
-) as typeof import('../src/app');
+) as typeof ApiApp;
 const origin = 'http://127.0.0.1:3307';
 
 async function parentHost(initialize: boolean, options: { origin?: string; trustProxy?: string[] } = {}) {

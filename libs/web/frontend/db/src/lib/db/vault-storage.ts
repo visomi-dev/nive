@@ -83,7 +83,7 @@ export class IndexedDbVaultStorage implements VaultStorage {
     try {
       const value = await this.database.transaction('r', this.database.keys, async () => {
         const rows = await this.database.keys.where(':id').startsWith(prefix).toArray();
-        let value: WrappedKey | undefined;
+        let wrapped: WrappedKey | undefined;
 
         for (const row of rows) {
           if (typeof row.id !== 'string' || !row.id.startsWith(prefix)) {
@@ -101,11 +101,11 @@ export class IndexedDbVaultStorage implements VaultStorage {
           }
 
           if (parsed.data.envelope.context.key.generation === key.generation) {
-            value = parsed.data.envelope;
+            wrapped = parsed.data.envelope;
           }
         }
 
-        return value;
+        return wrapped;
       });
 
       return value;

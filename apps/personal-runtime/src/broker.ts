@@ -202,9 +202,11 @@ export class Broker {
   }
 
   private forgetPairing(): void {
-    if (this.pairingCode) {
-      this.pairingCode = undefined;
-      this.removePairing();
+    if (!this.pairingCode) {
+      return;
     }
+
+    this.pairingCode = undefined;
+    this.removePairing();
   }
 }

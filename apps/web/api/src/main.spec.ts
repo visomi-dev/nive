@@ -1,3 +1,5 @@
+import type * as BackendWeb from '@visomi-stack/web-backend-shared';
+import type * as Backend from '@visomi-stack/backend-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const boundary = vi.hoisted(() => ({
@@ -26,7 +28,7 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('node:http', () => ({ createServer: boundary.createServer }));
 vi.mock('@visomi-stack/web-backend-shared', async (original) => {
-  const { proxyConfiguration } = await original<typeof import('@visomi-stack/web-backend-shared')>();
+  const { proxyConfiguration } = await original<typeof BackendWeb>();
 
   return {
     proxyConfiguration,
@@ -35,7 +37,7 @@ vi.mock('@visomi-stack/web-backend-shared', async (original) => {
 });
 vi.mock('@visomi-stack/backend-db', () => ({ createDatabase: boundary.createDatabase }));
 vi.mock('@visomi-stack/backend-shared', async (original) => {
-  const shared = await original<typeof import('@visomi-stack/backend-shared')>();
+  const shared = await original<typeof Backend>();
 
   return {
     ...shared,
@@ -197,12 +199,17 @@ describe('API executable lifecycle', () => {
     const load = fails
       ? vi.fn().mockRejectedValue(new Error('SYNTHETIC_OPTIONAL_IMPORT'))
       : vi.fn().mockResolvedValue({ emitReadySignal });
-    const dynamicFunction = vi.spyOn(globalThis, 'Function').mockImplementation(function () {
+
+    function createLoader() {
       return load;
-    });
+    }
+
+    const dynamicFunction = vi.spyOn(globalThis, 'Function').mockImplementation(createLoader);
 
     try {
-      await boundary.server.listen.mock.calls[0][2]();
+      boundary.server.listen.mock.calls[0][2]();
+
+      await vi.advanceTimersByTimeAsync(0);
 
       expect(load).toHaveBeenCalledWith('@nx/js/ready-signal');
       expect(emitReadySignal).toHaveBeenCalledTimes(fails ? 0 : 1);
@@ -354,7 +361,7 @@ describe('API executable lifecycle', () => {
   });
   it('does not start listening after shutdown begins while the database is connecting', async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://synthetic/unused');
-    let ready: () => void = () => undefined;
+    let ready: () => void = noop;
 
     boundary.database.pool.query.mockImplementation(
       () =>
@@ -406,3 +413,5 @@ it.each([false, true])(
     );
   },
 );
+
+const noop = () => undefined;

@@ -1,3 +1,4 @@
+import type * as OpaqueSdk from '@serenity-kit/opaque';
 import {
   VaultError,
   scopeTuple,
@@ -8,7 +9,7 @@ import {
 } from '@visomi-stack/shared-db';
 import { WebCryptoDevices, encodeBytes } from '@visomi-stack/web-frontend-db';
 
-type Opaque = typeof import('@serenity-kit/opaque');
+type Opaque = typeof OpaqueSdk;
 type Identifiers = Awaited<ReturnType<typeof pairingCodeIdentifiers>>;
 type Answer = NonNullable<PairingCodeExchange['a1']>;
 

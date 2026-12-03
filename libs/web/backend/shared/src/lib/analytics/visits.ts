@@ -5,6 +5,10 @@ import { z } from 'zod';
 
 import type { VisitCount, VisitPeriod, VisitSummary } from '@visomi-stack/web-shared-observability';
 
+const safeError: ErrorRequestHandler = (_error, _request, response, _next) => {
+  response.sendStatus(400);
+};
+
 const utcDay = "(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date";
 const retentionDays = 90;
 const unavailable = { state: 'unavailable' } as const;
@@ -39,10 +43,10 @@ export function createVisitAnalytics(options: {
         response.sendStatus(204);
       } else if (!pool) {
         response.sendStatus(503);
-      } else if (request.get('origin') !== options.origin || !request.is('application/json')) {
-        response.sendStatus(403);
-      } else {
+      } else if (request.get('origin') === options.origin && request.is('application/json')) {
         next();
+      } else {
+        response.sendStatus(403);
       }
     },
     rateLimit({
@@ -77,9 +81,6 @@ export function createVisitAnalytics(options: {
       }
     },
   );
-  const safeError: ErrorRequestHandler = (_error, _request, response, _next) => {
-    response.sendStatus(400);
-  };
 
   router.use(safeError);
 

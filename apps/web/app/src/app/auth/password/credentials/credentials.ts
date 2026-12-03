@@ -70,16 +70,16 @@ export class PasswordCredentials {
         this.action.run(
           async () => {
             this.passkeys.cancel();
-            const { email, password } = this.model();
+            const { email: address, password } = this.model();
 
             try {
               if (this.signup) {
-                const registration = await this.passwords.signup(email, password);
+                const registration = await this.passwords.signup(address, password);
 
                 this.journey.recordSignup(registration);
                 this.journey.start('email', { flowId: registration.flowId, expiresAt: registration.expiresAt });
               } else {
-                const pending = await this.passwords.signin(email, password);
+                const pending = await this.passwords.signin(address, password);
 
                 this.journey.start('password', pending);
               }

@@ -31,7 +31,7 @@ describe('synthetic ES256 authenticator', () => {
     const second = authenticator();
     const credential = await registration(first);
     const userId = randomUUID();
-    const response = first.authenticate(challenge, origin, rpId, userId);
+    const response = first.authenticate(challenge, origin, rpId, { userId });
     const result = await verifyAuthenticationResponse({
       response,
       credential,
@@ -63,10 +63,13 @@ describe('synthetic ES256 authenticator', () => {
   it('supports explicit counter races and independent verification and backup flags', async () => {
     const device = authenticator();
     const credential = await registration(device);
-    const response = device.authenticate(challenge, origin, rpId, undefined, false, {
-      counter: 7,
-      backupEligible: true,
-      backupState: true,
+    const response = device.authenticate(challenge, origin, rpId, {
+      verified: false,
+      assertion: {
+        counter: 7,
+        backupEligible: true,
+        backupState: true,
+      },
     });
     const data = Buffer.from(response.response.authenticatorData, 'base64url');
     const result = await verifyAuthenticationResponse({

@@ -53,8 +53,7 @@ async function signSyncWrite(
   binding: WrappingContext,
   custody: DeviceCustody,
   { cursor, checkpoint, epoch }: SyncHead & { epoch: number },
-  envelope: DataEnvelope,
-  current: () => void,
+  { envelope, current }: { envelope: DataEnvelope; current: () => void },
 ) {
   const operationId = createOperationId(crypto);
   const body = {
@@ -122,7 +121,7 @@ export async function prepareSyncWrite(
 
   current();
 
-  return signSyncWrite(view.crypto, binding, custody, pin, envelope, current);
+  return signSyncWrite(view.crypto, binding, custody, pin, { envelope, current });
 }
 
 export function exampleReplica(
@@ -136,21 +135,18 @@ export function exampleReplica(
   const { binding, vault, storage, minimumEpoch, crypto, current } = options;
   const { key, ownerId } = binding;
 
-  return new SyncReplica(
-    replicaId(ownerId, key, key.scope),
-    key,
-    key.scope,
-    storage,
-    exampleTransport(options),
+  return new SyncReplica(replicaId(ownerId, key, key.scope), key, key.scope, {
+    store: storage,
+    transport: exampleTransport(options),
     crypto,
-    (envelope) => {
+    authenticate: (envelope) => {
       current();
       validateExampleEnvelope(binding, envelope);
 
       return vault.readEnvelope(envelope, false);
     },
     minimumEpoch,
-  );
+  });
 }
 
 export async function pullExamplePages(replica: SyncReplica, complete: boolean, current: () => void): Promise<void> {

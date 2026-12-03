@@ -14,9 +14,7 @@ export async function requireSyncDevice(
   context: ScopeAccess,
   key: KeyDomain,
   epoch: number,
-  authorization: DeviceAction,
-  operationId: string,
-  body: unknown,
+  { authorization, operationId, body }: { authorization: DeviceAction; operationId: string; body: unknown },
 ): Promise<void> {
   if (
     authorization.action !== 'sync' ||

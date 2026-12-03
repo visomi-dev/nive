@@ -8,7 +8,7 @@ import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
 import { normalizeEmail } from '../email/normalization';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
-import { Flows, unavailable } from '../shared/flows';
+import { Flows, unavailable, type Flow } from '../shared/flows';
 import {
   invalidate,
   lastMethod,
@@ -17,6 +17,7 @@ import {
   principal,
   requireFull,
   updatedPrincipal,
+  type Transaction,
   type User,
 } from '../shared/identity';
 import { requireFresh } from '../shared/security';
@@ -63,29 +64,8 @@ export class Google {
       throw unavailable();
     }
 
-    let payload: TokenPayload | undefined;
-
-    try {
-      const ticket = await this.client.verifyIdToken({ idToken, audience: this.config.googleClientId });
-
-      payload = ticket.getPayload();
-    } catch {
-      throw new AuthHttpError(401, 'google_token_invalid');
-    }
-
-    if (
-      !payload ||
-      !['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss) ||
-      payload.nonce !== reserved.data.nonce ||
-      !payload.sub ||
-      !payload.email ||
-      payload.email_verified !== true ||
-      !payload.exp ||
-      payload.exp * 1000 <= Date.now()
-    ) {
-      throw new AuthHttpError(401, 'google_token_invalid');
-    }
-
+    const payload = await this.verifyToken(idToken, this.config.googleClientId, reserved.data.nonce);
+    const { sub: subject } = payload;
     const email = normalizeEmail(payload.email);
     const authoritative = email.endsWith('@gmail.com') || Boolean(payload.hd);
     const issuer = 'https://accounts.google.com';
@@ -100,7 +80,7 @@ export class Google {
 
       await tx
         .update(flows)
-        .set({ data: { issuer, subject: payload!.sub, providerEmail: email } })
+        .set({ data: { issuer, subject, providerEmail: email } })
         .where(eq(flows.id, id));
     });
 
@@ -112,7 +92,7 @@ export class Google {
           userId: reserved.userId ?? undefined,
           authVersion: reserved.authVersion ?? undefined,
           email,
-          data: { issuer, subject: payload.sub, providerEmail: email },
+          data: { issuer, subject, providerEmail: email },
         },
         true,
       );
@@ -166,6 +146,33 @@ export class Google {
     });
   }
 
+  private async verifyToken(idToken: string, audience: string, nonce: string) {
+    let payload: TokenPayload | undefined;
+
+    try {
+      const ticket = await this.client.verifyIdToken({ idToken, audience });
+
+      payload = ticket.getPayload();
+    } catch {
+      throw new AuthHttpError(401, 'google_token_invalid');
+    }
+
+    if (
+      !payload ||
+      !['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss) ||
+      payload.nonce !== nonce ||
+      !payload.sub ||
+      !payload.email ||
+      payload.email_verified !== true ||
+      !payload.exp ||
+      payload.exp * 1000 <= Date.now()
+    ) {
+      throw new AuthHttpError(401, 'google_token_invalid');
+    }
+
+    return payload;
+  }
+
   private async finish(sid: string, id: string, current?: Express.User, code?: string) {
     // Email lock precedes every identity lock, including local email verification.
     return this.database.transaction(async (tx) => {
@@ -183,7 +190,7 @@ export class Google {
       const { issuer, subject, providerEmail: email } = candidate.data;
 
       // A provider subject can race across sessions with different provider emails.
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${issuer + ':' + subject}, 1))`);
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`${issuer}:${subject}`}, 1))`);
 
       await lockEmail(tx, email);
 
@@ -193,58 +200,21 @@ export class Google {
         .where(and(eq(federatedIdentities.issuer, issuer), eq(federatedIdentities.subject, subject)));
       let user: User | undefined;
 
-      if (candidate.purpose !== 'google_login') {
-        requireFull(current);
+      if (candidate.purpose === 'google_login') {
+        const loginUser = await googleLoginUser(tx, email, linked);
+
+        user = loginUser;
+      } else {
+        const active = requireFull(current);
 
         if (candidate.purpose === 'google_link') {
-          requireFresh(current, this.config);
+          requireFresh(active, this.config);
         }
 
-        const result1 = await lockIdentity(tx, sid, current!);
+        const activeUser = await lockIdentity(tx, sid, active);
 
-        user = result1;
-
-        if (
-          candidate.userId !== user.id ||
-          candidate.authVersion !== user.authVersion ||
-          (linked && linked.userId !== user.id)
-        ) {
-          throw new HttpError(409, 'google_identity_in_use');
-        }
-
-        if (candidate.purpose === 'google_reauth' && (!linked || linked.revokedAt)) {
-          throw unavailable();
-        }
-      } else {
-        if (linked) {
-          // A revoked link never becomes anonymous account-merge authority.
-          if (linked.revokedAt) {
-            throw new HttpError(409, 'google_link_required');
-          }
-
-          const result2 = await tx.select().from(users).where(eq(users.id, linked.userId)).for('update');
-
-          [user] = result2;
-        } else {
-          const result3 = await tx
-            .select()
-            .from(users)
-            .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)))
-            .for('update');
-
-          [user] = result3;
-
-          if (!user) {
-            const result4 = await tx
-              .select()
-              .from(users)
-              .where(and(eq(users.email, email), isNull(users.emailVerifiedAt)))
-              .orderBy(users.createdAt)
-              .for('update');
-
-            [user] = result4;
-          }
-        }
+        requireMatchingIdentity(candidate, activeUser, linked);
+        user = activeUser;
       }
 
       const flow = await this.proofs.locked(tx, sid, id, candidate.purpose);
@@ -292,5 +262,63 @@ export class Google {
 
       return principal(user, 'google', linked.id);
     });
+  }
+}
+
+async function googleLoginUser(
+  tx: Transaction,
+  email: string,
+  linked: typeof federatedIdentities.$inferSelect | undefined,
+) {
+  let user: User | undefined;
+
+  if (linked) {
+    // A revoked link never becomes anonymous account-merge authority.
+    if (linked.revokedAt) {
+      throw new HttpError(409, 'google_link_required');
+    }
+
+    const [found] = await tx.select().from(users).where(eq(users.id, linked.userId)).for('update');
+
+    user = found;
+  } else {
+    const [found] = await tx
+      .select()
+      .from(users)
+      .where(and(eq(users.email, email), isNotNull(users.emailVerifiedAt)))
+      .for('update');
+
+    user = found;
+
+    if (!user) {
+      const [unverified] = await tx
+        .select()
+        .from(users)
+        .where(and(eq(users.email, email), isNull(users.emailVerifiedAt)))
+        .orderBy(users.createdAt)
+        .for('update');
+
+      user = unverified;
+    }
+  }
+
+  return user;
+}
+
+function requireMatchingIdentity(
+  candidate: Flow,
+  user: User,
+  linked: typeof federatedIdentities.$inferSelect | undefined,
+) {
+  if (
+    candidate.userId !== user.id ||
+    candidate.authVersion !== user.authVersion ||
+    (linked && linked.userId !== user.id)
+  ) {
+    throw new HttpError(409, 'google_identity_in_use');
+  }
+
+  if (candidate.purpose === 'google_reauth' && (!linked || linked.revokedAt)) {
+    throw unavailable();
   }
 }

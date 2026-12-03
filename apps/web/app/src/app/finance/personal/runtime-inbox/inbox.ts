@@ -22,6 +22,7 @@ import {
   type DeviceOperation,
   type InboxEnrollment,
   type MovementInput,
+  type RuntimeCall,
   type ImportBatch,
   type Ledger,
 } from '@nive/finance';
@@ -208,88 +209,111 @@ export class Inbox {
       this.store.requireReady();
       this.online.set(true);
       this.expiresAt.set(state.expiresAt);
-      const sealed = state.proposal;
 
-      if (!sealed) {
-        this.pending.set(null);
-
-        return;
-      }
-
-      if (enrollment.decision?.id === sealed.id) {
-        await this.finishRequest('finish', enrollment, enrollment.decision, currentRequest);
-
-        return;
-      }
-
-      const crypto = this.document.defaultView!.crypto;
-      const key = await crypto.subtle.importKey('raw', unhex(enrollment.key), 'AES-GCM', false, ['decrypt']);
-      const clear = await crypto.subtle.decrypt(
-        {
-          name: 'AES-GCM',
-          iv: unhex(sealed.iv),
-          additionalData: inboxLabel(enrollment.id, sealed.id, sealed.capability),
-        },
-        key,
-        unhex(sealed.ciphertext),
-      );
-      let call: ReturnType<typeof runtimeCall.parse>;
-
-      try {
-        call = runtimeCall.parse({
-          capability: sealed.capability ?? 'prepare-import',
-          input: JSON.parse(new TextDecoder().decode(clear)),
-        });
-      } finally {
-        new Uint8Array(clear).fill(0);
-      }
-
-      if (call.capability === 'read-summary' || call.input.requestId !== sealed.id) {
-        throw new Error('invalid');
-      }
-
-      const digest = await this.digest(call);
-
-      if (this.enrollment() !== enrollment || !currentRequest()) {
-        return;
-      }
-
-      const ledger = this.store.ledger()!;
-      const replay =
-        call.capability === 'prepare-movement'
-          ? ledger.movements.some((record) => record.id === sealed.id && record.proposalDigest === digest)
-          : ledger.imports.some((record) => record.id === sealed.id && record.digest === digest);
-
-      if (replay) {
-        await this.finishRequest('finish', enrollment, { id: sealed.id, status: 'applied' }, currentRequest);
-
-        this.pending.set(null);
-
-        return;
-      }
-
-      const current = this.pending();
-
-      if (
-        current?.enrollmentId !== enrollment.id ||
-        current.id !== sealed.id ||
-        current.digest !== digest ||
-        current.capability !== call.capability
-      ) {
-        const common = { enrollmentId: enrollment.id, id: sealed.id, digest };
-
-        this.pending.set(
-          call.capability === 'prepare-import'
-            ? { ...common, capability: call.capability, batch: call.input }
-            : { ...common, capability: call.capability, movement: call.input.movement },
-        );
-      }
+      await this.receiveProposal(enrollment, state.proposal, currentRequest);
     } catch {
       if (request === this.refreshSequence && this.enrollment() === enrollment && !this.destroy.destroyed) {
         this.online.set(false);
         this.expiresAt.set(0);
       }
     }
+  }
+
+  private async receiveProposal(
+    enrollment: InboxEnrollment,
+    sealed: ReturnType<typeof inboxState.parse>['proposal'],
+    currentRequest: () => boolean,
+  ): Promise<void> {
+    if (!sealed) {
+      this.pending.set(null);
+
+      return;
+    }
+
+    if (enrollment.decision?.id === sealed.id) {
+      await this.finishRequest('finish', enrollment, enrollment.decision, currentRequest);
+
+      return;
+    }
+
+    const call = await this.decryptProposal(enrollment, sealed);
+    const digest = await this.digest(call);
+
+    if (this.enrollment() !== enrollment || !currentRequest()) {
+      return;
+    }
+
+    const ledger = this.store.ledger()!;
+    const replay =
+      call.capability === 'prepare-movement'
+        ? ledger.movements.some((record) => record.id === sealed.id && record.proposalDigest === digest)
+        : ledger.imports.some((record) => record.id === sealed.id && record.digest === digest);
+
+    if (replay) {
+      await this.finishRequest('finish', enrollment, { id: sealed.id, status: 'applied' }, currentRequest);
+
+      this.pending.set(null);
+
+      return;
+    }
+
+    const current = this.pending();
+
+    if (
+      current?.enrollmentId === enrollment.id &&
+      current.id === sealed.id &&
+      current.digest === digest &&
+      current.capability === call.capability
+    ) {
+      return;
+    }
+
+    const common = { enrollmentId: enrollment.id, id: sealed.id, digest };
+
+    this.pending.set(
+      call.capability === 'prepare-import'
+        ? { ...common, capability: call.capability, batch: call.input }
+        : { ...common, capability: call.capability, movement: call.input.movement },
+    );
+  }
+
+  private async decryptProposal(
+    enrollment: InboxEnrollment,
+    sealed: NonNullable<ReturnType<typeof inboxState.parse>['proposal']>,
+  ): Promise<Exclude<RuntimeCall, { capability: 'read-summary' }>> {
+    const view = this.document.defaultView;
+
+    if (!view) {
+      throw new Error('unavailable');
+    }
+
+    const { crypto } = view;
+    const key = await crypto.subtle.importKey('raw', unhex(enrollment.key), 'AES-GCM', false, ['decrypt']);
+    const clear = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: unhex(sealed.iv),
+        additionalData: inboxLabel(enrollment.id, sealed.id, sealed.capability),
+      },
+      key,
+      unhex(sealed.ciphertext),
+    );
+    let call: ReturnType<typeof runtimeCall.parse>;
+
+    try {
+      call = runtimeCall.parse({
+        capability: sealed.capability ?? 'prepare-import',
+        input: JSON.parse(new TextDecoder().decode(clear)),
+      });
+    } finally {
+      new Uint8Array(clear).fill(0);
+    }
+
+    if (call.capability === 'read-summary' || call.input.requestId !== sealed.id) {
+      throw new Error('invalid');
+    }
+
+    return call;
   }
 
   private async recordDecision(
@@ -304,8 +328,7 @@ export class Inbox {
     const proposal = this.currentProposal();
 
     if (
-      !proposal ||
-      proposal.id !== id ||
+      proposal?.id !== id ||
       proposal.digest !== digest ||
       !enrollment ||
       !check() ||
@@ -417,7 +440,7 @@ export class Inbox {
         return;
       }
     } else if (allowed()) {
-      const response = await this.request('/inbox/' + operation, data, code ?? enrollment.channel);
+      const response = await this.request(`/inbox/${operation}`, data, code ?? enrollment.channel);
 
       if (response.status === 204) {
         return;
@@ -472,7 +495,7 @@ export class Inbox {
     const headers = new Headers({ 'content-type': 'application/json' });
 
     if (token) {
-      headers.set('authorization', 'Bearer ' + token);
+      headers.set('authorization', `Bearer ${token}`);
     }
 
     return fetch(runtimeUrl + path, {

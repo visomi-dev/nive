@@ -69,10 +69,10 @@ it.each(['password', 'backups', 'remove-totp', 'replace-totp', 'email', 'passkey
       case 'replace-totp': {
         const next = await browser.call('POST', '/totp/setup', {});
 
-        const code = await generate({ secret: next.data.secret });
+        const nextCode = await generate({ secret: next.data.secret });
         const changed = await browser.call('POST', '/totp/confirm', {
           enrollmentId: next.data.enrollmentId,
-          code,
+          code: nextCode,
         });
 
         result = changed;

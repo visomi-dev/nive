@@ -64,7 +64,7 @@ test('uses inherited sessions for valid passkey signup, logout and sign-in throu
     headers: loginHeaders,
     data: {
       challengeId: challenge.challengeId,
-      response: device.authenticate(challenge.options.challenge, origin, '127.0.0.1', identity.user.id),
+      response: device.authenticate(challenge.options.challenge, origin, '127.0.0.1', { userId: identity.user.id }),
     },
   });
   const loggedIn = await login.json();

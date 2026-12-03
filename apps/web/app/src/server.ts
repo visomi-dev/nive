@@ -170,7 +170,7 @@ export function createApp(
           const headers = new Headers(rendered.headers);
 
           headers.delete('content-length');
-          rendered = new Response(html.replace(/__VISOMI_CSP_NONCE__/g, nonce), {
+          rendered = new Response(html.replaceAll('__VISOMI_CSP_NONCE__', nonce), {
             status: rendered.status,
             statusText: rendered.statusText,
             headers,
@@ -197,5 +197,5 @@ let defaultApp: Parameters<typeof createNodeRequestHandler>[0] | undefined;
 export const reqHandler = createNodeRequestHandler((request, response, next) => {
   defaultApp ??= createApp();
 
-  defaultApp(request, response, next);
+  return defaultApp(request, response, next);
 });

@@ -83,10 +83,10 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
     phase: 'ready',
     objectBackup: true,
     membership: { ownerId: binding.ownerId, records },
-    devices: [...head.members.values()].map(({ challenge }) => ({
-      id: challenge.deviceId,
-      ownerId: challenge.ownerId,
-      ...challenge.keys,
+    devices: [...head.members.values()].map(({ challenge: memberChallenge }) => ({
+      id: memberChallenge.deviceId,
+      ownerId: memberChallenge.ownerId,
+      ...memberChallenge.keys,
       revokedAt: null,
     })),
   };
@@ -113,7 +113,7 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
   };
   const api = {
     vault: vi.fn(async (request: string, body?: unknown): Promise<unknown> => {
-      if (request === path + '/devices') {
+      if (request === `${path}/devices`) {
         return roster;
       }
 
@@ -134,14 +134,10 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
   const signal = new AbortController().signal;
   const context = { binding, custody, storage, signal, id: 'synthetic-replica' };
   const refresh = (committed?: CheckedMembership) =>
-    readVaultMembership(
-      api as unknown as DatabaseHttp,
-      vault as unknown as VaultSession,
-      path,
-      context,
-      binding.key,
+    readVaultMembership(api as unknown as DatabaseHttp, vault as unknown as VaultSession, path, context, {
+      expected: binding.key,
       committed,
-    );
+    });
 
   return { api, vault, target, path, context, peer, head, refresh };
 }
@@ -161,11 +157,15 @@ it('reads and verifies the approver roster once for the PAKE pin and the signed 
   });
   const authenticate = vi.fn();
 
-  await expect(enrollment.approve(peer, binding.ownerId, signal, binding, authenticate, () => undefined)).resolves.toBe(
-    'approved',
-  );
+  await expect(
+    enrollment.approve(peer, binding.ownerId, signal, {
+      existing: binding,
+      verification: authenticate,
+      takePin: () => undefined,
+    }),
+  ).resolves.toBe('approved');
 
-  expect(api.vault.mock.calls.map(([request]) => request)).toEqual([path + '/devices', path + '/devices/approve']);
+  expect(api.vault.mock.calls.map(([request]) => request)).toEqual([`${path}/devices`, `${path}/devices/approve`]);
   expect(authenticate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ membership: head.pin }));
   expect(api.vault.mock.calls[1][1]).toMatchObject({
     payload: { previous: head.pin.checkpoint, change: { kind: 'approve', proof: peer } },
@@ -179,7 +179,7 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
   if (status === 429) {
     api.vault.mockImplementation(async (request, body) => {
       if (request.endsWith('/rotate')) {
-        throw new HttpErrorResponse({ status: 429 });
+        return Promise.reject(new HttpErrorResponse({ status: 429 }));
       }
 
       return send(request, body);
@@ -206,9 +206,9 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
   }
 
   expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
-    path + '/devices',
-    path + '/devices/revoke',
-    path + '/devices/rotate',
+    `${path}/devices`,
+    `${path}/devices/revoke`,
+    `${path}/devices/rotate`,
   ]);
   const revoked = membershipRecordSchema.parse(api.vault.mock.calls[1][1]);
 
@@ -226,7 +226,7 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
   vi.stubGlobal(
     'URL',
     class extends URL {
-      static override createObjectURL = vi.fn(() => 'blob:synthetic-recovery-key');
+      static override createObjectURL = vi.fn(recoveryAssetUrl);
       static override revokeObjectURL = vi.fn();
     },
   );
@@ -246,9 +246,9 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
     expect(applied.registry.devices).toHaveLength(2);
     expect(applied.verified?.head.members.get(applied.registry.devices[1].id)?.memberKind).toBe('recovery');
     expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
-      path + '/devices',
-      path + '/devices/request',
-      path + '/devices/approve',
+      `${path}/devices`,
+      `${path}/devices/request`,
+      `${path}/devices/approve`,
     ]);
   } finally {
     vi.unstubAllGlobals();
@@ -280,14 +280,10 @@ it('signs an upgrade of the confirmed frozen legacy roster using the local gener
   api.vault.mockResolvedValueOnce(frozen).mockResolvedValueOnce({ generation: 2, epoch: 8, phase: 'rotating' });
 
   const refresh = (committed?: CheckedMembership) =>
-    readVaultMembership(
-      api as unknown as DatabaseHttp,
-      vault as unknown as VaultSession,
-      path,
-      local,
-      binding.key,
+    readVaultMembership(api as unknown as DatabaseHttp, vault as unknown as VaultSession, path, local, {
+      expected: binding.key,
       committed,
-    );
+    });
 
   await expect(
     updateVaultMembership(
@@ -343,9 +339,7 @@ it('defers a signed passkey rotation during refresh and applies it on explicit u
     vault as unknown as VaultSession,
     path,
     context,
-    context.binding.key,
-    rotated,
-    true,
+    { expected: context.binding.key, committed: rotated, allowPasskey: true },
   );
 
   expect(result.binding?.key.generation).toBe(2);
@@ -356,3 +350,5 @@ it('defers a signed passkey rotation during refresh and applies it on explicit u
     true,
   );
 });
+
+const recoveryAssetUrl = () => 'blob:synthetic-recovery-key';

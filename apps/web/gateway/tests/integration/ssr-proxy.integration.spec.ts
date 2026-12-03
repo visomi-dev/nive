@@ -1,6 +1,6 @@
 import { once } from 'node:events';
-import { createServer, request as nodeRequest } from 'node:http';
-import type { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http';
+import { request as nodeRequest } from 'node:http';
+import type { IncomingHttpHeaders, OutgoingHttpHeaders, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
@@ -124,7 +124,7 @@ describe('compiled SSR forwarded-header boundary', () => {
         const headers = Object.fromEntries(
           Object.entries({ ...canonicalHeaders, ...overrides }).filter(([, value]) => value !== undefined),
         );
-        const response = await request(server, headers as OutgoingHttpHeaders);
+        const response = await request(server, headers);
 
         expect(response.status).toBe(expected);
 

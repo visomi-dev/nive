@@ -36,7 +36,7 @@ export class ExampleVaultWorkspaces {
 
   readonly page = this.result.asReadonly();
 
-  async deleteSelected(signal: AbortSignal) {
+  async deleteSelected(abortSignal: AbortSignal) {
     const item = this.deleting();
 
     if (!item?.owner) {
@@ -44,38 +44,38 @@ export class ExampleVaultWorkspaces {
     }
 
     await this.api.vault(
-      '/workspaces/' + item.tenantId + '/' + item.scopeId,
+      `/workspaces/${item.tenantId}/${item.scopeId}`,
       { confirmScopeId: item.scopeId },
-      signal,
+      abortSignal,
       'DELETE',
     );
 
-    await this.forgetLocal(item, signal);
+    await this.forgetLocal(item, abortSignal);
 
     this.deleting.set(null);
 
-    await this.load(signal);
+    await this.load(abortSignal);
   }
 
   reset(): void {
     this.result.set(null);
   }
 
-  async load(signal: AbortSignal, after?: string): Promise<void> {
+  async load(abortSignal: AbortSignal, after?: string): Promise<void> {
     const query = new URLSearchParams({ includeDeleting: 'true' });
 
     if (after) {
       query.set('after', after);
     }
 
-    const raw = await this.api.vault('/workspaces?' + query, undefined, signal);
+    const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
     const page = exampleVaultWorkspacePageSchema.parse(raw);
 
-    signal.throwIfAborted();
+    abortSignal.throwIfAborted();
     this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
   }
 
-  async forgetLocal(target: ExampleWorkspacePage['items'][number], signal: AbortSignal) {
+  async forgetLocal(target: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal) {
     const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
 
     if (!binding) {
@@ -84,7 +84,7 @@ export class ExampleVaultWorkspaces {
 
     this.vault.lockContext(binding);
 
-    const storage = await this.database.vault(binding.ownerId, signal);
+    const storage = await this.database.vault(binding.ownerId, abortSignal);
 
     try {
       await storage.deleteKey(keyDomainId(binding.ownerId, binding.key));
@@ -95,13 +95,15 @@ export class ExampleVaultWorkspaces {
     }
   }
 
-  async createWorkspace(backed: boolean, signal: AbortSignal, current: () => void) {
-    const target = await (backed ? this.startSetup(signal, !!this.page()?.items.length) : this.createHarness(signal));
+  async createWorkspace(backed: boolean, abortSignal: AbortSignal, current: () => void) {
+    const target = await (backed
+      ? this.startSetup(abortSignal, Boolean(this.page()?.items.length))
+      : this.createHarness(abortSignal));
 
     current();
 
     if (!target) {
-      await this.load(signal);
+      await this.load(abortSignal);
 
       return;
     }
@@ -115,27 +117,27 @@ export class ExampleVaultWorkspaces {
     }
   }
 
-  async startSetup(signal: AbortSignal, additional = false) {
-    const raw = await this.api.vault('/workspaces/setup', additional ? { additional: true } : {}, signal);
+  async startSetup(abortSignal: AbortSignal, additional = false) {
+    const raw = await this.api.vault('/workspaces/setup', additional ? { additional: true } : {}, abortSignal);
 
     return scopeSchema.nullable().parse(raw);
   }
 
-  async createHarness(signal: AbortSignal) {
-    const parent = await this.api.vault('/tenants', {}, signal);
+  async createHarness(abortSignal: AbortSignal) {
+    const parent = await this.api.vault('/tenants', {}, abortSignal);
     const tenant = scopeSchema.parse(parent);
     const created = await this.api.vault(
       `/tenants/${tenant.tenantId}/scopes/${tenant.scopeId}/children`,
       { kind: 'resource' },
-      signal,
+      abortSignal,
     );
 
     return scopeSchema.parse(created);
   }
 
-  async verifiedEnrollment(binding: WrappingContext | undefined, signal: AbortSignal) {
+  async verifiedEnrollment(binding: WrappingContext | undefined, abortSignal: AbortSignal) {
     // This browser may unlock offline after verified setup or pairing has pinned the server's control state.
-    const local = await (binding && this.previouslyEnrolled(binding, signal));
+    const local = await (binding && this.previouslyEnrolled(binding, abortSignal));
 
     if (binding && local) {
       return { phase: 'enrolled', binding } as const;
@@ -144,15 +146,15 @@ export class ExampleVaultWorkspaces {
     return undefined;
   }
 
-  async enrollment(target: ExampleTarget, binding: WrappingContext | undefined, signal: AbortSignal) {
-    const verified = await this.verifiedEnrollment(binding, signal);
+  async enrollment(target: ExampleTarget, binding: WrappingContext | undefined, abortSignal: AbortSignal) {
+    const verified = await this.verifiedEnrollment(binding, abortSignal);
 
     if (verified) {
       return verified;
     }
 
     try {
-      const raw = await this.api.vault(`${examplePrivatePath(target)}/devices`, undefined, signal);
+      const raw = await this.api.vault(`${examplePrivatePath(target)}/devices`, undefined, abortSignal);
       const registry = rosterSchema.parse(raw);
 
       if (!registry.objectBackup) {
@@ -173,15 +175,15 @@ export class ExampleVaultWorkspaces {
     }
   }
 
-  async openWorkspace(workspace: ExampleWorkspacePage['items'][number], signal: AbortSignal, current: () => void) {
-    const target = await this.target(workspace, signal);
+  async openWorkspace(workspace: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal, current: () => void) {
+    const target = await this.target(workspace, abortSignal);
 
     current();
 
     await this.router.navigate(['/db-example/vault'], { queryParams: target });
   }
 
-  async target({ tenantId, scopeId, objectId }: ExampleWorkspacePage['items'][number], signal: AbortSignal) {
+  async target({ tenantId, scopeId, objectId }: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal) {
     if (objectId) {
       return { tenantId, scopeId, objectId };
     }
@@ -189,13 +191,13 @@ export class ExampleVaultWorkspaces {
     // A note created before the stable scope-based ID may still be pending its first sync.
     const binding = await this.vault.localLatestBinding(exampleLocalKey({ tenantId, scopeId }));
 
-    signal.throwIfAborted();
+    abortSignal.throwIfAborted();
 
     if (!binding) {
       return { tenantId, scopeId, objectId: scopeId };
     }
 
-    const storage = await this.database.replica(binding.ownerId, signal);
+    const storage = await this.database.replica(binding.ownerId, abortSignal);
 
     try {
       const pending = await storage.pending(replicaId(binding.ownerId, binding.key, binding.key.scope));
@@ -206,8 +208,8 @@ export class ExampleVaultWorkspaces {
     }
   }
 
-  private async previouslyEnrolled(binding: WrappingContext, signal: AbortSignal) {
-    const storage = await this.database.replica(binding.ownerId, signal);
+  private async previouslyEnrolled(binding: WrappingContext, abortSignal: AbortSignal) {
+    const storage = await this.database.replica(binding.ownerId, abortSignal);
 
     try {
       const verified = await storage.hasVerifiedControl(replicaId(binding.ownerId, binding.key, binding.key.scope));

@@ -27,7 +27,7 @@ describe('isolated SMTP mailbox reader', () => {
 
       await writeFile(
         join(directory, 'mailbox.jsonl'),
-        records.map((record) => JSON.stringify(record)).join('\n') + '\n',
+        `${records.map((record) => JSON.stringify(record)).join('\n')}\n`,
       );
 
       const code = await readMailCode('synthetic@example.test');
@@ -38,7 +38,7 @@ describe('isolated SMTP mailbox reader', () => {
 
       await writeFile(
         join(directory, 'mailbox.jsonl'),
-        JSON.stringify({ to: 'synthetic@example.test', raw: 'No code' }) + '\n',
+        `${JSON.stringify({ to: 'synthetic@example.test', raw: 'No code' })}\n`,
       );
 
       await expect(readMailCode('synthetic@example.test')).rejects.toThrow('synthetic_mail_not_found');

@@ -10,6 +10,10 @@ import { KeyDevices } from './devices';
 import { OpaqueSync } from './opaque';
 import { vaultContracts as contracts } from './vault-contracts';
 
+const actor = (req: Request) => ({ sessionId: req.sessionID, principal: requireFull(req.user) });
+
+const target = ({ tenantId, scopeId }: { tenantId: string; scopeId: string }) => ({ tenantId, scopeId });
+
 export function registerVaultRoutes(
   router: Router,
   access: Access,
@@ -18,8 +22,6 @@ export function registerVaultRoutes(
 ) {
   const devices = new KeyDevices(access);
   const sync = new OpaqueSync(access, objects, realtime?.notifyVault);
-  const actor = (req: Request) => ({ sessionId: req.sessionID, principal: requireFull(req.user) });
-  const target = ({ tenantId, scopeId }: { tenantId: string; scopeId: string }) => ({ tenantId, scopeId });
   const notifyPairing = (ownerId: string) => void realtime?.notifyVaultPairing?.(ownerId).catch(() => undefined);
 
   routes.register(router, [

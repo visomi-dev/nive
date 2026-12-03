@@ -21,7 +21,7 @@ async function renderBatches() {
     fixture,
     root,
     batchIds: () => Array.from(root.querySelectorAll('tbody th'), (cell) => cell.id),
-    pageStatus: () => root.querySelector('[role="status"]')?.textContent?.replace(/\s+/g, ' ').trim(),
+    pageStatus: () => root.querySelector('[role="status"]')?.textContent?.replaceAll(/\s+/g, ' ').trim(),
   };
 }
 

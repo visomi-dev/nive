@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import type * as WebAuthnServer from '@simplewebauthn/server';
 import { verifyAuthenticationResponse, verifyRegistrationResponse } from '@simplewebauthn/server';
 import { decodeAttestationObject, isoCBOR } from '@simplewebauthn/server/helpers';
 import { authSchema, createDatabase } from '@visomi-stack/backend-db';
@@ -13,7 +14,7 @@ import { authConfig } from '../../src/auth/shared/config';
 import { Passkeys } from '../../src/auth/passkeys/service';
 
 vi.mock('@simplewebauthn/server', async (original) => {
-  const actual = await original<typeof import('@simplewebauthn/server')>();
+  const actual = await original<typeof WebAuthnServer>();
 
   return {
     ...actual,
@@ -79,7 +80,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
     const attestation = decodeAttestationObject(Buffer.from(response.response.attestationObject, 'base64url'));
     const authData = attestation.get('authData');
 
-    authData.set(Buffer.from(aaguid.replace(/-/g, ''), 'hex'), 37);
+    authData.set(Buffer.from(aaguid.replaceAll('-', ''), 'hex'), 37);
     const payload = new Map<string, Parameters<typeof isoCBOR.encode>[0]>([
       ['fmt', 'none'],
       ['attStmt', new Map()],
@@ -249,7 +250,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
       passkeys.authenticate(
         f.sid,
         pending.challengeId,
-        f.device.authenticate(pending.options.challenge, config.origin, config.rpId, f.user.id),
+        f.device.authenticate(pending.options.challenge, config.origin, config.rpId, { userId: f.user.id }),
       ),
     ).rejects.toMatchObject({ code: 'passkey_invalid' });
   });
@@ -286,7 +287,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
       passkeys.authenticate(
         f.sid,
         pending.challengeId,
-        f.device.authenticate(pending.options.challenge, config.origin, config.rpId, f.user.id),
+        f.device.authenticate(pending.options.challenge, config.origin, config.rpId, { userId: f.user.id }),
       ),
     ).rejects.toMatchObject({ code: 'passkey_invalid' });
 

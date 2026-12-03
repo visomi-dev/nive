@@ -18,13 +18,13 @@ import {
   deviceCustodyContext,
 } from '@visomi-stack/web-frontend-db';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Location } from '@angular/common';
+import type { Location } from '@angular/common';
 import { signal } from '@angular/core';
-import { Router } from '@angular/router';
+import type { Router } from '@angular/router';
 import { z } from 'zod';
 
 import type { VaultSession } from '../shared/vault/vault-session';
-import { AuthHttp } from '../auth/shared/http';
+import type { AuthHttp } from '../auth/shared/http';
 import type { DatabaseHttp } from '../shared/db/http';
 
 import { registeredVaultMethod } from './example-vault-enrollment';
@@ -50,7 +50,7 @@ export class ExamplePairingDraft {
   ) {}
 
   draftKey(owner: string) {
-    return 'visomi.vault-pairing.v1:' + owner + ':' + this.target.tenantId + ':' + this.target.scopeId;
+    return `visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`;
   }
 
   readDraft(ownerId: string, key: WrappingContext['key']) {
@@ -95,10 +95,13 @@ export class ExamplePairingDraft {
     }
 
     const staleRequest = verifiedPairing && verifiedPairing.requestId !== proof?.requestId;
-    const proofMatchesDevice = !proof || (proof.deviceId === context.deviceId && proof.ownerId === ownerId);
-    const proofMatchesDomain = !proof || keyDomainId(ownerId, proof.key) === contextDomain;
+    const proofMismatch =
+      proof &&
+      (proof.deviceId !== context.deviceId ||
+        proof.ownerId !== ownerId ||
+        keyDomainId(ownerId, proof.key) !== contextDomain);
 
-    if (staleRequest || !proofMatchesDevice || !proofMatchesDomain) {
+    if (staleRequest || proofMismatch) {
       return;
     }
 
@@ -116,13 +119,14 @@ export class ExamplePairingDraft {
     } = {},
   ) {
     const previous = this.readDraft(context.ownerId, context.key);
-    const dedicated = state.dedicated || (previous?.context.deviceId === context.deviceId && previous.dedicated);
+    const retained = previous?.context.deviceId === context.deviceId && previous.dedicated === true;
+    const dedicated = state.dedicated === true || retained;
 
-    this.dedicated.set(Boolean(dedicated));
+    this.dedicated.set(dedicated);
 
     this.view.localStorage.setItem(
       this.draftKey(context.ownerId),
-      JSON.stringify({ ...state, context, dedicated: dedicated || undefined }),
+      JSON.stringify({ ...state, context, dedicated: dedicated ? true : undefined }),
     );
   }
 
@@ -132,7 +136,7 @@ export class ExamplePairingDraft {
     );
   }
 
-  async resume(ownerId: string, key: KeyDomain, signal: AbortSignal) {
+  async resume(ownerId: string, key: KeyDomain, abortSignal: AbortSignal) {
     const draft = this.readDraft(ownerId, key);
 
     this.dedicated.set(draft?.dedicated === true);
@@ -140,7 +144,7 @@ export class ExamplePairingDraft {
     if (draft?.proof && !draft.recovering) {
       const fingerprint = await new WebCryptoDevices(this.view.crypto).fingerprint(draft.proof);
 
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
 
       return {
         context: draft.context,
@@ -163,9 +167,9 @@ export class ExamplePairingDraft {
     return new URL(this.location.prepareExternalUrl(this.router.serializeUrl(link)), this.view.location.origin).href;
   }
 
-  async publish(context: WrappingContext, proof: DeviceProof, signal: AbortSignal) {
+  async publish(context: WrappingContext, proof: DeviceProof, abortSignal: AbortSignal) {
     const published = await this.api
-      .vault(examplePrivatePath(this.target) + '/devices/pairing', proof, signal)
+      .vault(`${examplePrivatePath(this.target)}/devices/pairing`, proof, abortSignal)
       .catch((error: unknown) => {
         if (this.retired(error)) {
           this.save(context);
@@ -198,7 +202,21 @@ export async function openPairingDevice(options: {
   supplied?: Uint8Array;
   signal: AbortSignal;
 }) {
-  const { auth, view, rpId, vault, drafts, backed, ownerId, key, draft, usePin, createNew, supplied, signal } = options;
+  const {
+    auth,
+    view,
+    rpId,
+    vault,
+    drafts,
+    backed,
+    ownerId,
+    key,
+    draft,
+    usePin,
+    createNew,
+    supplied,
+    signal: abortSignal,
+  } = options;
   const base = {
     key,
     ownerId,
@@ -214,7 +232,7 @@ export async function openPairingDevice(options: {
   } else if (usePin) {
     context = { ...base, methodId: createPinMethodId(view.crypto) };
   } else if (backed && !createNew) {
-    const selected = await registeredVaultMethod(view, rpId, base, auth, signal);
+    const selected = await registeredVaultMethod(view, rpId, base, auth, abortSignal);
 
     context = selected.binding;
     unlock = selected.unlock;
@@ -226,14 +244,14 @@ export async function openPairingDevice(options: {
         credentials: view.navigator.credentials,
         crypto: view.crypto,
       },
-      signal,
+      abortSignal,
     );
 
     context = { ...base, methodId };
   }
 
   try {
-    signal.throwIfAborted();
+    abortSignal.throwIfAborted();
 
     if (backed && context.deviceId !== draft?.context.deviceId) {
       drafts.save(context, { dedicated: createNew });

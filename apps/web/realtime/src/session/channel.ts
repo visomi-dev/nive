@@ -60,12 +60,14 @@ export function attachSessionChannel(io: Server, readUser: ReadSessionUser) {
       void isCurrent(socket).then((current) => {
         checking = false;
 
-        if (socket.connected) {
-          ack(current);
+        if (!socket.connected) {
+          return;
+        }
 
-          if (!current) {
-            socket.disconnect();
-          }
+        ack(current);
+
+        if (!current) {
+          socket.disconnect();
         }
       });
     });

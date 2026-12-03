@@ -5,11 +5,13 @@ import { expect, openAccount, signup, test } from './support/fixtures';
 import { browserConsentKey } from '@visomi-stack/web-shared-observability';
 
 async function capture(page: Page, info: TestInfo, filename: string) {
-  if (info.project.name === 'auth-chromium') {
-    await page.evaluate(() => document.fonts.ready);
-
-    await page.screenshot({ path: info.outputPath(filename), animations: 'disabled' });
+  if (!(info.project.name === 'auth-chromium')) {
+    return;
   }
+
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.screenshot({ path: info.outputPath(filename), animations: 'disabled' });
 }
 
 test('keeps the continuous shell, compact navigation and nested account destinations keyboard accessible', async ({
@@ -391,7 +393,7 @@ test('switches the marketing website language with compact localized links', asy
 
   const query = '?source=language-test';
 
-  await page.goto('/en/' + query);
+  await page.goto(`/en/${query}`);
 
   const language = page.getByRole('navigation', { name: 'Language', exact: true });
   const currentEnglish = language.locator('[aria-current="true"]');
@@ -411,7 +413,7 @@ test('switches the marketing website language with compact localized links', asy
 
   await expect(spanish).toHaveAttribute('lang', 'es');
 
-  await expect(spanish).toHaveAttribute('href', '/es/' + query);
+  await expect(spanish).toHaveAttribute('href', `/es/${query}`);
 
   await expect(spanish).toHaveCSS('min-height', '44px');
 
@@ -425,7 +427,7 @@ test('switches the marketing website language with compact localized links', asy
 
   await page.keyboard.press('Enter');
 
-  await expect(page).toHaveURL('/es/' + query);
+  await expect(page).toHaveURL(`/es/${query}`);
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
@@ -451,7 +453,7 @@ test('switches the marketing website language with compact localized links', asy
 
   await expect(english).toHaveAttribute('lang', 'en');
 
-  await expect(english).toHaveAttribute('href', '/en/' + query);
+  await expect(english).toHaveAttribute('href', `/en/${query}`);
 
   await expect(english).toHaveCSS('min-height', '44px');
 
@@ -465,7 +467,7 @@ test('switches the marketing website language with compact localized links', asy
 
   await page.keyboard.press('Enter');
 
-  await expect(page).toHaveURL('/en/' + query);
+  await expect(page).toHaveURL(`/en/${query}`);
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });

@@ -146,18 +146,8 @@ export class BrowserSession implements Session {
     }
 
     const previous = this.value();
-    const changedUser = previous.user?.id !== result.user?.id;
-    const rotated = this.csrfToken !== null && this.csrfToken !== result.csrfToken;
 
-    if (!broadcast && changedUser) {
-      this.cancelOperations();
-    } else if (broadcast || previous.access !== result.access || changedUser || rotated) {
-      this.transition.update((version) => version + 1);
-    }
-
-    if (broadcast || changedUser || rotated) {
-      this.realtimeGeneration.update((value) => value + 1);
-    }
+    this.acceptTransition(previous, result, broadcast);
 
     this.revision++;
     this.csrfToken = result.csrfToken;
@@ -216,6 +206,21 @@ export class BrowserSession implements Session {
     }
 
     previous.abort();
+  }
+
+  private acceptTransition(previous: SessionSnapshot, result: SessionView, broadcast: boolean): void {
+    const changedUser = previous.user?.id !== result.user?.id;
+    const rotated = this.csrfToken !== null && this.csrfToken !== result.csrfToken;
+
+    if (!broadcast && changedUser) {
+      this.cancelOperations();
+    } else if (broadcast || previous.access !== result.access || changedUser || rotated) {
+      this.transition.update((version) => version + 1);
+    }
+
+    if (broadcast || changedUser || rotated) {
+      this.realtimeGeneration.update((value) => value + 1);
+    }
   }
 
   private restoreInitialSession(): boolean {

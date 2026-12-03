@@ -9,13 +9,13 @@ import { Theme } from '../../ui/theme/theme';
 type GoogleApi = {
   accounts: {
     id: {
-      initialize(options: {
+      initialize: (options: {
         client_id: string;
         nonce: string;
         auto_select: boolean;
         callback: (result: { credential: string }) => void;
-      }): void;
-      renderButton(
+      }) => void;
+      renderButton: (
         element: HTMLElement,
         options: {
           type: string;
@@ -26,8 +26,8 @@ type GoogleApi = {
           shape: string;
           locale: string;
         },
-      ): void;
-      cancel(): void;
+      ) => void;
+      cancel: () => void;
     };
   };
 };
@@ -58,10 +58,17 @@ export class Google {
   async button(
     element: HTMLElement,
     intent: 'login' | 'link' | 'reauth',
-    complete: (result: SessionView | (Pending & { factor: 'email' })) => void,
-    failed: (error: unknown) => void,
-    allowed: () => boolean = () => true,
-    processing: (active: boolean) => void = () => undefined,
+    {
+      complete,
+      failed,
+      allowed = () => true,
+      processing = () => undefined,
+    }: {
+      complete: (result: SessionView | (Pending & { factor: 'email' })) => void;
+      failed: (error: unknown) => void;
+      allowed?: () => boolean;
+      processing?: (active: boolean) => void;
+    },
   ): Promise<void> {
     this.buttonLifetime?.abort();
     this.renderingState.set(false);
@@ -120,18 +127,22 @@ export class Google {
             idToken: result.credential,
           })
           .then((value) => {
-            if (!lifetime.aborted && !cancellation.aborted) {
-              active = false;
-              processing(false);
-              complete(value);
+            if (!(!lifetime.aborted && !cancellation.aborted)) {
+              return;
             }
+
+            active = false;
+            processing(false);
+            complete(value);
           })
           .catch((error) => {
-            if (!lifetime.aborted && !cancellation.aborted) {
-              active = false;
-              processing(false);
-              failed(error);
+            if (!(!lifetime.aborted && !cancellation.aborted)) {
+              return;
             }
+
+            active = false;
+            processing(false);
+            failed(error);
           });
       },
     });
@@ -189,7 +200,7 @@ export class Google {
   }
 
   unlink(id: string): Promise<SessionResult | null> {
-    return this.http.request('DELETE', '/google/' + encodeURIComponent(id));
+    return this.http.request('DELETE', `/google/${encodeURIComponent(id)}`);
   }
 
   private load(): Promise<GoogleApi> {
@@ -213,7 +224,7 @@ export class Google {
       // Google requires an executable external script; Angular templates do not execute script elements.
       const script = this.document.createElement('script');
 
-      script.src = 'https://accounts.google.com/gsi/client?hl=' + this.language;
+      script.src = `https://accounts.google.com/gsi/client?hl=${this.language}`;
       script.async = true;
 
       if (this.nonce) {

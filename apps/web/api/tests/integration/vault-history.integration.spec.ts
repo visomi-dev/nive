@@ -20,7 +20,7 @@ it('binds historical grants to the current signer, recipient, generation and exa
   const created = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', push(signer, first));
 
   expect(created.status).toBe(200);
-  const path = vaultBase(f.target) + '/devices';
+  const path = `${vaultBase(f.target)}/devices`;
   let head = await membershipHead(f.owner, f.target);
   const commit = async (action: string, record: MembershipRecord) => {
     await expect(f.owner.call(path + action, 'POST', record)).resolves.toMatchObject({ status: 200 });
@@ -61,18 +61,27 @@ it('binds historical grants to the current signer, recipient, generation and exa
     const proof = await request(f.owner, f.target, recipient);
     const delivery = deliver(proof);
     const historical = deliver(proof, 1);
-    const history: DeviceDelivery[] =
-      variant === 'future'
-        ? [delivery]
-        : variant === 'duplicate'
-          ? [historical, historical]
-          : variant === 'recipient'
-            ? [{ ...historical, binding: { ...historical.binding, ownerId: signer.id } }]
-            : [historical];
+    let history: DeviceDelivery[];
+
+    switch (variant) {
+      case 'future':
+        history = [delivery];
+        break;
+      case 'duplicate':
+        history = [historical, historical];
+        break;
+      case 'recipient':
+        history = [{ ...historical, binding: { ...historical.binding, ownerId: signer.id } }];
+        break;
+      case 'unsigned':
+        history = [historical];
+        break;
+    }
+
     const change = { kind: 'approve' as const, memberKind: 'device' as const, proof, delivery };
     const record = await transition(signer, head, variant === 'unsigned' ? change : { ...change, history });
     const input = { ...record, payload: { ...record.payload, change: { ...change, history } } };
-    const result = await f.owner.call(path + '/approve', 'POST', input);
+    const result = await f.owner.call(`${path}/approve`, 'POST', input);
 
     expect(result.status).toBe(400);
     expect(result.body).toEqual({ error: 'device_proof_invalid' });
@@ -98,7 +107,13 @@ it('binds historical grants to the current signer, recipient, generation and exa
   const second = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
     'POST',
-    push(signer, first, syncHeadSchema.parse(created.body), approved.payload.epoch, 1, undefined, 'record', 2),
+    push(signer, first, {
+      head: syncHeadSchema.parse(created.body),
+      epoch: approved.payload.epoch,
+      revision: 1,
+      kind: 'record',
+      generation: 2,
+    }),
   );
 
   expect(second.status).toBe(200);
@@ -108,16 +123,16 @@ it('binds historical grants to the current signer, recipient, generation and exa
   const candidate = identity(recipient.encryption);
 
   for (const complete of [false, true]) {
-    const proof = await request(f.owner, f.target, candidate);
-    const history = complete ? [deliver(proof, 1), deliver(proof, 2)] : [deliver(proof, 1)];
-    const body = await transition(signer, head, {
+    const candidateProof = await request(f.owner, f.target, candidate);
+    const history = complete ? [deliver(candidateProof, 1), deliver(candidateProof, 2)] : [deliver(candidateProof, 1)];
+    const transitionBody = await transition(signer, head, {
       kind: 'approve',
       memberKind: 'device',
-      proof,
-      delivery: deliver(proof),
+      proof: candidateProof,
+      delivery: deliver(candidateProof),
       history,
     });
-    const result = await f.owner.call(path + '/approve', 'POST', body);
+    const result = await f.owner.call(`${path}/approve`, 'POST', transitionBody);
 
     expect(result.status).toBe(complete ? 200 : 409);
 

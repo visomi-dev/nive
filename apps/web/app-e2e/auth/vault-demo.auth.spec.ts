@@ -33,10 +33,10 @@ async function expectCenteredCard(card: Locator): Promise<void> {
   await expect(card).toBeVisible();
 
   const offset = await card.evaluate((element) => {
-    const card = element.getBoundingClientRect();
+    const cardBounds = element.getBoundingClientRect();
     const container = element.parentElement!.getBoundingClientRect();
 
-    return Math.abs(card.left + card.width / 2 - (container.left + container.width / 2));
+    return Math.abs(cardBounds.left + cardBounds.width / 2 - (container.left + container.width / 2));
   });
 
   expect(offset).toBeLessThanOrEqual(1);
@@ -540,7 +540,7 @@ test.describe('Vault passkey setup in Chromium', () => {
             }),
         });
       },
-      Array.from(Buffer.from(foreign, 'base64')),
+      [...Buffer.from(foreign, 'base64')],
     );
 
     const asserted: string[] = [];

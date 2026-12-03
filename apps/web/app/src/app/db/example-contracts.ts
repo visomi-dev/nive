@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  type exampleWorkspacePageSchema,
   keyDomainSchema,
   membershipLogSchema,
   deviceChallengeSchema,
@@ -9,7 +10,6 @@ import {
   syntheticHybridPolicy,
   exampleWorkspaceTargetSchema,
   exampleVaultTargetSchema,
-  exampleWorkspacePageSchema,
   type KeyDomain,
   type WrappingContext,
   type DataEnvelope,

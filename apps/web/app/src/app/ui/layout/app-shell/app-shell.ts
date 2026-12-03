@@ -51,7 +51,7 @@ export class AppShell {
 
   protected readonly skipHref = computed(() => {
     // A bare fragment resolves against the localized base, not the current routed page.
-    return this.location.prepareExternalUrl(this.path() + '#' + this.contentId());
+    return this.location.prepareExternalUrl(`${this.path()}#${this.contentId()}`);
   });
 
   readonly sidebarCompact = input(false, { alias: 'sidebar-compact', transform: booleanAttribute });

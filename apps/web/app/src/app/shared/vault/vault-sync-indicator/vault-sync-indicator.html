@@ -2,11 +2,7 @@
 
 <span role="status" [attr.aria-label]="label() || null">
   @if (label(); as status) {
-    <span
-      appUI="badge"
-      class="max-sm:sr-only"
-      [tone]="phase === 'retry' ? 'warning' : phase === 'synced' ? 'success' : 'neutral'"
-    >
+    <span appUI="badge" class="max-sm:sr-only" [tone]="tone()">
       {{ status }}
     </span>
 

@@ -8,9 +8,9 @@ const desktop = { width: 1366, height: 900 };
 const mobile = { width: 390, height: 844 };
 
 const surfaces = [
-  { name: 'website', path: (locale: string) => '/' + locale + '/' },
-  { name: 'app', path: (locale: string) => '/app/' + locale + '/home', prepare: signup },
-  { name: 'sign-in', path: (locale: string) => '/app/' + locale + '/auth/sign-in/password' },
+  { name: 'website', path: (locale: string) => `/${locale}/` },
+  { name: 'app', path: (locale: string) => `/app/${locale}/home`, prepare: signup },
+  { name: 'sign-in', path: (locale: string) => `/app/${locale}/auth/sign-in/password` },
 ];
 
 const appearances = [
@@ -21,11 +21,13 @@ const appearances = [
 const acknowledgments = { en: 'Thanks for sharing.', es: 'Gracias' };
 
 async function capture(page: Page, info: TestInfo, name: string) {
-  if (info.project.name === 'auth-chromium') {
-    await page.evaluate(() => document.fonts.ready);
-
-    await page.screenshot({ path: info.outputPath(name + '.png'), animations: 'disabled' });
+  if (!(info.project.name === 'auth-chromium')) {
+    return;
   }
+
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' });
 }
 
 async function verifyPlacement(page: Page, card: Locator, viewport: typeof desktop, inWorkspace: boolean) {
@@ -49,13 +51,15 @@ async function verifyPlacement(page: Page, card: Locator, viewport: typeof deskt
 }
 
 async function captureAfterScroll(page: Page, card: Locator, info: TestInfo, name: string, viewport: typeof mobile) {
-  if (viewport === mobile) {
-    await card.scrollIntoViewIfNeeded();
-
-    await expect(card).toBeInViewport({ ratio: 1 });
-
-    await capture(page, info, name + '-card');
+  if (!(viewport === mobile)) {
+    return;
   }
+
+  await card.scrollIntoViewIfNeeded();
+
+  await expect(card).toBeInViewport({ ratio: 1 });
+
+  await capture(page, info, `${name}-card`);
 }
 
 async function verifyWorkspaceClearance(page: Page, card: Locator, desktopViewport: boolean) {
@@ -94,7 +98,7 @@ async function verifyWorkspaceClearance(page: Page, card: Locator, desktopViewpo
 }
 
 for (const surface of surfaces) {
-  test('places the localized consent card on ' + surface.name, async ({ page }, info) => {
+  test(`places the localized consent card on ${surface.name}`, async ({ page }, info) => {
     await surface.prepare?.(page);
 
     for (const appearance of appearances) {
@@ -110,7 +114,7 @@ for (const surface of surfaces) {
       const left = card.getByRole('button', { name: copy.reject, exact: true });
       const right = card.getByRole('button', { name: copy.accept, exact: true });
       const purpose = card.getByRole('link', { name: copy.purposeLink });
-      const captureName = surface.name + '-' + appearance.name;
+      const captureName = `${surface.name}-${appearance.name}`;
 
       await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
 
@@ -120,7 +124,7 @@ for (const surface of surfaces) {
 
       await expect(card.locator(':focus')).toHaveCount(0);
 
-      await expect(purpose).toHaveAttribute('href', '/' + appearance.locale + '/privacy/');
+      await expect(purpose).toHaveAttribute('href', `/${appearance.locale}/privacy/`);
 
       await verifyPlacement(page, card, appearance.viewport, surface.name === 'app');
 

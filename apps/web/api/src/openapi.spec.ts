@@ -5,10 +5,10 @@ import { createInjector } from '@visomi-stack/backend-shared';
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
 import express, { json, type Request, type RequestHandler, type Response } from 'express';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { z } from 'zod';
+import { type z } from 'zod';
 
 import { createApp } from './app';
-import { devicesContracts, type RequestApprovalInput } from './auth/devices/contract';
+import type { devicesContracts, RequestApprovalInput } from './auth/devices/contract';
 import { DevicesController } from './auth/devices/controller';
 import { createDeviceRouter } from './auth/devices/router';
 import { Devices } from './auth/devices/service';
@@ -17,7 +17,7 @@ import { googleContracts } from './auth/google/contract';
 import { loginPasswordSchema, newPasswordSchema } from './auth/password/schema';
 import { SessionResponses } from './auth/sessions/response';
 import { AUTHORIZATION_POLICY, Authorization, denyPermissions } from './auth/shared/authorization';
-import { authContracts, createOpenApiDocument } from './openapi';
+import { authContracts, type createOpenApiDocument } from './openapi';
 
 function dispatch(app: RequestHandler, path: string, body?: unknown, method = 'GET') {
   const request = new IncomingMessage(new Socket()) as Request;
@@ -62,19 +62,19 @@ describe('authentication contracts and injectable HTTP controllers', () => {
       new Set(authContracts.map((contract) => contract.path)).size + 2,
     );
     for (const contract of authContracts) {
-      const path = contract.path.replace(/:id/g, '{id}');
-      const operation = standalone.body.paths![path]![contract.method]!;
+      const path = contract.path.replaceAll(':id', '{id}');
+      const operation = standalone.body.paths![path][contract.method]!;
 
       expect(operation.operationId).toBe(contract.operationId);
       expect(operation.responses).toEqual(
         expect.objectContaining({ 429: expect.any(Object), 503: expect.any(Object) }),
       );
     }
-    expect(standalone.body.paths!['/auth/password/verify']!.post!.security).toEqual([
+    expect(standalone.body.paths!['/auth/password/verify'].post!.security).toEqual([
       { sessionCookie: [], csrf: [] },
       { localSessionCookie: [], csrf: [] },
     ]);
-    expect(standalone.body.paths!['/auth/sessions/{id}']!.delete!.parameters).toEqual([
+    expect(standalone.body.paths!['/auth/sessions/{id}'].delete!.parameters).toEqual([
       expect.objectContaining({ in: 'path', name: 'id', required: true }),
     ]);
     expect(standalone.body.components!.securitySchemes).toEqual(

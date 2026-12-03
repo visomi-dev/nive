@@ -157,14 +157,7 @@
         <fieldset class="grid gap-2 sm:grid-cols-3">
           <legend>{{ sourceLabel(row.original) }}</legend>
 
-          @if (
-            row.original.needsReview ||
-            row.original.source.format === 'cfdi' ||
-            !row.original.kind ||
-            !row.original.amountMinor ||
-            !row.original.date ||
-            !row.original.currency
-          ) {
+          @if (needsReview(row.original)) {
             <p class="sm:col-span-3" i18n="@@importUncertain">
               Check the source and confirm the missing or uncertain values.
             </p>

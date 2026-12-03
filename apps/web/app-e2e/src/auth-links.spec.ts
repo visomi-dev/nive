@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.route('**/telemetry/config', (route) => route.fulfill({ json: {} }));
@@ -35,56 +35,14 @@ for (const locale of ['en', 'es']) {
 
           await page.evaluate(() => document.fonts.ready);
 
-          const footer = page.locator('section > footer');
-          const links = footer.getByRole('link');
-
-          await expect(links).toHaveCount(destinations.length);
-
-          const bounds = await footer.boundingBox();
-
-          expect(bounds).not.toBeNull();
-          const boxes: { y: number; height: number }[] = [];
-
-          for (let index = 0; index < destinations.length; index++) {
-            const link = links.nth(index);
-
-            await expect(link).toHaveAttribute('href', `/app/${locale}/auth/${destinations[index]}`);
-
-            await expect(link).toBeVisible();
-
-            const box = await link.boundingBox();
-
-            expect(box).not.toBeNull();
-            expect(box!.height).toBeGreaterThanOrEqual(44);
-            const group = await link.evaluate((element) => {
-              const rect = (
-                element.parentElement?.tagName === 'P' ? element.parentElement : element
-              ).getBoundingClientRect();
-
-              return { x: rect.x, width: rect.width };
-            });
-
-            expect(Math.abs(group.x + group.width / 2 - (bounds!.x + bounds!.width / 2))).toBeLessThanOrEqual(1);
-
-            boxes.push(box!);
-          }
-
-          const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
-
-          expect(fits).toBe(true);
-
-          for (const [index, box] of boxes.slice(1).entries()) {
-            expect(box.y - (boxes[index].y + boxes[index].height)).toBeGreaterThanOrEqual(12);
-          }
+          await checkFooter(page, locale, destinations);
 
           await page.screenshot({
             path: testInfo.outputPath(`${locale}-${theme}-${width}-${path.replace('/', '-')}.png`),
             fullPage: true,
           });
 
-          for (const [nextPath] of routes.slice(routeIndex + 1, routeIndex + 2)) {
-            await page.locator(`section a[href="/app/${locale}/auth/${nextPath}"]`).click();
-          }
+          await followNextLink(page, locale, routes[routeIndex + 1]?.[0]);
         }
 
         const password = page.locator('#account-password');
@@ -136,4 +94,58 @@ for (const locale of ['en', 'es']) {
       }
     }
   });
+}
+
+async function checkFooter(page: Page, locale: string, destinations: readonly string[]): Promise<void> {
+  const footer = page.locator('section > footer');
+  const links = footer.getByRole('link');
+
+  await expect(links).toHaveCount(destinations.length);
+
+  const bounds = await footer.boundingBox();
+
+  if (!bounds) {
+    throw new Error('Authentication footer is missing');
+  }
+
+  const boxes: { y: number; height: number }[] = [];
+
+  for (let index = 0; index < destinations.length; index++) {
+    const link = links.nth(index);
+
+    await expect(link).toHaveAttribute('href', `/app/${locale}/auth/${destinations[index]}`);
+
+    await expect(link).toBeVisible();
+
+    const box = await link.boundingBox();
+
+    if (!box) {
+      throw new Error('Authentication footer link is missing');
+    }
+
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    const group = await link.evaluate((element) => {
+      const rect = (element.parentElement?.tagName === 'P' ? element.parentElement : element).getBoundingClientRect();
+
+      return { x: rect.x, width: rect.width };
+    });
+
+    expect(Math.abs(group.x + group.width / 2 - (bounds.x + bounds.width / 2))).toBeLessThanOrEqual(1);
+
+    boxes.push(box);
+  }
+
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+  expect(fits).toBe(true);
+
+  for (const [index, box] of boxes.slice(1).entries()) {
+    expect(box.y - (boxes[index].y + boxes[index].height)).toBeGreaterThanOrEqual(12);
+  }
+}
+
+async function followNextLink(page: Page, locale: string, nextPath: string | undefined): Promise<void> {
+  if (nextPath) {
+    await page.locator(`section a[href="/app/${locale}/auth/${nextPath}"]`).click();
+  }
 }

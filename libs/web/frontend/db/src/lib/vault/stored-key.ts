@@ -32,9 +32,7 @@ export async function withStoredKey<T>(
   storage: VaultStorage,
   unlock: VaultUnlock,
   crypto: WebCryptoCipher,
-  binding: WrappingContext,
-  current: () => void,
-  work: (raw: Uint8Array) => Promise<T>,
+  { binding, current, work }: { binding: WrappingContext; current: () => void; work: (raw: Uint8Array) => Promise<T> },
 ): Promise<T> {
   const envelope = await storage.getKey(keyDomainId(binding.ownerId, binding.key));
 
@@ -44,16 +42,14 @@ export async function withStoredKey<T>(
     throw new VaultError('recovery-required');
   }
 
-  return withUnwrappedKey(unlock, crypto, binding, envelope, current, work);
+  return withUnwrappedKey(unlock, crypto, binding, { envelope, current, work });
 }
 
 export async function withUnwrappedKey<T>(
   unlock: VaultUnlock,
   crypto: WebCryptoCipher,
   binding: WrappingContext,
-  envelope: WrappedKey,
-  current: () => void,
-  work: (raw: Uint8Array) => Promise<T>,
+  { envelope, current, work }: { envelope: WrappedKey; current: () => void; work: (raw: Uint8Array) => Promise<T> },
 ): Promise<T> {
   let secret: Uint8Array | undefined;
   let raw: Uint8Array | undefined;
@@ -82,9 +78,7 @@ export async function storeHistoricalKey(
   storage: VaultStorage,
   unlock: VaultUnlock,
   crypto: WebCryptoCipher,
-  binding: WrappingContext,
-  supplied: Uint8Array,
-  current: () => void,
+  { binding, supplied, current }: { binding: WrappingContext; supplied: Uint8Array; current: () => void },
 ): Promise<void> {
   const raw = Uint8Array.from(supplied);
   let secret: Uint8Array | undefined;
@@ -125,10 +119,12 @@ export async function storeGenerationKey(
   storage: VaultStorage,
   unlock: VaultUnlock,
   crypto: WebCryptoCipher,
-  binding: WrappingContext,
-  current: () => void,
-  supplied?: Uint8Array,
-  exhausted = false,
+  {
+    binding,
+    current,
+    supplied,
+    exhausted = false,
+  }: { binding: WrappingContext; current: () => void; supplied?: Uint8Array; exhausted?: boolean },
 ) {
   const id = keyDomainId(binding.ownerId, binding.key);
   let secret: Uint8Array | undefined;

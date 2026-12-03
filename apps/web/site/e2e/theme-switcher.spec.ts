@@ -39,7 +39,7 @@ for (const [adapter, path] of [
 
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-        const icons = Array.from(button.querySelectorAll('svg'))
+        const icons = [...button.querySelectorAll('svg')]
           .flatMap((icon) => icon.getAnimations())
           .filter((animation) => animation instanceof CSSAnimation);
         // Sample the elements whose colors are asserted. Descendant transitions can restart as inherited colors change.
@@ -138,7 +138,7 @@ for (const [adapter, path] of [
         // Allow both adapters to commit their theme before sampling the actual rendered motion.
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-        const icons = Array.from(button.querySelectorAll('svg'));
+        const icons = [...button.querySelectorAll('svg')];
         const animations = icons
           .flatMap((icon) => icon.getAnimations())
           .filter((animation) => animation instanceof CSSAnimation);

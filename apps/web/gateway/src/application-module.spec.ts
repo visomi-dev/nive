@@ -76,7 +76,7 @@ describe('compiled Angular boundary', () => {
       const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
       try {
-        const rendered = await fetch(origin + '/app/en/');
+        const rendered = await fetch(`${origin}/app/en/`);
 
         await rendered.text();
 
@@ -86,7 +86,7 @@ describe('compiled Angular boundary', () => {
         );
         const rejected = await new Promise<{ status: number; body: string }>((resolve, reject) => {
           const request = nodeRequest(
-            origin + '/app/en/?private=SYNTHETIC_PRIVATE_QUERY',
+            `${origin}/app/en/?private=SYNTHETIC_PRIVATE_QUERY`,
             {
               headers: { host: 'SYNTHETIC_PRIVATE_HOST.example.test' },
             },

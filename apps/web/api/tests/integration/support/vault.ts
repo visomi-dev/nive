@@ -38,7 +38,8 @@ import { expect } from 'vitest';
 
 import { membershipCrypto } from '../../../src/db/device-proof';
 
-import { base, fixture } from './persistence';
+import type { fixture } from './persistence';
+import { base } from './persistence';
 
 export type Fixture = Awaited<ReturnType<typeof fixture>>;
 export type Client = Fixture['owner'];
@@ -86,8 +87,7 @@ export function authorize(
   key: KeyDomain,
   epoch: number,
   action: DeviceAction['action'],
-  body: unknown,
-  operationId: string = randomUUID(),
+  { body, operationId = randomUUID() }: { body: unknown; operationId?: string },
 ): DeviceAction {
   const value = { key, deviceId: device.id, epoch, action, operationId, bodyHash: digest(JSON.stringify(body)) };
   const signature = sign('sha256', Buffer.from(deviceActionMessage(value)), {
@@ -197,14 +197,25 @@ export async function signedMembership(
 export function push(
   device: Identity,
   challenge: DeviceChallenge,
-  head: SyncHead = { cursor: 0, checkpoint: null },
-  epoch = 1,
-  revision = 1,
-  id: string = randomUUID(),
-  kind: DataContext['kind'] = 'record',
-  generation = challenge.key.generation,
-  plaintext?: Buffer,
-  rawDataKey = Buffer.alloc(32, 7),
+  {
+    head = { cursor: 0, checkpoint: null },
+    epoch = 1,
+    revision = 1,
+    id = randomUUID(),
+    kind = 'record',
+    generation = challenge.key.generation,
+    plaintext,
+    rawDataKey = Buffer.alloc(32, 7),
+  }: {
+    head?: SyncHead;
+    epoch?: number;
+    revision?: number;
+    id?: string;
+    kind?: DataContext['kind'];
+    generation?: number;
+    plaintext?: Buffer;
+    rawDataKey?: Buffer<ArrayBuffer>;
+  } = {},
 ) {
   const context: DataContext = {
     key: { ...challenge.key, generation },
@@ -235,5 +246,5 @@ export function push(
   const operationId = createOperationId(globalThis.crypto);
   const body = { protocol: 1 as const, operationId, expectedRevision: revision - 1, head, envelope };
 
-  return { ...body, authorization: authorize(device, context.key, epoch, 'sync', body, operationId) };
+  return { ...body, authorization: authorize(device, context.key, epoch, 'sync', { body, operationId }) };
 }

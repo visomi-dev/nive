@@ -9,7 +9,8 @@ import {
   type SigningPin,
 } from '@visomi-stack/shared-db';
 
-import { ApproverPairingCode, RecipientPairingCode } from './example-pairing-code';
+import type { ApproverPairingCode } from './example-pairing-code';
+import { RecipientPairingCode } from './example-pairing-code';
 import { watchVaultPairing } from './example-vault-pairing-watch';
 
 type RecipientEnd = 'unconfirmed' | 'expired' | 'cancelled';
@@ -70,7 +71,7 @@ export class ExamplePairingExchange {
   }
 
   hasPin(): boolean {
-    return !!this.recipientPin;
+    return Boolean(this.recipientPin);
   }
 
   takePin(): Uint8Array | undefined {
@@ -88,7 +89,7 @@ export class ExamplePairingExchange {
 
   watchRecipient<Approval>(
     proof: DeviceProof,
-    signal: AbortSignal,
+    abortSignal: AbortSignal,
     checkpoint: (signer?: SigningPin) => void,
     readApproval: () => Promise<Approval | false>,
     onApproved: (auto: boolean, approval: Approval) => void,
@@ -99,9 +100,9 @@ export class ExamplePairingExchange {
       async () => {
         try {
           const expired = Date.parse(proof.expiresAt) <= Date.now();
-          const exchange = await (expired ? null : this.readPairingCode(proof, signal));
+          const exchange = await (expired ? null : this.readPairingCode(proof, abortSignal));
 
-          signal.throwIfAborted();
+          abortSignal.throwIfAborted();
 
           if (exchange === undefined) {
             return;
@@ -113,7 +114,7 @@ export class ExamplePairingExchange {
             if (Boolean(exchange.r2) !== Boolean(this.authenticatedSigner)) {
               end();
             } else if (!this.authenticatedSigner && exchange.a1) {
-              await this.acceptApprover(proof, exchange.a1, signal, checkpoint);
+              await this.acceptApprover(proof, exchange.a1, abortSignal, checkpoint);
             }
 
             return;
@@ -127,7 +128,7 @@ export class ExamplePairingExchange {
 
           const approval = await readApproval().catch(() => undefined);
 
-          signal.throwIfAborted();
+          abortSignal.throwIfAborted();
 
           if (approval === undefined) {
             return;
@@ -146,7 +147,7 @@ export class ExamplePairingExchange {
             retired = true;
           }
         } catch {
-          if (!signal.aborted) {
+          if (!abortSignal.aborted) {
             end();
           }
         }
@@ -160,7 +161,7 @@ export class ExamplePairingExchange {
       }
 
       watch.stop();
-      signal.removeEventListener('abort', stop);
+      abortSignal.removeEventListener('abort', stop);
     };
     const end = () => {
       stop();
@@ -172,34 +173,34 @@ export class ExamplePairingExchange {
 
     this.wakeRecipient = watch.wake;
 
-    if (signal.aborted) {
+    if (abortSignal.aborted) {
       stop();
     } else {
-      signal.addEventListener('abort', stop, { once: true });
+      abortSignal.addEventListener('abort', stop, { once: true });
     }
 
     return stop;
   }
 
-  async startRecipient(proof: DeviceProof, signal: AbortSignal, pin?: Uint8Array): Promise<void> {
+  async startRecipient(proof: DeviceProof, abortSignal: AbortSignal, pin?: Uint8Array): Promise<void> {
     const cancellation = new AbortController();
-    const active = AbortSignal.any([signal, cancellation.signal]);
+    const active = AbortSignal.any([abortSignal, cancellation.signal]);
     const timeout = AbortSignal.timeout(Math.min(300_000, Math.max(0, Date.parse(proof.expiresAt) - Date.now())));
     const cancel = () => {
       this.wasCancelled = true;
 
-      if (!this.authenticatedSigner) {
-        this.endRecipient();
-      } else {
+      if (this.authenticatedSigner) {
         this.clearRecipient();
+      } else {
+        this.endRecipient();
       }
     };
     const expire = () => {
-      if (!this.authenticatedSigner) {
-        this.endRecipient('expired');
-      } else {
+      if (this.authenticatedSigner) {
         this.recipientPin?.fill(0);
         this.recipientPin = undefined;
+      } else {
+        this.endRecipient('expired');
       }
     };
 
@@ -238,7 +239,7 @@ export class ExamplePairingExchange {
     proof: DeviceProof,
     signer: SigningPin,
     attempt: ApproverPairingCode,
-    signal: AbortSignal,
+    abortSignal: AbortSignal,
   ): Promise<void> {
     const { requestId } = proof;
 
@@ -246,7 +247,7 @@ export class ExamplePairingExchange {
       throw new VaultError('corrupt');
     }
 
-    const exchange = await this.readPairingCode(proof, signal);
+    const exchange = await this.readPairingCode(proof, abortSignal);
 
     if (exchange === undefined) {
       throw new PairingCodeReadUnavailable();
@@ -262,7 +263,7 @@ export class ExamplePairingExchange {
       throw new VaultError('corrupt');
     }
 
-    signal.throwIfAborted();
+    abortSignal.throwIfAborted();
     this.buildingReviews.add(requestId);
 
     const a1 = await attempt
@@ -274,10 +275,10 @@ export class ExamplePairingExchange {
       })
       .finally(() => this.buildingReviews.delete(requestId));
 
-    signal.throwIfAborted();
+    abortSignal.throwIfAborted();
 
     try {
-      await this.send(proof, signal, { step: 'a1', a1 });
+      await this.send(proof, abortSignal, { step: 'a1', a1 });
     } catch (error) {
       if (requestRejected(error)) {
         throw error;
@@ -285,9 +286,9 @@ export class ExamplePairingExchange {
       // Read the relay next. A lost reply can leave A1 committed.
     }
 
-    const r2 = await this.waitForRecipient(proof, signal);
+    const r2 = await this.waitForRecipient(proof, abortSignal);
 
-    signal.throwIfAborted();
+    abortSignal.throwIfAborted();
     attempt.finish(r2);
   }
 
@@ -316,17 +317,17 @@ export class ExamplePairingExchange {
     }
   }
 
-  private waitForRecipient(proof: DeviceProof, signal: AbortSignal): Promise<string> {
-    signal.throwIfAborted();
+  private waitForRecipient(proof: DeviceProof, abortSignal: AbortSignal): Promise<string> {
+    abortSignal.throwIfAborted();
 
     return new Promise<string>((resolve, reject) => {
       const watch = watchVaultPairing(
         this.view,
         async () => {
           try {
-            const exchange = await this.readPairingCode(proof, signal);
+            const exchange = await this.readPairingCode(proof, abortSignal);
 
-            signal.throwIfAborted();
+            abortSignal.throwIfAborted();
 
             if (exchange === null || (exchange && !exchange.a1) || Date.parse(proof.expiresAt) <= Date.now()) {
               throw new VaultError('corrupt');
@@ -347,7 +348,7 @@ export class ExamplePairingExchange {
       const stop = () => {
         this.wakeApprover = undefined;
         watch.stop();
-        signal.removeEventListener('abort', cancel);
+        abortSignal.removeEventListener('abort', cancel);
       };
       const cancel = () => {
         stop();
@@ -355,19 +356,19 @@ export class ExamplePairingExchange {
       };
 
       this.wakeApprover = watch.wake;
-      signal.addEventListener('abort', cancel, { once: true });
+      abortSignal.addEventListener('abort', cancel, { once: true });
     });
   }
 
-  private async readPairingCode(proof: DeviceProof, signal: AbortSignal) {
+  private async readPairingCode(proof: DeviceProof, abortSignal: AbortSignal) {
     let raw: unknown;
 
     try {
-      const response = await this.send(proof, signal);
+      const response = await this.send(proof, abortSignal);
 
       raw = response;
     } catch (error) {
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
 
       if (this.retired(error)) {
         return null;
@@ -386,7 +387,7 @@ export class ExamplePairingExchange {
   private async acceptApprover(
     proof: DeviceProof,
     answer: NonNullable<PairingCodeExchange['a1']>,
-    signal: AbortSignal,
+    abortSignal: AbortSignal,
     checkpoint: (signer?: SigningPin) => void,
   ): Promise<void> {
     const attempt = this.recipientAttempt;
@@ -396,7 +397,7 @@ export class ExamplePairingExchange {
       throw new VaultError('corrupt');
     }
 
-    const active = AbortSignal.any([signal, cancellation.signal]);
+    const active = AbortSignal.any([abortSignal, cancellation.signal]);
     const { signer } = answer;
 
     active.throwIfAborted();

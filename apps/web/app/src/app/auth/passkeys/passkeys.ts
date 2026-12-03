@@ -125,11 +125,11 @@ export class Passkeys {
   }
 
   rename(id: string, label: string): Promise<void> {
-    return this.http.request('PATCH', '/passkeys/' + encodeURIComponent(id), { label });
+    return this.http.request('PATCH', `/passkeys/${encodeURIComponent(id)}`, { label });
   }
 
   revoke(id: string): Promise<void> {
-    return this.http.request('DELETE', '/passkeys/' + encodeURIComponent(id));
+    return this.http.request('DELETE', `/passkeys/${encodeURIComponent(id)}`);
   }
 
   private begin(): AbortSignal {

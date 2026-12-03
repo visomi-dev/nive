@@ -150,9 +150,9 @@ export class VaultSession {
     }
   }
 
-  deviceUnlock(binding: WrappingContext, rpId: string, signal: AbortSignal) {
+  deviceUnlock(binding: WrappingContext, rpId: string, abortSignal: AbortSignal) {
     const session = this.identity(binding.ownerId);
-    const cancellation = AbortSignal.any([session.signal, signal, this.locked.signal]);
+    const cancellation = AbortSignal.any([session.signal, abortSignal, this.locked.signal]);
 
     return devicePrfUnlock(this.document.defaultView, binding, rpId, cancellation);
   }
@@ -161,9 +161,7 @@ export class VaultSession {
     context: WrappingContext,
     rpId: string,
     initialize = false,
-    pin?: Uint8Array,
-    unlock?: VaultUnlock,
-    initialKey?: Uint8Array,
+    { pin, unlock, initialKey }: { pin?: Uint8Array; unlock?: VaultUnlock; initialKey?: Uint8Array } = {},
   ): Promise<void> {
     if (initialize && initialKey) {
       return this.install(context, rpId, initialKey, pin, unlock);
@@ -178,7 +176,7 @@ export class VaultSession {
     return this.openBinding(context, rpId, false, undefined, (vault) => vault.unlockLocalPasskey(context));
   }
 
-  async addLocalPasskey(pin: WrappingContext, rpId: string, methodId: string, signal: AbortSignal) {
+  async addLocalPasskey(pin: WrappingContext, rpId: string, methodId: string, abortSignal: AbortSignal) {
     const view = this.document.defaultView;
 
     if (!view?.isSecureContext || pin.origin !== view.location.origin || !this.isOpen(pin) || !this.isSelected(pin)) {
@@ -186,11 +184,11 @@ export class VaultSession {
     }
 
     const { vault, session, isCurrent } = this.active();
-    const cancellation = AbortSignal.any([session.signal, signal]);
+    const cancellation = AbortSignal.any([session.signal, abortSignal]);
     const unlock = browserPrfUnlock(view, rpId);
     const binding = await vault.addLocalPasskey(methodId, unlock, cancellation);
 
-    if (!isCurrent() || signal.aborted) {
+    if (!isCurrent() || abortSignal.aborted) {
       throw new VaultError('stale-operation');
     }
 
@@ -310,7 +308,7 @@ export class VaultSession {
     const epoch = this.epoch;
     const view = this.document.defaultView;
 
-    if (!view || binding.origin !== view.location.origin || !view.isSecureContext) {
+    if (!validVaultView(view, binding.origin)) {
       throw new VaultError('unavailable');
     }
 
@@ -335,14 +333,7 @@ export class VaultSession {
     let device = this.devices.get(id);
 
     if (!device) {
-      const storage = await this.database.vault(binding.ownerId, session.signal);
-
-      if (!this.current(epoch, session)) {
-        storage.close();
-
-        throw new VaultError('stale-operation');
-      }
-
+      const storage = await this.openStorage(binding.ownerId, epoch, session);
       const created = new DeviceCustody(storage, binding, vaultBindingUnlock(view, rpId, binding, pin), view.crypto);
 
       device = created;
@@ -447,12 +438,7 @@ export class VaultSession {
     const epoch = this.epoch;
     const view = this.document.defaultView;
 
-    if (
-      !view ||
-      !['passkey-prf', 'pin-argon2id'].includes(context.method) ||
-      context.origin !== view.location.origin ||
-      !view.isSecureContext
-    ) {
+    if (!view || !['passkey-prf', 'pin-argon2id'].includes(context.method) || !validVaultView(view, context.origin)) {
       throw new VaultError('unavailable');
     }
 
@@ -475,22 +461,12 @@ export class VaultSession {
     let vault = this.scopes.get(id);
 
     if (!vault) {
-      const storage = await this.database.vault(context.ownerId, session.signal);
-
-      if (!this.current(epoch, session)) {
-        storage.close();
-
-        throw new VaultError('stale-operation');
-      }
-
-      const created = createBrowserVault(
-        view,
-        rpId,
-        context,
+      const storage = await this.openStorage(context.ownerId, epoch, session);
+      const created = createBrowserVault(view, rpId, context, {
         storage,
         pin,
-        () => this.lock(false),
-        (state) => {
+        onLock: () => this.lock(false),
+        onState: (state) => {
           if (![...this.scopes.values()].includes(created)) {
             return;
           }
@@ -503,7 +479,7 @@ export class VaultSession {
 
           this.revision.update((value) => value + 1);
         },
-      );
+      });
 
       vault = created;
       this.scopes.set(id, vault);
@@ -521,6 +497,18 @@ export class VaultSession {
     }
 
     this.catalog.update((current) => latestBindings(current, [context]));
+  }
+
+  private async openStorage(ownerId: string, epoch: number, session: ReturnType<VaultSession['identity']>) {
+    const storage = await this.database.vault(ownerId, session.signal);
+
+    if (!this.current(epoch, session)) {
+      storage.close();
+
+      throw new VaultError('stale-operation');
+    }
+
+    return storage;
   }
 
   private identity(ownerId: string) {
@@ -575,12 +563,12 @@ export class VaultSession {
     );
   }
 
-  private bindCancellation(signal: AbortSignal): void {
+  private bindCancellation(abortSignal: AbortSignal): void {
     this.removeCancellation?.();
     const cancel = () => this.dispose();
 
-    signal.addEventListener('abort', cancel, { once: true });
-    this.removeCancellation = () => signal.removeEventListener('abort', cancel);
+    abortSignal.addEventListener('abort', cancel, { once: true });
+    this.removeCancellation = () => abortSignal.removeEventListener('abort', cancel);
   }
 
   private dispose(): void {
@@ -601,24 +589,32 @@ export class VaultSession {
   }
 
   private readonly idleLock = effect((cleanup) => {
-    if (this.openCustody()) {
-      const activity = watchVaultActivity(this.document, () => this.lock(false));
-
-      this.activity = activity;
-      cleanup(() => {
-        activity.stop();
-        this.activity = undefined;
-      });
+    if (!this.openCustody()) {
+      return;
     }
+
+    const activity = watchVaultActivity(this.document, () => this.lock(false));
+
+    this.activity = activity;
+    cleanup(() => {
+      activity.stop();
+      this.activity = undefined;
+    });
   });
 
   private readonly sessionChanged = effect(() => {
     const version = this.session.operationVersion();
     const full = this.session.full();
 
-    if (version !== this.observedVersion || !full) {
-      this.observedVersion = version;
-      this.dispose();
+    if (!(version !== this.observedVersion || !full)) {
+      return;
     }
+
+    this.observedVersion = version;
+    this.dispose();
   });
+}
+
+function validVaultView(view: Window | null, origin: string): view is Window {
+  return view !== null && origin === view.location.origin && view.isSecureContext;
 }

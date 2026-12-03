@@ -3,7 +3,6 @@
   "compilerOptions": {
     "module": "esnext",
     "forceConsistentCasingInFileNames": true,
-    "strict": true,
     "importHelpers": true,
     "noImplicitOverride": true,
     "noImplicitReturns": true,

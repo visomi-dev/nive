@@ -23,7 +23,7 @@ it('rejects invalid legacy approvals through the router and only serves generati
   const { proof: _signature, ...first } = await request(f.owner, f.target, a);
   const { key } = first;
   const { domain } = key;
-  const path = vaultBase(f.target) + '/devices';
+  const path = `${vaultBase(f.target)}/devices`;
   const registry = eq(vaultSchema.keyScopes.scopeId, f.target.scopeId);
 
   await resource.db.insert(vaultSchema.keyScopes).values({ ...f.target, domain });
@@ -51,9 +51,12 @@ it('rejects invalid legacy approvals through the router and only serves generati
       ...(problem === 'history' ? { history: [delivery] } : {}),
     };
     const signer = problem === 'signer' ? b : a;
-    const approval = { ...body, authorization: authorize(signer, key, problem === 'epoch' ? 2 : 1, 'approve', body) };
+    const approval = {
+      ...body,
+      authorization: authorize(signer, key, problem === 'epoch' ? 2 : 1, 'approve', { body }),
+    };
 
-    return f.owner.call(path + '/approve', 'POST', approval);
+    return f.owner.call(`${path}/approve`, 'POST', approval);
   };
 
   await expect(submit('epoch')).resolves.toMatchObject({ status: 409, body: { error: 'device_state_conflict' } });
@@ -88,7 +91,7 @@ it('rejects invalid legacy approvals through the router and only serves generati
 
   await resource.db.update(vaultSchema.keyScopes).set({ generation: 2 }).where(registry);
 
-  await expect(f.owner.call(path + '/' + a.id + '/delivery')).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/${a.id}/delivery`)).resolves.toMatchObject({
     status: 404,
     body: { error: 'device_delivery_unavailable' },
   });
@@ -107,7 +110,7 @@ it('upgrades a frozen legacy scope at generation two and then revokes and rotate
   ]);
   const { domain } = first.key;
   const key = { ...first.key, generation: 2 };
-  const path = vaultBase(f.target) + '/devices';
+  const path = `${vaultBase(f.target)}/devices`;
   const legacyEpoch = 8;
 
   await resource.db.insert(vaultSchema.keyScopes).values({ ...f.target, domain, generation: 2, epoch: legacyEpoch });
@@ -143,7 +146,7 @@ it('upgrades a frozen legacy scope at generation two and then revokes and rotate
     },
   });
 
-  await expect(f.owner.call(path + '/upgrade', 'POST', upgrade)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/upgrade`, 'POST', upgrade)).resolves.toMatchObject({
     status: 200,
     body: { generation: 2, epoch: legacyEpoch + 1, phase: 'rotating' },
   });
@@ -151,7 +154,7 @@ it('upgrades a frozen legacy scope at generation two and then revokes and rotate
   const head = await membershipHead(f.owner, f.target);
   const revoke = await transition(owner, head, { kind: 'revoke', deviceIds: [member.id] });
 
-  await expect(f.owner.call(path + '/revoke', 'POST', revoke)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/revoke`, 'POST', revoke)).resolves.toMatchObject({
     status: 200,
     body: { generation: 2, epoch: legacyEpoch + 2, phase: 'rotating', removalRequested: [] },
   });
@@ -159,7 +162,7 @@ it('upgrades a frozen legacy scope at generation two and then revokes and rotate
   const revoked = await membershipHead(f.owner, f.target);
   const rotate = await transition(owner, revoked, { kind: 'rotate', deliveries: [deliver(first, 3)] });
 
-  await expect(f.owner.call(path + '/rotate', 'POST', rotate)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/rotate`, 'POST', rotate)).resolves.toMatchObject({
     status: 200,
     body: { generation: 3, epoch: legacyEpoch + 3, phase: 'ready' },
   });

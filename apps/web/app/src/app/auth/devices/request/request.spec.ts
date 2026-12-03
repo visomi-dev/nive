@@ -36,7 +36,7 @@ describe('device review links', () => {
     await fixture.whenStable();
 
     const anchor = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
-    const shared = new URL(anchor.textContent!.trim());
+    const shared = new URL(anchor.textContent.trim());
 
     expect(anchor.getAttribute('href')).toBe(`/app/${locale}/security/devices/review?requestId=${pending.requestId}`);
     expect(anchor.href).toBe(shared.href);
@@ -194,7 +194,7 @@ describe('device approval updates', () => {
 
       expect(page.status()).toBe('expired');
       expect(status).toHaveBeenCalledTimes(1);
-      const buttons = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'));
+      const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
       const restart = buttons.find((button) => button.textContent?.trim() === 'Start again');
 
       expect(restart).toBeDefined();

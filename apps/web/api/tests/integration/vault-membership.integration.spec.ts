@@ -21,7 +21,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   const b = identity(a.encryption);
   const c = identity(a.encryption);
   const key = await boot(f, a);
-  const path = vaultBase(f.target) + '/devices';
+  const path = `${vaultBase(f.target)}/devices`;
 
   await grant(f, 'manager');
 
@@ -29,9 +29,9 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   const legacy = { proof: legacyProof, delivery: deliver(legacyProof) };
 
   await expect(
-    f.owner.call(path + '/approve', 'POST', {
+    f.owner.call(`${path}/approve`, 'POST', {
       ...legacy,
-      authorization: authorize(a, key.key, 1, 'approve', legacy),
+      authorization: authorize(a, key.key, 1, 'approve', { body: legacy }),
     }),
   ).resolves.toMatchObject({ status: 409, body: { error: 'device_state_conflict' } });
 
@@ -48,7 +48,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
     payload: { ...signed.payload, change: { ...signed.payload.change, memberKind: 'recovery' } },
   };
 
-  await expect(f.owner.call(path + '/approve', 'POST', forged)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/approve`, 'POST', forged)).resolves.toMatchObject({
     status: 400,
     body: { error: 'device_proof_invalid' },
   });
@@ -63,7 +63,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
     delivery: deliver(member),
   });
 
-  await expect(f.owner.call(path + '/approve', 'POST', approve)).resolves.toMatchObject({ status: 200 });
+  await expect(f.owner.call(`${path}/approve`, 'POST', approve)).resolves.toMatchObject({ status: 200 });
 
   const second = await membershipHead(f.owner, f.target);
   const approveC = await transition(a, second, {
@@ -73,7 +73,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
     delivery: deliver(third),
   });
 
-  await expect(f.owner.call(path + '/approve', 'POST', approveC)).resolves.toMatchObject({ status: 200 });
+  await expect(f.owner.call(`${path}/approve`, 'POST', approveC)).resolves.toMatchObject({ status: 200 });
 
   const head = await membershipHead(f.owner, f.target);
 
@@ -82,7 +82,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   for (const signer of [identity(a.encryption), b]) {
     const unauthorized = await transition(signer, head, { kind: 'revoke', deviceIds: [c.id] });
 
-    await expect(f.owner.call(path + '/revoke', 'POST', unauthorized)).resolves.toMatchObject({
+    await expect(f.owner.call(`${path}/revoke`, 'POST', unauthorized)).resolves.toMatchObject({
       status: 403,
       body: { error: 'device_approval_required' },
     });
@@ -97,7 +97,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   const remove = await transition(a, head, { kind: 'revoke', deviceIds: [b.id] });
 
   await expect(
-    f.owner.call(path + '/revoke', 'POST', {
+    f.owner.call(`${path}/revoke`, 'POST', {
       ...remove,
       payload: { ...remove.payload, previous: first.pin.checkpoint },
     }),
@@ -109,8 +109,8 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   await markPending(true);
 
   const revokes = await Promise.all([
-    f.owner.call(path + '/revoke', 'POST', remove),
-    f.owner.call(path + '/revoke', 'POST', remove),
+    f.owner.call(`${path}/revoke`, 'POST', remove),
+    f.owner.call(`${path}/revoke`, 'POST', remove),
   ]);
 
   expect(revokes.map(({ status }) => status).sort()).toEqual([200, 409]);
@@ -129,7 +129,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
     deliveries: [deliver(key, 2, Buffer.alloc(32, 8)), deliver(third, 2, Buffer.alloc(32, 8))],
   });
 
-  await expect(f.owner.call(path + '/rotate', 'POST', firstRotate)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/rotate`, 'POST', firstRotate)).resolves.toMatchObject({
     status: 409,
     body: { error: 'rotation_incomplete' },
   });
@@ -138,8 +138,8 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
 
   expect(secondRotate.next).not.toBe(firstRotate.next);
   const rotations = await Promise.all([
-    f.owner.call(path + '/rotate', 'POST', firstRotate),
-    f.owner.call(path + '/rotate', 'POST', secondRotate),
+    f.owner.call(`${path}/rotate`, 'POST', firstRotate),
+    f.owner.call(`${path}/rotate`, 'POST', secondRotate),
   ]);
 
   expect(rotations.map(({ status }) => status).sort()).toEqual([200, 409]);
@@ -153,7 +153,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   expect(committed.key.generation).toBe(2);
   expect(committed.members.has(b.id)).toBe(false);
 
-  await expect(f.owner.call(path + '/rotate', 'POST', firstRotate)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/rotate`, 'POST', firstRotate)).resolves.toMatchObject({
     status: 409,
     body: { error: 'device_state_conflict' },
   });
@@ -171,7 +171,7 @@ it('requires explicit signed genesis before a generation-one legacy scope can re
   const proof = await request(f.owner, f.target, a);
   const { proof: _firstSignature, ...first } = proof;
   const { domain } = first.key;
-  const path = vaultBase(f.target) + '/devices';
+  const path = `${vaultBase(f.target)}/devices`;
 
   await resource.db.insert(vaultSchema.keyScopes).values({ ...f.target, domain });
 
@@ -186,17 +186,17 @@ it('requires explicit signed genesis before a generation-one legacy scope can re
 
   const recipient = await request(f.owner, f.target, b);
   const body = { proof: recipient, delivery: deliver(recipient) };
-  const approval = { ...body, authorization: authorize(a, first.key, 1, 'approve', body) };
+  const approval = { ...body, authorization: authorize(a, first.key, 1, 'approve', { body }) };
 
-  await expect(f.owner.call(path + '/' + a.id + '/delivery')).resolves.toMatchObject({ status: 404 });
+  await expect(f.owner.call(`${path}/${a.id}/delivery`)).resolves.toMatchObject({ status: 404 });
 
   pairingNotice.mockClear();
 
-  await expect(f.owner.call(path + '/approve', 'POST', approval)).resolves.toMatchObject({ status: 200 });
+  await expect(f.owner.call(`${path}/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
 
   expect(pairingNotice).toHaveBeenCalledExactlyOnceWith(recipient.ownerId);
 
-  await expect(f.owner.call(path + '/' + b.id + '/delivery')).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/${b.id}/delivery`)).resolves.toMatchObject({
     status: 200,
     body: { witness: { kind: 'enrollment', proof: recipient, delivery: body.delivery } },
   });
@@ -207,9 +207,9 @@ it('requires explicit signed genesis before a generation-one legacy scope can re
   const remove = { deviceId: b.id };
 
   await expect(
-    f.owner.call(path + '/revoke', 'POST', {
+    f.owner.call(`${path}/revoke`, 'POST', {
       ...remove,
-      authorization: authorize(a, first.key, 2, 'revoke', remove),
+      authorization: authorize(a, first.key, 2, 'revoke', { body: remove }),
     }),
   ).resolves.toMatchObject({ status: 400 });
 
@@ -227,17 +227,17 @@ it('requires explicit signed genesis before a generation-one legacy scope can re
     },
   });
 
-  const kindMismatch = await f.owner.call(path + '/revoke', 'POST', upgrade);
+  const kindMismatch = await f.owner.call(`${path}/revoke`, 'POST', upgrade);
 
   expect(kindMismatch).toMatchObject({ status: 400, body: { error: 'device_proof_invalid' } });
 
-  await expect(f.owner.call(path + '/approve', 'POST', upgrade)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/approve`, 'POST', upgrade)).resolves.toMatchObject({
     status: 400,
     body: { error: 'device_proof_invalid' },
   });
 
   await expect(
-    f.owner.call(path + '/revoke', 'POST', {
+    f.owner.call(`${path}/revoke`, 'POST', {
       ...upgrade,
       payload: { ...upgrade.payload, change: { kind: 'revoke', deviceIds: [b.id] } },
     }),
@@ -248,14 +248,14 @@ it('requires explicit signed genesis before a generation-one legacy scope can re
     change: { kind: 'upgrade', requiresRotation: false, members: [{ challenge: first, memberKind: 'device' }] },
   });
 
-  await expect(f.owner.call(path + '/upgrade', 'POST', badUpgrade)).resolves.toMatchObject({
+  await expect(f.owner.call(`${path}/upgrade`, 'POST', badUpgrade)).resolves.toMatchObject({
     status: 409,
     body: { error: 'device_state_conflict' },
   });
 
-  await expect(f.owner.call(path + '/upgrade', 'POST', upgrade)).resolves.toMatchObject({ status: 200 });
+  await expect(f.owner.call(`${path}/upgrade`, 'POST', upgrade)).resolves.toMatchObject({ status: 200 });
 
-  await expect(f.owner.call(path + '/' + b.id + '/delivery')).resolves.toMatchObject({ status: 404 });
+  await expect(f.owner.call(`${path}/${b.id}/delivery`)).resolves.toMatchObject({ status: 404 });
 
   const head = await membershipHead(f.owner, f.target);
 
@@ -266,5 +266,5 @@ it('requires explicit signed genesis before a generation-one legacy scope can re
     deviceIds: [b.id],
   });
 
-  await expect(f.owner.call(path + '/revoke', 'POST', record)).resolves.toMatchObject({ status: 200 });
+  await expect(f.owner.call(`${path}/revoke`, 'POST', record)).resolves.toMatchObject({ status: 200 });
 });

@@ -3,7 +3,7 @@ import type { DataEnvelope, SyncEvent } from '@visomi-stack/shared-db';
 
 import type { PendingWrite } from '../src/lib/sync/replica';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 describe('actual Chromium ciphertext replicas', () => {
   it('requires an explicit matching operation to rebase or discard a conflicting encrypted outbox', async () => {
@@ -50,12 +50,9 @@ describe('actual Chromium ciphertext replicas', () => {
             };
           };
           const pending = pendingFor(local);
-          const replica = new api.SyncReplica(
-            'conflict',
-            context.key,
-            context.target,
-            storage,
-            {
+          const replica = new api.SyncReplica('conflict', context.key, context.target, {
+            store: storage,
+            transport: {
               async push() {
                 throw new Error('synthetic_conflict');
               },
@@ -72,12 +69,12 @@ describe('actual Chromium ciphertext replicas', () => {
               },
             },
             crypto,
-            async (envelope) => {
+            authenticate: async (envelope) => {
               const clear = await cipher.open(key, envelope.context, envelope);
 
               clear.fill(0);
             },
-          );
+          });
 
           await replica.enqueue(pending);
 
@@ -125,7 +122,7 @@ describe('actual Chromium ciphertext replicas', () => {
             synchronizedCiphertextPreserved: current?.ciphertext === remote.ciphertext,
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -180,7 +177,7 @@ describe('actual Chromium ciphertext replicas', () => {
           const transport = {
             async pull(pin: { cursor: number }) {
               const remaining = events.filter((event) => event.cursor > pin.cursor).slice(0, 1);
-              const page = {
+              const syncPage = {
                 protocol: 1,
                 generation: 1,
                 epoch: 1,
@@ -190,11 +187,17 @@ describe('actual Chromium ciphertext replicas', () => {
                 more: remaining.at(-1)?.cursor === 1,
               };
 
-              if (remaining[0] && (corrupt || (corruptSecond && pin.cursor === 1))) {
-                return { ...page, events: [{ ...remaining[0], checkpoint: api.encodeBytes(new Uint8Array(32)) }] };
+              const nextEvent = remaining[0];
+
+              if (nextEvent) {
+                const shouldCorruptCheckpoint = corrupt || (corruptSecond && pin.cursor === 1);
+
+                if (shouldCorruptCheckpoint) {
+                  return { ...syncPage, events: [{ ...nextEvent, checkpoint: api.encodeBytes(new Uint8Array(32)) }] };
+                }
               }
 
-              return page;
+              return syncPage;
             },
             async push() {
               throw new Error('synthetic_offline');
@@ -205,15 +208,12 @@ describe('actual Chromium ciphertext replicas', () => {
 
             clear.fill(0);
           };
-          const first = new api.SyncReplica(
-            'synthetic-stream',
-            base.key,
-            base.target,
-            firstStore,
+          const first = new api.SyncReplica('synthetic-stream', base.key, base.target, {
+            store: firstStore,
             transport,
             crypto,
             authenticate,
-          );
+          });
           let corruptCode = '';
 
           try {
@@ -241,15 +241,12 @@ describe('actual Chromium ciphertext replicas', () => {
 
           await first.pull();
 
-          const second = new api.SyncReplica(
-            'synthetic-stream',
-            base.key,
-            base.target,
-            secondStore,
+          const second = new api.SyncReplica('synthetic-stream', base.key, base.target, {
+            store: secondStore,
             transport,
             crypto,
             authenticate,
-          );
+          });
 
           corruptSecond = true;
           let batchCode = '';
@@ -271,15 +268,12 @@ describe('actual Chromium ciphertext replicas', () => {
           firstStore.close();
           const reopened = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
           const pin = await reopened.pin('synthetic-stream');
-          const restarted = new api.SyncReplica(
-            'synthetic-stream',
-            base.key,
-            base.target,
-            reopened,
+          const restarted = new api.SyncReplica('synthetic-stream', base.key, base.target, {
+            store: reopened,
             transport,
             crypto,
             authenticate,
-          );
+          });
 
           rollback = true;
           let rollbackCode = '';
@@ -318,7 +312,7 @@ describe('actual Chromium ciphertext replicas', () => {
             plaintextPersisted: storedWire.includes('Synthetic private replica'),
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toMatchObject({
@@ -408,19 +402,16 @@ describe('actual Chromium ciphertext replicas', () => {
               };
             },
           };
-          const replica = new api.SyncReplica(
-            'queue',
-            context.key,
-            context.target,
-            storage,
+          const replica = new api.SyncReplica('queue', context.key, context.target, {
+            store: storage,
             transport,
             crypto,
-            async (envelope) => {
-              const clear = await cipher.open(key, envelope.context, envelope);
+            authenticate: async (eventEnvelope) => {
+              const clear = await cipher.open(key, eventEnvelope.context, eventEnvelope);
 
               clear.fill(0);
             },
-          );
+          });
 
           await replica.enqueue(pending);
 
@@ -459,7 +450,7 @@ describe('actual Chromium ciphertext replicas', () => {
             pushes,
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toMatchObject({

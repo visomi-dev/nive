@@ -100,7 +100,7 @@ export class BackupPayloads {
     const staged = await this.staged(context);
 
     // Leave more than the signed request lifetime for a PUT before allowing reclamation.
-    if (!staged || staged.id !== id || staged.expiresAt.getTime() <= Date.now() + 20_000) {
+    if (staged?.id !== id || staged.expiresAt.getTime() <= Date.now() + 20_000) {
       throw new HttpError(503, 'vault_backup_unavailable');
     }
 

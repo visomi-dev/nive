@@ -1,3 +1,4 @@
+import type * as VaultStorage from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, InjectionToken, Service, inject } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
@@ -21,7 +22,7 @@ export class ClientDatabase {
       ownerId,
       (sdk, factory) =>
         namespace
-          ? sdk.IndexedDbVaultStorage.open(factory, namespace + ':' + ownerId, { localPasskeys: true })
+          ? sdk.IndexedDbVaultStorage.open(factory, `${namespace}:${ownerId}`, { localPasskeys: true })
           : sdk.IndexedDbVaultStorage.open(factory, ownerId),
       signal,
     );
@@ -31,9 +32,9 @@ export class ClientDatabase {
     return this.open(ownerId, (sdk, factory) => sdk.IndexedDbReplicaStorage.open(factory, ownerId), signal);
   }
 
-  private async open<T extends { close(): void }>(
+  private async open<T extends { close: () => void }>(
     ownerId: string,
-    create: (sdk: typeof import('@visomi-stack/web-frontend-db/storage'), factory: IDBFactory) => Promise<T>,
+    create: (sdk: typeof VaultStorage, factory: IDBFactory) => Promise<T>,
     signal?: AbortSignal,
   ): Promise<T> {
     const factory = this.document.defaultView?.indexedDB;

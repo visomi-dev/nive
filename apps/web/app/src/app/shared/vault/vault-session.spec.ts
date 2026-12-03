@@ -141,7 +141,7 @@ describe('vault account lifecycle', () => {
     await f.vault.connect(binding, 'synthetic.example.test');
 
     const clear = new TextEncoder().encode('Synthetic delayed plaintext');
-    let complete: (value: Uint8Array<ArrayBuffer>) => void = () => undefined;
+    let complete: (value: Uint8Array<ArrayBuffer>) => void = noop;
 
     f.openCipher.mockImplementation(
       () =>
@@ -313,3 +313,5 @@ it('keeps an unrelated opened scope available when another local unlock fails', 
   f.vault.lock();
   expect(f.vault.isOpen(binding)).toBe(false);
 });
+
+const noop = () => undefined;

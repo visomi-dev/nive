@@ -61,9 +61,16 @@ function fixture() {
       plaintext.set('');
     }),
     clearDisplay: () => plaintext.set(''),
-    connect: vi.fn(async (_binding: WrappingContext, _rpId: string, _initialize = false, _pin?: Uint8Array) => {
-      ready.set(true);
-    }),
+    connect: vi.fn(
+      async (
+        _binding: WrappingContext,
+        _rpId: string,
+        _initialize = false,
+        _options?: Parameters<VaultSession['connect']>[3],
+      ) => {
+        ready.set(true);
+      },
+    ),
     seal: vi.fn(async (context: DataContext, _value: string) => envelope(context)),
     read: vi.fn(async (_context: DataContext) => undefined),
   };
@@ -210,7 +217,11 @@ it('clears PIN inputs on binding changes and wipes bytes passed to local unlock'
   const unlocking = f.panel.unlock();
 
   expect(f.panel.pinDraft()).toBe('');
-  const bytes = f.vault.connect.mock.calls[0][3] as Uint8Array;
+  const bytes = f.vault.connect.mock.calls[0][3]?.pin;
+
+  if (!bytes) {
+    throw new Error('Expected a PIN for local unlock');
+  }
 
   expect(new TextDecoder().decode(bytes)).toBe('012345');
   f.view.componentRef.setInput('context', b);

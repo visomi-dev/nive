@@ -65,7 +65,7 @@ export class VaultPanel {
         }
 
         await (pin
-          ? this.vault.connect(this.binding(), this.rpId(), initialize, pin)
+          ? this.vault.connect(this.binding(), this.rpId(), initialize, { pin })
           : this.vault.connect(this.binding(), this.rpId(), initialize));
 
         current();
@@ -192,10 +192,12 @@ export class VaultPanel {
   }
 
   private readonly clearLockedEditor = effect(() => {
-    if (!this.ready()) {
-      this.editor.set('');
-      this.notice.set('');
+    if (this.ready()) {
+      return;
     }
+
+    this.editor.set('');
+    this.notice.set('');
   });
 
   private readonly scopeChanged = effect(() => {

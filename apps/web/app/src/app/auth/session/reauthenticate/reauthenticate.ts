@@ -57,8 +57,8 @@ export class Reauthenticate {
   readonly methods = signal<MethodsView | null>(null);
   protected readonly otherMethods = computed(
     () =>
-      !!this.methods()?.passkeys.length ||
-      (!!this.methods()?.google.length && !!this.session.providers()?.google?.enabled),
+      Boolean(this.methods()?.passkeys.length) ||
+      (Boolean(this.methods()?.google.length) && Boolean(this.session.providers()?.google?.enabled)),
   );
 
   readonly navigation = inject(AuthNavigation);

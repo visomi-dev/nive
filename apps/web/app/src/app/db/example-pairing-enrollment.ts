@@ -88,9 +88,15 @@ export class ExamplePairingEnrollment {
     proof: DeviceProof,
     ownerId: string,
     signal: AbortSignal,
-    existing: WrappingContext,
-    verification: string | ((signer: SigningPin) => Promise<void>),
-    takePin: () => Uint8Array | undefined,
+    {
+      existing,
+      verification,
+      takePin,
+    }: {
+      existing: WrappingContext;
+      verification: string | ((signer: SigningPin) => Promise<void>);
+      takePin: () => Uint8Array | undefined;
+    },
   ): Promise<'approved' | 'mismatch' | undefined> {
     const { api, crypto, vault, rpId, path } = this.options;
 
@@ -108,15 +114,7 @@ export class ExamplePairingEnrollment {
       return 'mismatch';
     }
 
-    if (
-      proof.ownerId !== ownerId ||
-      proof.deviceId === existing.deviceId ||
-      Date.parse(proof.expiresAt) <= Date.now() ||
-      keyDomainId(ownerId, proof.key) !== keyDomainId(ownerId, registry.key) ||
-      !vault.resume(existing)
-    ) {
-      throw new VaultError('corrupt');
-    }
+    requireApprovalTarget(proof, ownerId, existing, registry.key, vault);
 
     const custody = await vault.device(existing, rpId);
     const pin = takePin();
@@ -177,9 +175,11 @@ export class ExamplePairingEnrollment {
     context: WrappingContext,
     proof: DeviceProof,
     fingerprint: string,
-    signer: SigningPin,
-    signal: AbortSignal,
-    options: {
+    {
+      signer,
+      signal,
+      ...options
+    }: { signer: SigningPin; signal: AbortSignal } & {
       pin?: Uint8Array;
       approved?: ReturnType<typeof approvedDeliverySchema.parse>;
       verifyPin?: boolean;
@@ -192,57 +192,13 @@ export class ExamplePairingEnrollment {
     const current = await (registry ?? this.roster(context.ownerId, signal));
 
     if (signer.membership) {
-      const membership = await (options.verified ??
-        this.membership(current, context.ownerId, signal, signer.membership));
-      const enrollment = membership && this.enrollmentRecord(current, context.deviceId);
-
-      if (
-        !membership ||
-        verifiedSigningKey(membership, signer.deviceId) !== signer.signing ||
-        enrollment?.change.kind !== 'approve'
-      ) {
-        throw new VaultError('corrupt');
-      }
-
-      const signedProof = enrollment.change.proof;
-      const sameProof =
-        deviceProofMessage(signedProof) === deviceProofMessage(proof) && signedProof.proof === proof.proof;
-
-      if (enrollment.signer !== signer.deviceId || !sameProof) {
-        throw new VaultError('corrupt');
-      }
-
-      const grants = verifiedGrants(membership, context.deviceId);
-      const next = { ...context, key: membership.head.key };
-      const grant = grants.get(next.key.generation);
-
-      if (!grant) {
-        throw new VaultError('recovery-required');
-      }
-
-      const custody = await vault.device(next, rpId, verifyPin && pin ? 'resume' : false, pin);
-      const raw = await custody.openMembership(grant.binding, grant);
-
-      try {
-        await installApprovedKey({
-          database,
-          vault,
-          context: next,
-          signal,
-          backed,
-          roster: async () => current,
-          epoch: membership.head.pin.epoch,
-          install: async () => {
-            signal.throwIfAborted();
-
-            await vault.install(next, rpId, raw, pin);
-
-            await installScopeHistory(vault, next, custody, grants);
-          },
-        });
-      } finally {
-        raw.fill(0);
-      }
+      await this.installVerified(context, proof, signer, current, {
+        signal,
+        pin,
+        verifyPin,
+        anchor: signer.membership,
+        verified: options.verified,
+      });
 
       return;
     }
@@ -290,16 +246,19 @@ export class ExamplePairingEnrollment {
     authority: Awaited<ReturnType<typeof readRecovery>>,
     proof: DeviceProof,
     registry: ExampleRoster,
-    enrolled: boolean,
-    signal: AbortSignal,
-    reset: () => void,
+    { enrolled, signal, reset }: { enrolled: boolean; signal: AbortSignal; reset: () => void },
   ) {
     const { api, path } = this.options;
 
     const membership = await this.membership(registry, proof.ownerId, signal, authority.pin);
     const approval = membership
-      ? recoverCheckpointApproval(api, path, authority, proof, membership, enrolled, signal, registry.history ?? [])
-      : recoverApproval(api, path, authority, proof, registry.epoch, enrolled, signal);
+      ? recoverCheckpointApproval(api, path, authority, proof, {
+          membership,
+          enrolled,
+          signal,
+          generations: registry.history ?? [],
+        })
+      : recoverApproval(api, path, authority, proof, { epoch: registry.epoch, enrolled, signal });
 
     const signer = await approval.catch((error: unknown) => {
       if (
@@ -369,7 +328,9 @@ export class ExamplePairingEnrollment {
     const storage = await this.options.database.replica(ownerId, signal);
 
     try {
-      const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(this.options.target), anchor);
+      const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(this.options.target), {
+        anchor,
+      });
 
       return verified;
     } finally {
@@ -393,9 +354,94 @@ export class ExamplePairingEnrollment {
     return device ? local : undefined;
   }
 
+  private async installVerified(
+    context: WrappingContext,
+    proof: DeviceProof,
+    signer: SigningPin,
+    current: ExampleRoster,
+    {
+      signal,
+      pin,
+      verifyPin,
+      anchor,
+      verified,
+    }: {
+      signal: AbortSignal;
+      pin?: Uint8Array;
+      verifyPin?: boolean;
+      anchor: NonNullable<SigningPin['membership']>;
+      verified?: VerifiedMembership;
+    },
+  ): Promise<void> {
+    const { database, vault, rpId, backed } = this.options;
+    const membership = await (verified ?? this.membership(current, context.ownerId, signal, anchor));
+    const enrollment = membership && this.enrollmentRecord(current, context.deviceId);
+
+    if (
+      !membership ||
+      verifiedSigningKey(membership, signer.deviceId) !== signer.signing ||
+      enrollment?.change.kind !== 'approve' ||
+      enrollment.signer !== signer.deviceId ||
+      deviceProofMessage(enrollment.change.proof) !== deviceProofMessage(proof) ||
+      enrollment.change.proof.proof !== proof.proof
+    ) {
+      throw new VaultError('corrupt');
+    }
+
+    const grants = verifiedGrants(membership, context.deviceId);
+    const next = { ...context, key: membership.head.key };
+    const grant = grants.get(next.key.generation);
+
+    if (!grant) {
+      throw new VaultError('recovery-required');
+    }
+
+    const custody = await vault.device(next, rpId, verifyPin && pin ? 'resume' : false, pin);
+    const raw = await custody.openMembership(grant.binding, grant);
+
+    try {
+      await installApprovedKey({
+        database,
+        vault,
+        context: next,
+        signal,
+        backed,
+        roster: async () => current,
+        epoch: membership.head.pin.epoch,
+        install: async () => {
+          signal.throwIfAborted();
+
+          await vault.install(next, rpId, raw, pin);
+
+          await installScopeHistory(vault, next, custody, grants);
+        },
+      });
+    } finally {
+      raw.fill(0);
+    }
+  }
+
   private enrollmentRecord(registry: ExampleRoster, deviceId: string) {
     return registry.membership?.records.find(
       ({ payload: { change } }) => change.kind === 'approve' && change.proof.deviceId === deviceId,
     )?.payload;
+  }
+}
+
+function requireApprovalTarget(
+  proof: DeviceProof,
+  ownerId: string,
+  existing: WrappingContext,
+  key: WrappingContext['key'],
+  vault: VaultSession,
+): void {
+  if (
+    proof.ownerId !== ownerId ||
+    proof.deviceId === existing.deviceId ||
+    Date.parse(proof.expiresAt) <= Date.now() ||
+    keyDomainId(ownerId, proof.key) !== keyDomainId(ownerId, key) ||
+    !vault.resume(existing)
+  ) {
+    throw new VaultError('corrupt');
   }
 }

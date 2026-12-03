@@ -153,18 +153,7 @@ export class DeviceApproval {
       if (this.polling === controller) {
         this.polling = null;
 
-        if (!['pending', 'approved'].includes(this.status())) {
-          this.stopWatching();
-        } else if (this.refreshQueued) {
-          this.refreshQueued = false;
-          void this.poll();
-        } else {
-          const remaining = Math.max(0, Date.parse(pending.expiresAt) - Date.now());
-          // Redis Pub/Sub can miss an event even while the browser socket stays connected.
-          const interval = this.live && !failed ? 30_000 : 5000;
-
-          this.timer = setTimeout(() => void this.poll(), Math.min(remaining, interval));
-        }
+        this.schedulePoll(pending.expiresAt, failed);
       }
     }
   }
@@ -206,6 +195,21 @@ export class DeviceApproval {
     this.stopWatching();
     this.request.set(null);
     this.action.setError('');
+  }
+
+  private schedulePoll(expiresAt: string, failed: boolean): void {
+    if (!['pending', 'approved'].includes(this.status())) {
+      this.stopWatching();
+    } else if (this.refreshQueued) {
+      this.refreshQueued = false;
+      void this.poll();
+    } else {
+      const remaining = Math.max(0, Date.parse(expiresAt) - Date.now());
+      // Redis Pub/Sub can miss an event even while the browser socket stays connected.
+      const interval = this.live && !failed ? 30_000 : 5000;
+
+      this.timer = setTimeout(() => void this.poll(), Math.min(remaining, interval));
+    }
   }
 
   private refreshStatus(): void {

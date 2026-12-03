@@ -68,9 +68,9 @@ describe('shared Helmet policy', () => {
     const withGoogle = headers(false, true, true, true, loopback).values.get('content-security-policy');
     const normal = headers(true, true, true).values.get('content-security-policy');
 
-    expect(isolated?.split(';')).toContain("connect-src 'self' " + loopback);
+    expect(isolated?.split(';')).toContain(`connect-src 'self' ${loopback}`);
     expect(isolated).not.toContain('accounts.google.com');
-    expect(withGoogle?.split(';')).toContain("connect-src 'self' https://accounts.google.com/gsi/ " + loopback);
+    expect(withGoogle?.split(';')).toContain(`connect-src 'self' https://accounts.google.com/gsi/ ${loopback}`);
     expect(withGoogle).toContain("script-src-attr 'none'");
     expect(normal).not.toContain(loopback);
   });

@@ -157,7 +157,7 @@ describe('authentication failures and method lifecycle', () => {
     const result16 = await other.call('GET', '/session');
 
     expect(result16.data.authenticated).toBe(false);
-    const result17 = await browser.call('DELETE', '/sessions/' + '0'.repeat(64));
+    const result17 = await browser.call('DELETE', `/sessions/${'0'.repeat(64)}`);
 
     expect(result17.status).toBe(404);
     const result18 = await browser.call('POST', '/password/sign-up', { email, password });
@@ -285,15 +285,11 @@ describe('authentication failures and method lifecycle', () => {
         const result34 = await browser.call('POST', '/device-approval/cancel', { requestId });
 
         expect(result34.status).toBe(204);
-      }
-
-      if (operation === 'deny') {
+      } else if (operation === 'deny') {
         const result35 = await owner.call('POST', '/device-approval/deny', { requestId, userCode });
 
         expect(result35.status).toBe(204);
-      }
-
-      if (operation === 'expire') {
+      } else if (operation === 'expire') {
         await f.db
           .update(authSchema.deviceApprovals)
           .set({ expiresAt: new Date(0) })

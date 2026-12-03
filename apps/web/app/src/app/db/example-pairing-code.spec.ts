@@ -134,7 +134,7 @@ it.each(['retired', 'expired'] as const)('ends the approver wait when an unconfi
     const relay: PairingCodeExchange = { r1: recipient.r1, a1: null, r2: null };
     const send = vi.fn(async (_proof: DeviceProof, _signal: AbortSignal, message?: PairingCodeMessage) => {
       if (unavailable) {
-        throw retired;
+        return Promise.reject(retired);
       }
 
       if (message?.step === 'a1') {
@@ -202,7 +202,7 @@ it.each([0, 503])('retries a transient read (%i) and confirms a committed A1 aft
           relay.r2 = r2;
           acknowledge();
 
-          throw new HttpErrorResponse({ status: 408 });
+          return Promise.reject(new HttpErrorResponse({ status: 408 }));
         }
 
         return relay;
@@ -230,7 +230,7 @@ it.each([0, 503])('retries a transient read (%i) and confirms a committed A1 aft
 
     await approved;
 
-    expect(send.mock.calls.filter(([, , message]) => message?.step === 'a1')).toHaveLength(1);
+    expect(send.mock.calls.filter((call) => call[2]?.step === 'a1')).toHaveLength(1);
     expect(exchange.attempted(proof.requestId)).toBe(true);
   } finally {
     controller.abort();
@@ -291,16 +291,13 @@ it('authenticates the checkpoint after recovery enrollment and rotation and reje
     methodId: 'AQ',
     origin: 'https://vault.example.test',
   } as const;
-  const { file, record } = await prepareCheckpointRecovery(
-    api as DatabaseHttp,
-    '/synthetic',
-    {} as VaultSession,
+  const { file, record } = await prepareCheckpointRecovery(api as DatabaseHttp, '/synthetic', {} as VaultSession, {
     binding,
-    custody as DeviceCustody,
-    genesis,
-    new AbortController().signal,
-    new Uint8Array(32),
-  );
+    custody: custody as DeviceCustody,
+    head: genesis,
+    signal: new AbortController().signal,
+    initialKey: new Uint8Array(32),
+  });
   const head = await verifyMembershipRecord(runtime, record, genesis);
   const text = await file.text();
 
@@ -403,7 +400,7 @@ it.each([new Error('Synthetic lost response'), new HttpErrorResponse({ status: 4
       if (message?.step === 'r2') {
         relay.r2 = message.r2;
 
-        throw failure;
+        return Promise.reject(failure);
       }
 
       return relay;
@@ -420,7 +417,7 @@ it.each([new Error('Synthetic lost response'), new HttpErrorResponse({ status: 4
 
     await recipient.startRecipient(proof, signal.signal);
 
-    const approver = new ApproverPairingCode(recipient.code().replace(/ /g, ''));
+    const approver = new ApproverPairingCode(recipient.code().replaceAll(' ', ''));
     const answer = await approver.start(crypto, proof, relay.r1!, signer);
 
     relay.a1 = answer;
@@ -441,7 +438,7 @@ it.each([new Error('Synthetic lost response'), new HttpErrorResponse({ status: 4
     const resumed = new ExamplePairingExchange(
       view,
       async () => {
-        throw retired;
+        return Promise.reject(retired);
       },
       () => false,
       (error) => error === retired,
@@ -503,7 +500,7 @@ it('asks the relay to retire the request when the recipient cannot confirm the c
 
     expect(recipient.code()).toBe('');
     expect(checkpoint).not.toHaveBeenCalled();
-    expect(send.mock.calls.some(([, , message]) => message?.step === 'r2')).toBe(false);
+    expect(send.mock.calls.some((call) => call[2]?.step === 'r2')).toBe(false);
     recipient.clearRecipient();
     expect(cancel).toHaveBeenCalledExactlyOnceWith(proof);
   } finally {

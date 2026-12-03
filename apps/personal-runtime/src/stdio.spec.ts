@@ -24,13 +24,35 @@ import { z } from 'zod';
 
 const origin = 'http://localhost:18581';
 
+async function prepare(operation: DeviceOperation, key: string, value: unknown) {
+  const offered = await post('/device/challenge', null, {});
+  const data: unknown = await offered.json();
+  const challenge = deviceChallenge.parse(data);
+
+  return sealDeviceMessage(crypto, key, { operation, ...challenge }, 'request', value);
+}
+
+async function exchange(operation: DeviceOperation, key: string, value: unknown) {
+  const wire = await prepare(operation, key, value);
+  const answer = await post('/device/control', null, wire);
+
+  expect(answer.status).toBe(200);
+  const response: unknown = await answer.json();
+
+  expect(response).toMatchObject({ challenge: wire.challenge, operation: wire.operation });
+
+  const clear = await openDeviceMessage(crypto, key, deviceMessage.parse(response), 'response');
+
+  return { wire, answer: clear };
+}
+
 function post(route: string, token: string | null, body: unknown, webOrigin = origin) {
   return fetch(runtimeUrl + route, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Origin: webOrigin,
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -325,28 +347,6 @@ it('authenticates a local device and separates copied-ledger reads from durable 
   };
   const call = (name: string, args: Record<string, unknown>) => agent.callTool({ name, arguments: args });
   const summary = () => call('nive_financial_summary', { month: '2026-11' });
-
-  async function prepare(operation: DeviceOperation, key: string, value: unknown) {
-    const offered = await post('/device/challenge', null, {});
-    const data: unknown = await offered.json();
-    const challenge = deviceChallenge.parse(data);
-
-    return sealDeviceMessage(crypto, key, { operation, ...challenge }, 'request', value);
-  }
-
-  async function exchange(operation: DeviceOperation, key: string, value: unknown) {
-    const wire = await prepare(operation, key, value);
-    const answer = await post('/device/control', null, wire);
-
-    expect(answer.status).toBe(200);
-    const response: unknown = await answer.json();
-
-    expect(response).toMatchObject({ challenge: wire.challenge, operation: wire.operation });
-
-    const clear = await openDeviceMessage(crypto, key, deviceMessage.parse(response), 'response');
-
-    return { wire, answer: clear };
-  }
 
   try {
     await agent.connect(transport);

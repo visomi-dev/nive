@@ -47,7 +47,7 @@ export async function requireHistory(
 
   const required = await requiredHistoryGenerations(context, key);
 
-  if (required.some((generation) => !history.some((item) => item.binding.key.generation === generation))) {
+  if (required.some((generation) => history.every((item) => !(item.binding.key.generation === generation)))) {
     throw new HttpError(409, 'device_history_required');
   }
 }

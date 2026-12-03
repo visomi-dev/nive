@@ -102,7 +102,7 @@ function expectSignInRedirect(status: number, location: string | undefined, prot
   expect(redirect.origin).toBe(target.origin);
   expect(redirect.pathname).toBe('/app/en/auth/sign-in');
   expect(redirect.searchParams.get('returnTo')).toBe(
-    target.pathname.endsWith('/home') ? '/home' : '/db-example/vault' + target.search,
+    target.pathname.endsWith('/home') ? '/home' : `/db-example/vault${target.search}`,
   );
 }
 

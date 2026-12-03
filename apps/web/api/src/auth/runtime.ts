@@ -117,14 +117,10 @@ export function createAuthentication(options: {
       grantId: user.grantId,
     }),
   );
-  passport.deserializeUser<Express.User>(async (serialized, done) => {
-    try {
-      const user = await readPrincipal(database, serialized);
-
-      done(null, user);
-    } catch {
-      done(new Error('authentication_unavailable'));
-    }
+  passport.deserializeUser<Express.User>((serialized, done) => {
+    readPrincipal(database, serialized)
+      .then((user) => done(null, user))
+      .catch(() => done(new Error('authentication_unavailable')));
   });
 
   const readSession = session({

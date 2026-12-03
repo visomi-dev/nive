@@ -296,78 +296,7 @@ try {
       'service.name',
       'service.version',
     ]);
-    for (const scope of trace.scopeSpans) {
-      assert.equal(scope.scope.name, 'visomi-stack.operational');
-      for (const span of scope.spans) {
-        assert.ok(['http.request', 'job.execute', 'frontend.error', 'frontend.performance'].includes(span.name));
-        assert.equal(span.events?.length ?? 0, 0, 'Application spans must not carry events or exceptions');
-        assert.equal(span.links?.length ?? 0, 0);
-
-        if (span.name === 'frontend.error') {
-          verifiedApplications.add(
-            span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue,
-          );
-          assert.ok(span.parentSpanId, 'Browser API errors must reference a verified gateway span');
-        } else {
-          assert.ok(!span.parentSpanId, 'Synthetic operations must generate fresh root traces');
-        }
-
-        if (span.name === 'frontend.performance') {
-          performanceApplications.add(
-            span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue,
-          );
-          assert.equal(
-            span.attributes.find((attribute) => attribute.key === 'frontend.performance.lcp').value.doubleValue,
-            120.5,
-          );
-
-          if (
-            span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue ===
-            'web-app'
-          ) {
-            assert.equal(
-              span.attributes.find((attribute) => attribute.key === 'frontend.performance.route_completed').value
-                .doubleValue,
-              25.5,
-            );
-          }
-        }
-
-        assert.ok(!span.status?.message);
-        const keys = span.attributes.map((attribute) => attribute.key);
-
-        assert.ok(
-          // Badger's Jaeger model roundtrip uses the legacy HTTP status attribute name.
-          keys.every((key) =>
-            (span.name === 'frontend.performance'
-              ? [
-                  'operation',
-                  'outcome',
-                  'frontend.application',
-                  'frontend.screen',
-                  'frontend.performance.lcp',
-                  'frontend.performance.route_completed',
-                ]
-              : span.name === 'frontend.error'
-                ? [
-                    'operation',
-                    'outcome',
-                    'frontend.application',
-                    'frontend.error.code',
-                    'frontend.error.kind',
-                    'frontend.screen',
-                    'frontend.release',
-                    'code.asset',
-                    'code.line',
-                    'code.column',
-                  ]
-                : ['operation', 'outcome', 'http.response.status_code', 'http.status_code']
-            ).includes(key),
-          ),
-          `Span attributes must remain allowlisted: ${keys.join(', ')}`,
-        );
-      }
-    }
+    verifyOperationalScopes(trace.scopeSpans, verifiedApplications, performanceApplications);
   }
   assert.deepEqual([...verifiedApplications].sort(), ['web-app', 'web-site']);
   assert.deepEqual([...performanceApplications].sort(), ['web-app', 'web-site']);
@@ -403,4 +332,81 @@ try {
       container('volume', 'rm', volume);
     }
   }
+}
+
+function verifyOperationalScopes(scopeSpans, verifiedApplications, performanceApplications) {
+  for (const scope of scopeSpans) {
+    assert.equal(scope.scope.name, 'visomi-stack.operational');
+    for (const span of scope.spans) {
+      verifyOperationalSpan(span, verifiedApplications, performanceApplications);
+    }
+  }
+}
+
+function verifyOperationalSpan(span, verifiedApplications, performanceApplications) {
+  assert.ok(['http.request', 'job.execute', 'frontend.error', 'frontend.performance'].includes(span.name));
+  assert.equal(span.events?.length ?? 0, 0, 'Application spans must not carry events or exceptions');
+  assert.equal(span.links?.length ?? 0, 0);
+
+  if (span.name === 'frontend.error') {
+    verifiedApplications.add(
+      span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue,
+    );
+    assert.ok(span.parentSpanId, 'Browser API errors must reference a verified gateway span');
+  } else {
+    assert.ok(!span.parentSpanId, 'Synthetic operations must generate fresh root traces');
+  }
+
+  if (span.name === 'frontend.performance') {
+    performanceApplications.add(
+      span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue,
+    );
+    assert.equal(
+      span.attributes.find((attribute) => attribute.key === 'frontend.performance.lcp').value.doubleValue,
+      120.5,
+    );
+
+    if (span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue === 'web-app') {
+      assert.equal(
+        span.attributes.find((attribute) => attribute.key === 'frontend.performance.route_completed').value.doubleValue,
+        25.5,
+      );
+    }
+  }
+
+  assert.ok(!span.status?.message);
+  const keys = span.attributes.map((attribute) => attribute.key);
+
+  const allowed = ['operation', 'outcome'];
+
+  switch (span.name) {
+    case 'frontend.performance':
+      allowed.push(
+        'frontend.application',
+        'frontend.screen',
+        'frontend.performance.lcp',
+        'frontend.performance.route_completed',
+      );
+      break;
+    case 'frontend.error':
+      allowed.push(
+        'frontend.application',
+        'frontend.error.code',
+        'frontend.error.kind',
+        'frontend.screen',
+        'frontend.release',
+        'code.asset',
+        'code.line',
+        'code.column',
+      );
+      break;
+    default:
+      // Badger's Jaeger model roundtrip uses the legacy HTTP status attribute name.
+      allowed.push('http.response.status_code', 'http.status_code');
+  }
+
+  assert.ok(
+    keys.every((key) => allowed.includes(key)),
+    `Span attributes must remain allowlisted: ${keys.join(', ')}`,
+  );
 }

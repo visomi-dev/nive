@@ -252,14 +252,17 @@ it('stores ciphertext privately and publishes only verified references for the c
   const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
   const signRead = (signer = device, op = createOperationId(globalThis.crypto)) => ({
     ...read,
-    authorization: authorize(signer, proof.key, 1, 'sync', syncReadBody(read, f.owner.browserAuth.csrf), op),
+    authorization: authorize(signer, proof.key, 1, 'sync', {
+      body: syncReadBody(read, f.owner.browserAuth.csrf),
+      operationId: op,
+    }),
   });
   const good = signRead();
 
   const watch = createVaultWatch(resource.db);
   const session = { id: f.owner.actor.sessionId, user: f.owner.actor.principal, csrf: f.owner.browserAuth.csrf };
   const signWatch = (key = proof.key, op = createOperationId(globalThis.crypto)) =>
-    authorize(device, key, 1, 'sync', syncWatchBody(session.csrf), op);
+    authorize(device, key, 1, 'sync', { body: syncWatchBody(session.csrf), operationId: op });
 
   await expect(watch(session, signWatch())).resolves.toBe(scoped.target.scopeId);
 
@@ -410,7 +413,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(value.envelope);
 
-    const next = push(device, proof, head, 1, 2, unit.id);
+    const next = push(device, proof, { head, epoch: 1, revision: 2, id: unit.id });
     const { backupStaging } = vaultSchema;
     const stageScope = eq(backupStaging.scopeId, scoped.target.scopeId);
     const stages = () => resource.db.select().from(backupStaging).where(stageScope);
@@ -440,7 +443,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     }
 
     fault = undefined;
-    const competitor = push(device, proof, head, 1, 2, unit.id);
+    const competitor = push(device, proof, { head, epoch: 1, revision: 2, id: unit.id });
     const { authorization: _authorization, ...changed } = { ...competitor, operationId: next.operationId };
 
     await expect(f.owner.call(`${path}/push`, 'POST', competitor)).resolves.toMatchObject({ status: 503 });
@@ -448,7 +451,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     await expect(
       f.owner.call(`${path}/push`, 'POST', {
         ...changed,
-        authorization: authorize(device, proof.key, 1, 'sync', changed, next.operationId),
+        authorization: authorize(device, proof.key, 1, 'sync', { body: changed, operationId: next.operationId }),
       }),
     ).resolves.toMatchObject({ status: 409, body: { error: 'idempotency_conflict' } });
 
@@ -553,7 +556,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     expect(second.envelope).toMatchObject({ id: reservedId });
 
     const secondHead = syncHeadSchema.parse(completed.body);
-    const interrupted = push(device, proof, secondHead, 1, 3, unit.id);
+    const interrupted = push(device, proof, { head: secondHead, epoch: 1, revision: 3, id: unit.id });
 
     const rollback = vi.spyOn(BackupPayloads.prototype, 'clear').mockRejectedValueOnce(new Error('synthetic rollback'));
 

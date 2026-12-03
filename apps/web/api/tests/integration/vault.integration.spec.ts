@@ -59,6 +59,27 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     expect(empty.body).toMatchObject({ events: [], more: false, head: { cursor: 0, checkpoint: null } });
   });
 
+  it('rejects a signed approval as the primary bootstrap record', async () => {
+    const f = await fixture();
+    const signer = identity();
+
+    await boot(f, signer);
+
+    const head = await membershipHead(f.owner, f.target);
+    const proof = await request(f.owner, f.target, identity());
+    const primary = await transition(signer, head, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof),
+    });
+
+    await expect(f.owner.call(`${vaultBase(f.target)}/devices/bootstrap`, 'POST', { primary })).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'device_proof_invalid' },
+    });
+  });
+
   it('burns failed and expired challenges and rejects context substitution', async () => {
     const f = await fixture();
     const device = identity();
@@ -162,7 +183,13 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     const stale = await f.owner.call(`${path}/push`, 'POST', push(first, key));
 
     expect(stale.status).toBe(409);
-    const tombstone = push(first, key, head, 1, 2, value.envelope.context.objectId, 'tombstone');
+    const tombstone = push(first, key, {
+      head,
+      epoch: 1,
+      revision: 2,
+      id: value.envelope.context.objectId,
+      kind: 'tombstone',
+    });
     const deleted = await f.owner.call(`${path}/push`, 'POST', tombstone);
 
     expect(deleted.status).toBe(200);
@@ -207,7 +234,7 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     const key = await boot(f, first);
     const second = identity();
     const proof = await request(f.owner, f.target, second);
-    const path = vaultBase(f.target) + '/devices';
+    const path = `${vaultBase(f.target)}/devices`;
     const addedHead = await membershipHead(f.owner, f.target);
 
     const addedRecord = await transition(first, addedHead, {
@@ -217,23 +244,23 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       delivery: deliver(proof),
     });
 
-    const added = await f.owner.call(path + '/approve', 'POST', addedRecord);
+    const added = await f.owner.call(`${path}/approve`, 'POST', addedRecord);
 
     expect(added.status).toBe(200);
     const revokedHead = await membershipHead(f.owner, f.target);
 
     const revokedRecord = await transition(first, revokedHead, { kind: 'revoke', deviceIds: [second.id] });
 
-    const revoked = await f.owner.call(path + '/revoke', 'POST', revokedRecord);
+    const revoked = await f.owner.call(`${path}/revoke`, 'POST', revokedRecord);
 
     expect(revoked.status).toBe(200);
-    const offline = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', push(second, key, undefined, 3));
+    const offline = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', push(second, key, { epoch: 3 }));
 
     expect(offline.status).toBe(403);
     const locked = await membershipHead(f.owner, f.target);
     const failedRecord = await transition(first, locked, { kind: 'rotate', deliveries: [deliver(proof, 2)] });
 
-    const failed = await f.owner.call(path + '/rotate', 'POST', failedRecord);
+    const failed = await f.owner.call(`${path}/rotate`, 'POST', failedRecord);
 
     expect(failed.status).toBe(400);
     const roster = await f.owner.call(path);
@@ -243,20 +270,27 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
       kind: 'rotate',
       deliveries: [deliver(key, 2, Buffer.alloc(32, 9))],
     });
-    const rotated = await f.owner.call(path + '/rotate', 'POST', complete);
+    const rotated = await f.owner.call(`${path}/rotate`, 'POST', complete);
 
     expect(rotated.status).toBe(200);
-    const stale = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', push(first, key, undefined, 4));
+    const stale = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', push(first, key, { epoch: 4 }));
 
     expect(stale.status).toBe(409);
     const fresh = await f.owner.call(
       `${vaultBase(f.target)}/sync/push`,
       'POST',
-      push(first, key, undefined, 4, 1, randomUUID(), 'record', 2, undefined, Buffer.alloc(32, 9)),
+      push(first, key, {
+        epoch: 4,
+        revision: 1,
+        id: randomUUID(),
+        kind: 'record',
+        generation: 2,
+        rawDataKey: Buffer.alloc(32, 9),
+      }),
     );
 
     expect(fresh.status).toBe(200);
-    const replay = await f.owner.call(path + '/rotate', 'POST', complete);
+    const replay = await f.owner.call(`${path}/rotate`, 'POST', complete);
 
     expect(replay.status).toBe(409);
   });

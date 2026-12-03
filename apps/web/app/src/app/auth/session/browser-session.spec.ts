@@ -34,7 +34,7 @@ const full: SessionView = {
 const connectSession = vi.fn<BrowserRealtimeSession['connectSession']>();
 
 beforeEach(() => {
-  connectSession.mockReset().mockImplementation(() => () => undefined);
+  connectSession.mockReset().mockReturnValue(noop);
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -429,3 +429,5 @@ it('shows Google sign-in after logging out of an initially full session', async 
 
   http.expectNone('/api/auth/providers');
 });
+
+const noop = () => undefined;

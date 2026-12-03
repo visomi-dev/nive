@@ -16,7 +16,7 @@ export default defineConfig([
           this.emitFile({
             type: 'asset',
             fileName: 'package.json',
-            source: JSON.stringify({ ...packageJson, main: './app.js', exports: { '.': './app.js' } }, null, 2) + '\n',
+            source: `${JSON.stringify({ ...packageJson, main: './app.js', exports: { '.': './app.js' } }, null, 2)}\n`,
           });
         },
       },

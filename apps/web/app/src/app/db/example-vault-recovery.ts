@@ -64,29 +64,35 @@ export async function prepareRecovery(
   api: DatabaseHttp,
   path: string,
   vault: VaultSession,
-  binding: WrappingContext,
-  custody: DeviceCustody,
-  epoch: number,
-  signal: AbortSignal,
-  initialKey?: Uint8Array,
-  pin?: Uint8Array,
+  {
+    binding,
+    custody,
+    epoch,
+    signal,
+    initialKey,
+    pin,
+  }: {
+    binding: WrappingContext;
+    custody: DeviceCustody;
+    epoch: number;
+    signal: AbortSignal;
+    initialKey?: Uint8Array;
+    pin?: Uint8Array;
+  },
 ) {
-  const { proof, recipient, delivery, signer, material, length } = await prepareIdentity(
-    api,
-    path,
-    vault,
+  const { proof, recipient, delivery, signer, material, length } = await prepareIdentity(api, path, vault, {
     binding,
     custody,
     signal,
     initialKey,
     pin,
-  );
+  });
   const body = { proof, delivery };
   const action = await approvalAction(crypto, binding.key, binding.deviceId, epoch, body);
   const authorization = await custody.sign(action);
 
   signal.throwIfAborted();
-  const file = writeRecoveryText(binding.origin, recipient, signer, material, length);
+  const file = writeRecoveryText(binding.origin, recipient, signer, { material, length });
 
   return { file, approval: { ...body, authorization } };
 }
@@ -95,24 +101,31 @@ export async function prepareCheckpointRecovery(
   api: DatabaseHttp,
   path: string,
   vault: VaultSession,
-  binding: WrappingContext,
-  custody: DeviceCustody,
-  head: MembershipHead,
-  signal: AbortSignal,
-  initialKey?: Uint8Array,
-  pin?: Uint8Array,
-  generations: readonly number[] = [],
+  {
+    binding,
+    custody,
+    head,
+    signal,
+    initialKey,
+    pin,
+    generations = [],
+  }: {
+    binding: WrappingContext;
+    custody: DeviceCustody;
+    head: MembershipHead;
+    signal: AbortSignal;
+    initialKey?: Uint8Array;
+    pin?: Uint8Array;
+    generations?: readonly number[];
+  },
 ) {
-  const { proof, recipient, delivery, signer, material, length } = await prepareIdentity(
-    api,
-    path,
-    vault,
+  const { proof, recipient, delivery, signer, material, length } = await prepareIdentity(api, path, vault, {
     binding,
     custody,
     signal,
     initialKey,
     pin,
-  );
+  });
   const history = await deliverScopeHistory(vault, binding, recipient, generations);
   const payload = membershipChange(binding, head, {
     kind: 'approve',
@@ -124,9 +137,13 @@ export async function prepareCheckpointRecovery(
   const record = await custody.signMembership(payload, head);
 
   signal.throwIfAborted();
-  const file = writeRecoveryText(binding.origin, recipient, signer, material, length, {
-    epoch: payload.epoch,
-    checkpoint: record.next,
+  const file = writeRecoveryText(binding.origin, recipient, signer, {
+    material,
+    length,
+    pin: {
+      epoch: payload.epoch,
+      checkpoint: record.next,
+    },
   });
 
   return { file, record, expiresAt: proof.expiresAt };
@@ -136,11 +153,19 @@ async function prepareIdentity(
   api: DatabaseHttp,
   path: string,
   vault: VaultSession,
-  binding: WrappingContext,
-  custody: DeviceCustody,
-  signal: AbortSignal,
-  initialKey?: Uint8Array,
-  pin?: Uint8Array,
+  {
+    binding,
+    custody,
+    signal,
+    initialKey,
+    pin,
+  }: {
+    binding: WrappingContext;
+    custody: DeviceCustody;
+    signal: AbortSignal;
+    initialKey?: Uint8Array;
+    pin?: Uint8Array;
+  },
 ) {
   const devices = new WebCryptoDevices(crypto);
   let material = '';
@@ -151,7 +176,7 @@ async function prepareIdentity(
   });
   const keys = await devices.publicKeys(identity);
   const deviceId = crypto.randomUUID();
-  const raw = await api.vault(path + '/devices/request', { deviceId, keys }, signal);
+  const raw = await api.vault(`${path}/devices/request`, { deviceId, keys }, signal);
   const challenge = deviceChallengeSchema.parse(raw);
 
   if (
@@ -195,10 +220,13 @@ export function requireRecoveryGeneration(
   authority: Awaited<ReturnType<typeof readRecovery>>,
   registry: Pick<ExampleRoster, 'key' | 'membership'>,
 ): void {
-  if (
-    authority.recipient.key.generation > registry.key.generation ||
-    (!authority.pin && (registry.membership || registry.key.generation !== 1))
-  ) {
+  if (authority.recipient.key.generation > registry.key.generation) {
+    throw new VaultError('recovery-required');
+  }
+
+  const missingRequiredCheckpoint = !authority.pin && (Boolean(registry.membership) || registry.key.generation !== 1);
+
+  if (missingRequiredCheckpoint) {
     throw new VaultError('recovery-required');
   }
 }
@@ -208,10 +236,12 @@ export async function recoverCheckpointApproval(
   path: string,
   recovery: Awaited<ReturnType<typeof readRecovery>>,
   proof: DeviceProof,
-  membership: VerifiedMembership,
-  enrolled: boolean,
-  signal: AbortSignal,
-  generations: readonly number[],
+  {
+    membership,
+    enrolled,
+    signal,
+    generations,
+  }: { membership: VerifiedMembership; enrolled: boolean; signal: AbortSignal; generations: readonly number[] },
 ) {
   const devices = new WebCryptoDevices(crypto);
   const { head } = membership;
@@ -242,16 +272,20 @@ export async function recoverCheckpointApproval(
 
       const raw = await devices.open(recovery.identity.encryption.privateKey, grant.binding, grant);
 
-      try {
-        const sealed = await devices.seal(raw, { ...recipient, key: { ...recipient.key, generation } });
+      let sealed;
 
-        if (generation === head.key.generation) {
-          delivery = sealed;
-        } else {
-          history.push(sealed);
-        }
+      try {
+        const wrapped = await devices.seal(raw, { ...recipient, key: { ...recipient.key, generation } });
+
+        sealed = wrapped;
       } finally {
         raw.fill(0);
+      }
+
+      if (generation === head.key.generation) {
+        delivery = sealed;
+      } else {
+        history.push(sealed);
       }
     }
 
@@ -275,7 +309,7 @@ export async function recoverCheckpointApproval(
     };
     const record = await devices.signMembership(recovery.identity, payload, head);
 
-    await api.vault(path + '/devices/approve', record, signal);
+    await api.vault(`${path}/devices/approve`, record, signal);
   }
 
   return { deviceId: id, signing, membership: head.pin };
@@ -286,9 +320,7 @@ export async function recoverApproval(
   path: string,
   recovery: Awaited<ReturnType<typeof readRecovery>>,
   proof: DeviceProof,
-  epoch: number,
-  enrolled: boolean,
-  signal: AbortSignal,
+  { epoch, enrolled, signal }: { epoch: number; enrolled: boolean; signal: AbortSignal },
 ) {
   const devices = new WebCryptoDevices(crypto);
   const publicKeys = await devices.publicKeys(recovery.identity);
@@ -299,7 +331,7 @@ export async function recoverApproval(
     return signer;
   }
 
-  const raw = await api.vault(path + '/devices/' + recovery.recipient.deviceId + '/delivery', undefined, signal);
+  const raw = await api.vault(`${path}/devices/${recovery.recipient.deviceId}/delivery`, undefined, signal);
   const envelope = approvedDeliverySchema.parse(raw);
   const key = await devices.accept(
     recovery.identity.encryption.privateKey,
@@ -315,7 +347,7 @@ export async function recoverApproval(
     const action = await approvalAction(crypto, proof.key, recovery.recipient.deviceId, epoch, body);
     const authorization = await devices.signAction(recovery.identity, action);
 
-    await api.vault(path + '/devices/approve', { ...body, authorization }, signal);
+    await api.vault(`${path}/devices/approve`, { ...body, authorization }, signal);
 
     return signer;
   } finally {

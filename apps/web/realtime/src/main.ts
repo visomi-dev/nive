@@ -12,8 +12,8 @@ import type { Pool } from 'pg';
 import { attachRealtimeServer, type RealtimeAccess } from './app';
 
 type AuthApi = {
-  authConfig(input: { origin: string; rpId: string; secret: string }): unknown;
-  createAuthentication(input: { database: Database; pool: Pool; config: unknown }): { realtime: RealtimeAccess };
+  authConfig: (input: { origin: string; rpId: string; secret: string }) => unknown;
+  createAuthentication: (input: { database: Database; pool: Pool; config: unknown }) => { realtime: RealtimeAccess };
 };
 
 const host = process.env.HOST ?? '127.0.0.1';

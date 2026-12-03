@@ -40,16 +40,13 @@ async function setup() {
     }),
   } as DatabaseHttp;
   const dataKey = crypto.getRandomValues(new Uint8Array(32));
-  const { file, approval } = await prepareRecovery(
-    api,
-    '/synthetic',
-    {} as VaultSession,
+  const { file, approval } = await prepareRecovery(api, '/synthetic', {} as VaultSession, {
     binding,
     custody,
-    1,
-    new AbortController().signal,
-    dataKey,
-  );
+    epoch: 1,
+    signal: new AbortController().signal,
+    initialKey: dataKey,
+  });
   const keys = await custody.publicKeys();
   const signer = { deviceId: binding.deviceId, signing: keys.signing };
   const text = await file.text();
@@ -77,7 +74,7 @@ describe('user-held recovery text', () => {
     expect(text.startsWith('# Visomi Vault recovery key\n')).toBe(true);
     expect(text.includes('{')).toBe(false);
 
-    const restored = await importFile('\uFEFF' + text.replace(/\n/g, '\r\n'));
+    const restored = await importFile(`\uFEFF${text.replaceAll('\n', '\r\n')}`);
 
     expect(restored.recipient).toEqual(approval.delivery.binding);
     expect(restored.signer).toEqual(signer);
@@ -119,9 +116,9 @@ describe('user-held recovery text', () => {
     const heading = '## Recovery data';
 
     for (const valid of [
-      'Updated recovery instructions.\n' + text.slice(text.indexOf(heading)),
-      text.replace(heading, 'Synthetic note about the ## Recovery data section.\n' + heading),
-      text + '\n\n',
+      `Updated recovery instructions.\n${text.slice(text.indexOf(heading))}`,
+      text.replace(heading, `Synthetic note about the ## Recovery data section.\n${heading}`),
+      `${text}\n\n`,
     ]) {
       const restored = await importFile(valid);
 
@@ -143,12 +140,12 @@ describe('user-held recovery text', () => {
 
     for (const invalid of [
       text.replace('## Recovery data\n', ''),
-      '## Recovery data\n' + text,
+      `## Recovery data\n${text}`,
       text.replace('Domain: notes', 'Domain: other'),
       text.replace('Product: synthetic\nDomain: notes', 'Domain: notes\nProduct: synthetic'),
       text.replace('Recipient device:', 'Unexpected line\nRecipient device:'),
       text.replace('Signing key:', '\nSigning key:'),
-      text + ' \n',
+      `${text} \n`,
     ]) {
       await expect(importFile(invalid)).rejects.toMatchObject({ code: 'recovery-required' });
     }
@@ -178,12 +175,12 @@ describe('user-held recovery text', () => {
     const { text } = fixture;
 
     for (const invalid of [
-      text.replace('Group: -', 'Group: ' + crypto.randomUUID()),
+      text.replace('Group: -', `Group: ${crypto.randomUUID()}`),
       text.replace('Generation: 1', 'Generation: 2'),
       text.replace(binding.origin, 'https://other.example.test'),
       text.replace(binding.ownerId, crypto.randomUUID()),
       text.replace('recovery.v2', 'recovery.v1'),
-      text + 'Identity: AA',
+      `${text}Identity: AA`,
       text.replace(/^Signing key: .+$/m, 'Signing key: AA'),
       text.replace(/^Identity bytes: .+$/m, 'Identity bytes: 8193'),
       text.replace(/^Identity: .+$/m, 'Identity: AAA'),

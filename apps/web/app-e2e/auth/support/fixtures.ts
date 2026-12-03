@@ -265,9 +265,9 @@ export const test = base.extend<{ rateLimitIsolation: void }>({
   rateLimitIsolation: [
     async ({ context }, use, info) => {
       // Separate journeys share a test gateway but represent distinct clients.
-      const address = `198.18.${info.workerIndex}.${++clientSequence}`;
+      const clientAddress = `198.18.${info.workerIndex}.${++clientSequence}`;
 
-      await context.setExtraHTTPHeaders({ 'x-forwarded-for': address });
+      await context.setExtraHTTPHeaders({ 'x-forwarded-for': clientAddress });
 
       await resetLimits();
 

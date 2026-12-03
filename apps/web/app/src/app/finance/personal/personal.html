@@ -121,7 +121,7 @@
   }
 
   @if (store.ledger(); as ledger) {
-    @if (local() && (!requested() || setup() === 'agent' || ledger.runtimeInbox) && !agent.connected()) {
+    @if (showRuntimeInbox()) {
       <app-runtime-inbox (applied)="showImportResult($event)" />
     }
 

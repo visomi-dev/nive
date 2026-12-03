@@ -10,6 +10,22 @@ import { Pool } from 'pg';
 import { createTestCompose, runTestCompose } from './compose';
 import type { TestCompose } from './compose';
 
+async function waitForPostgres(pool: Pool, signal?: AbortSignal): Promise<void> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await pool.query('SELECT 1');
+
+      break;
+    } catch {
+      if (attempt === 99) {
+        throw new Error('test_postgres_startup_timeout');
+      }
+
+      await delay(100, undefined, { signal });
+    }
+  }
+}
+
 // Every resource has its own Compose project/volume; developer DATABASE_URL is never consulted.
 export async function testPostgres(manifest?: string, app: TestCompose['app'] = 'web-api', signal?: AbortSignal) {
   const temporaryRoot = manifest ? dirname(manifest) : tmpdir();
@@ -44,19 +60,7 @@ export async function testPostgres(manifest?: string, app: TestCompose['app'] = 
     const db = drizzle({ client: pool, logger: false });
 
     try {
-      for (let attempt = 0; ; attempt++) {
-        try {
-          await pool.query('SELECT 1');
-
-          break;
-        } catch {
-          if (attempt === 99) {
-            throw new Error('test_postgres_startup_timeout');
-          }
-
-          await delay(100, undefined, { signal });
-        }
-      }
+      await waitForPostgres(pool, signal);
 
       await migrate(db, {
         migrationsFolder: resolve(__dirname, '../../../../../libs/backend/db/src/lib/migrations'),

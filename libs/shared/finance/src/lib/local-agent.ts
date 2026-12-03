@@ -4,7 +4,7 @@ import { importInput } from './imports';
 import { movementInput, period, summarySchema } from './ledger';
 
 export const runtimePort = 43871;
-export const runtimeUrl = 'http://127.0.0.1:' + runtimePort;
+export const runtimeUrl = `http://127.0.0.1:${runtimePort}`;
 export const pairingLifetime = 5 * 60_000;
 export const enrollmentLifetime = 15 * 60_000;
 export const proposalLifetime = 5 * 60_000;

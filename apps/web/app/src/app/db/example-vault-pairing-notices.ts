@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { PRIMARY_OUTLET, Router } from '@angular/router';
-import { exampleVaultPairingListSchema, syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { exampleVaultPairingListSchema, syntheticHybridPolicy, type WrappingContext } from '@visomi-stack/shared-db';
 import type { z } from 'zod';
 
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
@@ -39,7 +39,7 @@ export class ExampleVaultPairingNotices {
 
     return null;
   });
-  private readonly reviewing = computed(() => !!this.reviewRequest());
+  private readonly reviewing = computed(() => Boolean(this.reviewRequest()));
 
   private wakeNotices?: () => void;
 
@@ -49,7 +49,7 @@ export class ExampleVaultPairingNotices {
     return this.notices().filter(({ requestId }) => requestId !== review);
   });
 
-  private async load(signal: AbortSignal): Promise<void> {
+  private async load(abortSignal: AbortSignal): Promise<void> {
     try {
       const owner = this.session.user()?.id;
 
@@ -57,35 +57,27 @@ export class ExampleVaultPairingNotices {
         return;
       }
 
-      const storage = await this.database.vault(owner, signal);
-      const scopes = new Set<string>();
+      const storage = await this.database.vault(owner, abortSignal);
+      let scopes: Set<string>;
 
       try {
         const bindings = await storage.latestBindings(owner);
 
-        for (const { key } of bindings) {
-          if (
-            key.product === syntheticHybridPolicy.product &&
-            key.domain === 'private-resources' &&
-            key.scope.kind === 'resource'
-          ) {
-            scopes.add(key.scope.tenantId + '/' + key.scope.resourceId);
-          }
-        }
+        scopes = reviewableScopes(bindings);
       } finally {
         storage.close();
       }
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
 
       // Only browsers with a local vault binding can review requests. Unlinked browsers need no inbox poll.
-      const raw = await (scopes.size ? this.api.vault('/pairing-requests', undefined, signal) : []);
+      const raw = await (scopes.size ? this.api.vault('/pairing-requests', undefined, abortSignal) : []);
       const requests = exampleVaultPairingListSchema.parse(raw);
 
-      if (!signal.aborted) {
-        this.notices.set(requests.filter((request) => scopes.has(request.tenantId + '/' + request.scopeId)));
+      if (!abortSignal.aborted) {
+        this.notices.set(requests.filter((request) => scopes.has(`${request.tenantId}/${request.scopeId}`)));
       }
     } catch {
-      if (!signal.aborted) {
+      if (!abortSignal.aborted) {
         this.notices.set([]);
       }
     }
@@ -106,7 +98,7 @@ export class ExampleVaultPairingNotices {
     const { wake, stop } = watchVaultPairing(
       this.view,
       () => this.load(controller.signal),
-      () => !!this.realtime?.connected(),
+      () => Boolean(this.realtime?.connected()),
     );
 
     this.wakeNotices = wake;
@@ -120,11 +112,29 @@ export class ExampleVaultPairingNotices {
 
   private readonly pairingHints = effect(() => {
     // The active review handles exchange hints. Poll for other requests, including a fresh attempt.
-    if (!this.reviewing()) {
-      this.realtime?.connected();
-      this.realtime?.vaultPairingChanges();
-
-      untracked(() => this.wakeNotices?.());
+    if (this.reviewing()) {
+      return;
     }
+
+    this.realtime?.connected();
+    this.realtime?.vaultPairingChanges();
+
+    untracked(() => this.wakeNotices?.());
   });
+}
+
+function reviewableScopes(bindings: readonly WrappingContext[]): Set<string> {
+  const scopes = new Set<string>();
+
+  for (const { key } of bindings) {
+    if (
+      key.product === syntheticHybridPolicy.product &&
+      key.domain === 'private-resources' &&
+      key.scope.kind === 'resource'
+    ) {
+      scopes.add(`${key.scope.tenantId}/${key.scope.resourceId}`);
+    }
+  }
+
+  return scopes;
 }

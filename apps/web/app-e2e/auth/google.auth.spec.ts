@@ -2,6 +2,68 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test, signup } from './support/fixtures';
 
+const mockGoogle = () => {
+  let callback: (result: { credential: string }) => void;
+  let initialized = 0;
+  let renders = 0;
+
+  Object.defineProperty(window, 'google', {
+    value: {
+      accounts: {
+        id: {
+          initialize: (options: { callback: typeof callback }) => {
+            callback = options.callback;
+            initialized++;
+          },
+          renderButton: (element: HTMLElement, options: Record<string, string>) => {
+            const frame = document.createElement('div');
+            const button = document.createElement('button');
+
+            // GIS reserves frame space outside the visible control. Flex shrinking must not narrow it.
+            frame.style.display = 'flex';
+            frame.style.width = `${Number(options['width']) + 20}px`;
+            button.type = 'button';
+            button.textContent = 'Synthetic Google account';
+            button.style.width = `${options['width']}px`;
+            button.style.height = '40px';
+            button.style.margin = '0 10px';
+            button.setAttribute('data-initialized', String(initialized));
+            button.setAttribute('data-renders', String(++renders));
+            for (const [key, value] of Object.entries(options)) {
+              button.setAttribute(`data-google-${key}`, value);
+            }
+            button.onclick = () => callback({ credential: 'synthetic-id-token' });
+            frame.append(button);
+            element.replaceChildren(frame);
+          },
+          cancel: () => undefined,
+        },
+      },
+    },
+  });
+};
+
+const installGoogle = () => {
+  Object.defineProperty(window, 'google', {
+    value: {
+      accounts: {
+        id: {
+          initialize: () => undefined,
+          cancel: () => undefined,
+          renderButton: (mount: HTMLElement, options: { width: string }) => {
+            const button = document.createElement('button');
+
+            button.textContent = 'Synthetic Google button';
+            button.style.width = `${options.width}px`;
+            button.style.height = '40px';
+            mount.replaceChildren(button);
+          },
+        },
+      },
+    },
+  });
+};
+
 test('retries Google reauthentication after another tab invalidates the attempt', async ({ page, context }) => {
   await signup(page);
 
@@ -147,7 +209,7 @@ for (const locale of ['en', 'es']) {
       let starts = 0;
       let attempts = 0;
       let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
+      const releaseGate = new Promise<void>((resolve) => {
         release = resolve;
       });
 
@@ -174,51 +236,10 @@ for (const locale of ['en', 'es']) {
       await page.route('**/api/auth/google/complete', async (route) => {
         attempts++;
 
-        await gate;
+        await releaseGate;
 
         await route.fulfill({ status: 401, json: { error: 'google_token_invalid' } });
       });
-
-      const mockGoogle = () => {
-        let callback: (result: { credential: string }) => void;
-        let initialized = 0;
-        let renders = 0;
-
-        Object.defineProperty(window, 'google', {
-          value: {
-            accounts: {
-              id: {
-                initialize: (options: { callback: typeof callback }) => {
-                  callback = options.callback;
-                  initialized++;
-                },
-                renderButton: (element: HTMLElement, options: Record<string, string>) => {
-                  const frame = document.createElement('div');
-                  const button = document.createElement('button');
-
-                  // GIS reserves frame space outside the visible control. Flex shrinking must not narrow it.
-                  frame.style.display = 'flex';
-                  frame.style.width = `${Number(options['width']) + 20}px`;
-                  button.type = 'button';
-                  button.textContent = 'Synthetic Google account';
-                  button.style.width = `${options['width']}px`;
-                  button.style.height = '40px';
-                  button.style.margin = '0 10px';
-                  button.setAttribute('data-initialized', String(initialized));
-                  button.setAttribute('data-renders', String(++renders));
-                  for (const [key, value] of Object.entries(options)) {
-                    button.setAttribute(`data-google-${key}`, value);
-                  }
-                  button.onclick = () => callback({ credential: 'synthetic-id-token' });
-                  frame.append(button);
-                  element.replaceChildren(frame);
-                },
-                cancel: () => undefined,
-              },
-            },
-          },
-        });
-      };
 
       await page.route('https://accounts.google.com/gsi/client?**', (route) => {
         expect(new URL(route.request().url()).searchParams.get('hl')).toBe(locale);
@@ -393,27 +414,6 @@ for (const surface of [
 
       await route.fulfill({ status: 201, json: googleFlow });
     });
-
-    const installGoogle = () => {
-      Object.defineProperty(window, 'google', {
-        value: {
-          accounts: {
-            id: {
-              initialize: () => undefined,
-              cancel: () => undefined,
-              renderButton: (mount: HTMLElement, options: { width: string }) => {
-                const button = document.createElement('button');
-
-                button.textContent = 'Synthetic Google button';
-                button.style.width = options.width + 'px';
-                button.style.height = '40px';
-                mount.replaceChildren(button);
-              },
-            },
-          },
-        },
-      });
-    };
 
     await page.route('https://accounts.google.com/gsi/client?**', async (route) => {
       await script.promise;

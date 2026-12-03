@@ -5,14 +5,16 @@ type SocketSession = Session & { passport?: { user?: unknown }; csrf?: string };
 
 export async function reloadSocketSession(socket: Pick<Socket, 'request'>) {
   const request = socket.request as Socket['request'] & { session?: SocketSession; sessionID?: string };
+  const session = request.session;
 
-  if (!request.session || !request.sessionID) {
+  if (!session || !request.sessionID) {
     return null;
   }
 
-  await new Promise<void>((resolve, reject) =>
-    request.session.reload((error: unknown) => (error ? reject(error) : resolve())),
-  );
+  await new Promise<void>((resolve, reject) => session.reload((error: unknown) => (error ? reject(error) : resolve())));
 
-  return { id: request.sessionID, user: request.session.passport?.user, csrf: request.session.csrf };
+  // Reload replaces the session attached to the request.
+  const reloaded = request.session;
+
+  return reloaded ? { id: request.sessionID, user: reloaded.passport?.user, csrf: reloaded.csrf } : null;
 }

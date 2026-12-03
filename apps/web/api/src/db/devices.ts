@@ -27,7 +27,8 @@ import { publicHash, verifyDeviceAction, verifyDeviceProof } from './device-proo
 import { keyPredicate, VaultAccess } from './vault-access';
 import { requiredHistoryGenerations, requireHistory } from './device-history';
 import { appendMembership, membershipRows } from './membership';
-import { approvalSchema, bootstrapSchema, enrollmentRequestSchema, enrollmentApprovalSchema } from './device-schemas';
+import type { approvalSchema } from './device-schemas';
+import { bootstrapSchema, enrollmentRequestSchema, enrollmentApprovalSchema } from './device-schemas';
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
 
@@ -101,17 +102,7 @@ export class KeyDevices {
         throw new HttpError(404, 'device_challenge_invalid');
       }
 
-      const slot = {
-        r1: keyChallenges.pairingR1,
-        a1: keyChallenges.pairingA1,
-        r2: keyChallenges.pairingR2,
-      }[message.step];
-      const previous = { r1: undefined, a1: keyChallenges.pairingR1, r2: keyChallenges.pairingA1 }[message.step];
-      const values = {
-        pairingR1: message.step === 'r1' ? message.r1 : undefined,
-        pairingA1: message.step === 'a1' ? message.a1 : undefined,
-        pairingR2: message.step === 'r2' ? message.r2 : undefined,
-      };
+      const { slot, previous, values } = pairingStepUpdate(message);
       const [accepted] = await context.tx
         .update(keyChallenges)
         .set(values)
@@ -192,10 +183,13 @@ export class KeyDevices {
     }
 
     if (second) {
-      const recoveryProofValid =
-        second.kind === 'approve' && second.memberKind === 'recovery' && second.proof.ownerId === actor.principal.id;
+      const isOwnRecoveryApproval =
+        second.kind === 'approve' &&
+        second.memberKind === 'recovery' &&
+        second.proof.ownerId === actor.principal.id &&
+        recovery?.payload.signer === first.proof.deviceId;
 
-      if (!recoveryProofValid || recovery?.payload.signer !== first.proof.deviceId) {
+      if (!isOwnRecoveryApproval) {
         throw new HttpError(400, 'device_proof_invalid');
       }
 
@@ -602,5 +596,18 @@ export class KeyDevices {
       eq(keyDevices.scopeId, context.scope.id),
       eq(keyDevices.domain, domain),
     );
+  }
+}
+
+function pairingStepUpdate(message: PairingCodeMessage) {
+  const { pairingR1, pairingA1, pairingR2 } = keyChallenges;
+
+  switch (message.step) {
+    case 'r1':
+      return { slot: pairingR1, previous: undefined, values: { pairingR1: message.r1 } };
+    case 'a1':
+      return { slot: pairingA1, previous: pairingR1, values: { pairingA1: message.a1 } };
+    case 'r2':
+      return { slot: pairingR2, previous: pairingA1, values: { pairingR2: message.r2 } };
   }
 }

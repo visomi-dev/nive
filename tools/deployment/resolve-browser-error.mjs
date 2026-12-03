@@ -34,7 +34,7 @@ export async function resolveBrowserError(directory, asset, line, column) {
         continue;
       }
 
-      const source = await readFile(path + '.map', 'utf8');
+      const source = await readFile(`${path}.map`, 'utf8');
       const map = new SourceMap(JSON.parse(source));
       const position = map.findEntry(line - 1, column - 1);
 

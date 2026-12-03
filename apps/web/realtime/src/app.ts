@@ -1,4 +1,4 @@
-import type { Server as HttpServer } from 'node:http';
+import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 
 import type { RealtimeRuntime } from '@visomi-stack/backend-shared';
 import type { Request, RequestHandler, Response } from 'express';
@@ -15,7 +15,7 @@ export type RealtimeAccess = DeviceApprovalAccess & {
   watchVault?: VaultWatch;
 };
 
-export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess): RealtimeRuntime {
+export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess) {
   const origin = new URL(access.origin).origin;
   const io = new Server(server, {
     path: '/socket.io',
@@ -26,7 +26,7 @@ export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess)
     connectTimeout: 5000,
   });
 
-  io.engine.use((request, response, next) => {
+  io.engine.use((request: IncomingMessage, response: ServerResponse, next: (error?: unknown) => void) => {
     // Engine.IO handles the upgrade before Express, so apply signed-cookie session middleware here.
     access.readSession(request as Request, response as Response, next);
   });
@@ -40,5 +40,5 @@ export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess)
     async close(): Promise<void> {
       await io.close();
     },
-  };
+  } satisfies RealtimeRuntime;
 }

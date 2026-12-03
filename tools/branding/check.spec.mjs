@@ -4,6 +4,10 @@ import test from 'node:test';
 
 import { checkBimiSvg, checkBrand, checkPng, checkPublicCertificate, checkRetention } from './check.mjs';
 
+const read = async () => Buffer.from('synthetic original');
+
+const readReplacement = async () => Buffer.from('synthetic replacement');
+
 const svg = await readFile(new URL('../../assets/brand/bimi/v1/nive.svg', import.meta.url), 'utf8');
 
 test('the complete public allowlist contains valid email and BIMI derivatives', checkBrand);
@@ -32,14 +36,12 @@ test('email derivatives reject another format or unexpected dimensions', async (
 
 test('published URLs cannot be removed or reused for different bytes', async () => {
   const previous = { files: ['email/v1/logo.png'] };
-  const read = async () => Buffer.from('synthetic original');
-  const changed = async () => Buffer.from('synthetic replacement');
 
   await checkRetention(previous, { files: [...previous.files, 'email/v2/logo.png'] }, read, read);
 
   await assert.rejects(checkRetention(previous, { files: [] }, read, read), /remain in the allowlist/);
 
-  await assert.rejects(checkRetention(previous, previous, read, changed), /cannot change/);
+  await assert.rejects(checkRetention(previous, previous, read, readReplacement), /cannot change/);
 });
 
 test('public certificate assets cannot contain private keys or arbitrary PEM content', () => {

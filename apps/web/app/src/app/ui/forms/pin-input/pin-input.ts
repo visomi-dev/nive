@@ -1,9 +1,9 @@
+import type { ElementRef } from '@angular/core';
 import {
   afterEveryRender,
   booleanAttribute,
   Component,
   computed,
-  ElementRef,
   inject,
   input,
   output,
@@ -74,7 +74,7 @@ export class PinInput {
     }
 
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    const digits = text.replace(/[\s-]/g, '');
+    const digits = text.replaceAll(/[\s-]/g, '');
 
     if (digits === text || !/^[0-9]+$/.test(digits)) {
       return;
@@ -87,10 +87,12 @@ export class PinInput {
     const end = control.selectionEnd ?? start;
     const available = this.digits() - (control.value.length - (end - start));
 
-    if (available > 0) {
-      control.setRangeText(digits.slice(0, available), start, end, 'end');
-      this.changeValue(control);
+    if (!(available > 0)) {
+      return;
     }
+
+    control.setRangeText(digits.slice(0, available), start, end, 'end');
+    this.changeValue(control);
   }
 
   protected markTouched(): void {

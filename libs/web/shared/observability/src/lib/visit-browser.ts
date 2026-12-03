@@ -11,13 +11,13 @@ export function trackVisits(
   options: { ignoreCurrent?: boolean } = {},
 ) {
   const initial = options.ignoreCurrent ? pageForPath(browser.location.pathname) : undefined;
-  let previous = initial && initial.locale + ':' + initial.page;
+  let previous = initial && `${initial.locale}:${initial.page}`;
   let configuration: Promise<boolean> | undefined;
   let stopped = false;
 
   const update = () => {
     const page = pageForPath(browser.location.pathname);
-    const current = page && page.locale + ':' + page.page;
+    const current = page && `${page.locale}:${page.page}`;
 
     if (current === previous) {
       return;
@@ -54,7 +54,7 @@ export function trackVisits(
     void configuration.then((enabled) => {
       if (!stopped && enabled && consent.permit() === permit) {
         return browser
-          .fetch(browser.location.origin + '/telemetry/visits', {
+          .fetch(`${browser.location.origin}/telemetry/visits`, {
             ...telemetryPost,
             headers: { 'content-type': 'application/json' },
             body,
@@ -62,7 +62,7 @@ export function trackVisits(
           .catch(() => undefined);
       }
 
-      return;
+      return undefined;
     });
   };
 

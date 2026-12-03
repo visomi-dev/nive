@@ -4,6 +4,11 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simp
 
 import { cbor } from './cbor';
 
+const hash = (value: string | Buffer) => createHash('sha256').update(value).digest();
+
+const clientData = (type: string, challenge: string, origin: string) =>
+  Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+
 export function authenticator() {
   const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const jwk = publicKey.export({ format: 'jwk' });
@@ -18,9 +23,6 @@ export function authenticator() {
   );
   const id = randomBytes(32);
   let counter = 0;
-  const hash = (value: string | Buffer) => createHash('sha256').update(value).digest();
-  const clientData = (type: string, challenge: string, origin: string) =>
-    Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
 
   return {
     id: id.toString('base64url'),
@@ -62,9 +64,15 @@ export function authenticator() {
       challenge: string,
       origin: string,
       rpId: string,
-      userId?: string,
-      verified = true,
-      assertion: { counter?: number; backupEligible?: boolean; backupState?: boolean } = {},
+      {
+        userId,
+        verified = true,
+        assertion = {},
+      }: {
+        userId?: string;
+        verified?: boolean;
+        assertion?: { counter?: number; backupEligible?: boolean; backupState?: boolean };
+      } = {},
     ): AuthenticationResponseJSON {
       const count = Buffer.alloc(4);
 

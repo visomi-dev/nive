@@ -85,12 +85,12 @@ const sampleCounts = [
 ] as const;
 
 export const sampleDays = sampleCounts.map((counts, index) => {
-  const day = '2026-10-' + String(index + 1).padStart(2, '0');
+  const day = `2026-10-${String(index + 1).padStart(2, '0')}`;
   const batches: CheckBatch[] = checkTypes.map((type, batchIndex) => {
     const [passed, failed] = counts[batchIndex];
     const batchNumber = index * checkTypes.length + batchIndex + 1;
 
-    return { id: 'DEMO-' + String(batchNumber).padStart(3, '0'), day, type, passed, failed };
+    return { id: `DEMO-${String(batchNumber).padStart(3, '0')}`, day, type, passed, failed };
   });
   const passed = batches.reduce((sum, batch) => sum + batch.passed, 0);
   const failed = batches.reduce((sum, batch) => sum + batch.failed, 0);

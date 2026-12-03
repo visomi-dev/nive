@@ -69,14 +69,13 @@ export class BrowserRoutePerformance {
         pending = undefined;
 
         if (!(event instanceof NavigationSkipped)) {
-          reporter.routeTransition(
-            event instanceof NavigationEnd
-              ? 'route_completed'
-              : event instanceof NavigationCancel
-                ? 'route_cancelled'
-                : 'route_failed',
-            duration,
-          );
+          if (event instanceof NavigationEnd) {
+            reporter.routeTransition('route_completed', duration);
+          } else {
+            const outcome = event instanceof NavigationCancel ? 'route_cancelled' : 'route_failed';
+
+            reporter.routeTransition(outcome, duration);
+          }
         }
       });
     });

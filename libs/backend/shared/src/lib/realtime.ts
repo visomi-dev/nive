@@ -1,15 +1,15 @@
 import { InjectionToken } from './injection';
 
 export type RealtimePublisher = {
-  notifyDeviceApproval(requestId: string): Promise<void>;
-  notifySession(sessionId: string): Promise<void>;
-  notifyUser(userId: string): Promise<void>;
-  notifyCloud?(userId: string): Promise<void>;
-  notifyVaultPairing?(userId: string): Promise<void>;
-  notifyVault?(scopeId: string, cursor: number): Promise<void>;
+  notifyDeviceApproval: (requestId: string) => Promise<void>;
+  notifySession: (sessionId: string) => Promise<void>;
+  notifyUser: (userId: string) => Promise<void>;
+  notifyCloud?: (userId: string) => Promise<void>;
+  notifyVaultPairing?: (userId: string) => Promise<void>;
+  notifyVault?: (scopeId: string, cursor: number) => Promise<void>;
 };
 
-export type RealtimeRuntime = RealtimePublisher & { close(): Promise<void> };
+export type RealtimeRuntime = RealtimePublisher & { close: () => Promise<void> };
 
 export const REALTIME_PUBLISHER = new InjectionToken<RealtimePublisher>('RealtimePublisher');
 
@@ -26,9 +26,9 @@ export type RealtimeEvent =
 type Receive = (event: RealtimeEvent) => Promise<void>;
 
 export type RealtimeTransport = {
-  publish(event: RealtimeEvent): Promise<void>;
-  subscribe(receive: Receive): Promise<void>;
-  close(): void;
+  publish: (event: RealtimeEvent) => Promise<void>;
+  subscribe: (receive: Receive) => Promise<void>;
+  close: () => void;
 };
 
 export function createRealtimePublisher(transport: RealtimeTransport) {

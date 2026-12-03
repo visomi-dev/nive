@@ -26,6 +26,66 @@ import {
 
 import { decodeBytes, encodeBytes } from './cipher';
 
+function selectDelivery(
+  { delivery, witness, authorization }: ReturnType<typeof approvedDeliverySchema.parse>,
+  pin: SigningPin,
+  binding: DeliveryBinding,
+  historicalGeneration?: number,
+) {
+  const rotation = witness.kind === 'rotation';
+  const signedKey = { ...binding.key, generation: binding.key.generation - (rotation ? 1 : 0) };
+
+  if (
+    signedKey.generation < 1 ||
+    authorization.deviceId !== pin.deviceId ||
+    authorization.action !== (rotation ? 'rotate' : 'approve') ||
+    deviceActionMessage({ ...authorization, key: signedKey }) !== deviceActionMessage(authorization) ||
+    deviceDeliveryLabel(delivery.binding) !== deviceDeliveryLabel(binding)
+  ) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  const candidates = witness.kind === 'enrollment' ? [witness.delivery] : witness.deliveries;
+
+  if (candidates.every((candidate) => !(JSON.stringify(candidate) === JSON.stringify(delivery)))) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  const history = witnessHistory(witness, binding);
+  const selected =
+    historicalGeneration === undefined
+      ? delivery
+      : history.find((item) => item.binding.key.generation === historicalGeneration);
+
+  if (!selected) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  return selected;
+}
+
+function witnessHistory(witness: ReturnType<typeof approvedDeliverySchema.parse>['witness'], binding: DeliveryBinding) {
+  const history = witness.kind === 'enrollment' ? (witness.history ?? []) : [];
+  let previous = 0;
+
+  for (const item of history) {
+    const generation = item.binding.key.generation;
+    const context = { ...binding, key: { ...binding.key, generation } };
+
+    if (
+      generation <= previous ||
+      generation >= binding.key.generation ||
+      deviceDeliveryLabel(item.binding) !== deviceDeliveryLabel(context)
+    ) {
+      throw new CryptoContractError('context-mismatch');
+    }
+
+    previous = generation;
+  }
+
+  return history;
+}
+
 export type DeviceIdentity = { signing: CryptoKeyPair; encryption: CryptoKeyPair };
 
 export function membershipCrypto(crypto: Crypto): MembershipCrypto {
@@ -304,53 +364,8 @@ export class WebCryptoDevices {
       throw new CryptoContractError('malformed');
     }
 
-    const { delivery, witness, authorization } = parsed.data;
-    const rotation = witness.kind === 'rotation';
-    const signedKey = { ...binding.data.key, generation: binding.data.key.generation - (rotation ? 1 : 0) };
-
-    if (
-      signedKey.generation < 1 ||
-      authorization.deviceId !== pin.data.deviceId ||
-      authorization.action !== (rotation ? 'rotate' : 'approve') ||
-      deviceActionMessage({ ...authorization, key: signedKey }) !== deviceActionMessage(authorization) ||
-      deviceDeliveryLabel(delivery.binding) !== deviceDeliveryLabel(binding.data)
-    ) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    const candidates = witness.kind === 'enrollment' ? [witness.delivery] : witness.deliveries;
-
-    if (!candidates.some((candidate) => JSON.stringify(candidate) === JSON.stringify(delivery))) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    const history = witness.kind === 'enrollment' ? (witness.history ?? []) : [];
-    let previous = 0;
-
-    for (const item of history) {
-      const generation = item.binding.key.generation;
-      const context = { ...binding.data, key: { ...binding.data.key, generation } };
-
-      if (
-        generation <= previous ||
-        generation >= binding.data.key.generation ||
-        deviceDeliveryLabel(item.binding) !== deviceDeliveryLabel(context)
-      ) {
-        throw new CryptoContractError('context-mismatch');
-      }
-
-      previous = generation;
-    }
-
-    const selected =
-      historicalGeneration === undefined
-        ? delivery
-        : history.find((item) => item.binding.key.generation === historicalGeneration);
-
-    if (!selected) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
+    const { witness, authorization } = parsed.data;
+    const selected = selectDelivery(parsed.data, pin.data, binding.data, historicalGeneration);
     const body =
       witness.kind === 'enrollment'
         ? { proof: witness.proof, delivery: witness.delivery, ...(witness.history ? { history: witness.history } : {}) }

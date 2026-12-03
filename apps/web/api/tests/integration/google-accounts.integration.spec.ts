@@ -136,12 +136,9 @@ describe('Google identity verification and automatic account unification', () =>
       expect(challenge.status).toBe(200);
       const returned = await returning.call('POST', '/passkeys/authentication/verify', {
         challengeId: challenge.data.challengeId,
-        response: account.device.authenticate(
-          challenge.data.options.challenge,
-          f.origin,
-          f.runtime.config.rpId,
-          account.userId,
-        ),
+        response: account.device.authenticate(challenge.data.options.challenge, f.origin, f.runtime.config.rpId, {
+          userId: account.userId,
+        }),
       });
 
       expect(returned.status).toBe(200);

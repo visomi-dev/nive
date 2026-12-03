@@ -40,6 +40,27 @@ export type ScopeAccess = {
   actions: readonly PersistenceAction[];
 };
 
+async function scopeAncestry(tx: Transaction, target: AccessTarget) {
+  const ancestry: (typeof scopes.$inferSelect)[] = [];
+  let scopeId: string | null = target.scopeId;
+
+  for (let depth = 0; scopeId && depth < 3; depth++) {
+    const [scope] = await tx
+      .select()
+      .from(scopes)
+      .where(and(eq(scopes.tenantId, target.tenantId), eq(scopes.id, scopeId)));
+
+    if (!scope || ancestry.some((entry) => entry.id === scope.id)) {
+      throw new HttpError(403, 'scope_access_denied');
+    }
+
+    ancestry.push(scope);
+    scopeId = scope.parentId;
+  }
+
+  return ancestry;
+}
+
 export function input<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
 
@@ -204,31 +225,14 @@ export class Access {
         throw new HttpError(403, 'scope_access_denied');
       }
 
-      const ancestry: (typeof scopes.$inferSelect)[] = [];
-      let scopeId: string | null = target.scopeId;
-
-      for (let depth = 0; scopeId && depth < 3; depth++) {
-        const [scope] = await tx
-          .select()
-          .from(scopes)
-          .where(and(eq(scopes.tenantId, target.tenantId), eq(scopes.id, scopeId)));
-
-        if (!scope || ancestry.some((entry) => entry.id === scope.id)) {
-          throw new HttpError(403, 'scope_access_denied');
-        }
-
-        ancestry.push(scope);
-        scopeId = scope.parentId;
-      }
-
+      const ancestry = await scopeAncestry(tx, target);
       const root = ancestry.at(-1);
       const scope = ancestry[0];
       const kinds = ancestry.map((entry) => entry.kind).join('/');
 
       if (
         !scope ||
-        !root ||
-        root.id !== target.tenantId ||
+        root?.id !== target.tenantId ||
         !['tenant', 'group/tenant', 'resource/tenant', 'resource/group/tenant'].includes(kinds)
       ) {
         throw new HttpError(403, 'scope_access_denied');
@@ -278,7 +282,7 @@ export class Access {
 
       const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).for('update');
 
-      if (!tenant || tenant.product !== this.policy.product) {
+      if (tenant?.product !== this.policy.product) {
         throw new HttpError(403, 'scope_access_denied');
       }
 
@@ -559,7 +563,7 @@ export class Access {
 
   private async revokeKeyDevices(tx: Transaction, tenantId: string, userId: string) {
     // Cloud authority freezes writes. Only a signed membership transition removes key recipients.
-    const { keyDevices, keyScopes } = vaultSchema;
+    const { keyDevices, keyScopes: vaultKeyScopes } = vaultSchema;
     const revoked = await tx
       .update(keyDevices)
       .set({ removalRequested: true })
@@ -568,10 +572,14 @@ export class Access {
 
     for (const key of revoked) {
       await tx
-        .update(keyScopes)
+        .update(vaultKeyScopes)
         .set({ phase: 'rotating' })
         .where(
-          and(eq(keyScopes.tenantId, tenantId), eq(keyScopes.scopeId, key.scopeId), eq(keyScopes.domain, key.domain)),
+          and(
+            eq(vaultKeyScopes.tenantId, tenantId),
+            eq(vaultKeyScopes.scopeId, key.scopeId),
+            eq(vaultKeyScopes.domain, key.domain),
+          ),
         );
     }
   }

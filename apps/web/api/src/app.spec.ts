@@ -1,18 +1,20 @@
 import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 
+import type * as BackendWeb from '@visomi-stack/web-backend-shared';
 import type { Observability } from '@visomi-stack/web-backend-shared';
 import { currentObservability, HttpError, httpErrorHandler, httpObservability } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 import express, { Router } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type * as AuthRouter from './auth/router';
 import { createApp } from './app';
 import { createAuthRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
 
 vi.mock('@visomi-stack/web-backend-shared', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@visomi-stack/web-backend-shared')>();
+  const actual = await importOriginal<typeof BackendWeb>();
 
   return {
     ...actual,
@@ -22,7 +24,7 @@ vi.mock('@visomi-stack/web-backend-shared', async (importOriginal) => {
 });
 
 vi.mock('./auth/router', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./auth/router')>();
+  const actual = await importOriginal<typeof AuthRouter>();
 
   return { ...actual, createAuthRouter: vi.fn(() => Router()) };
 });
@@ -71,7 +73,7 @@ describe('API composition', () => {
     ['/', 200, { message: 'Hello API' }],
     ['/missing', 404, { error: 'not_found' }],
   ])('responds to %s without initializing telemetry or opening a port', async (url, status, body) => {
-    const result = await dispatch(createApp(), url as string);
+    const result = await dispatch(createApp(), url);
 
     expect(result).toEqual({ status, body, poweredBy: undefined });
     expect(httpObservability).not.toHaveBeenCalled();

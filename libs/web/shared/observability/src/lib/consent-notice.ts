@@ -49,11 +49,13 @@ export function connectConsentNotice(
   }
 
   function dismiss(): void {
-    if (confirmation || (showChoice && consent.decided())) {
-      showChoice = false;
-      confirmation = undefined;
-      sync();
+    if (!(confirmation || (showChoice && consent.decided()))) {
+      return;
     }
+
+    showChoice = false;
+    confirmation = undefined;
+    sync();
   }
 
   const unsubscribe = consent.subscribe(sync);
@@ -72,10 +74,12 @@ export function connectConsentNotice(
       consent.decide(accepted);
       const grant = accepted ? consent.permit() : undefined;
 
-      if (grant && grant !== previous) {
-        confirmation = { grant, expiresAt: browser.performance.now() + consentConfirmationSeconds * 1000 };
-        sync();
+      if (!(grant && grant !== previous)) {
+        return;
       }
+
+      confirmation = { grant, expiresAt: browser.performance.now() + consentConfirmationSeconds * 1000 };
+      sync();
     },
     dismiss,
     destroy(): void {

@@ -29,7 +29,7 @@ function configuration(parser) {
 }
 
 for (const syntax of ['html', 'angular', 'astro']) {
-  const filename = 'example.' + (syntax === 'astro' ? 'astro' : 'html');
+  const filename = `example.${syntax === 'astro' ? 'astro' : 'html'}`;
   const config = configuration(syntax === 'astro' ? astroParser : templateParser);
 
   test(`${syntax}: separates nested and root siblings without padding parents`, () => {
@@ -140,7 +140,10 @@ test('editor and CLI configurations classify toSignal as state before computed p
     const config = await eslint.calculateConfigForFile(filename);
     const isolated = [
       {
-        languageOptions: config.languageOptions,
+        languageOptions: {
+          ...config.languageOptions,
+          parserOptions: { ...config.languageOptions.parserOptions, projectService: false },
+        },
         plugins: config.plugins,
         rules: { [sortingRule]: config.rules[sortingRule] },
       },

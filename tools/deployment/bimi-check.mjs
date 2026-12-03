@@ -67,8 +67,14 @@ export async function checkBimi(domain, origin, { txt = resolveTxt, request = fe
     // Only bounded readiness states are reported; response bodies and raw errors stay private.
   }
 
+  await inspectCertificate(status, bimi.a, request);
+
+  return status;
+}
+
+async function inspectCertificate(status, address, request) {
   try {
-    const certificateUrl = new URL(bimi.a);
+    const certificateUrl = new URL(address);
 
     if (
       status.bimiRecordMatches &&
@@ -90,8 +96,6 @@ export async function checkBimi(domain, origin, { txt = resolveTxt, request = fe
   } catch {
     // A missing, inaccessible or malformed certificate leaves activation pending.
   }
-
-  return status;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

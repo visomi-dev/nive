@@ -30,7 +30,7 @@ const crypto: MembershipCrypto = {
     return Buffer.from(digest).toString('base64url');
   },
   verify: async (spki, signature, message) => {
-    const key = await subtle.importKey(
+    const verificationKey = await subtle.importKey(
       'spki',
       Buffer.from(spki, 'base64url'),
       { name: 'ECDSA', namedCurve: 'P-256' },
@@ -40,7 +40,7 @@ const crypto: MembershipCrypto = {
 
     return subtle.verify(
       { name: 'ECDSA', hash: 'SHA-256' },
-      key,
+      verificationKey,
       Buffer.from(signature, 'base64url'),
       new TextEncoder().encode(message),
     );
@@ -197,14 +197,14 @@ describe('v2 membership', () => {
   });
 
   it('verifies each transition and enrollment proof exactly once per replay', async () => {
-    const verify = vi.fn(crypto.verify);
-    const runtime = { ...crypto, verify };
+    const verifySignature = vi.fn(crypto.verify);
+    const runtime = { ...crypto, verify: verifySignature };
 
     await expect(
       verifyMembershipLog(runtime, { ownerId, records: log }, approveC.head.pin, ownerId, rotate.head.key),
     ).resolves.toEqual(rotate.head);
 
-    expect(verify.mock.calls.map(([, , message]) => message)).toEqual([
+    expect(verifySignature.mock.calls.map((call) => call[2])).toEqual([
       deviceProofMessage(a.challenge),
       membershipMessage(bootstrap.signed.payload),
       deviceProofMessage(b.challenge),

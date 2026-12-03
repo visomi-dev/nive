@@ -13,8 +13,17 @@ export const keyPredicate = (key: KeyDomain) =>
     eq(vaultSchema.keyScopes.scopeId, scopeId(key.scope)),
     eq(vaultSchema.keyScopes.domain, key.domain),
   );
-export const scopeId = (scope: CryptoScope) =>
-  scope.kind === 'tenant' ? scope.tenantId : scope.kind === 'group' ? scope.groupId : scope.resourceId;
+
+export function scopeId(scope: CryptoScope) {
+  switch (scope.kind) {
+    case 'tenant':
+      return scope.tenantId;
+    case 'group':
+      return scope.groupId;
+    default:
+      return scope.resourceId;
+  }
+}
 
 export class VaultAccess {
   constructor(readonly access: Access) {}
@@ -23,8 +32,7 @@ export class VaultAccess {
     const policy = this.access.policy.domains.find((entry) => entry.domain === domain);
 
     if (
-      !policy ||
-      policy.readers !== 'client-keys-only' ||
+      policy?.readers !== 'client-keys-only' ||
       policy.location !== 'synchronized' ||
       policy.authorization.recordRules !== 'inherit'
     ) {

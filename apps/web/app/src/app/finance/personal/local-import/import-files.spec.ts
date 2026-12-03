@@ -24,7 +24,7 @@ it('maps selected columns, quoted CSV fields, source rows and uncertainty', () =
     },
   ]);
 
-  expect(() => readCsv('h\n' + 'row\n'.repeat(51))).toThrow();
+  expect(() => readCsv(`h\n${'row\n'.repeat(51)}`)).toThrow();
 });
 
 it('reads a CFDI 4.0 invoice as evidence pending confirmation of settlement', () => {
@@ -40,5 +40,5 @@ it('reads a CFDI 4.0 invoice as evidence pending confirmation of settlement', ()
   });
 
   expect(() => readCfdi(text.replace('Version="4.0"', 'Version="3.3"'))).toThrow();
-  expect(() => readCfdi('<!DOCTYPE x>' + text)).toThrow();
+  expect(() => readCfdi(`<!DOCTYPE x>${text}`)).toThrow();
 });

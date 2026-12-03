@@ -18,7 +18,7 @@ for (const button of document.querySelectorAll('[data-ui-validate]')) {
     continue;
   }
 
-  const controls = Array.from(fields.querySelectorAll('input'));
+  const controls = [...fields.querySelectorAll('input')];
   const status = fields.querySelector('[data-ui-validation-status]');
 
   function update() {

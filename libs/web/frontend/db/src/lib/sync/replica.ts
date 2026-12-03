@@ -19,23 +19,29 @@ import { encodeBytes } from '../crypto/cipher';
 export type ReplicaPin = SyncHead & { generation: number; epoch: number };
 export type PendingWrite = ReturnType<typeof syncWriteSchema.parse>;
 export type ReplicaStorage = {
-  pin(id: string): Promise<ReplicaPin>;
-  commit(id: string, expected: ReplicaPin, next: ReplicaPin, events: readonly SyncEvent[]): Promise<void>;
-  unit(id: string, objectId: string): Promise<DataEnvelope | undefined>;
-  enqueue(id: string, value: PendingWrite): Promise<void>;
-  pending(id: string): Promise<PendingWrite | undefined>;
+  pin: (id: string) => Promise<ReplicaPin>;
+  commit: (id: string, expected: ReplicaPin, next: ReplicaPin, events: readonly SyncEvent[]) => Promise<void>;
+  unit: (id: string, objectId: string) => Promise<DataEnvelope | undefined>;
+  enqueue: (id: string, value: PendingWrite) => Promise<void>;
+  pending: (id: string) => Promise<PendingWrite | undefined>;
   /** Delete only after commit observed the exact pending envelope in authenticated history. */
-  acknowledged(id: string, operationId: string): Promise<void>;
+  acknowledged: (id: string, operationId: string) => Promise<void>;
   /** Explicit domain/user decision: replace or discard this exact operation. Retry logic never calls this. */
-  resolve(id: string, operationId: string, replacement: PendingWrite | null): Promise<void>;
+  resolve: (id: string, operationId: string, replacement: PendingWrite | null) => Promise<void>;
 };
 export type ReplicaTransport = {
-  pull(head: SyncHead, signal: AbortSignal): Promise<unknown>;
-  push(value: PendingWrite, signal: AbortSignal): Promise<unknown>;
+  pull: (head: SyncHead, signal: AbortSignal) => Promise<unknown>;
+  push: (value: PendingWrite, signal: AbortSignal) => Promise<unknown>;
 };
 
 /** One stream per instance. Domain merge/rebase is explicit; conflicts preserve the encrypted outbox. */
 export class SyncReplica {
+  private readonly store: ReplicaStorage;
+  private readonly transport: ReplicaTransport;
+  private readonly crypto: Crypto;
+  private readonly authenticate: (envelope: DataEnvelope) => Promise<void>;
+  private readonly minimumEpoch: number;
+
   private epoch = 0;
   private controller = new AbortController();
 
@@ -43,12 +49,20 @@ export class SyncReplica {
     private readonly id: string,
     private readonly key: KeyDomain,
     private readonly target: CryptoScope,
-    private readonly store: ReplicaStorage,
-    private readonly transport: ReplicaTransport,
-    private readonly crypto: Crypto,
-    private readonly authenticate: (envelope: DataEnvelope) => Promise<void>,
-    private readonly minimumEpoch = 1,
-  ) {}
+    options: {
+      store: ReplicaStorage;
+      transport: ReplicaTransport;
+      crypto: Crypto;
+      authenticate: (envelope: DataEnvelope) => Promise<void>;
+      minimumEpoch?: number;
+    },
+  ) {
+    this.store = options.store;
+    this.transport = options.transport;
+    this.crypto = options.crypto;
+    this.authenticate = options.authenticate;
+    this.minimumEpoch = options.minimumEpoch ?? 1;
+  }
 
   async pull(complete = false): Promise<SyncPage> {
     const epoch = this.epoch;
@@ -79,12 +93,16 @@ export class SyncReplica {
 
       first ??= page;
       for (const event of page.events) {
-        if (complete) {
-          bytes += serializeDataEnvelope(event.envelope).length;
+        if (!complete) {
+          events.push(event);
 
-          if (bytes > 67_108_864) {
-            throw new CryptoContractError('quota-exceeded');
-          }
+          continue;
+        }
+
+        bytes += serializeDataEnvelope(event.envelope).length;
+
+        if (bytes > 67_108_864) {
+          throw new CryptoContractError('quota-exceeded');
         }
 
         events.push(event);
@@ -240,14 +258,7 @@ export class SyncReplica {
       checkpoint = event.checkpoint;
     }
 
-    if (
-      cursor > page.head.cursor ||
-      page.more !== cursor < page.head.cursor ||
-      (!page.more && checkpoint !== page.head.checkpoint) ||
-      (page.more && page.events.length === 0)
-    ) {
-      throw new CryptoContractError('context-mismatch');
-    }
+    requirePageComplete(page, cursor, checkpoint);
 
     return { page, next: { cursor, checkpoint, generation: page.generation, epoch: page.epoch } };
   }
@@ -256,6 +267,17 @@ export class SyncReplica {
     if (epoch !== this.epoch) {
       throw new CryptoContractError('context-mismatch');
     }
+  }
+}
+
+function requirePageComplete(page: SyncPage, cursor: number, checkpoint: SyncHead['checkpoint']): void {
+  if (
+    cursor > page.head.cursor ||
+    page.more !== cursor < page.head.cursor ||
+    (!page.more && checkpoint !== page.head.checkpoint) ||
+    (page.more && page.events.length === 0)
+  ) {
+    throw new CryptoContractError('context-mismatch');
   }
 }
 

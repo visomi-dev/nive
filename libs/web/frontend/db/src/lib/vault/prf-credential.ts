@@ -5,15 +5,7 @@ export async function createPrfCredential(
   environment: { origin: string; rpId: string; credentials: CredentialsContainer; crypto: Crypto },
   signal: AbortSignal,
 ): Promise<string> {
-  const url = new URL(environment.origin);
-
-  if (
-    url.origin !== environment.origin ||
-    !(url.hostname === environment.rpId || url.hostname.endsWith(`.${environment.rpId}`)) ||
-    (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost'))
-  ) {
-    throw new VaultError('origin-mismatch');
-  }
+  requireCredentialOrigin(environment.origin, environment.rpId);
 
   const { credentials, crypto, rpId } = environment;
 
@@ -58,5 +50,17 @@ export async function createPrfCredential(
         ? 'cancelled'
         : 'unavailable',
     );
+  }
+}
+
+function requireCredentialOrigin(origin: string, rpId: string): void {
+  const url = new URL(origin);
+
+  if (
+    url.origin !== origin ||
+    !(url.hostname === rpId || url.hostname.endsWith(`.${rpId}`)) ||
+    (url.protocol !== 'https:' && !(url.protocol === 'http:' && url.hostname === 'localhost'))
+  ) {
+    throw new VaultError('origin-mismatch');
   }
 }

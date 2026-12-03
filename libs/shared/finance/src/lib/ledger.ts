@@ -101,17 +101,17 @@ export function parseMoney(decimal: string, code: Currency): string {
     throw new Error('amount_invalid');
   }
 
-  const value = BigInt(whole) * BigInt('1' + '0'.repeat(digits)) + BigInt(fraction.padEnd(digits, '0') || '0');
+  const value = BigInt(whole) * BigInt(`1${'0'.repeat(digits)}`) + BigInt(fraction.padEnd(digits, '0') || '0');
 
   return signedMinor.parse((negative ? -value : value).toString());
 }
 
 export function formatMoney(amount: string, code: Currency): string {
   const digits = precision[code];
-  const factor = BigInt('1' + '0'.repeat(digits));
+  const factor = BigInt(`1${'0'.repeat(digits)}`);
   const value = BigInt(amount);
   const absolute = value < BigInt(0) ? -value : value;
-  const fraction = digits ? '.' + (absolute % factor).toString().padStart(digits, '0') : '';
+  const fraction = digits ? `.${(absolute % factor).toString().padStart(digits, '0')}` : '';
 
   return (value < BigInt(0) ? '-' : '') + (absolute / factor).toString() + fraction;
 }
@@ -206,21 +206,21 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
       }
 
       amounts.set(movement.destinationId, destination + amount);
-    } else if (movement.date.startsWith(month + '-')) {
+    } else if (movement.date.startsWith(`${month}-`)) {
       totals.get(code)![movement.kind] += amount;
     }
   }
 
   return summarySchema.parse({
     month,
-    accounts: ledger.accounts.map(({ id, name, currency }) => ({
+    accounts: ledger.accounts.map(({ id, name, currency: code }) => ({
       id,
       name,
-      currency,
+      currency: code,
       balanceMinor: amounts.get(id)!.toString(),
     })),
-    totals: [...totals].map(([currency, { income, expense }]) => ({
-      currency,
+    totals: [...totals].map(([code, { income, expense }]) => ({
+      currency: code,
       incomeMinor: income.toString(),
       expenseMinor: expense.toString(),
     })),

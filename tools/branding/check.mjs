@@ -39,7 +39,7 @@ export function checkPublicCertificate(pem) {
   const certificates = pem.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g) ?? [];
 
   assert.ok(certificates.length > 0);
-  assert.equal(pem.replace(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g, '').trim(), '');
+  assert.equal(pem.replaceAll(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/g, '').trim(), '');
   for (const value of certificates) {
     new X509Certificate(value);
   }

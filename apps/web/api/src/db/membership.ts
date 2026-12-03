@@ -114,23 +114,8 @@ export async function appendMembership(
   const { payload } = record;
   const change = payload.change;
   const current = registry.membershipHead;
-  const expectedEpoch = change.kind === 'bootstrap' ? 1 : registry.epoch + 1;
 
-  if (change.kind === 'rotate' && registry.generation === 2_147_483_647) {
-    throw new HttpError(409, 'generation_exhausted');
-  }
-
-  if (
-    payload.previous !== current ||
-    payload.epoch !== expectedEpoch ||
-    keyDomainId(payload.ownerId, payload.key) !==
-      keyDomainId(payload.ownerId, {
-        ...key,
-        generation: registry.generation + Number(change.kind === 'rotate'),
-      })
-  ) {
-    throw new HttpError(409, 'device_state_conflict');
-  }
+  requireMembershipPosition(key, payload, registry);
 
   let prior: MembershipHead | undefined;
 
@@ -162,68 +147,12 @@ export async function appendMembership(
   }
 
   const next = await verified(record, prior);
-  let phase = registry.phase;
-  let removalRequested: string[] = [];
-
-  switch (change.kind) {
-    case 'bootstrap':
-      if (!context.membership.owner || change.proof.ownerId !== actor.principal.id || rows.length) {
-        throw new HttpError(403, 'scope_access_denied');
-      }
-
-      await insertMember(context, key.domain, change.proof);
-
-      break;
-    case 'upgrade':
-      if (
-        change.requiresRotation !== (registry.phase === 'rotating') ||
-        rows.length !== next.members.size ||
-        rows.some((row) => {
-          const member = next.members.get(row.id);
-
-          return !member || deviceProofMessage(member.challenge) !== deviceProofMessage(row.challenge);
-        })
-      ) {
-        throw new HttpError(409, 'device_state_conflict');
-      }
-
-      break;
-    case 'approve':
-      if (
-        change.memberKind === 'recovery' &&
-        (!context.scope.objectBackup || change.proof.ownerId !== actor.principal.id)
-      ) {
-        throw new HttpError(403, 'scope_access_denied');
-      }
-
-      await access.requireRecipient(context, change.proof.ownerId);
-
-      await requireHistory(context, key, change.proof, change.history ?? []);
-
-      await insertMember(context, key.domain, change.proof);
-
-      break;
-    case 'revoke':
-      await tx
-        .update(keyDevices)
-        .set({ revokedAt: new Date(), delivery: null, removalRequested: false })
-        .where(and(devices(context, key.domain), inArray(keyDevices.id, change.deviceIds)));
-
-      phase = 'rotating';
-      removalRequested = rows.filter((row) => row.removalRequested && next.members.has(row.id)).map(({ id }) => id);
-      break;
-    case 'rotate':
-      if (rows.some((row) => row.removalRequested) || rows.length !== next.members.size) {
-        throw new HttpError(409, 'rotation_incomplete');
-      }
-
-      for (const member of next.members.values()) {
-        await access.requireRecipient(context, member.challenge.ownerId);
-      }
-
-      phase = 'ready';
-      break;
-  }
+  const { phase, removalRequested } = await applyMembershipChange(access, context, key, {
+    change,
+    registry,
+    rows,
+    next,
+  });
 
   const [committed] = await tx
     .update(keyScopes)
@@ -257,6 +186,115 @@ export async function appendMembership(
   return { ...committed, removalRequested };
 }
 
+function requireMembershipPosition(key: KeyDomain, payload: MembershipRecord['payload'], registry: Registry): void {
+  const { change } = payload;
+  const current = registry.membershipHead;
+  const expectedEpoch = change.kind === 'bootstrap' ? 1 : registry.epoch + 1;
+
+  if (change.kind === 'rotate' && registry.generation === 2_147_483_647) {
+    throw new HttpError(409, 'generation_exhausted');
+  }
+
+  if (
+    payload.previous !== current ||
+    payload.epoch !== expectedEpoch ||
+    keyDomainId(payload.ownerId, payload.key) !==
+      keyDomainId(payload.ownerId, {
+        ...key,
+        generation: registry.generation + Number(change.kind === 'rotate'),
+      })
+  ) {
+    throw new HttpError(409, 'device_state_conflict');
+  }
+}
+
+async function applyMembershipChange(
+  access: Access,
+  context: ScopeAccess,
+  key: KeyDomain,
+  {
+    change,
+    registry,
+    rows,
+    next,
+  }: {
+    change: MembershipRecord['payload']['change'];
+    registry: Registry;
+    rows: (typeof keyDevices.$inferSelect)[];
+    next: MembershipHead;
+  },
+) {
+  const { tx, actor } = context;
+  let phase = registry.phase;
+  let removalRequested: string[] = [];
+
+  switch (change.kind) {
+    case 'bootstrap':
+      if (!context.membership.owner || change.proof.ownerId !== actor.principal.id || rows.length) {
+        throw new HttpError(403, 'scope_access_denied');
+      }
+
+      await insertMember(context, key.domain, change.proof);
+
+      break;
+    case 'upgrade':
+      requireUpgradeRoster(change.requiresRotation, registry, rows, next);
+
+      break;
+    case 'approve':
+      requireRecoveryApproval(context, change);
+
+      await access.requireRecipient(context, change.proof.ownerId);
+
+      await requireHistory(context, key, change.proof, change.history ?? []);
+
+      await insertMember(context, key.domain, change.proof);
+
+      break;
+    case 'revoke':
+      await tx
+        .update(keyDevices)
+        .set({ revokedAt: new Date(), delivery: null, removalRequested: false })
+        .where(and(devices(context, key.domain), inArray(keyDevices.id, change.deviceIds)));
+
+      phase = 'rotating';
+      removalRequested = rows.filter((row) => row.removalRequested && next.members.has(row.id)).map(({ id }) => id);
+      break;
+    case 'rotate':
+      if (rows.some((row) => row.removalRequested) || rows.length !== next.members.size) {
+        throw new HttpError(409, 'rotation_incomplete');
+      }
+
+      for (const member of next.members.values()) {
+        await access.requireRecipient(context, member.challenge.ownerId);
+      }
+
+      phase = 'ready';
+      break;
+  }
+
+  return { phase, removalRequested };
+}
+
+function requireUpgradeRoster(
+  requiresRotation: boolean,
+  registry: Registry,
+  rows: (typeof keyDevices.$inferSelect)[],
+  next: MembershipHead,
+): void {
+  if (
+    requiresRotation !== (registry.phase === 'rotating') ||
+    rows.length !== next.members.size ||
+    rows.some((row) => {
+      const member = next.members.get(row.id);
+
+      return !member || deviceProofMessage(member.challenge) !== deviceProofMessage(row.challenge);
+    })
+  ) {
+    throw new HttpError(409, 'device_state_conflict');
+  }
+}
+
 async function insertMember({ tx, target }: ScopeAccess, domain: string, { proof: _proof, ...challenge }: DeviceProof) {
   await tx.insert(keyDevices).values({
     ...target,
@@ -266,4 +304,16 @@ async function insertMember({ tx, target }: ScopeAccess, domain: string, { proof
     ...challenge.keys,
     challenge,
   });
+}
+
+function requireRecoveryApproval(
+  context: ScopeAccess,
+  change: Extract<MembershipRecord['payload']['change'], { kind: 'approve' }>,
+): void {
+  if (
+    change.memberKind === 'recovery' &&
+    (!context.scope.objectBackup || change.proof.ownerId !== context.actor.principal.id)
+  ) {
+    throw new HttpError(403, 'scope_access_denied');
+  }
 }

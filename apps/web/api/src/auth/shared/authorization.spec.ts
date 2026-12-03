@@ -223,13 +223,15 @@ describe('composable authentication and authorization middleware', () => {
             });
       const result = await dispatch(application([guard]), principal);
 
-      expect(result).toEqual(
-        kind === 'controlled'
-          ? { status: 401, body: { error: 'reauthentication_required' } }
-          : kind === 'truthy'
-            ? { status: 403, body: { error: 'permission_denied' } }
-            : { status: 503, body: { error: 'authorization_unavailable' } },
-      );
+      const unavailable = { status: 503, body: { error: 'authorization_unavailable' } };
+      const expected = {
+        controlled: { status: 401, body: { error: 'reauthentication_required' } },
+        truthy: { status: 403, body: { error: 'permission_denied' } },
+        policy: unavailable,
+        predicate: unavailable,
+      }[kind];
+
+      expect(result).toEqual(expected);
       expect(JSON.stringify(result)).not.toContain('SYNTHETIC_PRIVATE');
     },
   );

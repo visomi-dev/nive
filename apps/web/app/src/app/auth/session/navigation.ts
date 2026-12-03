@@ -28,7 +28,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   if (
     !value ||
     value.includes('\\') ||
-    Array.from(value).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
+    [...value].some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)
   ) {
     return null;
   }
@@ -36,7 +36,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   let path = value;
 
   if (path.startsWith(base)) {
-    path = '/' + path.slice(base.length);
+    path = `/${path.slice(base.length)}`;
   }
 
   if (!path.startsWith('/') || path.startsWith('//')) {
@@ -48,20 +48,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   const vaultPath = '/db-example/vault';
 
   if (pathname === vaultPath || pathname === '/vault/unlock') {
-    if (path === pathname) {
-      return pathname === vaultPath ? vaultPath : null;
-    }
-
-    const { hash, searchParams } = new URL(path, 'https://internal.invalid');
-    const target = {
-      tenantId: searchParams.get('tenantId') ?? '',
-      scopeId: searchParams.get('scopeId') ?? '',
-      objectId: searchParams.get('objectId') ?? '',
-    };
-
-    return !hash && searchParams.size === 3 && Object.values(target).every((id) => vaultReturnUuid.test(id))
-      ? `${vaultPath}?${new URLSearchParams(target)}`
-      : null;
+    return vaultReturn(path, pathname, vaultPath);
   }
 
   if (cloudReturnPath.test(pathname)) {
@@ -76,6 +63,27 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return null;
   }
 
+  return accountReturn(path, pathname);
+}
+
+function vaultReturn(path: string, pathname: string, vaultPath: string): string | null {
+  if (path === pathname) {
+    return pathname === vaultPath ? vaultPath : null;
+  }
+
+  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
+  const target = {
+    tenantId: searchParams.get('tenantId') ?? '',
+    scopeId: searchParams.get('scopeId') ?? '',
+    objectId: searchParams.get('objectId') ?? '',
+  };
+
+  return !hash && searchParams.size === 3 && Object.values(target).every((id) => vaultReturnUuid.test(id))
+    ? `${vaultPath}?${new URLSearchParams(target)}`
+    : null;
+}
+
+function accountReturn(path: string, pathname: string): string | null {
   const url = new URL(path, 'https://internal.invalid');
 
   if (pathname === '/security' && url.searchParams.get('sample') === 'vault-backup') {

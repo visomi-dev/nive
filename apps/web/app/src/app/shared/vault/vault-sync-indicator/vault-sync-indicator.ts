@@ -16,6 +16,16 @@ import { VaultSyncStatus } from '../vault-sync-status';
 export class VaultSyncIndicator {
   protected readonly sync = inject(VaultSyncStatus);
 
+  protected readonly tone = computed(() => {
+    switch (this.sync.displayPhase()) {
+      case 'retry':
+        return 'warning';
+      case 'synced':
+        return 'success';
+      default:
+        return 'neutral';
+    }
+  });
   protected readonly label = computed(() => {
     switch (this.sync.displayPhase()) {
       case 'syncing':

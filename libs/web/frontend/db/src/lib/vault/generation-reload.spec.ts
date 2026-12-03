@@ -115,21 +115,14 @@ it.each(['rotating', 'surviving', 'recovered'] as const)(
         const delivered = await devices.open(identity.encryption.privateKey, recipient, delivery);
 
         try {
-          if (role === 'surviving') {
-            await opened.advanceGeneration(next, delivered);
-          } else {
-            await opened.install(next, delivered);
-
-            const historical = { ...recipient, key: binding.key };
-            const grant = await devices.seal(oldKey, historical);
-            const restored = await devices.open(identity.encryption.privateKey, historical, grant);
-
-            try {
-              await opened.installHistory(binding.key, restored);
-            } finally {
-              restored.fill(0);
-            }
-          }
+          await installDelivery(opened, next, delivered, {
+            role,
+            recipient,
+            oldKey,
+            oldDomain: binding.key,
+            devices,
+            privateKey: identity.encryption.privateKey,
+          });
         } finally {
           delivered.fill(0);
         }
@@ -226,3 +219,40 @@ it('defers passkey wrapping to an explicit unlock and preserves in-flight work o
     vault.close(false);
   }
 });
+
+async function installDelivery(
+  opened: BrowserVault,
+  next: WrappingContext,
+  delivered: Uint8Array,
+  {
+    role,
+    recipient,
+    oldKey,
+    oldDomain,
+    devices,
+    privateKey,
+  }: {
+    role: 'surviving' | 'recovered';
+    recipient: Awaited<ReturnType<typeof membershipRecipient>>;
+    oldKey: Uint8Array;
+    oldDomain: WrappingContext['key'];
+    devices: WebCryptoDevices;
+    privateKey: CryptoKey;
+  },
+): Promise<void> {
+  if (role === 'surviving') {
+    await opened.advanceGeneration(next, delivered);
+  } else {
+    await opened.install(next, delivered);
+
+    const historical = { ...recipient, key: oldDomain };
+    const grant = await devices.seal(oldKey, historical);
+    const restored = await devices.open(privateKey, historical, grant);
+
+    try {
+      await opened.installHistory(oldDomain, restored);
+    } finally {
+      restored.fill(0);
+    }
+  }
+}

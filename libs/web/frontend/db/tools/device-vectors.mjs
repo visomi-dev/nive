@@ -82,7 +82,7 @@ if (process.argv.includes('--generate')) {
 
   writeFileSync(
     path,
-    JSON.stringify(
+    `${JSON.stringify(
       {
         status: 'PUBLIC-SYNTHETIC-PRIVATE-KEYS-NEVER-USE-IN-PRODUCTION',
         message,
@@ -95,7 +95,7 @@ if (process.argv.includes('--generate')) {
       },
       null,
       2,
-    ) + '\n',
+    )}\n`,
   );
 }
 
@@ -144,7 +144,7 @@ if (process.argv.includes('--approval') || process.argv.includes('--generate')) 
     authorization: { ...action, signature },
     witness: { kind: 'enrollment', proof, delivery: fixture.delivery },
   };
-  writeFileSync(path, JSON.stringify(fixture, null, 2) + '\n');
+  writeFileSync(path, `${JSON.stringify(fixture, null, 2)}\n`);
 }
 
 const signingKey = {
@@ -292,7 +292,7 @@ if (process.argv.includes('--history') || process.argv.includes('--generate')) {
 
   writeFileSync(
     historyPath,
-    JSON.stringify(
+    `${JSON.stringify(
       {
         status: fixture.status,
         keysFixture: 'devices-v1.json',
@@ -312,7 +312,7 @@ if (process.argv.includes('--history') || process.argv.includes('--generate')) {
       },
       null,
       2,
-    ) + '\n',
+    )}\n`,
   );
 }
 

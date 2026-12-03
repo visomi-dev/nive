@@ -13,7 +13,7 @@
     "lib": ["es2022", "dom"],
     "skipLibCheck": true,
     "skipDefaultLibCheck": true,
-    "strict": false,
+    "strict": true,
     "paths": {
       "@nive/finance": ["./libs/shared/finance/src/index.ts"],
       "@visomi-stack/web-backend-shared": ["./libs/web/backend/shared/src/index.ts"],

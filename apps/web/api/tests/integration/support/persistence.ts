@@ -51,13 +51,13 @@ type Target = { tenantId: string; scopeId: string };
 type Client = {
   actor: SessionActor;
   browserAuth: { cookie: string; csrf: string };
-  sendRaw(path: string, body: string): Promise<{ status: number; body: unknown }>;
-  call(
+  sendRaw: (path: string, body: string) => Promise<{ status: number; body: unknown }>;
+  call: (
     path: string,
     method?: string,
     body?: unknown,
     headers?: Record<string, string>,
-  ): Promise<{ status: number; body: Reply; cache: string | null }>;
+  ) => Promise<{ status: number; body: Reply; cache: string | null }>;
 };
 type Reply = Target & { id: string; title: string; revision: number; items: Reply[]; next: string | null };
 

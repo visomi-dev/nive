@@ -204,9 +204,19 @@ describe('explicit bounded persistence retention', () => {
     const second = await f.owner.call(
       `${path}/push`,
       'POST',
-      push(device, proof, first.body as unknown as SyncHead, 1, 2, one.envelope.context.objectId, 'tombstone'),
+      push(device, proof, {
+        head: first.body as unknown as SyncHead,
+        epoch: 1,
+        revision: 2,
+        id: one.envelope.context.objectId,
+        kind: 'tombstone',
+      }),
     );
-    const third = await f.owner.call(`${path}/push`, 'POST', push(device, proof, second.body as unknown as SyncHead));
+    const third = await f.owner.call(
+      `${path}/push`,
+      'POST',
+      push(device, proof, { head: second.body as unknown as SyncHead }),
+    );
 
     expect([first.status, second.status, third.status]).toEqual([200, 200, 200]);
 
@@ -262,14 +272,19 @@ describe('explicit bounded persistence retention', () => {
     const stale = await f.owner.call(
       `${path}/push`,
       'POST',
-      push(device, proof, third.body as unknown as SyncHead, 1, 1, one.envelope.context.objectId),
+      push(device, proof, {
+        head: third.body as unknown as SyncHead,
+        epoch: 1,
+        revision: 1,
+        id: one.envelope.context.objectId,
+      }),
     );
-    const expired = push(device, proof, third.body as unknown as SyncHead);
+    const expired = push(device, proof, { head: third.body as unknown as SyncHead });
 
     expired.operationId = oldOperation;
     const { authorization: _authorization, ...signedBody } = expired;
 
-    expired.authorization = authorize(device, proof.key, 1, 'sync', signedBody, oldOperation);
+    expired.authorization = authorize(device, proof.key, 1, 'sync', { body: signedBody, operationId: oldOperation });
     const replay = await f.owner.call(`${path}/push`, 'POST', expired);
     const again = await f.owner.call(maintainPath(f, 'private-resources'), 'POST', { limit: 1 });
 
@@ -284,7 +299,7 @@ describe('explicit bounded persistence retention', () => {
     const proof = await boot(f, device);
     const path = `${vaultBase(f.target)}/sync/push`;
     const first = await f.owner.call(path, 'POST', push(device, proof));
-    const second = await f.owner.call(path, 'POST', push(device, proof, first.body as unknown as SyncHead));
+    const second = await f.owner.call(path, 'POST', push(device, proof, { head: first.body as unknown as SyncHead }));
 
     await resource.db
       .update(events)

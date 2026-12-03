@@ -30,7 +30,7 @@ it('regenerates the local QR when its URI changes', async () => {
 });
 
 it('ignores an old render failure after the URI changes', async () => {
-  let rejectOld: (error: Error) => void = () => undefined;
+  let rejectOld: (error: Error) => void = noop;
 
   draw.mockImplementationOnce(
     () =>
@@ -70,3 +70,5 @@ it('does not draw after the view is destroyed while loading the library', async 
 
   expect(draw).not.toHaveBeenCalled();
 });
+
+const noop = () => undefined;

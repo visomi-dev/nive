@@ -119,25 +119,31 @@ export function initializeBrowserVault(
 
 export function approveBrowserRecipient(owner: ProtocolBrowser, proof: DeviceProof, verifiedFingerprint: string) {
   return owner.page.evaluate(
-    async ({ proof, verifiedFingerprint }: { proof: DeviceProof; verifiedFingerprint: string }) => {
+    async ({
+      proof: deviceProof,
+      verifiedFingerprint: expectedFingerprint,
+    }: {
+      proof: DeviceProof;
+      verifiedFingerprint: string;
+    }) => {
       const host = globalThis as FixtureHost;
       const { api, contracts } = host.modules;
       const client = host.client;
       const devices = new api.WebCryptoDevices(crypto);
-      const fingerprint = await devices.fingerprint(proof);
+      const fingerprint = await devices.fingerprint(deviceProof);
 
-      if (fingerprint !== verifiedFingerprint) {
+      if (fingerprint !== expectedFingerprint) {
         throw new Error('synthetic_recipient_fingerprint_mismatch');
       }
 
       const binding = {
-        key: proof.key,
-        ownerId: proof.ownerId,
-        deviceId: proof.deviceId,
-        requestId: proof.requestId,
-        challenge: proof.challenge,
+        key: deviceProof.key,
+        ownerId: deviceProof.ownerId,
+        deviceId: deviceProof.deviceId,
+        requestId: deviceProof.requestId,
+        challenge: deviceProof.challenge,
         fingerprint,
-        encryption: proof.keys.encryption,
+        encryption: deviceProof.keys.encryption,
       };
       const delivery = await client.vault.deliver(binding, devices);
       const roster = await fetch(`${client.path}/devices`);
@@ -161,7 +167,7 @@ export function approveBrowserRecipient(owner: ProtocolBrowser, proof: DevicePro
           signer: client.binding.deviceId,
           previous: head.pin.checkpoint,
           epoch: head.pin.epoch + 1,
-          change: { kind: 'approve', memberKind: 'device', proof, delivery },
+          change: { kind: 'approve', memberKind: 'device', proof: deviceProof, delivery },
         },
         head,
       );
@@ -190,7 +196,7 @@ export function approveBrowserRecipient(owner: ProtocolBrowser, proof: DevicePro
 }
 
 export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerprint: string) {
-  return member.page.evaluate(async (verifiedFingerprint) => {
+  return member.page.evaluate(async (expectedFingerprint) => {
     const {
       client,
       modules: { api, contracts },
@@ -217,7 +223,7 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
     });
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([log.ownerId, pin])));
 
-    if (!pin.membership || api.encodeBytes(new Uint8Array(digest)) !== verifiedFingerprint) {
+    if (!pin.membership || api.encodeBytes(new Uint8Array(digest)) !== expectedFingerprint) {
       throw new Error('synthetic_approver_fingerprint_mismatch');
     }
 
@@ -245,11 +251,13 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
     if (
       head.members.get(client.binding.deviceId)?.challenge.ownerId !== client.binding.ownerId ||
       change.kind !== 'approve' ||
-      !log.records.some(
+      log.records.every(
         (entry) =>
-          entry.next === record.next &&
-          entry.signature === record.signature &&
-          contracts.membershipMessage(entry.payload) === contracts.membershipMessage(record.payload),
+          !(
+            entry.next === record.next &&
+            entry.signature === record.signature &&
+            contracts.membershipMessage(entry.payload) === contracts.membershipMessage(record.payload)
+          ),
       )
     ) {
       throw new Error('synthetic_delivery_failed');
@@ -279,7 +287,7 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
 }
 
 export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: number) {
-  return browser.page.evaluate((minimumEpoch) => {
+  return browser.page.evaluate((targetEpoch) => {
     const host = globalThis as FixtureHost;
     const {
       client,
@@ -303,22 +311,19 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
       return result;
     };
 
-    client.replica = new api.SyncReplica(
-      id,
-      client.binding.key,
-      client.binding.key.scope,
-      client.storage,
-      {
+    client.replica = new api.SyncReplica(id, client.binding.key, client.binding.key.scope, {
+      store: client.storage,
+      transport: {
         pull: (head, signal) => transport('pull', { protocol: 1, head }, signal),
         push: (value, signal) => transport('push', value, signal),
       },
       crypto,
-      async (envelope) => {
+      authenticate: async (envelope) => {
         const clear = await client.vault.decrypt(envelope.context, envelope);
 
         clear.fill(0);
       },
-      minimumEpoch,
-    );
+      minimumEpoch: targetEpoch,
+    });
   }, minimumEpoch);
 }

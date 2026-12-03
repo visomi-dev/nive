@@ -109,9 +109,9 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         return;
       }
 
-      const checkpointChanged = current?.checkpoint !== expected?.checkpoint || current?.epoch !== expected?.epoch;
+      const pinChanged = current?.checkpoint !== expected?.checkpoint || current?.epoch !== expected?.epoch;
 
-      if (checkpointChanged || (current && parsed.epoch <= current.epoch)) {
+      if (pinChanged || (current && parsed.epoch <= current.epoch)) {
         throw new VaultError('revision-conflict');
       }
 
@@ -214,36 +214,15 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       }
 
       const value = parsed.data;
-      const before = pending.data.value.envelope.context;
-      const after = value.envelope.context;
 
-      if (
-        value.operationId === operationId ||
-        before.objectId !== after.objectId ||
-        JSON.stringify(before.target) !== JSON.stringify(after.target) ||
-        before.key.product !== after.key.product ||
-        before.key.domain !== after.key.domain ||
-        JSON.stringify(before.key.scope) !== JSON.stringify(after.key.scope)
-      ) {
-        throw new VaultError('revision-conflict');
-      }
+      requireSameOperationTarget(pending.data.value, value, operationId);
 
       const pinned = await this.database.pins.get(id);
       const pin = pinned === undefined ? initial() : pinSchema.safeParse(pinned).data;
 
-      if (
-        !pin ||
-        value.head.cursor !== pin.cursor ||
-        value.head.checkpoint !== pin.checkpoint ||
-        value.envelope.context.previousCheckpoint !== pin.checkpoint ||
-        value.envelope.context.key.generation !== pin.generation ||
-        value.authorization.epoch !== pin.epoch ||
-        value.envelope.context.revision !== value.expectedRevision + 1
-      ) {
-        throw new VaultError('revision-conflict');
-      }
+      requireReplacementHead(value, pin);
 
-      const unit = await this.database.units.get(JSON.stringify([id, after.objectId]));
+      const unit = await this.database.units.get(JSON.stringify([id, value.envelope.context.objectId]));
       const current = dataEnvelopeSchema.safeParse(unit);
 
       if (
@@ -312,27 +291,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         await this.database.outbox.put({ ...pending.data, seen: true }, id);
       }
 
-      for (const event of events) {
-        const envelope = dataEnvelopeSchema.safeParse(event.envelope);
-
-        if (!envelope.success) {
-          throw new VaultError('corrupt');
-        }
-
-        const key = JSON.stringify([id, envelope.data.context.objectId]);
-        const existing = await this.database.units.get(key);
-        const stored = dataEnvelopeSchema.safeParse(existing);
-
-        if (
-          (existing !== undefined && !stored.success) ||
-          envelope.data.context.revision !== (stored.success ? stored.data.context.revision : 0) + 1 ||
-          (stored.success && envelope.data.context.key.generation < stored.data.context.key.generation)
-        ) {
-          throw new VaultError('revision-conflict');
-        }
-
-        await this.database.units.put(envelope.data, key);
-      }
+      await this.storeEvents(id, events);
 
       await this.database.pins.put(parsed.data, id);
     });
@@ -340,6 +299,30 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
 
   close(): void {
     this.database.close();
+  }
+
+  private async storeEvents(id: string, events: readonly SyncEvent[]): Promise<void> {
+    for (const event of events) {
+      const envelope = dataEnvelopeSchema.safeParse(event.envelope);
+
+      if (!envelope.success) {
+        throw new VaultError('corrupt');
+      }
+
+      const key = JSON.stringify([id, envelope.data.context.objectId]);
+      const existing = await this.database.units.get(key);
+      const stored = dataEnvelopeSchema.safeParse(existing);
+
+      if (
+        (existing !== undefined && !stored.success) ||
+        envelope.data.context.revision !== (stored.success ? stored.data.context.revision : 0) + 1 ||
+        (stored.success && envelope.data.context.key.generation < stored.data.context.key.generation)
+      ) {
+        throw new VaultError('revision-conflict');
+      }
+
+      await this.database.units.put(envelope.data, key);
+    }
   }
 
   private async read(store: string, id: string): Promise<unknown> {
@@ -359,5 +342,34 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     } catch (error) {
       throw storageError(error);
     }
+  }
+}
+
+function requireSameOperationTarget(pending: PendingWrite, value: PendingWrite, operationId: string): void {
+  const before = pending.envelope.context;
+  const after = value.envelope.context;
+
+  if (
+    value.operationId === operationId ||
+    before.objectId !== after.objectId ||
+    JSON.stringify(before.target) !== JSON.stringify(after.target) ||
+    before.key.product !== after.key.product ||
+    before.key.domain !== after.key.domain ||
+    JSON.stringify(before.key.scope) !== JSON.stringify(after.key.scope)
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+}
+
+function requireReplacementHead(value: PendingWrite, pin: ReplicaPin | undefined): void {
+  if (
+    value.head.cursor !== pin?.cursor ||
+    value.head.checkpoint !== pin.checkpoint ||
+    value.envelope.context.previousCheckpoint !== pin.checkpoint ||
+    value.envelope.context.key.generation !== pin.generation ||
+    value.authorization.epoch !== pin.epoch ||
+    value.envelope.context.revision !== value.expectedRevision + 1
+  ) {
+    throw new VaultError('revision-conflict');
   }
 }

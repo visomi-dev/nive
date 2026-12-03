@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 describe('actual Chromium encrypted backup, recovery and recipient delivery', () => {
   it('generates a fresh generation key, wraps a verified recipient batch with one unlock and prevents old-key decryption', async () => {
@@ -84,7 +84,7 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
 
           return { changed, sameBatchKey, batchPrompts, oldKey, text };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -196,7 +196,7 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
             forgotten,
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -243,9 +243,9 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
             denied = (error as { code: string }).code;
           }
           const policy = structuredClone(contracts.syntheticHybridPolicy);
-          const domain = policy.domains.find((domain) => domain.domain === binding.key.domain);
+          const domain = policy.domains.find((candidate) => candidate.domain === binding.key.domain);
 
-          if (!domain || domain.readers !== 'client-keys-only') {
+          if (domain?.readers !== 'client-keys-only') {
             throw new Error('synthetic_policy_missing');
           }
 
@@ -257,19 +257,24 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
           let wrong = '';
 
           try {
-            await restored.installRecovery(
-              policy,
-              recoveryBinding,
-              backup,
-              new api.UserHeldRecovery(async () => new Uint8Array(32).fill(14)),
-              local,
-              1,
-            );
+            await restored.installRecovery(policy, {
+              recoveryContext: recoveryBinding,
+              envelope: backup,
+              recovery: new api.UserHeldRecovery(async () => new Uint8Array(32).fill(14)),
+              localContext: local,
+              minimumGeneration: 1,
+            });
           } catch (error) {
             wrong = (error as { code: string }).code;
           }
 
-          await restored.installRecovery(policy, recoveryBinding, backup, recovery, local, 1);
+          await restored.installRecovery(policy, {
+            recoveryContext: recoveryBinding,
+            envelope: backup,
+            recovery,
+            localContext: local,
+            minimumGeneration: 1,
+          });
 
           const clear = await restored.decrypt(context, envelope);
           const text = new TextDecoder().decode(clear);
@@ -302,10 +307,18 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
 
             return value;
           });
-          const pending = cancelledVault.installRecovery(policy, recoveryBinding, backup, delayed, local, 1).then(
-            () => '',
-            (error) => (error as { code: string }).code,
-          );
+          const pending = cancelledVault
+            .installRecovery(policy, {
+              recoveryContext: recoveryBinding,
+              envelope: backup,
+              recovery: delayed,
+              localContext: local,
+              minimumGeneration: 1,
+            })
+            .then(
+              () => '',
+              (error) => (error as { code: string }).code,
+            );
 
           await entering;
 
@@ -330,7 +343,7 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
             secretCleared: secret.every((value) => value === 0),
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -406,7 +419,7 @@ describe('actual Chromium encrypted backup, recovery and recipient delivery', ()
             plaintextInDelivery: JSON.stringify(delivery).includes('Synthetic shared resource'),
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({ text: 'Synthetic shared resource', ciphertextLength: 512, plaintextInDelivery: false });

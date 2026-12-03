@@ -23,7 +23,7 @@ export class Methods {
   }
 
   revoke(id: string): Promise<void> {
-    return this.http.request('DELETE', '/sessions/' + encodeURIComponent(id));
+    return this.http.request('DELETE', `/sessions/${encodeURIComponent(id)}`);
   }
 
   revokeOthers(): Promise<void> {

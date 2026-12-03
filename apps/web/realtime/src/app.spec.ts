@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 
@@ -55,7 +56,7 @@ async function setup() {
     throw new Error('fixture_address_unavailable');
   }
 
-  const url = 'http://127.0.0.1:' + address.port;
+  const url = `http://127.0.0.1:${address.port}`;
 
   return {
     ...realtime,
@@ -169,16 +170,21 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
 
     approved.on('vault:changed', (...args: unknown[]) => hints.push(args));
     sibling.on('vault:changed', (...args: unknown[]) => hints.push(['wrong-scope', ...args]));
-    const firstHint = once(approved, 'vault:changed');
+    const firstHint = new Promise<unknown[]>((resolve) =>
+      approved.once('vault:changed', (...args: unknown[]) => resolve(args)),
+    );
+    const { notifyVault } = fixture;
 
-    await fixture.notifyVault!(vaultScope, 4);
+    ok(notifyVault);
+
+    await notifyVault(vaultScope, 4);
 
     await expect(firstHint).resolves.toEqual([4]);
 
     fixture.vaultScopes.delete(first.id);
-    const revoked = once(approved, 'disconnect');
+    const revoked = new Promise<string>((resolve) => approved.once('disconnect', resolve));
 
-    await fixture.notifyVault!(vaultScope, 5);
+    await notifyVault(vaultScope, 5);
 
     await revoked;
 

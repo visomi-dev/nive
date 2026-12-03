@@ -21,6 +21,149 @@ function bytes(value?: BufferSource): Uint8Array | undefined {
     : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 }
 
+function requirePrfOrigin(origin: string, rpId: string): void {
+  let url: URL;
+
+  try {
+    url = new URL(origin);
+  } catch {
+    throw new VaultError('origin-mismatch');
+  }
+
+  if (
+    url.origin !== origin ||
+    (url.protocol !== 'https:' &&
+      !(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && url.protocol === 'http:')) ||
+    !(url.hostname === rpId || url.hostname.endsWith(`.${rpId}`))
+  ) {
+    throw new VaultError('origin-mismatch');
+  }
+}
+
+function registeredBinding(context: WrappingContext, origin: string): WrappingContext {
+  const binding = wrappingContextSchema.safeParse(context);
+
+  if (!binding.success || binding.data.origin !== origin) {
+    throw new VaultError('origin-mismatch');
+  }
+
+  if (binding.data.method !== 'passkey-prf') {
+    throw new VaultError('unsupported-prf');
+  }
+
+  return binding.data;
+}
+
+function requirePrfSupport(
+  credentials: CredentialsContainer | undefined,
+  crypto: Crypto,
+): asserts credentials is CredentialsContainer {
+  if (!credentials?.get || !crypto?.subtle) {
+    throw new VaultError('unsupported-prf');
+  }
+}
+
+async function prfEvaluations(
+  crypto: Crypto,
+  encoder: TextEncoder,
+  configured: readonly WrappingContext[] | undefined,
+  device?: boolean,
+) {
+  const salt = (context: WrappingContext) =>
+    crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(['visomi.prf', 1, wrappingAad(context)])));
+  const evaluations = await Promise.all(
+    (configured ?? []).map(async (context) => {
+      const [first, secondAssertion] = await Promise.all([
+        salt(context),
+        device ? salt(deviceCustodyContext(context)) : undefined,
+      ]);
+
+      return [context.methodId, { first, ...(secondAssertion && { second: secondAssertion }) }] as const;
+    }),
+  );
+
+  return evaluations.length > 1
+    ? { evalByCredential: Object.fromEntries(evaluations) }
+    : { eval: evaluations[0]?.[1] ?? { first: crypto.getRandomValues(new Uint8Array(32)) } };
+}
+
+function prfRequest(
+  challenge: Uint8Array<ArrayBuffer>,
+  rpId: string,
+  signal: AbortSignal,
+  prfInput: Awaited<ReturnType<typeof prfEvaluations>>,
+  configured: readonly WrappingContext[] | undefined,
+): CredentialRequestOptions {
+  signal.throwIfAborted();
+
+  return {
+    mediation: 'required',
+    signal,
+    publicKey: {
+      challenge,
+      rpId,
+      userVerification: 'required',
+      timeout: 60_000,
+      ...(configured && {
+        allowCredentials: configured.map(({ methodId }) => ({
+          type: 'public-key',
+          id: decodeBytes(methodId, Math.floor((methodId.length * 6) / 8)),
+        })),
+      }),
+      extensions: { prf: prfInput },
+    },
+  };
+}
+
+async function verifyPrfAssertion(
+  assertion: PublicKeyCredential,
+  response: AuthenticatorAssertionResponse,
+  {
+    origin,
+    rpId,
+    challenge,
+    crypto,
+    encoder,
+  }: {
+    origin: string;
+    rpId: string;
+    challenge: Uint8Array<ArrayBuffer>;
+    crypto: Crypto;
+    encoder: TextEncoder;
+  },
+): Promise<void> {
+  const schema = z.object({
+    type: z.literal('webauthn.get'),
+    challenge: z.literal(encodeBytes(challenge)),
+    origin: z.literal(origin),
+    crossOrigin: z.literal(false).optional(),
+  });
+  const clientData: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.clientDataJSON));
+  const authData = new Uint8Array(response.authenticatorData);
+  const expectedRpId = await crypto.subtle.digest('SHA-256', encoder.encode(rpId));
+
+  if (
+    !schema.safeParse(clientData).success ||
+    !assertion.id ||
+    assertion.id !== encodeBytes(new Uint8Array(assertion.rawId)) ||
+    authData.length < 37 ||
+    encodeBytes(authData.subarray(0, 32)) !== encodeBytes(new Uint8Array(expectedRpId)) ||
+    (authData[32] & 5) !== 5
+  ) {
+    throw new VaultError('origin-mismatch');
+  }
+}
+
+function requirePrfResult(prf: Uint8Array | undefined, second: Uint8Array | undefined): asserts prf is Uint8Array {
+  if (!prf) {
+    throw new VaultError('unsupported-prf');
+  }
+
+  if (prf.byteLength !== 32 || (second && second.byteLength !== 32)) {
+    throw new VaultError('unavailable');
+  }
+}
+
 /** Local WebAuthn ceremony only: PRF output/assertions are never sent to the cloud. */
 export class PrfUnlock implements VaultUnlock {
   private pending: AbortController | undefined;
@@ -138,6 +281,12 @@ export class PrfUnlock implements VaultUnlock {
     };
   }
 
+  private requireCurrentAssertion(signal: AbortSignal, controller: AbortController): void {
+    if (signal.aborted || this.pending !== controller) {
+      throw new VaultError('cancelled');
+    }
+  }
+
   private async assertion(request: {
     contexts?: readonly WrappingContext[];
     device?: boolean;
@@ -146,41 +295,12 @@ export class PrfUnlock implements VaultUnlock {
   }) {
     this.cancel();
     const { origin, rpId, credentials, crypto } = this.environment;
-    let url: URL;
 
-    try {
-      url = new URL(origin);
-    } catch {
-      throw new VaultError('origin-mismatch');
-    }
+    requirePrfOrigin(origin, rpId);
 
-    if (
-      url.origin !== origin ||
-      (url.protocol !== 'https:' &&
-        !(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && url.protocol === 'http:')) ||
-      !(url.hostname === rpId || url.hostname.endsWith(`.${rpId}`))
-    ) {
-      throw new VaultError('origin-mismatch');
-    }
+    const configured = request.contexts?.map((context) => registeredBinding(context, origin));
 
-    const configured = request.contexts?.map((context) => {
-      const binding = wrappingContextSchema.safeParse(context);
-
-      if (!binding.success || binding.data.origin !== origin) {
-        throw new VaultError('origin-mismatch');
-      }
-
-      if (binding.data.method !== 'passkey-prf') {
-        throw new VaultError('unsupported-prf');
-      }
-
-      return binding.data;
-    });
-
-    if (!credentials?.get || !crypto?.subtle) {
-      throw new VaultError('unsupported-prf');
-    }
-
+    requirePrfSupport(credentials, crypto);
     const controller = new AbortController();
     const signal = request.cancellation
       ? AbortSignal.any([controller.signal, request.cancellation])
@@ -193,94 +313,26 @@ export class PrfUnlock implements VaultUnlock {
     try {
       const challenge = crypto.getRandomValues(new Uint8Array(32));
       const encoder = new TextEncoder();
-      const salt = (context: WrappingContext) =>
-        crypto.subtle.digest('SHA-256', encoder.encode(JSON.stringify(['visomi.prf', 1, wrappingAad(context)])));
-      const evaluations = await Promise.all(
-        (configured ?? []).map(async (context) => {
-          const [first, second] = await Promise.all([
-            salt(context),
-            request.device ? salt(deviceCustodyContext(context)) : undefined,
-          ]);
+      const prfInput = await prfEvaluations(crypto, encoder, configured, request.device);
 
-          return [context.methodId, { first, ...(second && { second }) }] as const;
-        }),
-      );
-      const prfInput =
-        evaluations.length > 1
-          ? { evalByCredential: Object.fromEntries(evaluations) }
-          : { eval: evaluations[0]?.[1] ?? { first: crypto.getRandomValues(new Uint8Array(32)) } };
+      const credential = await credentials.get(prfRequest(challenge, rpId, signal, prfInput, configured));
 
-      signal.throwIfAborted();
+      this.requireCurrentAssertion(signal, controller);
 
-      const credential = await credentials.get({
-        mediation: 'required',
-        signal,
-        publicKey: {
-          challenge,
-          rpId,
-          userVerification: 'required',
-          timeout: 60_000,
-          ...(configured && {
-            allowCredentials: configured.map(({ methodId }) => ({
-              type: 'public-key',
-              id: decodeBytes(methodId, Math.floor((methodId.length * 6) / 8)),
-            })),
-          }),
-          extensions: { prf: prfInput },
-        },
-      });
-
-      if (signal.aborted || this.pending !== controller) {
-        throw new VaultError('cancelled');
-      }
-
-      if (!credential || credential.type !== 'public-key') {
-        throw new VaultError('unavailable');
-      }
-
-      const assertion = credential as PublicKeyCredential;
+      const assertion = publicKeyAssertion(credential);
       const response = assertion.response as AuthenticatorAssertionResponse;
       const results = assertion.getClientExtensionResults().prf?.results;
 
       prf = bytes(results?.first);
       second = bytes(results?.second);
 
-      const schema = z.object({
-        type: z.literal('webauthn.get'),
-        challenge: z.literal(encodeBytes(challenge)),
-        origin: z.literal(origin),
-        crossOrigin: z.literal(false).optional(),
-      });
-      const clientData: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.clientDataJSON));
-      const authData = new Uint8Array(response.authenticatorData);
-      const expectedRpId = await crypto.subtle.digest('SHA-256', encoder.encode(rpId));
+      await verifyPrfAssertion(assertion, response, { origin, rpId, challenge, crypto, encoder });
 
-      if (
-        !schema.safeParse(clientData).success ||
-        !assertion.id ||
-        assertion.id !== encodeBytes(new Uint8Array(assertion.rawId)) ||
-        authData.length < 37 ||
-        encodeBytes(authData.subarray(0, 32)) !== encodeBytes(new Uint8Array(expectedRpId)) ||
-        (authData[32] & 5) !== 5
-      ) {
-        throw new VaultError('origin-mismatch');
-      }
+      this.requireCurrentAssertion(signal, controller);
 
-      if (signal.aborted || this.pending !== controller) {
-        throw new VaultError('cancelled');
-      }
+      requireAllowedCredential(assertion.id, configured, request.registered);
 
-      if (configured && !configured.some(({ methodId }) => assertion.id === methodId)) {
-        throw new VaultError(request.registered ? 'passkey-not-registered' : 'origin-mismatch');
-      }
-
-      if (!prf) {
-        throw new VaultError('unsupported-prf');
-      }
-
-      if (prf.byteLength !== 32 || (second && second.byteLength !== 32)) {
-        throw new VaultError('unavailable');
-      }
+      requirePrfResult(prf, second);
 
       return {
         credentialId: assertion.id,
@@ -288,15 +340,7 @@ export class PrfUnlock implements VaultUnlock {
         second: request.device && second ? Uint8Array.from(second) : undefined,
       };
     } catch (error) {
-      if (error instanceof VaultError) {
-        throw error;
-      }
-
-      throw new VaultError(
-        signal.aborted || (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name))
-          ? 'cancelled'
-          : 'unavailable',
-      );
+      throw prfFailure(error, signal);
     } finally {
       prf?.fill(0);
       second?.fill(0);
@@ -306,4 +350,33 @@ export class PrfUnlock implements VaultUnlock {
       }
     }
   }
+}
+
+function publicKeyAssertion(credential: Credential | null): PublicKeyCredential {
+  if (credential?.type !== 'public-key') {
+    throw new VaultError('unavailable');
+  }
+
+  return credential as PublicKeyCredential;
+}
+
+function requireAllowedCredential(
+  id: string,
+  configured: readonly WrappingContext[] | undefined,
+  registered?: boolean,
+): void {
+  if (configured?.every(({ methodId }) => id !== methodId)) {
+    throw new VaultError(registered ? 'passkey-not-registered' : 'origin-mismatch');
+  }
+}
+
+function prfFailure(error: unknown, signal: AbortSignal): VaultError {
+  if (error instanceof VaultError) {
+    return error;
+  }
+
+  const cancelled =
+    signal.aborted || (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name));
+
+  return new VaultError(cancelled ? 'cancelled' : 'unavailable');
 }

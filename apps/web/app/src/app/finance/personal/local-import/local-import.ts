@@ -90,14 +90,14 @@ export class LocalImport {
   readonly applied = output<{ before: Ledger; after: Ledger }>();
 
   protected async select(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const picker = event.target as HTMLInputElement;
+    const file = picker.files?.[0];
 
     if (!event.isTrusted || !file || this.busy()) {
       return;
     }
 
-    input.value = '';
+    picker.value = '';
     this.clear();
     this.busy.set(true);
 
@@ -186,15 +186,17 @@ export class LocalImport {
     const batch = importInput.parse({ requestId: crypto.randomUUID(), groups: [{ account: null, rows, budgets: [] }] });
     const digest = await importDigest(batch);
 
-    if (!this.destroyRef.destroyed && this.store.ready()) {
-      this.records.set(null);
-      const duplicate = this.store.ledger()?.imports.some((entry) => entry.digest === digest) ?? false;
+    if (this.destroyRef.destroyed || !this.store.ready()) {
+      return;
+    }
 
-      this.duplicate.set(duplicate);
+    this.records.set(null);
+    const duplicate = this.store.ledger()?.imports.some((entry) => entry.digest === digest) ?? false;
 
-      if (!duplicate) {
-        this.proposal.set({ batch, digest });
-      }
+    this.duplicate.set(duplicate);
+
+    if (!duplicate) {
+      this.proposal.set({ batch, digest });
     }
   }
 }

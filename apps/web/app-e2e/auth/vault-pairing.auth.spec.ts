@@ -275,8 +275,8 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
     await peer.getByLabel('Confirm your new PIN').fill('208146');
 
     const request = peer.getByRole('button', { name: 'Request pairing with PIN' });
-    const publication = () => peer.waitForResponse((response) => response.url().endsWith('/devices/pairing'));
-    const [first] = await Promise.all([publication(), request.click()]);
+    const waitForPublication = () => peer.waitForResponse((response) => response.url().endsWith('/devices/pairing'));
+    const [first] = await Promise.all([waitForPublication(), request.click()]);
     const previous = first.request().postDataJSON();
 
     await expireVaultPairing(previous.requestId);
@@ -291,7 +291,7 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
 
     await peer.getByLabel('Confirm your new PIN').fill('208146');
 
-    const [next] = await Promise.all([publication(), request.click()]);
+    const [next] = await Promise.all([waitForPublication(), request.click()]);
     const resumedRequest = next.request().postDataJSON();
 
     expect(resumedRequest.requestId).not.toBe(previous.requestId);
@@ -341,7 +341,7 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
 
     await peer.getByLabel('Confirm your new PIN').fill('208146');
 
-    const [retry] = await Promise.all([publication(), request.click()]);
+    const [retry] = await Promise.all([waitForPublication(), request.click()]);
 
     expect(retry.request().postDataJSON().requestId).not.toBe(resumedRequest.requestId);
 

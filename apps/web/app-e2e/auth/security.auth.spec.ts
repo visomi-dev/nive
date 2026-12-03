@@ -16,21 +16,21 @@ test('cancels reauthentication back to the exact device review', async ({ page }
   await signup(page);
 
   const requestId = '11111111-1111-4111-8111-111111111111';
-  const destination = '/security/devices/review?requestId=' + requestId;
+  const destination = `/security/devices/review?requestId=${requestId}`;
 
   await page.route('**/api/auth/device-approval/review', (route) =>
     route.fulfill({ json: { requestId, status: 'pending', expiresAt: '2099-01-01T00:00:00.000Z' } }),
   );
 
-  await page.goto('/app/en/auth/reauthenticate?returnTo=' + encodeURIComponent(destination));
+  await page.goto(`/app/en/auth/reauthenticate?returnTo=${encodeURIComponent(destination)}`);
 
   const cancel = page.getByRole('link', { name: 'Cancel', exact: true });
 
-  await expect(cancel).toHaveAttribute('href', '/app/en' + destination);
+  await expect(cancel).toHaveAttribute('href', `/app/en${destination}`);
 
   await cancel.click();
 
-  await expect(page).toHaveURL('/app/en' + destination);
+  await expect(page).toHaveURL(`/app/en${destination}`);
 
   const pairing = page.getByLabel('Pairing code', { exact: true });
 
@@ -202,10 +202,12 @@ test('changes email and revokes another session from the security pages', async 
   other.on('websocket', (socket) => {
     if (new URL(socket.url()).pathname === '/socket.io/') {
       socket.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') {
-          subscribed ||= payload.startsWith('40/session,{');
-          disconnected ||= payload === '41/session,';
+        if (!(typeof payload === 'string')) {
+          return;
         }
+
+        subscribed ||= payload.startsWith('40/session,{');
+        disconnected ||= payload === '41/session,';
       });
     }
   });

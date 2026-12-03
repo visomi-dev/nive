@@ -75,9 +75,9 @@ it('relays pairing code messages once and in order for an active challenge in th
 
   await expect(write({ ...firstMessage, code: '00000000' })).resolves.toMatchObject({ status: 400 });
 
-  await expect(write({ ...firstMessage, r1: r1.slice(1) + '=' })).resolves.toMatchObject({ status: 400 });
+  await expect(write({ ...firstMessage, r1: `${r1.slice(1)}=` })).resolves.toMatchObject({ status: 400 });
 
-  await expect(write({ ...firstMessage, r1: r1 + 'A' })).resolves.toMatchObject({ status: 400 });
+  await expect(write({ ...firstMessage, r1: `${r1}A` })).resolves.toMatchObject({ status: 400 });
 
   await expect(f.owner.call(path)).resolves.toMatchObject({ status: 200, body: { r1: null, a1: null, r2: null } });
 
@@ -121,7 +121,7 @@ it('relays pairing code messages once and in order for an active challenge in th
 
   await resource.db.update(vaultSchema.keyScopes).set({ generation: 2 }).where(registry);
 
-  await expect(f.owner.call(laterPath + '/code', 'POST', firstMessage)).resolves.toMatchObject({ status: 404 });
+  await expect(f.owner.call(`${laterPath}/code`, 'POST', firstMessage)).resolves.toMatchObject({ status: 404 });
 
   await expect(f.owner.call(laterPath, 'DELETE')).resolves.toMatchObject({
     status: 404,
@@ -135,7 +135,7 @@ it('relays pairing code messages once and in order for an active challenge in th
     .set({ expiresAt: new Date(0) })
     .where(eq(vaultSchema.keyChallenges.id, later.requestId));
 
-  await expect(f.owner.call(laterPath + '/code', 'POST', firstMessage)).resolves.toMatchObject({ status: 404 });
+  await expect(f.owner.call(`${laterPath}/code`, 'POST', firstMessage)).resolves.toMatchObject({ status: 404 });
 
   await expect(f.owner.call(laterPath, 'DELETE')).resolves.toMatchObject({
     status: 404,
@@ -162,7 +162,7 @@ it('retires an abandoned pairing only for its owner and vault, and notifies the 
   const head = await membershipHead(f.owner, target);
   const proof = await request(f.owner, target, identity());
   const pairing = `${devices}/pairing/${proof.requestId}`;
-  const code = pairing + '/code';
+  const code = `${pairing}/code`;
   const r1 = Buffer.alloc(96, 1).toString('base64url');
   const a1 = {
     loginResponse: Buffer.alloc(320, 2).toString('base64url'),

@@ -153,13 +153,9 @@ it.each(['reject', 'lock', 'revoke', 'proposal expiry', 'grant expiry'])(
 
     if (reason === 'reject') {
       f.agent.reject();
-    }
-
-    if (reason === 'lock') {
+    } else if (reason === 'lock') {
       f.ready.set(false);
-    }
-
-    if (reason === 'revoke') {
+    } else if (reason === 'revoke') {
       f.agent.revoke();
     }
 

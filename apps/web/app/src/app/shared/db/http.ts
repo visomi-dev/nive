@@ -29,13 +29,7 @@ export class DatabaseHttp {
     signal?: AbortSignal,
     method = body === undefined ? 'GET' : 'POST',
   ): Promise<unknown> {
-    if (
-      !this.document.defaultView ||
-      !this.session.full() ||
-      !path.startsWith('/') ||
-      path.startsWith('//') ||
-      signal?.aborted
-    ) {
+    if (!this.document.defaultView || !this.session.full() || !validPath(path) || signal?.aborted) {
       throw new VaultError('unavailable');
     }
 
@@ -75,4 +69,8 @@ export class DatabaseHttp {
       removeDestroy();
     }
   }
+}
+
+function validPath(path: string): boolean {
+  return path.startsWith('/') && !path.startsWith('//');
 }

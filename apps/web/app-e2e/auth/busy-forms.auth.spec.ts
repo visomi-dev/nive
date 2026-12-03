@@ -207,7 +207,7 @@ for (const locale of ['en', 'es']) {
             page,
             page.locator('button[type="submit"]'),
             endpoint,
-            `${path.split('/').join('-')}-busy.png`,
+            `${path.replaceAll('/', '-')}-busy.png`,
           );
         });
       }

@@ -1,3 +1,4 @@
+import type * as PlatformBrowser from '@angular/platform-browser';
 import { type ApplicationConfig, type ValueProvider } from '@angular/core';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -8,7 +9,7 @@ import { browserConsentKey, type createBrowserReporter } from '@visomi-stack/web
 const { bootstrap } = vi.hoisted(() => ({ bootstrap: vi.fn() }));
 
 vi.mock('@angular/platform-browser', async (original) => {
-  const module = await original<typeof import('@angular/platform-browser')>();
+  const module = await original<typeof PlatformBrowser>();
 
   return { ...module, bootstrapApplication: bootstrap };
 });

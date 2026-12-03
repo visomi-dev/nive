@@ -39,35 +39,16 @@ export async function openExampleDevice(options: {
   vault: VaultSession;
   current: () => void;
 }) {
-  const { view, key, ownerId, rpId, signal, existing, pin, enrolled, backedSample, auth, vault, current } = options;
+  const { rpId, signal, existing, pin, enrolled, backedSample, vault, current } = options;
   let binding = existing;
   let evaluated: VaultUnlock | undefined;
 
   try {
     if (!binding) {
-      const context = {
-        key,
-        ownerId,
-        deviceId: view.crypto.randomUUID(),
-        method: pin ? 'pin-argon2id' : 'passkey-prf',
-        origin: view.location.origin,
-      } satisfies Omit<WrappingContext, 'methodId'>;
+      const selected = await createExampleBinding(options);
 
-      if (backedSample && !pin) {
-        const selected = await registeredVaultMethod(view, rpId, context, auth, signal);
-
-        binding = selected.binding;
-        evaluated = selected.unlock;
-      } else if (pin) {
-        binding = { ...context, methodId: createPinMethodId(view.crypto) };
-      } else {
-        const methodId = await createPrfCredential(
-          { origin: view.location.origin, rpId, credentials: view.navigator.credentials, crypto: view.crypto },
-          signal,
-        );
-
-        binding = { ...context, methodId };
-      }
+      binding = selected.binding;
+      evaluated = selected.evaluated;
 
       current();
     }
@@ -84,7 +65,8 @@ export async function openExampleDevice(options: {
       throw new VaultError('recovery-required');
     }
 
-    const provision = custodyExists ? (backedSample && !enrolled ? 'resume' : false) : true;
+    const existingProvision = backedSample && !enrolled ? 'resume' : false;
+    const provision = custodyExists ? existingProvision : true;
     const custody = await openVaultDevice(vault, binding, rpId, {
       initialize: !existing,
       initialKey: options.initialKey,
@@ -106,6 +88,42 @@ export async function openExampleDevice(options: {
   } finally {
     evaluated?.cancel();
   }
+}
+
+async function createExampleBinding({
+  view,
+  key,
+  ownerId,
+  rpId,
+  signal,
+  pin,
+  backedSample,
+  auth,
+}: Parameters<typeof openExampleDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: VaultUnlock }> {
+  const context = {
+    key,
+    ownerId,
+    deviceId: view.crypto.randomUUID(),
+    method: pin ? 'pin-argon2id' : 'passkey-prf',
+    origin: view.location.origin,
+  } satisfies Omit<WrappingContext, 'methodId'>;
+
+  if (backedSample && !pin) {
+    const selected = await registeredVaultMethod(view, rpId, context, auth, signal);
+
+    return { binding: selected.binding, evaluated: selected.unlock };
+  }
+
+  if (pin) {
+    return { binding: { ...context, methodId: createPinMethodId(view.crypto) } };
+  }
+
+  const methodId = await createPrfCredential(
+    { origin: view.location.origin, rpId, credentials: view.navigator.credentials, crypto: view.crypto },
+    signal,
+  );
+
+  return { binding: { ...context, methodId } };
 }
 
 export async function registeredVaultMethod(
@@ -163,8 +181,8 @@ export async function installApprovedKey(options: {
       if (
         !backed ||
         registry.devices.some((device) => device.id === installed.deviceId) ||
-        !registry.devices.some(
-          (device) => device.id === context.deviceId && device.ownerId === context.ownerId && !device.revokedAt,
+        registry.devices.every(
+          (device) => !(device.id === context.deviceId && device.ownerId === context.ownerId && !device.revokedAt),
         ) ||
         previouslyVerified
       ) {
@@ -209,23 +227,7 @@ export async function initializeExampleVault(options: {
   current: () => void;
 }) {
   const { path, target, view, ownerId, pin, api, vault, backedSample, recovery, signal, current } = options;
-  let registry;
-
-  try {
-    const response = await api.vault(path + '/devices', undefined, signal);
-
-    current();
-    registry = rosterSchema.parse(response);
-  } catch (error) {
-    if (!(error instanceof HttpErrorResponse) || error.error?.error !== 'key_scope_uninitialized') {
-      throw error;
-    }
-  }
-
-  if (registry?.phase === 'rotating') {
-    throw new VaultError('unavailable');
-  }
-
+  const registry = await initialRegistry(api, path, signal, current);
   const key: KeyDomain = registry?.key ?? { ...exampleLocalKey(target), generation: 1 };
   const expected = { ...exampleLocalKey(target), generation: key.generation };
 
@@ -260,7 +262,12 @@ export async function initializeExampleVault(options: {
     }
 
     try {
-      const committed = await recovery.bootstrap(path, binding, custody, signal, backedSample, initialKey, pin);
+      const committed = await recovery.bootstrap(path, binding, custody, {
+        abortSignal: signal,
+        backed: backedSample,
+        initialKey,
+        pin,
+      });
 
       return { ...committed, binding, custody };
     } catch (error) {
@@ -273,6 +280,27 @@ export async function initializeExampleVault(options: {
   } finally {
     initialKey?.fill(0);
   }
+}
+
+async function initialRegistry(api: DatabaseHttp, path: string, signal: AbortSignal, current: () => void) {
+  let registry;
+
+  try {
+    const response = await api.vault(`${path}/devices`, undefined, signal);
+
+    current();
+    registry = rosterSchema.parse(response);
+  } catch (error) {
+    if (!(error instanceof HttpErrorResponse) || error.error?.error !== 'key_scope_uninitialized') {
+      throw error;
+    }
+  }
+
+  if (registry?.phase === 'rotating') {
+    throw new VaultError('unavailable');
+  }
+
+  return registry;
 }
 
 export async function withExamplePin(value: string, expected: string, work: (pin: Uint8Array) => Promise<void>) {

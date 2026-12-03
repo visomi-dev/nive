@@ -97,6 +97,12 @@ export class PersonalFinance {
 
     return requested === 'agent' && !this.local() ? 'choose' : requested;
   });
+  protected readonly showRuntimeInbox = computed(() => {
+    const canSetUpAgent = !this.requested() || this.setup() === 'agent';
+    const enrolled = this.store.ledger()?.runtimeInbox;
+
+    return this.local() && (canSetUpAgent || Boolean(enrolled)) && !this.agent.connected();
+  });
   protected readonly summary = computed(() => {
     const ledger = this.store.ledger();
     const month = period.safeParse(this.month());
@@ -145,7 +151,7 @@ export class PersonalFinance {
   protected accountLabel(id: string): string {
     const item = this.store.ledger()?.accounts.find((account) => account.id === id);
 
-    return item ? item.name + ' (' + item.currency + ')' : '';
+    return item ? `${item.name} (${item.currency})` : '';
   }
 
   protected sourceText(source: ImportSource): string {
@@ -175,12 +181,10 @@ export class PersonalFinance {
     event.preventDefault();
     const input = new FormData(form);
 
-    if (
-      !event.isTrusted ||
-      !this.local() ||
-      !input.has('consent') ||
-      (this.setup() === 'agent' && (!this.store.ready() || !input.has('import')))
-    ) {
+    const canAuthorize = this.store.ready() && input.has('import');
+    const requiresAuthorization = this.setup() === 'agent';
+
+    if (!event.isTrusted || !this.local() || !input.has('consent') || (requiresAuthorization && !canAuthorize)) {
       return;
     }
 
@@ -377,7 +381,7 @@ export class PersonalFinance {
 
     const today = new Date();
 
-    this.month.set(today.getFullYear().toString() + '-' + String(today.getMonth() + 1).padStart(2, '0'));
+    this.month.set(`${today.getFullYear().toString()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
     this.detectVault();
   });
 }

@@ -81,10 +81,12 @@ export class BrowserRealtimeSession {
   watchVault(authorize: () => Promise<unknown>, notify: (cursor: number) => void): () => void {
     let refreshRequested = false;
     const refresh = () => {
-      if (!refreshRequested) {
-        refreshRequested = true;
-        notify(0);
+      if (refreshRequested) {
+        return;
       }
+
+      refreshRequested = true;
+      notify(0);
     };
     // Reconcile even when a socket cannot join, without racing every successful first join with an HTTP pull.
     const fallback = setTimeout(refresh, 500);
@@ -103,10 +105,12 @@ export class BrowserRealtimeSession {
       });
 
       socket.on('disconnect', (reason) => {
-        if (reason === 'io server disconnect') {
-          refresh();
-          socket.connect();
+        if (!(reason === 'io server disconnect')) {
+          return;
         }
+
+        refresh();
+        socket.connect();
       });
 
       socket.on('connect_error', (error) => {

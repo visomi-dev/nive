@@ -42,7 +42,7 @@ export class BackupDisplay {
       }
 
       // Blob URLs are browser resources whose lifetime follows the displayed codes.
-      const blob = new Blob([codes.join('\n') + '\n'], { type: 'text/plain' });
+      const blob = new Blob([`${codes.join('\n')}\n`], { type: 'text/plain' });
       const url = URL.createObjectURL(blob);
 
       this.downloadUrl.set(url);

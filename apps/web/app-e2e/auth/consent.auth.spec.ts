@@ -7,6 +7,14 @@ import { expect, openAccount, signup, test } from './support/fixtures';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
+const styles = (control: HTMLElement) => {
+  const style = getComputedStyle(control);
+
+  return [style.backgroundColor, style.color, style.borderColor, style.fontSize, style.width, style.height];
+};
+
+const storedChoice = (tab: Page) => tab.evaluate((key) => localStorage.getItem(key), browserConsentKey);
+
 const marker = 'SYNTHETIC_PRIVATE_CONSENT_CONTENT';
 
 function requests(page: Page) {
@@ -16,12 +24,14 @@ function requests(page: Page) {
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
 
-    if (path.startsWith('/telemetry/')) {
-      const record = { path, method: request.method(), payload: request.postDataJSON() };
-
-      records.set(request, record);
-      observed.push(record);
+    if (!path.startsWith('/telemetry/')) {
+      return;
     }
+
+    const record = { path, method: request.method(), payload: request.postDataJSON() };
+
+    records.set(request, record);
+    observed.push(record);
   });
   page.on('response', (response) => {
     const record = records.get(response.request());
@@ -57,9 +67,9 @@ function endpoint(page: Page, path: string) {
 
 async function throwError(page: Page, kind: 'RangeError' | 'TypeError' | 'SyntaxError') {
   await page.evaluate(
-    ({ kind, marker }) => {
+    ({ kind: controlKind, marker: consentMarker }) => {
       setTimeout(() => {
-        throw new window[kind](marker);
+        throw new window[controlKind](consentMarker);
       });
     },
     { kind, marker },
@@ -68,11 +78,6 @@ async function throwError(page: Page, kind: 'RangeError' | 'TypeError' | 'Syntax
 
 async function compareChoices(page: Page, locale: 'en' | 'es' = 'en') {
   const { accept, reject } = controls(page, locale);
-  const styles = (control: HTMLElement) => {
-    const style = getComputedStyle(control);
-
-    return [style.backgroundColor, style.color, style.borderColor, style.fontSize, style.width, style.height];
-  };
   const yes = await accept.evaluate(styles);
   const no = await reject.evaluate(styles);
 
@@ -224,14 +229,14 @@ test('keeps the card non-modal and separates manual reports from automatic conse
   expect(automaticResponse.status()).toBe(202);
   const docs = endpoint(page, '/telemetry/visits');
 
-  await page.goto('/en/docs/?private=' + marker + '#' + marker);
+  await page.goto(`/en/docs/?private=${marker}#${marker}`);
 
   const docsResponse = await docs;
 
   expect(docsResponse.status()).toBe(204);
   const dashboard = endpoint(page, '/telemetry/visits');
 
-  await page.goto('/app/en/home?private=' + marker + '#' + marker);
+  await page.goto(`/app/en/home?private=${marker}#${marker}`);
 
   const visit = await dashboard;
   const visitHeaders = await visit.request().allHeaders();
@@ -310,7 +315,7 @@ test('keeps the card non-modal and separates manual reports from automatic conse
 
   await writeFile(
     artifact,
-    JSON.stringify({ requests: observed, foreignOrigin: wrongOrigin.status() }, null, 2) + '\n',
+    `${JSON.stringify({ requests: observed, foreignOrigin: wrongOrigin.status() }, null, 2)}\n`,
   );
 
   await info.attach('synthetic-network', { path: artifact, contentType: 'application/json' });
@@ -359,7 +364,7 @@ for (const [application, path] of [
       kind: 'TypeError',
       screen: 'home',
     });
-    expect(observed.map(({ path }) => path)).toEqual(['/telemetry/config', '/telemetry/errors']);
+    expect(observed.map(({ path: observedPath }) => observedPath)).toEqual(['/telemetry/config', '/telemetry/errors']);
 
     const performance = page.waitForResponse((response) => {
       if (new URL(response.url()).pathname !== '/telemetry/performance') {
@@ -371,7 +376,7 @@ for (const [application, path] of [
       return measurements.some(({ name }) => name === 'load');
     });
 
-    await page.goto(path + '?synthetic=' + marker + '#' + marker);
+    await page.goto(`${path}?synthetic=${marker}#${marker}`);
 
     const result = await performance;
     const headers = await result.request().allHeaders();
@@ -606,7 +611,6 @@ for (const [origin, destination] of [
     await expect(settingsControls.notice.getByText(settingsControls.copy.off)).toBeVisible();
 
     const beforeRevocation = [originRequests.length, destinationRequests.length];
-    const storedChoice = (tab: Page) => tab.evaluate((key) => localStorage.getItem(key), browserConsentKey);
 
     const choices = await Promise.all([storedChoice(page), storedChoice(otherTab)]);
 
@@ -655,7 +659,7 @@ for (const [origin, destination] of [
 
     await writeFile(
       evidence,
-      JSON.stringify(
+      `${JSON.stringify(
         {
           consentFrom: origin,
           originalTab: originRequests,
@@ -665,7 +669,7 @@ for (const [origin, destination] of [
         },
         null,
         2,
-      ) + '\n',
+      )}\n`,
     );
 
     await info.attach('shared-consent-network', { path: evidence, contentType: 'application/json' });

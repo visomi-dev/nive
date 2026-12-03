@@ -1,13 +1,5 @@
-import {
-  afterRenderEffect,
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  signal,
-  viewChild,
-  viewChildren,
-} from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
@@ -106,7 +98,7 @@ export class DatabaseExample {
       head &&
       head.key.generation > 1 &&
       !head.rotating &&
-      ![...head.members.values()].some(({ memberKind }) => memberKind === 'recovery'),
+      [...head.members.values()].every(({ memberKind }) => !(memberKind === 'recovery')),
     );
   });
   protected readonly autoUnlockPin = computed(() => !this.workspace.backedSample && this.workspace.hasBinding());
@@ -129,7 +121,7 @@ export class DatabaseExample {
       const ids = deviceId
         ? [deviceId]
         : this.accessMembers()
-            .filter((row) => !row.current && (row.removalRequested || row.kind === 'recovery'))
+            .filter((row) => !row.current && (row.removalRequested === true || row.kind === 'recovery'))
             .map(({ id }) => id);
       const affected = ids.length
         ? [
@@ -153,10 +145,12 @@ export class DatabaseExample {
   protected cancelAccess(event: Event): void {
     const dialog = this.accessDialog();
 
-    if (dialog && this.decision()) {
-      event.preventDefault();
-      this.closeAccess(dialog);
+    if (!(dialog && this.decision())) {
+      return;
     }
+
+    event.preventDefault();
+    this.closeAccess(dialog);
   }
 
   protected closeAccess(dialog: Dialog, confirmed = false): void {
@@ -241,13 +235,15 @@ export class DatabaseExample {
 
       const id = this.accessFocus();
 
-      if (id !== null) {
-        const trigger = this.accessTriggers().find(({ nativeElement }) => nativeElement.id === id);
-        const target = trigger?.nativeElement ?? this.accessHeading()?.nativeElement;
-
-        target?.focus();
-        this.accessFocus.set(null);
+      if (id === null) {
+        return;
       }
+
+      const trigger = this.accessTriggers().find(({ nativeElement }) => nativeElement.id === id);
+      const target = trigger?.nativeElement ?? this.accessHeading()?.nativeElement;
+
+      target?.focus();
+      this.accessFocus.set(null);
     },
   });
 

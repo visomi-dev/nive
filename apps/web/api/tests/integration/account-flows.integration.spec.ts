@@ -230,14 +230,14 @@ describe('account access through real SMTP and PostgreSQL', () => {
     const otherOptions = await outsider.call('POST', '/passkeys/authentication/options', {});
     const unauthorized = await outsider.call('POST', '/passkeys/authentication/verify', {
       challengeId: otherOptions.data.challengeId,
-      response: device.authenticate(otherOptions.data.options.challenge, f.origin, '127.0.0.1', userId),
+      response: device.authenticate(otherOptions.data.options.challenge, f.origin, '127.0.0.1', { userId }),
     });
 
     expect(unauthorized.status).toBe(400);
     const options = await browser.call('POST', '/passkeys/authentication/options', {});
     const verified = await browser.call('POST', '/passkeys/authentication/verify', {
       challengeId: options.data.challengeId,
-      response: device.authenticate(options.data.options.challenge, f.origin, '127.0.0.1', userId),
+      response: device.authenticate(options.data.options.challenge, f.origin, '127.0.0.1', { userId }),
     });
 
     expect(verified.status).toBe(200);

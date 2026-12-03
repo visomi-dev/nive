@@ -51,8 +51,8 @@ export function createExampleRouter(auth: AuthRuntime, harness?: boolean, object
     router.use(subdomain.path, subdomain.router);
   }
 
-  const contracts = subdomains.flatMap(({ path, contracts }) =>
-    contracts.map((contract) => ({ ...contract, path: `${examplePath}${path}${contract.path}` })),
+  const contracts = subdomains.flatMap(({ path, contracts: subdomainContracts }) =>
+    subdomainContracts.map((contract) => ({ ...contract, path: `${examplePath}${path}${contract.path}` })),
   );
 
   return { router, contracts };

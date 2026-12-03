@@ -21,7 +21,7 @@ function startTestSmtp() {
       stream.on('end', () => {
         appendFileSync(
           join(process.env.VISOMI_E2E_TELEMETRY_DIR, 'mailbox.jsonl'),
-          JSON.stringify({ to: session.envelope.rcptTo[0].address, raw }) + '\n',
+          `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`,
         );
         callback();
       });

@@ -88,7 +88,9 @@ test('registers and signs in with real ES256 assertions, rotates cookies and rev
     data: {},
   });
   const pending = await begin.json();
-  const assertion = enrolled.device.authenticate(pending.options.challenge, origin, rpId, enrolled.result.user.id);
+  const assertion = enrolled.device.authenticate(pending.options.challenge, origin, rpId, {
+    userId: enrolled.result.user.id,
+  });
   const login = await request.post('/auth/passkeys/authentication/verify', {
     headers: { origin, 'x-csrf-token': nextSession.csrfToken },
     data: { challengeId: pending.challengeId, response: assertion },

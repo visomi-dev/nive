@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
@@ -9,6 +9,8 @@ import { SMTPServer } from 'smtp-server';
 import { Pool } from 'pg';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
+
+const noop = () => undefined;
 
 async function serve(): Promise<void> {
   const directory = process.env['VISOMI_E2E_TELEMETRY_DIR'];
@@ -21,7 +23,7 @@ async function serve(): Promise<void> {
   let child: ChildProcess | undefined;
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
-  let resolveStopped: () => void = () => undefined;
+  let resolveStopped: () => void = noop;
   const stopped = new Promise<void>((resolve) => {
     resolveStopped = resolve;
   });
@@ -65,7 +67,7 @@ async function serve(): Promise<void> {
         stream.on('end', () => {
           void appendFile(
             join(directory, 'mailbox.jsonl'),
-            JSON.stringify({ to: session.envelope.rcptTo[0].address, raw }) + '\n',
+            `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`,
           )
             .then(() => callback())
             .catch(() => callback(new Error('synthetic_mail_unavailable')));
@@ -76,10 +78,10 @@ async function serve(): Promise<void> {
     await new Promise<void>((resolve) => smtp!.listen(0, '127.0.0.1', resolve));
 
     const smtpPort = ((smtp as unknown as { server: Server }).server.address() as { port: number }).port;
-    const authorization = 'Basic ' + Buffer.from('gateway:synthetic-auth-ui-receiver').toString('base64');
+    const authorization = `Basic ${Buffer.from('gateway:synthetic-auth-ui-receiver').toString('base64')}`;
     let recorded = false;
 
-    otlp = createServer(async (request, response) => {
+    const receiveTrace = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
       if (request.url !== '/v1/traces' || request.headers.authorization !== authorization) {
         request.resume();
         response.writeHead(401).end();
@@ -100,6 +102,10 @@ async function serve(): Promise<void> {
       }
 
       response.writeHead(200, { 'content-type': 'application/x-protobuf' }).end();
+    };
+
+    otlp = createServer((request, response) => {
+      receiveTrace(request, response).catch(() => response.destroy());
     });
 
     await new Promise<void>((resolve) => otlp!.listen(0, '127.0.0.1', resolve));
@@ -159,7 +165,7 @@ async function serve(): Promise<void> {
     process.off('SIGTERM', stop);
     process.off('SIGINT', stop);
 
-    if (child && child.exitCode === null) {
+    if (child?.exitCode === null) {
       const exited = new Promise<void>((resolve) => child!.once('exit', () => resolve()));
 
       child.kill('SIGTERM');

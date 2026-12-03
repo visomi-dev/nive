@@ -100,7 +100,7 @@ export class ManageGoogle {
           await this.navigation.complete(result ?? undefined);
         }
       },
-      { name: 'unlink:' + id },
+      { name: `unlink:${id}` },
     );
   }
 

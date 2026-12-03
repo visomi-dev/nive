@@ -1,7 +1,6 @@
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
-import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
@@ -17,6 +16,7 @@ import { validateExampleEnvelope, exampleLocalKey, examplePrivatePath } from './
 import type { ExampleTarget } from './example-contracts';
 import { exampleReplica, prepareSyncWrite, pullExamplePages, watchBackup } from './example-transport';
 import { ExampleRecoverySetup } from './example-recovery-setup';
+import { isSyncConflict } from './example-sync-conflict';
 import { initializeExampleVault } from './example-vault-enrollment';
 import {
   checkMembership,
@@ -97,7 +97,7 @@ export class ExamplePrivateResource {
     this.close();
     this.generationUpdateState.set(updateRequired);
     this.vault.release();
-    const signal = this.controller.signal;
+    const abortSignal = this.controller.signal;
 
     this.target = { ...target };
     this.version = this.session.operationVersion();
@@ -109,7 +109,7 @@ export class ExamplePrivateResource {
     }
 
     if (!initialize) {
-      await this.restoreLocal(target, rpId, pin, ownerId, signal, mode === 'verify' || !pin);
+      await this.restoreLocal(target, rpId, { pin, ownerId, abortSignal, allowPasskey: mode === 'verify' || !pin });
 
       if (!pin && mode === 'sync') {
         await this.synchronize(target, false, true);
@@ -133,8 +133,8 @@ export class ExamplePrivateResource {
       vault: this.vault,
       backedSample: this.backupPage,
       recovery: this.recovery,
-      signal: AbortSignal.any([signal, this.session.cancellation()]),
-      current: () => this.current(signal),
+      signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
+      current: () => this.current(abortSignal),
     });
     const key = binding.key;
 
@@ -143,7 +143,7 @@ export class ExamplePrivateResource {
 
     const matches = await matchesCurrentDevice(registry, binding, custody);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (!matches) {
       this.vault.lockContext(binding);
@@ -152,9 +152,9 @@ export class ExamplePrivateResource {
       throw new VaultError('recovery-required');
     }
 
-    const storage = await this.database.replica(ownerId, signal);
+    const storage = await this.database.replica(ownerId, abortSignal);
 
-    if (signal.aborted) {
+    if (abortSignal.aborted) {
       storage.close();
 
       throw new VaultError('stale-operation');
@@ -163,11 +163,11 @@ export class ExamplePrivateResource {
     this.storage = storage;
     const id = replicaId(ownerId, key, key.scope);
 
-    const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(target), anchor);
+    const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(target), { anchor });
 
     await storage.advanceControl(id, { epoch: registry.epoch, generation: key.generation });
 
-    this.current(signal);
+    this.current(abortSignal);
     this.selectReplica(path, binding, custody, storage, registry.epoch);
     this.membershipState.set({ registry, verified, deviceId: binding.deviceId });
     this.openingRegistry = registry;
@@ -182,10 +182,10 @@ export class ExamplePrivateResource {
       throw new VaultError('unavailable');
     }
 
-    const { storage, replica, id, signal } = this.active(target);
+    const { storage, replica, id, signal: abortSignal } = this.active(target);
     const pending = await storage.pending(id);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (pending) {
       throw new VaultError('revision-conflict');
@@ -193,15 +193,15 @@ export class ExamplePrivateResource {
 
     const prepared = await this.prepare(target, value);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     await replica.enqueue(prepared);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     await this.vault.readEnvelope(prepared.envelope);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     this.pendingState.set(true);
     this.synchronizedState.set(false);
@@ -210,32 +210,32 @@ export class ExamplePrivateResource {
   async keepPending(target: ExampleTarget): Promise<void> {
     const { registry } = await this.refreshMembership(target);
 
-    const { storage, replica, id, signal } = this.active(target);
+    const { storage, replica, id, signal: abortSignal } = this.active(target);
     const pending = await storage.pending(id);
 
-    this.current(signal);
+    this.current(abortSignal);
 
-    if (!pending || pending.envelope.context.objectId !== target.objectId) {
+    if (pending?.envelope.context.objectId !== target.objectId) {
       throw new VaultError('revision-conflict');
     }
 
     await this.show(pending.envelope, target);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     const value = this.vault.plaintext();
 
     await this.pullAll(target);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     const replacement = await this.prepare(target, value);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     await replica.resolve(pending.operationId, replacement);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     this.conflictState.set(false);
 
@@ -247,29 +247,29 @@ export class ExamplePrivateResource {
   async useSynchronized(target: ExampleTarget): Promise<void> {
     await this.refreshMembership(target);
 
-    const { storage, replica, id, signal } = this.active(target);
+    const { storage, replica, id, signal: abortSignal } = this.active(target);
     const pending = await storage.pending(id);
 
-    this.current(signal);
+    this.current(abortSignal);
 
-    if (!pending || pending.envelope.context.objectId !== target.objectId) {
+    if (pending?.envelope.context.objectId !== target.objectId) {
       throw new VaultError('revision-conflict');
     }
 
     // Network/integrity failures preserve the pending copy until a verified server version is available.
     await this.pullAll(target);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     await replica.resolve(pending.operationId, null);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     this.conflictState.set(false);
 
     const current = await storage.unit(id, target.objectId);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (current && current.context.kind !== 'tombstone') {
       await this.show(current, target);
@@ -277,7 +277,7 @@ export class ExamplePrivateResource {
       this.vault.clearDisplay();
     }
 
-    this.current(signal);
+    this.current(abortSignal);
     this.pendingState.set(false);
     this.synchronizedState.set(true);
   }
@@ -295,10 +295,10 @@ export class ExamplePrivateResource {
       return;
     }
 
-    const { storage, replica, id, signal } = this.active(target);
+    const { storage, replica, id, signal: abortSignal } = this.active(target);
     const pending = await storage.pending(id);
 
-    this.current(signal);
+    this.current(abortSignal);
 
     this.pendingState.set(Boolean(pending));
 
@@ -306,7 +306,7 @@ export class ExamplePrivateResource {
       if (pending.envelope.context.objectId === target.objectId) {
         await this.show(pending.envelope, target);
 
-        this.current(signal);
+        this.current(abortSignal);
       }
 
       return;
@@ -319,21 +319,11 @@ export class ExamplePrivateResource {
         await this.pullAll(target);
       }
 
-      this.current(signal);
+      this.current(abortSignal);
     } catch (error) {
-      this.current(signal);
-      const code = error instanceof HttpErrorResponse ? error.error?.error : (error as { code?: unknown })?.code;
+      this.current(abortSignal);
 
-      if (
-        [
-          'sync_conflict',
-          'revision_conflict',
-          'idempotency_conflict',
-          'device_state_conflict',
-          'operation_expired',
-          'revision-conflict',
-        ].includes(String(code))
-      ) {
+      if (isSyncConflict(error)) {
         this.conflictState.set(true);
       }
 
@@ -341,7 +331,7 @@ export class ExamplePrivateResource {
     }
     const [value, pin] = await Promise.all([storage.unit(id, target.objectId), this.backupPage && storage.pin(id)]);
 
-    this.current(signal);
+    this.current(abortSignal);
     this.verifiedCursorState.set(pin ? pin.cursor : null);
 
     if (value && value.context.kind !== 'tombstone') {
@@ -350,7 +340,7 @@ export class ExamplePrivateResource {
       this.vault.clearDisplay();
     }
 
-    this.current(signal);
+    this.current(abortSignal);
     this.pendingState.set(false);
     this.synchronizedState.set(true);
     this.conflictState.set(false);
@@ -377,13 +367,13 @@ export class ExamplePrivateResource {
 
   async resume(target: ExampleTarget, rpId: string, deferServer = false): Promise<void> {
     this.close();
-    const signal = this.controller.signal;
+    const abortSignal = this.controller.signal;
 
     this.version = this.session.operationVersion();
 
     const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (!binding || !this.vault.canResume(binding)) {
       return;
@@ -391,7 +381,11 @@ export class ExamplePrivateResource {
 
     this.target = { ...target };
 
-    await this.restoreLocal(target, rpId, undefined, binding.ownerId, this.controller.signal);
+    await this.restoreLocal(target, rpId, {
+      pin: undefined,
+      ownerId: binding.ownerId,
+      abortSignal: this.controller.signal,
+    });
 
     return deferServer ? undefined : this.refreshOnOpen(target);
   }
@@ -423,27 +417,26 @@ export class ExamplePrivateResource {
 
   private async refreshMembership(target: ExampleTarget, committed?: CheckedMembership, allowPasskey = false) {
     this.openingRegistry = undefined;
-    const { binding, storage, id, signal, custody } = this.active(target);
+    const { binding, storage, id, signal: abortSignal, custody } = this.active(target);
     const path = examplePrivatePath(target);
     const access = await readVaultMembership(
       this.api,
       this.vault,
       path,
-      { binding, storage, signal, custody },
-      exampleLocalKey(target),
-      committed,
-      allowPasskey,
+      { binding, storage, signal: abortSignal, custody },
+      { expected: exampleLocalKey(target), committed, allowPasskey },
     ).catch((error: unknown) => {
-      this.current(signal);
+      this.current(abortSignal);
 
-      if (
-        error instanceof VaultError &&
-        (error.code === 'unlock-to-update' || (allowPasskey && error.code === 'cancelled'))
-      ) {
+      const code = error instanceof VaultError ? error.code : undefined;
+      const unlockRequired = code === 'unlock-to-update';
+      const passkeyCancelled = allowPasskey && code === 'cancelled';
+
+      if (unlockRequired || passkeyCancelled) {
         this.replica?.stop();
         this.generationUpdateState.set(true);
 
-        if (committed && error.code === 'unlock-to-update') {
+        if (committed && unlockRequired) {
           return { ...committed, deferred: true as const };
         }
       }
@@ -457,7 +450,7 @@ export class ExamplePrivateResource {
 
     const { registry, verified } = access;
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (!access.binding) {
       this.vault.lockContext(binding);
@@ -474,7 +467,7 @@ export class ExamplePrivateResource {
 
     await storage.advanceControl(id, { epoch: registry.epoch, generation: registry.key.generation });
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (access.binding !== binding) {
       this.selectReplica(path, access.binding, custody, storage, registry.epoch);
@@ -490,10 +483,12 @@ export class ExamplePrivateResource {
   private async restoreLocal(
     target: ExampleTarget,
     rpId: string,
-    pin: Uint8Array | undefined,
-    ownerId: string,
-    signal: AbortSignal,
-    allowPasskey = false,
+    {
+      pin,
+      ownerId,
+      abortSignal,
+      allowPasskey = false,
+    }: { pin: Uint8Array | undefined; ownerId: string; abortSignal: AbortSignal; allowPasskey?: boolean },
   ): Promise<void> {
     const opened = await openLocalVault({
       vault: this.vault,
@@ -503,8 +498,8 @@ export class ExamplePrivateResource {
       pin,
       allowPasskey,
       ownerId,
-      signal,
-      current: () => this.current(signal),
+      signal: abortSignal,
+      current: () => this.current(abortSignal),
     });
     const { binding: local, custody, storage, pinned } = opened;
 
@@ -519,18 +514,18 @@ export class ExamplePrivateResource {
 
     const pending = await storage.pending(id);
 
-    this.current(signal);
+    this.current(abortSignal);
     const selected =
       pending?.envelope.context.objectId === target.objectId ? pending.envelope : storage.unit(id, target.objectId);
     const envelope = await selected;
 
-    this.current(signal);
+    this.current(abortSignal);
 
     if (envelope && envelope.context.kind !== 'tombstone') {
       await this.show(envelope, target);
     }
 
-    this.current(signal);
+    this.current(abortSignal);
     this.pendingState.set(Boolean(pending));
 
     this.verifiedCursorState.set(this.backupPage && pinned.cursor > 0 ? pinned.cursor : null);
@@ -543,7 +538,7 @@ export class ExamplePrivateResource {
     storage: IndexedDbReplicaStorage,
     minimumEpoch: number,
   ) {
-    const signal = this.controller.signal;
+    const abortSignal = this.controller.signal;
 
     this.replica?.stop();
     this.replica = exampleReplica({
@@ -557,7 +552,7 @@ export class ExamplePrivateResource {
       vault: this.vault,
       registry: () => this.membershipState()?.registry,
       minimumEpoch,
-      current: () => this.current(signal),
+      current: () => this.current(abortSignal),
     });
   }
 
@@ -576,13 +571,13 @@ export class ExamplePrivateResource {
   }
 
   private pullAll(target: ExampleTarget): Promise<void> {
-    const { replica, signal } = this.active(target);
+    const { replica, signal: abortSignal } = this.active(target);
 
-    return pullExamplePages(replica, this.backupPage, () => this.current(signal));
+    return pullExamplePages(replica, this.backupPage, () => this.current(abortSignal));
   }
 
   private async show(envelope: DataEnvelope, target: ExampleTarget): Promise<void> {
-    const { signal } = this.active(target);
+    const { signal: abortSignal } = this.active(target);
 
     validateExampleEnvelope(this.binding, envelope);
 
@@ -592,7 +587,7 @@ export class ExamplePrivateResource {
 
     await this.vault.readEnvelope(envelope);
 
-    this.current(signal);
+    this.current(abortSignal);
   }
 
   private active(target: ExampleTarget) {
@@ -618,8 +613,7 @@ export class ExamplePrivateResource {
     this.current(this.controller.signal);
 
     if (
-      !this.target ||
-      target.tenantId !== this.target.tenantId ||
+      target.tenantId !== this.target?.tenantId ||
       target.scopeId !== this.target.scopeId ||
       target.objectId !== this.target.objectId
     ) {
@@ -637,10 +631,10 @@ export class ExamplePrivateResource {
     };
   }
 
-  private current(signal: AbortSignal): void {
+  private current(abortSignal: AbortSignal): void {
     if (
-      signal.aborted ||
-      signal !== this.controller.signal ||
+      abortSignal.aborted ||
+      abortSignal !== this.controller.signal ||
       !this.session.full() ||
       this.session.operationVersion() !== this.version
     ) {

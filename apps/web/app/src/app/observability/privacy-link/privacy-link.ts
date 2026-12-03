@@ -33,7 +33,7 @@ export class PrivacyLink {
   private readonly locale = inject(LOCALE_ID).startsWith('es') ? 'es' : 'en';
 
   protected readonly label = browserPrivacyCopy[this.locale].privacy;
-  protected readonly url = '/' + this.locale + '/privacy/';
+  protected readonly url = `/${this.locale}/privacy/`;
 
   readonly placement = input<'inline' | 'sidebar'>('inline');
   readonly compact = input(false, { transform: booleanAttribute });

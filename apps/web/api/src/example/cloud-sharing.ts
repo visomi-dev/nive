@@ -12,6 +12,8 @@ import { requireFull } from '../auth/shared/identity';
 
 import { cloudSharingContracts as contracts } from './cloud-sharing-contracts';
 
+const actor = (request: Request) => ({ sessionId: request.sessionID, principal: requireFull(request.user) });
+
 const { cloudShareLinks, grants, memberships } = persistenceSchema;
 const { users } = authSchema;
 const linkLifetime = 7 * 24 * 60 * 60 * 1_000;
@@ -26,7 +28,6 @@ function requireOwner(context: ScopeAccess): void {
 }
 
 export function registerCloudSharing(router: Router, access: Access, auth: AuthRuntime) {
-  const actor = (request: Request) => ({ sessionId: request.sessionID, principal: requireFull(request.user) });
   const hint = (userId: string) => void auth.realtimePublisher?.notifyCloud?.(userId).catch(() => undefined);
 
   routes.register(router, [

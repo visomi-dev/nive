@@ -49,7 +49,7 @@ it('recreates private routed content only when the account identity changes', as
   const original = harness.fixture.debugElement.query(By.directive(BackupCodes)).componentInstance as BackupCodes;
   const layout = harness.routeNativeElement;
   const identities = ['workspace-account-identity', 'mobile-account-identity'].map((id) =>
-    layout?.querySelector('#' + id),
+    layout?.querySelector(`#${id}`),
   );
   const initials = () =>
     Array.from(layout?.querySelectorAll('[appUI="avatar"]') ?? [], (avatar) => avatar.textContent?.trim());

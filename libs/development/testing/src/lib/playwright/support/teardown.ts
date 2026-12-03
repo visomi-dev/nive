@@ -5,6 +5,16 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { stopTestPostgres } from '../../postgres';
 import type { TestCompose } from '../../compose';
 
+const signal = (pid: number, name: NodeJS.Signals) => {
+  try {
+    process.kill(pid, name);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
+      throw error;
+    }
+  }
+};
+
 async function stopApplication() {
   const directory = process.env.VISOMI_E2E_TELEMETRY_DIR;
 
@@ -25,16 +35,6 @@ async function stopApplication() {
 
     throw error;
   }
-
-  const signal = (pid: number, name: NodeJS.Signals) => {
-    try {
-      process.kill(pid, name);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') {
-        throw error;
-      }
-    }
-  };
 
   // Nx's continuous target owns a separate watcher; Playwright cannot close it itself.
   signal(owner.parentPid, 'SIGTERM');

@@ -1,3 +1,4 @@
+import type { createBrowserPerformance } from './performance';
 import type { BrowserConsent } from './consent';
 import type {
   BrowserApplication,
@@ -24,34 +25,48 @@ export function browserLocation(
     }
 
     for (const candidate of candidates) {
-      const match = candidate.match(/(https?:\/\/[^\s()]+):(\d+):(\d+)\)?$/);
+      const location = reportedLocation(candidate, origin, assets);
 
-      if (!match) {
-        continue;
-      }
-
-      const url = new URL(match[1]);
-      const asset = assets.find((entry) => entry.path === url.pathname);
-      const line = Number(match[2]);
-      const column = Number(match[3]);
-
-      if (
-        url.origin === origin &&
-        !url.search &&
-        !url.hash &&
-        !url.username &&
-        !url.password &&
-        asset &&
-        Number.isSafeInteger(line) &&
-        Number.isSafeInteger(column) &&
-        line > 0 &&
-        column > 0
-      ) {
-        return { asset: asset.id, line, column };
+      if (location) {
+        return location;
       }
     }
   } catch {
     // Errors, including rejection values, may contain hostile getters. Reporting remains best effort.
+  }
+
+  return undefined;
+}
+
+function reportedLocation(
+  candidate: string,
+  origin: string,
+  assets: BrowserTelemetryConfig['assets'],
+): BrowserLocation | undefined {
+  const match = candidate.match(/(https?:\/\/[^\s()]+):(\d+):(\d+)\)?$/);
+
+  if (!match) {
+    return undefined;
+  }
+
+  const url = new URL(match[1]);
+  const asset = assets.find((entry) => entry.path === url.pathname);
+  const line = Number(match[2]);
+  const column = Number(match[3]);
+
+  if (
+    url.origin === origin &&
+    !url.search &&
+    !url.hash &&
+    !url.username &&
+    !url.password &&
+    asset &&
+    Number.isSafeInteger(line) &&
+    Number.isSafeInteger(column) &&
+    line > 0 &&
+    column > 0
+  ) {
+    return { asset: asset.id, line, column };
   }
 
   return undefined;
@@ -74,10 +89,10 @@ export function createBrowserReporter(
   const captured = new WeakMap<object, Promise<void> | undefined>();
   const pending = createPendingReports();
   let sending = false;
-  let performanceRuntime: ReturnType<(typeof import('./performance'))['createBrowserPerformance']> | undefined;
+  let performanceRuntime: ReturnType<typeof createBrowserPerformance> | undefined;
   let documentPermit = options.documentPermit === undefined ? consent.permit() : options.documentPermit;
   const performanceScreen = browserScreen(browser.location.pathname);
-  const performanceAllowed = () => !stopped && !!documentPermit && consent.permit() === documentPermit;
+  const performanceAllowed = () => !stopped && Boolean(documentPermit) && consent.permit() === documentPermit;
 
   const unsubscribe = consent.subscribe(() => {
     if (!performanceAllowed()) {
@@ -167,7 +182,7 @@ export function createBrowserReporter(
     }
   }
 
-  async function send(report: BrowserErrorReport, allowed: () => boolean, automatic: boolean): Promise<boolean> {
+  async function send(errorReport: BrowserErrorReport, allowed: () => boolean, automatic: boolean): Promise<boolean> {
     try {
       if (Date.now() - windowStart >= 60000) {
         windowStart = Date.now();
@@ -186,7 +201,7 @@ export function createBrowserReporter(
         return false;
       }
 
-      const body = JSON.stringify(report);
+      const body = JSON.stringify(errorReport);
 
       if (automatic && seen.has(body)) {
         return false;
@@ -196,7 +211,7 @@ export function createBrowserReporter(
         seen.add(body);
       }
 
-      const response = await transport(browser.location.origin + '/telemetry/errors', {
+      const response = await transport(`${browser.location.origin}/telemetry/errors`, {
         ...telemetryPost,
         headers: { 'content-type': 'application/json', 'x-browser-telemetry': config.token },
         body,
@@ -246,11 +261,11 @@ export function createBrowserReporter(
 
     pending.add(sanitized);
 
-    return;
+    return undefined;
   }
 
-  function sendCaptured(report: BrowserErrorReport, permit: string): Promise<void> {
-    return send(report, () => consent.permit() === permit, true).then(() => undefined);
+  function sendCaptured(errorReport: BrowserErrorReport, permit: string): Promise<void> {
+    return send(errorReport, () => consent.permit() === permit, true).then(() => undefined);
   }
 
   function onError(event: ErrorEvent): void {
@@ -276,8 +291,8 @@ export function createBrowserReporter(
     discard: pending.discard,
     sendCaptured,
     remember: pending.add,
-    async sendPending(report: BrowserErrorReport): Promise<boolean> {
-      const allowed = () => pending.has(report);
+    async sendPending(errorReport: BrowserErrorReport): Promise<boolean> {
+      const allowed = () => pending.has(errorReport);
 
       if (sending || !allowed()) {
         return false;
@@ -286,10 +301,10 @@ export function createBrowserReporter(
       sending = true;
 
       try {
-        const accepted = await send(report, allowed, false);
+        const accepted = await send(errorReport, allowed, false);
 
         if (accepted) {
-          pending.discard(report);
+          pending.discard(errorReport);
         }
 
         return accepted;
@@ -308,10 +323,12 @@ export function createBrowserReporter(
       pending.clear();
       performanceRuntime?.stop();
 
-      if (options.globalErrors !== false) {
-        browser.removeEventListener('error', onError);
-        browser.removeEventListener('unhandledrejection', onRejection);
+      if (!(options.globalErrors !== false)) {
+        return;
       }
+
+      browser.removeEventListener('error', onError);
+      browser.removeEventListener('unhandledrejection', onRejection);
     },
   };
 }

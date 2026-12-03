@@ -69,7 +69,7 @@ export class Factors {
           .select()
           .from(recoveryCodes)
           .where(and(eq(recoveryCodes.userId, user.id), isNull(recoveryCodes.usedAt)));
-        const hash = digest(this.config.secret, `backup:${user.id}`, factor.code.split('-').join('').toUpperCase());
+        const hash = digest(this.config.secret, `backup:${user.id}`, factor.code.replaceAll('-', '').toUpperCase());
         const candidate = candidates.find((c) => matches(c.codeHash, hash));
 
         if (!candidate) {
@@ -144,12 +144,7 @@ export class Factors {
         )
         .for('update');
 
-      if (
-        !pending ||
-        pending.authVersion !== user.authVersion ||
-        pending.expiresAt <= new Date() ||
-        !this.config.totpKey
-      ) {
+      if (pending?.authVersion !== user.authVersion || pending.expiresAt <= new Date() || !this.config.totpKey) {
         throw unavailable();
       }
 

@@ -133,7 +133,7 @@ describe('WebCrypto protocol reference against independent public vectors', () =
     { version: 2 },
     { version: 0 },
     { algorithm: 'AES-CBC' },
-    { nonce: data.nonce + '=' },
+    { nonce: `${data.nonce}=` },
     { ciphertext: 'A' },
     { plaintext: 'synthetic-private-marker' },
     { context: { ...data.context, target: { ...data.context.target, tenantId: wrapped.context.deviceId } } },
@@ -203,8 +203,8 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
   it('rejects non-canonical binary aliases and unavailable crypto with static errors', () => {
     expect(() => new WebCryptoCipher(undefined as unknown as Crypto)).toThrow('crypto-unavailable');
-    expect(() => decodeBytes(wrapped.salt.slice(0, -1) + 'B', 32)).toThrow('malformed');
-    expect(() => decodeBytes(wrapped.salt + '=', 32)).toThrow('malformed');
+    expect(() => decodeBytes(`${wrapped.salt.slice(0, -1)}B`, 32)).toThrow('malformed');
+    expect(() => decodeBytes(`${wrapped.salt}=`, 32)).toThrow('malformed');
     expect(encodeBytes(decodeBytes(wrapped.salt, 32))).toBe(wrapped.salt);
     expect(() => cipher.randomBytes(33)).toThrow('malformed');
   });

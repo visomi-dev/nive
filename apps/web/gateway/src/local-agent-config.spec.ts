@@ -10,6 +10,8 @@ import { configuredLocalAgentOrigin } from './local-agent-config';
 
 const loopback = 'http://127.0.0.1:43871';
 const origin = 'http://localhost:8080';
+const emptyResponse: ReturnType<ApiModule['createApp']> = (_request, response) => response.json({});
+const createApiApp: ApiModule['createApp'] = () => emptyResponse;
 
 it('permits the browser bridge only in explicitly enabled loopback development', () => {
   expect(configuredLocalAgentOrigin({ NODE_ENV: 'development', NIVE_LOCAL_AGENT: '1', AUTH_ORIGIN: origin })).toBe(
@@ -33,7 +35,7 @@ it('permits the browser bridge only in explicitly enabled loopback development',
 it('scopes the additional CSP source to app documents on the selected local origin', async () => {
   const api: ApiModule = {
     exampleApiVersion: 1,
-    createApp: () => (_request, response) => response.json({}),
+    createApp: createApiApp,
     authConfig: vi.fn(),
     createAuthentication: vi.fn(),
   };

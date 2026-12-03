@@ -58,9 +58,9 @@ export class Action {
   }
 
   async run(work: () => Promise<void>, options: { signal?: AbortSignal; name?: string } = {}): Promise<void> {
-    const { signal, name } = options;
+    const { signal: abortSignal, name } = options;
 
-    if (this.destroyRef.destroyed || this.busy() || signal?.aborted) {
+    if (this.destroyRef.destroyed || this.busy() || abortSignal?.aborted) {
       return;
     }
 
@@ -72,46 +72,50 @@ export class Action {
     try {
       await work();
     } catch (error) {
-      if (this.destroyRef.destroyed || signal?.aborted) {
+      if (this.destroyRef.destroyed || abortSignal?.aborted) {
         return;
       }
 
-      const code: unknown = error instanceof HttpErrorResponse ? error.error?.error : null;
-
-      switch (code) {
-        case 'reauthentication_required': {
-          if (!this.session.full()) {
-            this.errorState.set(
-              $localize`:@@authRestrictedExpired:This verification can’t continue. Sign out and start recovery again.`,
-            );
-
-            this.errorFocusState.update((value) => value + 1);
-          } else {
-            const returnTo = safeReturnTo(this.router.url, this.location.prepareExternalUrl('/'));
-
-            await this.router.navigate(['/auth/reauthenticate'], { queryParams: returnTo ? { returnTo } : {} });
-          }
-
-          break;
-        }
-        case 'account_verification_required':
-        case 'anonymous_session_required':
-        case 'authentication_required':
-        case 'session_expired':
-          await this.session.load(true);
-
-          await this.router.navigateByUrl(destination(this.session.snapshot()));
-
-          break;
-        default:
-          this.errorState.set(errorMessage(error));
-          this.errorFocusState.update((value) => value + 1);
-      }
+      await this.handleError(error);
     } finally {
-      if (!this.destroyRef.destroyed && !signal?.aborted) {
+      if (!this.destroyRef.destroyed && !abortSignal?.aborted) {
         this.busyState.set(false);
         this.pendingState.set(null);
       }
+    }
+  }
+
+  private async handleError(error: unknown): Promise<void> {
+    const code: unknown = error instanceof HttpErrorResponse ? error.error?.error : null;
+
+    switch (code) {
+      case 'reauthentication_required': {
+        if (this.session.full()) {
+          const returnTo = safeReturnTo(this.router.url, this.location.prepareExternalUrl('/'));
+
+          await this.router.navigate(['/auth/reauthenticate'], { queryParams: returnTo ? { returnTo } : {} });
+        } else {
+          this.errorState.set(
+            $localize`:@@authRestrictedExpired:This verification can’t continue. Sign out and start recovery again.`,
+          );
+
+          this.errorFocusState.update((value) => value + 1);
+        }
+
+        break;
+      }
+      case 'account_verification_required':
+      case 'anonymous_session_required':
+      case 'authentication_required':
+      case 'session_expired':
+        await this.session.load(true);
+
+        await this.router.navigateByUrl(destination(this.session.snapshot()));
+
+        break;
+      default:
+        this.errorState.set(errorMessage(error));
+        this.errorFocusState.update((value) => value + 1);
     }
   }
 

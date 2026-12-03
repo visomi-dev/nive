@@ -71,7 +71,7 @@ export function assertRecoveryPolicy(
   requireUnlocked = false,
 ): void {
   const policy = parseProductPolicy(input);
-  const domain = policy.domains.find((domain) => domain.domain === binding.key.domain);
+  const domain = policy.domains.find((candidate) => candidate.domain === binding.key.domain);
 
   if (
     binding.method !== 'recovery-key' ||
@@ -83,13 +83,15 @@ export function assertRecoveryPolicy(
     throw new VaultError('recovery-required');
   }
 
-  if (requireUnlocked) {
-    const keyIsOpen =
-      current && keyDomainId(binding.ownerId, current.key) === keyDomainId(binding.ownerId, binding.key);
+  if (!requireUnlocked) {
+    return;
+  }
 
-    if (!keyIsOpen) {
-      throw new VaultError('recovery-required');
-    }
+  const activeScopeMatches =
+    current && keyDomainId(binding.ownerId, current.key) === keyDomainId(binding.ownerId, binding.key);
+
+  if (!activeScopeMatches) {
+    throw new VaultError('recovery-required');
   }
 }
 

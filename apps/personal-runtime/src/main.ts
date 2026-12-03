@@ -3,7 +3,7 @@ import { lstat, mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
@@ -77,7 +77,7 @@ async function main(): Promise<void> {
   const temp = join(directory, randomBytes(12).toString('hex'));
 
   try {
-    await writeFile(temp, code + '\n', { mode: 0o600, flag: 'wx' });
+    await writeFile(temp, `${code}\n`, { mode: 0o600, flag: 'wx' });
 
     await rename(temp, path);
 
@@ -90,19 +90,22 @@ async function main(): Promise<void> {
     throw error;
   }
 
-  const server = new Server({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
+  // Keep the existing tool schemas and result envelopes through the low-level request handlers.
+  const { server } = new McpServer({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
   const transport = new StdioServerTransport();
   const expires = setTimeout(() => broker.expirePairing(), pairingLifetime);
   let stopping = false;
   const close = () => {
-    if (!stopping) {
-      stopping = true;
-      clearTimeout(expires);
-      broker.close();
-      inbox.lock();
-      stopListener();
-      void server.close().catch(() => undefined);
+    if (stopping) {
+      return;
     }
+
+    stopping = true;
+    clearTimeout(expires);
+    broker.close();
+    inbox.lock();
+    stopListener();
+    void server.close().catch(() => undefined);
   };
 
   server.onclose = close;

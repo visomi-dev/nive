@@ -1,6 +1,6 @@
+import type { ElementRef } from '@angular/core';
 import {
   Component,
-  ElementRef,
   afterNextRender,
   afterRenderEffect,
   computed,

@@ -28,27 +28,11 @@ export function createSsrProxyPolicy(environment: NodeJS.ProcessEnv) {
 
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
 
-  if (
-    loopback &&
-    origin.protocol === 'http:' &&
-    !origin.username &&
-    !origin.password &&
-    origin.pathname === '/' &&
-    !origin.search &&
-    !origin.hash
-  ) {
+  if (loopback && origin.protocol === 'http:' && bareOrigin(origin)) {
     return undefined;
   }
 
-  if (
-    origin.protocol !== 'https:' ||
-    origin.username ||
-    origin.password ||
-    origin.pathname !== '/' ||
-    origin.search ||
-    origin.hash ||
-    loopback
-  ) {
+  if (origin.protocol !== 'https:' || !bareOrigin(origin) || loopback) {
     throw new Error('ssr_public_origin_invalid');
   }
 
@@ -76,4 +60,8 @@ export function createSsrProxyPolicy(environment: NodeJS.ProcessEnv) {
       return true;
     },
   };
+}
+
+function bareOrigin(origin: URL): boolean {
+  return !origin.username && !origin.password && origin.pathname === '/' && !origin.search && !origin.hash;
 }

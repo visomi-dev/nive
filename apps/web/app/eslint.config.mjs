@@ -46,6 +46,9 @@ export default [
       ],
       '@angular-eslint/prefer-service-decorator': 'error',
       '@angular-eslint/prefer-inject': 'error',
+      '@angular-eslint/prefer-on-push-component-change-detection': 'error',
+      '@angular-eslint/prefer-signals': 'error',
+      '@angular-eslint/no-async-lifecycle-method': 'error',
       '@angular-eslint/directive-selector': [
         'error',
         {
@@ -104,7 +107,11 @@ export default [
   },
   {
     files: ['**/*.html'],
-    // Override or add rules here
-    rules: {},
+    rules: {
+      '@angular-eslint/template/prefer-control-flow': 'error',
+      '@angular-eslint/template/prefer-self-closing-tags': 'error',
+      '@angular-eslint/template/conditional-complexity': ['error', { maxComplexity: 4 }],
+      '@angular-eslint/template/no-inline-styles': 'error',
+    },
   },
 ];

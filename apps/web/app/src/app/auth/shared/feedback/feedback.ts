@@ -1,4 +1,5 @@
-import { Component, ElementRef, afterRenderEffect, input, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { Component, afterRenderEffect, input, viewChild } from '@angular/core';
 
 import { Alert, Loader } from '../../../ui';
 import type { Action } from '../action';
@@ -28,11 +29,13 @@ export class AuthFeedback {
       const version = action.errorFocus();
       const alert = this.alert();
 
-      if (version && alert && (action !== this.focusedAction || version !== this.focusedVersion)) {
-        this.focusedAction = action;
-        this.focusedVersion = version;
-        alert.nativeElement.focus();
+      if (!(version && alert && (action !== this.focusedAction || version !== this.focusedVersion))) {
+        return;
       }
+
+      this.focusedAction = action;
+      this.focusedVersion = version;
+      alert.nativeElement.focus();
     },
   });
 }

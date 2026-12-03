@@ -42,7 +42,7 @@ export class ConsentNotice {
 
   protected readonly duration = consentConfirmationSeconds;
   protected readonly copy = browserPrivacyCopy[this.locale];
-  protected readonly privacyUrl = '/' + this.locale + '/privacy/';
+  protected readonly privacyUrl = `/${this.locale}/privacy/`;
 
   readonly placement = input<'floating' | 'inline'>('floating');
 
@@ -55,17 +55,19 @@ export class ConsentNotice {
   }
 
   private readonly initialize = afterNextRender(() => {
-    if (this.consent && this.browser) {
-      const notice = connectConsentNotice(this.browser, this.consent, (view) => this.view.set(view));
-
-      this.notice = notice;
-      this.destroyRef.onDestroy(notice.destroy);
-      this.router.events
-        .pipe(
-          filter((event) => event instanceof NavigationStart),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe(notice.dismiss);
+    if (!(this.consent && this.browser)) {
+      return;
     }
+
+    const notice = connectConsentNotice(this.browser, this.consent, (view) => this.view.set(view));
+
+    this.notice = notice;
+    this.destroyRef.onDestroy(notice.destroy);
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationStart),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(notice.dismiss);
   });
 }

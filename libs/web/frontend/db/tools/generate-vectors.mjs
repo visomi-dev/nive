@@ -101,7 +101,7 @@ const fixture = {
   },
 };
 const path = new URL('../../../../shared/db/fixtures/crypto-v1.json', import.meta.url);
-const serialized = JSON.stringify(fixture, null, 2) + '\n';
+const serialized = `${JSON.stringify(fixture, null, 2)}\n`;
 
 if (process.argv.includes('--check')) {
   const current = await readFile(path, 'utf8');

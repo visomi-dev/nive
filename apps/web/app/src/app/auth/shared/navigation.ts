@@ -49,13 +49,13 @@ export class AuthNavigation {
       return this.router.navigateByUrl('/welcome', { info: welcomeEntry(newPersonalAccount), replaceUrl: true });
     }
 
-    return this.router.navigateByUrl(
-      this.session.status() !== 'ready'
-        ? '/auth/sign-in'
-        : full
-          ? (returnTo ?? '/home')
-          : destination(this.session.snapshot()),
-    );
+    if (this.session.status() !== 'ready') {
+      return this.router.navigateByUrl('/auth/sign-in');
+    }
+
+    const target = full ? (returnTo ?? '/home') : destination(this.session.snapshot());
+
+    return this.router.navigateByUrl(target);
   }
 
   async completeGoogle(result: SessionView | (Pending & { factor: 'email' }), journey: Journey): Promise<void> {

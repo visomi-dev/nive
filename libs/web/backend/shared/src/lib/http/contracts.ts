@@ -29,7 +29,7 @@ export type RouteContract<S extends RequestSchema = RequestSchema> = {
 
 export type ValidationErrors = Readonly<Record<string, { status: 400 | 401 | 403 | 422; code: string }>>;
 
-export function defineRoute<const C extends RouteContract>(contract: C): C {
+export function defineRoute<C extends RouteContract>(contract: C): C {
   return contract;
 }
 
@@ -127,7 +127,7 @@ export function createApiDocument(options: {
   const operations = new Set<string>();
 
   for (const contract of options.contracts) {
-    const path = contract.path.replace(/:([A-Za-z][A-Za-z0-9_]*)/g, '{$1}');
+    const path = contract.path.replaceAll(/:([A-Za-z][A-Za-z0-9_]*)/g, '{$1}');
     const item = (paths[path] ??= {});
 
     if (item[contract.method] || operations.has(contract.operationId)) {

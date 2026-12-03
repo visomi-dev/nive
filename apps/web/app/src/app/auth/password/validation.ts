@@ -2,7 +2,7 @@ import { validate, type SchemaPath } from '@angular/forms/signals';
 
 export function passwordPolicy(path: SchemaPath<string>): void {
   validate(path, ({ value }) => {
-    const length = Array.from(value().normalize('NFC')).length;
+    const length = [...value().normalize('NFC')].length;
 
     return length >= 12 && length <= 128
       ? undefined

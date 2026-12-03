@@ -39,25 +39,24 @@ export function isSession(value: unknown): value is SessionView {
   }
 
   if (session.user === null) {
-    return (
-      session.access === 'anonymous' && !session.authenticated && session.method === null && session.nextStep === null
-    );
+    return validAnonymousSession(session);
   }
 
   if (
-    !session.user ||
-    typeof session.user.id !== 'string' ||
-    typeof session.user.emailVerified !== 'boolean' ||
-    !(session.user.email === null || typeof session.user.email === 'string') ||
+    !validSessionUser(session.user) ||
     !session.authenticated ||
     !['passkey', 'password', 'google', 'recovery', 'device'].includes(session.method ?? '')
   ) {
     return false;
   }
 
+  return validAuthenticatedSession(session, session.user);
+}
+
+function validAuthenticatedSession(session: Partial<SessionView>, user: NonNullable<SessionView['user']>): boolean {
   switch (session.access) {
     case 'full':
-      return session.user.emailVerified && session.nextStep === null;
+      return user.emailVerified && session.nextStep === null;
     case 'unverified':
       return session.nextStep === 'add_email' || session.nextStep === 'verify_email';
     case 'recovery':
@@ -66,4 +65,19 @@ export function isSession(value: unknown): value is SessionView {
     default:
       return false;
   }
+}
+
+function validSessionUser(user: SessionView['user'] | undefined): user is NonNullable<SessionView['user']> {
+  return Boolean(
+    user &&
+    typeof user.id === 'string' &&
+    typeof user.emailVerified === 'boolean' &&
+    (user.email === null || typeof user.email === 'string'),
+  );
+}
+
+function validAnonymousSession(session: Partial<SessionView>): boolean {
+  return (
+    session.access === 'anonymous' && !session.authenticated && session.method === null && session.nextStep === null
+  );
 }

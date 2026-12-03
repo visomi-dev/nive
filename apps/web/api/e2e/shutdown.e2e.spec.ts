@@ -56,11 +56,13 @@ async function startStandalone(directory: string, runDirectory: string) {
 }
 
 async function closeStandalone(child: ReturnType<typeof spawn>, exited: Promise<unknown>) {
-  if (child.exitCode === null && child.signalCode === null) {
-    child.kill('SIGKILL');
-
-    await exited;
+  if (!(child.exitCode === null && child.signalCode === null)) {
+    return;
   }
+
+  child.kill('SIGKILL');
+
+  await exited;
 }
 
 test('the compiled executable delivers pending telemetry within its shutdown limits', async ({

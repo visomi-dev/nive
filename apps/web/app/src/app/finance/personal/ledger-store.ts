@@ -60,20 +60,22 @@ export class LedgerStore {
   async detect(): Promise<void> {
     const ownerId = this.session.user()?.id;
 
-    if (ownerId && this.session.full() && !this.lifetime.signal.aborted) {
-      const signal = AbortSignal.any([this.lifetime.signal, this.session.cancellation()]);
-      const key = ledgerKey(ownerId);
-      const binding = await this.vault.localBinding(key);
-
-      signal.throwIfAborted();
-
-      if (!binding) {
-        await this.requireEmptyVault(ownerId, key, signal);
-      }
-
-      signal.throwIfAborted();
-      this.configured.set(Boolean(binding));
+    if (!ownerId || !this.session.full() || this.lifetime.signal.aborted) {
+      return;
     }
+
+    const abortSignal = AbortSignal.any([this.lifetime.signal, this.session.cancellation()]);
+    const key = ledgerKey(ownerId);
+    const binding = await this.vault.localBinding(key);
+
+    abortSignal.throwIfAborted();
+
+    if (!binding) {
+      await this.requireEmptyVault(ownerId, key, abortSignal);
+    }
+
+    abortSignal.throwIfAborted();
+    this.configured.set(Boolean(binding));
   }
 
   async open(): Promise<void> {
@@ -87,14 +89,14 @@ export class LedgerStore {
     const opening = new AbortController();
 
     this.opening = opening;
-    const signal = AbortSignal.any([opening.signal, this.lifetime.signal, this.session.cancellation()]);
+    const abortSignal = AbortSignal.any([opening.signal, this.lifetime.signal, this.session.cancellation()]);
     const key = ledgerKey(ownerId);
     let selected: WrappingContext | undefined;
 
     try {
       const existing = await this.vault.localBinding(key);
 
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
 
       if (existing) {
         if (existing.method !== 'passkey-prf') {
@@ -103,7 +105,7 @@ export class LedgerStore {
 
         selected = existing;
       } else {
-        await this.requireEmptyVault(ownerId, key, signal);
+        await this.requireEmptyVault(ownerId, key, abortSignal);
 
         const methodId = await createPrfCredential(
           {
@@ -112,7 +114,7 @@ export class LedgerStore {
             credentials: view.navigator.credentials,
             crypto: view.crypto,
           },
-          signal,
+          abortSignal,
         );
 
         selected = {
@@ -125,12 +127,12 @@ export class LedgerStore {
         };
       }
 
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
       this.binding.set(selected);
 
       await this.vault.connect(selected, view.location.hostname, !existing);
 
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
       this.configured.set(true);
 
       await this.refresh();
@@ -228,18 +230,18 @@ export class LedgerStore {
 
         allowed();
 
-        try {
-          await storage.putUnit(vaultUnitId(binding.ownerId, next), revision, encrypted, allowed);
-        } catch (error) {
-          if (error instanceof VaultError && error.code === 'revision-conflict') {
-            const latest = await this.read(binding, storage);
+        await storage
+          .putUnit(vaultUnitId(binding.ownerId, next), revision, encrypted, allowed)
+          .catch(async (error: unknown) => {
+            if (error instanceof VaultError && error.code === 'revision-conflict') {
+              const latest = await this.read(binding, storage);
 
-            allowed();
-            this.publish(latest);
-          }
+              allowed();
+              this.publish(latest);
+            }
 
-          throw error;
-        }
+            throw error;
+          });
       }
 
       this.current(binding);
@@ -249,8 +251,8 @@ export class LedgerStore {
     }
   }
 
-  private async requireEmptyVault(ownerId: string, key: KeyDomain, signal: AbortSignal): Promise<void> {
-    const storage = await this.database.vault(ownerId, signal);
+  private async requireEmptyVault(ownerId: string, key: KeyDomain, abortSignal: AbortSignal): Promise<void> {
+    const storage = await this.database.vault(ownerId, abortSignal);
 
     try {
       const unit = await storage.getUnit(vaultUnitId(ownerId, context(key, 1)));

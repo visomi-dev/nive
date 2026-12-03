@@ -47,9 +47,7 @@ test('queues changes during a build, serializes work and recovers from failure',
         await new Promise((done) => {
           release = done;
         });
-      }
-
-      if (calls === 2) {
+      } else if (calls === 2) {
         throw new Error('synthetic_build_failure');
       }
     },
@@ -168,7 +166,7 @@ await writeFile('dist/apps/web/gateway/main.js', source);
         DATABASE_URL: '',
         PORT: String(port),
         HOST: '127.0.0.1',
-        PATH: join(cwd, 'bin') + ':' + process.env.PATH,
+        PATH: `${join(cwd, 'bin')}:${process.env.PATH}`,
       },
     });
 
@@ -176,7 +174,7 @@ await writeFile('dist/apps/web/gateway/main.js', source);
     const origin = `http://127.0.0.1:${port}`;
 
     async function value() {
-      const response = await fetch(origin + '/api/');
+      const response = await fetch(`${origin}/api/`);
 
       if (!response.ok) {
         await response.body.cancel();
@@ -207,14 +205,14 @@ await writeFile('dist/apps/web/gateway/main.js', source);
       socket.disconnect();
     }
 
-    const html = await fetch(origin + '/');
+    const html = await fetch(`${origin}/`);
 
     assert.equal(html.headers.get('set-cookie'), 'synthetic=value; HttpOnly');
     assert.equal(html.headers.get('content-security-policy'), "script-src 'self'");
     const htmlBody = await html.text();
 
     assert.match(htmlBody, /live-reload\/client.js/);
-    const script = await fetch(origin + '/__dev/live-reload/client.js');
+    const script = await fetch(`${origin}/__dev/live-reload/client.js`);
 
     const scriptBody = await script.text();
 
@@ -241,13 +239,13 @@ await writeFile('dist/apps/web/gateway/main.js', source);
     });
 
     await until(async () => {
-      const response = await fetch(origin + '/');
+      const response = await fetch(`${origin}/`);
       const body = await response.text();
 
       return response.status === 503 && body.includes('live-reload/client.js');
     });
 
-    const loading = await fetch(origin + '/app/es/sign-in');
+    const loading = await fetch(`${origin}/app/es/sign-in`);
     const loadingHtml = await loading.text();
 
     assert.equal(loading.status, 503);
@@ -260,7 +258,7 @@ await writeFile('dist/apps/web/gateway/main.js', source);
     assert.match(loadingHtml, /role="status"/);
     assert.doesNotMatch(loadingHtml, /\{\{|<style|style=|<script(?![^>]*src=)/);
 
-    const stylesheet = await fetch(origin + '/__dev/live-reload/loading.css');
+    const stylesheet = await fetch(`${origin}/__dev/live-reload/loading.css`);
     const css = await stylesheet.text();
 
     assert.equal(stylesheet.headers.get('content-type'), 'text/css');

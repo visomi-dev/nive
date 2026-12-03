@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { PendingWrite } from '../src/lib/sync/replica';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 describe('actual Chromium expired synchronization horizon', () => {
   it('preserves the trusted pin and exact encrypted outbox on history/operation expiry without resetting or rebasing', async () => {
@@ -58,12 +58,9 @@ describe('actual Chromium expired synchronization horizon', () => {
           };
           let pullHead: unknown;
           let pushBody: unknown;
-          const replica = new api.SyncReplica(
-            'synthetic-retention',
-            envelope.context.key,
-            envelope.context.target,
+          const replica = new api.SyncReplica('synthetic-retention', envelope.context.key, envelope.context.target, {
             store,
-            {
+            transport: {
               pull: async (head) => {
                 pullHead = head;
 
@@ -76,10 +73,10 @@ describe('actual Chromium expired synchronization horizon', () => {
               },
             },
             crypto,
-            async () => {
+            authenticate: async () => {
               throw new Error('synthetic_unexpected_authentication');
             },
-          );
+          });
 
           await replica.enqueue(pending);
 
@@ -107,7 +104,7 @@ describe('actual Chromium expired synchronization horizon', () => {
             checkpoint,
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result.failures).toEqual(['sync_history_expired', 'operation_expired']);

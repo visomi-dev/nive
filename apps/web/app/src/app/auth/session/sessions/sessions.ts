@@ -69,7 +69,7 @@ export class Sessions {
           await this.navigation.complete();
         }
       },
-      { name: 'revoke:' + id },
+      { name: `revoke:${id}` },
     );
   }
 

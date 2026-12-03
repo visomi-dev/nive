@@ -64,16 +64,17 @@ export class ImportReview {
   }
 
   protected approve(event: Event): void {
-    const plans = this.plans();
+    const pending = this.plans();
+    const plans = pending.filter((plan) => plan !== null);
 
-    if (!event.isTrusted || !plans.every((plan) => plan !== null)) {
+    if (!event.isTrusted || plans.length !== pending.length) {
       return;
     }
 
     try {
       const before = plans[0].before;
 
-      if (!plans.every((plan) => plan.before === before || JSON.stringify(plan.before) === JSON.stringify(before))) {
+      if (plans.some((plan) => plan.before !== before && JSON.stringify(plan.before) !== JSON.stringify(before))) {
         throw new Error('stale_review');
       }
 

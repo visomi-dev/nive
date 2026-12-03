@@ -14,17 +14,17 @@ for (const locale of ['en', 'es']) {
       const label = locale === 'en' ? 'Get started' : 'Empezar';
       const link = header.getByRole('link', { name: label, exact: true });
 
-      await expect(link).toHaveAttribute('href', '/app/' + locale + '/auth/sign-up');
+      await expect(link).toHaveAttribute('href', `/app/${locale}/auth/sign-up`);
 
       if (width >= 640) {
         const signIn = header.getByRole('link', { name: locale === 'en' ? 'Sign in' : 'Entrar', exact: true });
 
-        await expect(signIn).toHaveAttribute('href', '/app/' + locale + '/auth/sign-in');
+        await expect(signIn).toHaveAttribute('href', `/app/${locale}/auth/sign-in`);
       }
 
       await link.click();
 
-      await expect(page).toHaveURL(new RegExp('/app/' + locale + '/auth/sign-up$'));
+      await expect(page).toHaveURL(new RegExp(`/app/${locale}/auth/sign-up$`));
 
       await expect(page.locator('html')).toHaveAttribute('lang', locale === 'en' ? 'en-US' : 'es');
 
@@ -223,7 +223,7 @@ for (const width of [320, 360, 768, 1440]) {
 
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-        const suffix = route.replace(/\//g, '') || 'home';
+        const suffix = route.replaceAll('/', '') || 'home';
 
         await page.screenshot({ path: info.outputPath(`${suffix}-viewport.png`), animations: 'disabled' });
 
@@ -254,7 +254,7 @@ test('the privacy section retains readable contrast in both themes', async ({ pa
         context.clearRect(0, 0, 1, 1);
         context.fillStyle = color;
         context.fillRect(0, 0, 1, 1);
-        const rgb = Array.from(context.getImageData(0, 0, 1, 1).data).slice(0, 3);
+        const rgb = [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
 
         return rgb
           .map((channel) => channel / 255)
@@ -263,7 +263,7 @@ test('the privacy section retains readable contrast in both themes', async ({ pa
       };
       const background = luminance(getComputedStyle(section).backgroundColor);
 
-      return Array.from(section.querySelectorAll('h2, h3, p, a')).map((element) => {
+      return [...section.querySelectorAll('h2, h3, p, a')].map((element) => {
         const foreground = luminance(getComputedStyle(element).color);
 
         return (Math.max(background, foreground) + 0.05) / (Math.min(background, foreground) + 0.05);
@@ -288,7 +288,7 @@ test('the legacy English help URL and localized social cards remain available', 
 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('A good place to start.');
 
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', publicOrigin + '/en/help/');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicOrigin}/en/help/`);
 
   const iconPath = await page.locator('link[rel="icon"]').first().getAttribute('href');
   const legacyIcon = await request.get('/favicon.svg');
@@ -302,10 +302,10 @@ test('the legacy English help URL and localized social cards remain available', 
   expect(legacySvg).toBe(sharedSvg);
 
   for (const locale of ['en', 'es']) {
-    await page.goto('/' + locale + '/');
+    await page.goto(`/${locale}/`);
 
     const image = page.locator('meta[property="og:image"]');
-    const asset = '/images/seo/' + locale + '/home.png';
+    const asset = `/images/seo/${locale}/home.png`;
 
     await expect(image).toHaveAttribute('content', publicOrigin + asset);
 
@@ -314,7 +314,7 @@ test('the legacy English help URL and localized social cards remain available', 
     expect(response.ok()).toBe(true);
     expect(response.headers()['content-type']).toContain('image/png');
 
-    await page.goto('/social-image-previews/' + locale + '/home.html');
+    await page.goto(`/social-image-previews/${locale}/home.html`);
 
     await expect(page.getByRole('img')).toBeVisible();
 

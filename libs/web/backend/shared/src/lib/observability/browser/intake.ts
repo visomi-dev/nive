@@ -114,7 +114,8 @@ export function createBrowserTelemetry(options: {
 
       return result.success && result.data.purpose === purpose && result.data.expires > now() ? result.data : undefined;
     } catch {
-      return;
+      // Malformed tokens are rejected the same way as invalid signatures.
+      return undefined;
     }
   }
 
@@ -144,14 +145,12 @@ export function createBrowserTelemetry(options: {
       message: { error: 'telemetry_limited' },
     }),
   );
-  router.get('/config', (_request, response) =>
-    response.json({
-      token: sign('report'),
-      assets: Object.values(options.assets).flatMap((assets) =>
-        [...assets].flatMap(([id, asset]) => asset.paths.map((path) => ({ id, path }))),
-      ),
-    }),
-  );
+  const listedAssets = () =>
+    Object.values(options.assets).flatMap((assets) =>
+      [...assets].flatMap(([id, asset]) => asset.paths.map((path) => ({ id, path }))),
+    );
+
+  router.get('/config', (_request, response) => response.json({ token: sign('report'), assets: listedAssets() }));
   router.post(
     ['/errors', '/performance'],
     (request, response, next) => {

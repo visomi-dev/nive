@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { storage } from '../../tests/support/auth-state';
 import { authInjector } from '../../tests/support/injection';
 
+import type * as AuthSecurity from './shared/security';
 import { DevicesController } from './devices/controller';
 import { EmailController } from './email/controller';
 import { EmailIdentity } from './email/service';
@@ -71,7 +72,7 @@ describe('authentication HTTP boundary', () => {
 });
 
 vi.mock('./shared/security', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./shared/security')>();
+  const actual = await importOriginal<typeof AuthSecurity>();
 
   return {
     ...actual,
@@ -176,7 +177,7 @@ function routerFixture() {
     const data = options.raw ?? (body === undefined ? undefined : JSON.stringify(body));
 
     request.method = method;
-    request.url = '/auth' + path;
+    request.url = `/auth${path}`;
     request.headers = { origin: options.origin ?? config.origin, 'x-csrf-token': 'synthetic_csrf' };
 
     if (data !== undefined) {
@@ -189,9 +190,9 @@ function routerFixture() {
       session: { csrf: 'synthetic_csrf', save, destroy },
       user: options.user,
       isAuthenticated: () => Boolean(request.user),
-      logIn: (user: Express.User, callback: (error?: Error) => void) => {
-        request.user = user;
-        logIn(user, callback);
+      logIn: (principal: Express.User, callback: (error?: Error) => void) => {
+        request.user = principal;
+        logIn(principal, callback);
       },
     });
 
@@ -428,10 +429,10 @@ describe('authentication router decisions and delegation', () => {
     ['POST', '/passkeys/authentication/verify', { challengeId, response: { id: 'synthetic' } }],
     ['POST', '/passkeys/authentication/verify', { challengeId, response, userId: user.id }],
     ['PATCH', '/passkeys/invalid', { label: 'Name' }],
-    ['PATCH', '/passkeys/' + credentialId, { label: 42 }],
+    ['PATCH', `/passkeys/${credentialId}`, { label: 42 }],
   ])('rejects invalid input for %s %s before delegating', async (method, path, body) => {
     const fixture = routerFixture();
-    const result = await fixture.dispatch(method as string, path as string, body, { user });
+    const result = await fixture.dispatch(method, path, body, { user });
 
     expect(result.status).toBe(400);
     expect(result.body).toEqual({ error: 'request_invalid' });
@@ -457,7 +458,7 @@ describe('authentication router decisions and delegation', () => {
 
   it.each(['GET', 'PATCH', 'DELETE'])('requires authentication for %s credential operations', async (method) => {
     const fixture = routerFixture();
-    const path = method === 'GET' ? '/passkeys' : '/passkeys/' + credentialId;
+    const path = method === 'GET' ? '/passkeys' : `/passkeys/${credentialId}`;
     const result = await fixture.dispatch(method, path, method === 'PATCH' ? { label: 'Name' } : undefined);
 
     expect(result.status).toBe(401);
@@ -469,8 +470,8 @@ describe('authentication router decisions and delegation', () => {
   it('delegates credential listing, rename and revocation using the authenticated owner', async () => {
     const fixture = routerFixture();
     const listed = await fixture.dispatch('GET', '/passkeys', undefined, { user });
-    const renamed = await fixture.dispatch('PATCH', '/passkeys/' + credentialId, { label: '  Renamed  ' }, { user });
-    const revoked = await fixture.dispatch('DELETE', '/passkeys/' + credentialId, undefined, { user });
+    const renamed = await fixture.dispatch('PATCH', `/passkeys/${credentialId}`, { label: '  Renamed  ' }, { user });
+    const revoked = await fixture.dispatch('DELETE', `/passkeys/${credentialId}`, undefined, { user });
 
     expect(listed.body).toEqual({ credentials: [{ id: credentialId, label: 'Synthetic' }] });
     expect(fixture.passkeys.list).toHaveBeenCalledExactlyOnceWith(user);
@@ -535,13 +536,9 @@ describe('authentication router decisions and delegation', () => {
 
       if (operation === 'login') {
         fixture.logIn.mockImplementation((_user, callback) => callback(error));
-      }
-
-      if (operation === 'save') {
+      } else if (operation === 'save') {
         fixture.save.mockImplementation((callback) => callback(error));
-      }
-
-      if (operation === 'logout') {
+      } else if (operation === 'logout') {
         fixture.destroy.mockImplementation((callback) => callback(error));
       }
 

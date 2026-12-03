@@ -121,10 +121,12 @@ describe('API process and compiled boundaries', () => {
         child.stdout.on('data', (chunk) => {
           logs += chunk;
 
-          if (logs.includes('"event":"runtime.started"')) {
-            clearTimeout(timeout);
-            resolveReady();
+          if (!logs.includes('"event":"runtime.started"')) {
+            return;
           }
+
+          clearTimeout(timeout);
+          resolveReady();
         });
       });
 

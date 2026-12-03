@@ -53,7 +53,7 @@ events.onmessage = ({ data }) => {
 
 export function isSource(path) {
   return (
-    !path.split(/[\\/]/).some((part) => ignored.has(part) || /^\.env(?:\.|$)/.test(part)) &&
+    path.split(/[\\/]/).every((part) => !(ignored.has(part) || /^\.env(?:\.|$)/.test(part))) &&
     !/\.(?:spec|test)\.[cm]?[jt]sx?$/.test(path) &&
     !path.endsWith('templates.generated.ts') &&
     !path.endsWith('~')
@@ -124,7 +124,7 @@ export function runtimeEnvironment(env) {
   database.port = env.POSTGRES_PORT || '5432';
   database.username = env.POSTGRES_USER || 'postgres';
   database.password = env.POSTGRES_PASSWORD || 'local-development-only';
-  database.pathname = '/' + encodeURIComponent(env.POSTGRES_DB || 'visomi');
+  database.pathname = `/${encodeURIComponent(env.POSTGRES_DB || 'visomi')}`;
 
   return {
     ...env,
@@ -321,7 +321,7 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
     });
     forwarded.on('upgrade', (response, upstream, upstreamHead) => {
-      const headers = Object.entries(response.headers).map(([name, value]) => name + ': ' + value);
+      const headers = Object.entries(response.headers).map(([name, value]) => `${name}: ${value}`);
 
       socket.write(['HTTP/1.1 101 Switching Protocols', ...headers, '', ''].join('\r\n'));
       upstream.write(head);
@@ -430,7 +430,13 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
     }
 
     const watcher = watch(path, { recursive }, (_event, name) => {
-      if (!stopping && (!name || (isSource(String(name)) && filter(String(name))))) {
+      if (stopping) {
+        return;
+      }
+
+      const relevantSourceChange = !name || (isSource(String(name)) && filter(String(name)));
+
+      if (relevantSourceChange) {
         queue.request();
       }
     });
@@ -463,6 +469,15 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
     await new Promise((done) => server.close(done));
   }
 
+  function observeProject(directory) {
+    observe(directory, false, (name) => !['README.md', 'node_modules'].includes(name));
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      if (entry.isDirectory() && isSource(entry.name) && !['tests', 'e2e', 'node_modules'].includes(entry.name)) {
+        observe(join(directory, entry.name), true);
+      }
+    }
+  }
+
   try {
     // Observe source subtrees, not the workspace root recursively: node_modules and outputs stay unwatched.
     observe(cwd, false, (name) => rootInputs.has(name));
@@ -473,12 +488,7 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
         continue;
       }
 
-      observe(directory, false, (name) => !['README.md', 'node_modules'].includes(name));
-      for (const entry of readdirSync(directory, { withFileTypes: true })) {
-        if (entry.isDirectory() && isSource(entry.name) && !['tests', 'e2e', 'node_modules'].includes(entry.name)) {
-          observe(join(directory, entry.name), true);
-        }
-      }
+      observeProject(directory);
     }
     observe(join(cwd, 'patches'), true);
     server.listen(port, env.HOST || '127.0.0.1');

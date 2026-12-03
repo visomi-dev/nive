@@ -31,11 +31,14 @@ export class BrowserPrivacy {
   protected readonly copy = browserPrivacyCopy[inject(LOCALE_ID).startsWith('es') ? 'es' : 'en'];
 
   protected description(report: BrowserErrorReport): string {
-    return report.code === 'unhandled_rejection'
-      ? this.copy.rejection
-      : report.code === 'startup_failed'
-        ? this.copy.startup
-        : this.copy.exception;
+    switch (report.code) {
+      case 'unhandled_rejection':
+        return this.copy.rejection;
+      case 'startup_failed':
+        return this.copy.startup;
+      default:
+        return this.copy.exception;
+    }
   }
 
   protected async send(report: BrowserErrorReport, close: HTMLElement): Promise<void> {
@@ -66,7 +69,7 @@ export class BrowserPrivacy {
     }
 
     const sync = () => {
-      this.automatic.set(!!reporter.consent.permit());
+      this.automatic.set(Boolean(reporter.consent.permit()));
       this.pending.set(reporter.pending());
     };
 

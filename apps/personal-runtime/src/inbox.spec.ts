@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { enrollmentLifetime, runtimeCall } from '@nive/finance';
+import { enrollmentLifetime, runtimeCall, type ImportBatch } from '@nive/finance';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { RuntimeInbox } from './inbox';
@@ -12,7 +12,7 @@ const marker = 'Synthetic bus ticket';
 const channel = randomBytes(32).toString('hex');
 const key = randomBytes(32).toString('hex');
 const pair = { id: randomUUID(), channel, keyProof: createHash('sha256').update(key).digest('hex') };
-const input = {
+const input: ImportBatch = {
   requestId: randomUUID(),
   groups: [
     {

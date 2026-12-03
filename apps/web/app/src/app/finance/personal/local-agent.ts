@@ -251,10 +251,10 @@ export class LocalAgent {
       return;
     }
 
-    const signal = link.cancellation.signal;
+    const abortSignal = link.cancellation.signal;
 
     try {
-      const response = await this.request('/next', link.token, {}, signal);
+      const response = await this.request('/next', link.token, {}, abortSignal);
 
       if (!response.ok) {
         throw new Error('unavailable');
@@ -285,7 +285,7 @@ export class LocalAgent {
         // A lock between reading and returning prevents release of the projection.
         const reply = this.store.isReady() ? result : { error: 'locked' };
 
-        await this.request('/reply', link.token, { id: state.work.id, result: reply }, signal);
+        await this.request('/reply', link.token, { id: state.work.id, result: reply }, abortSignal);
       }
     } catch {
       this.disconnect(link);
@@ -296,6 +296,10 @@ export class LocalAgent {
     if (this.current(link)) {
       this.schedule(link);
     }
+  }
+
+  private canRespond(link: Link): boolean {
+    return this.current(link) && this.store.isReady();
   }
 
   private async run(link: Link, call: RuntimeCall): Promise<RuntimeResult> {
@@ -316,7 +320,7 @@ export class LocalAgent {
     try {
       const ledger = await this.store.refresh();
 
-      if (!this.current(link) || !this.store.isReady()) {
+      if (!this.canRespond(link)) {
         return { error: 'locked' };
       }
 
@@ -329,42 +333,14 @@ export class LocalAgent {
         call.capability === 'prepare-import' ? importDigest(call.input) : movementDigest(call.input.movement);
       const original = await fingerprint;
 
-      if (!this.current(link) || !this.store.isReady()) {
+      if (!this.canRespond(link)) {
         return { error: 'locked' };
       }
 
-      const receipt = this.receipts.get(requestId);
+      const existing = this.existingProposal(ledger, call, requestId, original);
 
-      if (receipt) {
-        if (original !== receipt.original) {
-          return { error: 'conflict' };
-        }
-
-        return receipt.status === 'expired' ? { error: 'expired' } : { proposalId: requestId, status: receipt.status };
-      }
-
-      const applied = ledger.imports.find((entry) => entry.id === requestId);
-
-      if (applied) {
-        return applied.digest === original ? { proposalId: requestId, status: 'applied' } : { error: 'conflict' };
-      }
-
-      if (ledger.imports.some((entry) => entry.digest === original)) {
-        return { proposalId: requestId, status: 'applied' };
-      }
-
-      const duplicate = ledger.movements.find((entry) => entry.id === requestId);
-
-      if (duplicate) {
-        if (call.capability !== 'prepare-movement') {
-          return { error: 'conflict' };
-        }
-
-        const matches = duplicate.proposalDigest
-          ? duplicate.proposalDigest === original
-          : sameMovement(duplicate.movement, call.input.movement);
-
-        return matches ? { proposalId: requestId, status: 'applied' } : { error: 'conflict' };
+      if (existing) {
+        return existing;
       }
 
       if (this.pending() || this.receipts.size >= 100) {
@@ -389,16 +365,66 @@ export class LocalAgent {
     }
   }
 
+  private existingProposal(
+    ledger: Ledger,
+    call: Exclude<RuntimeCall, { capability: 'read-summary' }>,
+    requestId: string,
+    original: string,
+  ): RuntimeResult | undefined {
+    const receipt = this.receipts.get(requestId);
+
+    if (receipt) {
+      if (original !== receipt.original) {
+        return { error: 'conflict' };
+      }
+
+      return receipt.status === 'expired' ? { error: 'expired' } : { proposalId: requestId, status: receipt.status };
+    }
+
+    const applied = ledger.imports.find((entry) => entry.id === requestId);
+
+    if (applied) {
+      return applied.digest === original ? { proposalId: requestId, status: 'applied' } : { error: 'conflict' };
+    }
+
+    if (ledger.imports.some((entry) => entry.digest === original)) {
+      return { proposalId: requestId, status: 'applied' };
+    }
+
+    const duplicate = ledger.movements.find((entry) => entry.id === requestId);
+
+    if (!duplicate) {
+      return undefined;
+    }
+
+    if (call.capability !== 'prepare-movement') {
+      return { error: 'conflict' };
+    }
+
+    const matches = duplicate.proposalDigest
+      ? duplicate.proposalDigest === original
+      : sameMovement(duplicate.movement, call.input.movement);
+
+    return matches ? { proposalId: requestId, status: 'applied' } : { error: 'conflict' };
+  }
+
   private expireProposal(): void {
     const proposal = this.pending();
 
-    if (proposal && (!this.store.isReady() || Date.now() >= proposal.expiresAt)) {
-      this.receipts.get(proposal.id)!.status = 'expired';
-      this.pending.set(null);
+    if (!(proposal && (!this.store.isReady() || Date.now() >= proposal.expiresAt))) {
+      return;
     }
+
+    this.receipts.get(proposal.id)!.status = 'expired';
+    this.pending.set(null);
   }
 
-  private request(path: '/pair' | '/next' | '/reply' | '/revoke', token: string, body: unknown, signal?: AbortSignal) {
+  private request(
+    path: '/pair' | '/next' | '/reply' | '/revoke',
+    token: string,
+    body: unknown,
+    abortSignal?: AbortSignal,
+  ) {
     const timeout = AbortSignal.timeout(3500);
 
     return fetch(runtimeUrl + path, {
@@ -408,9 +434,9 @@ export class LocalAgent {
       redirect: 'error',
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
-      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(body),
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: abortSignal ? AbortSignal.any([abortSignal, timeout]) : timeout,
     });
   }
 
