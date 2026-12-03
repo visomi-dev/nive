@@ -43,7 +43,11 @@ const proof = {
   keys: { signing: bytes(91), encryption: bytes(422) },
   proof: bytes(64),
 } as const satisfies DeviceProof;
-const signer: SigningPin = { deviceId: id('7'), signing: bytes(91, 7) };
+const signer: SigningPin = {
+  deviceId: id('7'),
+  signing: bytes(91, 7),
+  membership: { epoch: 1, checkpoint: bytes(32) },
+};
 const ids = (enrollment: DeviceProof, approver: SigningPin) => pairingCodeIdentifiers(crypto, enrollment, approver);
 const withScope = (scope: Partial<Extract<DeviceProof['key']['scope'], { kind: 'resource' }>>): DeviceProof => ({
   ...proof,

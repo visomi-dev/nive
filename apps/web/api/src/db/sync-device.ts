@@ -17,7 +17,6 @@ export async function requireSyncDevice(
   { authorization, operationId, body }: { authorization: DeviceAction; operationId: string; body: unknown },
 ): Promise<void> {
   if (
-    authorization.action !== 'sync' ||
     authorization.epoch !== epoch ||
     authorization.operationId !== operationId ||
     deviceActionMessage({ ...authorization, key }) !== deviceActionMessage(authorization)

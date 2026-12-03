@@ -1,19 +1,9 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import { fixture, grant, pairingNotice, resource } from './support/persistence';
-import {
-  authorize,
-  boot,
-  deliver,
-  identity,
-  membershipHead,
-  request,
-  signedMembership,
-  transition,
-  vaultBase,
-} from './support/vault';
+import { fixture, grant, resource } from './support/persistence';
+import { boot, deliver, identity, membershipHead, request, push, transition, vaultBase } from './support/vault';
 
 it('freezes on unsigned cloud changes and commits one signed successor before rotating', async () => {
   const f = await fixture();
@@ -25,15 +15,11 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
 
   await grant(f, 'manager');
 
-  const legacyProof = await request(f.member, f.target, b);
-  const legacy = { proof: legacyProof, delivery: deliver(legacyProof) };
+  const unsignedProof = await request(f.member, f.target, b);
 
   await expect(
-    f.owner.call(`${path}/approve`, 'POST', {
-      ...legacy,
-      authorization: authorize(a, key.key, 1, 'approve', { body: legacy }),
-    }),
-  ).resolves.toMatchObject({ status: 409, body: { error: 'device_state_conflict' } });
+    f.owner.call(`${path}/approve`, 'POST', { proof: unsignedProof, delivery: deliver(unsignedProof) }),
+  ).resolves.toMatchObject({ status: 400, body: { error: 'request_invalid' } });
 
   const staleProof = await request(f.member, f.target, b);
   const current = await membershipHead(f.owner, f.target);
@@ -164,107 +150,70 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   });
 });
 
-it('requires explicit signed genesis before a generation-one legacy scope can revoke', async () => {
+it('denies vault operations without a signed bootstrap', async () => {
   const f = await fixture();
-  const a = identity();
-  const b = identity(a.encryption);
-  const proof = await request(f.owner, f.target, a);
-  const { proof: _firstSignature, ...first } = proof;
-  const { domain } = first.key;
-  const path = `${vaultBase(f.target)}/devices`;
-
-  await resource.db.insert(vaultSchema.keyScopes).values({ ...f.target, domain });
-
-  await resource.db.insert(vaultSchema.keyDevices).values({
-    ...f.target,
-    domain,
-    id: a.id,
-    ownerId: first.ownerId,
-    ...a.keys,
-    challenge: first,
-  });
-
-  const recipient = await request(f.owner, f.target, b);
-  const body = { proof: recipient, delivery: deliver(recipient) };
-  const approval = { ...body, authorization: authorize(a, first.key, 1, 'approve', { body }) };
-
-  await expect(f.owner.call(`${path}/${a.id}/delivery`)).resolves.toMatchObject({ status: 404 });
-
-  pairingNotice.mockClear();
-
-  await expect(f.owner.call(`${path}/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
-
-  expect(pairingNotice).toHaveBeenCalledExactlyOnceWith(recipient.ownerId);
-
-  await expect(f.owner.call(`${path}/${b.id}/delivery`)).resolves.toMatchObject({
-    status: 200,
-    body: { witness: { kind: 'enrollment', proof: recipient, delivery: body.delivery } },
-  });
-
-  const roster = await f.owner.call(path);
-
-  expect(roster.body).not.toHaveProperty('membership');
-  const remove = { deviceId: b.id };
-
-  await expect(
-    f.owner.call(`${path}/revoke`, 'POST', {
-      ...remove,
-      authorization: authorize(a, first.key, 2, 'revoke', { body: remove }),
-    }),
-  ).resolves.toMatchObject({ status: 400 });
-
-  const { proof: _secondSignature, ...second } = recipient;
-  const upgrade = await signedMembership(a, {
-    ownerId: first.ownerId,
-    signer: a.id,
-    key: first.key,
-    epoch: 3,
-    previous: null,
-    change: {
-      kind: 'upgrade',
-      requiresRotation: false,
-      members: [first, second].map((challenge) => ({ challenge, memberKind: 'device' })),
-    },
-  });
-
-  const kindMismatch = await f.owner.call(`${path}/revoke`, 'POST', upgrade);
-
-  expect(kindMismatch).toMatchObject({ status: 400, body: { error: 'device_proof_invalid' } });
-
-  await expect(f.owner.call(`${path}/approve`, 'POST', upgrade)).resolves.toMatchObject({
-    status: 400,
-    body: { error: 'device_proof_invalid' },
-  });
-
-  await expect(
-    f.owner.call(`${path}/revoke`, 'POST', {
-      ...upgrade,
-      payload: { ...upgrade.payload, change: { kind: 'revoke', deviceIds: [b.id] } },
-    }),
-  ).resolves.toMatchObject({ status: 409, body: { error: 'device_state_conflict' } });
-
-  const badUpgrade = await signedMembership(a, {
-    ...upgrade.payload,
-    change: { kind: 'upgrade', requiresRotation: false, members: [{ challenge: first, memberKind: 'device' }] },
-  });
-
-  await expect(f.owner.call(`${path}/upgrade`, 'POST', badUpgrade)).resolves.toMatchObject({
-    status: 409,
-    body: { error: 'device_state_conflict' },
-  });
-
-  await expect(f.owner.call(`${path}/upgrade`, 'POST', upgrade)).resolves.toMatchObject({ status: 200 });
-
-  await expect(f.owner.call(`${path}/${b.id}/delivery`)).resolves.toMatchObject({ status: 404 });
-
+  const primary = identity();
+  const peer = identity(primary.encryption);
+  const signer = await boot(f, primary);
+  const proof = await request(f.owner, f.target, peer);
   const head = await membershipHead(f.owner, f.target);
+  const approval = await transition(primary, head, {
+    kind: 'approve',
+    memberKind: 'device',
+    proof,
+    delivery: deliver(proof),
+  });
+  const revoke = await transition(primary, head, { kind: 'revoke', deviceIds: [peer.id] });
+  const rotate = await transition(primary, head, { kind: 'rotate', deliveries: [deliver(signer, 2)] });
+  const path = vaultBase(f.target);
+  const denied = { status: 409, body: { error: 'device_state_conflict' } };
+  const wrongChange = { status: 400, body: { error: 'device_proof_invalid' } };
 
-  expect(head.pin.checkpoint).toBe(upgrade.next);
+  await expect(f.owner.call(`${path}/devices/approve`, 'POST', revoke)).resolves.toMatchObject(wrongChange);
 
-  const record = await transition(a, head, {
-    kind: 'revoke',
-    deviceIds: [b.id],
+  await expect(f.owner.call(`${path}/devices/revoke`, 'POST', approval)).resolves.toMatchObject(wrongChange);
+
+  await expect(f.owner.call(`${path}/devices/${primary.id}/delivery`)).resolves.toMatchObject({
+    status: 404,
+    body: { error: 'device_delivery_unavailable' },
   });
 
-  await expect(f.owner.call(`${path}/revoke`, 'POST', record)).resolves.toMatchObject({ status: 200 });
+  const { keyMembership, keyScopes } = vaultSchema;
+
+  await resource.db
+    .delete(keyMembership)
+    .where(and(eq(keyMembership.tenantId, f.target.tenantId), eq(keyMembership.scopeId, f.target.scopeId)));
+
+  await expect(f.owner.call(`${path}/devices`)).resolves.toMatchObject(denied);
+
+  await expect(
+    f.owner.call(`${path}/sync/pull`, 'POST', { protocol: 1, head: { cursor: 0, checkpoint: null } }),
+  ).resolves.toMatchObject(denied);
+
+  await resource.db
+    .update(keyScopes)
+    .set({ membershipHead: null })
+    .where(and(eq(keyScopes.tenantId, f.target.tenantId), eq(keyScopes.scopeId, f.target.scopeId)));
+
+  await expect(f.owner.call(`${path}/devices`)).resolves.toMatchObject(denied);
+
+  await expect(f.owner.call(`${path}/devices/${primary.id}/delivery`)).resolves.toMatchObject(denied);
+
+  await expect(
+    f.owner.call(`${path}/devices/request`, 'POST', { deviceId: peer.id, keys: peer.keys }),
+  ).resolves.toMatchObject(denied);
+
+  await expect(f.owner.call(`${path}/devices/pairing`, 'POST', proof)).resolves.toMatchObject(denied);
+
+  await expect(f.owner.call(`${path}/devices/approve`, 'POST', approval)).resolves.toMatchObject(denied);
+
+  await expect(f.owner.call(`${path}/devices/revoke`, 'POST', revoke)).resolves.toMatchObject(denied);
+
+  await expect(f.owner.call(`${path}/devices/rotate`, 'POST', rotate)).resolves.toMatchObject(denied);
+
+  await expect(
+    f.owner.call(`${path}/sync/pull`, 'POST', { protocol: 1, head: { cursor: 0, checkpoint: null } }),
+  ).resolves.toMatchObject(denied);
+
+  await expect(f.owner.call(`${path}/sync/push`, 'POST', push(primary, signer))).resolves.toMatchObject(denied);
 });

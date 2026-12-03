@@ -87,6 +87,13 @@ it('relays pairing code messages once and in order for an active challenge in th
 
   await expect(write(finish)).resolves.toMatchObject({ status: 409 });
 
+  const { membership: _membership, ...signer } = a1.signer;
+
+  await expect(write({ step: 'a1', a1: { ...a1, signer } })).resolves.toMatchObject({
+    status: 400,
+    body: { error: 'request_invalid' },
+  });
+
   await expect(write(answer)).resolves.toMatchObject({ status: 200 });
 
   await expect(write(answer)).resolves.toMatchObject({ status: 409 });

@@ -22,7 +22,6 @@ import { ExampleWorkspace } from './example-workspace';
 import { ExampleVaultProfile } from './example-vault-profile';
 import { exampleLocalKey } from './example-contracts';
 import { ExampleVaultWorkspaces } from './example-vault-workspaces';
-import type { VaultAccessView } from './example-membership';
 import { ExamplePrivateResource, type ExampleTarget } from './example-private-resource';
 
 @Component({ selector: 'app-test-persistence-layout', imports: [RouterOutlet], template: '<router-outlet />' })
@@ -66,6 +65,7 @@ function fixture(
   const access = enrollment && {
     deviceId: enrollment.deviceId,
     registry: { key: enrollment.key, epoch: 1, phase: 'ready' as const, devices: [] },
+    verified: { head: { key: enrollment.key, members: new Map() } },
   };
   const lock = vi.fn(() => {
     state.set('locked');
@@ -86,7 +86,7 @@ function fixture(
     ready: computed(() => state() === 'ready'),
     conflict: signal(false),
     verifiedCursor: signal<number | null>(null),
-    membership: signal<VaultAccessView | null>(access ?? null),
+    membership: signal(access ?? null),
     close: vi.fn(),
     resume: vi.fn(async () => undefined),
     unlock: vi.fn(async (_target: ExampleTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {

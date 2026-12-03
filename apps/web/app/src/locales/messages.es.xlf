@@ -2598,30 +2598,6 @@
         <source>Finish securing this vault</source>
         <target>Terminar de proteger esta bóveda</target>
       </trans-unit>
-      <trans-unit id="vaultLegacyAccess" datatype="html">
-        <source>Upgrade vault access to verify devices and enable revocation.</source>
-        <target>Actualiza el acceso a la bóveda para verificar y revocar dispositivos.</target>
-      </trans-unit>
-      <trans-unit id="vaultUpgradeAccess" datatype="html">
-        <source>Upgrade vault access</source>
-        <target>Actualizar el acceso a la bóveda</target>
-      </trans-unit>
-      <trans-unit id="vaultConfirmUpgrade" datatype="html">
-        <source>Confirm current vault access</source>
-        <target>Confirma el acceso actual a la bóveda</target>
-      </trans-unit>
-      <trans-unit id="vaultUpgradeTrust" datatype="html">
-        <source>Confirm that you recognize the devices shown. Your confirmation establishes the trusted starting list. Mark any recovery keys before upgrading.</source>
-        <target>Confirma que reconoces los dispositivos de la lista. Esta confirmación establece la lista inicial de confianza. Marca las claves de recuperación antes de actualizar.</target>
-      </trans-unit>
-      <trans-unit id="vaultConfirmUpgradeThisDevice" datatype="html">
-        <source>This device</source>
-        <target>Este dispositivo</target>
-      </trans-unit>
-      <trans-unit id="vaultMarkRecovery" datatype="html">
-        <source>This is a recovery key</source>
-        <target>Esta es una clave de recuperación</target>
-      </trans-unit>
       <trans-unit id="vaultConfirmSecuring" datatype="html">
         <source>Secure this vault</source>
         <target>Proteger esta bóveda</target>
@@ -2669,10 +2645,6 @@
       <trans-unit id="vaultSetupStepNote" datatype="html">
         <source>3. Write a note</source>
         <target>3. Escribe una nota</target>
-      </trans-unit>
-      <trans-unit id="vaultMembershipUpgraded" datatype="html">
-        <source>Vault access upgraded. Create a new recovery file for future recovery.</source>
-        <target>Se actualizó el acceso a la bóveda. Crea un archivo de recuperación nuevo para el futuro.</target>
       </trans-unit>
       <trans-unit id="vaultRotationComplete" datatype="html">
         <source>Vault secured. Save a new recovery file. Earlier recovery files no longer work.</source>

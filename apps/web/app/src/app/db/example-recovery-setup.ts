@@ -15,11 +15,10 @@ import { rosterSchema } from './example-contracts';
 import {
   checkMembership,
   commitMembership,
-  recordLegacyApproval,
   type CheckedMembership,
   type MembershipOperation,
 } from './example-membership';
-import { prepareCheckpointRecovery, prepareRecovery } from './example-vault-recovery';
+import { prepareCheckpointRecovery } from './example-vault-recovery';
 
 export class ExampleRecoverySetup {
   private saved?: () => void;
@@ -64,69 +63,23 @@ export class ExampleRecoverySetup {
 
       const verified = await checkMembership(registry, binding.ownerId, storage, binding.key);
 
-      if (verified) {
-        const recovery = await prepareCheckpointRecovery(this.api, path, this.vault, {
-          binding,
-          custody,
-          head: verified.head,
-          signal: abortSignal,
-          pin,
-          generations: registry.history,
-        });
+      const recovery = await prepareCheckpointRecovery(this.api, path, this.vault, {
+        binding,
+        custody,
+        head: verified.head,
+        signal: abortSignal,
+        pin,
+        generations: registry.history,
+      });
 
-        await this.confirmFile(recovery.file, abortSignal, recovery.expiresAt);
+      await this.confirmFile(recovery.file, abortSignal, recovery.expiresAt);
 
-        const committed = await commitMembership(this.api, path, context, { registry, verified }, recovery.record);
+      const committed = await commitMembership(this.api, path, context, { registry, verified }, recovery.record);
 
-        return committed;
-      }
-
-      const approval = await this.confirmed(path, binding, custody, { epoch: registry.epoch, abortSignal, pin });
-      const raw = await this.api.vault(`${path}/devices/approve`, approval, abortSignal);
-
-      abortSignal.throwIfAborted();
-
-      return { registry: recordLegacyApproval(registry, approval.proof, raw) };
+      return committed;
     } finally {
       pin?.fill(0);
     }
-  }
-
-  async confirmed(
-    path: string,
-    binding: WrappingContext,
-    custody: DeviceCustody,
-    {
-      epoch,
-      abortSignal,
-      initialKey,
-      pin,
-    }: { epoch: number; abortSignal: AbortSignal; initialKey?: Uint8Array; pin?: Uint8Array },
-  ) {
-    if (!this.vault.canResume(binding)) {
-      throw new VaultError('locked');
-    }
-
-    const recovery = await prepareRecovery(this.api, path, this.vault, {
-      binding,
-      custody,
-      epoch,
-      signal: abortSignal,
-      initialKey,
-      pin,
-    });
-
-    initialKey?.fill(0);
-
-    await this.confirmFile(recovery.file, abortSignal, recovery.approval.proof.expiresAt);
-
-    abortSignal.throwIfAborted();
-
-    if (!this.vault.canResume(binding)) {
-      throw new VaultError('locked');
-    }
-
-    return recovery.approval;
   }
 
   async bootstrap(

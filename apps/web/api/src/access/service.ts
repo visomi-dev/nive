@@ -3,18 +3,19 @@ import { createHash, randomUUID } from 'node:crypto';
 import { authSchema, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
 import { parseProductPolicy, type PersistenceAction, type ProductPolicy } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, desc, eq, exists, gt, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 
 import { lockIdentity, requireFull, type Principal, type Transaction } from '../auth/shared/identity';
+import { vaultHasBootstrap } from '../db/vault-access';
 
 import { grantInputSchema, memberInputSchema, scopeInputSchema, targetSchema, type AccessTarget } from './contracts';
 
 const { tenants, scopes, memberships, grants } = persistenceSchema;
 const { keyChallenges, keyScopes, opaqueUnits } = vaultSchema;
 
-function vaultRegistry(tx: Transaction) {
+function vaultRegistry(tx: Transaction, signedOnly = false) {
   // Bootstrap commits the first device and its registry in one transaction.
   return tx
     .select({ scopeId: keyScopes.scopeId })
@@ -24,6 +25,7 @@ function vaultRegistry(tx: Transaction) {
         eq(keyScopes.tenantId, scopes.tenantId),
         eq(keyScopes.scopeId, scopes.id),
         eq(keyScopes.domain, 'private-resources'),
+        signedOnly ? and(isNotNull(keyScopes.membershipHead), vaultHasBootstrap(tx)) : undefined,
       ),
     );
 }
@@ -535,7 +537,7 @@ export class Access {
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, objectBackup),
           or(eq(memberships.owner, true), inArray(sql`coalesce(${directGrant.role}, ${rootGrant.role})`, readable)),
-          objectBackup ? exists(vaultRegistry(tx)) : undefined,
+          objectBackup ? exists(vaultRegistry(tx, true)) : undefined,
           objectBackup && !includeDeleting ? eq(scopes.deletingBackup, false) : undefined,
           after ? gt(scopes.id, after) : undefined,
         ),

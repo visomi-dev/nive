@@ -16,7 +16,6 @@ import type {
   DataEnvelope,
   DeviceChallenge,
   DeviceProof,
-  ApprovedDelivery,
   MembershipRecord,
   PairingCodeExchange,
 } from '@visomi-stack/shared-db';
@@ -105,8 +104,6 @@ export const keyDevices = pgTable(
     ownerId: uuid('owner_id').notNull(),
     signing: text('signing').notNull(),
     encryption: text('encryption').notNull(),
-    challenge: jsonb('challenge').$type<DeviceChallenge>().notNull(),
-    delivery: jsonb('delivery').$type<ApprovedDelivery>(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     removalRequested: boolean('removal_requested').notNull().default(false),
   },

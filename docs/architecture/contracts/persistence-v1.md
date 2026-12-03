@@ -49,12 +49,11 @@ reset as a decryption capability. Device messages use `visomi.device-enrollment`
 `visomi.sync-checkpoint`. See [key/sync framing](persistence-keys-sync.md) and the
 shared functions for the exact arrays and schema-normalized action body order.
 
-`visomi.approved-device-key` carries recipient ciphertext, the original authorized
-action and its enrollment/rotation witness. A client verifies the complete signed
-body using a separately trusted signing pin before OAEP decryption/key installation.
-A fetched cloud roster is not a trusted pin. Cloud-generated replacement keys,
-missing signatures, altered witness members and generation/context substitutions
-are rejected, even if the replacement OAEP ciphertext is mathematically valid.
+Vault data predating signed membership is unsupported. Signed membership records
+carry recipient ciphertext for enrollment and rotation.
+Before opening a delivery, the client verifies the log against an independently
+trusted checkpoint and selects the grant for its device and generation. See
+[signed membership checkpoints](persistence-keys-sync.md#signed-membership-checkpoints-v2-vis-126).
 
 ## Executed vectors and runtime evidence
 
@@ -62,12 +61,12 @@ Public synthetic fixtures:
 
 - `libs/shared/db/fixtures/crypto-v1.json`: AES-GCM data/wrapping and HKDF.
 - `libs/shared/db/fixtures/devices-v1.json`: ECDSA/P1363, RSA-OAEP label/
-  decryption and signed approval bytes. Private fixture keys are deliberately public
+  decryption. Private fixture keys are deliberately public
   synthetic values and must never be used for real data.
 - `libs/shared/db/fixtures/devices-history-v1.json`: a generation-two
-  enrollment approval explicitly grants generation one as well. It includes both
-  contextual OAEP labels, distinct expected DEKs and exact signed body bytes;
-  `devices-v1.json` supplies its deliberately public synthetic key material.
+  recipient proof with current and historical deliveries. It includes both
+  contextual OAEP labels and distinct expected DEKs. `devices-v1.json` supplies
+  its deliberately public synthetic key material.
 
 The separate Node cipher/KDF/signature generators do not import the WebCrypto
 implementation. Tests run WebCrypto against those bytes and Node verification/

@@ -58,22 +58,22 @@ enableBackupObjects((objects) => ({
   },
 }));
 
-it.each(['new', 'legacy'] as const)('lists only committed vaults and resumes %s setup', async (mode) => {
+it.each(['new', 'existing'] as const)('lists only committed vaults and resumes %s setup', async (mode) => {
   const f = await fixture();
   const directory = '/example/vault/workspaces';
   const setup = `${directory}/setup`;
-  let legacy: ReturnType<typeof exampleWorkspaceTargetSchema.parse> | undefined;
+  let pending: ReturnType<typeof exampleWorkspaceTargetSchema.parse> | undefined;
 
-  if (mode === 'legacy') {
+  if (mode === 'existing') {
     const created = await f.owner.call(`${base(f.tenant)}/children`, 'POST', { kind: 'resource', objectBackup: true });
 
     expect(created.status).toBe(200);
-    legacy = exampleWorkspaceTargetSchema.parse(created.body);
+    pending = exampleWorkspaceTargetSchema.parse(created.body);
   }
 
   await expect(f.owner.call(directory)).resolves.toMatchObject({
     status: 200,
-    body: { items: [], pendingSetup: mode === 'legacy' },
+    body: { items: [], pendingSetup: mode === 'existing' },
   });
 
   await expect(f.outsider.call(directory)).resolves.toMatchObject({
@@ -91,8 +91,8 @@ it.each(['new', 'legacy'] as const)('lists only committed vaults and resumes %s 
   expect(retry).toMatchObject({ status: 200, body: first.body });
   const target = exampleWorkspaceTargetSchema.parse(first.body);
 
-  if (legacy) {
-    expect(target).toEqual(legacy);
+  if (pending) {
+    expect(target).toEqual(pending);
   }
 
   await expect(f.owner.call(directory)).resolves.toMatchObject({

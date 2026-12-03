@@ -1,10 +1,8 @@
 import {
-  approvedDeliverySchema,
   deviceChallengeSchema,
   keyDomainId,
   VaultError,
   type DeviceProof,
-  type KeyDomain,
   type MembershipHead,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -44,57 +42,6 @@ export function deliveryRecipient(proof: DeviceProof, fingerprint: string) {
     fingerprint,
     encryption: proof.keys.encryption,
   };
-}
-
-export async function approvalAction(crypto: Crypto, key: KeyDomain, deviceId: string, epoch: number, body: unknown) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
-
-  return {
-    key,
-    deviceId,
-    epoch,
-    action: 'approve' as const,
-    operationId: crypto.randomUUID(),
-    bodyHash: encodeBytes(new Uint8Array(digest)),
-  };
-}
-
-/** Only the public proof, encrypted delivery and signed approval may cross the network. */
-export async function prepareRecovery(
-  api: DatabaseHttp,
-  path: string,
-  vault: VaultSession,
-  {
-    binding,
-    custody,
-    epoch,
-    signal,
-    initialKey,
-    pin,
-  }: {
-    binding: WrappingContext;
-    custody: DeviceCustody;
-    epoch: number;
-    signal: AbortSignal;
-    initialKey?: Uint8Array;
-    pin?: Uint8Array;
-  },
-) {
-  const { proof, recipient, delivery, signer, material, length } = await prepareIdentity(api, path, vault, {
-    binding,
-    custody,
-    signal,
-    initialKey,
-    pin,
-  });
-  const body = { proof, delivery };
-  const action = await approvalAction(crypto, binding.key, binding.deviceId, epoch, body);
-  const authorization = await custody.sign(action);
-
-  signal.throwIfAborted();
-  const file = writeRecoveryText(binding.origin, recipient, signer, { material, length });
-
-  return { file, approval: { ...body, authorization } };
 }
 
 export async function prepareCheckpointRecovery(
@@ -218,15 +165,9 @@ export async function readRecovery(
 
 export function requireRecoveryGeneration(
   authority: Awaited<ReturnType<typeof readRecovery>>,
-  registry: Pick<ExampleRoster, 'key' | 'membership'>,
+  registry: Pick<ExampleRoster, 'key'>,
 ): void {
   if (authority.recipient.key.generation > registry.key.generation) {
-    throw new VaultError('recovery-required');
-  }
-
-  const missingRequiredCheckpoint = !authority.pin && (Boolean(registry.membership) || registry.key.generation !== 1);
-
-  if (missingRequiredCheckpoint) {
     throw new VaultError('recovery-required');
   }
 }
@@ -313,44 +254,4 @@ export async function recoverCheckpointApproval(
   }
 
   return { deviceId: id, signing, membership: head.pin };
-}
-
-export async function recoverApproval(
-  api: DatabaseHttp,
-  path: string,
-  recovery: Awaited<ReturnType<typeof readRecovery>>,
-  proof: DeviceProof,
-  { epoch, enrolled, signal }: { epoch: number; enrolled: boolean; signal: AbortSignal },
-) {
-  const devices = new WebCryptoDevices(crypto);
-  const publicKeys = await devices.publicKeys(recovery.identity);
-  const signer = { deviceId: recovery.recipient.deviceId, signing: publicKeys.signing };
-
-  // A lost approval response may leave a complete delivery. Installation still checks its signature against the file.
-  if (enrolled) {
-    return signer;
-  }
-
-  const raw = await api.vault(`${path}/devices/${recovery.recipient.deviceId}/delivery`, undefined, signal);
-  const envelope = approvedDeliverySchema.parse(raw);
-  const key = await devices.accept(
-    recovery.identity.encryption.privateKey,
-    recovery.recipient,
-    envelope,
-    recovery.signer,
-  );
-
-  try {
-    const recipient = await proofRecipient(devices, proof);
-    const delivery = await devices.seal(key, recipient);
-    const body = { proof, delivery };
-    const action = await approvalAction(crypto, proof.key, recovery.recipient.deviceId, epoch, body);
-    const authorization = await devices.signAction(recovery.identity, action);
-
-    await api.vault(`${path}/devices/approve`, { ...body, authorization }, signal);
-
-    return signer;
-  } finally {
-    key.fill(0);
-  }
 }

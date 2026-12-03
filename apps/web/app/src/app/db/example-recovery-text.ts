@@ -16,11 +16,13 @@ const maxFileSize = 20_000;
 const maxMaterialLength = 8192;
 const recoveryHeading = '## Recovery data';
 
-function vaultHeader(origin: string, ownerId: string, key: KeyDomain, version: 2 | 3): string[] {
+const recoverySignerSchema = signingPinSchema.omit({ membership: true });
+
+function vaultHeader(origin: string, ownerId: string, key: KeyDomain): string[] {
   const [kind, tenant, group, resource] = scopeTuple(key.scope);
 
   return [
-    `Format: visomi.vault-recovery.v${version}`,
+    'Format: visomi.vault-recovery.v3',
     `Origin: ${origin}`,
     `Owner: ${ownerId}`,
     `Product: ${key.product}`,
@@ -36,15 +38,12 @@ function vaultHeader(origin: string, ownerId: string, key: KeyDomain, version: 2
 export function writeRecoveryText(
   origin: string,
   recipient: DeliveryBinding,
-  signer: SigningPin,
-  { material, length, pin }: { material: string; length: number; pin?: MembershipPin },
+  signer: Omit<SigningPin, 'membership'>,
+  { material, length, pin }: { material: string; length: number; pin: MembershipPin },
 ): Blob {
   deliveryBindingSchema.parse(recipient);
-  signingPinSchema.parse(signer);
-
-  if (pin) {
-    membershipPinSchema.parse(pin);
-  }
+  recoverySignerSchema.parse(signer);
+  membershipPinSchema.parse(pin);
 
   if (
     !Number.isSafeInteger(length) ||
@@ -65,8 +64,9 @@ export function writeRecoveryText(
     'Para recuperar el acceso, inicia sesión, abre esta bóveda y elige «Vincular un dispositivo» y «Recuperar con una clave guardada».',
     '',
     recoveryHeading,
-    ...vaultHeader(origin, recipient.ownerId, recipient.key, pin ? 3 : 2),
-    ...(pin ? [`Checkpoint: ${pin.checkpoint}`, `Epoch: ${pin.epoch}`] : []),
+    ...vaultHeader(origin, recipient.ownerId, recipient.key),
+    `Checkpoint: ${pin.checkpoint}`,
+    `Epoch: ${pin.epoch}`,
     `Recipient device: ${recipient.deviceId}`,
     `Request: ${recipient.requestId}`,
     `Challenge: ${recipient.challenge}`,
@@ -103,7 +103,7 @@ export async function readRecoveryText(
   try {
     const buffer = await file.arrayBuffer();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer).replaceAll('\r\n', '\n');
-    const { lines, version, generation } = readRecoveryHeader(text, origin, ownerId, key);
+    const { lines, generation } = readRecoveryHeader(text, origin, ownerId, key);
 
     const field = (label: string) => {
       const line = lines.shift();
@@ -116,7 +116,7 @@ export async function readRecoveryText(
       return line.slice(start.length);
     };
 
-    return readRecoveryFields(field, lines, version, ownerId, { ...key, generation });
+    return readRecoveryFields(field, lines, ownerId, { ...key, generation });
   } catch {
     // Schema and decoder diagnostics can contain file contents.
     throw new VaultError('recovery-required');
@@ -137,7 +137,6 @@ function readRecoveryHeader(
   }
 
   const lines = fileLines.slice(heading + 1);
-  const version: 2 | 3 = lines[0] === 'Format: visomi.vault-recovery.v3' ? 3 : 2;
   const generationLine = lines[9];
   const generation = Number(generationLine?.slice('Generation: '.length));
 
@@ -148,38 +147,29 @@ function readRecoveryHeader(
     throw new VaultError('recovery-required');
   }
 
-  if (version === 2) {
-    const matchesFirstGeneration = generation === 1 && (key.generation ?? 1) === 1;
-
-    if (!matchesFirstGeneration) {
-      throw new VaultError('recovery-required');
-    }
-  }
-
-  for (const expected of vaultHeader(origin, ownerId, { ...key, generation }, version)) {
+  for (const expected of vaultHeader(origin, ownerId, { ...key, generation })) {
     if (lines.shift() !== expected) {
       throw new VaultError('recovery-required');
     }
   }
 
-  return { lines, version, generation };
+  return { lines, generation };
 }
 
 function readRecoveryFields(
   field: (label: string) => string,
   lines: string[],
-  version: 2 | 3,
   ownerId: string,
   key: DeliveryBinding['key'],
 ) {
-  const checkpoint = version === 3 ? field('Checkpoint') : undefined;
-  const epoch = version === 3 ? field('Epoch') : undefined;
+  const checkpoint = field('Checkpoint');
+  const epoch = field('Epoch');
 
-  if (epoch && !/^[1-9][0-9]*$/.test(epoch)) {
+  if (!/^[1-9][0-9]*$/.test(epoch)) {
     throw new VaultError('recovery-required');
   }
 
-  const pin = version === 3 ? membershipPinSchema.parse({ checkpoint, epoch: Number(epoch) }) : undefined;
+  const pin = membershipPinSchema.parse({ checkpoint, epoch: Number(epoch) });
   const recipient = deliveryBindingSchema.parse({
     key,
     ownerId,
@@ -189,7 +179,7 @@ function readRecoveryFields(
     fingerprint: field('Fingerprint'),
     encryption: field('Encryption key'),
   });
-  const signer = signingPinSchema.parse({ deviceId: field('Approving device'), signing: field('Signing key') });
+  const signer = recoverySignerSchema.parse({ deviceId: field('Approving device'), signing: field('Signing key') });
   const size = field('Identity bytes');
   const material = field('Identity');
   const length = Number(size);

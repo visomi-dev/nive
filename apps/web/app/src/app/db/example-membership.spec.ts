@@ -139,8 +139,18 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
       committed,
     });
 
-  return { api, vault, target, path, context, peer, head, refresh };
+  return { api, vault, target, path, context, peer, head, refresh, roster };
 }
+
+it('rejects a roster without signed membership before advancing the local pin', async () => {
+  const { api, context, refresh, roster } = await fixture(false);
+
+  api.vault.mockResolvedValueOnce({ ...roster, membership: undefined });
+
+  await expect(refresh()).rejects.toMatchObject({ name: 'ZodError' });
+
+  expect(context.storage.advanceMembership).not.toHaveBeenCalled();
+});
 
 it('reads and verifies the approver roster once for the PAKE pin and the signed approval', async () => {
   const { api, vault, target, path, context, peer, head } = await fixture(false);
@@ -190,7 +200,7 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
     api as unknown as DatabaseHttp,
     path,
     context,
-    { kind: 'secure', ids: [peer.deviceId], checkpoint: head.pin.checkpoint },
+    { ids: [peer.deviceId], checkpoint: head.pin.checkpoint },
     refresh,
   );
 
@@ -242,9 +252,9 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
     const committed = await issue;
     const applied = await refresh(committed);
 
-    expect(applied.verified?.head.pin.epoch).toBe(head.pin.epoch + 1);
+    expect(applied.verified.head.pin.epoch).toBe(head.pin.epoch + 1);
     expect(applied.registry.devices).toHaveLength(2);
-    expect(applied.verified?.head.members.get(applied.registry.devices[1].id)?.memberKind).toBe('recovery');
+    expect(applied.verified.head.members.get(applied.registry.devices[1].id)?.memberKind).toBe('recovery');
     expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
       `${path}/devices`,
       `${path}/devices/request`,
@@ -253,61 +263,6 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
   } finally {
     vi.unstubAllGlobals();
   }
-});
-
-it('signs an upgrade of the confirmed frozen legacy roster using the local generation-two binding', async () => {
-  const { api, vault, context, path, head, peer } = await fixture(false);
-  const binding = { ...context.binding, key: { ...context.binding.key, generation: 2 } };
-  const local = { ...context, binding };
-  const primary = head.members.get(binding.deviceId)!.challenge;
-  const { proof: _proof, ...peerChallenge } = peer;
-  const frozen = {
-    key: binding.key,
-    epoch: 7,
-    phase: 'rotating' as const,
-    devices: [primary, peerChallenge].map((challenge) => ({
-      id: challenge.deviceId,
-      ownerId: challenge.ownerId,
-      ...challenge.keys,
-      legacyChallenge: challenge,
-      revokedAt: null,
-      removalRequested: challenge.deviceId === peer.deviceId,
-    })),
-  };
-
-  vi.spyOn(context.storage, 'membershipPin').mockResolvedValue(undefined);
-  vi.mocked(context.storage.advanceMembership).mockResolvedValue(undefined);
-  api.vault.mockResolvedValueOnce(frozen).mockResolvedValueOnce({ generation: 2, epoch: 8, phase: 'rotating' });
-
-  const refresh = (committed?: CheckedMembership) =>
-    readVaultMembership(api as unknown as DatabaseHttp, vault as unknown as VaultSession, path, local, {
-      expected: binding.key,
-      committed,
-    });
-
-  await expect(
-    updateVaultMembership(
-      api as unknown as DatabaseHttp,
-      path,
-      local,
-      { kind: 'upgrade', roster: frozen, recoveryIds: [] },
-      refresh,
-    ),
-  ).resolves.toMatchObject({ key: binding.key, epoch: 8, phase: 'rotating' });
-
-  const signed = membershipRecordSchema.parse(api.vault.mock.calls[1][1]);
-
-  expect(signed.payload).toMatchObject({
-    key: binding.key,
-    previous: null,
-    change: {
-      kind: 'upgrade',
-      requiresRotation: true,
-      members: frozen.devices.map(({ legacyChallenge }) => ({ challenge: legacyChallenge, memberKind: 'device' })),
-    },
-  });
-
-  expect(vault.advanceGeneration).not.toHaveBeenCalled();
 });
 
 it('defers a signed passkey rotation during refresh and applies it on explicit unlock', async () => {
@@ -326,7 +281,7 @@ it('defers a signed passkey rotation during refresh and applies it on explicit u
       api as unknown as DatabaseHttp,
       path,
       context,
-      { kind: 'secure', ids: [peer.deviceId], checkpoint: head.pin.checkpoint },
+      { ids: [peer.deviceId], checkpoint: head.pin.checkpoint },
       refreshInBackground,
     ),
   ).rejects.toMatchObject({ code: 'unlock-to-update' });

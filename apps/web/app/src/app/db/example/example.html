@@ -367,7 +367,7 @@
         </h2>
 
         @let access = workspace.privateResource.membership();
-        @if (access?.verified) {
+        @if (access) {
           <ul class="grid gap-2">
             @for (member of accessMembers(); track member.id) {
               <li appUI="card" padding="sm" class="flex flex-wrap items-center justify-between gap-2">
@@ -429,25 +429,6 @@
               Finish securing this vault
             </button>
           }
-        } @else if (access) {
-          <p appUI tone="muted" i18n="@@vaultLegacyAccess">
-            Upgrade vault access to verify devices and enable revocation.
-          </p>
-
-          <button
-            appUI
-            variant="secondary"
-            type="button"
-            class="justify-self-start"
-            aria-haspopup="dialog"
-            aria-controls="vault-access-dialog"
-            #accessTrigger
-            id="vault-upgrade-access"
-            (click)="reviewAccess(accessTrigger, undefined, true)"
-            i18n="@@vaultUpgradeAccess"
-          >
-            Upgrade vault access
-          </button>
         }
 
         <dialog
@@ -459,60 +440,24 @@
         >
           @if (decision(); as review) {
             <div class="grid gap-4">
-              @if (review.kind === 'upgrade') {
-                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmUpgrade">
-                  Confirm current vault access
-                </h3>
+              <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
 
-                <p appUI i18n="@@vaultUpgradeTrust">
-                  Confirm that you recognize the devices shown. Your confirmation establishes the trusted starting list.
-                  Mark any recovery keys before upgrading.
+              @if (review.affected.length) {
+                <p appUI i18n="@@vaultConfirmAffected">
+                  The devices and recovery keys listed below will lose access to new data.
                 </p>
 
-                <ul class="grid gap-2">
-                  @for (member of review.roster.devices; track member.id) {
-                    @if (!member.revokedAt) {
-                      <li class="grid gap-1">
-                        <p appUI class="break-all">{{ member.id }}</p>
-
-                        @if (member.id === review.deviceId) {
-                          <p appUI tone="muted" i18n="@@vaultConfirmUpgradeThisDevice">This device</p>
-                        } @else {
-                          <label class="flex items-center gap-2">
-                            <input
-                              appUI
-                              type="checkbox"
-                              #isRecovery
-                              (change)="markLegacyRecovery(member.id, isRecovery.checked)"
-                            />
-
-                            <span i18n="@@vaultMarkRecovery">This is a recovery key</span>
-                          </label>
-                        }
-                      </li>
-                    }
+                <ul class="list-disc ps-5">
+                  @for (id of review.affected; track id) {
+                    <li class="break-all">{{ id }}</li>
                   }
                 </ul>
-              } @else {
-                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
-
-                @if (review.affected.length) {
-                  <p appUI i18n="@@vaultConfirmAffected">
-                    The devices and recovery keys listed below will lose access to new data.
-                  </p>
-
-                  <ul class="list-disc ps-5">
-                    @for (id of review.affected; track id) {
-                      <li class="break-all">{{ id }}</li>
-                    }
-                  </ul>
-                }
-
-                <p appUI i18n="@@vaultConfirmRecoveryReplacement">
-                  Vault security will change. Save a new recovery file when prompted because earlier files will stop
-                  working.
-                </p>
               }
+
+              <p appUI i18n="@@vaultConfirmRecoveryReplacement">
+                Vault security will change. Save a new recovery file when prompted because earlier files will stop
+                working.
+              </p>
 
               @if (accessError()) {
                 <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">

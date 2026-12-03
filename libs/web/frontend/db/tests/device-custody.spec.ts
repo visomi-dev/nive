@@ -138,7 +138,16 @@ describe('actual Chromium PRF device identity custody', () => {
           };
           const proof = await restored.prove(challenge);
           const devices = new api.WebCryptoDevices(crypto);
-          const valid = await devices.verify(proof);
+          const bootstrap = await restored.signMembership({
+            key: binding.key,
+            ownerId: binding.ownerId,
+            signer: binding.deviceId,
+            previous: null,
+            epoch: 1,
+            change: { kind: 'bootstrap', memberKind: 'device', proof },
+          });
+          const head = await contracts.verifyMembershipRecord(api.membershipCrypto(crypto), bootstrap);
+          const valid = head.pin.checkpoint === bootstrap.next;
           const fingerprint = await devices.fingerprint(challenge);
           const recipient = {
             key: binding.key,
@@ -150,27 +159,7 @@ describe('actual Chromium PRF device identity custody', () => {
             encryption: keys.encryption,
           };
           const delivery = await devices.seal(new Uint8Array(32).fill(7), recipient);
-          const bodyHash = await crypto.subtle.digest(
-            'SHA-256',
-            new TextEncoder().encode(JSON.stringify({ proof, delivery })),
-          );
-          const authorization = await restored.sign({
-            key: binding.key,
-            deviceId: binding.deviceId,
-            operationId: crypto.randomUUID(),
-            epoch: 1,
-            action: 'approve',
-            bodyHash: api.encodeBytes(new Uint8Array(bodyHash)),
-          });
-          const approved = contracts.approvedDeliverySchema.parse({
-            format: 'visomi.approved-device-key',
-            version: 1,
-            delivery,
-            authorization,
-            witness: { kind: 'enrollment', proof, delivery },
-          });
-          const pin = { deviceId: binding.deviceId, signing: keys.signing };
-          const raw = await restored.open(recipient, approved, pin);
+          const raw = await restored.openMembership(recipient, delivery);
           const delivered = raw.length === 32 && raw.every((value) => value === 7);
 
           raw.fill(0);
@@ -178,7 +167,7 @@ describe('actual Chromium PRF device identity custody', () => {
           let afterLock = '';
 
           try {
-            await restored.open(recipient, approved, pin);
+            await restored.openMembership(recipient, delivery);
           } catch (error) {
             afterLock = (error as { code: string }).code;
           }

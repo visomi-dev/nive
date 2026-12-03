@@ -1,6 +1,5 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
 import {
-  deviceProofMessage,
   keyDomainId,
   verifyMembershipRecord,
   type DeviceProof,
@@ -57,9 +56,9 @@ async function verified(record: MembershipRecord, prior?: MembershipHead) {
 
 /** Replay the projection of the records already verified and committed by appendMembership. */
 export function committedMembership(log: readonly { record: MembershipRecord }[]): MembershipHead | undefined {
-  const last = log.at(-1)?.record;
+  const first = log[0]?.record;
 
-  if (!last) {
+  if (first?.payload.change.kind !== 'bootstrap') {
     return;
   }
 
@@ -84,10 +83,6 @@ export function committedMembership(log: readonly { record: MembershipRecord }[]
         add({ challenge, memberKind: change.memberKind });
         break;
       }
-      case 'upgrade':
-        change.members.forEach(add);
-        rotating = change.requiresRotation;
-        break;
       case 'revoke':
         change.deviceIds.forEach((id) => members.delete(id));
         rotating = true;
@@ -98,6 +93,7 @@ export function committedMembership(log: readonly { record: MembershipRecord }[]
     }
   }
 
+  const last = log.at(-1)!.record;
   const { ownerId, key, epoch } = last.payload;
 
   return { ownerId, key, pin: { epoch, checkpoint: last.next }, members, previouslyEnrolled, rotating };
@@ -237,16 +233,12 @@ async function applyMembershipChange(
       await insertMember(context, key.domain, change.proof);
 
       break;
-    case 'upgrade':
-      requireUpgradeRoster(change.requiresRotation, registry, rows, next);
-
-      break;
     case 'approve':
       requireRecoveryApproval(context, change);
 
       await access.requireRecipient(context, change.proof.ownerId);
 
-      await requireHistory(context, key, change.proof, change.history ?? []);
+      await requireHistory(context, key, change.history ?? []);
 
       await insertMember(context, key.domain, change.proof);
 
@@ -254,7 +246,7 @@ async function applyMembershipChange(
     case 'revoke':
       await tx
         .update(keyDevices)
-        .set({ revokedAt: new Date(), delivery: null, removalRequested: false })
+        .set({ revokedAt: new Date(), removalRequested: false })
         .where(and(devices(context, key.domain), inArray(keyDevices.id, change.deviceIds)));
 
       phase = 'rotating';
@@ -276,33 +268,13 @@ async function applyMembershipChange(
   return { phase, removalRequested };
 }
 
-function requireUpgradeRoster(
-  requiresRotation: boolean,
-  registry: Registry,
-  rows: (typeof keyDevices.$inferSelect)[],
-  next: MembershipHead,
-): void {
-  if (
-    requiresRotation !== (registry.phase === 'rotating') ||
-    rows.length !== next.members.size ||
-    rows.some((row) => {
-      const member = next.members.get(row.id);
-
-      return !member || deviceProofMessage(member.challenge) !== deviceProofMessage(row.challenge);
-    })
-  ) {
-    throw new HttpError(409, 'device_state_conflict');
-  }
-}
-
-async function insertMember({ tx, target }: ScopeAccess, domain: string, { proof: _proof, ...challenge }: DeviceProof) {
+async function insertMember({ tx, target }: ScopeAccess, domain: string, proof: DeviceProof) {
   await tx.insert(keyDevices).values({
     ...target,
     domain,
-    id: challenge.deviceId,
-    ownerId: challenge.ownerId,
-    ...challenge.keys,
-    challenge,
+    id: proof.deviceId,
+    ownerId: proof.ownerId,
+    ...proof.keys,
   });
 }
 

@@ -101,52 +101,6 @@ if (process.argv.includes('--generate')) {
 
 const fixture = JSON.parse(readFileSync(path));
 
-if (process.argv.includes('--approval') || process.argv.includes('--generate')) {
-  const proof = { ...fixture.challenge, proof: fixture.proof };
-  const bodyHash = createHash('sha256')
-    .update(JSON.stringify({ proof, delivery: fixture.delivery }))
-    .digest('base64url');
-  const challenge = fixture.challenge;
-  const scope = challenge.key.scope;
-  const action = {
-    key: challenge.key,
-    deviceId: '77777777-7777-4777-8777-777777777777',
-    operationId: challenge.requestId,
-    epoch: 1,
-    action: 'approve',
-    bodyHash,
-  };
-  const message = JSON.stringify([
-    'visomi.device-action',
-    1,
-    challenge.key.product,
-    challenge.key.domain,
-    [scope.kind, scope.tenantId, scope.groupId, scope.resourceId],
-    challenge.key.generation,
-    action.deviceId,
-    action.operationId,
-    action.epoch,
-    action.action,
-    action.bodyHash,
-  ]);
-  const key = createPrivateKey({
-    key: Buffer.from(fixture.signingPrivatePkcs8, 'base64url'),
-    format: 'der',
-    type: 'pkcs8',
-  });
-  const signature = sign('sha256', Buffer.from(message), { key, dsaEncoding: 'ieee-p1363' }).toString('base64url');
-
-  fixture.approvalMessage = message;
-  fixture.approval = {
-    format: 'visomi.approved-device-key',
-    version: 1,
-    delivery: fixture.delivery,
-    authorization: { ...action, signature },
-    witness: { kind: 'enrollment', proof, delivery: fixture.delivery },
-  };
-  writeFileSync(path, `${JSON.stringify(fixture, null, 2)}\n`);
-}
-
 const signingKey = {
   key: Buffer.from(fixture.challenge.keys.signing, 'base64url'),
   format: 'der',
@@ -166,22 +120,11 @@ const encryptionKey = {
   oaepLabel: Buffer.from(fixture.label),
 };
 
-if (
-  !verify(
-    'sha256',
-    Buffer.from(fixture.approvalMessage),
-    signingKey,
-    Buffer.from(fixture.approval.authorization.signature, 'base64url'),
-  )
-) {
-  throw new Error('Synthetic approval fixture invalid');
-}
-
 if (!privateDecrypt(encryptionKey, Buffer.from(fixture.delivery.ciphertext, 'base64url')).equals(rawKey)) {
   throw new Error('Synthetic delivery fixture invalid');
 }
 
-// Independent Node framing for explicit historical grants; no production contract implementation is imported.
+// Independent Node framing for current and historical deliveries; no production contract implementation is imported.
 const historyPath = new URL('../../../../shared/db/fixtures/devices-history-v1.json', import.meta.url);
 const keyFields = (key) => [
   key.product,
@@ -214,17 +157,6 @@ const deliveryLabel = (binding) =>
     binding.challenge,
     binding.fingerprint,
     binding.encryption,
-  ]);
-const actionMessage = (action) =>
-  JSON.stringify([
-    'visomi.device-action',
-    1,
-    ...keyFields(action.key),
-    action.deviceId,
-    action.operationId,
-    action.epoch,
-    action.action,
-    action.bodyHash,
   ]);
 
 if (process.argv.includes('--history') || process.argv.includes('--generate')) {
@@ -275,20 +207,6 @@ if (process.argv.includes('--history') || process.argv.includes('--generate')) {
   const currentRaw = Buffer.alloc(32, 23);
   const delivery = seal(2, currentRaw);
   const history = [seal(1, rawKey)];
-  const body = { proof, delivery, history };
-  const action = {
-    key: challenge.key,
-    deviceId: fixture.approval.authorization.deviceId,
-    operationId: challenge.requestId,
-    epoch: 2,
-    action: 'approve',
-    bodyHash: createHash('sha256').update(JSON.stringify(body)).digest('base64url'),
-  };
-  const approvalMessage = actionMessage(action);
-  const signature = sign('sha256', Buffer.from(approvalMessage), {
-    key: privateKey,
-    dsaEncoding: 'ieee-p1363',
-  }).toString('base64url');
 
   writeFileSync(
     historyPath,
@@ -297,18 +215,13 @@ if (process.argv.includes('--history') || process.argv.includes('--generate')) {
         status: fixture.status,
         keysFixture: 'devices-v1.json',
         message,
-        approvalMessage,
         currentLabel: deliveryLabel(delivery.binding),
         historicalLabel: deliveryLabel(history[0].binding),
         currentDataKeyHex: currentRaw.toString('hex'),
         historicalDataKeyHex: rawKey.toString('hex'),
-        approval: {
-          format: 'visomi.approved-device-key',
-          version: 1,
-          delivery,
-          authorization: { ...action, signature },
-          witness: { kind: 'enrollment', ...body },
-        },
+        proof,
+        delivery,
+        history,
       },
       null,
       2,
@@ -317,28 +230,18 @@ if (process.argv.includes('--history') || process.argv.includes('--generate')) {
 }
 
 const historical = JSON.parse(readFileSync(historyPath));
-const approval = historical.approval;
-const witness = approval.witness;
-const body = { proof: witness.proof, delivery: witness.delivery, history: witness.history };
+const { proof } = historical;
 
 if (
-  historical.message !== enrollmentMessage(witness.proof) ||
-  historical.approvalMessage !== actionMessage(approval.authorization) ||
-  approval.authorization.bodyHash !== createHash('sha256').update(JSON.stringify(body)).digest('base64url') ||
-  !verify('sha256', Buffer.from(historical.message), signingKey, Buffer.from(witness.proof.proof, 'base64url')) ||
-  !verify(
-    'sha256',
-    Buffer.from(historical.approvalMessage),
-    signingKey,
-    Buffer.from(approval.authorization.signature, 'base64url'),
-  )
+  historical.message !== enrollmentMessage(proof) ||
+  !verify('sha256', Buffer.from(historical.message), signingKey, Buffer.from(proof.proof, 'base64url'))
 ) {
-  throw new Error('Synthetic historical approval fixture invalid');
+  throw new Error('Synthetic historical recipient proof invalid');
 }
 
 for (const [delivery, label, hex] of [
-  [approval.delivery, historical.currentLabel, historical.currentDataKeyHex],
-  [witness.history[0], historical.historicalLabel, historical.historicalDataKeyHex],
+  [historical.delivery, historical.currentLabel, historical.currentDataKeyHex],
+  [historical.history[0], historical.historicalLabel, historical.historicalDataKeyHex],
 ]) {
   if (
     label !== deliveryLabel(delivery.binding) ||

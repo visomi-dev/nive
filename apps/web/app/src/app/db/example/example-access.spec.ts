@@ -35,7 +35,7 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
       template: `
         <h2 #accessHeading tabindex="-1">Vault access</h2>
         @if (workspace.privateResource.membership(); as access) {
-          @for (revision of [access.verified?.head.pin.epoch]; track revision) {
+          @for (revision of [access.verified.head.pin.epoch]; track revision) {
             <button
               id="vault-revoke-other-device"
               #accessTrigger

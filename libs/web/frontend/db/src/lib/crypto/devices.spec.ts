@@ -109,6 +109,36 @@ describe('device possession and contextual delivery', () => {
     }
   });
 
+  it('opens the independent Node deliveries for current and historical generations', async () => {
+    const history = JSON.parse(
+      readFileSync(new URL('../../../../../../shared/db/fixtures/devices-history-v1.json', import.meta.url), 'utf8'),
+    );
+    const key = await webcrypto.subtle.importKey(
+      'pkcs8',
+      Buffer.from(fixture.encryptionPrivatePkcs8, 'base64url'),
+      { name: 'RSA-OAEP', hash: 'SHA-256' },
+      false,
+      ['decrypt'],
+    );
+    const current = deviceDeliverySchema.parse(history.delivery);
+    const historical = deviceDeliverySchema.parse(history.history[0]);
+
+    for (const [grant, label, hex] of [
+      [current, history.currentLabel, history.currentDataKeyHex],
+      [historical, history.historicalLabel, history.historicalDataKeyHex],
+    ] as const) {
+      expect(deviceDeliveryLabel(grant.binding)).toBe(label);
+      const raw = await devices.open(key as unknown as CryptoKey, grant.binding, grant);
+
+      expect(Buffer.from(raw).toString('hex')).toBe(hex);
+      raw.fill(0);
+    }
+
+    await expect(devices.open(key as unknown as CryptoKey, current.binding, historical)).rejects.toMatchObject({
+      code: 'context-mismatch',
+    });
+  });
+
   it('verifies independent Node P1363 ECDSA bytes and OAEP label', async () => {
     expect(deviceProofMessage(challenge)).toBe(fixture.message);
     expect(deviceDeliveryLabel(delivery.binding)).toBe(fixture.label);

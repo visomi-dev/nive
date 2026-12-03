@@ -1,18 +1,37 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
 import type { DomainPolicy, KeyDomain, CryptoScope } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, exists, sql } from 'drizzle-orm';
 
 import type { Access, ScopeAccess } from '../access/service';
 
 type PrivatePolicy = Extract<DomainPolicy, { readers: 'client-keys-only' }>;
 type ScopeContext = Pick<ScopeAccess, 'target' | 'scope' | 'ancestry'>;
+const { keyMembership, keyScopes } = vaultSchema;
+
 export const keyPredicate = (key: KeyDomain) =>
   and(
-    eq(vaultSchema.keyScopes.tenantId, key.scope.tenantId),
-    eq(vaultSchema.keyScopes.scopeId, scopeId(key.scope)),
-    eq(vaultSchema.keyScopes.domain, key.domain),
+    eq(keyScopes.tenantId, key.scope.tenantId),
+    eq(keyScopes.scopeId, scopeId(key.scope)),
+    eq(keyScopes.domain, key.domain),
   );
+
+export function vaultHasBootstrap(tx: ScopeAccess['tx']) {
+  return exists(
+    tx
+      .select({ epoch: keyMembership.epoch })
+      .from(keyMembership)
+      .where(
+        and(
+          eq(keyMembership.tenantId, keyScopes.tenantId),
+          eq(keyMembership.scopeId, keyScopes.scopeId),
+          eq(keyMembership.domain, keyScopes.domain),
+          eq(keyMembership.epoch, 1),
+          sql`${keyMembership.record}->'payload'->'change'->>'kind' = 'bootstrap'`,
+        ),
+      ),
+  );
+}
 
 export function scopeId(scope: CryptoScope) {
   switch (scope.kind) {
@@ -84,12 +103,25 @@ export class VaultAccess {
 
   async registry(context: ScopeAccess, policy: PrivatePolicy, requireKeyScope = false) {
     const key = this.key(context, policy, 1, requireKeyScope);
-    const [registry] = await context.tx.select().from(vaultSchema.keyScopes).where(keyPredicate(key));
+    const registry = await this.findRegistry(context, key);
 
     if (!registry) {
       throw new HttpError(409, 'key_scope_uninitialized');
     }
 
     return { registry, key: { ...key, generation: registry.generation } };
+  }
+
+  async findRegistry({ tx }: ScopeAccess, key: KeyDomain) {
+    const [entry] = await tx
+      .select({ registry: keyScopes, hasBootstrap: vaultHasBootstrap(tx) })
+      .from(keyScopes)
+      .where(keyPredicate(key));
+
+    if (entry && (entry.registry.membershipHead === null || !entry.hasBootstrap)) {
+      throw new HttpError(409, 'device_state_conflict');
+    }
+
+    return entry?.registry;
   }
 }

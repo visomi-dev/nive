@@ -145,7 +145,7 @@ export class ExampleVaultPairing {
       const fingerprint = await this.enrollment.signerFingerprint({
         deviceId: existing.deviceId,
         signing: keys.signing,
-        membership: membership?.head.pin,
+        membership: membership.head.pin,
       });
 
       abortSignal.throwIfAborted();
@@ -260,7 +260,7 @@ export class ExampleVaultPairing {
             reset,
           });
 
-          await this.enrollment.install(context, proof, fingerprint, {
+          await this.enrollment.install(context, proof, {
             signal: abortSignal,
             ...result,
             pin: supplied,
@@ -388,7 +388,7 @@ export class ExampleVaultPairing {
 
     try {
       await this.run(async (abortSignal, ownerId) => {
-        const { context, proof, fingerprint } = pending;
+        const { context, proof } = pending;
         const approval = await this.enrollment.readManualApproval(context, ownerId, abortSignal, verifiedFingerprint);
 
         if (!approval) {
@@ -401,11 +401,10 @@ export class ExampleVaultPairing {
           pending.custody?.lock();
         }
 
-        await this.enrollment.install(context, proof, fingerprint, {
+        await this.enrollment.install(context, proof, {
           signer: approval.signer,
           signal: abortSignal,
           pin,
-          approved: approval.delivery,
           registry: approval.registry,
         });
 
@@ -439,7 +438,7 @@ export class ExampleVaultPairing {
         abortSignal.addEventListener('abort', clearPin, { once: true });
 
         try {
-          await this.enrollment.install(pending.context, pending.proof, pending.fingerprint, {
+          await this.enrollment.install(pending.context, pending.proof, {
             signer,
             signal: abortSignal,
             pin,

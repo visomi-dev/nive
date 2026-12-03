@@ -1,10 +1,15 @@
-import type { DeviceAction, DeviceChallenge, WrappingContext } from '@visomi-stack/shared-db';
-import { encodeBytes, WebCryptoDevices, type DeviceCustody } from '@visomi-stack/web-frontend-db';
+import {
+  deviceChallengeSchema,
+  verifyMembershipRecord,
+  type DeviceChallenge,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
+import { encodeBytes, membershipCrypto, WebCryptoDevices, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { prepareRecovery, readRecovery } from './example-vault-recovery';
+import { prepareCheckpointRecovery, readRecovery } from './example-vault-recovery';
 
 const binding: WrappingContext = {
   origin: 'https://vault.example.test',
@@ -25,7 +30,7 @@ async function setup() {
   const approver = await devices.createIdentity();
   const custody = {
     publicKeys: () => devices.publicKeys(approver),
-    sign: (action: Omit<DeviceAction, 'signature'>) => devices.signAction(approver, action),
+    signMembership: devices.signMembership.bind(devices, approver),
   } as DeviceCustody;
   const api = {
     vault: async (_path: string, request: Pick<DeviceChallenge, 'deviceId' | 'keys'>) => ({
@@ -39,19 +44,39 @@ async function setup() {
       ...request,
     }),
   } as DatabaseHttp;
+  const keys = await custody.publicKeys();
+  const request = { deviceId: binding.deviceId, keys };
+  const raw = await api.vault('/synthetic', request);
+  const proof = await devices.prove(approver, deviceChallengeSchema.parse(raw));
+  const bootstrap = await custody.signMembership({
+    ownerId: binding.ownerId,
+    signer: binding.deviceId,
+    key: binding.key,
+    epoch: 1,
+    previous: null,
+    change: { kind: 'bootstrap', proof, memberKind: 'device' },
+  });
+  const runtime = membershipCrypto(crypto);
+  const head = await verifyMembershipRecord(runtime, bootstrap);
   const dataKey = crypto.getRandomValues(new Uint8Array(32));
-  const { file, approval } = await prepareRecovery(api, '/synthetic', {} as VaultSession, {
+  const { file, record } = await prepareCheckpointRecovery(api, '/synthetic', {} as VaultSession, {
     binding,
     custody,
-    epoch: 1,
+    head,
     signal: new AbortController().signal,
     initialKey: dataKey,
   });
-  const keys = await custody.publicKeys();
+  const approval = record.payload.change;
+
+  if (approval.kind !== 'approve') {
+    throw new Error('Expected a recovery approval');
+  }
+
+  const verified = await verifyMembershipRecord(runtime, record, head);
   const signer = { deviceId: binding.deviceId, signing: keys.signing };
   const text = await file.text();
 
-  return { file, approval, signer, devices, dataKey, text };
+  return { file, approval, signer, devices, dataKey, text, pin: verified.pin };
 }
 
 function importFile(content: BlobPart, name = 'synthetic.txt', type = 'text/plain') {
@@ -79,19 +104,9 @@ describe('user-held recovery text', () => {
     expect(restored.recipient).toEqual(approval.delivery.binding);
     expect(restored.signer).toEqual(signer);
     expect(restored.identity.encryption.privateKey.extractable).toBe(false);
-    const { delivery, proof, authorization } = approval;
-    const opened = await devices.accept(
-      restored.identity.encryption.privateKey,
-      restored.recipient,
-      {
-        format: 'visomi.approved-device-key',
-        version: 1,
-        delivery,
-        authorization,
-        witness: { kind: 'enrollment', proof, delivery },
-      },
-      restored.signer,
-    );
+    expect(restored.pin).toEqual(fixture.pin);
+
+    const opened = await devices.open(restored.identity.encryption.privateKey, restored.recipient, approval.delivery);
 
     expect(opened).toEqual(dataKey);
   });
@@ -99,8 +114,9 @@ describe('user-held recovery text', () => {
   it('restores the generation and checkpoint from a v3 recovery file after rotation', async () => {
     const checkpoint = encodeBytes(crypto.getRandomValues(new Uint8Array(32)));
     const text = fixture.text
-      .replace('Format: visomi.vault-recovery.v2', 'Format: visomi.vault-recovery.v3')
-      .replace('Generation: 1\n', `Generation: 2\nCheckpoint: ${checkpoint}\nEpoch: 5\n`);
+      .replace('Generation: 1', 'Generation: 2')
+      .replace(/^Checkpoint: .+$/m, `Checkpoint: ${checkpoint}`)
+      .replace(/^Epoch: .+$/m, 'Epoch: 5');
     const file = new File([text], 'synthetic-v3.txt', { type: 'text/plain' });
     const { ownerId, origin, key } = binding;
     const restored = await readRecovery(file, { ...key, generation: 2 }, ownerId, origin);
@@ -179,7 +195,9 @@ describe('user-held recovery text', () => {
       text.replace('Generation: 1', 'Generation: 2'),
       text.replace(binding.origin, 'https://other.example.test'),
       text.replace(binding.ownerId, crypto.randomUUID()),
-      text.replace('recovery.v2', 'recovery.v1'),
+      text.replace('recovery.v3', 'recovery.v2').replace(/^Checkpoint: .+\nEpoch: .+\n/m, ''),
+      text.replace(/^Checkpoint: .+$/m, 'Checkpoint: AA'),
+      text.replace(/^Epoch: .+$/m, 'Epoch: 0'),
       `${text}Identity: AA`,
       text.replace(/^Signing key: .+$/m, 'Signing key: AA'),
       text.replace(/^Identity bytes: .+$/m, 'Identity bytes: 8193'),

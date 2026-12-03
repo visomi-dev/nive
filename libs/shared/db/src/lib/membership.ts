@@ -2,7 +2,6 @@ import { z } from 'zod';
 
 import { encodedBytes, keyDomainSchema, protocolIdSchema, scopeTuple, type KeyDomain } from './crypto-contract';
 import {
-  deviceChallengeSchema,
   deviceDeliveryLabel,
   deviceDeliverySchema,
   deviceHistorySchema,
@@ -20,14 +19,6 @@ const epochSchema = z.number().int().min(1).max(2_147_483_647);
 const memberKindSchema = z.enum(['device', 'recovery']);
 const changeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('bootstrap'), proof: deviceProofSchema, memberKind: z.literal('device') }),
-  z.strictObject({
-    kind: z.literal('upgrade'),
-    requiresRotation: z.boolean(),
-    members: z
-      .array(z.strictObject({ challenge: deviceChallengeSchema, memberKind: memberKindSchema }))
-      .min(1)
-      .max(64),
-  }),
   z.strictObject({
     kind: z.literal('approve'),
     proof: deviceProofSchema,
@@ -183,7 +174,7 @@ export async function nextMembership(
 
 function requireMembershipContinuation(payload: MembershipPayload, prior: MembershipHead | undefined): void {
   const { ownerId, key, epoch, signer, previous, change } = payload;
-  const genesis = change.kind === 'bootstrap' || change.kind === 'upgrade';
+  const genesis = change.kind === 'bootstrap';
 
   if (genesis !== !prior || previous !== (prior?.pin.checkpoint ?? null)) {
     throw new VaultError('corrupt');
@@ -229,9 +220,7 @@ async function applyMembership(
       previouslyEnrolled.has(challenge.deviceId) ||
       members.size >= 64 ||
       !sameScope(ownerId, key, challenge.key) ||
-      (change.kind === 'upgrade'
-        ? challenge.key.generation > key.generation
-        : challenge.key.generation !== key.generation)
+      challenge.key.generation !== key.generation
     ) {
       throw new VaultError('corrupt');
     }
@@ -292,18 +281,6 @@ async function applyMembership(
       add(challenge, change.memberKind);
       break;
     }
-    case 'upgrade':
-      for (const member of change.members) {
-        add(member.challenge, member.memberKind);
-      }
-
-      if (members.get(signer)?.memberKind !== 'device') {
-        throw new VaultError('corrupt');
-      }
-
-      rotating = change.requiresRotation;
-
-      break;
     case 'approve': {
       if (rotating) {
         throw new VaultError('corrupt');

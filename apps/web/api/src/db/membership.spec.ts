@@ -14,7 +14,7 @@ import { expect, it, vi } from 'vitest';
 import type { Access, ScopeAccess } from '../access/service';
 
 import { membershipCrypto } from './device-proof';
-import { appendMembership } from './membership';
+import { appendMembership, committedMembership } from './membership';
 
 async function fixture() {
   const target = { tenantId: randomUUID(), scopeId: randomUUID() };
@@ -108,4 +108,16 @@ it('rejects a registry that points at a missing committed log', async () => {
   ).rejects.toThrow('device_state_conflict');
 
   expect(values).not.toHaveBeenCalled();
+});
+
+it('rejects a committed log starting with a membership change', async () => {
+  const { record } = await fixture();
+  const payload: MembershipPayload = {
+    ...record.payload,
+    epoch: 2,
+    previous: record.next,
+    change: { kind: 'revoke', deviceIds: [randomUUID()] },
+  };
+
+  expect(committedMembership([{ record: { ...record, payload } }])).toBeUndefined();
 });

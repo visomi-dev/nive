@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "93e9190f-2375-4121-88ff-aa2da7f9c0ee",
+  "prevIds": ["96dc62ef-57fa-4f02-92ec-701f54c14aee"],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "challenge"],
+      "writes": [
+        "s|col|public.vault_key_devices.challenge",
+        "n|col|public.vault_key_devices.challenge",
+        "e|col|public.vault_key_devices.challenge"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "delivery"],
+      "writes": [
+        "s|col|public.vault_key_devices.delivery",
+        "n|col|public.vault_key_devices.delivery",
+        "e|col|public.vault_key_devices.delivery"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"vault_key_devices\",\"challenge\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"vault_key_devices\",\"delivery\"]"
+    }
+  ]
+}

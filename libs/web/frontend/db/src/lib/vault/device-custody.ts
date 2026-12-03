@@ -9,8 +9,6 @@ import {
   type DeviceDelivery,
   type MembershipHead,
   type MembershipPayload,
-  type ApprovedDelivery,
-  type SigningPin,
   type VaultStorage,
   type VaultUnlock,
   type WrappingContext,
@@ -168,45 +166,6 @@ export class DeviceCustody {
     this.current(epoch);
 
     return action;
-  }
-
-  async open(
-    binding: DeliveryBinding,
-    delivery: ApprovedDelivery,
-    trusted: SigningPin,
-    historicalGeneration?: number,
-  ): Promise<Uint8Array> {
-    const { identity, epoch } = this.active();
-
-    if (
-      binding.ownerId !== this.binding.ownerId ||
-      binding.deviceId !== this.binding.deviceId ||
-      binding.key.product !== this.binding.key.product ||
-      binding.key.scope.tenantId !== this.binding.key.scope.tenantId
-    ) {
-      throw new VaultError('corrupt');
-    }
-
-    let raw: Uint8Array | undefined;
-
-    try {
-      const result = await this.devices.accept(
-        identity.encryption.privateKey,
-        binding,
-        delivery,
-        trusted,
-        historicalGeneration,
-      );
-
-      raw = result;
-      this.current(epoch);
-
-      return raw;
-    } catch (error) {
-      raw?.fill(0);
-
-      throw error;
-    }
   }
 
   async signMembership(payload: MembershipPayload, prior?: MembershipHead) {

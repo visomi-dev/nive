@@ -176,20 +176,6 @@ export function registerVaultRoutes(
       },
     },
     {
-      contract: contracts.upgrade,
-      handler: async (req, res, value) => {
-        const result = await devices.changeMembership(
-          actor(req),
-          target(value.params),
-          value.params.domain,
-          value.body,
-          'upgrade',
-        );
-
-        return res.json(result);
-      },
-    },
-    {
       contract: contracts.pull,
       handler: async (req, res, value) => {
         const result = await sync.read(

@@ -51,7 +51,7 @@ describe('server device proof verification', () => {
       deviceId: proof.deviceId,
       operationId: proof.requestId,
       epoch: 1,
-      action: 'revoke' as const,
+      action: 'sync' as const,
       bodyHash: publicHash(JSON.stringify(body)),
     };
     const signature = sign('sha256', Buffer.from(deviceActionMessage(value)), {

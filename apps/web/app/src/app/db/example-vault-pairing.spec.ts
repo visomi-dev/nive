@@ -22,7 +22,7 @@ import { ExampleVaultPairing } from './example-vault-pairing';
 const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`;
 const bytes = (length: number) => encodeBytes(new Uint8Array(length));
 const target = { tenantId: id(1), scopeId: id(2), objectId: id(3) };
-const signer: SigningPin = { deviceId: id(4), signing: bytes(91) };
+const signer: SigningPin = { deviceId: id(4), signing: bytes(91), membership: { epoch: 1, checkpoint: bytes(32) } };
 const proof = {
   format: 'visomi.device-enrollment',
   version: 1,
@@ -65,6 +65,7 @@ async function setup(recipient = false) {
     key: proof.key,
     epoch: 1,
     phase: 'ready',
+    membership: { ownerId: proof.ownerId, records: [] },
     devices: [],
   });
 

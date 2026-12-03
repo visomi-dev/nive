@@ -27,15 +27,14 @@ current authorized device's signature, current sharing authority, recipient
 membership/grant, and an individually contextualized encrypted delivery. The
 server validates proof and binding but never constructs or unwraps that delivery.
 
-Actions sign product/domain/key scope/generation, signer device, random operation
-ID, current roster epoch, controlled action, and SHA-256 of the strictly parsed
-request body without its authorization field. Clients must construct schema-normalized
-DTOs before hashing. `deviceActionMessage` is the signed array encoding. Enrollment
-approvals hash `{proof, delivery}` or, for an explicit historical grant,
-`{proof, delivery, history}` in that field order. Revocation hashes `{deviceId}`, rotation hashes
-`{deliveries}`, and sync hashes `{protocol, operationId, expectedRevision, head, envelope}`
-in that field order. Epoch/generation mismatches reject replay; membership is read
-again under the same tenant lock as the mutation.
+Sync actions sign the product, domain, key scope and generation, signer device,
+random operation ID, current roster epoch, and SHA-256 of the strictly parsed
+request body without its authorization field. `deviceActionMessage` is the
+signed array encoding. Writes hash
+`{protocol, operationId, expectedRevision, head, envelope}` in that field order.
+Backed pulls and notification subscriptions sign distinct messages bound to the
+session. Epoch and generation mismatches reject replay. The API checks current
+authority under the same tenant lock as the operation.
 
 Recipient fingerprints cover the full enrollment message. Backed Vault Example
 review links use a single 8-digit code and OPAQUE. The recipient is the OPAQUE
@@ -43,8 +42,8 @@ client and the approving device generates the OPAQUE server setup and
 registration record in memory for this attempt. Both peers derive the OPAQUE
 identifiers from the account, key scope, generation and request. The recipient
 identifier also binds its device ID, enrollment fingerprint and proof signature.
-The approver identifier binds its device ID and signing key. The approver wraps the data key
-only after authenticating the recipient. The recipient pins the approver's key
+The approver identifier binds its device ID, signing key, and membership pin.
+The approver wraps the data key only after authenticating the recipient. The recipient pins the approver's key
 only after successful client authentication.
 
 The HTTP relay stores three public messages in order, once per pending challenge.
@@ -54,9 +53,9 @@ and code. The recipient can resume after that message using its locally recorded
 public signer pin. The manual flow in the hybrid harness still compares both
 fingerprints.
 
-The v1 delivery endpoint retains a signed enrollment or rotation witness.
-`WebCryptoDevices.accept` and `DeviceCustody.open` require an independently
-trusted signing pin and verify the witness before OAEP decryption.
+The delivery endpoint returns the signed enrollment or rotation record granting
+the current generation. The client verifies the signed log against an independent
+checkpoint before opening any recipient delivery.
 
 ### Enrollment after rotation
 
@@ -68,16 +67,15 @@ The current authorized sharing device signs the entire normalized approval body;
 the server never creates historical keys or infers consent to distribute them.
 The same recipient, challenge/fingerprint, product, domain and key scope must bind
 every delivery. Duplicate/current/future or substituted contexts fail with
-`device_history_invalid`. Omitting a generation needed by retained replay fails
+`device_proof_invalid`. Omitting a generation needed by retained replay fails
 with `device_history_required` before enrollment commits. A failed attempt still
 consumes its challenge. HTTP body limits also apply to the complete request.
 
-The client verifies the complete witness and separately trusted signer before
-opening either the current delivery or a selected historical member.
+The client opens current and historical deliveries from verified membership
+records using each grant’s generation-specific binding.
 `BrowserVault.deliverHistory` prepares a grant only from an already locally held,
-PRF-wrapped historical key in the same scope. `DeviceCustody.open` takes an explicit
-historical generation while its expected binding remains the current recipient
-binding. After verification, `BrowserVault.installHistory` wraps that key under
+PRF-wrapped historical key in the same scope. After verification,
+`BrowserVault.installHistory` wraps that key under
 the recipient's own PRF context with its local encryption budget exhausted.
 It preserves the selected current writing generation. Historical decryption
 unwraps the retained local key transiently, checks AEAD under that exact generation,
@@ -95,8 +93,8 @@ Revoked recipients receive no future generation. Old keys cannot decrypt new dat
 previously copied history cannot be cryptographically revoked retroactively.
 
 `SyncReplica` requires the known `KeyDomain` generation and accepts a minimum
-roster epoch in addition to its durable pin. New recipients use their verified
-current approval's generation and authorization epoch plus one. The example also
+roster epoch in addition to its durable pin. New recipients use the verified
+membership head’s generation and signed epoch. The example also
 retains its known current vault binding as a generation floor. Old control state is rejected even
 when old event AEAD can now be verified. Pins, revisions and pending writes still
 commit through the existing atomic IndexedDB rules. Missing local historical keys
@@ -109,25 +107,17 @@ key scope. Explicit archival reads continue to use their selected historical key
 This requires no local schema migration and does not claim detection after trusted
 local state is erased or lost.
 
-This pre-release extension preserves existing current-only signed bytes where no
-historical grant is needed. A client without historical-grant support must reject
-such a witness; strict parsing and `device_history_required` are not bypassed for
-compatibility. The example still has no complete recipient approval/rotation UI.
-Install an enrollment grant before its delivery is superseded by a later rotation;
-the API retains one current delivery, not an unlimited delivery archive. A missed
-grant requires a fresh authorized enrollment flow, not trust in a cloud roster.
 Compacted/expired history continues to return `sync_history_expired`; receiving old
 keys does not reconstruct removed events or authorize resetting a surviving pin.
 
 ## Revocation and rotation
 
-Revoking a device removes its delivery and enters `rotating`. Writes stop until a
+Revoking a device makes its delivery unavailable and enters `rotating`. Writes stop until a
 single transaction validates a new generation's delivery for every remaining active
 device and installs all of them. A partial/failed request leaves the barrier in
 place. Old-generation writes and stale roster signatures fail. An interrupted
 rotation can be retried against the unchanged state with an authorized device.
-The last device can be revoked, but that can irreversibly eliminate signing/key
-authority when the configured product has no explicit recovery flow.
+The signed removal retains the signer so it can complete rotation.
 
 Membership resets/revocations and changed grants conservatively revoke that user's
 devices across the tenant and require rotation for affected key scopes. Rejoining
@@ -237,18 +227,11 @@ Revoking or rotating requires a fresh fetch and verification of the head within
 the same operation before signing. Any intervening local pin change requires
 verification against the advanced pin.
 
-### Existing unsigned scopes
+### Supported vault data
 
-A scope with no v2 log is legacy. At generation 1 it keeps the existing pairing
-and TXT v2 recovery paths. An unlocked device with the current generation key
-can sign an upgrade genesis at that generation, including scopes the API
-previously rotated. The user confirms the complete current roster and member
-kinds as the starting trust anchor. The signed roster preserves the original
-enrollment challenges, which may come from earlier generations. The server
-checks the generation, roster and rotation requirement against its current
-registry when it commits the upgrade. A frozen scope stays frozen until an
-authorized device signs the required removals and rotation. Other clients need
-an independently authenticated v2 pin before they can rely on that genesis.
+Every vault starts at generation one and epoch one with a signed `bootstrap`
+genesis. Vault data predating signed membership is unsupported. Recovery files
+must use TXT v3 and include the signed membership checkpoint and epoch.
 
 ### Security review
 
@@ -257,8 +240,6 @@ checkpoint. Replacing an earlier log with one rooted in a server-controlled
 device changes that checkpoint, even if the server replays the genuine approval.
 Canonical member kinds and signed removals prevent the server from changing a
 recovery identity's kind or treating an unsigned freeze as an approved removal.
-A confirmed upgrade deliberately establishes new trust, since the legacy proof
-history is unavailable.
 
 The signed epoch, scope, generation and `previous` constrain replay and log
 ordering. A gap or a prefix ending below the local pin fails verification. Once
@@ -275,10 +256,9 @@ malicious server could withhold a revoke and collude with the revoked device to
 induce a stale member to deliver a later key on a fork that still includes it.
 Closing that risk requires independent authenticated freshness evidence.
 A fresh profile using an old recovery file can be shown the earlier prefix in
-which its identity was active. It can
-recover previously granted keys if the server supplies the old deliveries. TXT
-v2 gives a fresh profile no independent evidence that a legacy scope has since
-upgraded. Once a client verifies a file's revocation, recovery requires a new
+which its identity was active. It can recover previously granted keys if the
+server supplies the old deliveries. Once a client verifies a file’s revocation,
+recovery requires a new
 identity and file. Revoked identities lack the DEK installed by the genuine
 rotation. Data produced by a stale client still using the old DEK retains the
 old key's exposure.

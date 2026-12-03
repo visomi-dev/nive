@@ -9,7 +9,6 @@ import {
   Badge,
   Button,
   Card,
-  Checkbox,
   Dialog,
   Disclosure,
   Field,
@@ -21,7 +20,6 @@ import {
   Textarea,
 } from '../../ui';
 import { ExampleWorkspace } from '../example-workspace';
-import type { ExampleRoster } from '../example-membership';
 import { exampleWorkspaceProviders } from '../example-workspace-providers';
 
 @Component({
@@ -31,7 +29,6 @@ import { exampleWorkspaceProviders } from '../example-workspace-providers';
     Alert,
     Badge,
     Card,
-    Checkbox,
     Dialog,
     Disclosure,
     PinInput,
@@ -65,12 +62,7 @@ export class DatabaseExample {
   private focusRecoveryResult = false;
   private accessInvoker = '';
 
-  protected readonly decision = signal<
-    | { kind: 'secure'; ids: string[]; affected: string[]; checkpoint: string }
-    | { kind: 'upgrade'; roster: ExampleRoster; deviceId: string }
-    | null
-  >(null);
-  protected readonly legacyRecoveryIds = signal<string[]>([]);
+  protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
   protected readonly accessError = signal(false);
   protected readonly accessSubmitting = signal(false);
 
@@ -87,12 +79,12 @@ export class DatabaseExample {
         .map((row) => ({
           ...row,
           current: row.id === access.deviceId,
-          kind: access.verified?.head.members.get(row.id)?.memberKind,
+          kind: access.verified.head.members.get(row.id)?.memberKind,
         })) ?? []
     );
   });
   protected readonly needsRecoveryFile = computed(() => {
-    const head = this.workspace.privateResource.membership()?.verified?.head;
+    const head = this.workspace.privateResource.membership()?.verified.head;
 
     return Boolean(
       head &&
@@ -103,7 +95,7 @@ export class DatabaseExample {
   });
   protected readonly autoUnlockPin = computed(() => !this.workspace.backedSample && this.workspace.hasBinding());
 
-  protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string, upgrade = false): void {
+  protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
     const access = this.workspace.privateResource.membership();
 
     if (!access) {
@@ -114,32 +106,23 @@ export class DatabaseExample {
     this.accessFocus.set(null);
     this.accessError.set(false);
 
-    if (upgrade && !access.verified) {
-      this.legacyRecoveryIds.set([]);
-      this.decision.set({ kind: 'upgrade', roster: access.registry, deviceId: access.deviceId });
-    } else if (access.verified) {
-      const ids = deviceId
-        ? [deviceId]
-        : this.accessMembers()
-            .filter((row) => !row.current && (row.removalRequested === true || row.kind === 'recovery'))
-            .map(({ id }) => id);
-      const affected = ids.length
-        ? [
-            ...new Set([
-              ...ids,
-              ...this.accessMembers()
-                .filter((row) => row.kind === 'recovery')
-                .map(({ id }) => id),
-            ]),
-          ]
-        : [];
+    const ids = deviceId
+      ? [deviceId]
+      : this.accessMembers()
+          .filter((row) => !row.current && (row.removalRequested === true || row.kind === 'recovery'))
+          .map(({ id }) => id);
+    const affected = ids.length
+      ? [
+          ...new Set([
+            ...ids,
+            ...this.accessMembers()
+              .filter((row) => row.kind === 'recovery')
+              .map(({ id }) => id),
+          ]),
+        ]
+      : [];
 
-      this.decision.set({ kind: 'secure', ids, affected, checkpoint: access.verified.head.pin.checkpoint });
-    }
-  }
-
-  protected markLegacyRecovery(id: string, selected: boolean): void {
-    this.legacyRecoveryIds.update((ids) => (selected ? [...ids, id] : ids.filter((entry) => entry !== id)));
+    this.decision.set({ ids, affected, checkpoint: access.verified.head.pin.checkpoint });
   }
 
   protected cancelAccess(event: Event): void {
@@ -174,17 +157,12 @@ export class DatabaseExample {
 
     this.accessSubmitting.set(true);
 
-    const done = await (
-      decision.kind === 'upgrade'
-        ? this.workspace.changeMembership(
-            { ...decision, recoveryIds: this.legacyRecoveryIds() },
-            $localize`:@@vaultMembershipUpgraded:Vault access upgraded. Create a new recovery file for future recovery.`,
-          )
-        : this.workspace.changeMembership(
-            decision,
-            $localize`:@@vaultRotationComplete:Vault secured. Save a new recovery file. Earlier recovery files no longer work.`,
-          )
-    ).finally(() => this.accessSubmitting.set(false));
+    const done = await this.workspace
+      .changeMembership(
+        decision,
+        $localize`:@@vaultRotationComplete:Vault secured. Save a new recovery file. Earlier recovery files no longer work.`,
+      )
+      .finally(() => this.accessSubmitting.set(false));
 
     if (done) {
       this.closeAccess(dialog, true);

@@ -12,8 +12,6 @@ import {
   type DeviceDelivery,
   deviceActionMessage,
   deviceActionSchema,
-  approvedDeliverySchema,
-  signingPinSchema,
   membershipMessage,
   nextMembership,
   type MembershipHead,
@@ -21,71 +19,10 @@ import {
   type MembershipPayload,
   type MembershipRecord,
   type DeviceAction,
-  type SigningPin,
 } from '@visomi-stack/shared-db';
 
 import { decodeBytes, encodeBytes } from './cipher';
 import { restoreRsaOaepPlaintext } from './rsa-oaep';
-
-function selectDelivery(
-  { delivery, witness, authorization }: ReturnType<typeof approvedDeliverySchema.parse>,
-  pin: SigningPin,
-  binding: DeliveryBinding,
-  historicalGeneration?: number,
-) {
-  const rotation = witness.kind === 'rotation';
-  const signedKey = { ...binding.key, generation: binding.key.generation - (rotation ? 1 : 0) };
-
-  if (
-    signedKey.generation < 1 ||
-    authorization.deviceId !== pin.deviceId ||
-    authorization.action !== (rotation ? 'rotate' : 'approve') ||
-    deviceActionMessage({ ...authorization, key: signedKey }) !== deviceActionMessage(authorization) ||
-    deviceDeliveryLabel(delivery.binding) !== deviceDeliveryLabel(binding)
-  ) {
-    throw new CryptoContractError('context-mismatch');
-  }
-
-  const candidates = witness.kind === 'enrollment' ? [witness.delivery] : witness.deliveries;
-
-  if (candidates.every((candidate) => !(JSON.stringify(candidate) === JSON.stringify(delivery)))) {
-    throw new CryptoContractError('context-mismatch');
-  }
-
-  const history = witnessHistory(witness, binding);
-  const selected =
-    historicalGeneration === undefined
-      ? delivery
-      : history.find((item) => item.binding.key.generation === historicalGeneration);
-
-  if (!selected) {
-    throw new CryptoContractError('context-mismatch');
-  }
-
-  return selected;
-}
-
-function witnessHistory(witness: ReturnType<typeof approvedDeliverySchema.parse>['witness'], binding: DeliveryBinding) {
-  const history = witness.kind === 'enrollment' ? (witness.history ?? []) : [];
-  let previous = 0;
-
-  for (const item of history) {
-    const generation = item.binding.key.generation;
-    const context = { ...binding, key: { ...binding.key, generation } };
-
-    if (
-      generation <= previous ||
-      generation >= binding.key.generation ||
-      deviceDeliveryLabel(item.binding) !== deviceDeliveryLabel(context)
-    ) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    previous = generation;
-  }
-
-  return history;
-}
 
 export type DeviceIdentity = { signing: CryptoKeyPair; encryption: CryptoKeyPair };
 
@@ -344,64 +281,6 @@ export class WebCryptoDevices {
     }
 
     return restoreRsaOaepPlaintext(result, 32);
-  }
-
-  /** The signing pin must come from the existing trusted approval channel, never just the fetched cloud roster. */
-  async accept(
-    key: CryptoKey,
-    expected: DeliveryBinding,
-    input: unknown,
-    trusted: SigningPin,
-    historicalGeneration?: number,
-  ): Promise<Uint8Array> {
-    const parsed = approvedDeliverySchema.safeParse(input);
-    const pin = signingPinSchema.safeParse(trusted);
-    const binding = deliveryBindingSchema.safeParse(expected);
-
-    if (!parsed.success || !pin.success || !binding.success) {
-      throw new CryptoContractError('malformed');
-    }
-
-    const { witness, authorization } = parsed.data;
-    const selected = selectDelivery(parsed.data, pin.data, binding.data, historicalGeneration);
-    const body =
-      witness.kind === 'enrollment'
-        ? { proof: witness.proof, delivery: witness.delivery, ...(witness.history ? { history: witness.history } : {}) }
-        : { deliveries: witness.deliveries };
-
-    if (witness.kind === 'enrollment') {
-      const fingerprint = await this.fingerprint(witness.proof);
-
-      if (fingerprint !== binding.data.fingerprint) {
-        throw new CryptoContractError('context-mismatch');
-      }
-    }
-
-    try {
-      const digest = await this.crypto.subtle.digest('SHA-256', this.encoder.encode(JSON.stringify(body)));
-      const signing = await this.crypto.subtle.importKey(
-        'spki',
-        decodeBytes(pin.data.signing, 91),
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        false,
-        ['verify'],
-      );
-      const valid = await this.crypto.subtle.verify(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        signing,
-        decodeBytes(authorization.signature, 64),
-        this.encoder.encode(deviceActionMessage(authorization)),
-      );
-
-      if (authorization.bodyHash !== encodeBytes(new Uint8Array(digest)) || !valid) {
-        throw new Error();
-      }
-    } catch {
-      throw new CryptoContractError('integrity-failure');
-    }
-    const raw = await this.open(key, selected.binding, selected);
-
-    return raw;
   }
 
   private async importEncryption(encoded: string): Promise<CryptoKey> {

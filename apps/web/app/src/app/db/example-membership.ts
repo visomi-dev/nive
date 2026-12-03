@@ -27,7 +27,7 @@ import { rosterSchema } from './example-contracts';
 
 export type ExampleRoster = ReturnType<typeof rosterSchema.parse>;
 export type VerifiedMembership = { head: MembershipHead; records: readonly MembershipRecord[] };
-export type CheckedMembership = { registry: ExampleRoster; verified?: VerifiedMembership };
+export type CheckedMembership = { registry: ExampleRoster; verified: VerifiedMembership };
 export type VaultAccessView = CheckedMembership & { deviceId: string };
 
 export async function checkMembership(
@@ -35,22 +35,18 @@ export async function checkMembership(
   ownerId: string,
   storage: IndexedDbReplicaStorage,
   expected: Omit<WrappingContext['key'], 'generation'>,
-  { anchor, legacyGeneration = 1 }: { anchor?: MembershipPin; legacyGeneration?: number } = {},
-): Promise<VerifiedMembership | undefined> {
+  { anchor }: { anchor?: MembershipPin } = {},
+): Promise<VerifiedMembership> {
   const id = replicaId(ownerId, expected, expected.scope);
   const prior = await storage.membershipPin(id);
-  const pin = await (prior ?? anchor ?? (registry.membership && storage.bootstrapPin(id)));
+  const pin = await (prior ?? anchor ?? storage.bootstrapPin(id));
   const expectedKey = { ...expected, generation: registry.key.generation };
 
   if (keyDomainId(ownerId, registry.key) !== keyDomainId(ownerId, expectedKey)) {
     throw new VaultError('corrupt');
   }
 
-  if (!registry.membership && !pin && registry.key.generation === legacyGeneration) {
-    return;
-  }
-
-  if (!registry.membership || !pin) {
+  if (!pin) {
     throw new VaultError('recovery-required');
   }
 
@@ -138,14 +134,6 @@ export function verifiedSigningKey(membership: VerifiedMembership, deviceId: str
     if ((change.kind === 'approve' || change.kind === 'bootstrap') && change.proof.deviceId === deviceId) {
       return change.proof.keys.signing;
     }
-
-    if (change.kind === 'upgrade') {
-      const member = change.members.find(({ challenge }) => challenge.deviceId === deviceId);
-
-      if (member) {
-        return member.challenge.keys.signing;
-      }
-    }
   }
 
   return undefined;
@@ -214,9 +202,7 @@ export async function installScopeHistory(
   });
 }
 
-export type AccessDecision =
-  | { kind: 'secure'; ids: readonly string[]; checkpoint: string }
-  | { kind: 'upgrade'; roster: ExampleRoster; recoveryIds: readonly string[] };
+export type AccessDecision = { ids: readonly string[]; checkpoint: string };
 
 type LocalAccess = {
   binding: WrappingContext;
@@ -231,16 +217,6 @@ const membershipStateSchema = rosterSchema.pick({ epoch: true, phase: true }).pa
   generation: z.number().int().positive(),
 });
 
-export function recordLegacyApproval(registry: ExampleRoster, proof: DeviceProof, raw: unknown): ExampleRoster {
-  const receipt = membershipStateSchema.parse(raw);
-
-  if (receipt.generation !== registry.key.generation || receipt.epoch !== registry.epoch + 1) {
-    throw new VaultError('corrupt');
-  }
-
-  return { ...registry, epoch: receipt.epoch, devices: [...registry.devices, approvedDevice(proof)] };
-}
-
 function approvedDevice({ deviceId, ownerId, keys }: DeviceProof): ExampleRoster['devices'][number] {
   return { id: deviceId, ownerId, ...keys, revokedAt: null, approvedAt: new Date().toISOString() };
 }
@@ -253,10 +229,10 @@ export async function commitMembership(
   record: MembershipRecord,
 ): Promise<CheckedMembership> {
   const { change, previous } = record.payload;
-  const head = await verifyMembershipRecord(membershipCrypto(crypto), record, verified?.head);
+  const head = await verifyMembershipRecord(membershipCrypto(crypto), record, verified.head);
   const prior = await storage.membershipPin(id);
 
-  if ((prior?.checkpoint ?? null) !== previous) {
+  if (prior?.checkpoint !== previous) {
     throw new VaultError('revision-conflict');
   }
 
@@ -269,7 +245,7 @@ export async function commitMembership(
 
   await storage.advanceMembership(id, prior, head.pin);
 
-  const records = [...(verified?.records ?? []), record];
+  const records = [...verified.records, record];
 
   return {
     registry: {
@@ -375,10 +351,6 @@ export async function readVaultMembership(
     throw new VaultError('corrupt');
   }
 
-  if (!verified) {
-    return { registry, verified, binding };
-  }
-
   const grants = verifiedGrants(verified, binding.deviceId);
   const next = registry.key.generation === binding.key.generation ? binding : { ...binding, key: registry.key };
 
@@ -424,9 +396,7 @@ async function fetchMembership(
 ): Promise<CheckedMembership> {
   const response = await api.vault(`${path}/devices`, undefined, signal);
   const registry = rosterSchema.parse(response);
-  const verified = await checkMembership(registry, binding.ownerId, storage, expected, {
-    legacyGeneration: binding.key.generation,
-  });
+  const verified = await checkMembership(registry, binding.ownerId, storage, expected);
 
   return { registry, verified };
 }
@@ -451,7 +421,7 @@ export async function updateVaultMembership(
       // The outcome of a lost write response is unknown until a separate reconciliation read.
       const latest = await refresh().catch(() => undefined);
 
-      if (latest?.verified) {
+      if (latest) {
         const transitionRecorded = latest.verified.records.some(({ next }) => next === record.next);
         const rotationCompleted =
           !transitionRecorded &&
@@ -469,47 +439,7 @@ export async function updateVaultMembership(
   const initial = await refresh();
   const { registry, verified } = initial;
 
-  if (decision.kind === 'upgrade') {
-    if (
-      verified ||
-      registry.epoch !== decision.roster.epoch ||
-      registry.key.generation !== decision.roster.key.generation
-    ) {
-      throw new VaultError('revision-conflict');
-    }
-
-    const members = decision.roster.devices
-      .filter(({ revokedAt }) => !revokedAt)
-      .map(({ id, ownerId, signing, encryption, legacyChallenge }) => {
-        if (
-          legacyChallenge?.deviceId !== id ||
-          legacyChallenge.ownerId !== ownerId ||
-          legacyChallenge.keys.signing !== signing ||
-          legacyChallenge.keys.encryption !== encryption
-        ) {
-          throw new VaultError('corrupt');
-        }
-
-        return {
-          challenge: legacyChallenge,
-          memberKind: decision.recoveryIds.includes(id) ? ('recovery' as const) : ('device' as const),
-        };
-      });
-    const upgrade = await custody.signMembership({
-      ownerId: binding.ownerId,
-      signer: binding.deviceId,
-      key: binding.key,
-      epoch: registry.epoch + 1,
-      previous: null,
-      change: { kind: 'upgrade', members, requiresRotation: decision.roster.phase === 'rotating' },
-    });
-
-    const updated = await commit(initial, upgrade);
-
-    return updated.registry;
-  }
-
-  if (!verified || (decision.ids.length && decision.checkpoint !== verified.head.pin.checkpoint)) {
+  if (decision.ids.length && decision.checkpoint !== verified.head.pin.checkpoint) {
     throw new VaultError('revision-conflict');
   }
 
@@ -531,9 +461,9 @@ export async function updateVaultMembership(
   }
 
   // A standalone rotation reads the roster. After revocation, its transactional receipt confirms the new head.
-  const head = current.verified?.head;
+  const head = current.verified.head;
 
-  if (!head?.rotating || current.registry.devices.some((device) => !device.revokedAt && device.removalRequested)) {
+  if (!head.rotating || current.registry.devices.some((device) => !device.revokedAt && device.removalRequested)) {
     throw new VaultError('revision-conflict');
   }
 

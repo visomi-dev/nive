@@ -38,22 +38,16 @@ export async function pairingCodeIdentifiers(crypto: Crypto, proof: DeviceProof,
   const { product, domain, scope, generation } = proof.key;
   const binding = [proof.ownerId, product, domain, scopeTuple(scope), generation, proof.requestId];
   const fingerprint = await new WebCryptoDevices(crypto).fingerprint(proof);
-  const version = signer.membership ? 2 : 1;
   const identifier = async (role: string, ...device: (string | number)[]) => {
-    const bytes = new TextEncoder().encode(JSON.stringify([format, version, role, ...binding, ...device]));
+    const bytes = new TextEncoder().encode(JSON.stringify([format, 2, role, ...binding, ...device]));
     const digest = await crypto.subtle.digest('SHA-256', bytes);
 
-    return `${format}.v${version}:${role}:${encodeBytes(new Uint8Array(digest))}`;
+    return `${format}.v2:${role}:${encodeBytes(new Uint8Array(digest))}`;
   };
   const [client, server] = await Promise.all([
     // The fingerprint binds the enrollment message. Bind the proof's signature bytes as well.
     identifier('recipient', proof.deviceId, fingerprint, proof.proof),
-    identifier(
-      'approver',
-      signer.deviceId,
-      signer.signing,
-      ...(signer.membership ? [signer.membership.epoch, signer.membership.checkpoint] : []),
-    ),
+    identifier('approver', signer.deviceId, signer.signing, signer.membership.epoch, signer.membership.checkpoint),
   ]);
 
   return { client, server };
