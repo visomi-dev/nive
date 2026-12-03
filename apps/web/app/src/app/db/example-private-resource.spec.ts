@@ -3,9 +3,22 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
-import { encodeBytes } from '@visomi-stack/web-frontend-db';
+import { encodeBytes, membershipCrypto } from '@visomi-stack/web-frontend-db';
 import { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
-import { dataEnvelopeSchema, syncCheckpointMessage, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  dataEnvelopeSchema,
+  deviceProofMessage,
+  membershipMessage,
+  membershipRecipient,
+  nextMembership,
+  syncCheckpointMessage,
+  type DeviceChallenge,
+  type DeviceDelivery,
+  type MembershipHead,
+  type MembershipPayload,
+  type MembershipPin,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 
 import { Session } from '../auth/session/session';
 import { DatabaseHttp } from '../shared/db/http';
@@ -20,7 +33,81 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function fixture(generation = 1, schemaVersion = 1, backedSample = false) {
+async function fixtureMembership(binding: WrappingContext) {
+  const runtime = membershipCrypto(crypto);
+  const sign = async (key: CryptoKey, message: string) => {
+    const bytes = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(message));
+
+    return encodeBytes(new Uint8Array(bytes));
+  };
+  const member = async (deviceId: string) => {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const publicKey = await crypto.subtle.exportKey('spki', pair.publicKey);
+    const challenge: DeviceChallenge = {
+      format: 'visomi.device-enrollment',
+      version: 1,
+      key: { ...binding.key, generation: 1 },
+      ownerId: binding.ownerId,
+      deviceId,
+      requestId: crypto.randomUUID(),
+      challenge: encodeBytes(new Uint8Array(32)),
+      expiresAt: '2026-11-28T12:00:00.000Z',
+      keys: { signing: encodeBytes(new Uint8Array(publicKey)), encryption: encodeBytes(new Uint8Array(422)) },
+    };
+    const proof = await sign(pair.privateKey, deviceProofMessage(challenge));
+
+    return { challenge, proof: { ...challenge, proof }, privateKey: pair.privateKey };
+  };
+  const primary = await member(binding.deviceId);
+  const peer = await member(crypto.randomUUID());
+  const delivery = async (recipient: DeviceChallenge, generation: number): Promise<DeviceDelivery> => {
+    const addressed = await membershipRecipient(runtime, recipient, { ...binding.key, generation });
+
+    return {
+      format: 'visomi.device-key',
+      version: 1,
+      algorithm: 'RSA-OAEP-3072-SHA-256',
+      binding: addressed,
+      ciphertext: encodeBytes(new Uint8Array(384)),
+    };
+  };
+  const signRecord = async (change: MembershipPayload['change'], head?: MembershipHead) => {
+    const payload: MembershipPayload = {
+      ownerId: binding.ownerId,
+      signer: binding.deviceId,
+      epoch: (head?.pin.epoch ?? 0) + 1,
+      key: { ...binding.key, generation: change.kind === 'rotate' ? 2 : 1 },
+      previous: head?.pin.checkpoint ?? null,
+      change,
+    };
+    const next = await nextMembership(runtime, payload, head);
+    const signature = await sign(primary.privateKey, membershipMessage(payload));
+
+    return { head: next, record: { version: 2 as const, payload, next: next.pin.checkpoint, signature } };
+  };
+  const genesis = await signRecord({ kind: 'bootstrap', memberKind: 'device', proof: primary.proof });
+  const shared = await delivery(peer.challenge, 1);
+  const joined = await signRecord(
+    {
+      kind: 'approve',
+      memberKind: 'device',
+      proof: peer.proof,
+      delivery: shared,
+    },
+    genesis.head,
+  );
+  const removed = await signRecord({ kind: 'revoke', deviceIds: [peer.challenge.deviceId] }, joined.head);
+  const rotatedDelivery = await delivery(primary.challenge, 2);
+  const rotated = await signRecord({ kind: 'rotate', deliveries: [rotatedDelivery] }, removed.head);
+
+  return {
+    pin: genesis.head.pin,
+    keys: primary.challenge.keys,
+    log: { ownerId: binding.ownerId, records: [genesis.record, joined.record, removed.record, rotated.record] },
+  };
+}
+
+async function fixture(generation = 1, schemaVersion = 1, backedSample = false, lostBootstrapReply = false) {
   const target = {
     tenantId: '11111111-1111-4111-8111-111111111111',
     scopeId: '22222222-2222-4222-8222-222222222222',
@@ -31,7 +118,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false) 
       product: 'synthetic-example',
       domain: 'private-resources',
       scope: { kind: 'resource', tenantId: target.tenantId, groupId: null, resourceId: target.scopeId },
-      generation: 2,
+      generation: lostBootstrapReply ? 1 : 2,
     },
     ownerId: '44444444-4444-4444-8444-444444444444',
     deviceId: '55555555-5555-4555-8555-555555555555',
@@ -60,17 +147,27 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false) 
     new TextEncoder().encode(syncCheckpointMessage(1, null, envelope)),
   );
   const checkpoint = encodeBytes(new Uint8Array(digest));
-  const keys = { signing: 'synthetic-signing', encryption: 'synthetic-encryption' };
+  const { keys, log, pin: genesisPin } = await fixtureMembership(binding);
+  const epoch = lostBootstrapReply ? 1 : 4;
+  let pin = lostBootstrapReply ? undefined : genesisPin;
   const initial = { cursor: 0, checkpoint: null, generation: 1, epoch: 1 };
   const commit = vi.fn(async () => undefined);
   const storage = {
     pin: vi.fn(async () => initial),
+    hasVerifiedControl: vi.fn(async () => !lostBootstrapReply),
     commit,
+    membershipPin: vi.fn(async () => pin),
+    bootstrapPin: vi.fn(async () => genesisPin),
+    advanceMembership: vi.fn(async (_id: string, _before: MembershipPin | undefined, next: MembershipPin) => {
+      pin = next;
+    }),
     advanceControl: vi.fn(async (_id: string, minimum: { epoch: number; generation: number }) => {
       initial.epoch = Math.max(initial.epoch, minimum.epoch);
       initial.generation = Math.max(initial.generation, minimum.generation);
     }),
-    unit: vi.fn(async () => envelope),
+    unit: vi.fn(async (_id: string, objectId: string) =>
+      !lostBootstrapReply && objectId === envelope.context.objectId ? envelope : undefined,
+    ),
     pending: vi.fn(async () => undefined),
     close: vi.fn(),
   };
@@ -80,9 +177,15 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false) 
     localBinding: vi.fn(async () => binding),
     localLatestBinding: vi.fn(async () => binding),
     canResume: vi.fn(() => true),
+    withSelected: vi.fn(async () => undefined),
     isOpen: vi.fn(() => true),
     connect: vi.fn(async () => undefined),
-    device: vi.fn(async () => ({ publicKeys: async () => keys, sign: vi.fn(), ready: true, lock: vi.fn() })),
+    device: vi.fn(async () => ({
+      publicKeys: async () => keys,
+      sign: vi.fn(),
+      ready: true,
+      lock: vi.fn(),
+    })),
     ready: signal(true),
     readEnvelope: vi.fn(async () => undefined),
     clearDisplay: vi.fn(),
@@ -91,25 +194,30 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false) 
     release: vi.fn(),
   };
   const api = {
-    vault: vi.fn(async (path: string) =>
-      path.endsWith('/devices')
-        ? {
-            key: binding.key,
-            epoch: 3,
-            phase: 'ready',
-            ...(backedSample ? { objectBackup: true as const } : {}),
-            devices: [{ id: binding.deviceId, ownerId: binding.ownerId, ...keys, revokedAt: null }],
-          }
-        : {
-            protocol: 1,
-            generation: Math.max(2, generation),
-            epoch: 3,
-            phase: 'ready',
-            head: { cursor: 1, checkpoint },
-            events: [{ cursor: 1, checkpoint, previousCheckpoint: envelope.context.previousCheckpoint, envelope }],
-            more: false,
-          },
-    ),
+    vault: vi.fn(async (path: string, _body?: { head: { cursor: number } }) => {
+      if (path.endsWith('/devices')) {
+        return {
+          key: binding.key,
+          epoch,
+          phase: 'ready',
+          membership: lostBootstrapReply ? { ...log, records: log.records.slice(0, 1) } : log,
+          ...(backedSample ? { objectBackup: true as const } : {}),
+          devices: [{ id: binding.deviceId, ownerId: binding.ownerId, ...keys, revokedAt: null }],
+        };
+      }
+
+      return {
+        protocol: 1,
+        generation: Math.max(binding.key.generation, generation),
+        epoch,
+        phase: 'ready',
+        head: lostBootstrapReply ? { cursor: 0, checkpoint: null } : { cursor: 1, checkpoint },
+        events: lostBootstrapReply
+          ? []
+          : [{ cursor: 1, checkpoint, previousCheckpoint: envelope.context.previousCheckpoint, envelope }],
+        more: false,
+      };
+    }),
   };
 
   TestBed.configureTestingModule({
@@ -147,7 +255,66 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false) 
   };
 }
 
-it('resumes a rate-limited restore from its verified page without committing partial state', async () => {
+it('promotes a staged bootstrap pin after a lost reply and reuses it for the opening pull', async () => {
+  const f = await fixture(1, 1, true, true);
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, undefined, 'verify');
+
+  expect(f.storage.bootstrapPin).toHaveBeenCalledOnce();
+  expect(f.storage.advanceMembership).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    undefined,
+    expect.objectContaining({ epoch: 1 }),
+  );
+
+  expect(f.commit).not.toHaveBeenCalled();
+
+  await f.resource.synchronize(f.target, false);
+
+  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['devices', 'pull']);
+  expect(f.commit).toHaveBeenCalledOnce();
+  expect(f.resource.verifiedCursor()).toBe(0);
+  expect(f.resource.synchronized()).toBe(true);
+});
+
+it('keeps the retained PIN vault open when the signed membership refresh is throttled', async () => {
+  const f = await fixture(1, 1, true);
+  const pin = new TextEncoder().encode('012345');
+  const local = { ...f.binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+
+  f.vault.localLatestBinding.mockResolvedValue(local);
+  f.api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false, pin);
+
+  expect(f.vault.lockContext).not.toHaveBeenCalled();
+  expect(f.api.vault).toHaveBeenCalledOnce();
+  expect(f.resource.membership()).toBeNull();
+  expect(f.commit).not.toHaveBeenCalled();
+});
+
+it('restores the retained PIN vault locally and verifies membership on the first authorized sync', async () => {
+  const f = await fixture(1, 1, true);
+  const pin = new TextEncoder().encode('012345');
+  const local = { ...f.binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+
+  f.vault.localLatestBinding.mockResolvedValue(local);
+
+  await f.resource.unlock(f.target, '', false, pin, 'local');
+
+  expect(f.api.vault).not.toHaveBeenCalled();
+  expect(f.vault.lockContext).not.toHaveBeenCalled();
+  expect(f.resource.membership()).toBeNull();
+
+  await f.resource.synchronize(f.target, false);
+
+  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['devices', 'pull']);
+  expect(f.resource.synchronized()).toBe(true);
+});
+
+it('retries a throttled restore page and commits the complete pull without restarting', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval'] });
+
   const f = await fixture(1, 1, true);
   const request = f.api.vault.getMockImplementation()!;
   const secondEnvelope = dataEnvelopeSchema.parse({
@@ -159,41 +326,50 @@ it('resumes a rate-limited restore from its verified page without committing par
     new TextEncoder().encode(syncCheckpointMessage(2, f.checkpoint, secondEnvelope)),
   );
   const head = { cursor: 2, checkpoint: encodeBytes(new Uint8Array(digest)) };
-  let pages = 0;
+  const cursors: number[] = [];
+  let throttled!: () => void;
+  const rateLimited = new Promise<void>((resolve) => (throttled = resolve));
 
-  f.api.vault.mockImplementation(async (path) => {
+  f.api.vault.mockImplementation(async (path, body?: { head: { cursor: number } }) => {
     const reply = await request(path);
 
     if (!reply.events) {
       return reply;
     }
 
-    pages++;
+    const cursor = body!.head.cursor;
 
-    if (pages === 2) {
-      throw new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '1' }) });
+    cursors.push(cursor);
+
+    if (cursors.length === 2) {
+      throttled();
+
+      throw new HttpErrorResponse({ status: 429, headers: new HttpHeaders({ 'Retry-After': '2' }) });
     }
 
     return {
       ...reply,
       head,
-      more: pages === 1,
-      events: pages === 1 ? reply.events : [{ ...head, previousCheckpoint: f.checkpoint, envelope: secondEnvelope }],
+      more: cursor === 0,
+      events: cursor === 0 ? reply.events : [{ ...head, previousCheckpoint: f.checkpoint, envelope: secondEnvelope }],
     };
   });
 
-  vi.useFakeTimers();
-  const opening = f.resource.unlock(f.target, 'synthetic.example.test', false);
+  const restore = f.resource.unlock(f.target, 'synthetic.example.test', false);
 
-  await vi.waitFor(() => expect(pages).toBe(2));
+  await rateLimited;
 
+  await vi.advanceTimersByTimeAsync(1_999);
+
+  expect(cursors).toEqual([0, 1]);
   expect(f.commit).not.toHaveBeenCalled();
 
-  await vi.advanceTimersByTimeAsync(1_000);
+  await vi.advanceTimersByTimeAsync(1);
 
-  await opening;
+  await restore;
 
-  expect(pages).toBe(3);
+  expect(cursors).toEqual([0, 1, 1]);
+  expect(f.api.vault.mock.calls.filter(([path]) => path.endsWith('/devices'))).toHaveLength(1);
   expect(f.commit).toHaveBeenCalledOnce();
   expect(f.commit).toHaveBeenCalledWith(expect.any(String), f.initial, expect.objectContaining(head), [
     expect.objectContaining({ envelope: f.envelope }),
@@ -220,7 +396,7 @@ it('authenticates and displays an authorized historical generation while retaini
   expect(f.commit).toHaveBeenCalledWith(
     expect.any(String),
     f.initial,
-    { cursor: 1, checkpoint: f.checkpoint, generation: 2, epoch: 3 },
+    { cursor: 1, checkpoint: f.checkpoint, generation: 2, epoch: 4 },
     [expect.objectContaining({ envelope: f.envelope })],
   );
 
@@ -247,7 +423,7 @@ it('rejects a late binding lookup before it can reconnect an obsolete vault', as
   const f = await fixture();
   let resolve!: (value: WrappingContext) => void;
 
-  f.vault.localBinding.mockImplementationOnce(
+  f.vault.localLatestBinding.mockImplementationOnce(
     () =>
       new Promise((done) => {
         resolve = done;
@@ -256,7 +432,7 @@ it('rejects a late binding lookup before it can reconnect an obsolete vault', as
   const old = f.resource.unlock(f.target, 'synthetic.example.test', false);
   const rejected = expect(old).rejects.toMatchObject({ code: 'stale-operation' });
 
-  await vi.waitFor(() => expect(f.vault.localBinding).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(f.vault.localLatestBinding).toHaveBeenCalledTimes(1));
 
   f.resource.close();
   resolve(f.binding);
@@ -301,34 +477,36 @@ it('does not resume an old save after another object is unlocked in the same sco
       }),
   );
   const old = f.resource.save(f.target, 'Old private draft');
-  const rejected = expect(old).rejects.toMatchObject({ code: 'stale-operation' });
 
   f.resource.close();
-  f.storage.unit.mockResolvedValueOnce(undefined as never);
 
-  await f.resource.unlock(
-    { ...f.target, objectId: '66666666-6666-4666-8666-666666666666' },
-    'synthetic.example.test',
-    false,
-  );
+  let reads: number;
 
-  const reads = f.vault.readEnvelope.mock.calls.length;
+  try {
+    await f.resource.unlock(
+      { ...f.target, objectId: '66666666-6666-4666-8666-666666666666' },
+      'synthetic.example.test',
+      false,
+    );
 
-  resolve(undefined);
+    reads = f.vault.readEnvelope.mock.calls.length;
+  } finally {
+    resolve(undefined);
 
-  await rejected;
+    await expect(old).rejects.toMatchObject({ code: 'stale-operation' });
+  }
 
   expect(f.vault.readEnvelope.mock.calls).toHaveLength(reads);
   expect(f.resource.pending()).toBe(false);
   expect(f.resource.synchronized()).toBe(true);
 });
 
-it('restores an already opened local scope for its new view without any roster or synchronization request', async () => {
+it('restores an already opened local scope for its new view with a membership refresh before synchronization', async () => {
   const f = await fixture();
 
   await f.resource.resume(f.target, 'synthetic.example.test');
 
-  expect(f.api.vault).not.toHaveBeenCalled();
+  expect(f.api.vault.mock.calls).toEqual([[expect.stringMatching(/\/devices$/), undefined, expect.any(AbortSignal)]]);
   expect(f.vault.canResume).toHaveBeenCalledWith(f.binding);
   expect(f.vault.connect).toHaveBeenCalledWith(
     f.binding,
@@ -381,7 +559,7 @@ it('retains the authorized roster epoch and generation through navigation before
 
   await vi.waitFor(() => expect(f.api.vault.mock.calls.some(([path]) => path.endsWith('/sync/pull'))).toBe(true));
 
-  expect(f.initial.epoch).toBe(3);
+  expect(f.initial.epoch).toBe(4);
   expect(f.commit).not.toHaveBeenCalled();
   f.resource.close();
 
@@ -390,13 +568,13 @@ it('retains the authorized roster epoch and generation through navigation before
   f.api.vault.mockImplementation(async (path) => {
     const page = await request(path);
 
-    return { ...page, epoch: 2 };
+    return page.events ? { ...page, epoch: 2 } : page;
   });
 
   await expect(f.resource.synchronize(f.target)).rejects.toMatchObject({ code: 'context-mismatch' });
 
   expect(f.commit).not.toHaveBeenCalled();
-  expect(f.initial).toEqual({ cursor: 0, checkpoint: null, generation: 2, epoch: 3 });
+  expect(f.initial).toEqual({ cursor: 0, checkpoint: null, generation: 2, epoch: 4 });
 
   const page = await request('/sync/pull');
 
@@ -405,15 +583,17 @@ it('retains the authorized roster epoch and generation through navigation before
   await canceled;
 });
 
-it('invalidates cached custody when the authorized roster no longer approves its device', async () => {
+it('rejects unsigned removal of the local device without committing new sync state', async () => {
   const f = await fixture();
+  const read = f.api.vault.getMockImplementation()!;
 
-  f.api.vault.mockResolvedValueOnce({ key: f.binding.key, epoch: 3, phase: 'ready', devices: [] });
+  f.api.vault.mockImplementationOnce(async (path) => {
+    const registry = await read(path);
 
-  await expect(f.resource.unlock(f.target, 'synthetic.example.test', false)).rejects.toMatchObject({
-    code: 'recovery-required',
+    return { ...registry, devices: [] };
   });
 
-  expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
+  await expect(f.resource.unlock(f.target, 'synthetic.example.test', false)).rejects.toMatchObject({ code: 'corrupt' });
+
   expect(f.commit).not.toHaveBeenCalled();
 });

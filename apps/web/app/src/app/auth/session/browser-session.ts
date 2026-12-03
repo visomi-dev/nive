@@ -166,6 +166,10 @@ export class BrowserSession implements Session {
     this.value.set({ authenticated, user, access, method, nextStep });
     this.state.set('ready');
 
+    if (this.rendered() && previous.access !== 'anonymous' && access === 'anonymous') {
+      void this.loadProviders();
+    }
+
     if (broadcast) {
       this.channel?.postMessage('session-changed');
     }
@@ -178,6 +182,10 @@ export class BrowserSession implements Session {
     this.value.set(anonymousSession);
     this.state.set('ready');
     this.channel?.postMessage('session-changed');
+
+    if (this.rendered()) {
+      void this.loadProviders();
+    }
   }
 
   invalidateToken(): void {
@@ -277,7 +285,11 @@ export class BrowserSession implements Session {
     }
 
     this.destroyRef.onDestroy(() => view.removeEventListener('focus', refresh));
-    void this.load(true);
-    void this.loadProviders();
+    void this.load(true).then(() => {
+      // Signed-in settings load provider options on demand.
+      if (!this.full()) {
+        void this.loadProviders();
+      }
+    });
   });
 }

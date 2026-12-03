@@ -1,11 +1,10 @@
-import { Component, afterNextRender, computed, effect, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 
 import { ExampleVaultDevices } from '../../../db/example-vault-devices/example-vault-devices';
 import { exampleTargetSchema } from '../../../db/example-contracts';
-import { DatabaseHttp } from '../../../shared/db/http';
 import { ExampleVaultProfile } from '../../../db/example-vault-profile';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Heading, Text, Link, Card } from '../../../ui';
@@ -18,7 +17,7 @@ import { Session } from '../session';
 @Component({
   selector: 'app-security',
   imports: [NavigationHeading, Heading, Text, Link, Card, RouterLink, AuthFeedback, ExampleVaultDevices],
-  providers: [Action, AuthHttp, Methods, DatabaseHttp, ExampleVaultProfile],
+  providers: [Action, AuthHttp, Methods, ExampleVaultProfile],
   templateUrl: './security.html',
 })
 export class Security {
@@ -47,6 +46,9 @@ export class Security {
 
     return target.success ? [target.data] : [];
   });
+  protected readonly vaultPairingTarget = computed(() =>
+    this.pairingBackedSample() ? this.pairingTargets()[0] : undefined,
+  );
   protected readonly pairingRequestId = computed(() => {
     const target = this.pairingTargets()[0];
     const parsed = exampleVaultPairingLinkSchema.safeParse({ ...target, requestId: this.params().get('requestId') });
@@ -79,14 +81,20 @@ export class Security {
     });
   });
 
-  private readonly initialize = afterNextRender(
-    () =>
-      void this.action.run(async () => {
-        const methods = await this.api.list();
+  private readonly loadMethods = effect(() => {
+    if (!this.rendered() || this.vaultPairingTarget() || this.methods()) {
+      return;
+    }
 
-        this.methods.set(methods);
+    untracked(
+      () =>
+        void this.action.run(async () => {
+          const methods = await this.api.list();
 
-        await this.session.loadProviders();
-      }),
-  );
+          this.methods.set(methods);
+
+          await this.session.loadProviders();
+        }),
+    );
+  });
 }

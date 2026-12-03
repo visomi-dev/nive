@@ -19,7 +19,12 @@ export type VaultState =
   | 'origin-mismatch'
   | 'pin-invalid';
 export type VaultFailure =
-  VaultState | 'stale-operation' | 'revision-conflict' | 'unsupported-version' | 'passkey-not-registered';
+  | VaultState
+  | 'stale-operation'
+  | 'revision-conflict'
+  | 'unsupported-version'
+  | 'passkey-not-registered'
+  | 'unlock-to-update';
 
 export class VaultError extends Error {
   constructor(readonly code: VaultFailure) {

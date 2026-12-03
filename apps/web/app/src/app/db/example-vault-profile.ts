@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Service, inject } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 
 import { DatabaseHttp } from '../shared/db/http';
 
@@ -10,15 +10,49 @@ export class ExampleVaultProfile {
   private readonly api = inject(DatabaseHttp);
   private readonly document = inject(DOCUMENT);
 
-  async load() {
-    try {
-      const raw = await this.api.vault('/policy');
-      const profile = readExampleProfile(raw, this.document.defaultView?.location.origin);
+  private readonly value = signal<ReturnType<typeof readExampleProfile> | undefined>(undefined);
+
+  private controller = new AbortController();
+
+  readonly current = this.value.asReadonly();
+
+  supports(backed: boolean): boolean {
+    const profile = this.current();
+
+    return Boolean(backed ? profile : profile?.hybridHarness);
+  }
+
+  hydrate() {
+    const { signal } = this.controller;
+
+    const request = this.api.vault('/policy', undefined, signal).then((raw) => {
+      signal.throwIfAborted();
+      const profile = this.parse(raw);
+
+      this.value.set(profile);
 
       return profile;
-    } catch {
-      // The reference action exists only in the explicit synthetic API composition.
-      return undefined;
-    }
+    });
+
+    // A workspace with verified local PIN custody can proceed while this request settles.
+    void request.catch(() => undefined);
+
+    return request;
   }
+
+  reset(): void {
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.value.set(undefined);
+  }
+
+  load() {
+    // The reference action exists only in the explicit synthetic API composition.
+    return this.api
+      .vault('/policy')
+      .then(this.parse)
+      .catch(() => undefined);
+  }
+
+  private readonly parse = (raw: unknown) => readExampleProfile(raw, this.document.defaultView?.location.origin);
 }

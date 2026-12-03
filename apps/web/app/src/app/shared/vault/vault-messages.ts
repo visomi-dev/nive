@@ -1,3 +1,5 @@
+import { HttpErrorResponse } from '@angular/common/http';
+
 export function vaultMessage(state: string): string {
   switch (state) {
     case 'recovery_setup_expired':
@@ -26,6 +28,8 @@ export function vaultMessage(state: string): string {
       return $localize`:@@vaultQuota:You’ve reached a storage or encryption limit.`;
     case 'recovery-required':
       return $localize`:@@vaultRecovery:This device doesn’t have a usable key. Use the product’s recovery or device approval process. Resetting a password won’t recover private data.`;
+    case 'unlock-to-update':
+      return $localize`:@@vaultUnlockToUpdate:Unlock with your passkey to update this device.`;
     case 'unsupported-prf':
       return $localize`:@@vaultNoPrf:This credential or browser can’t unlock private resources. Use a compatible device. The server can’t unlock this resource.`;
     case 'passkey-not-registered':
@@ -43,4 +47,18 @@ export function vaultMessage(state: string): string {
     default:
       return $localize`:@@vaultUnavailable:Private storage is unavailable on this device. The server can’t read your private data.`;
   }
+}
+
+export function vaultWorkspaceNotice(error: unknown, backedSample: boolean, pending: boolean): string {
+  if (backedSample && error instanceof HttpErrorResponse && error.status === 0 && pending) {
+    return '';
+  }
+
+  const code = error instanceof HttpErrorResponse ? error.error?.error : (error as { code?: unknown } | null)?.code;
+
+  if (backedSample && code === 'scope_access_denied') {
+    return $localize`:@@vaultBackedSampleDenied:This account doesn’t have access to the backup workspace.`;
+  }
+
+  return vaultMessage(typeof code === 'string' ? code : 'unavailable');
 }

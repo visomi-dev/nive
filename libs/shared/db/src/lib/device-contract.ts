@@ -88,7 +88,16 @@ export const approvedDeliverySchema = z.strictObject({
   ]),
 });
 export type ApprovedDelivery = z.infer<typeof approvedDeliverySchema>;
-export const signingPinSchema = z.strictObject({ deviceId: protocolIdSchema, signing: encodedBytes(91) });
+export const signingPinSchema = z.strictObject({
+  deviceId: protocolIdSchema,
+  signing: encodedBytes(91),
+  membership: z
+    .strictObject({
+      epoch: z.number().int().min(1).max(2_147_483_647),
+      checkpoint: encodedBytes(32),
+    })
+    .optional(),
+});
 export type SigningPin = z.infer<typeof signingPinSchema>;
 
 export function deviceActionMessage(input: Omit<DeviceAction, 'signature'>): string {

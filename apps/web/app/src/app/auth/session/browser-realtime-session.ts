@@ -79,7 +79,16 @@ export class BrowserRealtimeSession {
   }
 
   watchVault(authorize: () => Promise<unknown>, notify: (cursor: number) => void): () => void {
-    return this.open('/vault', (socket) => {
+    let refreshRequested = false;
+    const refresh = () => {
+      if (!refreshRequested) {
+        refreshRequested = true;
+        notify(0);
+      }
+    };
+    // Reconcile even when a socket cannot join, without racing every successful first join with an HTTP pull.
+    const fallback = setTimeout(refresh, 500);
+    const close = this.open('/vault', (socket) => {
       socket.auth = (reply) => {
         void authorize().then(
           (proof) => reply({ proof }),
@@ -87,10 +96,22 @@ export class BrowserRealtimeSession {
         );
       };
 
-      socket.on('connect', () => notify(0));
+      socket.on('connect', () => {
+        clearTimeout(fallback);
+        refreshRequested = false;
+        notify(0);
+      });
+
       socket.on('disconnect', (reason) => {
         if (reason === 'io server disconnect') {
+          refresh();
           socket.connect();
+        }
+      });
+
+      socket.on('connect_error', (error) => {
+        if (error.message === 'subscription_unavailable') {
+          refresh();
         }
       });
 
@@ -100,6 +121,11 @@ export class BrowserRealtimeSession {
         }
       });
     });
+
+    return () => {
+      clearTimeout(fallback);
+      close();
+    };
   }
 
   private open(namespace: string, configure: (socket: Socket) => void, failed?: () => void): () => void {

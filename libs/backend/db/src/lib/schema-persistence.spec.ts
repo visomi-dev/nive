@@ -6,6 +6,7 @@ import {
   backupStaging,
   keyChallenges,
   keyDevices,
+  keyMembership,
   keyScopes,
   opaqueCommands,
   opaqueEvents,
@@ -81,6 +82,21 @@ describe('persistence database security boundaries', () => {
     expect(scope.reference().foreignTable).toBe(scopes);
     expect(scope.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id']);
     expect(scope.onDelete).not.toBe('cascade');
+  });
+
+  it('keys membership transitions by scope and signed epoch', () => {
+    const membership = getTableConfig(keyMembership);
+    const [registry] = membership.foreignKeys;
+
+    expect(membership.primaryKeys[0].columns.map((column) => column.name)).toEqual([
+      'tenant_id',
+      'scope_id',
+      'domain',
+      'epoch',
+    ]);
+    expect(registry.reference().foreignTable).toBe(keyScopes);
+    expect(registry.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id', 'domain']);
+    expect(registry.onDelete).toBe('cascade');
   });
 
   it('declares ancestry, revision and role checks with scoped pagination indexes', () => {

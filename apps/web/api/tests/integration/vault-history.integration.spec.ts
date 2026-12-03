@@ -1,8 +1,16 @@
 import { expect, it } from 'vitest';
-import { approvedDeliverySchema, syncHeadSchema, type DeviceDelivery } from '@visomi-stack/shared-db';
+import {
+  membershipRecordSchema,
+  syncHeadSchema,
+  verifyMembershipRecord,
+  type DeviceDelivery,
+  type MembershipRecord,
+} from '@visomi-stack/shared-db';
+
+import { membershipCrypto } from '../../src/db/device-proof';
 
 import { fixture } from './support/persistence';
-import { authorize, boot, deliver, identity, push, request, vaultBase } from './support/vault';
+import { boot, deliver, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
 
 it('binds historical grants to the current signer, recipient, generation and exact approval body', async () => {
   const f = await fixture();
@@ -12,14 +20,42 @@ it('binds historical grants to the current signer, recipient, generation and exa
   const created = await f.owner.call(`${vaultBase(f.target)}/sync/push`, 'POST', push(signer, first));
 
   expect(created.status).toBe(200);
-  const rotation = { deliveries: [deliver(first, 2)] };
-  const rotated = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-    ...rotation,
-    authorization: authorize(signer, first.key, 1, 'rotate', rotation),
-  });
+  const path = vaultBase(f.target) + '/devices';
+  let head = await membershipHead(f.owner, f.target);
+  const commit = async (action: string, record: MembershipRecord) => {
+    await expect(f.owner.call(path + action, 'POST', record)).resolves.toMatchObject({ status: 200 });
 
-  expect(rotated.status).toBe(200);
-  const current = { ...first.key, generation: 2 };
+    const next = await verifyMembershipRecord(membershipCrypto, record, head);
+
+    head = next;
+  };
+  const rotate = async (deliveries: DeviceDelivery[]) => {
+    // These throwaway recipients have distinct signing identities and never open their deliveries.
+    const temporary = identity(signer.encryption);
+    const proof = await request(f.owner, f.target, temporary);
+    const accept = await transition(signer, head, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof),
+      ...(proof.key.generation > 1 ? { history: [deliver(proof, 1)] } : {}),
+    });
+
+    await commit('/approve', accept);
+
+    const revoke = await transition(signer, head, {
+      kind: 'revoke',
+      deviceIds: [temporary.id],
+    });
+
+    await commit('/revoke', revoke);
+
+    const rotation = await transition(signer, head, { kind: 'rotate', deliveries });
+
+    await commit('/rotate', rotation);
+  };
+
+  await rotate([deliver(first, 2)]);
 
   for (const variant of ['future', 'duplicate', 'recipient', 'unsigned'] as const) {
     const proof = await request(f.owner, f.target, recipient);
@@ -33,56 +69,55 @@ it('binds historical grants to the current signer, recipient, generation and exa
           : variant === 'recipient'
             ? [{ ...historical, binding: { ...historical.binding, ownerId: signer.id } }]
             : [historical];
-    const body = { proof, delivery, history };
-    const result = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...body,
-      authorization: authorize(signer, current, 2, 'approve', variant === 'unsigned' ? { proof, delivery } : body),
-    });
+    const change = { kind: 'approve' as const, memberKind: 'device' as const, proof, delivery };
+    const record = await transition(signer, head, variant === 'unsigned' ? change : { ...change, history });
+    const input = { ...record, payload: { ...record.payload, change: { ...change, history } } };
+    const result = await f.owner.call(path + '/approve', 'POST', input);
 
     expect(result.status).toBe(400);
-    expect(result.body).toEqual({ error: variant === 'unsigned' ? 'device_proof_invalid' : 'device_history_invalid' });
+    expect(result.body).toEqual({ error: 'device_proof_invalid' });
   }
 
   const proof = await request(f.owner, f.target, recipient);
-  const body = { proof, delivery: deliver(proof), history: [deliver(proof, 1)] };
-  const approved = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-    ...body,
-    authorization: authorize(signer, current, 2, 'approve', body),
-  });
+  const body = {
+    kind: 'approve' as const,
+    memberKind: 'device' as const,
+    proof,
+    delivery: deliver(proof),
+    history: [deliver(proof, 1)],
+  };
+  const approved = await transition(signer, head, body);
 
-  expect(approved.status).toBe(200);
-  const delivery = await f.owner.call(`${vaultBase(f.target)}/devices/${recipient.id}/delivery`);
+  await commit('/approve', approved);
+
+  const delivery = await f.owner.call(`${path}/${recipient.id}/delivery`);
 
   expect(delivery.status).toBe(200);
-  const value = approvedDeliverySchema.parse(delivery.body);
-
-  expect(value.witness).toEqual({ kind: 'enrollment', ...body });
+  expect(membershipRecordSchema.parse(delivery.body).payload.change).toEqual(body);
 
   const second = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
     'POST',
-    push(signer, first, syncHeadSchema.parse(created.body), 3, 1, undefined, 'record', 2),
+    push(signer, first, syncHeadSchema.parse(created.body), approved.payload.epoch, 1, undefined, 'record', 2),
   );
 
   expect(second.status).toBe(200);
-  const nextRotation = { deliveries: [deliver(first, 3), deliver(proof, 3)] };
-  const next = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-    ...nextRotation,
-    authorization: authorize(signer, current, 3, 'rotate', nextRotation),
-  });
 
-  expect(next.status).toBe(200);
-  const candidate = identity();
-  const latest = { ...current, generation: 3 };
+  await rotate([deliver(first, 3), deliver(proof, 3)]);
+
+  const candidate = identity(recipient.encryption);
 
   for (const complete of [false, true]) {
     const proof = await request(f.owner, f.target, candidate);
     const history = complete ? [deliver(proof, 1), deliver(proof, 2)] : [deliver(proof, 1)];
-    const body = { proof, delivery: deliver(proof), history };
-    const result = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...body,
-      authorization: authorize(signer, latest, 4, 'approve', body),
+    const body = await transition(signer, head, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof),
+      history,
     });
+    const result = await f.owner.call(path + '/approve', 'POST', body);
 
     expect(result.status).toBe(complete ? 200 : 409);
 

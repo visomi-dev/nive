@@ -1,4 +1,4 @@
-import type { DeviceProof, KeyDomain } from '@visomi-stack/shared-db';
+import type { DeviceProof, KeyDomain, MembershipRosterEntry } from '@visomi-stack/shared-db';
 
 import type { FixtureHost, ProtocolBrowser } from './browser-server';
 
@@ -77,11 +77,23 @@ export function initializeBrowserVault(
     const raw = await request.json();
     const challenge = await custody.prove(contracts.deviceChallengeSchema.parse(raw));
 
+    let membershipPin;
+
     if (bootstrap) {
+      const primary = await custody.signMembership({
+        ownerId,
+        key,
+        signer: binding.deviceId,
+        epoch: 1,
+        previous: null,
+        change: { kind: 'bootstrap', proof: challenge, memberKind: 'device' },
+      });
+
+      membershipPin = { epoch: 1, checkpoint: primary.next };
       const registered = await fetch(`${path}/devices/bootstrap`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
-        body: JSON.stringify(challenge),
+        body: JSON.stringify({ primary }),
       });
 
       if (!registered.ok) {
@@ -91,7 +103,7 @@ export function initializeBrowserVault(
 
     const replicaStorage = await api.IndexedDbReplicaStorage.open(indexedDB, ownerId);
 
-    host.client = { binding, vault, custody, challenge, storage: replicaStorage, path, csrf };
+    host.client = { binding, vault, custody, challenge, storage: replicaStorage, path, csrf, membershipPin };
 
     if (usePin) {
       host.client.enterPin = (correct) => {
@@ -128,20 +140,35 @@ export function approveBrowserRecipient(owner: ProtocolBrowser, proof: DevicePro
         encryption: proof.keys.encryption,
       };
       const delivery = await client.vault.deliver(binding, devices);
-      const body = { proof: contracts.deviceProofSchema.parse(proof), delivery };
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
-      const authorization = await client.custody.sign({
-        key: proof.key,
-        deviceId: client.binding.deviceId,
-        operationId: crypto.randomUUID(),
-        epoch: 1,
-        action: 'approve',
-        bodyHash: api.encodeBytes(new Uint8Array(digest)),
-      });
+      const roster = await fetch(`${client.path}/devices`);
+      const { membership } = await roster.json();
+
+      if (!client.membershipPin) {
+        throw new Error('synthetic_membership_pin_required');
+      }
+
+      const head = await contracts.verifyMembershipLog(
+        api.membershipCrypto(crypto),
+        membership,
+        client.membershipPin,
+        client.binding.ownerId,
+        client.binding.key,
+      );
+      const record = await client.custody.signMembership(
+        {
+          ownerId: head.ownerId,
+          key: head.key,
+          signer: client.binding.deviceId,
+          previous: head.pin.checkpoint,
+          epoch: head.pin.epoch + 1,
+          change: { kind: 'approve', memberKind: 'device', proof, delivery },
+        },
+        head,
+      );
       const approved = await fetch(`${client.path}/devices/approve`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-csrf-token': client.csrf },
-        body: JSON.stringify({ ...body, authorization }),
+        body: JSON.stringify(record),
       });
 
       if (!approved.ok) {
@@ -150,8 +177,11 @@ export function approveBrowserRecipient(owner: ProtocolBrowser, proof: DevicePro
 
       const keys = await client.custody.publicKeys();
 
-      const pin = { deviceId: client.binding.deviceId, signing: keys.signing };
-      const signer = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(pin)));
+      const pin = { deviceId: client.binding.deviceId, signing: keys.signing, membership: head.pin };
+      const signer = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(JSON.stringify([head.ownerId, pin])),
+      );
 
       return { pin, fingerprint: api.encodeBytes(new Uint8Array(signer)) };
     },
@@ -172,15 +202,57 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
       throw new Error('synthetic_delivery_failed');
     }
 
-    const delivery = await response.json();
-    const raw = contracts.approvedDeliverySchema.parse(delivery);
-    const rosterBody: { devices: { id: string; signing: string }[] } = await roster.json();
-    const signer = rosterBody.devices.find(({ id }) => id === raw.authorization.deviceId);
-    const pin = contracts.signingPinSchema.parse({ deviceId: signer?.id, signing: signer?.signing });
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(pin)));
+    const responseBody = await response.json();
 
-    if (api.encodeBytes(new Uint8Array(digest)) !== verifiedFingerprint) {
+    const record = contracts.membershipRecordSchema.parse(responseBody);
+    const rosterBody = await roster.json();
+    const log = contracts.membershipLogSchema.parse(rosterBody.membership);
+    const { change, previous, epoch } = record.payload;
+    const devices: (MembershipRosterEntry & { revokedAt: string | null })[] = rosterBody.devices;
+    const signer = devices.find(({ id }) => id === record.payload.signer);
+    const pin = contracts.signingPinSchema.parse({
+      deviceId: signer?.id,
+      signing: signer?.signing,
+      membership: { epoch: epoch - 1, checkpoint: previous },
+    });
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([log.ownerId, pin])));
+
+    if (!pin.membership || api.encodeBytes(new Uint8Array(digest)) !== verifiedFingerprint) {
       throw new Error('synthetic_approver_fingerprint_mismatch');
+    }
+
+    // The fingerprint authenticates the scope owner. The recipient account owns its local custody.
+    const head = await contracts.verifyMembershipLog(
+      api.membershipCrypto(crypto),
+      log,
+      pin.membership,
+      log.ownerId,
+      client.binding.key,
+    );
+
+    contracts.requireMembershipRoster(
+      head,
+      devices
+        .filter(({ revokedAt }) => !revokedAt)
+        .map(({ id, ownerId, signing, encryption }) => ({
+          id,
+          ownerId,
+          signing,
+          encryption,
+        })),
+    );
+
+    if (
+      head.members.get(client.binding.deviceId)?.challenge.ownerId !== client.binding.ownerId ||
+      change.kind !== 'approve' ||
+      !log.records.some(
+        (entry) =>
+          entry.next === record.next &&
+          entry.signature === record.signature &&
+          contracts.membershipMessage(entry.payload) === contracts.membershipMessage(record.payload),
+      )
+    ) {
+      throw new Error('synthetic_delivery_failed');
     }
 
     const challenge = client.challenge;
@@ -194,7 +266,7 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
       fingerprint,
       encryption: challenge.keys.encryption,
     };
-    const key = await client.custody.open(expected, raw, pin);
+    const key = await client.custody.openMembership(expected, change.delivery);
 
     try {
       await client.vault.install(client.binding, key);
@@ -202,7 +274,7 @@ export function installBrowserDelivery(member: ProtocolBrowser, verifiedFingerpr
       key.fill(0);
     }
 
-    return raw.authorization.epoch + 1;
+    return record.payload.epoch;
   }, verifiedFingerprint);
 }
 

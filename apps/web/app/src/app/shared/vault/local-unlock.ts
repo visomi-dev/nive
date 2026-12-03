@@ -1,8 +1,15 @@
-import { PrfUnlock, replicaId } from '@visomi-stack/web-frontend-db';
-import { VaultError, type WrappingContext, type KeyDomain, type VaultUnlock } from '@visomi-stack/shared-db';
+import { BrowserVault, PinUnlock, PrfUnlock, WebCryptoCipher, replicaId } from '@visomi-stack/web-frontend-db';
+import {
+  VaultError,
+  type VaultState,
+  type WrappingContext,
+  type KeyDomain,
+  type VaultUnlock,
+} from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../db/database';
 
+import { vaultLockChannel } from './vault-auto-lock';
 import type { VaultSession } from './vault-session';
 
 export function browserPrfUnlock(view: Window, rpId: string): PrfUnlock {
@@ -17,6 +24,27 @@ export function devicePrfUnlock(view: Window | null, binding: WrappingContext, r
   }
 
   return browserPrfUnlock(view, rpId).forDevice(binding, signal);
+}
+
+export function vaultBindingUnlock(view: Window, rpId: string, binding: WrappingContext, pin?: Uint8Array) {
+  return binding.method === 'pin-argon2id'
+    ? new PinUnlock(async () => Uint8Array.from(pin!))
+    : browserPrfUnlock(view, rpId);
+}
+
+export function createBrowserVault(
+  view: Window,
+  rpId: string,
+  context: WrappingContext,
+  storage: Awaited<ReturnType<ClientDatabase['vault']>>,
+  pin: Uint8Array | undefined,
+  onLock: () => void,
+  onState: (state: VaultState) => void,
+): BrowserVault {
+  const channel = vaultLockChannel(context.ownerId, onLock);
+  const unlock = vaultBindingUnlock(view, rpId, context, pin);
+
+  return new BrowserVault(context.ownerId, storage, unlock, new WebCryptoCipher(view.crypto), onState, channel);
 }
 
 /** Open the note and its signing identity under the same explicit gesture. */

@@ -1,4 +1,12 @@
-import { VaultError, wrappingContextSchema, type VaultUnlock, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  parseProductPolicy,
+  VaultError,
+  keyDomainId,
+  wrappingContextSchema,
+  type ProductPolicy,
+  type VaultUnlock,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 
 /** Explicit user-held recovery source. There is no cloud/password fallback or default recovery actor. */
 export class UserHeldRecovery implements VaultUnlock {
@@ -53,5 +61,50 @@ export class UserHeldRecovery implements VaultUnlock {
   cancel(): void {
     this.controller?.abort();
     this.controller = undefined;
+  }
+}
+
+export function assertRecoveryPolicy(
+  input: ProductPolicy,
+  binding: WrappingContext,
+  current?: WrappingContext,
+  requireUnlocked = false,
+): void {
+  const policy = parseProductPolicy(input);
+  const domain = policy.domains.find((domain) => domain.domain === binding.key.domain);
+
+  if (
+    binding.method !== 'recovery-key' ||
+    policy.product !== binding.key.product ||
+    domain?.readers !== 'client-keys-only' ||
+    domain.recovery !== 'user-held-recovery-key' ||
+    domain.keyScope !== binding.key.scope.kind
+  ) {
+    throw new VaultError('recovery-required');
+  }
+
+  if (requireUnlocked) {
+    const keyIsOpen =
+      current && keyDomainId(binding.ownerId, current.key) === keyDomainId(binding.ownerId, binding.key);
+
+    if (!keyIsOpen) {
+      throw new VaultError('recovery-required');
+    }
+  }
+}
+
+export async function withRecoverySecret<T>(
+  unlock: VaultUnlock,
+  context: WrappingContext,
+  work: (secret: Uint8Array) => Promise<T>,
+): Promise<T> {
+  const secret = await unlock.secret(context);
+
+  try {
+    const result = await work(secret);
+
+    return result;
+  } finally {
+    secret.fill(0);
   }
 }

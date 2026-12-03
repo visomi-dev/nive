@@ -45,6 +45,14 @@ export async function requireHistory(
     previous = generation;
   }
 
+  const required = await requiredHistoryGenerations(context, key);
+
+  if (required.some((generation) => !history.some((item) => item.binding.key.generation === generation))) {
+    throw new HttpError(409, 'device_history_required');
+  }
+}
+
+export async function requiredHistoryGenerations(context: ScopeAccess, key: KeyDomain): Promise<number[]> {
   const events = vaultSchema.opaqueEvents;
   const required = await context.tx
     .selectDistinct({
@@ -60,12 +68,8 @@ export async function requireHistory(
     )
     .limit(66);
 
-  if (
-    required.some(
-      ({ generation }) =>
-        generation !== key.generation && !history.some((item) => item.binding.key.generation === generation),
-    )
-  ) {
-    throw new HttpError(409, 'device_history_required');
-  }
+  return required
+    .map(({ generation }) => generation)
+    .filter((generation) => generation !== key.generation)
+    .sort((left, right) => left - right);
 }

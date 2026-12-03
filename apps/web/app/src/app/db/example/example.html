@@ -1,3 +1,5 @@
+@let recoveryUrl = workspace.privateResource.recovery.recoveryDownload();
+
 @if (workspace.backedSample) {
   <h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault example</h1>
 }
@@ -7,30 +9,28 @@
   [class.max-w-3xl]="!workspace.backedSample"
   [class.mx-auto]="workspace.backedSample"
   [class.max-w-xl]="workspace.backedSample"
-  [attr.aria-busy]="workspace.busy()"
+  [attr.aria-busy]="workspace.busy() && !recoveryUrl && !(workspace.backedSample && workspace.vaultReady())"
 >
   @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
-  @if (!configuredVaultLocked) {
+  @if (!workspace.backedSample && !configuredVaultLocked) {
     <header class="space-y-3">
-      @if (workspace.backedSample) {
-        <p appUI tone="muted" i18n="@@vaultBackedSampleExplanation">
-          Write a note here and it backs up automatically. Your browser encrypts it before it leaves this device. You
-          can open the same note on a linked device.
-        </p>
-      } @else {
-        <h1 appUI appNavigationHeading i18n="@@persistenceExampleHeading">Hybrid persistence example</h1>
+      <h1 appUI appNavigationHeading i18n="@@persistenceExampleHeading">Hybrid persistence example</h1>
 
-        <p appUI tone="muted" i18n="@@persistenceExampleDescription">
-          This development example uses test workspaces. The service can read account identity and operational notes.
-          Unlock private resources separately on this device.
-        </p>
-      }
+      <p appUI tone="muted" i18n="@@persistenceExampleDescription">
+        This development example uses test workspaces. The service can read account identity and operational notes.
+        Unlock private resources separately on this device.
+      </p>
     </header>
+  } @else if (workspace.backedSample && !configuredVaultLocked && !workspace.canInitialize() && !recoveryUrl) {
+    <p appUI tone="muted" i18n="@@vaultBackedSampleExplanation">
+      Write a note here and it backs up automatically. Your browser encrypts it before it leaves this device. You can
+      open the same note on a linked device.
+    </p>
   }
 
-  @if (workspace.backedSample && workspace.loading() && !workspace.available()) {
+  @if (workspace.backedSample && workspace.loading() && !workspace.canUnlockPin()) {
     <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
-  } @else if (!workspace.available()) {
+  } @else if (!workspace.canUnlockPin()) {
     @if (workspace.backedSample) {
       <p role="status" i18n="@@vaultBackupUnavailable">The Vault backup service is unavailable right now.</p>
     } @else {
@@ -159,256 +159,407 @@
     >
       Create a test workspace
     </button>
-  } @else if (workspace.privateResource.recovery.recoveryDownload(); as url) {
-    <section appUI="card" class="space-y-3">
-      <h2 appUI i18n="@@vaultSaveRecoveryTitle">Save your recovery key</h2>
+  } @else if (recoveryUrl) {
+    <section appUI="card" aria-labelledby="vault-recovery-heading">
+      @if (workspace.backedSample && !workspace.enrolled()) {
+        <ng-container [ngTemplateOutlet]="setupSteps" [ngTemplateOutletContext]="{ $implicit: 2 }" />
+      }
 
-      <p appUI i18n="@@vaultSaveRecoveryHelp">
+      <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
+        Save your recovery key
+      </h2>
+
+      <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
         Keep this file somewhere safe outside this device. You’ll need it to recover this vault if you lose access to
         your devices.
       </p>
 
       <a
-        appUI
-        [href]="url"
-        [download]="'vault-recovery-' + workspace.target()?.scopeId + '.json'"
+        appUI="button"
+        class="self-start"
+        [href]="recoveryUrl"
+        [download]="'vault-recovery-' + workspace.target()?.scopeId + '.txt'"
         (click)="workspace.privateResource.recovery.downloaded.set(true)"
         i18n="@@vaultDownloadRecovery"
       >
-        Download recovery key
+        Download recovery key (.txt)
       </a>
 
-      <button
-        appUI
-        type="button"
-        [disabled]="!workspace.privateResource.recovery.downloaded()"
-        (click)="workspace.privateResource.recovery.confirmRecovery()"
-        i18n="@@vaultConfirmRecovery"
-      >
-        I saved my recovery key
-      </button>
+      <div class="grid gap-2">
+        <p appUI tone="muted" id="vault-recovery-confirm-help" role="status">
+          @if (workspace.privateResource.recovery.downloaded()) {
+            <ng-container i18n="@@vaultRecoveryConfirmReady">Confirm once you’ve saved the file.</ng-container>
+          } @else {
+            <ng-container i18n="@@vaultRecoveryConfirmHelp">Download the file to enable confirmation.</ng-container>
+          }
+        </p>
+
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          class="justify-self-start"
+          aria-describedby="vault-recovery-confirm-help"
+          [disabled]="!workspace.privateResource.recovery.downloaded()"
+          (click)="confirmRecovery()"
+          i18n="@@vaultConfirmRecovery"
+        >
+          I saved my recovery key
+        </button>
+      </div>
     </section>
   } @else if (configuredVaultLocked) {
     <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
-  } @else {
-    @if (!workspace.backedSample) {
-      <section class="space-y-4 rounded-xl border p-5">
-        <h2 appUI i18n="@@persistenceCloudHeading">Operational note · service-readable</h2>
+  } @else if (workspace.backedSample && workspace.canInitialize()) {
+    <section appUI="card" aria-labelledby="vault-setup-heading">
+      <ng-container [ngTemplateOutlet]="setupSteps" [ngTemplateOutletContext]="{ $implicit: 1 }" />
 
-        <form class="space-y-4" (submit)="$event.preventDefault(); workspace.saveCloud()">
-          <app-field
-            control-id="operations-note"
-            label="Operational content"
-            i18n-label="@@persistenceCloudLabel"
-            description="Authorized services can read and process the contents of this note."
-            i18n-description="@@persistenceCloudDescription"
-            #cloudField="appField"
+      <h2 appUI uiSize="sm" id="vault-setup-heading" i18n="@@vaultSetupMethodTitle">Choose an unlock method</h2>
+
+      @if (workspace.showPrf() && !workspace.pinSetupSelected()) {
+        <div appUI="card" tone="subtle" padding="sm">
+          <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">
+            Use a passkey already registered to this account.
+          </p>
+
+          <button
+            appUI
+            type="button"
+            class="self-start"
+            aria-describedby="vault-passkey-help"
+            [disabled]="workspace.busy()"
+            (click)="workspace.unlock(true)"
+            i18n="@@vaultPrfSetup"
           >
-            <textarea
-              appUI
-              id="operations-note"
-              name="operations-note"
-              rows="3"
-              maxlength="8192"
-              #cloudText
-              [attr.aria-describedby]="cloudField.describedBy()"
-              [value]="workspace.cloudDraft()"
-              [disabled]="workspace.busy()"
-              (input)="workspace.editOperationalNote(cloudText.value)"
-            ></textarea>
-          </app-field>
-
-          <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@persistenceSaveCloud">
-            Save operational note
+            Set up with a passkey
           </button>
-        </form>
-      </section>
-    }
-
-    <section class="space-y-4 rounded-xl border p-5">
-      @if (workspace.backedSample && !workspace.vaultReady()) {
-        <h2 appUI i18n="@@vaultBackedSampleNote">Vault note</h2>
-      } @else if (!workspace.backedSample) {
-        <h2 appUI i18n="@@vaultHeading">Private resource</h2>
-      }
-
-      @if (!workspace.backedSample && workspace.canPair()) {
-        <a appUI routerLink="/security" [queryParams]="workspace.pairingParams()" i18n="@@vaultDevicesTitle">
-          Vault devices
-        </a>
-      }
-
-      @if (!workspace.backedSample) {
-        <p role="status">{{ workspace.status() }}</p>
-      }
-
-      @if (!workspace.backedSample) {
-        <p appUI tone="muted" i18n="@@persistencePrivateLimits">
-          Private content is encrypted before synchronization. This synthetic profile has no recovery: losing all usable
-          keys can permanently lose access. Password reset does not recover private content.
-        </p>
-      }
-
-      @if (workspace.backedSample && workspace.canPair() && !workspace.hasBinding()) {
-        <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          To restore the note on this browser, link it from a device that can open your vault or use your saved recovery
-          key in Vault devices.
-        </p>
-      }
-
-      @if (workspace.backedSample && workspace.canInitialize() && workspace.showPrf() && !workspace.vaultReady()) {
-        <p appUI tone="muted" i18n="@@vaultSetupConfirm">
-          Use a passkey you’ve already registered for this account to set up the vault on this device.
-        </p>
-      }
-
-      @if (
-        workspace.backedSample &&
-        workspace.canInitialize() &&
-        workspace.showPrf() &&
-        !workspace.hasBinding() &&
-        !workspace.pinSetupSelected()
-      ) {
-        <button
-          appUI
-          type="button"
-          variant="secondary"
-          [disabled]="workspace.busy()"
-          (click)="workspace.selectPinSetup()"
-          i18n="@@vaultAlternativePin"
-        >
-          Use a PIN instead
-        </button>
-      }
-
-      @if (
-        workspace.showPrf() &&
-        !workspace.pinSetupSelected() &&
-        !workspace.vaultReady() &&
-        (!workspace.backedSample || workspace.canInitialize())
-      ) {
-        <div class="flex flex-wrap gap-3">
-          @if (!workspace.backedSample) {
-            <button
-              appUI
-              type="button"
-              [disabled]="workspace.busy() || workspace.vaultReady()"
-              (click)="workspace.unlock()"
-              i18n="@@vaultUnlock"
-            >
-              Unlock with a passkey
-            </button>
-          }
-
-          @if (workspace.canInitialize()) {
-            <button
-              appUI
-              type="button"
-              [variant]="workspace.backedSample ? 'primary' : 'secondary'"
-              [disabled]="workspace.busy() || workspace.vaultReady()"
-              (click)="workspace.unlock(true)"
-            >
-              @if (workspace.backedSample) {
-                <span i18n="@@vaultPrfSetup">Set up with a passkey</span>
-              } @else {
-                <span i18n="@@persistenceInitializePrivate">Set up an empty private resource</span>
-              }
-            </button>
-          }
         </div>
       }
 
-      @if (
-        workspace.backedSample &&
-        workspace.canInitialize() &&
-        workspace.showPin() &&
-        !workspace.vaultReady() &&
-        !workspace.pinSetupSelected() &&
-        !workspace.resumingPinSetup()
-      ) {
-        <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
+      @if (workspace.showPin() || (workspace.showPrf() && !workspace.hasBinding())) {
+        @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();
+        <div appUI="card" tone="subtle" padding="sm">
+          @if (!workspace.showPrf() && !enteringPin) {
+            <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
+          }
 
-        <button appUI type="button" [disabled]="workspace.busy()" (click)="workspace.selectPinSetup()">
-          <span i18n="@@vaultDemoUsePin">Use a PIN on this device</span>
-        </button>
-      }
+          <div appUI="alert" tone="warning" id="vault-pin-warning">
+            <ng-container [ngTemplateOutlet]="pinWarning" />
+          </div>
 
-      @if (
-        workspace.showPin() &&
-        !workspace.vaultReady() &&
-        (!workspace.backedSample ||
-          (workspace.canInitialize() && (workspace.pinSetupSelected() || workspace.resumingPinSetup())))
-      ) {
-        <div class="space-y-4">
-          <p appUI tone="muted" i18n="@@vaultPinWarning">
-            If passkeys aren’t supported, you can use a 6-digit PIN. Anyone with a copy of your encrypted data can try
-            every PIN offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock
-            offline if you’re already signed in.
-          </p>
-
-          @if (workspace.backedSample) {
-            <form class="space-y-4" (submit)="$event.preventDefault(); workspace.unlockWithPin(true)">
+          @if (enteringPin) {
+            <form
+              class="grid gap-4"
+              aria-describedby="vault-pin-warning"
+              (submit)="$event.preventDefault(); workspace.unlockWithPin(true)"
+            >
               <ng-container [ngTemplateOutlet]="localPin" />
 
               @if (!workspace.resumingPinSetup()) {
                 <ng-container [ngTemplateOutlet]="confirmPin" />
               }
 
-              <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@vaultPinSetup">Set up with PIN</button>
+              <button
+                appUI
+                type="submit"
+                class="justify-self-start"
+                [disabled]="workspace.busy()"
+                i18n="@@vaultPinSetup"
+              >
+                Set up with PIN
+              </button>
             </form>
           } @else {
-            <ng-container [ngTemplateOutlet]="localPin" />
+            <button
+              appUI
+              type="button"
+              class="self-start"
+              aria-describedby="vault-pin-warning"
+              [variant]="workspace.showPrf() ? 'secondary' : 'primary'"
+              [disabled]="workspace.busy()"
+              (click)="workspace.selectPinSetup()"
+            >
+              @if (workspace.showPrf()) {
+                <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
+              } @else {
+                <span i18n="@@vaultDemoUsePin">Use a PIN on this device</span>
+              }
+            </button>
+          }
+        </div>
+      }
+    </section>
+  } @else if (workspace.backedSample) {
+    <section appUI="card" aria-labelledby="vault-note-heading">
+      <h2 appUI uiSize="sm" id="vault-note-heading" tabindex="-1" #noteHeading i18n="@@vaultBackedSampleNote">
+        Vault note
+      </h2>
+
+      @if (workspace.vaultReady()) {
+        <app-field
+          control-id="private-note"
+          label="Your note"
+          i18n-label="@@vaultYourNote"
+          description="Changes are saved automatically. The vault locks after five minutes of inactivity."
+          i18n-description="@@vaultAutoHelp"
+          #editor="appField"
+        >
+          <textarea
+            appUI
+            id="private-note"
+            name="private-note"
+            rows="5"
+            maxlength="8192"
+            autocomplete="off"
+            spellcheck="false"
+            #note
+            [attr.aria-describedby]="editor.describedBy()"
+            [value]="workspace.editor.displayed()"
+            [readOnly]="workspace.editorReadOnly()"
+            (input)="workspace.editPrivateText(note.value)"
+            (blur)="workspace.saveDraft()"
+          ></textarea>
+        </app-field>
+
+        <div role="status" class="empty:absolute">
+          @if (workspace.editor.saveFailed()) {
+            <div appUI="alert" tone="warning" i18n="@@vaultLocalSaveFailed">
+              Your changes haven’t been saved on this device yet. Keep this page open and try again.
+            </div>
+          } @else if (workspace.editor.value() !== null) {
+            <p appUI tone="muted" i18n="@@vaultDraftPending">Saving on this device…</p>
+          } @else if (workspace.privateResource.pending()) {
+            <p appUI tone="muted" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
+          } @else if (workspace.editorReadOnly() && !workspace.notice()) {
+            <p appUI tone="muted" i18n="@@vaultLoading">Loading the vault…</p>
           }
         </div>
 
-        @if (!workspace.backedSample && workspace.canInitialize()) {
-          <ng-container [ngTemplateOutlet]="confirmPin" />
+        @if (workspace.editor.saveFailed()) {
+          <button
+            appUI
+            variant="secondary"
+            type="button"
+            class="self-start"
+            [disabled]="workspace.busy()"
+            (click)="workspace.saveDraft()"
+            i18n="@@vaultLocalRetry"
+          >
+            Try saving again
+          </button>
+        }
+
+        <ng-container [ngTemplateOutlet]="conflictActions" />
+      } @else if (workspace.canPair() && !workspace.hasBinding()) {
+        <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
+          To restore the note on this browser, link it from a device that can open your vault or use your saved recovery
+          key in Vault devices.
+        </p>
+
+        <ng-container [ngTemplateOutlet]="linkDevice" />
+      }
+    </section>
+
+    @if (workspace.vaultReady()) {
+      <section class="grid gap-3" aria-labelledby="vault-access-heading">
+        <h2 appUI uiSize="sm" id="vault-access-heading" tabindex="-1" #accessHeading i18n="@@vaultAccessHeading">
+          Vault access
+        </h2>
+
+        @let access = workspace.privateResource.membership();
+        @if (access?.verified) {
+          <ul class="grid gap-2">
+            @for (member of accessMembers(); track member.id) {
+              <li appUI="card" padding="sm" class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p appUI>
+                    @if (member.current) {
+                      <span i18n="@@vaultThisMember">This device</span>
+                    } @else if (member.kind === 'recovery') {
+                      <span i18n="@@vaultRecoveryMember">Recovery key</span>
+                    } @else {
+                      <span i18n="@@vaultOtherMember">Other device</span>
+                    }
+                  </p>
+
+                  <p appUI tone="muted" class="break-all" [id]="'vault-member-' + member.id">{{ member.id }}</p>
+
+                  @if (member.approvedAt) {
+                    <p appUI tone="muted" i18n="@@vaultMemberApproved">
+                      Approved {{ member.approvedAt | date: 'mediumDate' }}
+                    </p>
+                  } @else {
+                    <p appUI tone="muted" i18n="@@vaultMemberDateUnavailable">Approval date unavailable</p>
+                  }
+                </div>
+
+                @if (!member.current && member.kind === 'device' && access.registry.phase === 'ready') {
+                  <button
+                    appUI
+                    variant="secondary"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-controls="vault-access-dialog"
+                    [attr.aria-describedby]="'vault-member-' + member.id"
+                    #accessTrigger
+                    [id]="'vault-revoke-' + member.id"
+                    (click)="reviewAccess(accessTrigger, member.id)"
+                    i18n="@@vaultRevokeMember"
+                  >
+                    Revoke device
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+
+          @if (access.registry.phase === 'rotating') {
+            <button
+              appUI
+              variant="secondary"
+              type="button"
+              class="justify-self-start"
+              aria-haspopup="dialog"
+              aria-controls="vault-access-dialog"
+              #accessTrigger
+              id="vault-finish-securing"
+              (click)="reviewAccess(accessTrigger)"
+              i18n="@@vaultFinishSecuring"
+            >
+              Finish securing this vault
+            </button>
+          }
+        } @else if (access) {
+          <p appUI tone="muted" i18n="@@vaultLegacyAccess">
+            Upgrade vault access to verify devices and enable revocation.
+          </p>
 
           <button
             appUI
-            type="button"
             variant="secondary"
-            [disabled]="workspace.busy()"
-            (click)="workspace.unlockWithPin(true)"
-            i18n="@@vaultPinInitialize"
+            type="button"
+            class="justify-self-start"
+            aria-haspopup="dialog"
+            aria-controls="vault-access-dialog"
+            #accessTrigger
+            id="vault-upgrade-access"
+            (click)="reviewAccess(accessTrigger, undefined, true)"
+            i18n="@@vaultUpgradeAccess"
           >
-            Set up an empty private resource with PIN
+            Upgrade vault access
           </button>
         }
-      }
 
-      @if (workspace.vaultReady()) {
-        @if (workspace.backedSample) {
-          <app-field
-            control-id="private-note"
-            label="Your note"
-            i18n-label="@@vaultYourNote"
-            description="Changes are saved automatically. The vault locks after five minutes of inactivity."
-            i18n-description="@@vaultAutoHelp"
-            #editor="appField"
-          >
-            <textarea
-              appUI
-              id="private-note"
-              name="private-note"
-              rows="5"
-              maxlength="8192"
-              autocomplete="off"
-              spellcheck="false"
-              #note
-              [attr.aria-describedby]="editor.describedBy()"
-              [value]="workspace.editor.displayed()"
-              [readOnly]="workspace.editorReadOnly()"
-              (input)="workspace.editPrivateText(note.value)"
-              (blur)="workspace.saveDraft()"
-            ></textarea>
-          </app-field>
+        <dialog
+          appUI
+          #accessDialog="appUIDialog"
+          id="vault-access-dialog"
+          aria-labelledby="vault-access-decision"
+          (cancel)="cancelAccess($event)"
+        >
+          @if (decision(); as review) {
+            <div class="grid gap-4">
+              @if (review.kind === 'upgrade') {
+                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmUpgrade">
+                  Confirm current vault access
+                </h3>
 
-          @if (workspace.canEnrollRecovery()) {
-            <details>
-              <summary i18n="@@vaultManageRecovery">Recovery key</summary>
+                <p appUI i18n="@@vaultUpgradeTrust">
+                  Confirm that you recognize the devices shown. Your confirmation establishes the trusted starting list.
+                  Mark any recovery keys before upgrading.
+                </p>
 
-              <p appUI i18n="@@vaultAddRecoveryHelp">Save a recovery key for this vault while you can open it.</p>
+                <ul class="grid gap-2">
+                  @for (member of review.roster.devices; track member.id) {
+                    @if (!member.revokedAt) {
+                      <li class="grid gap-1">
+                        <p appUI class="break-all">{{ member.id }}</p>
+
+                        @if (member.id === review.deviceId) {
+                          <p appUI tone="muted" i18n="@@vaultConfirmUpgradeThisDevice">This device</p>
+                        } @else {
+                          <label class="flex items-center gap-2">
+                            <input
+                              appUI
+                              type="checkbox"
+                              #isRecovery
+                              (change)="markLegacyRecovery(member.id, isRecovery.checked)"
+                            />
+
+                            <span i18n="@@vaultMarkRecovery">This is a recovery key</span>
+                          </label>
+                        }
+                      </li>
+                    }
+                  }
+                </ul>
+              } @else {
+                <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
+
+                @if (review.affected.length) {
+                  <p appUI i18n="@@vaultConfirmAffected">
+                    The devices and recovery keys listed below will lose access to new data.
+                  </p>
+
+                  <ul class="list-disc ps-5">
+                    @for (id of review.affected; track id) {
+                      <li class="break-all">{{ id }}</li>
+                    }
+                  </ul>
+                }
+
+                <p appUI i18n="@@vaultConfirmRecoveryReplacement">
+                  Vault security will change. Save a new recovery file when prompted because earlier files will stop
+                  working.
+                </p>
+              }
+
+              @if (accessError()) {
+                <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">
+                  Vault access could not be updated. Close this dialog and review the current list before trying again.
+                </div>
+              }
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  appUI
+                  variant="secondary"
+                  type="button"
+                  (click)="closeAccess(accessDialog)"
+                  [disabled]="accessSubmitting()"
+                  i18n="@@vaultAccessCancel"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  appUI
+                  type="button"
+                  [disabled]="workspace.busy() || accessError()"
+                  (click)="confirmAccess(accessDialog)"
+                  i18n="@@vaultAccessConfirm"
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          }
+        </dialog>
+
+        @if (canEnrollRecovery()) {
+          @if (needsRecoveryFile()) {
+            <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
+              Save a new recovery file. Earlier files no longer work.
+            </p>
+          }
+
+          <details appUI [open]="needsRecoveryFile()">
+            <summary i18n="@@vaultManageRecovery">Recovery key</summary>
+
+            <div class="grid gap-3">
+              <p appUI tone="muted" i18n="@@vaultAddRecoveryHelp">
+                Save a recovery key for this vault while you can open it.
+              </p>
 
               @if (workspace.showPin()) {
                 <app-field control-id="recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
@@ -426,108 +577,158 @@
                 variant="secondary"
                 type="button"
                 [disabled]="workspace.busy()"
+                class="justify-self-start"
                 (click)="workspace.enrollRecovery()"
                 i18n="@@vaultAddRecovery"
               >
                 Set up a recovery key
               </button>
-            </details>
-          }
-
-          @if (workspace.editor.saveFailed()) {
-            <p role="status" i18n="@@vaultLocalSaveFailed">
-              Your changes haven’t been saved on this device yet. Keep this page open and try again.
-            </p>
-
-            <button
-              appUI
-              variant="secondary"
-              type="button"
-              [disabled]="workspace.busy()"
-              (click)="workspace.saveDraft()"
-              i18n="@@vaultLocalRetry"
-            >
-              Try saving again
-            </button>
-          } @else if (workspace.editor.value() !== null) {
-            <p role="status" i18n="@@vaultDraftPending">Saving on this device…</p>
-          } @else if (workspace.privateResource.pending()) {
-            <p role="status" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
-          }
-        } @else {
-          <form class="space-y-4" (submit)="$event.preventDefault(); workspace.savePrivate()">
-            <app-field
-              control-id="private-note"
-              label="Private text"
-              i18n-label="@@vaultPrivateText"
-              description="Only ciphertext is stored locally and synchronized. An encrypted pending change stays on this device until synchronization succeeds."
-              i18n-description="@@persistencePrivateDescription"
-              #privateField="appField"
-            >
-              <textarea
-                appUI
-                id="private-note"
-                name="private-note"
-                rows="4"
-                maxlength="8192"
-                autocomplete="off"
-                spellcheck="false"
-                #privateText
-                [attr.aria-describedby]="privateField.describedBy()"
-                [value]="workspace.privateDraft()"
-                [disabled]="workspace.busy() || workspace.privateResource.pending()"
-                (input)="workspace.editPrivateText(privateText.value)"
-              ></textarea>
-            </app-field>
-
-            <div class="flex flex-wrap gap-3">
-              <button
-                appUI
-                type="submit"
-                [disabled]="workspace.busy() || workspace.privateResource.pending()"
-                i18n="@@vaultSave"
-              >
-                Save encrypted change
-              </button>
-
-              <button
-                appUI
-                type="button"
-                variant="secondary"
-                [disabled]="workspace.busy()"
-                (click)="workspace.synchronize()"
-              >
-                <span i18n="@@persistenceSynchronize">Synchronize encrypted changes</span>
-              </button>
             </div>
-          </form>
-
-          @if (workspace.privateResource.pending()) {
-            <p role="status" i18n="@@persistencePending">
-              An encrypted change is waiting to sync. Keep the data on this device until it syncs.
-            </p>
-          }
-
-          @if (workspace.vault.plaintext()) {
-            <pre class="rounded-lg border p-4 break-words whitespace-pre-wrap">{{ workspace.vault.plaintext() }}</pre>
-          }
+          </details>
         }
 
-        @if (workspace.privateResource.pending() && workspace.privateResource.conflict()) {
-          <p i18n="@@persistenceConflictChoice">
-            Choose which version to keep. Keeping your pending version replaces the synchronized content after checking
-            for new changes. Discarding removes your pending copy from this device.
-          </p>
+        @if (workspace.canPair()) {
+          <div appUI="card" padding="sm" class="items-start">
+            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Open this vault on another device.</p>
+
+            <ng-container [ngTemplateOutlet]="linkDevice" />
+          </div>
+        }
+      </section>
+    }
+  } @else {
+    <section class="space-y-4 rounded-xl border p-5">
+      <h2 appUI i18n="@@persistenceCloudHeading">Operational note · service-readable</h2>
+
+      <form class="space-y-4" (submit)="$event.preventDefault(); workspace.saveCloud()">
+        <app-field
+          control-id="operations-note"
+          label="Operational content"
+          i18n-label="@@persistenceCloudLabel"
+          description="Authorized services can read and process the contents of this note."
+          i18n-description="@@persistenceCloudDescription"
+          #cloudField="appField"
+        >
+          <textarea
+            appUI
+            id="operations-note"
+            name="operations-note"
+            rows="3"
+            maxlength="8192"
+            #cloudText
+            [attr.aria-describedby]="cloudField.describedBy()"
+            [value]="workspace.cloudDraft()"
+            [disabled]="workspace.busy()"
+            (input)="workspace.editOperationalNote(cloudText.value)"
+          ></textarea>
+        </app-field>
+
+        <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@persistenceSaveCloud">
+          Save operational note
+        </button>
+      </form>
+    </section>
+
+    <section class="space-y-4 rounded-xl border p-5">
+      <h2 appUI i18n="@@vaultHeading">Private resource</h2>
+
+      @if (workspace.canPair()) {
+        <a appUI routerLink="/security" [queryParams]="workspace.pairingParams()" i18n="@@vaultDevicesTitle">
+          Vault devices
+        </a>
+      }
+
+      <p role="status">{{ workspace.status() }}</p>
+
+      <p appUI tone="muted" i18n="@@persistencePrivateLimits">
+        Private content is encrypted before synchronization. This synthetic profile has no recovery: losing all usable
+        keys can permanently lose access. Password reset does not recover private content.
+      </p>
+
+      @if (workspace.showPrf() && !workspace.pinSetupSelected() && !workspace.vaultReady()) {
+        <div class="flex flex-wrap gap-3">
+          <button
+            appUI
+            type="button"
+            [disabled]="workspace.busy() || workspace.vaultReady()"
+            (click)="workspace.unlock()"
+            i18n="@@vaultUnlock"
+          >
+            Unlock with a passkey
+          </button>
+
+          @if (workspace.canInitialize()) {
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="workspace.busy() || workspace.vaultReady()"
+              (click)="workspace.unlock(true)"
+              i18n="@@persistenceInitializePrivate"
+            >
+              Set up an empty private resource
+            </button>
+          }
+        </div>
+      }
+
+      @if (workspace.showPin() && !workspace.vaultReady()) {
+        <div class="space-y-4">
+          <p appUI tone="muted"><ng-container [ngTemplateOutlet]="pinWarning" /></p>
+
+          <ng-container [ngTemplateOutlet]="localPin" />
+        </div>
+
+        @if (workspace.canInitialize()) {
+          <ng-container [ngTemplateOutlet]="confirmPin" />
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="workspace.busy()"
+            (click)="workspace.unlockWithPin(true)"
+            i18n="@@vaultPinInitialize"
+          >
+            Set up an empty private resource with PIN
+          </button>
+        }
+      }
+
+      @if (workspace.vaultReady()) {
+        <form class="space-y-4" (submit)="$event.preventDefault(); workspace.savePrivate()">
+          <app-field
+            control-id="private-note"
+            label="Private text"
+            i18n-label="@@vaultPrivateText"
+            description="Only ciphertext is stored locally and synchronized. An encrypted pending change stays on this device until synchronization succeeds."
+            i18n-description="@@persistencePrivateDescription"
+            #privateField="appField"
+          >
+            <textarea
+              appUI
+              id="private-note"
+              name="private-note"
+              rows="4"
+              maxlength="8192"
+              autocomplete="off"
+              spellcheck="false"
+              #privateText
+              [attr.aria-describedby]="privateField.describedBy()"
+              [value]="workspace.privateDraft()"
+              [disabled]="workspace.busy() || workspace.privateResource.pending()"
+              (input)="workspace.editPrivateText(privateText.value)"
+            ></textarea>
+          </app-field>
 
           <div class="flex flex-wrap gap-3">
             <button
               appUI
-              type="button"
-              [disabled]="workspace.busy()"
-              (click)="workspace.resolveConflict(true)"
-              i18n="@@persistenceKeepPending"
+              type="submit"
+              [disabled]="workspace.busy() || workspace.privateResource.pending()"
+              i18n="@@vaultSave"
             >
-              Keep my pending version and synchronize
+              Save encrypted change
             </button>
 
             <button
@@ -535,19 +736,24 @@
               type="button"
               variant="secondary"
               [disabled]="workspace.busy()"
-              (click)="workspace.resolveConflict(false)"
-              i18n="@@persistenceDiscardPending"
+              (click)="workspace.synchronize()"
             >
-              Discard my pending change and use the synchronized version
+              <span i18n="@@persistenceSynchronize">Synchronize encrypted changes</span>
             </button>
           </div>
-        }
-      }
+        </form>
 
-      @if (workspace.backedSample && workspace.canPair()) {
-        <div>
-          <ng-container [ngTemplateOutlet]="linkDevice" />
-        </div>
+        @if (workspace.privateResource.pending()) {
+          <p role="status" i18n="@@persistencePending">
+            An encrypted change is waiting to sync. Keep the data on this device until it syncs.
+          </p>
+        }
+
+        @if (workspace.vault.plaintext()) {
+          <pre class="rounded-lg border p-4 break-words whitespace-pre-wrap">{{ workspace.vault.plaintext() }}</pre>
+        }
+
+        <ng-container [ngTemplateOutlet]="conflictActions" />
       }
     </section>
   }
@@ -590,5 +796,74 @@
 </ng-template>
 
 <ng-template #linkDevice>
-  <a appUI routerLink="/security" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">Link a device</a>
+  <a
+    appUI="button"
+    variant="secondary"
+    class="self-start"
+    routerLink="/security"
+    [queryParams]="workspace.pairingParams()"
+    i18n="@@vaultLinkDevice"
+  >
+    Link a device
+  </a>
+</ng-template>
+
+<ng-template #setupSteps let-step>
+  <ol class="flex flex-wrap gap-2" role="list" aria-label="Vault setup steps" i18n-aria-label="@@vaultSetupSteps">
+    <li [attr.aria-current]="step === 1 ? 'step' : null">
+      <span appUI="badge" [tone]="step === 1 ? 'accent' : 'neutral'" i18n="@@vaultSetupStepMethod">
+        1. Choose a method
+      </span>
+    </li>
+
+    <li [attr.aria-current]="step === 2 ? 'step' : null">
+      <span appUI="badge" [tone]="step === 2 ? 'accent' : 'neutral'" i18n="@@vaultSetupStepRecovery">
+        2. Save the recovery key
+      </span>
+    </li>
+
+    <li>
+      <span appUI="badge" i18n="@@vaultSetupStepNote">3. Write a note</span>
+    </li>
+  </ol>
+</ng-template>
+
+<ng-template #pinWarning>
+  <ng-container i18n="@@vaultPinWarning">
+    If passkeys aren’t supported, you can use a 6-digit PIN. Anyone with a copy of your encrypted data can try every PIN
+    offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock offline if you’re
+    already signed in.
+  </ng-container>
+</ng-template>
+
+<ng-template #conflictActions>
+  @if (workspace.privateResource.pending() && workspace.privateResource.conflict()) {
+    <p i18n="@@persistenceConflictChoice">
+      Choose which version to keep. Keeping your pending version replaces the synchronized content after checking for
+      new changes. Discarding removes your pending copy from this device.
+    </p>
+
+    <div class="flex flex-wrap gap-3">
+      <button
+        appUI
+        type="button"
+        [disabled]="workspace.busy()"
+        (click)="workspace.resolveConflict(true)"
+        i18n="@@persistenceKeepPending"
+      >
+        Keep my pending version and synchronize
+      </button>
+
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        [disabled]="workspace.busy()"
+        (click)="workspace.resolveConflict(false)"
+        i18n="@@persistenceDiscardPending"
+      >
+        Discard my pending change and use the synchronized version
+      </button>
+    </div>
+  }
 </ng-template>

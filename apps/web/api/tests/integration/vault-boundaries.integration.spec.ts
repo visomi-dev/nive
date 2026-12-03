@@ -13,6 +13,9 @@ import { base, fixture, grant, resource } from './support/persistence';
 import {
   authorize,
   boot,
+  bootstrapBody,
+  membershipHead,
+  transition,
   deliver,
   domain,
   identity,
@@ -75,8 +78,11 @@ describe('ciphertext API authorization and bounded failure states', () => {
 
     expect(metadata.status).toBe(200);
     expect(metadata.body).toMatchObject({ policy: syntheticHybridPolicy });
-    const unauthorizedBootstrap = await request(f.member, f.target, identity());
-    const denied = await f.member.call(`${vaultBase(f.target)}/devices/bootstrap`, 'POST', unauthorizedBootstrap);
+    const candidate = identity();
+    const unauthorizedBootstrap = await request(f.member, f.target, candidate);
+    const deniedBody = await bootstrapBody(candidate, unauthorizedBootstrap);
+
+    const denied = await f.member.call(`${vaultBase(f.target)}/devices/bootstrap`, 'POST', deniedBody);
 
     expect(denied.status).toBe(403);
   });
@@ -109,13 +115,15 @@ describe('ciphertext API authorization and bounded failure states', () => {
     const missing = await f.owner.call(`${vaultBase(f.target)}/devices/${first.id}/delivery`);
 
     expect(missing.status).toBe(404);
-    const revoke = { deviceId: randomUUID() };
-    const notFound = await f.owner.call(`${vaultBase(f.target)}/devices/revoke`, 'POST', {
-      ...revoke,
-      authorization: authorize(first, proof.key, 1, 'revoke', revoke),
-    });
+    const revokeHead = await membershipHead(f.owner, f.target);
 
-    expect(notFound.status).toBe(404);
+    const revoke = await transition(first, revokeHead, {
+      kind: 'revoke',
+      deviceIds: [randomUUID()],
+    });
+    const notFound = await f.owner.call(`${vaultBase(f.target)}/devices/revoke`, 'POST', revoke);
+
+    expect(notFound.status).toBe(400);
 
     await resource.db
       .update(vaultSchema.keyScopes)
@@ -133,10 +141,13 @@ describe('ciphertext API authorization and bounded failure states', () => {
   it('checks the roster quota and stops approval after a concurrent rotation starts', async () => {
     const f = await fixture();
     const first = identity();
-    const key = await boot(f, first);
+
+    await boot(f, first);
+
+    const head = await membershipHead(f.owner, f.target);
     const next = identity();
     const proof = await request(f.owner, f.target, next);
-    const body = { proof, delivery: deliver(proof) };
+    const body = { kind: 'approve' as const, memberKind: 'device' as const, proof, delivery: deliver(proof) };
     const [device] = await resource.db
       .select()
       .from(vaultSchema.keyDevices)
@@ -146,24 +157,22 @@ describe('ciphertext API authorization and bounded failure states', () => {
       .insert(vaultSchema.keyDevices)
       .values(Array.from({ length: 63 }, () => ({ ...device, id: randomUUID() })));
 
-    const quota = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...body,
-      authorization: authorize(first, key.key, 1, 'approve', body),
-    });
+    const quotaRecord = await transition(first, head, body);
+
+    const quota = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', quotaRecord);
 
     expect(quota.status).toBe(413);
     const fresh = await request(f.owner, f.target, next);
-    const pending = { proof: fresh, delivery: deliver(fresh) };
+    const pending = { ...body, proof: fresh, delivery: deliver(fresh) };
 
     await resource.db
       .update(vaultSchema.keyScopes)
       .set({ phase: 'rotating' })
       .where(eq(vaultSchema.keyScopes.tenantId, f.target.tenantId));
 
-    const blocked = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...pending,
-      authorization: authorize(first, key.key, 1, 'approve', pending),
-    });
+    const blockedRecord = await transition(first, head, pending);
+
+    const blocked = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', blockedRecord);
 
     expect(blocked.status).toBe(409);
   });
@@ -174,37 +183,54 @@ describe('ciphertext API authorization and bounded failure states', () => {
     const key = await boot(f, first);
     const extra = identity();
     const proof = await request(f.owner, f.target, extra);
-    const approval = { proof, delivery: deliver(proof) };
-    const added = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...approval,
-      authorization: authorize(first, key.key, 1, 'approve', approval),
+    const path = vaultBase(f.target) + '/devices';
+    const approvedHead = await membershipHead(f.owner, f.target);
+
+    const approved = await transition(first, approvedHead, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof),
     });
 
-    expect(added.status).toBe(200);
-    const duplicate = { deliveries: [deliver(key, 2), deliver(key, 2)] };
-    const rejected = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-      ...duplicate,
-      authorization: authorize(first, key.key, 2, 'rotate', duplicate),
+    await expect(f.owner.call(path + '/approve', 'POST', approved)).resolves.toMatchObject({ status: 200 });
+
+    const temporary = identity();
+    const disposable = await request(f.owner, f.target, temporary);
+    const acceptHead = await membershipHead(f.owner, f.target);
+
+    const accept = await transition(first, acceptHead, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof: disposable,
+      delivery: deliver(disposable),
     });
 
-    expect(rejected.status).toBe(409);
-    const incomplete = { deliveries: [deliver(key, 2)] };
-    const missing = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-      ...incomplete,
-      authorization: authorize(first, key.key, 2, 'rotate', incomplete),
+    await expect(f.owner.call(path + '/approve', 'POST', accept)).resolves.toMatchObject({ status: 200 });
+
+    const revokeHead2 = await membershipHead(f.owner, f.target);
+
+    const revoke = await transition(first, revokeHead2, {
+      kind: 'revoke',
+      deviceIds: [temporary.id],
     });
 
-    expect(missing.status).toBe(409);
+    await expect(f.owner.call(path + '/revoke', 'POST', revoke)).resolves.toMatchObject({ status: 200 });
+
+    const head = await membershipHead(f.owner, f.target);
+    const duplicate = await transition(first, head, { kind: 'rotate', deliveries: [deliver(key, 2), deliver(key, 2)] });
+    const incomplete = await transition(first, head, { kind: 'rotate', deliveries: [deliver(key, 2)] });
+
+    await expect(f.owner.call(path + '/rotate', 'POST', duplicate)).resolves.toMatchObject({ status: 400 });
+
+    await expect(f.owner.call(path + '/rotate', 'POST', incomplete)).resolves.toMatchObject({ status: 400 });
 
     await resource.db
       .update(vaultSchema.keyScopes)
       .set({ generation: 2_147_483_647 })
       .where(eq(vaultSchema.keyScopes.tenantId, f.target.tenantId));
 
-    const exhausted = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-      ...incomplete,
-      authorization: authorize(first, { ...key.key, generation: 2_147_483_647 }, 2, 'rotate', incomplete),
-    });
+    const exhausted = await f.owner.call(path + '/rotate', 'POST', incomplete);
 
     expect(exhausted.status).toBe(409);
     const stale = await f.owner.call(`${vaultBase(f.target)}/devices/${extra.id}/delivery`);
@@ -313,7 +339,9 @@ describe('ciphertext API authorization and bounded failure states', () => {
     const challenge = await devices.request(f.owner.actor, target, domain, { deviceId: first.id, keys: first.keys });
     const key = prove(first, challenge);
 
-    await devices.bootstrap(f.owner.actor, target, domain, key);
+    const bootstrap2 = await bootstrapBody(first, key);
+
+    await devices.bootstrap(f.owner.actor, target, domain, bootstrap2);
 
     const oversized = push(first, key, undefined, 1, 1, randomUUID(), 'record', 1, Buffer.alloc(129));
 

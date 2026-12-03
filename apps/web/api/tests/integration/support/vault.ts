@@ -3,6 +3,7 @@ import {
   createHash,
   createPublicKey,
   generateKeyPairSync,
+  type KeyPairKeyObjectResult,
   publicEncrypt,
   randomBytes,
   randomUUID,
@@ -18,14 +19,24 @@ import {
   deviceDeliveryLabel,
   deviceProofMessage,
   deviceProofSchema,
+  membershipLogSchema,
+  membershipMessage,
+  nextMembership,
+  verifyMembershipRecord,
   type DataContext,
   type DeviceChallenge,
   type DeviceDelivery,
   type DeviceAction,
   type KeyDomain,
+  type MembershipHead,
+  type MembershipPayload,
+  type MembershipRecord,
+  type DeviceProof,
   type SyncHead,
 } from '@visomi-stack/shared-db';
 import { expect } from 'vitest';
+
+import { membershipCrypto } from '../../../src/db/device-proof';
 
 import { base, fixture } from './persistence';
 
@@ -34,9 +45,8 @@ export type Client = Fixture['owner'];
 export const domain = 'private-resources';
 export const vaultBase = (target: Fixture['target']) => `${base(target)}/domains/${domain}`;
 export const digest = (value: string) => createHash('sha256').update(value).digest('base64url');
-export const identity = () => {
+export const identity = (encryption: KeyPairKeyObjectResult = generateKeyPairSync('rsa', { modulusLength: 3072 })) => {
   const signing = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
-  const encryption = generateKeyPairSync('rsa', { modulusLength: 3072 });
 
   return {
     signing,
@@ -116,11 +126,72 @@ export function deliver(
 
 export async function boot(f: Fixture, device: Identity) {
   const proof = await request(f.owner, f.target, device);
-  const result = await f.owner.call(`${vaultBase(f.target)}/devices/bootstrap`, 'POST', proof);
+  const resultBody = await bootstrapBody(device, proof);
+
+  const result = await f.owner.call(`${vaultBase(f.target)}/devices/bootstrap`, 'POST', resultBody);
 
   expect(result.status).toBe(200);
 
   return proof;
+}
+
+export async function bootstrapBody(device: Identity, proof: DeviceProof) {
+  const payload: MembershipPayload = {
+    ownerId: proof.ownerId,
+    signer: device.id,
+    key: proof.key,
+    epoch: 1,
+    previous: null,
+    change: { kind: 'bootstrap', memberKind: 'device', proof },
+  };
+
+  const result2 = await signedMembership(device, payload);
+
+  return { primary: result2 };
+}
+
+export async function membershipHead(client: Client, target: Fixture['target']) {
+  const roster = await client.call(`${vaultBase(target)}/devices`);
+  const log = membershipLogSchema.parse((roster.body as { membership?: unknown }).membership);
+  let head: MembershipHead | undefined;
+
+  for (const record of log.records) {
+    const result3 = await verifyMembershipRecord(membershipCrypto, record, head);
+
+    head = result3;
+  }
+
+  return head!;
+}
+
+export async function transition(device: Identity, head: MembershipHead, change: MembershipPayload['change']) {
+  const payload = {
+    ownerId: head.ownerId,
+    signer: device.id,
+    key: { ...head.key, generation: head.key.generation + Number(change.kind === 'rotate') },
+    epoch: head.pin.epoch + 1,
+    previous: head.pin.checkpoint,
+    change,
+  };
+
+  return signedMembership(device, payload, head);
+}
+
+export async function signedMembership(
+  device: Identity,
+  payload: MembershipPayload,
+  head?: MembershipHead,
+): Promise<MembershipRecord> {
+  const next = await nextMembership(membershipCrypto, payload, head).then(
+    (state) => state.pin.checkpoint,
+    () => digest('invalid fixture'),
+  );
+  const signature = sign('sha256', Buffer.from(membershipMessage(payload)), {
+    key: device.signing.privateKey,
+    dsaEncoding: 'ieee-p1363',
+  }).toString('base64url');
+
+  return { version: 2, payload, next, signature };
 }
 
 export function push(

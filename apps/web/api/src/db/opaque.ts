@@ -117,10 +117,6 @@ export class OpaqueSync {
         this.scope(context, policy.authorization.scope);
         const { registry, key } = await this.vault.registry(context, policy);
 
-        if (registry.phase !== 'ready') {
-          throw new HttpError(409, 'rotation_required');
-        }
-
         const expected = { ...value.envelope.context, key, target: this.vault.identity(context) };
 
         if (dataAad(expected) !== dataAad(value.envelope.context)) {
@@ -136,6 +132,10 @@ export class OpaqueSync {
         };
 
         await requireSyncDevice(context, key, registry.epoch, value.authorization, value.operationId, body);
+
+        if (registry.phase !== 'ready') {
+          throw new HttpError(409, 'rotation_required');
+        }
 
         requireCurrentOperation(value.operationId, policy);
         const fingerprint = publicHash(JSON.stringify(body));

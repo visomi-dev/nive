@@ -3,6 +3,9 @@ import {
   createOperationId,
   syncReadBody,
   syncWatchBody,
+  syncWriteSchema,
+  type DataEnvelope,
+  type SyncHead,
   VaultError,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -20,7 +23,8 @@ import type { Session } from '../auth/session/session';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { examplePrivatePath, rosterSchema, validateExampleEnvelope, type ExampleTarget } from './example-contracts';
+import { validateExampleEnvelope } from './example-contracts';
+import type { ExampleRoster } from './example-membership';
 
 type TransportOptions = {
   api: DatabaseHttp;
@@ -29,23 +33,96 @@ type TransportOptions = {
   crypto: Crypto;
   custody: DeviceCustody;
   binding: WrappingContext;
-  checkDevice: boolean;
+  registry: () => ExampleRoster | undefined;
 };
 
 export async function watchBackup(
-  api: DatabaseHttp,
   session: Session,
-  target: ExampleTarget,
   { binding, custody, view, signal }: Pick<SyncSigner, 'binding' | 'custody'> & { view: Window; signal: AbortSignal },
+  registry: ExampleRoster,
 ) {
-  const document = await api.vault(`${examplePrivatePath(target)}/devices`, undefined, signal);
-  const registry = rosterSchema.parse(document);
-
   if (registry.objectBackup && registry.phase === 'ready') {
     return signedSyncAction({ session, binding, custody, crypto: view.crypto }, registry, syncWatchBody, signal);
   }
 
   return undefined;
+}
+
+async function signSyncWrite(
+  crypto: Crypto,
+  binding: WrappingContext,
+  custody: DeviceCustody,
+  { cursor, checkpoint, epoch }: SyncHead & { epoch: number },
+  envelope: DataEnvelope,
+  current: () => void,
+) {
+  const operationId = createOperationId(crypto);
+  const body = {
+    protocol: 1 as const,
+    operationId,
+    expectedRevision: envelope.context.revision - 1,
+    head: { cursor, checkpoint },
+    envelope,
+  };
+  const bodyHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
+
+  current();
+
+  const authorization = await custody.sign({
+    key: binding.key,
+    deviceId: binding.deviceId,
+    operationId,
+    epoch,
+    action: 'sync',
+    bodyHash: encodeBytes(new Uint8Array(bodyHash)),
+  });
+
+  return syncWriteSchema.parse({ ...body, authorization });
+}
+
+export async function prepareSyncWrite(
+  {
+    storage,
+    binding,
+    custody,
+    view,
+    id,
+  }: {
+    storage: ReplicaStorage;
+    binding: WrappingContext;
+    custody: DeviceCustody;
+    view: Window;
+    id: string;
+  },
+  vault: VaultSession,
+  objectId: string,
+  value: string,
+  current: () => void,
+) {
+  const pin = await storage.pin(id);
+
+  current();
+
+  const previous = await storage.unit(id, objectId);
+
+  current();
+
+  const envelope = await vault.prepare(
+    {
+      key: binding.key,
+      target: binding.key.scope,
+      objectId,
+      schemaVersion: 1,
+      revision: (previous?.context.revision ?? 0) + 1,
+      kind: 'record',
+      previousCheckpoint: pin.checkpoint,
+    },
+    value,
+  );
+
+  current();
+
+  return signSyncWrite(view.crypto, binding, custody, pin, envelope, current);
 }
 
 export function exampleReplica(
@@ -76,22 +153,33 @@ export function exampleReplica(
   );
 }
 
+export async function pullExamplePages(replica: SyncReplica, complete: boolean, current: () => void): Promise<void> {
+  let more: boolean;
+
+  do {
+    const page = await replica.pull(complete);
+
+    current();
+
+    more = page.more;
+  } while (more);
+}
+
 function exampleTransport(options: TransportOptions): ReplicaTransport {
-  const { api, path, checkDevice } = options;
+  const { api, path } = options;
 
   return {
     async pull(head, signal) {
       const body = { protocol: 1 as const, head, limit: 100 };
 
-      if (!checkDevice) {
-        return api.vault(`${path}/sync/pull`, { protocol: body.protocol, head }, signal);
+      const registry = options.registry();
+
+      if (!registry) {
+        throw new VaultError('unavailable');
       }
 
-      const document = await retryRestore(() => api.vault(`${path}/devices`, undefined, signal), signal);
-      const registry = rosterSchema.parse(document);
-
       if (!registry.objectBackup) {
-        return retryRestore(() => api.vault(`${path}/sync/pull`, body, signal), signal);
+        return retryRestore(() => api.vault(`${path}/sync/pull`, { protocol: body.protocol, head }, signal), signal);
       }
 
       const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);

@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import {
   dataEnvelopeSchema,
+  membershipPinSchema,
   serializeDataEnvelope,
   syncHeadSchema,
   syncWriteSchema,
   VaultError,
   type DataEnvelope,
+  type MembershipPin,
   type SyncEvent,
 } from '@visomi-stack/shared-db';
 
@@ -64,6 +66,59 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     const stored = await this.read('pins', id);
 
     return stored !== undefined && pinSchema.safeParse(stored).success;
+  }
+
+  async membershipPin(id: string): Promise<MembershipPin | undefined> {
+    const value = await this.read('pins', JSON.stringify(['membership', id]));
+    const parsed = membershipPinSchema.safeParse(value);
+
+    if (value !== undefined && !parsed.success) {
+      throw new VaultError('corrupt');
+    }
+
+    return parsed.data;
+  }
+
+  bootstrapPin(id: string): Promise<MembershipPin | undefined> {
+    return this.membershipPin(JSON.stringify(['bootstrap', id]));
+  }
+
+  async stageBootstrap(id: string, pin: MembershipPin): Promise<void> {
+    const parsed = membershipPinSchema.parse(pin);
+
+    await this.transaction(async () => {
+      const existing = await this.membershipPin(id);
+
+      if (existing) {
+        throw new VaultError('revision-conflict');
+      }
+
+      const key = JSON.stringify(['membership', JSON.stringify(['bootstrap', id])]);
+
+      await this.database.table<MembershipPin, string>('pins').put(parsed, key);
+    });
+  }
+
+  async advanceMembership(id: string, expected: MembershipPin | undefined, next: MembershipPin): Promise<void> {
+    const parsed = membershipPinSchema.parse(next);
+
+    await this.transaction(async () => {
+      const current = await this.membershipPin(id);
+
+      if (current?.epoch === parsed.epoch && current.checkpoint === parsed.checkpoint) {
+        return;
+      }
+
+      const checkpointChanged = current?.checkpoint !== expected?.checkpoint || current?.epoch !== expected?.epoch;
+
+      if (checkpointChanged || (current && parsed.epoch <= current.epoch)) {
+        throw new VaultError('revision-conflict');
+      }
+
+      await this.database.table<MembershipPin, string>('pins').put(parsed, JSON.stringify(['membership', id]));
+
+      await this.database.pins.delete(JSON.stringify(['membership', JSON.stringify(['bootstrap', id])]));
+    });
   }
 
   async unit(id: string, objectId: string): Promise<DataEnvelope | undefined> {

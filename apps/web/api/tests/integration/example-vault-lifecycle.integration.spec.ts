@@ -1,10 +1,17 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
-import { exampleVaultWorkspacePageSchema, exampleWorkspaceTargetSchema, syncHeadSchema } from '@visomi-stack/shared-db';
+import {
+  exampleVaultWorkspacePageSchema,
+  exampleWorkspaceTargetSchema,
+  syncHeadSchema,
+  verifyMembershipRecord,
+} from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
+import { membershipCrypto } from '../../src/db/device-proof';
+
 import { base, fixture, grant, resource, enableBackupObjects } from './support/persistence';
-import { authorize, boot, deliver, identity, request, push, vaultBase } from './support/vault';
+import { boot, bootstrapBody, deliver, identity, request, push, transition, vaultBase } from './support/vault';
 
 let fault: 'readback' | 'delete' | undefined;
 
@@ -30,24 +37,37 @@ it('commits both enrolled identities together and rejects mismatched recovery ap
   const primaryDevice = identity();
   const recoveryDevice = identity();
   const make = async (scope: typeof target) => {
-    const primary = await request(f.owner, scope, primaryDevice);
+    const first = await request(f.owner, scope, primaryDevice);
     const proof = await request(f.owner, scope, recoveryDevice);
-    const body = { proof, delivery: deliver(proof) };
+    const { primary } = await bootstrapBody(primaryDevice, first);
+    const head = await verifyMembershipRecord(membershipCrypto, primary);
+    const change = { kind: 'approve' as const, memberKind: 'recovery' as const, proof, delivery: deliver(proof) };
 
-    return { primary, recovery: { ...body, authorization: authorize(primaryDevice, primary.key, 1, 'approve', body) } };
+    const record = await transition(primaryDevice, head, change);
+
+    return { primary, recovery: record, change };
   };
   const submit = (scope: typeof target, body: unknown) =>
     f.owner.call(vaultBase(scope) + '/devices/bootstrap', 'POST', body);
   const input = await make(target);
 
-  for (const invalid of [
-    { ...input.recovery, proof: { ...input.recovery.proof, ownerId: f.outsider.actor.principal.id } },
-    { ...input.recovery, authorization: { ...input.recovery.authorization, deviceId: recoveryDevice.id } },
-    { ...input.recovery, proof: input.primary },
+  await expect(submit(target, { primary: input.recovery })).resolves.toMatchObject({
+    status: 400,
+    body: { error: 'device_proof_invalid' },
+  });
+
+  for (const payload of [
+    {
+      ...input.recovery.payload,
+      change: { ...input.change, proof: { ...input.change.proof, ownerId: f.outsider.actor.principal.id } },
+    },
+    { ...input.recovery.payload, signer: recoveryDevice.id },
   ]) {
-    await expect(submit(target, { primary: input.primary, recovery: invalid })).resolves.toMatchObject({ status: 403 });
+    await expect(
+      submit(target, { primary: input.primary, recovery: { ...input.recovery, payload } }),
+    ).resolves.toMatchObject({ status: 400 });
   }
-  const invalid = { ...input.recovery, authorization: { ...input.recovery.authorization, epoch: 2 } };
+  const invalid = { ...input.recovery, payload: { ...input.recovery.payload, epoch: 3 } };
 
   await expect(submit(target, { primary: input.primary, recovery: invalid })).resolves.toMatchObject({ status: 409 });
 
@@ -58,15 +78,20 @@ it('commits both enrolled identities together and rejects mismatched recovery ap
 
   const inline = await make(f.target);
 
-  await expect(submit(f.target, inline)).resolves.toMatchObject({ status: 403 });
+  await expect(submit(f.target, { primary: inline.primary, recovery: inline.recovery })).resolves.toMatchObject({
+    status: 403,
+  });
 
   const valid = await make(target);
 
-  await expect(submit(target, valid)).resolves.toMatchObject({ status: 200, body: { epoch: 2 } });
+  await expect(submit(target, { primary: valid.primary, recovery: valid.recovery })).resolves.toMatchObject({
+    status: 200,
+    body: { epoch: 2 },
+  });
 
   await expect(f.owner.call(vaultBase(target) + '/devices/' + recoveryDevice.id + '/delivery')).resolves.toMatchObject({
     status: 200,
-    body: { authorization: valid.recovery.authorization },
+    body: { next: valid.recovery.next },
   });
 });
 

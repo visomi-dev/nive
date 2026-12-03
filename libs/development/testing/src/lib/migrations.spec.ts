@@ -38,12 +38,13 @@ it('applies the production migration command to an empty isolated database and c
           'persistence_grants',
           'cloud_share_links',
           'vault_backup_staging',
+          'vault_key_membership',
           'site_visit_days',
         ]),
       );
       const history = await pool.query('SELECT * FROM drizzle.__drizzle_migrations');
 
-      expect(history.rows).toHaveLength(14);
+      expect(history.rows).toHaveLength(16);
       const backupFlags = await pool.query(`
         select column_name, column_default, is_nullable from information_schema.columns
         where table_schema = 'public' and table_name = 'persistence_scopes' and column_name in ('deleting_backup', 'object_backup')

@@ -133,12 +133,22 @@ export class ExampleVaultWorkspaces {
     return scopeSchema.parse(created);
   }
 
-  async enrollment(target: ExampleTarget, binding: WrappingContext | undefined, signal: AbortSignal) {
+  async verifiedEnrollment(binding: WrappingContext | undefined, signal: AbortSignal) {
     // This browser may unlock offline after verified setup or pairing has pinned the server's control state.
-    const verified = await (binding && this.previouslyEnrolled(binding, signal));
+    const local = await (binding && this.previouslyEnrolled(binding, signal));
 
-    if (binding && verified) {
+    if (binding && local) {
       return { phase: 'enrolled', binding } as const;
+    }
+
+    return undefined;
+  }
+
+  async enrollment(target: ExampleTarget, binding: WrappingContext | undefined, signal: AbortSignal) {
+    const verified = await this.verifiedEnrollment(binding, signal);
+
+    if (verified) {
+      return verified;
     }
 
     try {

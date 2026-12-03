@@ -1,0 +1,231 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "96dc62ef-57fa-4f02-92ec-701f54c14aee",
+  "prevIds": ["d567c9ce-6029-4586-a4fd-9de99836c41f"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "vault_key_membership"],
+      "writes": [
+        "s|tbl|public.vault_key_membership",
+        "n|tbl|public.vault_key_membership",
+        "e|tbl|public.vault_key_membership",
+        "n|rel|public.vault_key_membership",
+        "n|type|public.vault_key_membership",
+        "n|rel|public.vault_key_membership_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "removal_requested"],
+      "writes": [
+        "s|col|public.vault_key_devices.removal_requested",
+        "n|col|public.vault_key_devices.removal_requested",
+        "e|col|public.vault_key_devices.removal_requested"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_scopes", "membership_head"],
+      "writes": [
+        "s|col|public.vault_key_scopes.membership_head",
+        "n|col|public.vault_key_scopes.membership_head",
+        "e|col|public.vault_key_scopes.membership_head"
+      ],
+      "reads": ["n|tbl|public.vault_key_scopes", "n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "vault_key_membership"],
+      "writes": [
+        "s|fk|public.vault_key_membership.vault_key_membership_MLLtMRu8Jjou_fkey",
+        "n|fk|public.vault_key_membership.vault_key_membership_MLLtMRu8Jjou_fkey",
+        "e|fk|public.vault_key_membership.vault_key_membership_MLLtMRu8Jjou_fkey",
+        "n|con|public.vault_key_membership.vault_key_membership_MLLtMRu8Jjou_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.vault_key_membership",
+        "n|sch|public",
+        "n|tbl|public.vault_key_scopes",
+        "n|sch|public",
+        "n|col|public.vault_key_membership.tenant_id",
+        "n|col|public.vault_key_membership.scope_id",
+        "n|col|public.vault_key_membership.domain",
+        "n|col|public.vault_key_scopes.tenant_id",
+        "n|col|public.vault_key_scopes.scope_id",
+        "n|col|public.vault_key_scopes.domain",
+        "e|uniqueness|public.vault_key_scopes.domain.scope_id.tenant_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "vault_key_membership",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_devices",
+        "name": "removal_requested",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "scope_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "domain",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "epoch",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "record",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "approved_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_scopes",
+        "name": "membership_head",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "vault_key_membership_MLLtMRu8Jjou_fkey",
+        "nameExplicit": false,
+        "columns": ["tenant_id", "scope_id", "domain"],
+        "schemaTo": "public",
+        "tableTo": "vault_key_scopes",
+        "columnsTo": ["tenant_id", "scope_id", "domain"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_membership",
+        "name": "vault_key_membership_pkey",
+        "columns": ["tenant_id", "scope_id", "domain", "epoch"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

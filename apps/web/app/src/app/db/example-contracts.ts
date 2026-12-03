@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import {
   keyDomainSchema,
+  membershipLogSchema,
+  deviceChallengeSchema,
   productPolicySchema,
   dataAad,
   VaultError,
@@ -42,6 +44,17 @@ export function examplePrivatePath(target: ExampleTarget): string {
   return `/tenants/${target.tenantId}/scopes/${target.scopeId}/domains/private-resources`;
 }
 
+export function vaultReviewParams({
+  tenantId,
+  scopeId,
+  requestId,
+}: Pick<ExampleTarget, 'tenantId' | 'scopeId'> & {
+  requestId: string;
+}) {
+  // Pairing is scoped to the vault. Use its default note so both links stay stable as other notes are edited.
+  return { sample: 'vault-backup', tenantId, scopeId, objectId: scopeId, requestId };
+}
+
 export const exampleProfileSchema = z.strictObject({
   policy: productPolicySchema,
   origin: z.url(),
@@ -65,6 +78,8 @@ export const rosterSchema = z.object({
   epoch: z.number().int().positive(),
   phase: z.enum(['ready', 'rotating']),
   objectBackup: z.literal(true).optional(),
+  membership: membershipLogSchema.optional(),
+  history: z.array(z.number().int().positive()).max(66).optional(),
   devices: z.array(
     z.object({
       id: z.uuid(),
@@ -72,6 +87,9 @@ export const rosterSchema = z.object({
       signing: z.string(),
       encryption: z.string(),
       revokedAt: z.string().nullable(),
+      removalRequested: z.boolean().optional(),
+      approvedAt: z.iso.datetime().optional(),
+      legacyChallenge: deviceChallengeSchema.optional(),
     }),
   ),
 });

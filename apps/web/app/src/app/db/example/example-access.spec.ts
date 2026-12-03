@@ -1,0 +1,95 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { ExampleWorkspace } from '../example-workspace';
+
+import { DatabaseExample } from './example';
+
+it.each([true, false])('restores focus after Escape with the invoking member present = %s', async (present) => {
+  const epoch = signal(1);
+  const hasMember = signal(true);
+  const busy = signal(false);
+
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: ExampleWorkspace,
+        useValue: {
+          busy,
+          backedSample: true,
+          pinSetupSelected: () => false,
+          privateResource: {
+            membership: () =>
+              hasMember()
+                ? {
+                    registry: { devices: [] },
+                    verified: { head: { pin: { epoch: epoch(), checkpoint: 'synthetic-checkpoint' } } },
+                  }
+                : null,
+          },
+        },
+      },
+    ],
+  }).overrideComponent(DatabaseExample, {
+    set: {
+      template: `
+        <h2 #accessHeading tabindex="-1">Vault access</h2>
+        @if (workspace.privateResource.membership(); as access) {
+          @for (revision of [access.verified?.head.pin.epoch]; track revision) {
+            <button
+              id="vault-revoke-other-device"
+              #accessTrigger
+              (click)="reviewAccess(accessTrigger, 'other-device')"
+            >Revoke device</button>
+          }
+        }
+        <dialog
+          appUI
+          #accessDialog="appUIDialog"
+          (cancel)="cancelAccess($event)"
+        >
+          <button>Cancel</button>
+        </dialog>
+      `,
+    },
+  });
+
+  const fixture = TestBed.createComponent(DatabaseExample);
+
+  await fixture.whenStable();
+
+  const host: HTMLElement = fixture.nativeElement;
+  const original = host.querySelector<HTMLButtonElement>('#vault-revoke-other-device')!;
+  const dialog = host.querySelector('dialog')!;
+  const showModal = vi.fn(() => dialog.setAttribute('open', ''));
+  const close = vi.fn(() => dialog.removeAttribute('open'));
+
+  Object.defineProperties(dialog, { showModal: { value: showModal }, close: { value: close } });
+  original.click();
+
+  await fixture.whenStable();
+
+  expect(showModal).toHaveBeenCalledOnce();
+  busy.set(true);
+  epoch.set(2);
+  hasMember.set(present);
+
+  await fixture.whenStable();
+
+  const cancel = dialog.querySelector('button')!;
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+
+  expect(original.isConnected).toBe(false);
+  cancel.focus();
+  cancel.dispatchEvent(escape);
+
+  await fixture.whenStable();
+
+  expect(escape.defaultPrevented).toBe(true);
+  expect(close).toHaveBeenCalledOnce();
+  expect(dialog.open).toBe(false);
+  const target = host.querySelector(present ? '#vault-revoke-other-device' : 'h2');
+
+  expect(target).toBeTruthy();
+  expect(host.ownerDocument.activeElement).toBe(target);
+});

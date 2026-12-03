@@ -1,5 +1,5 @@
 <div class="mx-auto grid w-full max-w-sm gap-4 py-6" [attr.aria-busy]="workspace.busy()">
-  @if (workspace.available() && workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
+  @if (workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
     <section appUI="card" padding="lg" aria-labelledby="locked-vault-heading">
       <header class="grid justify-items-center gap-3 text-center">
         <svg
@@ -30,7 +30,7 @@
         <button
           appUI
           type="button"
-          [disabled]="workspace.busy()"
+          [disabled]="!workspace.available() || workspace.busy()"
           [attr.aria-busy]="workspace.busy()"
           (click)="workspace.unlock()"
           i18n="@@vaultUsePasskey"
@@ -50,7 +50,7 @@
           <app-pin-input
             required
             [digits]="6"
-            [disabled]="workspace.busy()"
+            [disabled]="!workspace.canUnlockPin() || workspace.busy()"
             [value]="workspace.pinDraft()"
             (valueChange)="workspace.pinDraft.set($event)"
             (completed)="!workspace.busy() && workspace.unlockWithPin()"
@@ -59,7 +59,7 @@
       }
     </section>
 
-    @if (workspace.canPair() && workspace.pairingParams(); as target) {
+    @if (workspace.available() && workspace.canPair() && workspace.pairingParams(); as target) {
       <div class="text-center">
         <a appUI variant="muted" routerLink="/security" [queryParams]="target" i18n="@@vaultUnlockLinkAnotherDevice">
           Link another device

@@ -1,7 +1,7 @@
 export * from './lib/crypto/cipher';
 export { BrowserVault } from './lib/vault/browser-vault';
 export { PrfUnlock } from './lib/vault/prf';
-export { WebCryptoDevices, type DeviceIdentity } from './lib/crypto/devices';
+export { membershipCrypto, WebCryptoDevices, type DeviceIdentity } from './lib/crypto/devices';
 export { provisionDeviceIdentity, restoreDeviceIdentity } from './lib/vault/identity-custody';
 export {
   SyncReplica,

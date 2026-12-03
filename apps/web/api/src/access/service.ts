@@ -558,18 +558,18 @@ export class Access {
   }
 
   private async revokeKeyDevices(tx: Transaction, tenantId: string, userId: string) {
-    // Conservative across the tenant: changed authority requires explicit reapproval and a fresh generation.
+    // Cloud authority freezes writes. Only a signed membership transition removes key recipients.
     const { keyDevices, keyScopes } = vaultSchema;
     const revoked = await tx
       .update(keyDevices)
-      .set({ revokedAt: new Date(), delivery: null })
+      .set({ removalRequested: true })
       .where(and(eq(keyDevices.tenantId, tenantId), eq(keyDevices.ownerId, userId), isNull(keyDevices.revokedAt)))
       .returning({ scopeId: keyDevices.scopeId, domain: keyDevices.domain });
 
     for (const key of revoked) {
       await tx
         .update(keyScopes)
-        .set({ phase: 'rotating', epoch: sql`${keyScopes.epoch} + 1` })
+        .set({ phase: 'rotating' })
         .where(
           and(eq(keyScopes.tenantId, tenantId), eq(keyScopes.scopeId, key.scopeId), eq(keyScopes.domain, key.domain)),
         );

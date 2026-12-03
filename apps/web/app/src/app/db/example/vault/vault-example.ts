@@ -18,7 +18,7 @@ export class VaultExample {
   private readonly workspace = inject(ExampleWorkspace);
 
   private readonly showWorkspaceOrUnlock = effect(() => {
-    if (!this.workspace.available() || this.workspace.busy() || !this.workspace.bindingLoaded()) {
+    if (this.workspace.busy() || !this.workspace.bindingLoaded()) {
       return;
     }
 
@@ -27,7 +27,7 @@ export class VaultExample {
 
     const target = this.workspace.target();
 
-    if (target && locked !== onUnlockPage) {
+    if (target && (locked || this.workspace.canUnlockPin()) && locked !== onUnlockPage) {
       untracked(() => void this.navigation.switchView(locked, target));
     }
   });

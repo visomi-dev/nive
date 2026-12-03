@@ -23,6 +23,7 @@ export type FixtureHost = typeof globalThis & {
     vault: InstanceType<VaultApi['BrowserVault']>;
     custody: InstanceType<VaultApi['DeviceCustody']>;
     challenge: Contracts.DeviceProof;
+    membershipPin?: Contracts.MembershipPin;
     storage: VaultStorage.IndexedDbReplicaStorage;
     replica?: InstanceType<VaultApi['SyncReplica']>;
     enterPin?: (correct: boolean) => void;

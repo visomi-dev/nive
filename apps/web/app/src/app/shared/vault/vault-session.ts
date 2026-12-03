@@ -1,11 +1,10 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import {
-  BrowserVault,
+  type BrowserVault,
   DeviceCustody,
   isVaultPin,
   PinUnlock,
-  WebCryptoCipher,
   WebCryptoDevices,
 } from '@visomi-stack/web-frontend-db';
 import {
@@ -26,8 +25,9 @@ import { Session } from '../../auth/session/session';
 import { ClientDatabase } from '../db/database';
 
 import { custodyId, latestBindings } from './vault-bindings';
-import { browserPrfUnlock, devicePrfUnlock } from './local-unlock';
-import { vaultLockChannel, watchVaultActivity } from './vault-auto-lock';
+import { browserPrfUnlock, createBrowserVault, devicePrfUnlock, vaultBindingUnlock } from './local-unlock';
+import { watchVaultActivity } from './vault-auto-lock';
+import { consumeVaultBytes, decodeVaultText, encryptVaultText } from './vault-text';
 
 /** Browser-only key custody bound to the current cloud account, never an automatic login side effect. */
 @Service()
@@ -111,6 +111,10 @@ export class VaultSession {
     return this.isOpen(context) && this.devices.get(custodyId(context))?.ready === true;
   }
 
+  cancellation(): AbortSignal {
+    return this.locked.signal;
+  }
+
   resume(context: WrappingContext): boolean {
     if (!this.isOpen(context)) {
       return false;
@@ -181,33 +185,67 @@ export class VaultSession {
       throw new VaultError('locked');
     }
 
-    const { vault, session, epoch } = this.active();
+    const { vault, session, isCurrent } = this.active();
     const cancellation = AbortSignal.any([session.signal, signal]);
     const unlock = browserPrfUnlock(view, rpId);
     const binding = await vault.addLocalPasskey(methodId, unlock, cancellation);
 
-    if (!this.current(epoch, session) || signal.aborted) {
+    if (!isCurrent() || signal.aborted) {
       throw new VaultError('stale-operation');
     }
 
     return binding;
   }
 
-  async deliver(context: WrappingContext, recipient: DeliveryBinding, pin?: Uint8Array) {
+  deliver(context: WrappingContext, recipient: DeliveryBinding, pin?: Uint8Array) {
+    return this.withSelected(context, (vault) =>
+      vault.deliver(
+        recipient,
+        new WebCryptoDevices(this.document.defaultView!.crypto),
+        pin ? new PinUnlock(async () => Uint8Array.from(pin)) : undefined,
+      ),
+    );
+  }
+
+  async withSelected<T>(context: WrappingContext, work: (vault: BrowserVault) => Promise<T>): Promise<T> {
     if (!this.isSelected(context) || !this.canResume(context)) {
       throw new VaultError('locked');
     }
 
-    const { vault, session, epoch } = this.active();
-    const devices = new WebCryptoDevices(this.document.defaultView!.crypto);
-    const unlock = pin ? new PinUnlock(async () => Uint8Array.from(pin)) : undefined;
-    const delivery = await vault.deliver(recipient, devices, unlock);
+    const { vault, isCurrent } = this.active();
+    const result = await work(vault);
 
-    if (!this.current(epoch, session)) {
+    if (!isCurrent()) {
       throw new VaultError('stale-operation');
     }
 
-    return delivery;
+    return result;
+  }
+
+  async advanceGeneration(before: WrappingContext, after: WrappingContext, raw: Uint8Array, explicit = false) {
+    if (!this.isSelected(before) || !this.canResume(before)) {
+      throw new VaultError('locked');
+    }
+
+    const { vault, session, isCurrent } = this.active();
+    const previous = keyDomainId(before.ownerId, before.key);
+    const next = keyDomainId(after.ownerId, after.key);
+
+    await vault.advanceGeneration(after, raw, explicit);
+
+    if (!isCurrent() || !this.isSelected(before)) {
+      throw new VaultError('stale-operation');
+    }
+
+    this.scopes.delete(previous);
+    this.bindings.delete(previous);
+    this.scopes.get(next)?.close(false);
+    this.scopes.set(next, vault);
+    this.bindings.set(next, after);
+    this.selected.set({ id: next, version: session.version, ownerId: session.ownerId });
+    this.catalog.update((current) => latestBindings(current, [after]));
+    this.clearDisplay();
+    this.revision.update((value) => value + 1);
   }
 
   /** Caller has verified the signed delivery with the independently trusted signer. */
@@ -226,18 +264,9 @@ export class VaultSession {
   }
 
   async read(context: DataContext): Promise<void> {
-    const current = this.active();
-    const bytes = await current.vault.open(context);
+    const { vault, isCurrent } = this.active();
 
-    try {
-      if (!this.current(current.epoch, current.session)) {
-        throw new VaultError('stale-operation');
-      }
-
-      this.cleartext.set(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-    } finally {
-      bytes.fill(0);
-    }
+    await consumeVaultBytes(vault.open(context), isCurrent, (bytes) => this.cleartext.set(decodeVaultText(bytes)));
   }
 
   prepare(context: DataContext, value: string): Promise<DataEnvelope> {
@@ -245,15 +274,19 @@ export class VaultSession {
   }
 
   async readEnvelope(envelope: DataEnvelope, display = true): Promise<void> {
-    await this.consumeEnvelope(envelope, (clear) => {
+    const { vault, isCurrent } = this.active();
+
+    await consumeVaultBytes(vault.decrypt(envelope.context, envelope), isCurrent, (clear) => {
       if (display) {
-        this.cleartext.set(new TextDecoder('utf-8', { fatal: true }).decode(clear));
+        this.cleartext.set(decodeVaultText(clear));
       }
     });
   }
 
-  readTextEnvelope(envelope: DataEnvelope): Promise<string> {
-    return this.consumeEnvelope(envelope, (clear) => new TextDecoder('utf-8', { fatal: true }).decode(clear));
+  async readTextEnvelope(envelope: DataEnvelope): Promise<string> {
+    const { vault, isCurrent } = this.active();
+
+    return consumeVaultBytes(vault.decrypt(envelope.context, envelope), isCurrent, decodeVaultText);
   }
 
   localBinding(key: KeyDomain, localPasskey = false): Promise<WrappingContext | undefined> {
@@ -310,14 +343,7 @@ export class VaultSession {
         throw new VaultError('stale-operation');
       }
 
-      const created = new DeviceCustody(
-        storage,
-        binding,
-        binding.method === 'pin-argon2id'
-          ? new PinUnlock(async () => Uint8Array.from(pin!))
-          : browserPrfUnlock(view, rpId),
-        view.crypto,
-      );
+      const created = new DeviceCustody(storage, binding, vaultBindingUnlock(view, rpId, binding, pin), view.crypto);
 
       device = created;
       this.devices.set(id, device);
@@ -370,37 +396,10 @@ export class VaultSession {
     }
   }
 
-  private async consumeEnvelope<T>(envelope: DataEnvelope, consume: (clear: Uint8Array) => T): Promise<T> {
-    const current = this.active();
-    const clear = await current.vault.decrypt(envelope.context, envelope);
-
-    try {
-      if (!this.current(current.epoch, current.session)) {
-        throw new VaultError('stale-operation');
-      }
-
-      return consume(clear);
-    } finally {
-      clear.fill(0);
-    }
-  }
-
   private async encryptText(context: DataContext, value: string, store: boolean): Promise<DataEnvelope> {
-    const current = this.active();
-    const bytes = new TextEncoder().encode(value);
+    const { vault, isCurrent } = this.active();
 
-    try {
-      const operation = store ? current.vault.seal(context, bytes) : current.vault.encrypt(context, bytes);
-      const envelope = await operation;
-
-      if (!this.current(current.epoch, current.session)) {
-        throw new VaultError('stale-operation');
-      }
-
-      return envelope;
-    } finally {
-      bytes.fill(0);
-    }
+    return encryptVaultText(vault, context, value, store, isCurrent);
   }
 
   private async readLocalBinding(
@@ -484,28 +483,26 @@ export class VaultSession {
         throw new VaultError('stale-operation');
       }
 
-      const channel = vaultLockChannel(context.ownerId, () => this.lock(false));
-      const created = new BrowserVault(
-        context.ownerId,
+      const created = createBrowserVault(
+        view,
+        rpId,
+        context,
         storage,
-        context.method === 'pin-argon2id'
-          ? new PinUnlock(async () => Uint8Array.from(pin!))
-          : browserPrfUnlock(view, rpId),
-        new WebCryptoCipher(view.crypto),
+        pin,
+        () => this.lock(false),
         (state) => {
-          if (this.scopes.get(id) !== created) {
+          if (![...this.scopes.values()].includes(created)) {
             return;
           }
 
           this.cleartext.set('');
 
-          if (this.selected()?.id === id) {
+          if (this.scopes.get(this.selected()?.id ?? '') === created) {
             this.phase.set(state);
           }
 
           this.revision.update((value) => value + 1);
         },
-        channel,
       );
 
       vault = created;
@@ -556,7 +553,9 @@ export class VaultSession {
       throw new VaultError('locked');
     }
 
-    return { vault, session, epoch: this.epoch };
+    const epoch = this.epoch;
+
+    return { vault, session, isCurrent: () => this.current(epoch, session) };
   }
 
   private invalidate(): void {

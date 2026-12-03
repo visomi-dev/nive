@@ -2,6 +2,7 @@ import {
   VaultError,
   keyDomainId,
   keyDomainSchema,
+  wrappingAad,
   type KeyDomain,
   type VaultStorage,
   type VaultUnlock,
@@ -109,4 +110,72 @@ export async function storeHistoricalKey(
     secret?.fill(0);
     raw.fill(0);
   }
+}
+
+export function requireNextGeneration(current: WrappingContext, next: WrappingContext): void {
+  if (
+    next.key.generation <= current.key.generation ||
+    wrappingAad({ ...next, key: { ...next.key, generation: current.key.generation } }) !== wrappingAad(current)
+  ) {
+    throw new VaultError('corrupt');
+  }
+}
+
+export async function storeGenerationKey(
+  storage: VaultStorage,
+  unlock: VaultUnlock,
+  crypto: WebCryptoCipher,
+  binding: WrappingContext,
+  current: () => void,
+  supplied?: Uint8Array,
+  exhausted = false,
+) {
+  const id = keyDomainId(binding.ownerId, binding.key);
+  let secret: Uint8Array | undefined;
+  let raw = supplied && Uint8Array.from(supplied);
+
+  try {
+    const existing = await storage.getKey(id);
+
+    current();
+
+    if (existing) {
+      throw new VaultError('revision-conflict');
+    }
+
+    const unlocked = await unlock.secret(binding);
+
+    secret = unlocked;
+    current();
+    raw ??= crypto.randomBytes(32);
+    const wrapped = await crypto.wrap(secret, raw, binding);
+    const key = await crypto.importDataKey(raw);
+
+    current();
+
+    await storage.putKey(id, wrapped, exhausted);
+
+    current();
+
+    return { key, wrapped };
+  } finally {
+    secret?.fill(0);
+    raw?.fill(0);
+  }
+}
+
+export async function hasStoredHistory(
+  storage: VaultStorage,
+  binding: WrappingContext,
+  current: () => void,
+): Promise<boolean> {
+  const existing = await storage.getKey(keyDomainId(binding.ownerId, binding.key));
+
+  current();
+
+  if (existing && wrappingAad(existing.context) !== wrappingAad(binding)) {
+    throw new VaultError('corrupt');
+  }
+
+  return Boolean(existing);
 }

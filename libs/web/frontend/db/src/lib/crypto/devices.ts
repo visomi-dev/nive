@@ -14,6 +14,12 @@ import {
   deviceActionSchema,
   approvedDeliverySchema,
   signingPinSchema,
+  membershipMessage,
+  nextMembership,
+  type MembershipHead,
+  type MembershipCrypto,
+  type MembershipPayload,
+  type MembershipRecord,
   type DeviceAction,
   type SigningPin,
 } from '@visomi-stack/shared-db';
@@ -21,6 +27,34 @@ import {
 import { decodeBytes, encodeBytes } from './cipher';
 
 export type DeviceIdentity = { signing: CryptoKeyPair; encryption: CryptoKeyPair };
+
+export function membershipCrypto(crypto: Crypto): MembershipCrypto {
+  const encoder = new TextEncoder();
+
+  return {
+    digest: async (message) => {
+      const digest = await crypto.subtle.digest('SHA-256', encoder.encode(message));
+
+      return encodeBytes(new Uint8Array(digest));
+    },
+    verify: async (signing, signature, message) => {
+      const key = await crypto.subtle.importKey(
+        'spki',
+        decodeBytes(signing, 91),
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false,
+        ['verify'],
+      );
+
+      return crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        key,
+        decodeBytes(signature, 64),
+        encoder.encode(message),
+      );
+    },
+  };
+}
 
 /** Ephemeral operational identity. Persistent custody must encrypt exported material separately. */
 export class WebCryptoDevices {
@@ -146,6 +180,21 @@ export class WebCryptoDevices {
     return { ...parsed.data, signature: encodeBytes(new Uint8Array(signature)) };
   }
 
+  async signMembership(
+    identity: DeviceIdentity,
+    payload: MembershipPayload,
+    prior?: MembershipHead,
+  ): Promise<MembershipRecord> {
+    const head = await nextMembership(membershipCrypto(this.crypto), payload, prior);
+    const signature = await this.crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      identity.signing.privateKey,
+      this.encoder.encode(membershipMessage(payload)),
+    );
+
+    return { version: 2, payload, next: head.pin.checkpoint, signature: encodeBytes(new Uint8Array(signature)) };
+  }
+
   async seal(rawDataKey: Uint8Array, input: DeliveryBinding): Promise<DeviceDelivery> {
     const parsed = deliveryBindingSchema.safeParse(input);
 
@@ -184,6 +233,21 @@ export class WebCryptoDevices {
     } finally {
       copy.fill(0);
     }
+  }
+
+  async sealBatch(raw: Uint8Array, recipients: readonly DeliveryBinding[], current: () => void) {
+    const deliveries: DeviceDelivery[] = [];
+
+    for (const recipient of recipients) {
+      current();
+
+      const delivery = await this.seal(raw, recipient);
+
+      current();
+      deliveries.push(delivery);
+    }
+
+    return deliveries;
   }
 
   async open(key: CryptoKey, expected: DeliveryBinding, input: unknown): Promise<Uint8Array> {

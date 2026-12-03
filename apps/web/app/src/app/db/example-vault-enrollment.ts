@@ -1,13 +1,28 @@
-import { replicaId, createPinMethodId, createPrfCredential, deviceCustodyContext } from '@visomi-stack/web-frontend-db';
-import { VaultError, type KeyDomain, type VaultUnlock, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  replicaId,
+  createPinMethodId,
+  createPrfCredential,
+  deviceCustodyContext,
+  isVaultPin,
+} from '@visomi-stack/web-frontend-db';
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  keyDomainId,
+  VaultError,
+  type KeyDomain,
+  type VaultUnlock,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../shared/db/database';
 import { listVaultPasskeyIds } from '../auth/passkeys/passkeys';
 import type { AuthHttp } from '../auth/shared/http';
 import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
+import type { DatabaseHttp } from '../shared/db/http';
 
-import type { rosterSchema } from './example-contracts';
+import { exampleLocalKey, rosterSchema, type ExampleTarget } from './example-contracts';
+import type { ExampleRecoverySetup } from './example-recovery-setup';
 
 export async function openExampleDevice(options: {
   view: Window;
@@ -176,4 +191,129 @@ export async function installApprovedKey(options: {
   } finally {
     storage.close();
   }
+}
+
+export async function initializeExampleVault(options: {
+  path: string;
+  target: ExampleTarget;
+  view: Window;
+  ownerId: string;
+  rpId: string;
+  pin?: Uint8Array;
+  api: DatabaseHttp;
+  auth: AuthHttp;
+  vault: VaultSession;
+  backedSample: boolean;
+  recovery: ExampleRecoverySetup;
+  signal: AbortSignal;
+  current: () => void;
+}) {
+  const { path, target, view, ownerId, pin, api, vault, backedSample, recovery, signal, current } = options;
+  let registry;
+
+  try {
+    const response = await api.vault(path + '/devices', undefined, signal);
+
+    current();
+    registry = rosterSchema.parse(response);
+  } catch (error) {
+    if (!(error instanceof HttpErrorResponse) || error.error?.error !== 'key_scope_uninitialized') {
+      throw error;
+    }
+  }
+
+  if (registry?.phase === 'rotating') {
+    throw new VaultError('unavailable');
+  }
+
+  const key: KeyDomain = registry?.key ?? { ...exampleLocalKey(target), generation: 1 };
+  const expected = { ...exampleLocalKey(target), generation: key.generation };
+
+  if (keyDomainId(ownerId, key) !== keyDomainId(ownerId, expected)) {
+    throw new VaultError('corrupt');
+  }
+
+  const existing = await vault.localBinding(key);
+
+  current();
+
+  if (!existing && registry) {
+    throw new VaultError('recovery-required');
+  }
+
+  const initialKey =
+    backedSample && !registry && !existing ? view.crypto.getRandomValues(new Uint8Array(32)) : undefined;
+
+  try {
+    const { binding, custody } = await openExampleDevice({
+      ...options,
+      key,
+      existing,
+      initialKey,
+      enrolled: Boolean(registry),
+    });
+
+    current();
+
+    if (registry) {
+      return { binding, custody, registry, anchor: undefined };
+    }
+
+    try {
+      const committed = await recovery.bootstrap(path, binding, custody, signal, backedSample, initialKey, pin);
+
+      return { ...committed, binding, custody };
+    } catch (error) {
+      if (backedSample && !signal.aborted) {
+        vault.lockContext(binding);
+      }
+
+      throw error;
+    }
+  } finally {
+    initialKey?.fill(0);
+  }
+}
+
+export async function withExamplePin(value: string, expected: string, work: (pin: Uint8Array) => Promise<void>) {
+  const pin = new TextEncoder().encode(value);
+
+  try {
+    if (value !== expected || !isVaultPin(pin)) {
+      throw new VaultError('pin-invalid');
+    }
+
+    await work(pin);
+  } finally {
+    pin.fill(0);
+  }
+}
+
+export async function openWithBindingRefresh(
+  open: () => Promise<void>,
+  refresh: () => Promise<void>,
+  current: () => void,
+  unsupportedPrf: () => void,
+): Promise<void> {
+  try {
+    await open();
+  } catch (error) {
+    try {
+      current();
+
+      if (error instanceof VaultError && error.code === 'unsupported-prf') {
+        unsupportedPrf();
+      }
+
+      await refresh();
+    } catch {
+      // Keep the open failure even if the view or binding refresh failed.
+    }
+
+    throw error;
+  }
+
+  current();
+
+  await refresh();
 }

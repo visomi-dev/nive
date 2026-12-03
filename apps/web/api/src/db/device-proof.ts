@@ -1,9 +1,28 @@
 import { createHash, createPublicKey, verify } from 'node:crypto';
 
-import { deviceActionMessage, deviceProofMessage, type DeviceAction, type DeviceProof } from '@visomi-stack/shared-db';
+import {
+  deviceActionMessage,
+  deviceProofMessage,
+  type DeviceAction,
+  type DeviceProof,
+  type MembershipCrypto,
+} from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 
 export const publicHash = (value: string) => createHash('sha256').update(value).digest('base64url');
+
+export const membershipCrypto: MembershipCrypto = {
+  digest: (message) => Promise.resolve(publicHash(message)),
+  verify: (signing, signature, message) =>
+    Promise.resolve(
+      verify(
+        'sha256',
+        Buffer.from(message),
+        { key: publicKey(signing, 'signing'), dsaEncoding: 'ieee-p1363' },
+        Buffer.from(signature, 'base64url'),
+      ),
+    ),
+};
 
 export function verifyDeviceProof(proof: DeviceProof): void {
   const key = publicKey(proof.keys.signing, 'signing');

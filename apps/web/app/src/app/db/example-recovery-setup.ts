@@ -1,12 +1,25 @@
 import { signal } from '@angular/core';
-import { VaultError, deviceChallengeSchema, type WrappingContext } from '@visomi-stack/shared-db';
-import { isVaultPin, type DeviceCustody } from '@visomi-stack/web-frontend-db';
+import {
+  VaultError,
+  deviceChallengeSchema,
+  verifyMembershipRecord,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
+import { membershipCrypto, isVaultPin, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 
 import type { DatabaseHttp } from '../shared/db/http';
+import type { ClientDatabase } from '../shared/db/database';
 import type { VaultSession } from '../shared/vault/vault-session';
 
 import { rosterSchema } from './example-contracts';
-import { prepareRecovery } from './example-vault-recovery';
+import {
+  checkMembership,
+  commitMembership,
+  recordLegacyApproval,
+  type CheckedMembership,
+  type MembershipOperation,
+} from './example-membership';
+import { prepareCheckpointRecovery, prepareRecovery } from './example-vault-recovery';
 
 export class ExampleRecoverySetup {
   private saved?: () => void;
@@ -18,6 +31,7 @@ export class ExampleRecoverySetup {
   constructor(
     private readonly api: DatabaseHttp,
     private readonly vault: VaultSession,
+    private readonly database: ClientDatabase,
   ) {}
 
   confirmRecovery(): void {
@@ -28,11 +42,10 @@ export class ExampleRecoverySetup {
 
   async enroll(
     path: string,
-    binding: WrappingContext,
-    custody: DeviceCustody,
-    signal: AbortSignal,
+    context: MembershipOperation,
     method?: WrappingContext['method'],
-  ) {
+  ): Promise<CheckedMembership> {
+    const { binding, custody, signal, storage } = context;
     const pin = method === 'pin-argon2id' ? new TextEncoder().encode(this.pin()) : undefined;
 
     this.pin.set('');
@@ -42,24 +55,42 @@ export class ExampleRecoverySetup {
         throw new VaultError('pin-invalid');
       }
 
-      const raw = await this.api.vault(path + '/devices', undefined, signal);
-      const roster = rosterSchema.parse(raw);
+      const response = await this.api.vault(path + '/devices', undefined, signal);
+      const registry = rosterSchema.parse(response);
 
-      if (
-        binding.key.generation !== 1 ||
-        roster.phase !== 'ready' ||
-        roster.key.generation !== binding.key.generation
-      ) {
+      if (registry.phase !== 'ready' || registry.key.generation !== binding.key.generation) {
         throw new VaultError('recovery-required');
       }
 
-      const approval = await this.confirmed(path, binding, custody, roster.epoch, signal, undefined, pin);
+      const verified = await checkMembership(registry, binding.ownerId, storage, binding.key);
 
-      await this.api.vault(path + '/devices/approve', approval, signal);
+      if (verified) {
+        const recovery = await prepareCheckpointRecovery(
+          this.api,
+          path,
+          this.vault,
+          binding,
+          custody,
+          verified.head,
+          signal,
+          undefined,
+          pin,
+          registry.history,
+        );
+
+        await this.confirmFile(recovery.file, signal, recovery.expiresAt);
+
+        const committed = await commitMembership(this.api, path, context, { registry, verified }, recovery.record);
+
+        return committed;
+      }
+
+      const approval = await this.confirmed(path, binding, custody, registry.epoch, signal, undefined, pin);
+      const raw = await this.api.vault(path + '/devices/approve', approval, signal);
 
       signal.throwIfAborted();
 
-      return { epoch: approval.authorization.epoch + 1, generation: binding.key.generation };
+      return { registry: recordLegacyApproval(registry, approval.proof, raw) };
     } finally {
       pin?.fill(0);
     }
@@ -108,7 +139,9 @@ export class ExampleRecoverySetup {
     binding: WrappingContext,
     custody: DeviceCustody,
     signal: AbortSignal,
-    recovery?: Awaited<ReturnType<typeof prepareRecovery>>['approval'],
+    backed: boolean,
+    initialKey?: Uint8Array,
+    pin?: Uint8Array,
   ) {
     const keys = await custody.publicKeys();
 
@@ -119,10 +152,48 @@ export class ExampleRecoverySetup {
     signal.throwIfAborted();
 
     const proof = await custody.prove(deviceChallengeSchema.parse(requested));
+    const primary = await custody.signMembership({
+      ownerId: binding.ownerId,
+      signer: binding.deviceId,
+      key: binding.key,
+      epoch: 1,
+      previous: null,
+      change: { kind: 'bootstrap', proof, memberKind: 'device' },
+    });
+    const head = await verifyMembershipRecord(membershipCrypto(crypto), primary);
+    let recovery;
+
+    if (backed) {
+      const prepared = await prepareCheckpointRecovery(
+        this.api,
+        path,
+        this.vault,
+        binding,
+        custody,
+        head,
+        signal,
+        initialKey,
+        pin,
+      );
+
+      await this.confirmFile(prepared.file, signal, prepared.expiresAt);
+
+      recovery = prepared.record;
+    }
 
     signal.throwIfAborted();
 
-    await this.api.vault(`${path}/devices/bootstrap`, recovery ? { primary: proof, recovery } : proof, signal);
+    const storage = await this.database.replica(binding.ownerId, signal);
+
+    try {
+      const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+
+      await storage.stageBootstrap(id, head.pin);
+    } finally {
+      storage.close();
+    }
+
+    await this.api.vault(`${path}/devices/bootstrap`, { primary, ...(recovery ? { recovery } : {}) }, signal);
 
     signal.throwIfAborted();
 
@@ -130,7 +201,7 @@ export class ExampleRecoverySetup {
 
     signal.throwIfAborted();
 
-    return rosterSchema.parse(roster);
+    return { registry: rosterSchema.parse(roster), anchor: head.pin };
   }
 
   private async confirmFile(file: Blob, lifetime: AbortSignal, expiresAt: string): Promise<void> {

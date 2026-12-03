@@ -39,6 +39,7 @@ export async function requireSyncDevice(
         eq(keyDevices.id, authorization.deviceId),
         eq(keyDevices.ownerId, context.actor.principal.id),
         isNull(keyDevices.revokedAt),
+        eq(keyDevices.removalRequested, false),
       ),
     );
 

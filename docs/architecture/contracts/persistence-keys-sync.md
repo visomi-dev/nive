@@ -37,15 +37,26 @@ approvals hash `{proof, delivery}` or, for an explicit historical grant,
 in that field order. Epoch/generation mismatches reject replay; membership is read
 again under the same tenant lock as the mutation.
 
-Recipient fingerprints cover the full enrollment message, not a friendly device
-label. A trustworthy client must pin/compare the existing device's public key using
-its established enrollment/approval channel; a cloud-supplied roster alone is not
-protection against a malicious server substituting a recipient. The delivery endpoint retains a signed enrollment/rotation witness.
-`WebCryptoDevices.accept` and `DeviceCustody.open` require an independently trusted
-signing pin, verify that witness before OAEP decryption and reject server-created
-replacement keys. The initial example bootstraps a new local authority; it does not
-provide a complete remote-recipient approval UI. Human verification of pins and
-first-use trust remain part of the independent threat review.
+Recipient fingerprints cover the full enrollment message. Backed Vault Example
+review links use a single 8-digit code and OPAQUE. The recipient is the OPAQUE
+client and the approving device generates the OPAQUE server setup and
+registration record in memory for this attempt. Both peers derive the OPAQUE
+identifiers from the account, key scope, generation and request. The recipient
+identifier also binds its device ID, enrollment fingerprint and proof signature.
+The approver identifier binds its device ID and signing key. The approver wraps the data key
+only after authenticating the recipient. The recipient pins the approver's key
+only after successful client authentication.
+
+The HTTP relay stores three public messages in order, once per pending challenge.
+Socket notifications prompt a fresh HTTP read. The code and private login state
+are held in memory. A reload before the final message requires a fresh request
+and code. The recipient can resume after that message using its locally recorded
+public signer pin. The manual flow in the hybrid harness still compares both
+fingerprints.
+
+The v1 delivery endpoint retains a signed enrollment or rotation witness.
+`WebCryptoDevices.accept` and `DeviceCustody.open` require an independently
+trusted signing pin and verify the witness before OAEP decryption.
 
 ### Enrollment after rotation
 
@@ -128,6 +139,161 @@ client. Remaining authorized clients can retain old generations to decrypt histo
 new writes use the current generation. Historical re-encryption is a client domain
 operation, never server decryption. Generation/epoch counters are bounded, fail
 closed on exhaustion, and require a separately reviewed migration before reset.
+
+## Signed membership checkpoints v2 (VIS-126)
+
+### Checkpoint and records
+
+The proposed checkpoint is the unpadded base64url encoding of the SHA-256 digest
+of the UTF-8 bytes of the following `JSON.stringify` array.
+
+```text
+["visomi.vault-membership", 2, ownerId, product, domain, scopeTuple(scope),
+ epoch, generation, members, previous, transitionDigest]
+```
+
+The owner, product, domain, scope tuple and generation use the same values as
+`keyDomainId`. Each member is `[deviceId, signing, encryption, kind]`, with
+canonical SPKI encodings and kind `device` or `recovery`. Sort by device ID using
+a locale-independent comparison and reject duplicate IDs. `previous` is the
+preceding checkpoint digest and is `null` at genesis. `transitionDigest` is the
+unpadded base64url SHA-256 digest of the canonical signed payload. Distinct
+signature encodings of the same payload represent the same transition.
+
+Version 2 membership signatures cover the UTF-8 bytes of the following
+`JSON.stringify` array. Strict schemas fix the property order inside `change`
+and recursively normalize enrollment proofs and deliveries before serialization.
+
+```text
+["visomi.vault-membership-transition", 2, ownerId, product, domain,
+ scopeTuple(scope), epoch, generation, signer, previous, change]
+```
+
+`generation` is the resulting generation. The signed `change.kind` selects the
+transition, and `change.memberKind` identifies a newly enrolled member's kind.
+The verified predecessor and the signed fields determine the resulting members
+and checkpoint `next`. The wire record carries the payload, its version,
+`next`, and the signature. The signature and `next` are outside the payload.
+
+- `bootstrap` is self-signed using the first device's signing key and binds its
+  full possession proof, including the proof's signature, and its kind. An
+  initial recovery identity is enrolled in a following `approve` record.
+- `approve` adds a member at the current generation. It signs the existing
+  approval body, including the recipient proof, current delivery and any history
+  deliveries, along with the new member's kind.
+- `revoke` signs the device IDs and removes exactly the named
+  members. The product requires confirmation of the affected identities and
+  keeps the device making the decision. The Vault Example includes every active
+  recovery identity in a device revocation.
+- `rotate` signs the deliveries. It preserves the signed member
+  set after revocation and advances the generation by exactly one. A surviving
+  device generates a fresh DEK and delivers it to exactly those members. Each
+  delivery binds the registered recipient and the target generation.
+
+Except at genesis, the signer must be active in `previous`. Each transition
+advances the signed epoch. An unsigned administrative freeze can block writes,
+but cannot advance the signed epoch or change the verified members. An unlocked
+verified member reviews and signs the removals before distributing a fresh DEK.
+The server compares and sets the head against `previous` in the transaction
+that verifies signer authority, appends the record, and commits the state change.
+Exactly one transition can succeed from a given predecessor. A client encountering
+a concurrent change verifies the new head before retrying or asking the user to
+confirm a changed set of removals. After an interrupted revoke the verified head
+supplies the surviving recipients for the rotation.
+
+### Trust anchors and verification
+
+- Bootstrap pins its independently computed `(epoch, checkpoint)` locally.
+- Both pairing peers include the approver's claimed epoch and checkpoint in the
+  OPAQUE server identifier, alongside the existing approver identity. The
+  approver supplies those values from its verified local membership state. The
+  recipient checks the OPAQUE exchange before pinning the authenticated values.
+- Recovery TXT v3 adds `Checkpoint:` and `Epoch:` to the recovery data section.
+  The file pins the checkpoint that enrolled its recovery identity. Recovery
+  validates the file's scope and identity, verifies membership from that pin,
+  and requires the identity to be active at the verified head. If the identity
+  stays active through later rotations, any subsequent current-generation
+  delivery is verified against the signed log. History grants are taken from the
+  verified approvals and rotations for that identity. Recovery grants the new
+  device the current DEK and the history needed for authenticated replay.
+
+The client reconstructs membership in log order and recomputes the checkpoints,
+including the checkpoint matching its pin. It checks the epoch, predecessor,
+transition, signer and signature before using a record at or after that anchor.
+The verified member set determines eligible recipients. The server roster must
+agree with it. Approval dates from the server are display hints. Persist pins
+monotonically across concurrent operations and reloads. Advance the local writing
+generation only after verifying and installing the corresponding delivery, and
+keep older keys for authenticated history. Pairing and recovery at a later
+generation carry verified history grants explicitly. The roster advertises
+which generations retained replay needs. The server checks the signed grants
+against the retained data during enrollment, within the existing 64-grant limit.
+
+The bootstrap device stages its locally computed genesis pin before submitting
+the operation so a lost response can be reconciled against the committed log.
+
+Opening, syncing and pairing refresh membership and advance the local pin.
+Revoking or rotating requires a fresh fetch and verification of the head within
+the same operation before signing. Any intervening local pin change requires
+verification against the advanced pin.
+
+### Existing unsigned scopes
+
+A scope with no v2 log is legacy. At generation 1 it keeps the existing pairing
+and TXT v2 recovery paths. An unlocked device with the current generation key
+can sign an upgrade genesis at that generation, including scopes the API
+previously rotated. The user confirms the complete current roster and member
+kinds as the starting trust anchor. The signed roster preserves the original
+enrollment challenges, which may come from earlier generations. The server
+checks the generation, roster and rotation requirement against its current
+registry when it commits the upgrade. A frozen scope stays frozen until an
+authorized device signs the required removals and rotation. Other clients need
+an independently authenticated v2 pin before they can rely on that genesis.
+
+### Security review
+
+The PAKE and recovery file anchors authenticate the member set at the pinned
+checkpoint. Replacing an earlier log with one rooted in a server-controlled
+device changes that checkpoint, even if the server replays the genuine approval.
+Canonical member kinds and signed removals prevent the server from changing a
+recovery identity's kind or treating an unsigned freeze as an approved removal.
+A confirmed upgrade deliberately establishes new trust, since the legacy proof
+history is unavailable.
+
+The signed epoch, scope, generation and `previous` constrain replay and log
+ordering. A gap or a prefix ending below the local pin fails verification. Once
+a signed removal is visible in the verified chain, later signatures by that
+removed identity fail membership checks. An authorized signer can still approve
+a recipient, disclose keys it already holds, or supply a ciphertext that fails
+recipient decryption. An honest server serializes
+concurrent revokes and requires a new decision against the current head for the
+losing request. A device uses a proposed rotation key only after verifying
+committed membership and a delivery for that key. The server can deny service or withhold a valid suffix from a
+stale client. Refreshing before use and conditional writes prevent stale
+membership decisions against an honest server. A pin is a freshness floor. A
+malicious server could withhold a revoke and collude with the revoked device to
+induce a stale member to deliver a later key on a fork that still includes it.
+Closing that risk requires independent authenticated freshness evidence.
+A fresh profile using an old recovery file can be shown the earlier prefix in
+which its identity was active. It can
+recover previously granted keys if the server supplies the old deliveries. TXT
+v2 gives a fresh profile no independent evidence that a legacy scope has since
+upgraded. Once a client verifies a file's revocation, recovery requires a new
+identity and file. Revoked identities lack the DEK installed by the genuine
+rotation. Data produced by a stale client still using the old DEK retains the
+old key's exposure.
+
+Suppose devices A and C survive a signed revoke and both try
+to finish rotation from checkpoint `R`. A signs deliveries of fresh key `X` to
+A and C. C independently signs deliveries of fresh key `Y` to A and C. Both
+records have the same predecessor `R`, epoch, generation and member set. Both
+signatures verify against signers active at `R`. Their signed payloads have
+different signer IDs and deliveries, so the transition digests and the resulting
+checkpoints differ under SHA-256 collision resistance. Compare-and-set commits
+one rotation. A server presenting the other cannot match a pin at or after the
+committed rotation, and a signed approval naming one rotation's checkpoint
+cannot be replayed onto the other. Clients still pinned to `R` have the stale-pin
+limitation above.
 
 ## Client custody
 
