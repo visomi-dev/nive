@@ -21,7 +21,7 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 
-import type { WebCryptoCipher } from '../crypto/cipher';
+import type { PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 import type { WebCryptoDevices } from '../crypto/devices';
 
 import {
@@ -45,7 +45,7 @@ import {
   withUnwrappedKey,
 } from './stored-key';
 
-type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: VaultUnlock };
+type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: VaultUnlock; prepared?: PreparedKeyWrap };
 
 /** One independently locked key scope; records are loaded/decrypted individually. */
 export class BrowserVault implements VaultPort {
@@ -87,21 +87,25 @@ export class BrowserVault implements VaultPort {
   }
 
   /** Explicit approved recipient/recovery path; never used as an implicit fallback from unlock. */
-  async install(context: WrappingContext, supplied: Uint8Array, unlock = this.unlocker): Promise<void> {
+  async install(
+    context: WrappingContext,
+    supplied: Uint8Array,
+    unlock: VaultUnlock | PreparedKeyWrap = this.unlocker,
+  ): Promise<void> {
     if (supplied.length !== 32) {
       throw new VaultError('corrupt');
     }
 
-    return this.initializeKey(context, { supplied, unlock });
+    return this.initializeKey(context, 'wrap' in unlock ? { supplied, prepared: unlock } : { supplied, unlock });
   }
 
   /** Caller verifies the signed recipient grant first. Keep current writing authority selected. */
-  async installHistory(key: KeyDomain, supplied: Uint8Array): Promise<void> {
+  async installHistory(key: KeyDomain, supplied: Uint8Array, unlock = this.unlocker): Promise<void> {
     const epoch = this.epoch;
     const binding = this.retainedBinding(key);
 
     try {
-      await storeHistoricalKey(this.storage, this.unlocker, this.crypto, {
+      await storeHistoricalKey(this.storage, unlock, this.crypto, {
         binding,
         supplied,
         current: () => this.current(epoch),
@@ -300,7 +304,11 @@ export class BrowserVault implements VaultPort {
   }
 
   /** Explicit historical grant preparation; the caller signs this ciphertext in the current approval body. */
-  async deliverHistory(recipient: DeliveryBinding, devices: WebCryptoDevices): Promise<DeviceDelivery> {
+  async deliverHistory(
+    recipient: DeliveryBinding,
+    devices: WebCryptoDevices,
+    unlock = this.unlocker,
+  ): Promise<DeviceDelivery> {
     const parsed = deliveryBindingSchema.safeParse(recipient);
 
     if (!parsed.success) {
@@ -309,7 +317,7 @@ export class BrowserVault implements VaultPort {
 
     const binding = this.retainedBinding(parsed.data.key);
 
-    return this.withRawKey((raw) => devices.seal(raw, parsed.data), binding);
+    return this.withRawKey((raw) => devices.seal(raw, parsed.data), binding, unlock);
   }
 
   async createRecovery(policy: ProductPolicy, context: WrappingContext, recovery: VaultUnlock): Promise<WrappedKey> {
@@ -469,18 +477,15 @@ export class BrowserVault implements VaultPort {
     }
   }
 
-  private async persistGeneration(
-    binding: WrappingContext,
-    unlock: VaultUnlock,
-    supplied?: Uint8Array,
-    exhausted?: boolean,
-  ) {
+  private async persistGeneration(binding: WrappingContext, options: KeySetup) {
+    const { supplied, exhausted, prepared, unlock = this.unlocker } = options;
     const epoch = this.epoch;
     const { key, wrapped } = await storeGenerationKey(this.storage, unlock, this.crypto, {
       binding,
       current: () => this.current(epoch),
       supplied,
       exhausted,
+      prepared,
     });
 
     this.current(epoch);
@@ -495,14 +500,12 @@ export class BrowserVault implements VaultPort {
   }
 
   private async initializeKey(context: WrappingContext, options: KeySetup = {}): Promise<void> {
-    const { supplied, exhausted = false, unlock = this.unlocker } = options;
-
     this.lock(false);
     const epoch = this.epoch;
     const binding = this.context(context);
 
     try {
-      await this.persistGeneration(binding, unlock, supplied, exhausted);
+      await this.persistGeneration(binding, options);
     } catch (error) {
       throw this.failure(error, epoch);
     }

@@ -1,5 +1,6 @@
 import {
   CryptoContractError,
+  VaultError,
   dataAad,
   dataContextSchema,
   encodedBytes,
@@ -37,6 +38,13 @@ export function decodeBytes(encoded: string, length: number): Uint8Array<ArrayBu
 function bytes(value: Uint8Array): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(value);
 }
+
+export type PreparedKeyWrap = {
+  matches: (context: WrappingContext) => boolean;
+  wrap: (raw: Uint8Array, context: WrappingContext) => Promise<WrappedKey>;
+  expireAt: (deadline: number) => void;
+  discard: () => void;
+};
 
 /** Reference WebCrypto adapter. Native clients implement the same wire/AAD separately. */
 export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
@@ -151,7 +159,12 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
     }
   }
 
-  async deriveWrappingKey(secret: Uint8Array, context: WrappingContext, salt: string): Promise<CryptoKey> {
+  async deriveWrappingKey(
+    secret: Uint8Array,
+    context: WrappingContext,
+    salt: string,
+    usages: KeyUsage[] = ['encrypt', 'decrypt'],
+  ): Promise<CryptoKey> {
     const parsed = wrappingContextSchema.safeParse(context);
 
     if (!parsed.success || secret.length !== 32) {
@@ -168,7 +181,7 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
         root,
         { name: 'AES-GCM', length: 256 },
         false,
-        ['encrypt', 'decrypt'],
+        usages,
       );
 
       return key;
@@ -177,6 +190,87 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
     } finally {
       copy.fill(0);
     }
+  }
+
+  async prepareWrap(secret: Uint8Array, context: WrappingContext, signal: AbortSignal): Promise<PreparedKeyWrap> {
+    let salt: string;
+    let aad: string;
+    let key: CryptoKey | undefined;
+    let deadline = Infinity;
+    let discarded = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    try {
+      signal.throwIfAborted();
+      salt = encodeBytes(this.randomBytes(32));
+      aad = wrappingAad(context);
+      const derived = await this.deriveWrappingKey(secret, context, salt, ['encrypt']);
+
+      key = derived;
+      signal.throwIfAborted();
+    } finally {
+      secret.fill(0);
+    }
+
+    const discard = () => {
+      discarded = true;
+      key = undefined;
+      clearTimeout(timer);
+      signal.removeEventListener('abort', discard);
+    };
+    const matches = (binding: WrappingContext) => {
+      if (Date.now() >= deadline) {
+        discard();
+      }
+
+      return Boolean(key && !signal.aborted && wrappingAad(binding) === aad);
+    };
+
+    signal.addEventListener('abort', discard, { once: true });
+
+    return {
+      matches,
+      discard,
+      expireAt: (expiresAt) => {
+        if (!key || expiresAt >= deadline) {
+          return;
+        }
+
+        deadline = expiresAt;
+        clearTimeout(timer);
+
+        if (Date.now() >= deadline) {
+          discard();
+        } else {
+          timer = setTimeout(discard, deadline - Date.now());
+        }
+      },
+      wrap: async (raw, binding) => {
+        const ready = key;
+
+        if (!ready || !matches(binding)) {
+          throw new VaultError('stale-operation');
+        }
+
+        key = undefined;
+        const copy = bytes(raw);
+
+        try {
+          const wrapped = await this.wrapWithKey(ready, salt, copy, binding);
+
+          signal.throwIfAborted();
+
+          if (discarded || Date.now() >= deadline) {
+            throw new VaultError('stale-operation');
+          }
+
+          return wrapped;
+        } finally {
+          discard();
+          copy.fill(0);
+        }
+      },
+    };
   }
 
   async wrap(secret: Uint8Array, rawDataKey: Uint8Array, context: WrappingContext): Promise<WrappedKey> {
@@ -191,38 +285,14 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
     }
 
     const salt = encodeBytes(this.randomBytes(32));
-    const nonce = this.randomBytes(12);
     const copy = bytes(rawDataKey);
 
     try {
-      const key = await this.deriveWrappingKey(secret, parsed.data, salt);
-      const ciphertext = await this.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(wrappingAad(parsed.data)), tagLength: 128 },
-        key,
-        copy,
-      );
-      const result = wrappedKeySchema.safeParse({
-        format: 'visomi.wrap',
-        version: 1,
-        algorithm: 'A256GCM',
-        kdf: 'HKDF-SHA-256',
-        context: parsed.data,
-        salt,
-        nonce: encodeBytes(nonce),
-        ciphertext: encodeBytes(new Uint8Array(ciphertext)),
-      });
+      const key = await this.deriveWrappingKey(secret, parsed.data, salt, ['encrypt']);
 
-      if (!result.success) {
-        throw new CryptoContractError('malformed');
-      }
+      const wrapped = await this.wrapWithKey(key, salt, copy, parsed.data);
 
-      return result.data;
-    } catch (error) {
-      if (error instanceof CryptoContractError) {
-        throw error;
-      }
-
-      throw new CryptoContractError('crypto-unavailable');
+      return wrapped;
     } finally {
       copy.fill(0);
     }
@@ -259,6 +329,55 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       return new Uint8Array(plaintext);
     } catch {
       throw new CryptoContractError('integrity-failure');
+    }
+  }
+
+  private async wrapWithKey(
+    key: CryptoKey,
+    salt: string,
+    rawDataKey: Uint8Array<ArrayBuffer>,
+    context: WrappingContext,
+  ): Promise<WrappedKey> {
+    if (rawDataKey.length !== 32) {
+      throw new CryptoContractError('key-invalid');
+    }
+
+    const parsed = wrappingContextSchema.safeParse(context);
+
+    if (!parsed.success) {
+      throw new CryptoContractError('malformed');
+    }
+
+    const nonce = this.randomBytes(12);
+
+    try {
+      const ciphertext = await this.crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(wrappingAad(parsed.data)), tagLength: 128 },
+        key,
+        rawDataKey,
+      );
+      const result = wrappedKeySchema.safeParse({
+        format: 'visomi.wrap',
+        version: 1,
+        algorithm: 'A256GCM',
+        kdf: 'HKDF-SHA-256',
+        context: parsed.data,
+        salt,
+        nonce: encodeBytes(nonce),
+        ciphertext: encodeBytes(new Uint8Array(ciphertext)),
+      });
+
+      if (!result.success) {
+        throw new CryptoContractError('malformed');
+      }
+
+      return result.data;
+    } catch (error) {
+      if (error instanceof CryptoContractError) {
+        throw error;
+      }
+
+      throw new CryptoContractError('crypto-unavailable');
     }
   }
 

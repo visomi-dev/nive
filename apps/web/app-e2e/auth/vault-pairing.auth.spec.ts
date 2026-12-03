@@ -390,3 +390,186 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
     await desktop.close();
   }
 });
+
+async function countPasskeyAssertions(page: Page, dropSecond = false) {
+  await page.addInitScript(
+    ({ firstOutputOnly }) => {
+      const get = navigator.credentials.get.bind(navigator.credentials);
+
+      Object.defineProperty(navigator.credentials, 'get', {
+        value: async (options: CredentialRequestOptions) => {
+          const { dataset } = document.documentElement;
+
+          dataset['passkeyAssertions'] = String(Number(dataset['passkeyAssertions'] ?? 0) + 1);
+          dataset['passkeyActivation'] = String(navigator.userActivation.isActive);
+
+          const credential = await get(options);
+
+          if (firstOutputOnly && credential instanceof PublicKeyCredential) {
+            const results = credential.getClientExtensionResults();
+
+            if (results.prf?.results?.second) {
+              const { first } = results.prf.results;
+
+              Object.defineProperty(credential, 'getClientExtensionResults', {
+                value: () => ({ ...results, prf: { ...results.prf, results: { first } } }),
+              });
+            }
+          }
+
+          return credential;
+        },
+      });
+    },
+    { firstOutputOnly: dropSecond },
+  );
+}
+
+const assertionCount = (page: Page) =>
+  page.evaluate(() => Number(document.documentElement.dataset['passkeyAssertions'] ?? 0));
+
+async function confirmCustodyFallback(page: Page, required: boolean) {
+  if (!required) {
+    return;
+  }
+
+  const continuation = page.getByRole('button', { name: 'Continue with your passkey', exact: true });
+
+  await expect(continuation).toBeVisible();
+
+  await expect.poll(() => assertionCount(page)).toBe(1);
+
+  await expect(page.getByRole('status', { name: /^Pairing code, / })).toHaveCount(0);
+
+  await continuation.press('Enter');
+}
+
+for (const firstOutputOnly of [false, true]) {
+  test(`pairs two passkey devices with ${firstOutputOnly ? 'only the first PRF output' : 'both PRF outputs'}`, async ({
+    page,
+    context,
+    browser,
+    browserName,
+  }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires Chromium virtual WebAuthn PRF on both devices');
+    test.slow();
+
+    await context.setExtraHTTPHeaders({ 'x-forwarded-for': firstOutputOnly ? '198.19.127.15' : '198.19.127.13' });
+
+    await countPasskeyAssertions(page);
+
+    await virtualPasskey(page);
+
+    const email = await signup(page);
+
+    await page.goto('/app/en/security/passkeys');
+
+    await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+
+    await page.goto('/app/en/db-example/vault');
+
+    await page.getByRole('button', { name: 'Set up my vault' }).click();
+
+    await page.getByRole('button', { name: 'Set up with a passkey' }).click();
+
+    await saveRecoveryKey(page);
+
+    const note = 'Synthetic note for passkey pairing';
+    const [publication] = await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
+      page.getByLabel('Your note', { exact: true }).fill(note),
+    ]);
+
+    expect(publication.ok()).toBe(true);
+
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+
+    const workspace = page.url();
+
+    await page.getByRole('link', { name: 'Link a device' }).click();
+
+    const setupAssertions = await assertionCount(page);
+
+    const peerContext = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: { 'x-forwarded-for': firstOutputOnly ? '198.19.127.16' : '198.19.127.14' },
+    });
+
+    try {
+      const peer = await peerContext.newPage();
+
+      await countPasskeyAssertions(peer, firstOutputOnly);
+
+      await virtualPasskey(peer);
+
+      await passwordStart(peer, email);
+
+      const factor = await readMailCode(email);
+
+      await peer.getByLabel('Verification code', { exact: true }).fill(factor);
+
+      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+      await peer.goto('/app/en/security/passkeys');
+
+      await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+      await expect(peer.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+
+      await peer.goto(workspace);
+
+      await peer.getByRole('link', { name: 'Link a device' }).click();
+
+      await peer.getByRole('button', { name: 'Request pairing with a passkey', exact: true }).click();
+
+      const code = peer.getByRole('status', { name: /^Pairing code, / });
+
+      await confirmCustodyFallback(peer, firstOutputOnly);
+
+      await expect(code).toHaveText(/^[0-9]{4} [0-9]{4}$/);
+
+      await expect(peer.locator('html')).toHaveAttribute('data-passkey-activation', 'true');
+
+      await expect.poll(() => assertionCount(peer)).toBe(firstOutputOnly ? 2 : 1);
+
+      const href = await peer.getByRole('link', { name: 'Review link for the other device' }).getAttribute('href');
+
+      await reviewNotice(page, new URL(href!)).click();
+
+      const pairingCode = await code.innerText();
+
+      await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
+
+      await expect.poll(() => assertionCount(page)).toBe(setupAssertions);
+
+      const [answer] = await Promise.all([
+        page.waitForRequest(
+          (request) =>
+            request.url().endsWith('/code') && request.method() === 'POST' && request.postDataJSON()?.step === 'a1',
+        ),
+        page.getByRole('button', { name: 'Approve this device', exact: true }).click(),
+      ]);
+
+      expect(answer.method()).toBe('POST');
+
+      await expect.poll(() => assertionCount(page)).toBe(setupAssertions + 1);
+
+      await expect(page.locator('html')).toHaveAttribute('data-passkey-activation', 'true');
+
+      await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
+
+      await peer.getByRole('link', { name: 'Open vault note', exact: true }).click({ timeout: 30_000 });
+
+      await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+
+      await expect.poll(() => assertionCount(peer)).toBe(firstOutputOnly ? 2 : 1);
+
+      await expect.poll(() => assertionCount(page)).toBe(setupAssertions + 1);
+    } finally {
+      await peerContext.close();
+    }
+  });
+}

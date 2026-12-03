@@ -22,6 +22,8 @@ export function registerVaultRoutes(
 ) {
   const devices = new KeyDevices(access);
   const sync = new OpaqueSync(access, objects, realtime?.notifyVault);
+  // Zero requests reconciliation of signed membership without advertising a note cursor.
+  const notifyMembership = (scopeId: string) => void realtime?.notifyVault?.(scopeId, 0).catch(() => undefined);
   const notifyPairing = (ownerId: string) => void realtime?.notifyVaultPairing?.(ownerId).catch(() => undefined);
 
   routes.register(router, [
@@ -118,6 +120,7 @@ export function registerVaultRoutes(
         );
 
         notifyPairing(ownerId);
+        notifyMembership(value.params.scopeId);
 
         return res.json(approval);
       },
@@ -150,7 +153,7 @@ export function registerVaultRoutes(
     {
       contract: contracts.revoke,
       handler: async (req, res, value) => {
-        const result = await devices.changeMembership(
+        const { response } = await devices.changeMembership(
           actor(req),
           { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
           value.params.domain,
@@ -158,13 +161,15 @@ export function registerVaultRoutes(
           'revoke',
         );
 
-        return res.json(result);
+        notifyMembership(value.params.scopeId);
+
+        return res.json(response);
       },
     },
     {
       contract: contracts.rotate,
       handler: async (req, res, value) => {
-        const result = await devices.changeMembership(
+        const { response, objectBackup } = await devices.changeMembership(
           actor(req),
           { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
           value.params.domain,
@@ -172,7 +177,13 @@ export function registerVaultRoutes(
           'rotate',
         );
 
-        return res.json(result);
+        notifyMembership(value.params.scopeId);
+
+        if (objectBackup) {
+          notifyPairing(value.body.payload.ownerId);
+        }
+
+        return res.json(response);
       },
     },
     {

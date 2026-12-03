@@ -2,15 +2,16 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, signal } from '@angular/core';
 import {
   VaultError,
+  deviceProofSchema,
   pairingCodeExchangeSchema,
   type DeviceProof,
   type PairingCodeExchange,
   type PairingCodeMessage,
   type SigningPin,
 } from '@visomi-stack/shared-db';
+import { WebCryptoDevices, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
 
-import type { ApproverPairingCode } from './example-pairing-code';
-import { RecipientPairingCode } from './example-pairing-code';
+import { ApproverPairingCode, RecipientPairingCode } from './example-pairing-code';
 import { watchVaultPairing } from './example-vault-pairing-watch';
 
 type RecipientEnd = 'unconfirmed' | 'expired' | 'cancelled';
@@ -32,6 +33,7 @@ export class ExamplePairingExchange {
   private recipientRequest?: DeviceProof;
   private recipientAttempt?: RecipientPairingCode;
   private recipientPin?: Uint8Array;
+  private recipientWrap?: PreparedKeyWrap;
   private recipientCancellation?: AbortController;
   private stopRecipientCancellation?: () => void;
   private wakeRecipient?: () => void;
@@ -39,6 +41,7 @@ export class ExamplePairingExchange {
   private wasCancelled = false;
 
   readonly code = signal('');
+  readonly verifyingCode = signal(false);
   readonly approval = signal<'waiting' | 'approved' | RecipientEnd>('waiting');
 
   readonly recipientEnd = computed(() => {
@@ -182,7 +185,19 @@ export class ExamplePairingExchange {
     return stop;
   }
 
-  async startRecipient(proof: DeviceProof, abortSignal: AbortSignal, pin?: Uint8Array): Promise<void> {
+  async startRecipient(
+    proof: DeviceProof,
+    abortSignal: AbortSignal,
+    {
+      pin,
+      prepared,
+      publish,
+    }: {
+      pin?: Uint8Array;
+      prepared?: PreparedKeyWrap;
+      publish?: (active: AbortSignal) => Promise<void>;
+    } = {},
+  ): Promise<void> {
     const cancellation = new AbortController();
     const active = AbortSignal.any([abortSignal, cancellation.signal]);
     const timeout = AbortSignal.timeout(Math.min(300_000, Math.max(0, Date.parse(proof.expiresAt) - Date.now())));
@@ -196,6 +211,8 @@ export class ExamplePairingExchange {
       }
     };
     const expire = () => {
+      this.discardWrap();
+
       if (this.authenticatedSigner) {
         this.recipientPin?.fill(0);
         this.recipientPin = undefined;
@@ -206,6 +223,7 @@ export class ExamplePairingExchange {
 
     this.wasCancelled = false;
     this.recipientRequest = proof;
+    this.recipientWrap = prepared;
     this.recipientCancellation = cancellation;
     this.stopRecipientCancellation = () => {
       active.removeEventListener('abort', cancel);
@@ -216,6 +234,8 @@ export class ExamplePairingExchange {
     timeout.addEventListener('abort', expire, { once: true });
 
     try {
+      await publish?.(active);
+
       const attempt = await RecipientPairingCode.start(this.view.crypto, active);
 
       this.recipientAttempt = attempt;
@@ -230,8 +250,75 @@ export class ExamplePairingExchange {
       this.code.set(`${code.slice(0, 4)} ${code.slice(4)}`);
     } catch {
       if (this.approval() === 'waiting') {
-        this.endRecipient();
+        this.endRecipient(Date.parse(proof.expiresAt) <= Date.now() ? 'expired' : 'unconfirmed');
       }
+    }
+  }
+
+  async readReview(
+    requestId: string,
+    abortSignal: AbortSignal,
+    fetchProof: () => Promise<unknown>,
+  ): Promise<DeviceProof | 'ended' | 'unavailable' | null> {
+    try {
+      const raw = await fetchProof();
+      const proof = deviceProofSchema.parse(raw);
+      const verified = await new WebCryptoDevices(this.view.crypto).verify(proof);
+
+      if (proof.requestId !== requestId || !verified) {
+        throw new VaultError('corrupt');
+      }
+
+      abortSignal.throwIfAborted();
+
+      return this.attempted(requestId) || Date.parse(proof.expiresAt) <= Date.now() ? 'ended' : proof;
+    } catch (error) {
+      if (abortSignal.aborted) {
+        return null;
+      }
+
+      return this.retired(error) ? 'ended' : 'unavailable';
+    }
+  }
+
+  async review(
+    code: string,
+    proof: DeviceProof,
+    abortSignal: AbortSignal,
+    approve: (attempt: ApproverPairingCode, active: AbortSignal) => Promise<void>,
+  ): Promise<'ended' | 'cancelled' | 'approved'> {
+    const attempt = new ApproverPairingCode(code);
+    const clear = () => attempt.clear();
+    const deadline = AbortSignal.timeout(Math.min(300_000, Math.max(0, Date.parse(proof.expiresAt) - Date.now())));
+    const active = AbortSignal.any([abortSignal, deadline]);
+
+    active.addEventListener('abort', clear, { once: true });
+
+    try {
+      await approve(attempt, active);
+
+      return 'approved';
+    } catch (error) {
+      if (
+        error instanceof PairingCodeReadUnavailable ||
+        (error instanceof VaultError && error.code === 'primary-required')
+      ) {
+        throw error;
+      }
+
+      if (
+        !active.aborted &&
+        !this.attempted(proof.requestId) &&
+        error instanceof VaultError &&
+        error.code === 'cancelled'
+      ) {
+        return 'cancelled';
+      }
+
+      return 'ended';
+    } finally {
+      active.removeEventListener('abort', clear);
+      clear();
     }
   }
 
@@ -298,7 +385,17 @@ export class ExamplePairingExchange {
     this.approval.set(reason);
   }
 
+  wrappingCapability(): PreparedKeyWrap | undefined {
+    return this.recipientWrap;
+  }
+
+  discardWrap(): void {
+    this.recipientWrap?.discard();
+    this.recipientWrap = undefined;
+  }
+
   clearRecipient(): void {
+    this.discardWrap();
     const request = this.recipientRequest;
 
     this.recipientRequest = undefined;
@@ -317,6 +414,18 @@ export class ExamplePairingExchange {
     }
   }
 
+  private async readRecipientConfirmation(proof: DeviceProof, abortSignal: AbortSignal) {
+    const exchange = await this.readPairingCode(proof, abortSignal);
+
+    abortSignal.throwIfAborted();
+
+    if (exchange === null || (exchange && !exchange.a1) || Date.parse(proof.expiresAt) <= Date.now()) {
+      throw new VaultError('unavailable');
+    }
+
+    return exchange?.r2;
+  }
+
   private waitForRecipient(proof: DeviceProof, abortSignal: AbortSignal): Promise<string> {
     abortSignal.throwIfAborted();
 
@@ -325,17 +434,11 @@ export class ExamplePairingExchange {
         this.view,
         async () => {
           try {
-            const exchange = await this.readPairingCode(proof, abortSignal);
+            const r2 = await this.readRecipientConfirmation(proof, abortSignal);
 
-            abortSignal.throwIfAborted();
-
-            if (exchange === null || (exchange && !exchange.a1) || Date.parse(proof.expiresAt) <= Date.now()) {
-              throw new VaultError('corrupt');
-            }
-
-            if (exchange?.r2) {
+            if (r2) {
               stop();
-              resolve(exchange.r2);
+              resolve(r2);
             }
           } catch {
             stop();
@@ -343,7 +446,6 @@ export class ExamplePairingExchange {
           }
         },
         this.connected,
-        { delayFirstCheck: true },
       );
       const stop = () => {
         this.wakeApprover = undefined;
@@ -409,23 +511,29 @@ export class ExamplePairingExchange {
     this.code.set('');
     this.recipientAttempt = undefined;
 
-    const r2 = await attempt.finish(proof, answer);
-
-    active.throwIfAborted();
-
-    // Checkpoint the authenticated pin before sending R2. A reload still checks that R2 landed.
-    checkpoint(signer);
-    this.authenticatedSigner = signer;
+    this.verifyingCode.set(true);
 
     try {
-      await this.send(proof, active, { step: 'r2', r2 });
-    } catch (error) {
-      if (requestRejected(error)) {
-        checkpoint();
+      const r2 = await attempt.finish(proof, answer);
 
-        throw new VaultError('corrupt');
+      active.throwIfAborted();
+
+      // Checkpoint the authenticated pin before sending R2. A reload still checks that R2 landed.
+      checkpoint(signer);
+      this.authenticatedSigner = signer;
+
+      try {
+        await this.send(proof, active, { step: 'r2', r2 });
+      } catch (error) {
+        if (requestRejected(error)) {
+          checkpoint();
+
+          throw new VaultError('corrupt');
+        }
+        // A lost reply can leave R2 committed. Check its slot or a completed delivery on the next read.
       }
-      // A lost reply can leave R2 committed. Check its slot or a completed delivery on the next read.
+    } finally {
+      this.verifyingCode.set(false);
     }
   }
 }

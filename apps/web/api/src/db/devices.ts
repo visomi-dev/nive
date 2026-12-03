@@ -356,9 +356,10 @@ export class KeyDevices {
       const final = await appendMembership(this.access, context, key, record, registry);
       const state = { generation: final.generation, epoch: final.epoch, phase: final.phase };
 
-      return kind === 'revoke'
-        ? { ...state, checkpoint: record.next, removalRequested: final.removalRequested }
-        : state;
+      const response =
+        kind === 'revoke' ? { ...state, checkpoint: record.next, removalRequested: final.removalRequested } : state;
+
+      return { response, objectBackup: context.scope.objectBackup };
     });
   }
 

@@ -97,9 +97,9 @@ async function setup(recipient = false) {
     providers: [
       provideRouter([]),
       ExampleVaultPairing,
-      { provide: AuthHttp, useValue: {} },
+      { provide: AuthHttp, useValue: { request: vi.fn().mockResolvedValue({ credentialIds: [] }) } },
       { provide: DatabaseHttp, useValue: api },
-      { provide: ClientDatabase, useValue: {} },
+      { provide: ClientDatabase, useValue: { replica: vi.fn().mockResolvedValue({ close: vi.fn() }) } },
       { provide: UnlockCapabilities, useValue: {} },
       {
         provide: Session,

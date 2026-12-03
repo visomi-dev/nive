@@ -181,14 +181,22 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
 
     await expect(firstHint).resolves.toEqual([4]);
 
+    const invalidated = new Promise<unknown[]>((resolve) =>
+      approved.once('vault:changed', (...args: unknown[]) => resolve(args)),
+    );
+
+    await notifyVault(vaultScope, 0);
+
+    await expect(invalidated).resolves.toEqual([0]);
+
     fixture.vaultScopes.delete(first.id);
     const revoked = new Promise<string>((resolve) => approved.once('disconnect', resolve));
 
-    await notifyVault(vaultScope, 5);
+    await notifyVault(vaultScope, 0);
 
     await revoked;
 
-    expect(hints).toEqual([[4]]);
+    expect(hints).toEqual([[4], [0]]);
     expect(sibling.connected).toBe(true);
   } finally {
     await fixture.close();

@@ -114,7 +114,7 @@ async function createExampleBinding({
   } satisfies Omit<WrappingContext, 'methodId'>;
 
   if (backedSample && !pin) {
-    const selected = await registeredVaultMethod(view, rpId, context, auth, signal);
+    const selected = await registeredVaultMethod(browserPrfUnlock(view, rpId), context, auth, signal);
 
     return { binding: selected.binding, evaluated: selected.unlock };
   }
@@ -132,17 +132,24 @@ async function createExampleBinding({
 }
 
 export async function registeredVaultMethod(
-  view: Window,
-  rpId: string,
+  prf: ReturnType<typeof browserPrfUnlock>,
   context: Omit<WrappingContext, 'methodId'>,
   auth: AuthHttp,
   signal: AbortSignal,
+  {
+    credentialIds,
+    consumeResource,
+  }: {
+    credentialIds?: readonly string[];
+    consumeResource?: (binding: WrappingContext, secret: Uint8Array) => Promise<void>;
+  } = {},
 ) {
-  const { credentialIds } = await listVaultPasskeyIds(auth, signal);
+  const credentials = await (credentialIds ? undefined : listVaultPasskeyIds(auth, signal));
+  const ids = credentialIds ?? credentials?.credentialIds ?? [];
 
   signal.throwIfAborted();
 
-  const selected = await browserPrfUnlock(view, rpId).forRegisteredDevice(context, credentialIds, signal);
+  const selected = await prf.forRegisteredDevice(context, ids, signal, consumeResource);
 
   try {
     const active = await listVaultPasskeyIds(auth, signal);

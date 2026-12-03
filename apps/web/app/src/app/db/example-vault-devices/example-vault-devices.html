@@ -14,6 +14,65 @@
     <div appUI="alert" role="status">{{ pairing.message() }}</div>
   }
 
+  @if (backed()) {
+    <div role="status" class="text-sm">
+      @switch (pairing.phase()) {
+        @case ('preparing') {
+          <span i18n="@@vaultPairingPreparing">Preparing to link the device…</span>
+        }
+        @case ('passkey') {
+          <span i18n="@@vaultPairingWaitingForPasskey">
+            Waiting for your passkey. Follow the prompts on this device or your phone.
+          </span>
+        }
+        @case ('code') {
+          <span i18n="@@vaultPairingCheckingCode">Waiting for the new device to verify the code.</span>
+        }
+        @case ('delivering') {
+          <span i18n="@@vaultPairingSendingApproval">Sending approval to the new device…</span>
+        }
+        @case ('installing') {
+          <span i18n="@@vaultPairingInstalling">Finishing pairing on this device.</span>
+        }
+        @default {
+          @if (pairing.verifyingCode()) {
+            <span i18n="@@vaultPairingVerifyingCode">Verifying the pairing code…</span>
+          } @else if (pairing.pending() && pairing.approval() === 'waiting') {
+            <span i18n="@@vaultPairingWaiting">Waiting for approval on your other device.</span>
+          }
+        }
+      }
+    </div>
+  }
+
+  @if (pairing.passkeyAction(); as action) {
+    <div class="flex flex-wrap gap-2">
+      <button appUI type="button" #passkeyContinuation (click)="pairing.continueWithPasskey()">
+        @switch (action) {
+          @case ('approve') {
+            <span i18n="@@vaultPairingApprovePasskey">Approve</span>
+          }
+          @case ('finish') {
+            <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
+          }
+          @default {
+            <span i18n="@@vaultPairingContinuePasskey">Continue with your passkey</span>
+          }
+        }
+      </button>
+
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        (click)="pairing.cancelOperation()"
+        i18n="@@vaultPairingCancelOperation"
+      >
+        Cancel
+      </button>
+    </div>
+  }
+
   @if (pairing.ready()) {
     @if (pairing.reviewFailure() === 'ended') {
       <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@vaultPairingReviewEnded">
@@ -85,12 +144,6 @@
 
             <ng-container [ngTemplateOutlet]="approveButton" />
           </form>
-
-          @if (pairing.busy()) {
-            <div appUI="alert" role="status" i18n="@@vaultPairingCheckingCode">
-              Waiting for the new device to verify the code.
-            </div>
-          }
         } @else {
           <form class="space-y-3" (submit)="approveManually($event, credential)">
             <p appUI tone="muted" i18n="@@vaultDevicesApproveInstructions">
@@ -189,10 +242,6 @@
             </div>
           }
 
-          <p appUI tone="muted" role="status" i18n="@@vaultPairingWaiting">
-            Waiting for approval on your other device.
-          </p>
-
           @if (pairing.code()) {
             <div class="grid gap-2">
               <p appUI tone="muted" i18n="@@vaultPairingReviewFallback">
@@ -238,9 +287,7 @@
             </div>
           }
         } @else {
-          @if (pairing.busy()) {
-            <p appUI role="status" i18n="@@vaultPairingInstalling">Finishing pairing on this device.</p>
-          } @else {
+          @if (!pairing.busy()) {
             <form class="space-y-3" (submit)="$event.preventDefault(); pairing.finishBacked()">
               @if (request.context.method === 'pin-argon2id') {
                 <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
@@ -253,8 +300,12 @@
                 </app-field>
               }
 
-              <button appUI type="submit" class="w-full sm:w-fit" i18n="@@vaultPairingUnlockToFinish">
-                Unlock to finish linking
+              <button appUI type="submit" class="w-full sm:w-fit">
+                @if (request.context.method === 'pin-argon2id') {
+                  <span i18n="@@vaultPairingUnlockToFinish">Unlock to finish linking</span>
+                } @else {
+                  <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
+                }
               </button>
             </form>
           }
@@ -487,6 +538,10 @@
     }
   </section>
 }
+
+<ng-template #finishWithPasskeyLabel>
+  <span i18n="@@vaultPairingFinishPasskey">Finish linking with a passkey</span>
+</ng-template>
 
 <ng-template #approverPin>
   @if (pairing.existing()?.method === 'pin-argon2id') {

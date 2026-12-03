@@ -13,7 +13,7 @@ type Opaque = typeof OpaqueSdk;
 type Identifiers = Awaited<ReturnType<typeof pairingCodeIdentifiers>>;
 type Answer = NonNullable<PairingCodeExchange['a1']>;
 
-async function loadOpaque(): Promise<Opaque> {
+export async function loadOpaque(): Promise<Opaque> {
   const opaque = await import('@serenity-kit/opaque');
 
   await opaque.ready;

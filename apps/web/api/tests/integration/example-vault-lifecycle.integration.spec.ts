@@ -10,8 +10,18 @@ import { expect, it } from 'vitest';
 
 import { membershipCrypto } from '../../src/db/device-proof';
 
-import { base, fixture, grant, resource, enableBackupObjects } from './support/persistence';
-import { boot, bootstrapBody, deliver, identity, request, push, transition, vaultBase } from './support/vault';
+import { base, fixture, grant, resource, enableBackupObjects, pairingNotice, vaultNotice } from './support/persistence';
+import {
+  boot,
+  bootstrapBody,
+  deliver,
+  identity,
+  membershipHead,
+  request,
+  push,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 let fault: 'readback' | 'delete' | undefined;
 
@@ -95,6 +105,53 @@ it('commits both enrolled identities together and rejects mismatched recovery ap
   });
 });
 
+it('invalidates backed Vault watchers after approval, revocation, and rotation', async () => {
+  const f = await fixture();
+  const setup = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(setup.body);
+  const primary = identity();
+  const first = await boot({ ...f, target }, primary);
+  const peer = await request(f.owner, target, identity(primary.encryption));
+  const path = `${vaultBase(target)}/devices`;
+  const initial = await membershipHead(f.owner, target);
+  const approved = await transition(primary, initial, {
+    kind: 'approve',
+    memberKind: 'device',
+    proof: peer,
+    delivery: deliver(peer),
+  });
+
+  vaultNotice.mockRejectedValueOnce(new Error('Synthetic unavailable notification transport'));
+
+  await expect(f.owner.call(`${path}/approve`, 'POST', approved)).resolves.toMatchObject({ status: 200 });
+
+  expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(target.scopeId, 0);
+  expect(pairingNotice).toHaveBeenCalledExactlyOnceWith(peer.ownerId);
+  const afterApproval = await membershipHead(f.owner, target);
+  const revoked = await transition(primary, afterApproval, {
+    kind: 'revoke',
+    deviceIds: [peer.deviceId],
+  });
+
+  await expect(f.owner.call(`${path}/revoke`, 'POST', revoked)).resolves.toMatchObject({ status: 200 });
+
+  expect(vaultNotice).toHaveBeenCalledTimes(2);
+  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 0);
+  expect(pairingNotice).toHaveBeenCalledOnce();
+  const afterRevocation = await membershipHead(f.owner, target);
+  const rotated = await transition(primary, afterRevocation, {
+    kind: 'rotate',
+    deliveries: [deliver(first, 2)],
+  });
+
+  await expect(f.owner.call(`${path}/rotate`, 'POST', rotated)).resolves.toMatchObject({ status: 200 });
+
+  expect(vaultNotice).toHaveBeenCalledTimes(3);
+  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 0);
+  expect(pairingNotice).toHaveBeenCalledTimes(2);
+  expect(pairingNotice).toHaveBeenLastCalledWith(first.ownerId);
+});
+
 it('requires owner confirmation and resumes deletion after a staged object or interrupted storage cleanup', async () => {
   const f = await fixture();
   const create = async () => {
@@ -143,6 +200,7 @@ it('requires owner confirmation and resumes deletion after a staged object or in
     }),
   ).resolves.toMatchObject({ status: 403 });
 
+  expect(vaultNotice).not.toHaveBeenCalled();
   const write = push(device, primary);
   const stored = await f.owner.call(`${vaultBase(target)}/sync/push`, 'POST', write);
 
@@ -172,8 +230,11 @@ it('requires owner confirmation and resumes deletion after a staged object or in
       .where(eq(vaultSchema.backupStaging.scopeId, target.scopeId));
 
     fault = 'delete';
+    vaultNotice.mockClear().mockRejectedValueOnce(new Error('Synthetic unavailable notification transport'));
 
     await expect(removal()).resolves.toMatchObject({ status: 503 });
+
+    expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(target.scopeId, 0);
 
     await expect(f.owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({ status: 409 });
 
@@ -196,6 +257,9 @@ it('requires owner confirmation and resumes deletion after a staged object or in
   }
 
   await expect(removal()).resolves.toMatchObject({ status: 200 });
+
+  expect(vaultNotice).toHaveBeenCalledTimes(2);
+  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 0);
 
   await expect(f.owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({ status: 403 });
 

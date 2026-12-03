@@ -32,7 +32,7 @@
         <button
           appUI
           type="button"
-          class="w-full sm:w-fit"
+          class="w-full"
           [disabled]="!workspace.available() || workspace.busy()"
           [attr.aria-busy]="workspace.busy()"
           (click)="workspace.unlock()"

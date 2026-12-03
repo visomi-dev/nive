@@ -12,7 +12,7 @@ import {
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 
-import type { WebCryptoCipher } from '../crypto/cipher';
+import type { PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 
 export function historicalBinding(current: WrappingContext, key: KeyDomain): WrappingContext {
   const parsed = keyDomainSchema.safeParse(key);
@@ -126,7 +126,14 @@ export async function storeGenerationKey(
     current,
     supplied,
     exhausted = false,
-  }: { binding: WrappingContext; current: () => void; supplied?: Uint8Array; exhausted?: boolean },
+    prepared,
+  }: {
+    binding: WrappingContext;
+    current: () => void;
+    supplied?: Uint8Array;
+    exhausted?: boolean;
+    prepared?: PreparedKeyWrap;
+  },
 ) {
   const id = keyDomainId(binding.ownerId, binding.key);
   let secret: Uint8Array | undefined;
@@ -141,12 +148,23 @@ export async function storeGenerationKey(
       throw new VaultError('revision-conflict');
     }
 
-    const unlocked = await unlock.secret(binding);
-
-    secret = unlocked;
-    current();
     raw ??= crypto.randomBytes(32);
-    const wrapped = await crypto.wrap(secret, raw, binding);
+    let wrapped: WrappedKey;
+
+    if (prepared) {
+      const envelope = await prepared.wrap(raw, binding);
+
+      wrapped = envelope;
+    } else {
+      const unlocked = await unlock.secret(binding);
+
+      secret = unlocked;
+      current();
+      const envelope = await crypto.wrap(secret, raw, binding);
+
+      wrapped = envelope;
+    }
+
     const key = await crypto.importDataKey(raw);
 
     current();

@@ -2,7 +2,7 @@ import { vaultSchema } from '@visomi-stack/backend-db';
 import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import { fixture, grant, resource } from './support/persistence';
+import { fixture, grant, pairingNotice, resource, vaultNotice } from './support/persistence';
 import { boot, deliver, identity, membershipHead, request, push, transition, vaultBase } from './support/vault';
 
 it('freezes on unsigned cloud changes and commits one signed successor before rotating', async () => {
@@ -122,6 +122,9 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
 
   await markPending(false);
 
+  pairingNotice.mockClear();
+  vaultNotice.mockClear();
+
   expect(secondRotate.next).not.toBe(firstRotate.next);
   const rotations = await Promise.all([
     f.owner.call(`${path}/rotate`, 'POST', firstRotate),
@@ -129,6 +132,8 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   ]);
 
   expect(rotations.map(({ status }) => status).sort()).toEqual([200, 409]);
+  expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(f.target.scopeId, 0);
+  expect(pairingNotice).not.toHaveBeenCalled();
   const committed = await membershipHead(f.owner, f.target);
   const rows = await resource.db
     .select()

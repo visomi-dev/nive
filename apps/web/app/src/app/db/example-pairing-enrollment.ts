@@ -6,15 +6,24 @@ import {
   keyDomainId,
   type DeviceProof,
   type SigningPin,
+  wrappingAad,
   type WrappingContext,
+  type VaultUnlock,
 } from '@visomi-stack/shared-db';
-import { WebCryptoDevices, encodeBytes } from '@visomi-stack/web-frontend-db';
+import {
+  WebCryptoCipher,
+  WebCryptoDevices,
+  encodeBytes,
+  type PreparedKeyWrap,
+  type PrfUnlock,
+} from '@visomi-stack/web-frontend-db';
 
 import type { ClientDatabase } from '../shared/db/database';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
 import { exampleLocalKey, rosterSchema, type ExampleTarget } from './example-contracts';
+import { loadOpaque } from './example-pairing-code';
 import { installApprovedKey } from './example-vault-enrollment';
 import { deliveryRecipient, recoverCheckpointApproval, type readRecovery } from './example-vault-recovery';
 import {
@@ -41,6 +50,14 @@ export class ExamplePairingEnrollment {
       target: ExampleTarget;
     },
   ) {}
+
+  preload(ownerId: string, signal: AbortSignal): void {
+    void loadOpaque().catch(() => undefined);
+    void this.options.database.replica(ownerId, signal).then(
+      (storage) => storage.close(),
+      () => undefined,
+    );
+  }
 
   async hasDelivery(deviceId: string, signal: AbortSignal): Promise<boolean> {
     try {
@@ -79,10 +96,14 @@ export class ExamplePairingEnrollment {
       existing,
       verification,
       takePin,
+      prf,
+      delivering,
     }: {
       existing: WrappingContext;
       verification: string | ((signer: SigningPin) => Promise<void>);
       takePin: () => Uint8Array | undefined;
+      prf?: PrfUnlock;
+      delivering?: () => void;
     },
   ): Promise<'approved' | 'mismatch' | undefined> {
     const { api, crypto, vault, rpId, path } = this.options;
@@ -95,24 +116,41 @@ export class ExamplePairingEnrollment {
 
     vault.requirePrimary(existing);
 
-    const registry = await this.roster(ownerId, signal);
-    const membership = await this.membership(registry, ownerId, signal);
-    const fingerprint = await new WebCryptoDevices(crypto).fingerprint(proof);
+    const clear = () => {
+      secret?.fill(0);
+      secret = undefined;
+    };
+    let secret: Uint8Array | undefined;
+    let pin: Uint8Array | undefined;
 
-    if (typeof verification === 'string' && fingerprint !== verification.trim()) {
-      return 'mismatch';
-    }
-
-    requireApprovalTarget(proof, ownerId, existing, registry.key, vault);
-
-    const custody = await vault.device(existing, rpId);
-    const pin = takePin();
-
-    if (pin && !pin.length) {
-      return;
-    }
+    signal.addEventListener('abort', clear, { once: true });
 
     try {
+      if (prf) {
+        const value = await prf.secret(existing);
+
+        secret = value;
+        signal.throwIfAborted();
+      }
+
+      const registry = await this.roster(ownerId, signal);
+      const membership = await this.membership(registry, ownerId, signal);
+      const fingerprint = await new WebCryptoDevices(crypto).fingerprint(proof);
+
+      if (typeof verification === 'string' && fingerprint !== verification.trim()) {
+        return 'mismatch';
+      }
+
+      requireApprovalTarget(proof, ownerId, existing, registry.key, vault);
+
+      const custody = await vault.device(existing, rpId, false, undefined, prf);
+
+      pin = takePin();
+
+      if (pin && !pin.length) {
+        return;
+      }
+
       if (typeof verification !== 'string') {
         const { signing } = await custody.publicKeys();
 
@@ -120,9 +158,31 @@ export class ExamplePairingEnrollment {
       }
 
       signal.throwIfAborted();
+      delivering?.();
 
-      const delivery = await vault.deliver(existing, deliveryRecipient(proof, fingerprint), pin);
-      const history = await deliverScopeHistory(vault, existing, delivery.binding, registry.history ?? []);
+      const deliveryUnlock: VaultUnlock | undefined = prf && {
+        secret: async (binding) => {
+          signal.throwIfAborted();
+
+          if (wrappingAad(binding) !== wrappingAad(existing) || !secret) {
+            throw new VaultError('stale-operation');
+          }
+
+          const result = secret;
+
+          secret = undefined;
+
+          return result;
+        },
+        cancel: clear,
+      };
+      const recipient = deliveryRecipient(proof, fingerprint);
+      const delivery = await (deliveryUnlock
+        ? vault.withSelected(existing, (current) =>
+            current.deliver(recipient, new WebCryptoDevices(crypto), deliveryUnlock),
+          )
+        : vault.deliver(existing, recipient, pin));
+      const history = await deliverScopeHistory(vault, existing, delivery.binding, registry.history ?? [], prf);
       const payload = membershipChange(existing, membership.head, {
         kind: 'approve',
         memberKind: 'device',
@@ -144,6 +204,8 @@ export class ExamplePairingEnrollment {
 
       return 'approved';
     } finally {
+      signal.removeEventListener('abort', clear);
+      clear();
       pin?.fill(0);
     }
   }
@@ -158,6 +220,10 @@ export class ExamplePairingEnrollment {
       verifyPin,
       registry,
       verified,
+      prepared,
+      prf,
+      passive,
+      custodyReady,
     }: {
       signer: SigningPin;
       signal: AbortSignal;
@@ -165,53 +231,71 @@ export class ExamplePairingEnrollment {
       verifyPin?: boolean;
       registry?: ExampleRoster;
       verified?: VerifiedMembership;
+      prepared?: PreparedKeyWrap;
+      prf?: PrfUnlock;
+      passive?: boolean;
+      custodyReady?: boolean;
     },
-  ): Promise<void> {
-    const { database, vault, rpId, backed } = this.options;
-    const current = await (registry ?? this.roster(context.ownerId, signal));
-    const membership = await (verified ?? this.membership(current, context.ownerId, signal, signer.membership));
-    const enrollment = this.enrollmentRecord(current, context.deviceId);
+  ): Promise<boolean> {
+    const { database, vault, rpId, backed, crypto } = this.options;
+    const { current, membership, grants, next, grant } = await this.verifyDelivery(context, proof, {
+      signer,
+      signal,
+      registry,
+      verified,
+    });
+    const { wrap, cold } = this.installationPasskey(next, prepared, custodyReady);
 
-    if (
-      verifiedSigningKey(membership, signer.deviceId) !== signer.signing ||
-      enrollment?.change.kind !== 'approve' ||
-      enrollment.signer !== signer.deviceId ||
-      deviceProofMessage(enrollment.change.proof) !== deviceProofMessage(proof) ||
-      enrollment.change.proof.proof !== proof.proof
-    ) {
-      throw new VaultError('corrupt');
+    if (passive && next.method === 'passkey-prf' && (!wrap || cold)) {
+      return false;
     }
 
-    const grants = verifiedGrants(membership, context.deviceId);
-    const next = { ...context, key: membership.head.key };
-    const grant = grants.get(next.key.generation);
+    signal.throwIfAborted();
 
-    if (!grant) {
-      throw new VaultError('recovery-required');
-    }
-
-    const custody = await vault.device(next, rpId, verifyPin && pin ? 'resume' : false, pin);
-    const raw = await custody.openMembership(grant.binding, grant);
+    const combined = await (cold && !wrap ? prf?.forDevice(next, signal) : undefined);
+    const unlock = combined ?? prf;
+    let replacement: PreparedKeyWrap | undefined;
 
     try {
-      await installApprovedKey({
-        database,
-        vault,
-        context: next,
-        signal,
-        backed,
-        roster: async () => current,
-        epoch: membership.head.pin.epoch,
-        install: async () => {
-          signal.throwIfAborted();
+      if (!wrap && unlock) {
+        const secret = await unlock.secret(next);
+        const keyWrap = await new WebCryptoCipher(crypto).prepareWrap(secret, next, signal);
 
-          await vault.install(next, rpId, raw, pin);
+        replacement = keyWrap;
+      }
 
-          await installScopeHistory(vault, next, custody, grants);
-        },
-      });
+      const custody = await vault.device(next, rpId, verifyPin && pin ? 'resume' : false, pin, unlock);
+      const raw = await custody.openMembership(grant.binding, grant);
+
+      try {
+        await installApprovedKey({
+          database,
+          vault,
+          context: next,
+          signal,
+          backed,
+          roster: async () => current,
+          epoch: membership.head.pin.epoch,
+          install: async () => {
+            signal.throwIfAborted();
+
+            try {
+              await vault.install(next, rpId, raw, pin, wrap ?? replacement);
+            } finally {
+              raw.fill(0);
+            }
+
+            await installScopeHistory(vault, next, custody, grants, prf);
+          },
+        });
+
+        return true;
+      } finally {
+        raw.fill(0);
+      }
     } finally {
-      raw.fill(0);
+      replacement?.discard();
+      combined?.cancel();
     }
   }
 
@@ -219,9 +303,19 @@ export class ExamplePairingEnrollment {
     authority: Awaited<ReturnType<typeof readRecovery>>,
     proof: DeviceProof,
     registry: ExampleRoster,
-    { enrolled, signal, reset }: { enrolled: boolean; signal: AbortSignal; reset: () => void },
+    options: {
+      context: WrappingContext;
+      enrolled: boolean;
+      signal: AbortSignal;
+      reset: () => void;
+      pin?: Uint8Array;
+      prepared?: PreparedKeyWrap;
+      custodyReady?: boolean;
+      prf?: PrfUnlock;
+    },
   ) {
     const { api, path } = this.options;
+    const { enrolled, signal, reset, context, ...install } = options;
 
     const membership = await this.membership(registry, proof.ownerId, signal, authority.pin);
     const approval = recoverCheckpointApproval(api, path, authority, proof, {
@@ -242,7 +336,12 @@ export class ExamplePairingEnrollment {
       throw error;
     });
 
-    return { signer, ...(enrolled ? { registry, verified: membership } : {}) };
+    return this.install(context, proof, {
+      ...install,
+      signer,
+      signal,
+      ...(enrolled ? { registry, verified: membership } : {}),
+    });
   }
 
   async readManualApproval(context: WrappingContext, ownerId: string, signal: AbortSignal, expected: string) {
@@ -317,10 +416,72 @@ export class ExamplePairingEnrollment {
     return device ? local : undefined;
   }
 
+  private installationPasskey(context: WrappingContext, prepared?: PreparedKeyWrap, custodyReady?: boolean) {
+    const wrap = prepared?.matches(context) ? prepared : undefined;
+
+    if (!wrap) {
+      prepared?.discard();
+    }
+
+    return { wrap, cold: context.method === 'passkey-prf' && !custodyReady };
+  }
+
+  private async verifyDelivery(
+    context: WrappingContext,
+    proof: DeviceProof,
+    {
+      signer,
+      signal,
+      registry,
+      verified,
+    }: {
+      signer: SigningPin;
+      signal: AbortSignal;
+      registry?: ExampleRoster;
+      verified?: VerifiedMembership;
+    },
+  ) {
+    const current = await (registry ?? this.roster(context.ownerId, signal));
+    const membership = await (verified ?? this.membership(current, context.ownerId, signal, signer.membership));
+    const enrollment = this.enrollmentRecord(current, context.deviceId);
+
+    if (
+      verifiedSigningKey(membership, signer.deviceId) !== signer.signing ||
+      enrollment?.change.kind !== 'approve' ||
+      enrollment.signer !== signer.deviceId ||
+      deviceProofMessage(enrollment.change.proof) !== deviceProofMessage(proof) ||
+      enrollment.change.proof.proof !== proof.proof
+    ) {
+      throw new VaultError('corrupt');
+    }
+
+    const grants = verifiedGrants(membership, context.deviceId);
+    const next = { ...context, key: membership.head.key };
+    const grant = grants.get(next.key.generation);
+
+    if (!grant) {
+      throw new VaultError('recovery-required');
+    }
+
+    return { current, membership, grants, next, grant };
+  }
+
   private enrollmentRecord(registry: ExampleRoster, deviceId: string) {
     return registry.membership.records.find(
       ({ payload: { change } }) => change.kind === 'approve' && change.proof.deviceId === deviceId,
     )?.payload;
+  }
+}
+
+export async function withPairingPin(pin: Uint8Array | undefined, signal: AbortSignal, work: () => Promise<void>) {
+  const clear = () => pin?.fill(0);
+
+  signal.addEventListener('abort', clear, { once: true });
+
+  try {
+    await work();
+  } finally {
+    signal.removeEventListener('abort', clear);
   }
 }
 

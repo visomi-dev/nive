@@ -1,10 +1,14 @@
-import { Service, signal } from '@angular/core';
+import { DOCUMENT, Service, inject, signal } from '@angular/core';
 import type { Socket } from 'socket.io-client';
+
+import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
 
 type ApprovalEvent = 'connected' | 'disconnected' | 'changed';
 
 @Service({ autoProvided: false })
 export class BrowserRealtimeSession {
+  private readonly document = inject(DOCUMENT);
+
   private readonly online = signal(false);
   private readonly cloudRevision = signal(0);
   private readonly pairingRevision = signal(0);
@@ -79,55 +83,87 @@ export class BrowserRealtimeSession {
   }
 
   watchVault(authorize: () => Promise<unknown>, notify: (cursor: number) => void): () => void {
-    let refreshRequested = false;
-    const refresh = () => {
-      if (refreshRequested) {
+    const view = this.document.defaultView;
+
+    if (!view) {
+      return () => undefined;
+    }
+
+    let connected = false;
+    let failureReported = false;
+    let cursor: number | undefined;
+    const watch = watchReconciliation(
+      view,
+      () => {
+        const next = cursor ?? 0;
+
+        cursor = undefined;
+        notify(next);
+      },
+      () => connected,
+    );
+    const invalidate = (hint = 0) => {
+      cursor = cursor === 0 || hint === 0 ? 0 : Math.max(cursor ?? 0, hint);
+      watch.wake();
+    };
+    // A stalled handshake can report no error until well after the initial note should be readable.
+    const openingFallback = view.setTimeout(watch.wake, 500);
+    const failed = () => {
+      connected = false;
+      view.clearTimeout(openingFallback);
+
+      if (failureReported) {
         return;
       }
 
-      refreshRequested = true;
-      notify(0);
+      failureReported = true;
+      invalidate();
     };
-    // Reconcile even when a socket cannot join, without racing every successful first join with an HTTP pull.
-    const fallback = setTimeout(refresh, 500);
-    const close = this.open('/vault', (socket) => {
-      socket.auth = (reply) => {
-        void authorize().then(
-          (proof) => reply({ proof }),
-          () => reply({}),
-        );
-      };
+    const close = this.open(
+      '/vault',
+      (socket) => {
+        socket.auth = (reply) => {
+          void authorize().then(
+            (proof) => reply({ proof }),
+            () => reply({}),
+          );
+        };
 
-      socket.on('connect', () => {
-        clearTimeout(fallback);
-        refreshRequested = false;
-        notify(0);
-      });
+        socket.on('connect', () => {
+          connected = true;
+          failureReported = false;
+          view.clearTimeout(openingFallback);
+          invalidate();
+        });
 
-      socket.on('disconnect', (reason) => {
-        if (!(reason === 'io server disconnect')) {
-          return;
-        }
+        socket.on('disconnect', (reason) => {
+          failed();
 
-        refresh();
-        socket.connect();
-      });
+          if (reason === 'io server disconnect') {
+            socket.connect();
+          }
+        });
 
-      socket.on('connect_error', (error) => {
-        if (error.message === 'subscription_unavailable') {
-          refresh();
-        }
-      });
+        socket.on('connect_error', failed);
 
-      socket.on('vault:changed', (cursor: unknown) => {
-        if (typeof cursor === 'number' && Number.isSafeInteger(cursor) && cursor > 0 && cursor <= 2_147_483_647) {
-          notify(cursor);
-        }
-      });
-    });
+        socket.on('vault:changed', (hint: unknown) => {
+          if (
+            this.document.visibilityState !== 'hidden' &&
+            typeof hint === 'number' &&
+            Number.isSafeInteger(hint) &&
+            hint >= 0 &&
+            hint <= 2_147_483_647
+          ) {
+            invalidate(hint);
+          }
+        });
+      },
+      failed,
+    );
 
     return () => {
-      clearTimeout(fallback);
+      view.clearTimeout(openingFallback);
+      watch.stop();
       close();
     };
   }

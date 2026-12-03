@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createDecipheriv, hkdfSync, webcrypto } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   dataAad,
   dataEnvelopeSchema,
@@ -49,6 +49,79 @@ describe('WebCrypto protocol reference against independent public vectors', () =
     expect(recovered).toEqual(rawKey);
     recovered.fill(0);
   });
+  it('consumes the prepared wrapping key only for the exact binding and generation', async () => {
+    const input = Uint8Array.from(secret);
+    const context = wrapped.context;
+    const prepared = await cipher.prepareWrap(input, context, new AbortController().signal);
+    const otherGeneration = { ...context, key: { ...context.key, generation: context.key.generation + 1 } };
+    const otherDevice = { ...context, deviceId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' };
+
+    expect(input).toEqual(new Uint8Array(32));
+    expect(prepared.matches(otherDevice)).toBe(false);
+
+    await expect(prepared.wrap(rawKey, otherGeneration)).rejects.toMatchObject({ code: 'stale-operation' });
+
+    expect(prepared.matches(context)).toBe(true);
+
+    const pending = prepared.wrap(rawKey, context);
+
+    expect(prepared.matches(context)).toBe(false);
+
+    await expect(prepared.wrap(rawKey, context)).rejects.toMatchObject({ code: 'stale-operation' });
+
+    const envelope = await pending;
+    const unwrapped = await cipher.unwrap(secret, context, envelope);
+
+    expect(unwrapped).toEqual(rawKey);
+    unwrapped.fill(0);
+  });
+
+  it.each(['lock', 'navigation', 'logout or session change', 'cancel', 'expiry'])(
+    'discards the wrapping capability on %s',
+    async (reason) => {
+      const vault = new AbortController();
+      const page = new AbortController();
+      const session = new AbortController();
+      const signal = AbortSignal.any([vault.signal, page.signal, session.signal]);
+      const context = wrapped.context;
+      const prepared = await cipher.prepareWrap(Uint8Array.from(secret), context, signal);
+
+      if (reason === 'expiry') {
+        vi.useFakeTimers();
+
+        try {
+          prepared.expireAt(Date.now() + 100);
+
+          await vi.advanceTimersByTimeAsync(100);
+        } finally {
+          vi.useRealTimers();
+        }
+      } else if (reason === 'cancel') {
+        prepared.discard();
+      } else {
+        const sources = { lock: vault, navigation: page, 'logout or session change': session } as const;
+
+        sources[reason as keyof typeof sources].abort();
+      }
+
+      expect(prepared.matches(context)).toBe(false);
+
+      await expect(prepared.wrap(rawKey, context)).rejects.toMatchObject({ code: 'stale-operation' });
+    },
+  );
+
+  it('wipes the PRF bytes if cancellation wins during key preparation', async () => {
+    const controller = new AbortController();
+    const input = Uint8Array.from(secret);
+    const pending = cipher.prepareWrap(input, wrapped.context, controller.signal);
+
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(input).toEqual(new Uint8Array(32));
+  });
+
   it('matches exact AAD, ciphertext and HKDF wrapping bytes from Node cipher APIs', async () => {
     expect(dataAad(data.context)).toBe(vectors.dataAad);
     expect(wrappingAad(wrapped.context)).toBe(vectors.wrappingAad);

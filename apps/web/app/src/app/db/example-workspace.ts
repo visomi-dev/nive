@@ -56,11 +56,10 @@ export class ExampleWorkspace {
 
   readonly privateResource = inject(ExamplePrivateResource);
 
-  private readonly watchEpoch = computed(() => {
-    const registry = this.privateResource.membership()?.registry;
-
-    return registry?.phase === 'ready' ? registry.epoch : null;
-  });
+  private readonly watchEpoch = computed(() => this.privateResource.membership()?.registry.epoch ?? null);
+  private readonly waitingForRotation = computed(
+    () => this.privateResource.membership()?.registry.phase === 'rotating',
+  );
 
   readonly hasBinding = computed(() => this.binding() !== null);
   private readonly canChooseUnlockMethod = computed(() => this.methodLoaded() && !this.hasBinding());
@@ -507,6 +506,16 @@ export class ExampleWorkspace {
     });
   });
 
+  private readonly syncOnRotationHint = effect(() => {
+    if (!this.backedSample || !this.waitingForRotation()) {
+      return;
+    }
+
+    // The scope socket rejects subscriptions during rotation; the account socket can still wake reconciliation.
+    this.realtime?.vaultPairingChanges();
+    untracked(this.checkBackup);
+  });
+
   private readonly syncOnVaultHint = effect(() => {
     if (this.editor.saveDue() && this.vaultReady() && !this.busy() && !this.editorReadOnly()) {
       untracked(() => void this.saveDraft());
@@ -603,15 +612,5 @@ export class ExampleWorkspace {
     });
   });
 
-  private readonly initialize = afterNextRender(() => {
-    this.rendered.set(true);
-    const view = this.document.defaultView;
-
-    if (!this.backedSample || !view) {
-      return;
-    }
-
-    view.addEventListener('online', this.checkBackup);
-    this.destroyRef.onDestroy(() => view.removeEventListener('online', this.checkBackup));
-  });
+  private readonly initialize = afterNextRender(() => this.rendered.set(true));
 }

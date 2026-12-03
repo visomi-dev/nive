@@ -300,7 +300,7 @@ export class VaultSession {
     rpId: string,
     raw: Uint8Array,
     pin?: Uint8Array,
-    unlock?: VaultUnlock,
+    unlock?: Parameters<BrowserVault['install']>[2],
   ): Promise<void> {
     return this.openBinding(context, rpId, { initialize: true, pin }, (vault) => vault.install(context, raw, unlock));
   }

@@ -125,7 +125,7 @@ it.each(['retired', 'expired'] as const)('ends the approver wait when an unconfi
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
   const view = pairingWindow();
   const controller = new AbortController();
-  const pendingProof = end === 'expired' ? { ...proof, expiresAt: new Date(Date.now() + 6_000).toISOString() } : proof;
+  const pendingProof = end === 'expired' ? { ...proof, expiresAt: new Date(Date.now() + 4_000).toISOString() } : proof;
   const retired = new HttpErrorResponse({ status: 404 });
   let unavailable = false;
   let markPublished!: () => void;
@@ -165,7 +165,7 @@ it.each(['retired', 'expired'] as const)('ends the approver wait when an unconfi
 
     await published;
 
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(send).toHaveBeenCalledTimes(3);
     unavailable = end === 'retired';

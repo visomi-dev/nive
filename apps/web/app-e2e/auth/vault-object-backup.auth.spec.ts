@@ -458,6 +458,8 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
+    await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
+
     await expect(recipient.getByRole('link', { name: 'Open vault note' })).toBeVisible({ timeout: 25_000 });
 
     const replace = async (body: string) => {

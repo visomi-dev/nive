@@ -25,7 +25,12 @@ export class PersistenceMaintenance {
     this.backups = new BackupPayloads(objects);
   }
 
-  async deleteVault(actor: SessionActor, target: unknown, confirmation: string) {
+  async deleteVault(
+    actor: SessionActor,
+    target: unknown,
+    confirmation: string,
+    invalidate?: (scopeId: string) => void,
+  ) {
     this.backups.requireObjects();
     const deleting = <T>(work: (context: ScopeAccess) => Promise<T>) =>
       this.access.withScope(
@@ -48,12 +53,16 @@ export class PersistenceMaintenance {
       );
 
     // Once destruction starts, failed external deletes remain retryable and the scope cannot accept new writes.
-    await deleting(async (context) => {
+    const changedScope = await deleting(async (context) => {
       await context.tx
         .update(persistenceSchema.scopes)
         .set({ deletingBackup: true })
         .where(eq(persistenceSchema.scopes.id, context.scope.id));
+
+      return context.scope.id;
     });
+
+    invalidate?.(changedScope);
 
     return deleting(async (context) => {
       await this.backups.deleteScope(context);

@@ -174,6 +174,8 @@ export class PrfUnlock implements VaultUnlock {
       rpId: string;
       credentials: CredentialsContainer | undefined;
       crypto: Crypto;
+      cancellation?: AbortSignal;
+      beforeAssertion?: (signal: AbortSignal, continuation: boolean) => void | Promise<void>;
     },
   ) {}
 
@@ -195,6 +197,7 @@ export class PrfUnlock implements VaultUnlock {
     context: Omit<WrappingContext, 'methodId'>,
     credentialIds: readonly string[],
     signal: AbortSignal,
+    consumeResource?: (binding: WrappingContext, secret: Uint8Array) => Promise<void>,
   ): Promise<{ binding: WrappingContext; unlock: VaultUnlock }> {
     if (!credentialIds.length) {
       throw new VaultError('passkey-not-registered');
@@ -208,24 +211,35 @@ export class PrfUnlock implements VaultUnlock {
     });
     const binding = { ...context, methodId: result.credentialId };
 
-    // Require both outputs before setup persists either wrapper. A canceled second prompt leaves no binding.
-    if (!result.second) {
-      try {
+    try {
+      if (consumeResource) {
+        await consumeResource(binding, result.secret);
+
+        result.secret.fill(0);
+      }
+
+      // Require both outputs before setup persists either wrapper. A canceled second prompt leaves no binding.
+      if (!result.second) {
         const device = await this.assertion({
           contexts: [deviceCustodyContext(binding)],
           registered: true,
           cancellation: signal,
+          continuation: true,
         });
 
         result.second = device.secret;
-      } catch (error) {
-        result.secret.fill(0);
-
-        throw error;
       }
-    }
 
-    return { binding, unlock: this.deviceSecrets(binding, result, signal) };
+      return {
+        binding,
+        unlock: this.deviceSecrets(binding, { ...result, secret: consumeResource ? undefined : result.secret }, signal),
+      };
+    } catch (error) {
+      result.secret.fill(0);
+      result.second?.fill(0);
+
+      throw error;
+    }
   }
 
   /** Select an existing PRF-capable credential without registering one in the sign-in picker. */
@@ -244,14 +258,28 @@ export class PrfUnlock implements VaultUnlock {
 
   private deviceSecrets(
     context: WrappingContext,
-    result: { secret: Uint8Array; second: Uint8Array | undefined },
+    result: { secret: Uint8Array | undefined; second: Uint8Array | undefined },
     signal: AbortSignal,
   ): VaultUnlock {
     const device = deviceCustodyContext(context);
     const secrets = new Map([
-      [wrappingAad(context), result.secret],
+      ...(result.secret ? [[wrappingAad(context), result.secret] as const] : []),
       [wrappingAad(device), result.second],
     ]);
+
+    const clear = () => {
+      for (const secret of secrets.values()) {
+        secret?.fill(0);
+      }
+      secrets.clear();
+      signal.removeEventListener('abort', clear);
+    };
+
+    if (signal.aborted) {
+      clear();
+    } else {
+      signal.addEventListener('abort', clear, { once: true });
+    }
 
     return {
       secret: async (binding) => {
@@ -264,7 +292,11 @@ export class PrfUnlock implements VaultUnlock {
 
         // Authenticators that return only the first result still verify the device salt separately.
         if (!secret) {
-          const assertion = await this.assertion({ contexts: [binding], cancellation: signal });
+          const assertion = await this.assertion({
+            contexts: [binding],
+            cancellation: signal,
+            continuation: true,
+          });
 
           return assertion.secret;
         }
@@ -273,10 +305,7 @@ export class PrfUnlock implements VaultUnlock {
       },
       cancel: () => {
         this.cancel();
-        for (const secret of secrets.values()) {
-          secret?.fill(0);
-        }
-        secrets.clear();
+        clear();
       },
     };
   }
@@ -292,6 +321,7 @@ export class PrfUnlock implements VaultUnlock {
     device?: boolean;
     registered?: boolean;
     cancellation?: AbortSignal;
+    continuation?: boolean;
   }) {
     this.cancel();
     const { origin, rpId, credentials, crypto } = this.environment;
@@ -302,9 +332,11 @@ export class PrfUnlock implements VaultUnlock {
 
     requirePrfSupport(credentials, crypto);
     const controller = new AbortController();
-    const signal = request.cancellation
-      ? AbortSignal.any([controller.signal, request.cancellation])
-      : controller.signal;
+    const signal = AbortSignal.any(
+      [controller.signal, request.cancellation, this.environment.cancellation].filter((value): value is AbortSignal =>
+        Boolean(value),
+      ),
+    );
 
     this.pending = controller;
     let prf: Uint8Array | undefined;
@@ -314,6 +346,12 @@ export class PrfUnlock implements VaultUnlock {
       const challenge = crypto.getRandomValues(new Uint8Array(32));
       const encoder = new TextEncoder();
       const prfInput = await prfEvaluations(crypto, encoder, configured, request.device);
+
+      const gesture = this.environment.beforeAssertion?.(signal, request.continuation === true);
+
+      if (gesture) {
+        await gesture;
+      }
 
       const credential = await credentials.get(prfRequest(challenge, rpId, signal, prfInput, configured));
 

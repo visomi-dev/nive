@@ -2450,6 +2450,38 @@
         <source>Enter the 8-digit code shown on the new device.</source>
         <target>Ingresa el código de 8 dígitos que aparece en el dispositivo nuevo.</target>
       </trans-unit>
+      <trans-unit id="vaultPairingPreparing" datatype="html">
+        <source>Preparing to link the device…</source>
+        <target>Preparando la vinculación del dispositivo…</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingWaitingForPasskey" datatype="html">
+        <source> Waiting for your passkey. Follow the prompts on this device or your phone. </source>
+        <target>Esperando tu llave de acceso. Sigue las indicaciones en este dispositivo o en tu teléfono.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSendingApproval" datatype="html">
+        <source>Sending approval to the new device…</source>
+        <target>Enviando la aprobación al dispositivo nuevo…</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingVerifyingCode" datatype="html">
+        <source>Verifying the pairing code…</source>
+        <target>Verificando el código de vinculación…</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingApprovePasskey" datatype="html">
+        <source>Approve</source>
+        <target>Aprobar</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingContinuePasskey" datatype="html">
+        <source>Continue with your passkey</source>
+        <target>Continuar con tu llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingFinishPasskey" datatype="html">
+        <source>Finish linking with a passkey</source>
+        <target>Terminar la vinculación con una llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingCancelOperation" datatype="html">
+        <source> Cancel </source>
+        <target>Cancelar</target>
+      </trans-unit>
       <trans-unit id="vaultPairingCheckingCode" datatype="html">
         <source>Waiting for the new device to verify the code.</source>
         <target>Esperando a que el dispositivo nuevo verifique el código.</target>

@@ -73,6 +73,7 @@ export class ExampleVaultDevices {
   private readonly methodBinding = signal<WrappingContext | undefined>(undefined);
 
   private readonly reviewOutcome = viewChild<ElementRef<HTMLElement>>('reviewOutcome');
+  private readonly passkeyContinuation = viewChild<ElementRef<HTMLButtonElement>>('passkeyContinuation');
 
   private methodLoad?: AbortSignal;
 
@@ -284,6 +285,16 @@ export class ExampleVaultDevices {
     this.reviewCode.set('');
     void this.pairing.loadReview(ready ? requestId : undefined, controller.signal);
     cleanup(() => controller.abort());
+  });
+
+  private readonly focusPasskeyContinuation = afterRenderEffect({
+    write: () => {
+      const continuation = this.passkeyContinuation();
+
+      if (continuation && this.document.activeElement === this.document.body) {
+        continuation.nativeElement.focus();
+      }
+    },
   });
 
   private readonly focusReviewOutcome = afterRenderEffect({

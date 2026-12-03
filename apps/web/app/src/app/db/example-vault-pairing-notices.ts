@@ -39,7 +39,6 @@ export class ExampleVaultPairingNotices {
 
     return null;
   });
-  private readonly reviewing = computed(() => Boolean(this.reviewRequest()));
 
   private wakeNotices?: () => void;
 
@@ -111,11 +110,6 @@ export class ExampleVaultPairingNotices {
   });
 
   private readonly pairingHints = effect(() => {
-    // The active review handles exchange hints. Poll for other requests, including a fresh attempt.
-    if (this.reviewing()) {
-      return;
-    }
-
     this.realtime?.connected();
     this.realtime?.vaultPairingChanges();
 

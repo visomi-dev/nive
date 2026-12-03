@@ -683,6 +683,8 @@ test('recovers a competing setup using one deliberately created passkey after ca
 
     await create.click();
 
+    await peer.getByRole('button', { name: 'Continue with your passkey', exact: true }).click();
+
     await expect(peer.getByRole('status').filter({ hasText: 'Unlock canceled' })).toBeVisible({ timeout: 30_000 });
 
     const afterCreate = await credentialIds();
@@ -690,6 +692,8 @@ test('recovers a competing setup using one deliberately created passkey after ca
     expect(afterCreate).toHaveLength(1);
 
     await peer.getByRole('button', { name: 'Continue with this device’s passkey', exact: true }).click();
+
+    await peer.getByRole('button', { name: 'Finish linking with a passkey', exact: true }).click();
 
     await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
 
