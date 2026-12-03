@@ -1,0 +1,148 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { WrappingContext } from '@visomi-stack/shared-db';
+
+import { Session } from '../../auth/session/session';
+import { Navigation } from '../../shared/navigation';
+import { VaultSession } from '../../shared/vault/vault-session';
+import { exampleLocalKey } from '../example-contracts';
+import { ExampleVaultPairing } from '../example-vault-pairing';
+
+import { ExampleVaultDevices } from './example-vault-devices';
+
+const target = {
+  tenantId: '11111111-1111-4111-8111-111111111111',
+  scopeId: '22222222-2222-4222-8222-222222222222',
+  objectId: '33333333-3333-4333-8333-333333333333',
+};
+
+async function fixture(enrolled: boolean) {
+  const account = new AbortController();
+  const initialNavigation = new AbortController();
+  const context = signal({ cancellation: initialNavigation.signal });
+  const unlocked = signal<WrappingContext | undefined>(undefined);
+  const binding: WrappingContext = {
+    key: { ...exampleLocalKey(target), generation: 1 },
+    ownerId: target.tenantId,
+    deviceId: target.objectId,
+    method: 'pin-argon2id',
+    methodId: 'A'.repeat(43),
+    origin: 'https://example.test',
+  };
+  const enroll = vi.fn<(binding: WrappingContext, rpId: string, abortSignal: AbortSignal) => Promise<void>>(
+    async () => new Promise(() => undefined),
+  );
+
+  const local = signal(binding);
+  const paired = signal(false);
+  const ready = signal(!enrolled);
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      {
+        provide: Session,
+        useValue: { full: signal(true), operationVersion: signal(1), cancellation: () => account.signal },
+      },
+      { provide: Navigation, useValue: { context } },
+      {
+        provide: VaultSession,
+        useValue: {
+          localLatestBinding: async () => local(),
+          localAlternate: async () => undefined,
+          canResume: (selected: WrappingContext) => unlocked() === selected,
+          cancellation: () => account.signal,
+          enrollAlternate: enroll,
+        },
+      },
+    ],
+  }).overrideComponent(ExampleVaultDevices, {
+    set: {
+      providers: [
+        {
+          provide: ExampleVaultPairing,
+          useValue: {
+            initialize: vi.fn(),
+            ready,
+            paired,
+            message: () => '',
+            reviewFailure: () => null,
+            existing: () => (enrolled ? binding : null),
+            pending: () => null,
+            approverReady: () => false,
+            loadReview: vi.fn(),
+            recoveryInput: () => new File([], 'synthetic-recovery.txt'),
+            capabilities: { prf: () => 'available' },
+            pinSelected: () => false,
+            busy: () => true,
+            hasDedicatedPasskey: () => true,
+          },
+        },
+      ],
+    },
+  });
+
+  const view = TestBed.createComponent(ExampleVaultDevices);
+  const element = view.nativeElement as HTMLElement;
+
+  view.componentRef.setInput('target', target);
+  view.componentRef.setInput('backed', true);
+  view.componentRef.setInput('rpId', 'example.test');
+  view.detectChanges();
+
+  await view.whenStable();
+
+  view.detectChanges();
+
+  return { view, element, unlocked, binding, enroll, context, initialNavigation, paired, local };
+}
+
+it('offers enrollment only for the matching unlocked vault and clears it on navigation', async () => {
+  const { view, element, unlocked, binding, enroll, context, initialNavigation } = await fixture(true);
+  const add = () =>
+    [...element.querySelectorAll('button')].find(({ textContent }) => textContent?.trim() === 'Add a passkey');
+
+  await vi.waitFor(() => {
+    view.detectChanges();
+
+    expect(element.textContent).toContain('PIN (primary)');
+  });
+
+  expect(add()).toBeUndefined();
+
+  unlocked.set(binding);
+  view.detectChanges();
+
+  add()?.click();
+  expect(enroll).toHaveBeenCalledOnce();
+
+  initialNavigation.abort();
+  context.set({ cancellation: new AbortController().signal });
+  expect(enroll.mock.calls[0][2].aborted).toBe(true);
+});
+
+it('keeps the note link hidden while recovery replaces a competing setup wrapper', async () => {
+  const { view, element, paired, local, binding } = await fixture(false);
+  const noteLinks = () =>
+    [...element.querySelectorAll('a')].filter((link) => link.textContent.trim() === 'Open vault note');
+
+  await Promise.resolve();
+
+  view.detectChanges();
+
+  expect(element.textContent).toContain('Continue with this device’s passkey');
+  expect(noteLinks()).toHaveLength(0);
+  expect(element.querySelector('#vault-local-methods')).toBeNull();
+
+  local.set({ ...binding, method: 'passkey-prf', methodId: 'AQ' });
+  paired.set(true);
+
+  await vi.waitFor(() => {
+    view.detectChanges();
+
+    expect(element.querySelector('#vault-local-methods')?.parentElement?.textContent).toContain('Passkey (primary)');
+  });
+
+  expect(noteLinks()).toHaveLength(1);
+});

@@ -2,11 +2,15 @@ import {
   parseProductPolicy,
   VaultError,
   keyDomainId,
+  wrappedKeySchema,
+  type WrappedKey,
   wrappingContextSchema,
   type ProductPolicy,
   type VaultUnlock,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
+
+import type { WebCryptoCipher } from '../crypto/cipher';
 
 /** Explicit user-held recovery source. There is no cloud/password fallback or default recovery actor. */
 export class UserHeldRecovery implements VaultUnlock {
@@ -109,4 +113,58 @@ export async function withRecoverySecret<T>(
   } finally {
     secret.fill(0);
   }
+}
+
+export function recoveryEnvelope(
+  envelope: WrappedKey,
+  {
+    binding,
+    local,
+    minimumGeneration,
+  }: { binding: WrappingContext; local: WrappingContext; minimumGeneration: number },
+): WrappedKey {
+  const parsed = wrappedKeySchema.safeParse(envelope);
+  const owner = binding.ownerId;
+
+  if (
+    !parsed.success ||
+    !Number.isInteger(minimumGeneration) ||
+    minimumGeneration < 1 ||
+    local.key.generation < minimumGeneration ||
+    local.method !== 'passkey-prf' ||
+    keyDomainId(owner, binding.key) !== keyDomainId(owner, local.key)
+  ) {
+    throw new VaultError('corrupt');
+  }
+
+  return parsed.data;
+}
+
+export type RecoveryInstall = {
+  recoveryContext: WrappingContext;
+  envelope: WrappedKey;
+  recovery: VaultUnlock;
+  localContext: WrappingContext;
+  minimumGeneration: number;
+};
+
+export async function unwrapRecovery(
+  crypto: WebCryptoCipher,
+  context: WrappingContext,
+  unlock: VaultUnlock,
+  envelope: WrappedKey,
+  { current, install }: { current: () => void; install: (raw: Uint8Array) => Promise<void> },
+): Promise<void> {
+  await withRecoverySecret(unlock, context, async (secret) => {
+    current();
+    const raw = await crypto.unwrap(secret, context, envelope);
+
+    try {
+      current();
+
+      await install(raw);
+    } finally {
+      raw.fill(0);
+    }
+  });
 }

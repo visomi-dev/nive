@@ -317,14 +317,13 @@ export class PrfUnlock implements VaultUnlock {
 
       const credential = await credentials.get(prfRequest(challenge, rpId, signal, prfInput, configured));
 
-      this.requireCurrentAssertion(signal, controller);
-
       const assertion = publicKeyAssertion(credential);
       const response = assertion.response as AuthenticatorAssertionResponse;
       const results = assertion.getClientExtensionResults().prf?.results;
 
       prf = bytes(results?.first);
       second = bytes(results?.second);
+      this.requireCurrentAssertion(signal, controller);
 
       await verifyPrfAssertion(assertion, response, { origin, rpId, challenge, crypto, encoder });
 
@@ -371,12 +370,15 @@ function requireAllowedCredential(
 }
 
 function prfFailure(error: unknown, signal: AbortSignal): VaultError {
+  if (signal.aborted) {
+    return new VaultError('cancelled');
+  }
+
   if (error instanceof VaultError) {
     return error;
   }
 
-  const cancelled =
-    signal.aborted || (error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name));
+  const cancelled = error instanceof DOMException && ['AbortError', 'NotAllowedError'].includes(error.name);
 
   return new VaultError(cancelled ? 'cancelled' : 'unavailable');
 }

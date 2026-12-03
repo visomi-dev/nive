@@ -32,3 +32,8 @@ input {
   padding-inline-start: calc((var(--slot-width) - 1ch) / 2);
   letter-spacing: calc(var(--slot-step) - 1ch);
 }
+
+input.pin-complete {
+  /* iOS Safari can paint the caret beyond the last slot despite overflow clipping. */
+  caret-color: transparent;
+}

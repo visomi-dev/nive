@@ -145,13 +145,14 @@ async function prepareIdentity(
   return { proof, recipient, delivery, signer, material, length };
 }
 
-/** The saved file pins both the recipient challenge and the original approver independently of the cloud roster. */
+/** The saved key pins both the recipient challenge and the original approver independently of the cloud roster. */
 export async function readRecovery(
-  file: File,
+  input: File | string,
   key: Parameters<typeof readRecoveryText>[1],
   ownerId: string,
   origin: string,
 ) {
+  const file = typeof input === 'string' ? new File([input], 'recovery.txt', { type: 'text/plain' }) : input;
   const { bytes, signer, recipient, pin } = await readRecoveryText(file, key, ownerId, origin);
 
   try {

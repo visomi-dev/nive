@@ -1,13 +1,8 @@
 import { Router } from '@angular/router';
 import { Service, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import {
-  exampleVaultWorkspacePageSchema,
-  keyDomainId,
-  VaultError,
-  type WrappingContext,
-} from '@visomi-stack/shared-db';
-import { deviceCustodyContext, replicaId } from '@visomi-stack/web-frontend-db';
+import { exampleVaultWorkspacePageSchema, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import { replicaId } from '@visomi-stack/web-frontend-db';
 
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
@@ -87,9 +82,7 @@ export class ExampleVaultWorkspaces {
     const storage = await this.database.vault(binding.ownerId, abortSignal);
 
     try {
-      await storage.deleteKey(keyDomainId(binding.ownerId, binding.key));
-
-      await storage.deleteKey(keyDomainId(binding.ownerId, deviceCustodyContext(binding).key));
+      await storage.deleteWorkspace(binding);
     } finally {
       storage.close();
     }

@@ -60,6 +60,32 @@ it('uses a caller-selected PIN length in a form independent of vault services', 
   expect(control.value).toBe('');
 });
 
+it('hides the caret when all slots are filled and restores it after deletion', async () => {
+  const view = TestBed.createComponent(ApprovalForm);
+
+  view.componentInstance.code.set('0012');
+
+  await view.whenStable();
+
+  const control = (view.nativeElement as HTMLElement).querySelector('input')!;
+
+  expect(control.classList.contains('pin-complete')).toBe(false);
+
+  control.value = '00123';
+  control.dispatchEvent(new Event('input'));
+
+  await view.whenStable();
+
+  expect(control.classList.contains('pin-complete')).toBe(true);
+
+  control.value = '0012';
+  control.dispatchEvent(new Event('input'));
+
+  await view.whenStable();
+
+  expect(control.classList.contains('pin-complete')).toBe(false);
+});
+
 it('emits a native edit once and restores the supplied value when the owner declines it', () => {
   const view = TestBed.createComponent(ApprovalForm);
   const owner = view.componentInstance;

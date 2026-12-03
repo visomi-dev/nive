@@ -1,5 +1,7 @@
 import {
   VaultError,
+  deliveryBindingSchema,
+  type DeliveryBinding,
   keyDomainId,
   keyDomainSchema,
   wrappingAad,
@@ -174,4 +176,24 @@ export async function hasStoredHistory(
   }
 
   return Boolean(existing);
+}
+
+export function verifiedDeliveryBatch(
+  recipients: readonly DeliveryBinding[],
+  binding: WrappingContext | undefined,
+): DeliveryBinding[] {
+  const parsed = deliveryBindingSchema.array().min(1).max(64).safeParse(recipients);
+
+  if (!parsed.success || new Set(recipients.map((recipient) => recipient.deviceId)).size !== recipients.length) {
+    throw new VaultError('corrupt');
+  }
+
+  if (
+    !binding ||
+    parsed.data.some(({ key }) => keyDomainId(binding.ownerId, key) !== keyDomainId(binding.ownerId, binding.key))
+  ) {
+    throw new VaultError('locked');
+  }
+
+  return parsed.data;
 }

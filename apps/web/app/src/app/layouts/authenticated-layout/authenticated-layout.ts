@@ -97,6 +97,11 @@ export class AuthenticatedLayout {
 
     return path === 'account' || path === 'security';
   });
+  protected readonly vaultExampleActive = computed(() => {
+    const segments = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments;
+
+    return segments?.length === 2 && segments[0]?.path === 'db-example' && segments[1]?.path === 'vault';
+  });
 
   protected readonly navbarItems = [
     { path: '/home', label: $localize`:@@authHome:Home`, icon: 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z' },

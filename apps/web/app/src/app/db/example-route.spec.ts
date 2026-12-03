@@ -77,6 +77,7 @@ function fixture(
       state,
       release: lock,
       localLatestBinding: vi.fn(async (): Promise<WrappingContext | undefined> => enrollment),
+      localAlternate: vi.fn(async () => undefined),
       ready: computed(() => state() === 'ready'),
       plaintext,
       lock,

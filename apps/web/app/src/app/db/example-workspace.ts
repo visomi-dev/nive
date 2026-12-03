@@ -18,11 +18,10 @@ import { VaultExampleNavigation } from './example/vault/vault-example-navigation
 import { VaultNoteDraft } from './vault-note-draft';
 import { ExamplePrivateResource } from './example-private-resource';
 import type { AccessDecision } from './example-membership';
-import { openWithBindingRefresh, withExamplePin } from './example-vault-enrollment';
+import { openExampleBinding, readExampleBinding, openWithExamplePin } from './example-vault-enrollment';
 import { ExampleVaultWorkspaces } from './example-vault-workspaces';
 import { ExampleVaultProfile } from './example-vault-profile';
 import {
-  exampleLocalKey,
   exampleRecordsPath,
   readExampleTarget,
   cloudSchema,
@@ -48,6 +47,7 @@ export class ExampleWorkspace {
   private readonly rendered = signal(false);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
   private readonly noticeState = signal('');
+  private readonly alternate = signal<WrappingContext | undefined>(undefined);
   private readonly binding = signal<WrappingContext | null>(null);
   private readonly methodLoaded = signal(false);
   private readonly backedScope = signal<'unknown' | 'empty' | 'enrolled'>('unknown');
@@ -62,14 +62,28 @@ export class ExampleWorkspace {
     return registry?.phase === 'ready' ? registry.epoch : null;
   });
 
+  readonly hasBinding = computed(() => this.binding() !== null);
+  private readonly canChooseUnlockMethod = computed(() => this.methodLoaded() && !this.hasBinding());
+
   readonly enrolled = computed(() => this.backedScope() === 'enrolled');
+
+  readonly capabilities = inject(UnlockCapabilities);
+
+  readonly pinSetupSelected = signal(false);
+
+  readonly primaryPin = computed(() => this.binding()?.method === 'pin-argon2id');
+  readonly showPin = computed(() => {
+    const preferPin = this.capabilities.prf() === 'unavailable' || this.pinSetupSelected();
+
+    return (
+      this.primaryPin() || this.alternate()?.method === 'pin-argon2id' || (this.canChooseUnlockMethod() && preferPin)
+    );
+  });
 
   readonly backedSample = this.route.snapshot.data['backedSample'] === true;
   private readonly retainedPin = computed(
-    () => this.backedSample && this.enrolled() && this.binding()?.method === 'pin-argon2id',
+    () => this.backedSample && this.enrolled() && this.hasBinding() && this.showPin(),
   );
-
-  readonly hasBinding = computed(() => this.binding() !== null);
   private readonly canResumeTarget = computed(() => !this.backedSample || (this.enrolled() && this.hasBinding()));
 
   private readonly params = this.backedSample
@@ -83,13 +97,10 @@ export class ExampleWorkspace {
   private navigationSignal: AbortSignal | undefined;
   private controller = new AbortController();
 
-  readonly capabilities = inject(UnlockCapabilities);
-
   readonly cloudDraft = signal('');
   readonly privateDraft = signal('');
   readonly pinDraft = signal('');
   readonly pinConfirmation = signal('');
-  readonly pinSetupSelected = signal(false);
 
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly busy = computed(() => this.busyState() !== null);
@@ -104,18 +115,12 @@ export class ExampleWorkspace {
 
   readonly vault = this.privateResource.vault;
   readonly status = computed(() => vaultMessage(this.vault.state()));
-  readonly showPin = computed(() => {
-    const binding = this.methodLoaded() ? this.binding() : undefined;
-    const canSetUpPin = binding === null && (this.capabilities.prf() === 'unavailable' || this.pinSetupSelected());
-
-    return binding?.method === 'pin-argon2id' || canSetUpPin;
-  });
-  readonly showPrf = computed(() => {
-    const binding = this.methodLoaded() ? this.binding() : undefined;
-    const canSetUpPrf = binding === null && ['available', 'unknown'].includes(this.capabilities.prf());
-
-    return binding?.method === 'passkey-prf' || canSetUpPrf;
-  });
+  readonly showPrf = computed(
+    () =>
+      this.binding()?.method === 'passkey-prf' ||
+      this.alternate()?.method === 'passkey-prf' ||
+      (this.canChooseUnlockMethod() && ['available', 'unknown'].includes(this.capabilities.prf())),
+  );
   readonly canUnlockPin = computed(
     () => this.available() || (this.retainedPin() && !this.navigation.active() && this.sameSession()),
   );
@@ -136,6 +141,7 @@ export class ExampleWorkspace {
     return this.backedSample && target ? { ...target, sample: 'vault-backup' } : target;
   });
 
+  readonly hasAlternate = this.alternate.asReadonly();
   readonly deleting = this.workspaceDirectory.deleting;
   readonly recoveryPin = this.privateResource.recovery.pin;
   readonly bindingLoaded = this.methodLoaded.asReadonly();
@@ -151,9 +157,9 @@ export class ExampleWorkspace {
     await this.run((abortSignal) => this.workspaceDirectory.load(abortSignal, after));
   }
 
-  selectPinSetup(): void {
+  selectPinSetup(selected = true): void {
     if (this.canInitialize() && !this.hasBinding()) {
-      this.pinSetupSelected.set(true);
+      this.pinSetupSelected.set(selected);
     }
   }
 
@@ -231,7 +237,7 @@ export class ExampleWorkspace {
 
   async unlock(initialize = false): Promise<void> {
     await this.run(async (abortSignal) => {
-      if (this.backedSample && !(initialize ? this.canInitialize() : this.enrolled() && this.hasBinding())) {
+      if (this.backedSample && !(initialize ? this.canInitialize() : this.enrolled() && this.showPrf())) {
         throw new VaultError('unavailable');
       }
 
@@ -243,29 +249,13 @@ export class ExampleWorkspace {
     const value = this.pinDraft();
     const confirmation = this.pinConfirmation();
 
-    this.pinDraft.set('');
-    this.pinConfirmation.set('');
+    this.clearPinInputs();
 
-    await this.run(async (abortSignal) => {
-      const resuming = this.resumingPinSetup();
-      const pinSelected = resuming || this.pinSetupSelected();
-
-      const pinSetupBlocked = initialize && !this.showPin();
-      const backedSetupIncomplete =
-        initialize && !pinSetupBlocked && this.backedSample && (!this.canInitialize() || !pinSelected);
-
-      if (pinSetupBlocked || backedSetupIncomplete) {
-        throw new VaultError('unsupported-prf');
-      }
-
-      await withExamplePin(value, initialize && !resuming ? confirmation : value, (pin) => {
-        if (!initialize && this.backedSample && !this.enrolled()) {
-          throw new VaultError('unavailable');
-        }
-
-        return this.openSelectedVault(abortSignal, initialize, pin);
-      });
-    });
+    await this.run((cancel) =>
+      openWithExamplePin(this, { value, confirmation, initialize }, (pin) =>
+        this.openSelectedVault(cancel, initialize, pin),
+      ),
+    );
   }
 
   async saveDraft(): Promise<void> {
@@ -310,30 +300,32 @@ export class ExampleWorkspace {
   lock(): void {
     this.editor.clear();
     this.privateDraft.set('');
-    this.pinDraft.set('');
-    this.pinConfirmation.set('');
+    this.clearPinInputs();
     this.vault.lock();
     this.privateResource.close();
+  }
+
+  private clearPinInputs(): void {
+    this.pinDraft.set('');
+    this.pinConfirmation.set('');
   }
 
   private async openSelectedVault(abortSignal: AbortSignal, initialize: boolean, pin?: Uint8Array) {
     const deferServer = Boolean(pin && !initialize && !this.available());
     const target = this.requiredTarget(deferServer);
-    const syncMode = this.backedSample && !initialize && !pin ? 'verify' : 'sync';
 
-    await openWithBindingRefresh(
-      () =>
-        this.privateResource.unlock(
-          target,
-          this.policy.current()?.rpId ?? '',
-          initialize,
-          pin,
-          deferServer ? 'local' : syncMode,
-        ),
-      () => this.loadBinding(target, abortSignal, deferServer),
-      () => this.current(abortSignal),
-      () => !pin && this.capabilities.unavailable(),
-    );
+    await openExampleBinding({
+      resource: this.privateResource,
+      target,
+      rpId: this.policy.current()?.rpId ?? '',
+      initialize,
+      backed: this.backedSample,
+      deferServer,
+      pin,
+      refresh: () => this.loadBinding(target, abortSignal, deferServer),
+      current: () => this.current(abortSignal),
+      unsupportedPrf: () => this.capabilities.unavailable(),
+    });
 
     if (deferServer) {
       this.checkBackup();
@@ -362,15 +354,17 @@ export class ExampleWorkspace {
   }
 
   private async loadBinding(target: ExampleTarget, abortSignal: AbortSignal, localOnly = false): Promise<void> {
-    const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
-    const readEnrollment = () =>
-      localOnly
-        ? this.workspaceDirectory.verifiedEnrollment(binding, abortSignal)
-        : this.workspaceDirectory.enrollment(target, binding, abortSignal);
-    const state = await (this.backedSample ? readEnrollment() : { binding, phase: 'unknown' as const });
+    const { state, alternate } = await readExampleBinding({
+      vault: this.vault,
+      directory: this.workspaceDirectory,
+      target,
+      abortSignal,
+      localOnly,
+      backed: this.backedSample,
+      current: () => this.current(abortSignal),
+    });
 
-    this.current(abortSignal);
-
+    this.alternate.set(alternate);
     this.binding.set(state?.binding ?? null);
     this.backedScope.set(state?.phase ?? 'unknown');
     this.methodLoaded.set(Boolean(state));
@@ -418,6 +412,7 @@ export class ExampleWorkspace {
     this.privateResource.close();
     this.vault.release();
     this.binding.set(null);
+    this.alternate.set(undefined);
     this.methodLoaded.set(false);
     this.backedScope.set('unknown');
     this.workspaceDirectory.reset();
@@ -427,8 +422,7 @@ export class ExampleWorkspace {
     this.cloudDraft.set('');
     this.editor.clear();
     this.privateDraft.set('');
-    this.pinDraft.set('');
-    this.pinConfirmation.set('');
+    this.clearPinInputs();
     this.pinSetupSelected.set(false);
     this.recoveryPin.set('');
     this.deleting.set(null);
@@ -459,7 +453,9 @@ export class ExampleWorkspace {
       await work(abortSignal);
     } catch (error) {
       if (!abortSignal.aborted && abortSignal === this.controller.signal) {
-        this.noticeState.set(vaultWorkspaceNotice(error, this.backedSample, this.privateResource.pending()));
+        this.noticeState.set(
+          vaultWorkspaceNotice(error, this.backedSample, this.privateResource.pending(), this.binding()?.method),
+        );
       }
     } finally {
       if (abortSignal === this.controller.signal && !abortSignal.aborted) {

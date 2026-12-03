@@ -2323,8 +2323,8 @@
         <target>Recuperar con una clave guardada</target>
       </trans-unit>
       <trans-unit id="vaultRestoreHelp" datatype="html">
-        <source>Select the .txt recovery file you saved for this vault, then choose how to unlock it on this device.</source>
-        <target>Selecciona el archivo de recuperación .txt que guardaste para esta bóveda y elige cómo abrirla en este dispositivo.</target>
+        <source> Choose the .txt file or paste the recovery key you saved for this vault, then choose how to unlock it on this device. </source>
+        <target>Selecciona el archivo .txt o pega la clave de recuperación que guardaste para esta bóveda. Luego elige cómo desbloquearla en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryFile" datatype="html">
         <source>Vault recovery key file</source>
@@ -2383,8 +2383,8 @@
         <target>Guarda tu clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultSaveRecoveryHelp" datatype="html">
-        <source>Keep this file somewhere safe outside this device. You’ll need it to recover this vault if you lose access to your devices.</source>
-        <target>Guarda este archivo en un lugar seguro fuera de este dispositivo. Lo necesitarás para recuperar esta bóveda si pierdes el acceso a tus dispositivos.</target>
+        <source> Keep this key somewhere safe outside this device. You’ll need it to recover this vault if you lose access to your devices. </source>
+        <target>Guarda esta clave en un lugar seguro fuera de este dispositivo. La necesitarás para recuperar esta bóveda si pierdes el acceso a tus dispositivos.</target>
       </trans-unit>
       <trans-unit id="vaultDownloadRecovery" datatype="html">
         <source>Download recovery key (.txt)</source>
@@ -2395,8 +2395,8 @@
         <target>Ya guardé mi clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultManageRecovery" datatype="html">
-        <source>Recovery key</source>
-        <target>Clave de recuperación</target>
+        <source>Manage recovery key</source>
+        <target>Administrar clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultAddRecoveryHelp" datatype="html">
         <source>Save a recovery key for this vault while you can open it.</source>
@@ -2555,12 +2555,12 @@
         <target>Aún no hay lectores con acceso.</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryConfirmReady" datatype="html">
-        <source>Confirm once you’ve saved the file.</source>
-        <target>Confirma después de guardar el archivo.</target>
+        <source>Confirm once you’ve saved the key.</source>
+        <target>Confirma después de guardar la clave.</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryConfirmHelp" datatype="html">
-        <source>Download the file to enable confirmation.</source>
-        <target>Descarga el archivo para habilitar la confirmación.</target>
+        <source> Download or copy the key to enable confirmation. </source>
+        <target>Descarga o copia la clave para habilitar la confirmación.</target>
       </trans-unit>
       <trans-unit id="vaultSetupMethodTitle" datatype="html">
         <source>Choose an unlock method</source>
@@ -2571,15 +2571,15 @@
         <target>Acceso a la bóveda</target>
       </trans-unit>
       <trans-unit id="vaultThisMember" datatype="html">
-        <source>This device</source>
-        <target>Este dispositivo</target>
+        <source>This device (this browser)</source>
+        <target>Este dispositivo (este navegador)</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryMember" datatype="html">
         <source>Recovery key</source>
         <target>Clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultOtherMember" datatype="html">
-        <source>Other device</source>
+        <source>Another device</source>
         <target>Otro dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultMemberApproved" datatype="html">
@@ -2629,22 +2629,6 @@
       <trans-unit id="vaultLinkDeviceHelp" datatype="html">
         <source>Open this vault on another device.</source>
         <target>Abre esta bóveda en otro dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="vaultSetupSteps" datatype="html">
-        <source>Vault setup steps</source>
-        <target>Pasos para configurar la bóveda</target>
-      </trans-unit>
-      <trans-unit id="vaultSetupStepMethod" datatype="html">
-        <source>1. Choose a method</source>
-        <target>1. Elige un método</target>
-      </trans-unit>
-      <trans-unit id="vaultSetupStepRecovery" datatype="html">
-        <source>2. Save the recovery key</source>
-        <target>2. Guarda la clave de recuperación</target>
-      </trans-unit>
-      <trans-unit id="vaultSetupStepNote" datatype="html">
-        <source>3. Write a note</source>
-        <target>3. Escribe una nota</target>
       </trans-unit>
       <trans-unit id="vaultRotationComplete" datatype="html">
         <source>Vault secured. Save a new recovery file. Earlier recovery files no longer work.</source>
@@ -2777,6 +2761,138 @@
       <trans-unit id="vaultSyncOffline" datatype="html">
         <source>Vault offline</source>
         <target>Bóveda sin conexión</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPaste" datatype="html">
+        <source>Or paste your recovery key</source>
+        <target>O pega tu clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultLocalMethodsHeading" datatype="html">
+        <source>Unlock methods on this device</source>
+        <target>Métodos de desbloqueo en este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="vaultLocalMethodsScope" datatype="html">
+        <source>These settings apply to this browser on this device.</source>
+        <target>Esta configuración se aplica solo a este navegador en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultPrimaryPin" datatype="html">
+        <source>PIN (primary)</source>
+        <target>PIN (principal)</target>
+      </trans-unit>
+      <trans-unit id="vaultPrimaryPasskey" datatype="html">
+        <source>Passkey (primary)</source>
+        <target>Clave de acceso (principal)</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternatePin" datatype="html">
+        <source>PIN</source>
+        <target>PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternatePasskey" datatype="html">
+        <source>Passkey</source>
+        <target>Clave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultUnlockBeforeAdding" datatype="html">
+        <source>Unlock this vault to add another method.</source>
+        <target>Desbloquea esta bóveda para agregar otro método.</target>
+      </trans-unit>
+      <trans-unit id="vaultAddLocalPasskey" datatype="html">
+        <source> Add a passkey </source>
+        <target>Agregar una clave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultAddLocalPin" datatype="html">
+        <source>Add a PIN</source>
+        <target>Agregar un PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternatePinWarning" datatype="html">
+        <source> Anyone with a copy of this browser’s data can guess a 6-digit PIN offline. Adding a PIN lowers the protection of this device’s vault. </source>
+        <target>Cualquiera que tenga una copia de los datos de este navegador puede probar combinaciones del PIN de 6 dígitos sin conexión. Agregar un PIN reduce la protección de la bóveda en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternatePinConsent" datatype="html">
+        <source>I understand and want to add a PIN.</source>
+        <target>Entiendo el riesgo y quiero agregar un PIN.</target>
+      </trans-unit>
+      <trans-unit id="vaultConfirmLocalPin" datatype="html">
+        <source> Confirm and add PIN </source>
+        <target>Confirmar y agregar el PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternateAdded" datatype="html">
+        <source>Unlock method added in this browser on this device.</source>
+        <target>Se agregó el método de desbloqueo a este navegador en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternateCancelled" datatype="html">
+        <source>Adding an unlock method was canceled.</source>
+        <target>Se canceló la configuración del método de desbloqueo.</target>
+      </trans-unit>
+      <trans-unit id="vaultWorkspaceTitle" datatype="html">
+        <source> Vault · <x id="START_TAG_TIME" ctype="x-time" equiv-text="&lt;time [attr.datetime]=&quot;item.createdAt&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ item.createdAt | date: &apos;medium&apos; }}"/><x id="CLOSE_TAG_TIME" ctype="x-time" equiv-text="&lt;/time&gt;"/></source>
+        <target>Bóveda · <x id="START_TAG_TIME"/><x id="INTERPOLATION"/><x id="CLOSE_TAG_TIME"/></target>
+      </trans-unit>
+      <trans-unit id="vaultSetupProgressRecovery" datatype="html">
+        <source>Step 2 of 3</source>
+        <target>Paso 2 de 3</target>
+      </trans-unit>
+      <trans-unit id="vaultCopyRecovery" datatype="html">
+        <source> Copy recovery key </source>
+        <target>Copiar clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultCopyRecoveryHelp" datatype="html">
+        <source> After copying, paste it into your password manager or notes. </source>
+        <target>Después de copiarla, pégala en tu gestor de contraseñas o en tus notas.</target>
+      </trans-unit>
+      <trans-unit id="vaultCopyRecoveryFailed" datatype="html">
+        <source> Couldn’t copy the recovery key. You can download it instead. </source>
+        <target>No se pudo copiar la clave de recuperación. Puedes descargarla.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryCopied" datatype="html">
+        <source>Recovery key copied.</source>
+        <target>Se copió la clave de recuperación.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryConfirmCopyHelp" datatype="html">
+        <source>Copy the key to enable confirmation.</source>
+        <target>Copia la clave para habilitar la confirmación.</target>
+      </trans-unit>
+      <trans-unit id="vaultSetupProgressMethod" datatype="html">
+        <source>Step 1 of 3</source>
+        <target>Paso 1 de 3</target>
+      </trans-unit>
+      <trans-unit id="vaultSetupPinTitle" datatype="html">
+        <source>Set up a PIN</source>
+        <target>Configura un PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultSetupOr" datatype="html">
+        <source>or</source>
+        <target>o</target>
+      </trans-unit>
+      <trans-unit id="vaultPinRisk" datatype="html">
+        <source> Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a passkey. </source>
+        <target>Quien tenga una copia de tus datos cifrados puede probar todos los PIN sin conexión, por lo que un PIN ofrece menos protección que una clave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="vaultPinConnectionHelp" datatype="html">
+        <source> Setup requires a connection. After setup, you can unlock offline if you’re already signed in. </source>
+        <target>La configuración requiere conexión. Después, puedes desbloquear la bóveda sin conexión si ya iniciaste sesión.</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternativePasskey" datatype="html">
+        <source> Use a passkey instead </source>
+        <target>Usar una clave de acceso en su lugar</target>
+      </trans-unit>
+      <trans-unit id="vaultPrimaryPinRequired" datatype="html">
+        <source>Lock the vault and unlock with your primary PIN to continue.</source>
+        <target>Bloquea la bóveda y desbloquéala con tu PIN principal para continuar.</target>
+      </trans-unit>
+      <trans-unit id="vaultPrimaryPasskeyRequired" datatype="html">
+        <source>Lock the vault and unlock with your primary passkey to continue.</source>
+        <target>Bloquea la bóveda y desbloquéala con tu clave de acceso principal para continuar.</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternatePinRetry" datatype="html">
+        <source>That PIN didn’t unlock the vault. Try again or use your passkey.</source>
+        <target>Ese PIN no desbloqueó la bóveda. Intenta de nuevo o usa tu clave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="vaultSyncShortComplete" datatype="html">
+        <source> Synced </source>
+        <target>Al día</target>
+      </trans-unit>
+      <trans-unit id="vaultUnlockBothMethods" datatype="html">
+        <source>Use your passkey or PIN to unlock this vault.</source>
+        <target>Usa tu clave de acceso o tu PIN para desbloquear esta bóveda.</target>
       </trans-unit>
     </body>
   </file>

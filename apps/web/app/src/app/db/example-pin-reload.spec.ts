@@ -95,7 +95,12 @@ it.each([
           useValue: {
             recovery: { pin: signal('') },
             ready,
-            vault: { ready, release: () => ready.set(false), localLatestBinding: async () => binding },
+            vault: {
+              ready,
+              release: () => ready.set(false),
+              localLatestBinding: async () => binding,
+              localAlternate: async () => undefined,
+            },
             pending: () => false,
             membership: () => null,
             conflict: () => null,
@@ -141,13 +146,10 @@ it.each([
 
   await vi.waitFor(() => expect(router.url).toBe(`/db-example/vault${query}`));
 
-  expect(unlock).toHaveBeenCalledExactlyOnceWith(
-    target,
-    '',
-    false,
-    expect.objectContaining({ byteLength: 6 }),
-    'local',
-  );
+  expect(unlock).toHaveBeenCalledExactlyOnceWith(target, '', false, expect.objectContaining({ byteLength: 6 }), {
+    mode: 'local',
+    method: 'pin-argon2id',
+  });
 
   expect(workspace.vaultReady()).toBe(true);
   expect(workspace.canPair()).toBe(false);

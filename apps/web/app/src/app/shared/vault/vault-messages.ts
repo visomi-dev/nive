@@ -32,11 +32,21 @@ const vaultOrigin = () =>
 const vaultConflict = () =>
   $localize`:@@vaultConflict:There’s a newer encrypted change. Sync and resolve the conflict before trying again.`;
 
+export function vaultPrimaryMessage(method: string | undefined): string {
+  return method === 'pin-argon2id'
+    ? $localize`:@@vaultPrimaryPinRequired:Lock the vault and unlock with your primary PIN to continue.`
+    : $localize`:@@vaultPrimaryPasskeyRequired:Lock the vault and unlock with your primary passkey to continue.`;
+}
+
 const messages = new Map<string, () => string>([
   ['recovery_setup_expired', vaultRecoveryExpired],
   ['vault_deletion_pending', vaultDeletionPending],
   ['vault_backup_busy', vaultDeletionPending],
   ['pin-invalid', vaultPinInvalid],
+  [
+    'pin-retry',
+    () => $localize`:@@vaultAlternatePinRetry:That PIN didn’t unlock the vault. Try again or use your passkey.`,
+  ],
   ['sync_history_expired', vaultHistoryExpired],
   ['vault_backup_unavailable', vaultBackupStorageRetry],
   ['operation_expired', vaultOperationExpired],
@@ -77,12 +87,21 @@ export function vaultErrorCode(error: unknown): string {
   return typeof code === 'string' ? code : 'unavailable';
 }
 
-export function vaultWorkspaceNotice(error: unknown, backedSample: boolean, pending: boolean): string {
+export function vaultWorkspaceNotice(
+  error: unknown,
+  backedSample: boolean,
+  pending: boolean,
+  primary?: string,
+): string {
   if (backedSample && error instanceof HttpErrorResponse && error.status === 0 && pending) {
     return '';
   }
 
   const code = error instanceof HttpErrorResponse ? error.error?.error : vaultErrorCode(error);
+
+  if (code === 'primary-required') {
+    return vaultPrimaryMessage(primary);
+  }
 
   if (backedSample && code === 'scope_access_denied') {
     return $localize`:@@vaultBackedSampleDenied:This account doesn’t have access to the backup workspace.`;

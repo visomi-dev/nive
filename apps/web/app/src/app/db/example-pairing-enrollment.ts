@@ -93,6 +93,8 @@ export class ExamplePairingEnrollment {
       throw new VaultError('locked');
     }
 
+    vault.requirePrimary(existing);
+
     const registry = await this.roster(ownerId, signal);
     const membership = await this.membership(registry, ownerId, signal);
     const fingerprint = await new WebCryptoDevices(crypto).fingerprint(proof);
@@ -135,6 +137,8 @@ export class ExamplePairingEnrollment {
       if (!vault.canResume(existing)) {
         throw new VaultError('locked');
       }
+
+      vault.requirePrimary(existing);
 
       await api.vault(`${path}/devices/approve`, approval, signal);
 

@@ -21,9 +21,9 @@ export class ClientDatabase {
     return this.open(
       ownerId,
       (sdk, factory) =>
-        namespace
-          ? sdk.IndexedDbVaultStorage.open(factory, `${namespace}:${ownerId}`, { localPasskeys: true })
-          : sdk.IndexedDbVaultStorage.open(factory, ownerId),
+        sdk.IndexedDbVaultStorage.open(factory, namespace ? `${namespace}:${ownerId}` : ownerId, {
+          localPasskeys: true,
+        }),
       signal,
     );
   }

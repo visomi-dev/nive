@@ -4,6 +4,7 @@ import {
   VaultError,
   membershipRecipient,
   type DataContext,
+  type DataEnvelope,
   type DeviceChallenge,
   type VaultStorage,
   type WrappedKey,
@@ -14,6 +15,8 @@ import { encodeBytes, WebCryptoCipher } from '../crypto/cipher';
 import { membershipCrypto, WebCryptoDevices } from '../crypto/devices';
 
 import { BrowserVault } from './browser-vault';
+import { DeviceCustody } from './device-custody';
+import type { AlternatePair, LocalPasskeyStorage } from './local-passkey';
 import { PinUnlock, createPinMethodId } from './pin';
 
 const encoder = new TextEncoder();
@@ -256,3 +259,92 @@ async function installDelivery(
     }
   }
 }
+
+const pinUnlock = () => new PinUnlock(async () => encoder.encode('048261'));
+const prfUnlock = () => ({ secret: async () => new Uint8Array(32).fill(9), cancel: vi.fn() });
+
+it.each(['pin-argon2id', 'passkey-prf'] as const)(
+  'opens the same current data and device identity with both wrappers for a %s primary',
+  async (method) => {
+    const common = {
+      ownerId: crypto.randomUUID(),
+      deviceId: crypto.randomUUID(),
+      origin: 'https://synthetic.example.test',
+      key: {
+        product: 'synthetic-example',
+        domain: 'private-resources',
+        scope: { kind: 'tenant' as const, tenantId: crypto.randomUUID() },
+        generation: 2,
+      },
+    };
+    const pin = { ...common, method: 'pin-argon2id' as const, methodId: createPinMethodId(crypto) };
+    const passkey = { ...common, method: 'passkey-prf' as const, methodId: 'AQ' };
+    const pinPrimary = method === 'pin-argon2id';
+    const primary = pinPrimary ? pin : passkey;
+    const alternate = pinPrimary ? passkey : pin;
+    const primaryUnlock = pinPrimary ? pinUnlock : prfUnlock;
+    const alternateUnlock = pinPrimary ? prfUnlock : pinUnlock;
+    const { storage } = localStorage();
+    const identities = new Map<string, DataEnvelope>();
+    let pair: AlternatePair | undefined;
+    const localPasskeys: LocalPasskeyStorage = {
+      getPair: async () => pair,
+      addPair: async (value) => {
+        pair = value;
+      },
+      get: async () => undefined,
+      add: async () => {
+        throw new Error('unexpected single wrapper');
+      },
+    };
+    const stored = {
+      ...storage,
+      localPasskeys,
+      getUnit: async (id: string) => identities.get(id),
+      putUnit: async (id: string, _revision: number, envelope: DataEnvelope) => {
+        identities.set(id, envelope);
+      },
+    };
+    const cipher = new WebCryptoCipher(crypto);
+    const writer = new BrowserVault(common.ownerId, stored, primaryUnlock(), cipher);
+    const existing = new DeviceCustody(stored, primary, primaryUnlock(), crypto);
+    const reader = new BrowserVault(common.ownerId, stored, primaryUnlock(), cipher);
+    const restored = new DeviceCustody(stored, primary, primaryUnlock(), crypto);
+    const credential = alternateUnlock();
+
+    try {
+      await writer.initialize(primary);
+
+      await existing.unlock(true);
+
+      const publicKeys = await existing.publicKeys();
+      const context = note(primary);
+      const message = encoder.encode('synthetic note');
+      const envelope = await writer.encrypt(context, message);
+
+      await writer.addLocalAlternate(alternate, alternateUnlock(), new AbortController().signal, primaryUnlock());
+
+      writer.lock();
+      existing.lock();
+
+      await reader.unlockLocalAlternate(primary, alternate, credential);
+
+      await restored.unlock(false, undefined, { primary, binding: alternate, unlock: credential });
+
+      await expect(restored.publicKeys()).resolves.toEqual(publicKeys);
+
+      await expect(reader.decrypt(context, envelope)).resolves.toEqual(message);
+
+      await expect(reader.hasHistory({ ...context.key, generation: 1 })).rejects.toHaveProperty(
+        'code',
+        'primary-required',
+      );
+    } finally {
+      credential.cancel();
+      writer.close();
+      reader.close();
+      existing.close();
+      restored.close();
+    }
+  },
+);

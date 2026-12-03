@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Table } from 'dexie';
 import {
   dataEnvelopeSchema,
   wrappedKeySchema,
@@ -9,9 +10,11 @@ import {
   type DataEnvelope,
   type VaultStorage,
   type WrappedKey,
+  type WrappingContext,
 } from '@visomi-stack/shared-db';
 
-import { isLocalPasskeyOf, type LocalPasskeyStorage } from '../vault/local-passkey';
+import { deviceCustodyContext } from '../vault/device-custody';
+import { isLocalPasskeyOf, validatePair, type AlternatePair, type LocalPasskeyStorage } from '../vault/local-passkey';
 
 import { VaultDatabase, openDatabase, storageError } from './database';
 
@@ -21,14 +24,43 @@ const storedKeySchema = z.strictObject({
   used: z.number().int().min(0).max(1_048_576),
 });
 const storedUnitSchema = z.strictObject({ id: z.string(), envelope: dataEnvelopeSchema });
-const localPasskeySchema = z.strictObject({ id: z.string(), pin: wrappedKeySchema, passkey: wrappedKeySchema });
+const methodsSchema = z.strictObject({ pin: wrappedKeySchema, passkey: wrappedKeySchema });
+const localPasskeySchema = methodsSchema.extend({ id: z.string() });
+const alternatePairSchema = localPasskeySchema.extend({ custody: methodsSchema });
 
 type StoredKey = z.infer<typeof storedKeySchema>;
 type StoredUnit = z.infer<typeof storedUnitSchema>;
 type LocalPasskey = z.infer<typeof localPasskeySchema>;
+type StoredAlternate = LocalPasskey | z.infer<typeof alternatePairSchema>;
 
 // Data units use JSON tuple IDs. The reserved ID keeps the v1 key catalog and its readers intact.
 const localPasskeyId = (id: string) => `local-passkey:${id}`;
+const localPinId = (id: string) => `local-pin:${id}`;
+const alternateIds = (ids: string[]) => ids.flatMap((id) => [localPasskeyId(id), localPinId(id)]);
+const bindingPrefix = (ownerId: string, key: Omit<KeyDomain, 'generation'>) =>
+  keyDomainId(ownerId, { ...key, generation: 1 }).slice(0, -2);
+const wrapperId = ({ context }: WrappedKey) => keyDomainId(context.ownerId, context.key);
+const matchesWrapper = (value: unknown, envelope: WrappedKey) => {
+  const row = storedKeySchema.safeParse(value);
+
+  return (
+    row.success && row.data.id === wrapperId(envelope) && JSON.stringify(row.data.envelope) === JSON.stringify(envelope)
+  );
+};
+
+function wrapperOrder({ pin, passkey }: z.infer<typeof methodsSchema>, pinPrimary: boolean): AlternatePair['resource'] {
+  return pinPrimary ? { primary: pin, alternate: passkey } : { primary: passkey, alternate: pin };
+}
+
+function storedPair(id: string, pair: AlternatePair) {
+  const { resource, custody } = pair;
+  const pinPrimary = resource.primary.context.method === 'pin-argon2id';
+
+  const methods = ({ primary, alternate }: AlternatePair['resource']) =>
+    pinPrimary ? { pin: primary, passkey: alternate } : { passkey: primary, pin: alternate };
+
+  return alternatePairSchema.parse({ id, ...methods(resource), custody: methods(custody) });
+}
 
 /** Resolves only after transaction commit; request success alone is not durability. */
 export class IndexedDbVaultStorage implements VaultStorage {
@@ -40,6 +72,8 @@ export class IndexedDbVaultStorage implements VaultStorage {
   ) {
     if (enableLocalPasskeys) {
       this.localPasskeys = {
+        getPair: (binding) => this.getAlternatePair(binding),
+        addPair: (pair, signal) => this.addAlternatePair(pair, signal),
         get: (id) => this.getLocalPasskey(id),
         add: (pin, passkey, signal) => this.addLocalPasskey(pin, passkey, signal),
       };
@@ -116,7 +150,7 @@ export class IndexedDbVaultStorage implements VaultStorage {
 
   /** Local discovery only. The wrapper is authenticated on unlock; sync retains its independent generation pin. */
   async getLatestKey(ownerId: string, key: Omit<KeyDomain, 'generation'>): Promise<WrappedKey | undefined> {
-    const prefix = keyDomainId(ownerId, { ...key, generation: 1 }).slice(0, -2);
+    const prefix = bindingPrefix(ownerId, key);
 
     try {
       const result = await this.database.transaction('r', this.database.keys, async () => {
@@ -192,13 +226,21 @@ export class IndexedDbVaultStorage implements VaultStorage {
       throw new VaultError('corrupt');
     }
 
-    await this.change<StoredKey>('keys', id, (current) => {
-      if (current) {
-        throw new VaultError('revision-conflict');
-      }
+    try {
+      await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
+        const existing = await this.database.keys.get(id);
 
-      return { id, envelope: result.data, used: exhausted ? 1_048_576 : 0 };
-    });
+        if (existing) {
+          throw new VaultError('revision-conflict');
+        }
+
+        await this.retireOlderAlternates(result.data.context);
+
+        await this.database.keys.add({ id, envelope: result.data, used: exhausted ? 1_048_576 : 0 });
+      });
+    } catch (error) {
+      throw storageError(error);
+    }
   }
 
   async reserveEncryption(id: string, limit: number): Promise<void> {
@@ -276,38 +318,53 @@ export class IndexedDbVaultStorage implements VaultStorage {
   async discardUnusedBinding(context: WrappedKey['context']): Promise<void> {
     const id = keyDomainId(context.ownerId, context.key);
 
-    await this.change<StoredKey>('keys', id, (value) => {
-      const parsed = storedKeySchema.safeParse(value);
+    try {
+      await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
+        const existing = await this.database.keys.get(id);
+        const parsed = storedKeySchema.safeParse(existing);
 
-      if (
-        !parsed.success ||
-        parsed.data.id !== id ||
-        parsed.data.used !== 0 ||
-        wrappingAad(parsed.data.envelope.context) !== wrappingAad(context)
-      ) {
-        throw new VaultError('revision-conflict');
-      }
+        if (
+          !parsed.success ||
+          parsed.data.id !== id ||
+          parsed.data.used !== 0 ||
+          wrappingAad(parsed.data.envelope.context) !== wrappingAad(context)
+        ) {
+          throw new VaultError('revision-conflict');
+        }
 
-      return undefined;
-    });
+        await this.removeKeys([id]);
+      });
+    } catch (error) {
+      throw storageError(error);
+    }
   }
 
   async deleteKey(id: string): Promise<void> {
-    if (this.localPasskeys) {
-      try {
-        await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
-          await this.database.keys.delete(id);
-
-          await this.database.units.delete(localPasskeyId(id));
-        });
-
-        return;
-      } catch (error) {
-        throw storageError(error);
-      }
+    try {
+      await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
+        await this.removeKeys([id]);
+      });
+    } catch (error) {
+      throw storageError(error);
     }
+  }
 
-    await this.change<StoredKey>('keys', id, () => undefined);
+  async deleteWorkspace(binding: WrappingContext): Promise<void> {
+    const { ownerId, key } = binding;
+
+    try {
+      await this.database.transaction('rw', this.database.keys, this.database.units, async () => {
+        const rows = await this.database.keys.where(':id').startsWith(bindingPrefix(ownerId, key)).toArray();
+        const ids = rows.flatMap(({ id, envelope }) => [
+          id,
+          keyDomainId(ownerId, deviceCustodyContext(envelope.context).key),
+        ]);
+
+        await this.removeKeys(ids);
+      });
+    } catch (error) {
+      throw storageError(error);
+    }
   }
 
   async restore(
@@ -339,6 +396,8 @@ export class IndexedDbVaultStorage implements VaultStorage {
           await this.database.units.put(unit);
         }
 
+        await this.retireOlderAlternates(parsedKey.data.envelope.context);
+
         await this.database.keys.put(parsedKey.data);
       });
     } catch (error) {
@@ -350,25 +409,56 @@ export class IndexedDbVaultStorage implements VaultStorage {
     this.database.close();
   }
 
+  private async retireOlderAlternates({ ownerId, key }: WrappingContext): Promise<void> {
+    if (key.generation <= 1) {
+      return;
+    }
+
+    const prefix = bindingPrefix(ownerId, key);
+    const older = await this.database.keys
+      .where(':id')
+      .startsWith(prefix)
+      .filter(({ id }) => Number(id.slice(prefix.length, -1)) < key.generation)
+      .primaryKeys();
+
+    await this.database.units.bulkDelete(alternateIds(older));
+  }
+
+  private async removeKeys(ids: string[]): Promise<void> {
+    await this.deleteKeyAlternates(ids);
+
+    await this.database.keys.bulkDelete(ids);
+  }
+
+  private async deleteKeyAlternates(ids: string[]): Promise<void> {
+    const linked = await this.database.units
+      .where(':id')
+      .startsWithAnyOf(['local-passkey:', 'local-pin:'])
+      .filter((row) => {
+        const pair = alternatePairSchema.safeParse(row);
+
+        return pair.success && ids.includes(wrapperId(pair.data.custody.pin));
+      })
+      .primaryKeys();
+
+    await this.database.units.bulkDelete([...linked, ...alternateIds(ids)]);
+  }
+
   private async getLocalPasskey(id: string): Promise<WrappedKey | undefined> {
     const entries = this.database.table<LocalPasskey, string>('units');
     const alternateId = localPasskeyId(id);
 
     try {
       const found = await this.database.transaction('r', this.database.keys, entries, async () => {
-        const current = await this.database.keys.get(id);
-        const entry = await entries.get(alternateId);
-        const key = storedKeySchema.safeParse(current);
+        const [current, entry] = await Promise.all([this.database.keys.get(id), entries.get(alternateId)]);
         const alternate = localPasskeySchema.safeParse(entry);
 
         if (
-          !key.success ||
           !alternate.success ||
-          key.data.id !== id ||
           alternate.data.id !== alternateId ||
-          keyDomainId(key.data.envelope.context.ownerId, key.data.envelope.context.key) !== id ||
-          JSON.stringify(key.data.envelope) !== JSON.stringify(alternate.data.pin) ||
-          !isLocalPasskeyOf(key.data.envelope.context, alternate.data.passkey.context)
+          wrapperId(alternate.data.pin) !== id ||
+          !matchesWrapper(current, alternate.data.pin) ||
+          !isLocalPasskeyOf(alternate.data.pin.context, alternate.data.passkey.context)
         ) {
           return undefined;
         }
@@ -382,6 +472,77 @@ export class IndexedDbVaultStorage implements VaultStorage {
     }
   }
 
+  private async getAlternatePair(binding: WrappingContext): Promise<AlternatePair | undefined> {
+    const entries = this.database.table<unknown, string>('units');
+    const id = keyDomainId(binding.ownerId, binding.key);
+    const pinPrimary = binding.method === 'pin-argon2id';
+    const alternateId = pinPrimary ? localPasskeyId(id) : localPinId(id);
+
+    try {
+      const result = await this.database.transaction('r', this.database.keys, entries, async () => {
+        const entry = await entries.get(alternateId);
+        const row = alternatePairSchema.safeParse(entry);
+
+        if (!row.success || row.data.id !== alternateId) {
+          return undefined;
+        }
+
+        const pair = {
+          resource: wrapperOrder(row.data, pinPrimary),
+          custody: wrapperOrder(row.data.custody, pinPrimary),
+        };
+
+        if (!validatePair(pair) || wrappingAad(binding) !== wrappingAad(pair.resource.primary.context)) {
+          return undefined;
+        }
+
+        const matches = await this.matchesCurrentPair(pair);
+
+        return matches ? pair : undefined;
+      });
+
+      return result;
+    } catch (error) {
+      throw storageError(error);
+    }
+  }
+
+  private async matchesCurrentPair({ resource, custody }: AlternatePair): Promise<boolean> {
+    const { ownerId, key } = resource.primary.context;
+    const prefix = bindingPrefix(ownerId, key);
+    const rows = await this.database.keys.where(':id').startsWith(prefix).toArray();
+    const current = await this.database.keys.get(wrapperId(custody.primary));
+
+    return (
+      rows.every(({ id }) => Number(id.slice(prefix.length, -1)) <= key.generation) &&
+      rows.some((row) => matchesWrapper(row, resource.primary)) &&
+      matchesWrapper(current, custody.primary)
+    );
+  }
+
+  private async addAlternatePair(pair: AlternatePair, signal: AbortSignal): Promise<void> {
+    const { primary } = pair.resource;
+    const id = wrapperId(primary);
+    const alternateId = primary.context.method === 'pin-argon2id' ? localPasskeyId(id) : localPinId(id);
+
+    if (!validatePair(pair)) {
+      throw new VaultError('corrupt');
+    }
+
+    const entry = storedPair(alternateId, pair);
+
+    await this.commitAlternate(signal, async (entries) => {
+      const existing = await entries.get(alternateId);
+      const matches = await this.matchesCurrentPair(pair);
+
+      if (!matches || (existing !== undefined && !localPasskeySchema.safeParse(existing).success)) {
+        throw new VaultError('revision-conflict');
+      }
+
+      await entries.put(entry);
+    });
+  }
+
   private async addLocalPasskey(pin: WrappedKey, passkey: WrappedKey, signal: AbortSignal): Promise<void> {
     const primary = wrappedKeySchema.safeParse(pin);
     const alternate = wrappedKeySchema.safeParse(passkey);
@@ -390,9 +551,27 @@ export class IndexedDbVaultStorage implements VaultStorage {
       throw new VaultError('corrupt');
     }
 
-    const id = keyDomainId(primary.data.context.ownerId, primary.data.context.key);
+    const id = wrapperId(primary.data);
     const alternateId = localPasskeyId(id);
-    const entries = this.database.table<LocalPasskey, string>('units');
+
+    await this.commitAlternate(signal, async (entries) => {
+      const current = await this.database.keys.get(id);
+
+      const existing = await entries.get(alternateId);
+
+      if (!matchesWrapper(current, primary.data) || existing !== undefined) {
+        throw new VaultError('revision-conflict');
+      }
+
+      await entries.add({ id: alternateId, pin: primary.data, passkey: alternate.data });
+    });
+  }
+
+  private async commitAlternate(
+    signal: AbortSignal,
+    write: (entries: Table<StoredAlternate, string>) => Promise<void>,
+  ): Promise<void> {
+    const entries = this.database.table<StoredAlternate, string>('units');
     let abort: (() => void) | undefined;
 
     try {
@@ -412,22 +591,7 @@ export class IndexedDbVaultStorage implements VaultStorage {
         };
         signal.addEventListener('abort', abort, { once: true });
 
-        const current = await this.database.keys.get(id);
-        const key = storedKeySchema.safeParse(current);
-
-        if (!key.success || key.data.id !== id || JSON.stringify(key.data.envelope) !== JSON.stringify(primary.data)) {
-          throw new VaultError('revision-conflict');
-        }
-
-        const existing = await entries.get(alternateId);
-
-        if (existing !== undefined) {
-          throw new VaultError('revision-conflict');
-        }
-
-        signal.throwIfAborted();
-
-        await entries.add({ id: alternateId, pin: primary.data, passkey: alternate.data });
+        await write(entries);
 
         signal.throwIfAborted();
       });

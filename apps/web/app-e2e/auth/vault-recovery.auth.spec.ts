@@ -175,6 +175,25 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
 
     await pair(revoked, '208146');
 
+    const access = page.getByRole('region', { name: 'Vault access', exact: true });
+    const members = access.getByRole('listitem');
+    const memberLabels = ['This device (this browser)', 'Another device', 'Recovery key'];
+
+    await expect(members).toHaveCount(memberLabels.length);
+
+    for (const [index, label] of memberLabels.entries()) {
+      const member = members.nth(index);
+      const id = member.getByTitle(/^[\da-f-]{36}$/i);
+
+      await expect(member.getByText(label, { exact: true })).toBeVisible();
+
+      await expect(id).toHaveCSS('white-space', 'nowrap');
+
+      await expect(id).toHaveCSS('text-overflow', 'ellipsis');
+    }
+
+    await expect(members.last().getByText('Manage recovery key', { exact: true })).toBeVisible();
+
     const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
     const dialog = page.getByRole('dialog', { name: 'Secure this vault', exact: true });
 
@@ -500,7 +519,7 @@ test('enrolls recovery on an existing vault and restores it with an existing pas
 
   const vault = await makeVault(page, 'Set up my vault', 'Synthetic legacy note');
 
-  await page.getByText('Recovery key', { exact: true }).click();
+  await page.getByText('Manage recovery key', { exact: true }).click();
 
   await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 

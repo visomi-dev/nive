@@ -81,7 +81,8 @@
 
         <span
           id="workspace-account-identity"
-          class="min-w-0 flex-1 text-left wrap-anywhere"
+          class="min-w-0 flex-1 text-left"
+          [class.truncate]="!sidebarCompact()"
           [class.sr-only]="sidebarCompact()"
         >
           {{ accountEmail() || accountMenu }}
@@ -177,7 +178,11 @@
       </div>
     }
 
-    <app-consent-notice placement="inline" class="contents" />
+    <app-consent-notice
+      placement="inline"
+      class="contents lg:mx-auto lg:w-full lg:max-w-xl"
+      [class.vault-consent-column]="vaultExampleActive()"
+    />
 
     @if (session.full()) {
       @for (request of vaultPairings.pending(); track request.requestId) {

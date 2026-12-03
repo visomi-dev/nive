@@ -11,7 +11,7 @@ import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSession } from '../shared/vault/vault-session';
-import { vaultMessage } from '../shared/vault/vault-messages';
+import { vaultPrimaryMessage, vaultMessage } from '../shared/vault/vault-messages';
 
 import { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import { requestPairingProof, refreshPairingProof } from './example-pairing-proof';
@@ -78,7 +78,7 @@ export class ExampleVaultPairing {
   readonly message = signal('');
   readonly existing = signal<WrappingContext | null>(null);
   readonly pinSelected = signal(false);
-  readonly recoveryFile = signal<File | null>(null);
+  readonly recoveryInput = signal<File | string | null>(null);
   readonly ready = signal(false);
   readonly paired = signal(false);
   readonly approverFingerprint = signal('');
@@ -90,7 +90,7 @@ export class ExampleVaultPairing {
   readonly approverReady = computed(() => {
     const existing = this.existing();
 
-    return existing !== null && this.vault.canResume(existing);
+    return existing !== null && this.vault.canResume(existing) && this.vault.openedWithPrimary(existing);
   });
   readonly approval = computed(() => this.exchange.approval());
   readonly code = computed(() => this.exchange.code());
@@ -198,7 +198,7 @@ export class ExampleVaultPairing {
           throw new VaultError('unavailable');
         }
 
-        const recovery = this.recoveryFile();
+        const recovery = this.recoveryInput();
         const authority = await (recovery
           ? readRecovery(recovery, exampleLocalKey(this.target), ownerId, this.view.location.origin)
           : undefined);
@@ -345,6 +345,12 @@ export class ExampleVaultPairing {
       try {
         await this.approveProof(proof, ownerId, active, attempt);
       } catch (error) {
+        if (error instanceof VaultError && error.code === 'primary-required') {
+          this.message.set(vaultPrimaryMessage(this.existing()?.method));
+
+          return;
+        }
+
         if (!active.aborted && error instanceof PairingCodeReadUnavailable) {
           this.message.set(error.message);
         } else if (!reviewSignal.aborted) {
@@ -497,7 +503,7 @@ export class ExampleVaultPairing {
     }
 
     this.pending.set(null);
-    this.recoveryFile.set(null);
+    this.recoveryInput.set(null);
     this.paired.set(true);
     this.message.set($localize`:@@vaultDevicesPaired:Device paired. You can open the test private resource here.`);
   }

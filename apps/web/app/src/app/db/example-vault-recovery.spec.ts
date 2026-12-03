@@ -127,6 +127,20 @@ describe('user-held recovery text', () => {
     await expect(readRecovery(file, key, ownerId, origin)).rejects.toMatchObject({ code: 'recovery-required' });
   });
 
+  it('restores pasted recovery text with the same identity and pins as a file', async () => {
+    const { approval, dataKey, devices, text } = fixture;
+    const restored = await readRecovery(text, binding.key, binding.ownerId, binding.origin);
+    const fromFile = await importFile(text);
+
+    expect(restored.pin).toEqual(fromFile.pin);
+    expect(restored.recipient).toEqual(fromFile.recipient);
+    expect(restored.signer).toEqual(fromFile.signer);
+
+    const opened = await devices.open(restored.identity.encryption.privateKey, restored.recipient, approval.delivery);
+
+    expect(opened).toEqual(dataKey);
+  });
+
   it('accepts changed help text, a note above the recovery data, and trailing empty lines', async () => {
     const { text, approval } = fixture;
     const heading = '## Recovery data';

@@ -12,7 +12,7 @@
     layout="plain"
     [attr.aria-label]="copy.title"
     [class.ui-consent-card]="placement() === 'floating'"
-    [class.max-w-80]="placement() === 'inline'"
+    [class.sm:max-w-80]="placement() === 'inline'"
     class="grid gap-2 text-sm"
   >
     <p>{{ copy.invitation }}</p>
@@ -44,7 +44,7 @@
     padding="sm"
     layout="plain"
     [class.ui-consent-card]="placement() === 'floating'"
-    [class.max-w-80]="placement() === 'inline'"
+    [class.sm:max-w-80]="placement() === 'inline'"
     class="grid gap-2 text-sm"
     data-consent-confirmation
     aria-hidden="true"

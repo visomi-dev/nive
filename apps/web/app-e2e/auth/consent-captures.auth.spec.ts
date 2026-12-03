@@ -63,19 +63,29 @@ async function captureAfterScroll(page: Page, card: Locator, info: TestInfo, nam
 }
 
 async function verifyWorkspaceClearance(page: Page, card: Locator, desktopViewport: boolean) {
-  await expect(page.getByRole('main').locator(card)).toBeVisible();
+  const main = page.getByRole('main');
+
+  await expect(main.locator(card)).toBeVisible();
 
   await card.scrollIntoViewIfNeeded();
 
   await expect(card).toBeInViewport({ ratio: 1 });
 
   const box = await card.boundingBox();
+  const column = await main.locator('[data-slot="page-content"]').evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const { paddingLeft, paddingRight } = getComputedStyle(element);
 
-  expect(box!.width).toBeLessThanOrEqual(320);
+    return { left: bounds.left + parseFloat(paddingLeft), right: bounds.right - parseFloat(paddingRight) };
+  });
+
+  expect(Math.abs(box!.x - column.left)).toBeLessThan(1);
 
   if (desktopViewport) {
     const sidebar = page.locator('app-sidebar');
     const account = sidebar.getByRole('button', { name: 'Account menu', exact: true });
+
+    expect(box!.width).toBeLessThanOrEqual(320);
 
     await expect(sidebar).toBeVisible();
 
@@ -88,6 +98,10 @@ async function verifyWorkspaceClearance(page: Page, card: Locator, desktopViewpo
     expect(box!.x).toBeGreaterThanOrEqual(accountBox!.x + accountBox!.width);
   } else {
     const navigation = page.locator('nav[appUI="navbar"]');
+    const hasHorizontalOverflow = await main.evaluate((element) => element.scrollWidth > element.clientWidth);
+
+    expect(Math.abs(box!.x + box!.width - column.right)).toBeLessThan(1);
+    expect(hasHorizontalOverflow).toBe(false);
 
     await expect(navigation).toBeVisible();
 

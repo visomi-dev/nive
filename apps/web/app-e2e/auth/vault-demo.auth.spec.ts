@@ -128,9 +128,21 @@ test('sets up one synchronized Vault with an explicitly chosen PIN and reopens i
 
   await expect(pinOption).toBeVisible();
 
+  await expect(page.getByText('Passkey unlock is unavailable here.', { exact: true })).toBeVisible();
+
+  await expect(page.locator('#vault-pin-warning')).toBeVisible();
+
   await expect(page.locator('app-pin-input')).toHaveCount(0);
 
   await pinOption.click();
+
+  await expect(pin).toBeFocused();
+
+  await expect(page.getByRole('heading', { name: 'Set up a PIN', exact: true })).toBeVisible();
+
+  await expect(page.getByText('Passkey unlock is unavailable here.', { exact: true })).toBeVisible();
+
+  await expect(page.getByRole('button', { name: 'Use a passkey instead', exact: true })).toHaveCount(0);
 
   await pin.fill('048261');
 
@@ -651,7 +663,41 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+    const method = page.getByRole('region', { name: 'Choose an unlock method', exact: true });
+    const pinSetup = page.getByRole('region', { name: 'Set up a PIN', exact: true });
+    const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
+    const choosePin = method.getByRole('button', { name: 'Use a PIN instead', exact: true });
+    const choosePasskey = pinSetup.getByRole('button', { name: 'Use a passkey instead', exact: true });
+    const pin = page.getByLabel('Local unlock PIN', { exact: true });
+    const warning = page.locator('#vault-pin-warning');
+
+    await expect(method.getByText('Step 1 of 3', { exact: true })).toBeVisible();
+
+    await expect(warning).toHaveCount(0);
+
+    await choosePin.click();
+
+    await expect(pin).toBeFocused();
+
+    await expect(warning).toHaveText(
+      'Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a passkey.',
+    );
+
+    await expect(pinSetup.getByText('Setup requires a connection.', { exact: false })).toBeVisible();
+
+    await expect(passkey).toHaveCount(0);
+
+    await choosePasskey.press('Enter');
+
+    await expect(passkey).toBeFocused();
+
+    await expect(warning).toHaveCount(0);
+
+    await expect(pin).toHaveCount(0);
+
+    await passkey.click();
+
+    await expect(page.getByText('Step 2 of 3', { exact: true })).toBeVisible();
 
     await saveRecoveryKey(page);
 

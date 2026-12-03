@@ -106,6 +106,7 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
   } as unknown as DeviceCustody;
   const vault = {
     canResume: () => true,
+    requirePrimary: vi.fn(),
     resume: () => true,
     device: async () => custody,
     deliver: (_binding: WrappingContext, recipient: DeliveryBinding) => devices.seal(new Uint8Array(32), recipient),
@@ -225,7 +226,7 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
   expect(api.vault.mock.calls[2][1]).toMatchObject({ payload: { previous: revoked.next } });
 });
 
-it('updates recovery enrollment and the next pull from one verified roster', async () => {
+it('enables confirmation after copying and updates recovery enrollment from one verified roster', async () => {
   const { api, vault, path, context, head, refresh } = await fixture(false);
   const recovery = new ExampleRecoverySetup(
     api as unknown as DatabaseHttp,
@@ -246,7 +247,23 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
 
     await vi.waitFor(() => expect(recovery.recoveryDownload()).toBe('blob:synthetic-recovery-key'), { timeout: 4_000 });
 
-    recovery.downloaded.set(true);
+    expect(recovery.recoverySaved()).toBe(false);
+
+    const write = deferredWrite();
+    const writeText = vi.fn(() => write.promise);
+    const copying = recovery.copyRecoveryKey({ writeText });
+
+    expect(writeText).toHaveBeenCalledOnce();
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^# Visomi Vault recovery key\n/));
+    expect(recovery.recoverySaved()).toBe(false);
+
+    write.resolve();
+
+    await copying;
+
+    expect(recovery.recoverySaved()).toBe(true);
+    expect(recovery.copyStatus()).toBe('copied');
+
     recovery.confirmRecovery();
 
     const committed = await issue;
@@ -255,6 +272,10 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
     expect(applied.verified.head.pin.epoch).toBe(head.pin.epoch + 1);
     expect(applied.registry.devices).toHaveLength(2);
     expect(applied.verified.head.members.get(applied.registry.devices[1].id)?.memberKind).toBe('recovery');
+    expect(recovery.recoverySaved()).toBe(false);
+    expect(recovery.copyStatus()).toBeNull();
+    expect(recovery.recoveryDownload()).toBe('');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:synthetic-recovery-key');
     expect(api.vault.mock.calls.map(([request]) => request)).toEqual([
       `${path}/devices`,
       `${path}/devices/request`,
@@ -262,6 +283,49 @@ it('updates recovery enrollment and the next pull from one verified roster', asy
     ]);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('keeps confirmation disabled after a clipboard failure and ignores a copy completed after cancellation', async () => {
+  const { api, vault, path, context } = await fixture(false);
+  const recovery = new ExampleRecoverySetup(
+    api as unknown as DatabaseHttp,
+    vault as unknown as VaultSession,
+    {} as ClientDatabase,
+  );
+  const lifetime = new AbortController();
+  const issue = recovery.enroll(path, { ...context, signal: lifetime.signal });
+  const cancelled = expect(issue).rejects.toMatchObject({ code: 'cancelled' });
+
+  try {
+    await vi.waitFor(() => expect(Boolean(recovery.recoveryDownload())).toBe(true), { timeout: 4_000 });
+
+    const failing = { writeText: vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')) };
+
+    await recovery.copyRecoveryKey(failing);
+
+    expect(recovery.copyStatus()).toBe('failed');
+    expect(recovery.recoverySaved()).toBe(false);
+    expect(Boolean(recovery.recoveryDownload())).toBe(true);
+
+    const write = deferredWrite();
+    const late = recovery.copyRecoveryKey({ writeText: () => write.promise });
+
+    lifetime.abort();
+
+    await cancelled;
+
+    write.resolve();
+
+    await late;
+
+    expect(recovery.recoveryDownload()).toBe('');
+    expect(recovery.recoverySaved()).toBe(false);
+    expect(recovery.copyStatus()).toBeNull();
+  } finally {
+    lifetime.abort();
+
+    await cancelled;
   }
 });
 
@@ -307,3 +371,12 @@ it('defers a signed passkey rotation during refresh and applies it on explicit u
 });
 
 const recoveryAssetUrl = () => 'blob:synthetic-recovery-key';
+
+function deferredWrite() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+
+  return { promise, resolve };
+}

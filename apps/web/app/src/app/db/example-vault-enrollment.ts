@@ -1,4 +1,5 @@
 import {
+  type DeviceCustody,
   replicaId,
   createPinMethodId,
   createPrfCredential,
@@ -22,6 +23,10 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import type { DatabaseHttp } from '../shared/db/http';
 
 import { exampleLocalKey, rosterSchema, type ExampleTarget } from './example-contracts';
+import { checkMembership, matchesCurrentDevice, type ExampleRoster } from './example-membership';
+import type { ExamplePrivateResource } from './example-private-resource';
+import type { ExampleWorkspace } from './example-workspace';
+import type { ExampleVaultWorkspaces } from './example-vault-workspaces';
 import type { ExampleRecoverySetup } from './example-recovery-setup';
 
 export async function openExampleDevice(options: {
@@ -344,4 +349,161 @@ export async function openWithBindingRefresh(
   current();
 
   await refresh();
+}
+
+export function openExampleBinding({
+  resource,
+  target,
+  rpId,
+  initialize,
+  backed,
+  deferServer,
+  pin,
+  refresh,
+  current,
+  unsupportedPrf,
+}: {
+  resource: ExamplePrivateResource;
+  target: ExampleTarget;
+  rpId: string;
+  initialize: boolean;
+  backed: boolean;
+  deferServer: boolean;
+  pin?: Uint8Array;
+  refresh: () => Promise<void>;
+  current: () => void;
+  unsupportedPrf: () => void;
+}): Promise<void> {
+  const explicit = backed && !initialize;
+  const method = pin ? 'pin-argon2id' : 'passkey-prf';
+  const syncMode = explicit && !pin ? 'verify' : 'sync';
+
+  return openWithBindingRefresh(
+    () =>
+      resource.unlock(target, rpId, initialize, pin, {
+        mode: deferServer ? 'local' : syncMode,
+        method: explicit ? method : undefined,
+      }),
+    refresh,
+    current,
+    () => {
+      if (!pin) {
+        unsupportedPrf();
+      }
+    },
+  );
+}
+
+export async function pinInitializedVault({
+  database,
+  vault,
+  ownerId,
+  target,
+  binding,
+  custody,
+  registry,
+  anchor,
+  abortSignal,
+  current,
+}: {
+  database: ClientDatabase;
+  vault: VaultSession;
+  ownerId: string;
+  target: ExampleTarget;
+  binding: WrappingContext;
+  custody: DeviceCustody;
+  registry: ExampleRoster;
+  anchor: Awaited<ReturnType<typeof initializeExampleVault>>['anchor'];
+  abortSignal: AbortSignal;
+  current: () => void;
+}) {
+  const matches = await matchesCurrentDevice(registry, binding, custody);
+
+  current();
+
+  if (!matches) {
+    vault.lockContext(binding);
+
+    throw new VaultError('recovery-required');
+  }
+
+  const storage = await database.replica(ownerId, abortSignal);
+
+  try {
+    current();
+    const { key } = binding;
+    const id = replicaId(ownerId, key, key.scope);
+    const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(target), { anchor });
+
+    await storage.advanceControl(id, { epoch: registry.epoch, generation: key.generation });
+
+    current();
+
+    return { storage, verified };
+  } catch (error) {
+    storage.close();
+
+    throw error;
+  }
+}
+
+export async function readExampleBinding({
+  vault,
+  directory,
+  target,
+  abortSignal,
+  localOnly,
+  backed,
+  current,
+}: {
+  vault: VaultSession;
+  directory: ExampleVaultWorkspaces;
+  target: ExampleTarget;
+  abortSignal: AbortSignal;
+  localOnly: boolean;
+  backed: boolean;
+  current: () => void;
+}) {
+  const binding = await vault.localLatestBinding(exampleLocalKey(target));
+
+  if (!backed) {
+    current();
+
+    return { state: { binding, phase: 'unknown' as const }, alternate: undefined };
+  }
+
+  const state = await (localOnly
+    ? directory.verifiedEnrollment(binding, abortSignal)
+    : directory.enrollment(target, binding, abortSignal));
+
+  current();
+  const paired = state?.phase === 'enrolled' && state.binding;
+  const alternate = await (paired ? vault.localAlternate(paired) : undefined);
+
+  current();
+
+  return { state, alternate };
+}
+
+export function openWithExamplePin(
+  choices: Pick<
+    ExampleWorkspace,
+    'showPin' | 'canInitialize' | 'resumingPinSetup' | 'pinSetupSelected' | 'backedSample' | 'enrolled'
+  >,
+  { value, confirmation, initialize }: { value: string; confirmation: string; initialize: boolean },
+  open: (pin: Uint8Array) => Promise<void>,
+): Promise<void> {
+  const resuming = choices.resumingPinSetup();
+  const pinSelected = resuming || choices.pinSetupSelected();
+  const backedSetup = !choices.backedSample || (choices.canInitialize() && pinSelected);
+
+  if (initialize && (!choices.showPin() || !backedSetup)) {
+    throw new VaultError('unsupported-prf');
+  }
+
+  if (!initialize && choices.backedSample && !choices.enrolled()) {
+    throw new VaultError('unavailable');
+  }
+
+  return withExamplePin(value, initialize && !resuming ? confirmation : value, open);
 }

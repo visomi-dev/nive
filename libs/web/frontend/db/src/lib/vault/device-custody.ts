@@ -83,11 +83,14 @@ export class DeviceCustody {
     return Boolean(this.identity && this.vault.state === 'ready');
   }
 
-  async unlock(provision: boolean | 'resume' = false, unlock?: VaultUnlock): Promise<void> {
+  async unlock(
+    provision: boolean | 'resume' = false,
+    unlock?: VaultUnlock,
+    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+  ): Promise<void> {
     this.identity = undefined;
     // Starting the vault operation synchronously emits its initial lock. Capture before yielding to other operations.
-    const unlocking =
-      provision === true ? this.vault.initialize(this.binding, unlock) : this.vault.unlock(this.binding, unlock);
+    const unlocking = this.unlockIdentityKey(provision, unlock, alternate);
     const epoch = this.epoch;
 
     await unlocking;
@@ -221,6 +224,23 @@ export class DeviceCustody {
   close(): void {
     this.lock();
     this.vault.close();
+  }
+
+  private unlockIdentityKey(
+    provision: boolean | 'resume',
+    unlock?: VaultUnlock,
+    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+  ) {
+    if (alternate) {
+      return this.vault.unlockLocalAlternate(
+        alternate.primary,
+        deviceCustodyContext(alternate.binding),
+        alternate.unlock,
+        true,
+      );
+    }
+
+    return provision === true ? this.vault.initialize(this.binding, unlock) : this.vault.unlock(this.binding, unlock);
   }
 
   private active() {

@@ -24,7 +24,9 @@ export type VaultFailure =
   | 'revision-conflict'
   | 'unsupported-version'
   | 'passkey-not-registered'
-  | 'unlock-to-update';
+  | 'unlock-to-update'
+  | 'primary-required'
+  | 'pin-retry';
 
 export class VaultError extends Error {
   constructor(readonly code: VaultFailure) {

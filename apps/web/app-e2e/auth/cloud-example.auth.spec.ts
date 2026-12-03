@@ -68,9 +68,36 @@ test('shows distinct Cloud and Vault workspace labels when their tenant and date
 
   await page.goto('/app/en/db-example/vault');
 
+  const vaults = page.getByRole('region', { name: 'Your vaults', exact: true });
+
   for (const scopeId of scopeIds) {
-    await expect(page.getByRole('button', { name: new RegExp(`Open vault.*ID ${scopeId}`) })).toBeVisible();
+    const id = page.getByTitle(scopeId, { exact: true });
+    const row = vaults.getByRole('listitem').filter({ has: id });
+
+    await expect(row.getByRole('button', { name: 'Open vault', exact: true })).toBeVisible();
+
+    await expect(row.getByRole('button', { name: 'Delete vault', exact: true })).toBeVisible();
+
+    await expect(id).toHaveText(`ID ${scopeId}`);
+
+    await expect(id).toHaveCSS('white-space', 'nowrap');
+
+    await expect(id).toHaveCSS('text-overflow', 'ellipsis');
   }
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  const consent = page.getByRole('region', { name: 'Privacy settings', exact: true });
+  const title = page.getByRole('heading', { name: 'Vault example', exact: true });
+
+  await expect
+    .poll(async () => {
+      const notice = await consent.boundingBox();
+      const heading = await title.boundingBox();
+
+      return notice && heading ? Math.abs(notice.x - heading.x) : Number.POSITIVE_INFINITY;
+    })
+    .toBeLessThan(1);
 });
 
 test('Cloud updates permitted readers in realtime and clears notes after revocation', async ({ page, browser }) => {

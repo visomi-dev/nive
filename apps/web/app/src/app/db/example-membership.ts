@@ -355,6 +355,7 @@ export async function readVaultMembership(
   const next = registry.key.generation === binding.key.generation ? binding : { ...binding, key: registry.key };
 
   if (next !== binding) {
+    vault.requirePrimary(binding);
     const grant = grants.get(next.key.generation);
 
     if (!grant) {

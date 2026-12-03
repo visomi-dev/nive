@@ -22,10 +22,12 @@ import { prepareCheckpointRecovery } from './example-vault-recovery';
 
 export class ExampleRecoverySetup {
   private saved?: () => void;
+  private recoveryText = '';
 
   readonly recoveryDownload = signal('');
   readonly pin = signal('');
-  readonly downloaded = signal(false);
+  readonly recoverySaved = signal(false);
+  readonly copyStatus = signal<'copied' | 'failed' | null>(null);
 
   constructor(
     private readonly api: DatabaseHttp,
@@ -34,8 +36,36 @@ export class ExampleRecoverySetup {
   ) {}
 
   confirmRecovery(): void {
-    if (this.downloaded()) {
+    if (this.recoverySaved()) {
       this.saved?.();
+    }
+  }
+
+  async copyRecoveryKey(clipboard: Pick<Clipboard, 'writeText'> | undefined): Promise<void> {
+    const confirm = this.saved;
+
+    if (!confirm) {
+      return;
+    }
+
+    if (!clipboard) {
+      this.copyStatus.set('failed');
+
+      return;
+    }
+
+    try {
+      // Safari requires the write to begin during the click, before any asynchronous work.
+      await clipboard.writeText(this.recoveryText);
+
+      if (this.saved === confirm) {
+        this.recoverySaved.set(true);
+        this.copyStatus.set('copied');
+      }
+    } catch {
+      if (this.saved === confirm) {
+        this.copyStatus.set('failed');
+      }
     }
   }
 
@@ -158,30 +188,38 @@ export class ExampleRecoverySetup {
   private async confirmFile(file: Blob, lifetime: AbortSignal, expiresAt: string): Promise<void> {
     const timeout = AbortSignal.timeout(Math.max(0, Date.parse(expiresAt) - Date.now()));
     const abortSignal = AbortSignal.any([lifetime, timeout]);
+    const cancellation = () =>
+      timeout.aborted ? Object.assign(new Error(), { code: 'recovery_setup_expired' }) : new VaultError('cancelled');
 
-    abortSignal.throwIfAborted();
+    if (abortSignal.aborted) {
+      throw cancellation();
+    }
+
+    const text = await file.text();
+
+    if (abortSignal.aborted) {
+      throw cancellation();
+    }
+
     const url = URL.createObjectURL(file);
 
-    this.downloaded.set(false);
+    this.recoveryText = text;
     this.recoveryDownload.set(url);
     let abort: () => void;
 
     try {
       await new Promise<void>((resolve, reject) => {
         this.saved = resolve;
-        abort = () =>
-          reject(
-            timeout.aborted
-              ? Object.assign(new Error(), { code: 'recovery_setup_expired' })
-              : new VaultError('cancelled'),
-          );
+        abort = () => reject(cancellation());
 
         abortSignal.addEventListener('abort', abort, { once: true });
       });
     } finally {
       abortSignal.removeEventListener('abort', abort!);
       this.saved = undefined;
-      this.downloaded.set(false);
+      this.recoveryText = '';
+      this.recoverySaved.set(false);
+      this.copyStatus.set(null);
       this.recoveryDownload.set('');
       URL.revokeObjectURL(url);
     }

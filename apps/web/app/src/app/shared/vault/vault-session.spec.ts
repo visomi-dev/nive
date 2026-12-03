@@ -1,11 +1,15 @@
+import { webcrypto } from 'node:crypto';
+
 import { IndexedDbVaultStorage } from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { BrowserVault, DeviceCustody, PrfUnlock, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
-import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import { BrowserVault, DeviceCustody, PinUnlock, PrfUnlock, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
+import { addAccount } from '@nive/finance';
+import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 
 import { Session } from '../../auth/session/session';
+import { LedgerStore } from '../../finance/personal/ledger-store';
 
 import { VaultSession } from './vault-session';
 
@@ -32,7 +36,7 @@ const context = {
   previousCheckpoint: null,
 };
 
-function fixture(browser = true) {
+function fixture(browser = true, crypto?: Crypto) {
   const openCipher = vi
     .spyOn(WebCryptoCipher.prototype, 'open')
     .mockImplementation(async () => new TextEncoder().encode('Synthetic private view'));
@@ -69,11 +73,11 @@ function fixture(browser = true) {
                 clearTimeout: window.clearTimeout.bind(window),
                 addEventListener: window.addEventListener.bind(window),
                 removeEventListener: window.removeEventListener.bind(window),
-                location: { origin: binding.origin },
+                location: { origin: binding.origin, hostname: 'synthetic.example.test' },
                 indexedDB: {},
                 isSecureContext: true,
                 navigator: { credentials: {} },
-                crypto: { subtle: {}, getRandomValues: vi.fn() },
+                crypto: crypto ?? { subtle: {}, getRandomValues: vi.fn() },
               }
             : null,
         },
@@ -315,3 +319,77 @@ it('keeps an unrelated opened scope available when another local unlock fails', 
 });
 
 const noop = () => undefined;
+
+it('keeps the primary binding and gates sensitive work after both alternate wrappers open', async () => {
+  const f = fixture();
+  const alternate = { ...binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
+  const cancellation = new AbortController().signal;
+
+  vi.spyOn(PinUnlock.prototype, 'secret').mockResolvedValue(new Uint8Array(32));
+  vi.spyOn(DeviceCustody.prototype, 'unlock').mockResolvedValue(undefined);
+  vi.spyOn(DeviceCustody.prototype, 'ready', 'get').mockReturnValue(true);
+  f.openStorage.mockResolvedValue({
+    localPasskeys: { getPair: async () => ({ resource: { alternate: { context: alternate } } }) },
+    close: vi.fn(),
+  } as unknown as IndexedDbVaultStorage);
+
+  await f.vault.openAlternate(binding, alternate, 'synthetic.example.test', cancellation, new Uint8Array(6));
+
+  expect(f.vault.ready()).toBe(false);
+  expect(f.vault.canResume(binding)).toBe(false);
+
+  f.vault.completeAlternate(binding);
+
+  expect(f.vault.ready()).toBe(true);
+  expect(f.vault.canResume(binding)).toBe(true);
+  expect(f.vault.isSelected(binding)).toBe(true);
+  expect(f.vault.knownBindings()).toEqual([binding]);
+  expect(f.vault.openedWithPrimary(binding)).toBe(false);
+  expect(() => f.vault.requirePrimary(binding)).toThrow(expect.objectContaining({ code: 'primary-required' }));
+});
+
+it('opens, edits and rereads the personal ledger without provisioning workspace device custody', async () => {
+  const f = fixture(true, webcrypto as unknown as Crypto);
+
+  f.openCipher.mockRestore();
+  vi.mocked(WebCryptoCipher.prototype.importDataKey).mockRestore();
+
+  const ledgerBinding = { ...binding, key: { ...binding.key, product: 'nive', domain: 'personal-ledger' } };
+  const unlockDevice = vi.spyOn(DeviceCustody.prototype, 'unlock');
+  let saved: DataEnvelope | undefined;
+
+  f.openStorage.mockResolvedValue({
+    getCurrentKey: async () => ({ context: ledgerBinding }),
+    getKey: async () => ({ context: ledgerBinding }),
+    getUnit: async () => saved,
+    reserveEncryption: async () => undefined,
+    putUnit: async (_id: string, _revision: number, envelope: DataEnvelope, beforeCommit: () => void) => {
+      beforeCommit();
+      saved = envelope;
+    },
+    close: () => undefined,
+  } as unknown as IndexedDbVaultStorage);
+
+  const ledger = TestBed.runInInjectionContext(() => new LedgerStore());
+  const accountId = '55555555-5555-4555-8555-555555555555';
+  const account = { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' };
+
+  await ledger.open();
+
+  await ledger.update((current) => addAccount(current, accountId, account));
+
+  const edited = ledger.ledger();
+
+  expect(edited?.accounts).toHaveLength(1);
+  expect(saved?.context.revision).toBe(1);
+  expect(saved?.ciphertext).toBeTruthy();
+  ledger.lock();
+
+  await ledger.open();
+
+  const refreshed = await ledger.refresh();
+
+  expect(refreshed).toEqual(edited);
+  expect(f.vault.plaintext()).toBe('');
+  expect(unlockDevice).not.toHaveBeenCalled();
+});

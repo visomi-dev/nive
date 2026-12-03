@@ -8,7 +8,8 @@ import { VaultSyncStatus } from '../vault-sync-status';
   selector: 'app-vault-sync-indicator',
   imports: [Badge, Button, DatePipe],
   host: {
-    class: 'inline-flex min-w-0 items-center justify-center gap-1 max-sm:size-9',
+    class:
+      'inline-flex min-w-0 items-center justify-center gap-1 max-[375px]:w-11 max-sm:h-11 max-sm:shrink-0 min-[375px]:max-sm:w-17',
     '[class.absolute]': "sync.displayPhase() === 'idle'",
   },
   templateUrl: './vault-sync-indicator.html',

@@ -46,7 +46,7 @@ it('opens databases lazily for the authenticated account and leaves connection l
   const vault = await f.database.vault(owner);
   const replica = await f.database.replica(owner);
 
-  expect(f.openVault).toHaveBeenCalledWith(f.factory, owner);
+  expect(f.openVault).toHaveBeenCalledWith(f.factory, owner, { localPasskeys: true });
   expect(f.openReplica).toHaveBeenCalledWith(f.factory, owner);
   expect(f.close).not.toHaveBeenCalled();
   vault.close();
@@ -67,7 +67,7 @@ it('does not open IndexedDB on the server or for another account', async () => {
   expect(f.openReplica).not.toHaveBeenCalled();
 });
 
-it('enables local passkey wrappers only for the isolated vault namespace', async () => {
+it('keeps alternate wrappers in the isolated vault namespace', async () => {
   const f = fixture(true, 'reference-demo');
   const vault = await f.database.vault(owner);
   const replica = await f.database.replica(owner);

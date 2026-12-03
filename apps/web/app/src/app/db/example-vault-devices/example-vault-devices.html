@@ -127,7 +127,11 @@
           </form>
         }
       } @else {
-        <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
+        @if (pairingPrimaryPrompt(); as prompt) {
+          <p appUI role="status">{{ prompt }}</p>
+        } @else {
+          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
+        }
 
         <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
           Open vault note
@@ -160,7 +164,7 @@
           <button
             appUI
             type="button"
-            class="self-start"
+            class="w-full sm:w-fit"
             (click)="pairing.restartRequest()"
             i18n="@@vaultPairingStartAgain"
           >
@@ -201,6 +205,7 @@
                   variant="secondary"
                   type="button"
                   size="sm"
+                  class="w-full sm:w-fit"
                   (click)="copyReviewLink(link)"
                   i18n="@@vaultPairingCopyLink"
                 >
@@ -223,6 +228,7 @@
                   variant="ghost"
                   type="button"
                   size="sm"
+                  class="w-full sm:w-fit"
                   (click)="pairing.cancelRequest()"
                   i18n="@@vaultPairingCancel"
                 >
@@ -247,7 +253,9 @@
                 </app-field>
               }
 
-              <button appUI type="submit" i18n="@@vaultPairingUnlockToFinish">Unlock to finish linking</button>
+              <button appUI type="submit" class="w-full sm:w-fit" i18n="@@vaultPairingUnlockToFinish">
+                Unlock to finish linking
+              </button>
             </form>
           }
         }
@@ -300,7 +308,9 @@
             </app-field>
           }
 
-          <button appUI type="submit" [disabled]="pairing.busy()" i18n="@@vaultDevicesFinish">Finish pairing</button>
+          <button appUI type="submit" class="w-full sm:w-fit" [disabled]="pairing.busy()" i18n="@@vaultDevicesFinish">
+            Finish pairing
+          </button>
         </form>
       }
     } @else if (review()) {
@@ -308,7 +318,7 @@
         Open this review link on a device that can already unlock this vault.
       </p>
     } @else {
-      @if (!pairing.recoveryFile()) {
+      @if (!pairing.recoveryInput()) {
         <ng-container [ngTemplateOutlet]="requestActions" />
       }
 
@@ -318,7 +328,8 @@
 
           <div class="grid gap-3">
             <p appUI tone="muted" i18n="@@vaultRestoreHelp">
-              Select the .txt recovery file you saved for this vault, then choose how to unlock it on this device.
+              Choose the .txt file or paste the recovery key you saved for this vault, then choose how to unlock it on
+              this device.
             </p>
 
             <app-field control-id="recover-vault-file" label="Vault recovery key file" i18n-label="@@vaultRecoveryFile">
@@ -328,19 +339,39 @@
                 type="file"
                 accept=".txt,text/plain"
                 #file
-                (change)="pairing.recoveryFile.set(file.files?.item(0) ?? null)"
+                [disabled]="pairing.busy()"
+                (change)="pasted.value = ''; pairing.recoveryInput.set(file.files?.item(0) ?? null)"
               />
             </app-field>
 
-            @if (pairing.recoveryFile()) {
+            <app-field
+              control-id="recover-vault-text"
+              label="Or paste your recovery key"
+              i18n-label="@@vaultRecoveryPaste"
+            >
+              <textarea
+                appUI
+                id="recover-vault-text"
+                rows="3"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                #pasted
+                [disabled]="pairing.busy()"
+                (input)="file.value = ''; pairing.recoveryInput.set(pasted.value || null)"
+              ></textarea>
+            </app-field>
+
+            @if (pairing.recoveryInput()) {
               <ng-container [ngTemplateOutlet]="requestActions" />
 
               <button
                 appUI
                 variant="ghost"
                 type="button"
-                class="justify-self-start"
-                (click)="file.value = ''; pairing.recoveryFile.set(null)"
+                class="w-full sm:w-fit"
+                [disabled]="pairing.busy()"
+                (click)="file.value = ''; pasted.value = ''; pairing.recoveryInput.set(null)"
                 i18n="@@vaultPairingUseDevice"
               >
                 Use device pairing instead
@@ -352,6 +383,110 @@
     }
   }
 </section>
+
+@if (backed() && primaryMethod()) {
+  <section appUI="card" aria-labelledby="vault-local-methods" [attr.aria-busy]="methodBusy()">
+    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Unlock methods on this device</h2>
+
+    <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
+
+    <ul class="list-disc space-y-1 pl-5">
+      @if (primaryMethod() === 'pin-argon2id') {
+        <li i18n="@@vaultPrimaryPin">PIN (primary)</li>
+      } @else {
+        <li i18n="@@vaultPrimaryPasskey">Passkey (primary)</li>
+      }
+
+      @if (alternate()?.method === 'pin-argon2id') {
+        <li i18n="@@vaultAlternatePin">PIN</li>
+      }
+
+      @if (alternate()?.method === 'passkey-prf') {
+        <li i18n="@@vaultAlternatePasskey">Passkey</li>
+      }
+    </ul>
+
+    @if (!alternate()) {
+      @if (!usableMethods()) {
+        <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
+      } @else if (primaryMethod() === 'pin-argon2id') {
+        <button
+          appUI
+          type="button"
+          class="w-full sm:w-fit"
+          [disabled]="methodBusy()"
+          (click)="enrollAlternate()"
+          i18n="@@vaultAddLocalPasskey"
+        >
+          Add a passkey
+        </button>
+      } @else {
+        <details appUI>
+          <summary i18n="@@vaultAddLocalPin">Add a PIN</summary>
+
+          <form class="grid max-w-md gap-4" (submit)="enrollAlternate($event)">
+            <div appUI="alert" tone="warning" id="vault-pin-protection-warning" i18n="@@vaultAlternatePinWarning">
+              Anyone with a copy of this browser’s data can guess a 6-digit PIN offline. Adding a PIN lowers the
+              protection of this device’s vault.
+            </div>
+
+            <app-field control-id="vault-alternate-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+              <app-pin-input
+                required
+                [digits]="6"
+                [value]="newPin()"
+                [disabled]="methodBusy()"
+                (valueChange)="newPin.set($event)"
+              />
+            </app-field>
+
+            <app-field
+              control-id="vault-alternate-pin-confirm"
+              label="Confirm your new PIN"
+              i18n-label="@@vaultPinConfirm"
+            >
+              <app-pin-input
+                required
+                [digits]="6"
+                [value]="confirmPin()"
+                [disabled]="methodBusy()"
+                (valueChange)="confirmPin.set($event)"
+              />
+            </app-field>
+
+            <label appUI class="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                required
+                aria-describedby="vault-pin-protection-warning"
+                [checked]="pinConsent()"
+                [disabled]="methodBusy()"
+                (change)="pinConsent.set(consent.checked)"
+                #consent
+              />
+
+              <span i18n="@@vaultAlternatePinConsent">I understand and want to add a PIN.</span>
+            </label>
+
+            <button
+              appUI
+              type="submit"
+              class="w-full sm:w-fit"
+              [disabled]="methodBusy() || !pinConsent()"
+              i18n="@@vaultConfirmLocalPin"
+            >
+              Confirm and add PIN
+            </button>
+          </form>
+        </details>
+      }
+    }
+
+    @if (methodNotice()) {
+      <div appUI="alert" role="status">{{ methodNotice() }}</div>
+    }
+  </section>
+}
 
 <ng-template #approverPin>
   @if (pairing.existing()?.method === 'pin-argon2id') {
@@ -367,7 +502,7 @@
 </ng-template>
 
 <ng-template #approveButton>
-  <button appUI type="submit" class="justify-self-start" [disabled]="pairing.busy()" i18n="@@vaultDevicesApprove">
+  <button appUI type="submit" class="w-full sm:w-fit" [disabled]="pairing.busy()" i18n="@@vaultDevicesApprove">
     Approve this device
   </button>
 </ng-template>
@@ -400,8 +535,8 @@
         />
       </app-field>
 
-      <button appUI type="submit" [disabled]="pairing.busy()">
-        @if (pairing.recoveryFile()) {
+      <button appUI type="submit" class="w-full sm:w-fit" [disabled]="pairing.busy()">
+        @if (pairing.recoveryInput()) {
           <span i18n="@@vaultRecoverPin">Recover with PIN</span>
         } @else {
           <span i18n="@@vaultDevicesRequestWithPin">Request pairing with PIN</span>
@@ -419,10 +554,11 @@
     <button
       appUI
       type="button"
+      class="w-full sm:w-fit"
       [disabled]="pairing.busy() || pairing.capabilities.prf() === 'checking'"
       (click)="pairing.request()"
     >
-      @if (pairing.recoveryFile()) {
+      @if (pairing.recoveryInput()) {
         <span i18n="@@vaultRecoverPasskey">Recover with a passkey</span>
       } @else {
         <span i18n="@@vaultDevicesRequestWithPasskey">Request pairing with a passkey</span>
@@ -434,6 +570,7 @@
         appUI
         variant="secondary"
         type="button"
+        class="w-full sm:w-fit"
         [disabled]="pairing.busy()"
         (click)="pairing.pinSelected.set(true)"
         i18n="@@vaultAlternativePin"
@@ -452,7 +589,7 @@
           <button
             appUI
             variant="secondary"
-            class="justify-self-start"
+            class="w-full sm:w-fit"
             type="button"
             [disabled]="pairing.busy()"
             (click)="pairing.request(false, true)"

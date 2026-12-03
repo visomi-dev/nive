@@ -58,20 +58,22 @@ test('keeps the continuous shell, compact navigation and nested account destinat
 
   await expect(privacy).toHaveAttribute('href', '/en/privacy/');
 
-  const geometry = await main.evaluate((element) => {
-    const bounds = element.getBoundingClientRect();
-    const content = element.querySelector('[data-slot="page-content"]')!.getBoundingClientRect();
-    const rail = document.querySelector('app-sidebar')!.getBoundingClientRect();
+  await expect
+    .poll(() =>
+      main.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const content = element.querySelector('[data-slot="page-content"]')!.getBoundingClientRect();
+        const rail = document.querySelector('app-sidebar')!.getBoundingClientRect();
 
-    return {
-      meetsRail: Math.abs(bounds.left - rail.right) < 1,
-      meetsViewport: Math.abs(bounds.right - innerWidth) < 1,
-      centeredContent: content.left > bounds.left && content.right < bounds.right,
-      scrollable: element.scrollHeight > element.clientHeight,
-    };
-  });
-
-  expect(geometry).toEqual({ meetsRail: true, meetsViewport: true, centeredContent: true, scrollable: true });
+        return {
+          meetsRail: Math.abs(bounds.left - rail.right) < 1,
+          meetsViewport: Math.abs(bounds.right - innerWidth) < 1,
+          centeredContent: content.left > bounds.left && content.right < bounds.right,
+          scrollable: element.scrollHeight > element.clientHeight,
+        };
+      }),
+    )
+    .toEqual({ meetsRail: true, meetsViewport: true, centeredContent: true, scrollable: true });
 
   const beforeScroll = await header.boundingBox();
 

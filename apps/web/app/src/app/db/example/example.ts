@@ -1,16 +1,25 @@
 import type { ElementRef } from '@angular/core';
-import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
+import {
+  afterNextRender,
+  afterRenderEffect,
+  Component,
+  computed,
+  inject,
+  signal,
+  viewChild,
+  viewChildren,
+} from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
 import { NavigationHeading } from '../../shared/navigation-heading';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Dialog,
   Disclosure,
+  Divider,
   Field,
   Heading,
   Link,
@@ -27,10 +36,10 @@ import { exampleWorkspaceProviders } from '../example-workspace-providers';
   host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
     Alert,
-    Badge,
     Card,
     Dialog,
     Disclosure,
+    Divider,
     PinInput,
     Button,
     Field,
@@ -52,8 +61,10 @@ export class DatabaseExample {
   private readonly localPinControl = viewChild<PinInput>('localPinControl');
   private readonly accessDialog = viewChild<Dialog>('accessDialog');
 
+  private readonly setupFocus = signal<'pin' | 'passkey' | null>(null);
   private readonly accessFocus = signal<string | null>(null);
 
+  private readonly passkeySetupButton = viewChild<ElementRef<HTMLButtonElement>>('passkeySetupButton');
   private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
   private readonly recoveryHeading = viewChild<ElementRef<HTMLHeadingElement>>('recoveryHeading');
   private readonly noteHeading = viewChild<ElementRef<HTMLHeadingElement>>('noteHeading');
@@ -65,6 +76,7 @@ export class DatabaseExample {
   protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
   protected readonly accessError = signal(false);
   protected readonly accessSubmitting = signal(false);
+  protected readonly prefersRecoveryCopy = signal(false);
 
   readonly workspace = inject(ExampleWorkspace);
   protected readonly canEnrollRecovery = computed(
@@ -80,9 +92,15 @@ export class DatabaseExample {
           ...row,
           current: row.id === access.deviceId,
           kind: access.verified.head.members.get(row.id)?.memberKind,
-        })) ?? []
+        }))
+        .sort(
+          (left, right) =>
+            Number(right.current) - Number(left.current) ||
+            Number(left.kind === 'recovery') - Number(right.kind === 'recovery'),
+        ) ?? []
     );
   });
+  protected readonly recoveryMember = computed(() => this.accessMembers().find(({ kind }) => kind === 'recovery'));
   protected readonly needsRecoveryFile = computed(() => {
     const head = this.workspace.privateResource.membership()?.verified.head;
 
@@ -171,10 +189,47 @@ export class DatabaseExample {
     }
   }
 
+  protected copyRecoveryKey(): void {
+    void this.workspace.privateResource.recovery.copyRecoveryKey(this.document.defaultView?.navigator.clipboard);
+  }
+
   protected confirmRecovery(): void {
     this.focusRecoveryResult = this.workspace.backedSample;
     this.workspace.privateResource.recovery.confirmRecovery();
   }
+
+  protected choosePinSetup(): void {
+    this.workspace.selectPinSetup();
+    this.setupFocus.set('pin');
+  }
+
+  protected choosePasskeySetup(): void {
+    this.workspace.selectPinSetup(false);
+    this.workspace.pinDraft.set('');
+    this.workspace.pinConfirmation.set('');
+    this.setupFocus.set('passkey');
+  }
+
+  private readonly detectRecoveryCopyPreference = afterNextRender(() => {
+    this.prefersRecoveryCopy.set(
+      this.document.defaultView?.matchMedia?.('(pointer: coarse) and (hover: none)').matches ?? false,
+    );
+  });
+
+  private readonly focusSetupMethod = afterRenderEffect({
+    write: () => {
+      const setupFocus = this.setupFocus();
+
+      if (!setupFocus || this.workspace.busy()) {
+        return;
+      }
+
+      const target = setupFocus === 'pin' ? this.localPinControl() : this.passkeySetupButton()?.nativeElement;
+
+      this.setupFocus.set(null);
+      target?.focus();
+    },
+  });
 
   private readonly focusVaultStep = afterRenderEffect({
     write: () => {
@@ -182,7 +237,6 @@ export class DatabaseExample {
       const note = this.noteHeading();
       const pin = this.localPinControl();
       const busy = this.workspace.busy();
-      const enteringPin = this.workspace.backedSample && this.workspace.pinSetupSelected();
       const recoveryFinished = this.focusRecoveryResult && !busy && !recovery;
 
       if (recoveryFinished) {
@@ -197,8 +251,13 @@ export class DatabaseExample {
         recovery.nativeElement.focus();
       } else if (recoveryFinished && this.workspace.vaultReady()) {
         note?.nativeElement.focus();
-      } else if (enteringPin && !busy) {
-        pin?.focus();
+      } else if (
+        pin &&
+        !busy &&
+        this.workspace.backedSample &&
+        (this.workspace.pinSetupSelected() || this.workspace.resumingPinSetup())
+      ) {
+        pin.focus();
       }
     },
   });

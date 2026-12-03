@@ -110,6 +110,8 @@ async function setup(recipient = false) {
         useValue: {
           cancellation: () => cancellation.signal,
           canResume: () => true,
+          openedWithPrimary: () => true,
+          requirePrimary: vi.fn(),
           localLatestBinding: async () => (recipient ? undefined : context),
           lockContext: vi.fn(),
         },
@@ -131,12 +133,15 @@ it('opens the local approver view without downloading a roster before approval',
   expect(roster).not.toHaveBeenCalled();
 });
 
-it('rejects a malformed recovery file before consulting the roster or provisioning custody', async () => {
+it.each([
+  { source: 'file', input: new File(['synthetic invalid recovery'], 'recovery.txt', { type: 'text/plain' }) },
+  { source: 'pasted text', input: 'synthetic invalid recovery' },
+])('rejects malformed recovery $source before consulting the roster or provisioning custody', async ({ input }) => {
   const { pairing, api, roster } = await setup(true);
 
   roster.mockClear();
   api.vault.mockClear();
-  pairing.recoveryFile.set(new File(['synthetic invalid recovery'], 'recovery.txt', { type: 'text/plain' }));
+  pairing.recoveryInput.set(input);
   pairing.restartRequest();
   pairing.pin.set('104608');
   pairing.confirmPin.set('104608');
