@@ -96,15 +96,10 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
           new api.PinUnlock(async () => new TextEncoder().encode('999999')),
           new api.WebCryptoCipher(crypto),
         );
-        let rejected = false;
-
-        try {
-          const unlocked = wrong.unlock(binding);
-
-          await unlocked;
-        } catch {
-          rejected = wrong.state !== 'ready';
-        }
+        const wrongPin = await wrong.unlock(binding).then(
+          () => 'accepted',
+          (error) => error.code,
+        );
 
         wrong.close();
         const correctStorage = await open();
@@ -114,11 +109,29 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
 
         const afterFailure = await correct.open(context);
         const preserved = new TextDecoder().decode(afterFailure) === 'SYNTHETIC_OFFLINE_PIN_CONTENT';
+        const retryStorage = await open();
+        const retryCustody = new api.DeviceCustody(retryStorage, binding, source(), crypto);
+
+        await retryCustody.unlock();
+
+        const retryKeys = await retryCustody.publicKeys();
+        const custodyAfterFailure = JSON.stringify(retryKeys) === JSON.stringify(publicKeys);
 
         afterFailure.fill(0);
+        retryCustody.close();
         correct.close();
 
-        return { equal, sameIdentity, onlyCiphertext, rejected, preserved, discovered, wrongOwner, rosterFloor };
+        return {
+          equal,
+          sameIdentity,
+          onlyCiphertext,
+          wrongPin,
+          preserved,
+          custodyAfterFailure,
+          discovered,
+          wrongOwner,
+          rosterFloor,
+        };
       },
       { vector: loadVector },
     );
@@ -127,8 +140,9 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
       equal: true,
       sameIdentity: true,
       onlyCiphertext: true,
-      rejected: true,
+      wrongPin: 'corrupt',
       preserved: true,
+      custodyAfterFailure: true,
       discovered: true,
       wrongOwner: 'corrupt',
       rosterFloor: true,

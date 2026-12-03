@@ -1,9 +1,16 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type ConsoleMessage,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
@@ -261,9 +268,55 @@ export async function passwordStart(page: Page, email: string, value = password)
   await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
 }
 
-export const test = base.extend<{ rateLimitIsolation: void }>({
+export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void }>({
+  consoleErrors: [
+    async ({ browser }, use, info) => {
+      const contexts = new Set<BrowserContext>();
+      const pageNumbers = new Map<Page, number>();
+      const errors: string[] = [];
+      const record = (message: ConsoleMessage) => {
+        const page = message.page();
+
+        if (message.type() !== 'error' || !page) {
+          return;
+        }
+
+        const number = pageNumbers.get(page) ?? pageNumbers.size + 1;
+
+        pageNumbers.set(page, number);
+        // Capture text from synthetic journeys without fetching console arguments or network payloads.
+        errors.push(`[Page ${number}] ${message.text()}`);
+      };
+      const observe = (context: BrowserContext) => {
+        contexts.add(context);
+        context.on('console', record);
+      };
+
+      browser.on('context', observe);
+
+      try {
+        await use();
+      } finally {
+        browser.off('context', observe);
+        for (const context of contexts) {
+          context.off('console', record);
+        }
+
+        if (info.status !== 'skipped' && info.status !== info.expectedStatus && errors.length > 0) {
+          const path = info.outputPath('browser-console-errors.txt');
+
+          await writeFile(path, `${errors.join('\n')}\n`);
+
+          await info.attach('browser-console-errors', { path, contentType: 'text/plain' });
+
+          await unlink(path);
+        }
+      }
+    },
+    { auto: true },
+  ],
   rateLimitIsolation: [
-    async ({ context }, use, info) => {
+    async ({ consoleErrors: _consoleErrors, context }, use, info) => {
       // Separate journeys share a test gateway but represent distinct clients.
       const clientAddress = `198.18.${info.workerIndex}.${++clientSequence}`;
 

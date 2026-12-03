@@ -1,4 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { CryptoContractError } from '@visomi-stack/shared-db';
+import { vaultFailureState } from '@visomi-stack/web-frontend-db';
 
 const vaultRecoveryExpired = () =>
   $localize`:@@vaultRecoveryExpired:Recovery setup expired. Start again and save the new file.`;
@@ -65,12 +67,22 @@ export function vaultMessage(state: string): string {
   );
 }
 
+export function vaultErrorCode(error: unknown): string {
+  if (error instanceof CryptoContractError) {
+    return vaultFailureState(error.code);
+  }
+
+  const code = (error as { code?: unknown } | null)?.code;
+
+  return typeof code === 'string' ? code : 'unavailable';
+}
+
 export function vaultWorkspaceNotice(error: unknown, backedSample: boolean, pending: boolean): string {
   if (backedSample && error instanceof HttpErrorResponse && error.status === 0 && pending) {
     return '';
   }
 
-  const code = error instanceof HttpErrorResponse ? error.error?.error : (error as { code?: unknown } | null)?.code;
+  const code = error instanceof HttpErrorResponse ? error.error?.error : vaultErrorCode(error);
 
   if (backedSample && code === 'scope_access_denied') {
     return $localize`:@@vaultBackedSampleDenied:This account doesn’t have access to the backup workspace.`;

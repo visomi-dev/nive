@@ -1,6 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { DataContext, DataEnvelope, WrappingContext } from '@visomi-stack/shared-db';
+import {
+  CryptoContractError,
+  type DataContext,
+  type DataEnvelope,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 
 import { Session } from '../../../auth/session/session';
 import { VaultSession } from '../vault-session';
@@ -91,6 +96,23 @@ function fixture() {
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+it.each([
+  { error: new CryptoContractError('key-invalid'), notice: 'We couldn’t verify the encrypted data.' },
+  {
+    error: new DOMException('Synthetic private diagnostic', 'InvalidStateError'),
+    notice: 'Private storage is unavailable',
+  },
+])('shows a safe unlock notice for $error.name', async ({ error, notice }) => {
+  const f = fixture();
+
+  f.vault.connect.mockRejectedValueOnce(error);
+
+  await f.panel.unlock();
+
+  expect(f.panel.notice()).toContain(notice);
+  expect(f.panel.notice()).not.toContain(error.message);
+});
 
 it('requires explicit unlock for a newly supplied object even when its key scope is already ready', async () => {
   const f = fixture();

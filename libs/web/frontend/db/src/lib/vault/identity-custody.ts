@@ -1,6 +1,7 @@
 import { CryptoContractError } from '@visomi-stack/shared-db';
 
 import type { DeviceIdentity } from '../crypto/devices';
+import { restoreRsaOaepPlaintext } from '../crypto/rsa-oaep';
 
 /** Capture only during provisioning, encrypt with the unlocked vault, then use nonextractable operational keys. */
 export async function provisionDeviceIdentity(
@@ -47,6 +48,8 @@ export async function provisionDeviceIdentity(
 /** Input must come from authenticated vault decryption. Ownership/generation is checked by that envelope's context. */
 export async function restoreDeviceIdentity(crypto: Crypto, material: Uint8Array): Promise<DeviceIdentity> {
   const copy = Uint8Array.from(material);
+  let challenge: Uint8Array<ArrayBuffer> | undefined;
+  let response: Uint8Array<ArrayBuffer> | undefined;
 
   try {
     if (copy.length < 20 || copy.length > 8192) {
@@ -117,7 +120,7 @@ export async function restoreDeviceIdentity(crypto: Crypto, material: Uint8Array
       throw new Error();
     }
 
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    challenge = crypto.getRandomValues(new Uint8Array(32));
     const proof = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signingPrivate, challenge);
     const verified = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, signingPublic, proof, challenge);
     const sealed = await crypto.subtle.encrypt(
@@ -130,14 +133,11 @@ export async function restoreDeviceIdentity(crypto: Crypto, material: Uint8Array
       encryptionPrivate,
       sealed,
     );
-    const bytes = new Uint8Array(opened);
-    const valid =
-      verified && bytes.length === challenge.length && bytes.every((value, index) => value === challenge[index]);
+    const bytes = restoreRsaOaepPlaintext(opened, challenge.length);
 
-    bytes.fill(0);
-    challenge.fill(0);
+    response = bytes;
 
-    if (!valid) {
+    if (!verified || challenge.some((value, index) => value !== bytes[index])) {
       throw new Error();
     }
 
@@ -148,6 +148,8 @@ export async function restoreDeviceIdentity(crypto: Crypto, material: Uint8Array
   } catch {
     throw new CryptoContractError('key-invalid');
   } finally {
+    response?.fill(0);
+    challenge?.fill(0);
     copy.fill(0);
   }
 }

@@ -1,6 +1,6 @@
 import { webcrypto } from 'node:crypto';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WebCryptoDevices } from '../crypto/devices';
 
@@ -27,6 +27,50 @@ describe('device private key custody', () => {
     expect(restored.signing.privateKey.extractable).toBe(false);
     expect(restored.encryption.privateKey.extractable).toBe(false);
     backup.fill(0);
+  });
+
+  it('restores an identity when RSA-OAEP decryption drops leading zero bytes', async () => {
+    let backup: Uint8Array = new Uint8Array();
+    const first = await provisionDeviceIdentity(crypto, async (material) => {
+      backup = Uint8Array.from(material);
+    });
+    const expected = await devices.publicKeys(first);
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((buffer) => {
+      const bytes = buffer as Uint8Array;
+
+      bytes.fill(1);
+      bytes.fill(0, 0, 2);
+
+      return buffer;
+    });
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    let droppedBytes = 0;
+    const decryptWithoutLeadingZeros = vi.spyOn(crypto.subtle, 'decrypt').mockImplementation(async (...args) => {
+      const decrypted = await decrypt(...args);
+      const bytes = new Uint8Array(decrypted);
+      const start = bytes.findIndex((byte) => byte !== 0);
+
+      droppedBytes = start === -1 ? bytes.length : start;
+      const truncated = bytes.slice(droppedBytes);
+
+      bytes.fill(0);
+
+      return truncated.buffer;
+    });
+
+    try {
+      const restored = await restoreDeviceIdentity(crypto, backup);
+      const keys = await devices.publicKeys(restored);
+
+      expect(keys).toEqual(expected);
+      expect(decryptWithoutLeadingZeros).toHaveBeenCalledOnce();
+      expect(droppedBytes).toBe(2);
+      expect(random).toHaveBeenCalledExactlyOnceWith(new Uint8Array(32));
+    } finally {
+      decryptWithoutLeadingZeros.mockRestore();
+      random.mockRestore();
+      backup.fill(0);
+    }
   });
 
   it('clears transient private material if encryption or local commit fails', async () => {

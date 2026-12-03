@@ -25,6 +25,7 @@ import {
 } from '@visomi-stack/shared-db';
 
 import { decodeBytes, encodeBytes } from './cipher';
+import { restoreRsaOaepPlaintext } from './rsa-oaep';
 
 function selectDelivery(
   { delivery, witness, authorization }: ReturnType<typeof approvedDeliverySchema.parse>,
@@ -328,24 +329,21 @@ export class WebCryptoDevices {
       throw new CryptoContractError('key-invalid');
     }
 
+    let result: ArrayBuffer;
+
     try {
-      const result = await this.crypto.subtle.decrypt(
+      const decrypted = await this.crypto.subtle.decrypt(
         { name: 'RSA-OAEP', label: this.encoder.encode(deviceDeliveryLabel(binding.data)) },
         key,
         decodeBytes(parsed.data.ciphertext, 384),
       );
-      const bytes = new Uint8Array(result);
 
-      if (bytes.length !== 32) {
-        bytes.fill(0);
-
-        throw new CryptoContractError('key-invalid');
-      }
-
-      return bytes;
+      result = decrypted;
     } catch {
       throw new CryptoContractError('integrity-failure');
     }
+
+    return restoreRsaOaepPlaintext(result, 32);
   }
 
   /** The signing pin must come from the existing trusted approval channel, never just the fetched cloud roster. */

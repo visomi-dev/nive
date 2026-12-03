@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createPublicKey, createPrivateKey, privateDecrypt, verify, webcrypto } from 'node:crypto';
 
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   deviceChallengeSchema,
   deviceDeliveryLabel,
@@ -50,6 +50,65 @@ describe('device possession and contextual delivery', () => {
     expect(recovered).toEqual(new Uint8Array(32).fill(7));
     recovered.fill(0);
   });
+
+  it('recovers the exact delivered key when RSA-OAEP decryption drops a leading zero', async () => {
+    const raw = new Uint8Array(32).fill(7);
+
+    raw[0] = 0;
+    const envelope = await devices.seal(raw, delivery.binding);
+    const key = await webcrypto.subtle.importKey(
+      'pkcs8',
+      Buffer.from(fixture.encryptionPrivatePkcs8, 'base64url'),
+      { name: 'RSA-OAEP', hash: 'SHA-256' },
+      false,
+      ['decrypt'],
+    );
+    const decrypt = webcrypto.subtle.decrypt.bind(webcrypto.subtle);
+    const truncate = vi.spyOn(webcrypto.subtle, 'decrypt').mockImplementation(async (...args) => {
+      const decrypted = await decrypt(...args);
+      const bytes = new Uint8Array(decrypted);
+      const truncated = bytes.slice(1);
+
+      bytes.fill(0);
+
+      return truncated.buffer;
+    });
+    let recovered: Uint8Array | undefined;
+
+    try {
+      const opened = await devices.open(key as unknown as CryptoKey, delivery.binding, envelope);
+
+      recovered = opened;
+      expect(opened).toEqual(raw);
+    } finally {
+      truncate.mockRestore();
+      raw.fill(0);
+      recovered?.fill(0);
+    }
+  });
+
+  it.each([0, 33])('rejects an RSA-OAEP plaintext of %i bytes as key-invalid', async (length) => {
+    const key = await webcrypto.subtle.importKey(
+      'pkcs8',
+      Buffer.from(fixture.encryptionPrivatePkcs8, 'base64url'),
+      { name: 'RSA-OAEP', hash: 'SHA-256' },
+      false,
+      ['decrypt'],
+    );
+    const bytes = new Uint8Array(length).fill(7);
+    const decrypt = vi.spyOn(webcrypto.subtle, 'decrypt').mockResolvedValue(bytes.buffer);
+
+    try {
+      await expect(devices.open(key as unknown as CryptoKey, delivery.binding, delivery)).rejects.toMatchObject({
+        code: 'key-invalid',
+      });
+
+      expect(bytes).toEqual(new Uint8Array(length));
+    } finally {
+      decrypt.mockRestore();
+    }
+  });
+
   it('verifies independent Node P1363 ECDSA bytes and OAEP label', async () => {
     expect(deviceProofMessage(challenge)).toBe(fixture.message);
     expect(deviceDeliveryLabel(delivery.binding)).toBe(fixture.label);
