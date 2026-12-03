@@ -1366,6 +1366,66 @@
         <source>Approving device fingerprint</source>
         <target>Huella del dispositivo que aprueba</target>
       </trans-unit>
+      <trans-unit id="vaultPairingNotice" datatype="html">
+        <source>A device is waiting to link to your vault.</source>
+        <target>Un dispositivo espera vincularse a tu bóveda.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingReview" datatype="html">
+        <source>Review request</source>
+        <target>Revisar solicitud</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingUnavailable" datatype="html">
+        <source>This request is no longer available. Start a new request on the other device.</source>
+        <target>Esta solicitud ya no está disponible. Inicia una nueva en el otro dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingWaitingHere" datatype="html">
+        <source>Requests from your other devices will appear in the app.</source>
+        <target>Las solicitudes de tus otros dispositivos aparecerán en la app.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingConfirmInstructions" datatype="html">
+        <source>Enter the fingerprint shown on the new device to confirm you are linking the right one.</source>
+        <target>Ingresa la huella que aparece en el dispositivo nuevo para confirmar que es el correcto.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingExpired" datatype="html">
+        <source>This request is no longer available.</source>
+        <target>Esta solicitud ya no está disponible.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingStartAgain" datatype="html">
+        <source>Start again</source>
+        <target>Volver a empezar</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingWaiting" datatype="html">
+        <source>Waiting for approval on your other device.</source>
+        <target>Esperando aprobación en tu otro dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingLinkInstructions" datatype="html">
+        <source>Review the request in Stack on a device that can already open this vault. If the notice doesn’t appear, open this link there.</source>
+        <target>Revisa la solicitud en Stack desde un dispositivo que ya pueda abrir esta bóveda. Si no aparece el aviso, abre este enlace ahí.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingCopyLink" datatype="html">
+        <source>Copy review link</source>
+        <target>Copiar enlace de revisión</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingNeedsLinkedDevice" datatype="html">
+        <source>Open this review link on a device that can already unlock this vault.</source>
+        <target>Abre este enlace en un dispositivo que ya pueda abrir esta bóveda.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingOpenLink" datatype="html">
+        <source>Open review link</source>
+        <target>Abrir enlace de revisión</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingApproved" datatype="html">
+        <source>Approved. Finish linking this device.</source>
+        <target>Solicitud aprobada. Termina de vincular este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingLinkCopied" datatype="html">
+        <source>Review link copied.</source>
+        <target>Copiaste el enlace de revisión.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingLinkCopyFailed" datatype="html">
+        <source>Select and copy the review link below.</source>
+        <target>Selecciona y copia el enlace de revisión.</target>
+      </trans-unit>
       <trans-unit id="vaultDevicesApproveInstructions" datatype="html">
         <source> Paste the request from the new device. Enter the fingerprint shown directly on that device. </source>
         <target>Pega la solicitud del dispositivo nuevo. Escribe la huella que aparece en ese dispositivo.</target>
@@ -2309,6 +2369,114 @@
       <trans-unit id="runtimeMovementAccountRequired" datatype="html">
         <source>Add a source account before reviewing this movement.</source>
         <target>Agrega una cuenta de origen antes de revisar este movimiento.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryEnabled" datatype="html">
+        <source>Your recovery key is ready to use.</source>
+        <target>Tu clave de recuperación está lista.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPin" datatype="html">
+        <source>Confirm local PIN</source>
+        <target>Confirma tu PIN local</target>
+      </trans-unit>
+      <trans-unit id="vaultRestoreFile" datatype="html">
+        <source>Recover with a saved key</source>
+        <target>Recuperar con una clave guardada</target>
+      </trans-unit>
+      <trans-unit id="vaultRestoreHelp" datatype="html">
+        <source>Select the file you saved for this vault, then choose how to unlock it on this device.</source>
+        <target>Selecciona el archivo que guardaste para esta bóveda y elige cómo abrirla en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryFile" datatype="html">
+        <source>Vault recovery key file</source>
+        <target>Archivo de la clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultPairPinHelp" datatype="html">
+        <source>A local PIN unlocks this vault on this device. Someone with a copy of its encrypted storage can try PINs offline.</source>
+        <target>Un PIN local abre esta bóveda en este dispositivo. Alguien con una copia del almacenamiento cifrado puede probar combinaciones sin conexión.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoverPin" datatype="html">
+        <source>Recover with PIN</source>
+        <target>Recuperar con PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoverPasskey" datatype="html">
+        <source>Recover with a passkey</source>
+        <target>Recuperar con una llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultAlternativePin" datatype="html">
+        <source>Use a PIN instead</source>
+        <target>Usar un PIN en su lugar</target>
+      </trans-unit>
+      <trans-unit id="vaultNewCredentialOptions" datatype="html">
+        <source>Other passkey options</source>
+        <target>Otras opciones de llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultResumeLocalCredential" datatype="html">
+        <source>Continue with this device’s passkey</source>
+        <target>Continuar con la llave de acceso de este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="vaultCreateLocalCredential" datatype="html">
+        <source>Create a new passkey for this device</source>
+        <target>Crear una llave de acceso nueva para este dispositivo</target>
+      </trans-unit>
+      <trans-unit id="vaultDeleteWarning" datatype="html">
+        <source>Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies already saved on devices may remain.</source>
+        <target>¿Quieres eliminar definitivamente esta bóveda y su respaldo en la nube? Tus otras bóvedas seguirán disponibles. Las copias que ya guardaste en dispositivos pueden conservarse.</target>
+      </trans-unit>
+      <trans-unit id="vaultDeleteConfirm" datatype="html">
+        <source>Permanently delete this vault</source>
+        <target>Eliminar esta bóveda definitivamente</target>
+      </trans-unit>
+      <trans-unit id="vaultDeleteCancel" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+      </trans-unit>
+      <trans-unit id="vaultDelete" datatype="html">
+        <source>Delete vault</source>
+        <target>Eliminar bóveda</target>
+      </trans-unit>
+      <trans-unit id="vaultCreateAnother" datatype="html">
+        <source>Create another vault</source>
+        <target>Crear otra bóveda</target>
+      </trans-unit>
+      <trans-unit id="vaultSaveRecoveryTitle" datatype="html">
+        <source>Save your recovery key</source>
+        <target>Guarda tu clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultSaveRecoveryHelp" datatype="html">
+        <source>Keep this file somewhere safe outside this device. You’ll need it to recover this vault if you lose access to your devices.</source>
+        <target>Guarda este archivo en un lugar seguro fuera de este dispositivo. Lo necesitarás para recuperar esta bóveda si pierdes el acceso a tus dispositivos.</target>
+      </trans-unit>
+      <trans-unit id="vaultDownloadRecovery" datatype="html">
+        <source>Download recovery key</source>
+        <target>Descargar clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultConfirmRecovery" datatype="html">
+        <source>I saved my recovery key</source>
+        <target>Ya guardé mi clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultManageRecovery" datatype="html">
+        <source>Recovery key</source>
+        <target>Clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultAddRecoveryHelp" datatype="html">
+        <source>Save a recovery key for this vault while you can open it.</source>
+        <target>Guarda una clave de recuperación para esta bóveda mientras puedas abrirla.</target>
+      </trans-unit>
+      <trans-unit id="vaultAddRecovery" datatype="html">
+        <source>Set up a recovery key</source>
+        <target>Configurar una clave de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
+        <source>To restore the note on this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
+        <target>Para recuperar la nota en este navegador, vincúlalo desde un dispositivo que pueda abrir tu bóveda o usa tu clave de recuperación guardada en Dispositivos de la bóveda.</target>
+      </trans-unit>
+      <trans-unit id="vaultDeletionPending" datatype="html">
+        <source>Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.</source>
+        <target>La eliminación está en curso. Regresa a Tus bóvedas y vuelve a intentar eliminarla en un minuto.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryExpired" datatype="html">
+        <source>Recovery setup expired. Start again and save the new file.</source>
+        <target>Caducó la configuración de recuperación. Vuelve a empezar y guarda el archivo nuevo.</target>
       </trans-unit>
     </body>
   </file>

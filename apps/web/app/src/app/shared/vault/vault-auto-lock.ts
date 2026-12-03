@@ -1,5 +1,22 @@
 const idleMs = 5 * 60_000;
 
+export function vaultLockChannel(ownerId: string, lock: () => void): BroadcastChannel | undefined {
+  let channel: BroadcastChannel | undefined;
+
+  try {
+    channel = new BroadcastChannel(`visomi-vault-lock:${ownerId}`);
+    channel.addEventListener('message', (event: MessageEvent<unknown>) => {
+      if (event.data === 'lock') {
+        lock();
+      }
+    });
+  } catch {
+    /* Explicit lock still works if cross-tab channels are unavailable. */
+  }
+
+  return channel;
+}
+
 /** The wall-clock deadline also applies when the browser suspends timers. */
 export function watchVaultActivity(document: Document, lock: () => void) {
   const view = document.defaultView;

@@ -27,7 +27,7 @@ import { ClientDatabase } from '../db/database';
 
 import { custodyId, latestBindings } from './vault-bindings';
 import { browserPrfUnlock, devicePrfUnlock } from './local-unlock';
-import { watchVaultActivity } from './vault-auto-lock';
+import { vaultLockChannel, watchVaultActivity } from './vault-auto-lock';
 
 /** Browser-only key custody bound to the current cloud account, never an automatic login side effect. */
 @Service()
@@ -159,7 +159,12 @@ export class VaultSession {
     initialize = false,
     pin?: Uint8Array,
     unlock?: VaultUnlock,
+    initialKey?: Uint8Array,
   ): Promise<void> {
+    if (initialize && initialKey) {
+      return this.install(context, rpId, initialKey, pin, unlock);
+    }
+
     return this.openBinding(context, rpId, initialize, pin, (vault) =>
       initialize ? vault.initialize(context, unlock) : vault.unlock(context, unlock),
     );
@@ -188,13 +193,15 @@ export class VaultSession {
     return binding;
   }
 
-  async deliver(context: WrappingContext, recipient: DeliveryBinding) {
+  async deliver(context: WrappingContext, recipient: DeliveryBinding, pin?: Uint8Array) {
     if (!this.isSelected(context) || !this.canResume(context)) {
       throw new VaultError('locked');
     }
 
     const { vault, session, epoch } = this.active();
-    const delivery = await vault.deliver(recipient, new WebCryptoDevices(this.document.defaultView!.crypto));
+    const devices = new WebCryptoDevices(this.document.defaultView!.crypto);
+    const unlock = pin ? new PinUnlock(async () => Uint8Array.from(pin)) : undefined;
+    const delivery = await vault.deliver(recipient, devices, unlock);
 
     if (!this.current(epoch, session)) {
       throw new VaultError('stale-operation');
@@ -204,8 +211,14 @@ export class VaultSession {
   }
 
   /** Caller has verified the signed delivery with the independently trusted signer. */
-  install(context: WrappingContext, rpId: string, raw: Uint8Array, pin?: Uint8Array): Promise<void> {
-    return this.openBinding(context, rpId, true, pin, (vault) => vault.install(context, raw));
+  install(
+    context: WrappingContext,
+    rpId: string,
+    raw: Uint8Array,
+    pin?: Uint8Array,
+    unlock?: VaultUnlock,
+  ): Promise<void> {
+    return this.openBinding(context, rpId, true, pin, (vault) => vault.install(context, raw, unlock));
   }
 
   seal(context: DataContext, value: string): Promise<DataEnvelope> {
@@ -271,7 +284,9 @@ export class VaultSession {
     this.bindCancellation(session.signal);
     const id = custodyId(binding);
 
-    if (provision !== true && this.devices.get(id)?.ready) {
+    const verifyPin = provision === 'resume' && binding.method === 'pin-argon2id';
+
+    if (provision !== true && !verifyPin && this.devices.get(id)?.ready) {
       return this.devices.get(id)!;
     }
 
@@ -469,14 +484,7 @@ export class VaultSession {
         throw new VaultError('stale-operation');
       }
 
-      let channel: BroadcastChannel | undefined;
-
-      try {
-        channel = new BroadcastChannel(`visomi-vault-lock:${context.ownerId}`);
-        channel.addEventListener('message', this.lockNotice);
-      } catch {
-        /* Explicit lock still works if cross-tab channels are unavailable. */
-      }
+      const channel = vaultLockChannel(context.ownerId, () => this.lock(false));
       const created = new BrowserVault(
         context.ownerId,
         storage,
@@ -531,12 +539,6 @@ export class VaultSession {
 
     return { ownerId, version: this.session.operationVersion(), signal: this.session.cancellation() };
   }
-
-  private readonly lockNotice = (event: MessageEvent<unknown>) => {
-    if (event.data === 'lock') {
-      this.lock(false);
-    }
-  };
 
   private active() {
     const selected = this.selected();
