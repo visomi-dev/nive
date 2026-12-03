@@ -66,7 +66,7 @@ async function makeVault(page: Page, label: string, note: string) {
   const stream = await download.createReadStream();
   const buffer = await readStream(stream);
 
-  expect(buffer.toString('utf8').startsWith('# Visomi Vault recovery key\n')).toBe(true);
+  expect(buffer.toString('utf8').startsWith('# Nive recovery key\n')).toBe(true);
 
   return { url: page.url(), file: { name: download.suggestedFilename(), mimeType: 'text/plain', buffer } };
 }

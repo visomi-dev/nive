@@ -96,7 +96,7 @@ describe('user-held recovery text', () => {
     const { approval, devices, file, signer, text, dataKey } = fixture;
 
     expect(file.type).toBe('text/plain');
-    expect(text.startsWith('# Visomi Vault recovery key\n')).toBe(true);
+    expect(text.startsWith('# Nive recovery key\n')).toBe(true);
     expect(text.includes('{')).toBe(false);
 
     const restored = await importFile(`\uFEFF${text.replaceAll('\n', '\r\n')}`);
@@ -146,7 +146,7 @@ describe('user-held recovery text', () => {
     const heading = '## Recovery data';
 
     for (const valid of [
-      `Updated recovery instructions.\n${text.slice(text.indexOf(heading))}`,
+      `# Nive recovery key\n\nUpdated recovery instructions.\n${text.slice(text.indexOf(heading))}`,
       text.replace(heading, `Synthetic note about the ## Recovery data section.\n${heading}`),
       `${text}\n\n`,
     ]) {
@@ -165,12 +165,14 @@ describe('user-held recovery text', () => {
     },
   );
 
-  it('requires a single recovery heading and the exact ordered data lines', async () => {
+  it('requires the Nive title, a single recovery heading and the exact ordered data lines', async () => {
     const { text } = fixture;
 
     for (const invalid of [
+      text.replace('# Nive recovery key\n', ''),
+      text.replace('# Nive recovery key', '# Visomi Vault recovery key'),
       text.replace('## Recovery data\n', ''),
-      `## Recovery data\n${text}`,
+      text.replace('## Recovery data', '## Recovery data\n## Recovery data'),
       text.replace('Domain: notes', 'Domain: other'),
       text.replace('Product: synthetic\nDomain: notes', 'Domain: notes\nProduct: synthetic'),
       text.replace('Recipient device:', 'Unexpected line\nRecipient device:'),

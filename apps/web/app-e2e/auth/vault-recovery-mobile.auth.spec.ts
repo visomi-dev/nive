@@ -111,7 +111,7 @@ test('copies a recovery key on mobile and restores the vault by pasting it in an
 
     const copied = await readClipboard();
 
-    expect(copied.startsWith('# Visomi Vault recovery key\n')).toBe(true);
+    expect(copied.startsWith('# Nive recovery key\n')).toBe(true);
 
     await confirm.tap();
 

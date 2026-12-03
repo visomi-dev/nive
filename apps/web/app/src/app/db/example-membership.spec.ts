@@ -254,7 +254,7 @@ it('enables confirmation after copying and updates recovery enrollment from one 
     const copying = recovery.copyRecoveryKey({ writeText });
 
     expect(writeText).toHaveBeenCalledOnce();
-    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^# Visomi Vault recovery key\n/));
+    expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/^# Nive recovery key\n/));
     expect(recovery.recoverySaved()).toBe(false);
 
     write.resolve();

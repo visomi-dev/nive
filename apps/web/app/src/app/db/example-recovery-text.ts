@@ -14,6 +14,7 @@ import { decodeBytes } from '@visomi-stack/web-frontend-db';
 
 const maxFileSize = 20_000;
 const maxMaterialLength = 8192;
+const recoveryTitle = '# Nive recovery key';
 const recoveryHeading = '## Recovery data';
 
 const recoverySignerSchema = signingPinSchema.omit({ membership: true });
@@ -55,7 +56,7 @@ export function writeRecoveryText(
   }
 
   const lines = [
-    '# Visomi Vault recovery key',
+    recoveryTitle,
     '',
     'Keep this private file somewhere safe outside your device.',
     'To restore access, sign in, open this vault, then choose “Link a device” and “Recover with a saved key”.',
@@ -132,7 +133,7 @@ function readRecoveryHeader(
   const fileLines = text.split('\n');
   const heading = fileLines.indexOf(recoveryHeading);
 
-  if (heading === -1 || heading !== fileLines.lastIndexOf(recoveryHeading)) {
+  if (fileLines[0] !== recoveryTitle || heading === -1 || heading !== fileLines.lastIndexOf(recoveryHeading)) {
     throw new VaultError('recovery-required');
   }
 
