@@ -2,10 +2,10 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 
-import { ExampleWorkspace } from '../../example-workspace';
+import { ExampleWorkspace } from '../db/example-workspace';
 
-import { VaultExample } from './vault-example';
-import { VaultExampleNavigation } from './vault-example-navigation';
+import { VaultShell } from './vault-shell';
+import { VaultNavigation } from './vault-navigation';
 
 it('routes a verified local vault to unlock when the backup service is unavailable', async () => {
   const target = { tenantId: 'tenant', scopeId: 'scope', objectId: 'note' };
@@ -15,7 +15,7 @@ it('routes a verified local vault to unlock when the backup service is unavailab
   TestBed.configureTestingModule({
     providers: [
       { provide: ActivatedRoute, useValue: { firstChild: null } },
-      { provide: VaultExampleNavigation, useValue: { switchView } },
+      { provide: VaultNavigation, useValue: { switchView } },
       {
         provide: ExampleWorkspace,
         useValue: {
@@ -29,9 +29,9 @@ it('routes a verified local vault to unlock when the backup service is unavailab
         },
       },
     ],
-  }).overrideComponent(VaultExample, { set: { providers: [], template: '' } });
+  }).overrideComponent(VaultShell, { set: { providers: [], template: '' } });
 
-  const fixture = TestBed.createComponent(VaultExample);
+  const fixture = TestBed.createComponent(VaultShell);
 
   await fixture.whenStable();
 

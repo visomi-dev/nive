@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
-import { ExampleWorkspace } from '../example-workspace';
+import { ExampleWorkspace } from '../db/example-workspace';
 
-import { DatabaseExample } from './example';
+import { VaultPage } from './vault-page';
 
 it.each([true, false])('restores focus after Escape with the invoking member present = %s', async (present) => {
   const epoch = signal(1);
@@ -30,7 +30,7 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
         },
       },
     ],
-  }).overrideComponent(DatabaseExample, {
+  }).overrideComponent(VaultPage, {
     set: {
       template: `
         <h2 #accessHeading tabindex="-1">Vault access</h2>
@@ -54,7 +54,7 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
     },
   });
 
-  const fixture = TestBed.createComponent(DatabaseExample);
+  const fixture = TestBed.createComponent(VaultPage);
 
   await fixture.whenStable();
 

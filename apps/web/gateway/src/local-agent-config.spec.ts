@@ -34,7 +34,7 @@ it('permits the browser bridge only in explicitly enabled loopback development',
 
 it('scopes the additional CSP source to app documents on the selected local origin', async () => {
   const api: ApiModule = {
-    exampleApiVersion: 1,
+    vaultApiVersion: 1,
     createApp: createApiApp,
     authConfig: vi.fn(),
     createAuthentication: vi.fn(),

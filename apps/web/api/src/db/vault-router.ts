@@ -30,7 +30,7 @@ export function registerVaultRoutes(
     {
       contract: contracts.pairings,
       handler: async (req, res) => {
-        const result = await access.listExampleVaultPairings(actor(req));
+        const result = await access.listVaultPairings(actor(req));
 
         return res.json(result);
       },

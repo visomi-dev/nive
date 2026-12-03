@@ -13,7 +13,6 @@ const locales = [
     agent: 'Use my agent',
     onward: 'Start without files',
     personal: 'Personal finances',
-    example: 'Open example dashboard',
   },
   {
     locale: 'es',
@@ -25,11 +24,10 @@ const locales = [
     agent: 'Usar mi agente',
     onward: 'Empezar sin archivos',
     personal: 'Finanzas personales',
-    example: 'Abrir panel de ejemplo',
   },
 ];
 
-for (const { locale, title, create, codeLabel, bring, local, agent, onward, personal, example } of locales) {
+for (const { locale, title, create, codeLabel, bring, local, agent, onward, personal } of locales) {
   test(`offers a keyboard-accessible first use in ${locale} only after verified registration`, async ({ page }) => {
     const email = address();
 
@@ -71,8 +69,6 @@ for (const { locale, title, create, codeLabel, bring, local, agent, onward, pers
     await expect(page.getByRole('link', { name: bring, exact: true })).toBeFocused();
 
     await expect(page.getByRole('link', { name: onward, exact: true })).toBeVisible();
-
-    await expect(page.getByRole('link', { name: example, exact: true })).toBeVisible();
 
     await page.keyboard.press('Enter');
 

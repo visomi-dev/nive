@@ -78,16 +78,8 @@ it('preserves an exact Vault review link across sign-in', () => {
   expect(safeReturnTo(`${target}#extra`, '/app/es/')).toBeNull();
 });
 
-it('preserves the Cloud return path without putting its link secret in auth URLs', () => {
-  const workspace = '/db-example/cloud/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222';
-
-  expect(safeReturnTo(`/app/es${workspace}`, '/app/es/')).toBe(workspace);
-  expect(safeReturnTo('/db-example/cloud/join', '/app/es/')).toBe('/db-example/cloud/join');
-  expect(safeReturnTo('/db-example/cloud', '/app/es/')).toBe('/db-example/cloud');
-});
-
 it('preserves the Vault note destination and accepts only its three opaque identifiers', () => {
-  const workspace = '/db-example/vault';
+  const workspace = '/vault';
   const query =
     'tenantId=11111111-1111-4111-8111-111111111111&scopeId=22222222-2222-4222-8222-222222222222&objectId=33333333-3333-4333-8333-333333333333';
 

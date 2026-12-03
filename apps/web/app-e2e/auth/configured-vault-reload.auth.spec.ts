@@ -18,8 +18,8 @@ import {
 } from './support/session-reload';
 
 const note = 'Synthetic note already opened before reload';
-const vaultPath = '/app/en/db-example/vault';
-const vaultApi = '/api/example/vault/';
+const vaultPath = '/app/en/vault';
+const vaultApi = '/api/vault/';
 
 async function hardReload(page: Page, url: string) {
   // Routing bypasses Playwright's HTTP cache on engines without Chromium's Page.reload command.
@@ -102,7 +102,7 @@ function expectSignInRedirect(status: number, location: string | undefined, prot
   expect(redirect.origin).toBe(target.origin);
   expect(redirect.pathname).toBe('/app/en/auth/sign-in');
   expect(redirect.searchParams.get('returnTo')).toBe(
-    target.pathname.endsWith('/home') ? '/home' : `/db-example/vault${target.search}`,
+    target.pathname.endsWith('/home') ? '/home' : `/vault${target.search}`,
   );
 }
 

@@ -60,7 +60,7 @@ enableBackupObjects((objects) => ({
 
 it.each(['new', 'existing'] as const)('lists only committed vaults and resumes %s setup', async (mode) => {
   const f = await fixture();
-  const directory = '/example/vault/workspaces';
+  const directory = '/vault/workspaces';
   const setup = `${directory}/setup`;
   let pending: ReturnType<typeof exampleWorkspaceTargetSchema.parse> | undefined;
 
@@ -125,9 +125,9 @@ it.each(['new', 'existing'] as const)('lists only committed vaults and resumes %
   await expect(f.owner.call(setup, 'POST', {})).resolves.toMatchObject({ status: 200, body: null });
 });
 
-it('lists only proved, live pairing requests for the owner and exact Vault Example scope', async () => {
+it('lists only proved, live pairing requests for the owner and exact Vault scope', async () => {
   const f = await fixture();
-  const workspace = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const workspace = await f.owner.call('/vault/workspaces/setup', 'POST', {});
   const target = exampleWorkspaceTargetSchema.parse(workspace.body);
   const devices = `${vaultBase(target)}/devices`;
 
@@ -137,7 +137,7 @@ it('lists only proved, live pairing requests for the owner and exact Vault Examp
   const proof = await request(f.owner, target, recipient);
   const { proof: _signature, ...challenge } = proof;
   const different = prove(recipient, { ...challenge, challenge: Buffer.alloc(32, 27).toString('base64url') });
-  const list = '/example/vault/pairing-requests';
+  const list = '/vault/pairing-requests';
   const review = `${devices}/pairing/${proof.requestId}`;
 
   await expect(f.owner.call(list)).resolves.toMatchObject({ status: 200, body: [] });
@@ -219,7 +219,7 @@ it('stores ciphertext privately and publishes only verified references for the c
   const f = await fixture();
   const childPath = `${base(f.tenant)}/children`;
 
-  await expect(f.owner.call('/example/vault/policy')).resolves.toMatchObject({
+  await expect(f.owner.call('/vault/policy')).resolves.toMatchObject({
     status: 200,
     body: { objectBackups: true },
   });
@@ -352,7 +352,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     expect(published.status).toBe(200);
 
-    await expect(f.owner.call('/example/vault/workspaces')).resolves.toMatchObject({
+    await expect(f.owner.call('/vault/workspaces')).resolves.toMatchObject({
       status: 200,
       body: {
         items: [{ ...scoped.target, objectId: value.envelope.context.objectId, owner: true }],
@@ -360,7 +360,7 @@ it('stores ciphertext privately and publishes only verified references for the c
       },
     });
 
-    await expect(f.outsider.call('/example/vault/workspaces')).resolves.toMatchObject({
+    await expect(f.outsider.call('/vault/workspaces')).resolves.toMatchObject({
       status: 200,
       body: { items: [], next: null },
     });

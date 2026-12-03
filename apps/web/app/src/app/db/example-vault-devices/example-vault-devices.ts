@@ -110,14 +110,6 @@ export class ExampleVaultDevices {
       this.notices?.pending().some((request) => request.tenantId === tenantId && request.scopeId === scopeId) ?? false
     );
   });
-
-  readonly backed = input(false);
-  protected readonly resourceLink = computed(() => {
-    const { tenantId, scopeId, objectId } = this.target();
-
-    return this.backed() ? ['/db-example/vault'] : ['/db-example', tenantId, scopeId, objectId];
-  });
-  protected readonly resourceParams = computed(() => (this.backed() ? this.target() : null));
   protected readonly spokenCode = computed(() => {
     const digits = this.pairing.code().replaceAll(' ', '').split('').join(' ');
 
@@ -129,6 +121,7 @@ export class ExampleVaultDevices {
 
   protected manualProof = '';
 
+  readonly backed = input(false);
   readonly review = input<string>();
   readonly rpId = input.required<string>();
 

@@ -102,7 +102,7 @@ export async function browserServer(observability?: Observability) {
       config: authConfig({ origin, rpId: 'localhost', secret: syntheticPersistenceSecret }),
     });
 
-    api.use('/api', createApp({ auth, exampleHarness: true, observability, basePath: '/api' }));
+    api.use('/api', createApp({ auth, observability, basePath: '/api' }));
 
     const launched = await chromium.launch({ headless: true });
 

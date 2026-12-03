@@ -45,9 +45,9 @@ async function expectCenteredCard(card: Locator): Promise<void> {
 test('opens the Vault navigation item without offering a separate vault when the API is unavailable', async ({
   page,
 }) => {
-  await page.route('**/api/example/{vault,cloud}/policy', (route) => route.fulfill({ status: 404 }));
+  await page.route('**/api/vault/policy', (route) => route.fulfill({ status: 404 }));
 
-  await page.goto('/app/en/db-example/vault');
+  await page.goto('/app/en/vault');
 
   await expect(page).toHaveURL(/\/auth\/sign-in/);
 
@@ -55,15 +55,15 @@ test('opens the Vault navigation item without offering a separate vault when the
 
   const primary = page.locator('app-sidebar').getByRole('navigation', { name: 'Primary navigation' });
 
-  await expect(primary.getByRole('link').last()).toHaveText('Vault example');
+  await expect(primary.getByRole('link').last()).toHaveText('Vault');
 
-  await expect(primary.getByRole('link', { name: 'Cloud example', exact: true })).toHaveCount(0);
+  await expect(primary.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Vault']);
 
-  await primary.getByRole('link', { name: 'Vault example', exact: true }).click();
+  await primary.getByRole('link', { name: 'Vault', exact: true }).click();
 
-  await expect(page).toHaveURL(/\/db-example\/vault$/);
+  await expect(page).toHaveURL(/\/vault$/);
 
-  await expect(page.getByRole('heading', { name: 'Vault example', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
 
   await expect(
     page.getByRole('status').filter({ hasText: 'The Vault backup service is unavailable right now.' }),
@@ -77,7 +77,7 @@ test('opens the Vault navigation item without offering a separate vault when the
 });
 
 test('shows an unavailable backup state in Spanish without enabling another storage mode', async ({ page }) => {
-  await page.route('**/api/example/vault/policy', async (route) => {
+  await page.route('**/api/vault/policy', async (route) => {
     const response = await route.fetch();
     const profile = await response.json();
 
@@ -88,7 +88,7 @@ test('shows an unavailable backup state in Spanish without enabling another stor
 
   await signup(page);
 
-  await page.goto('/app/es/db-example/vault');
+  await page.goto('/app/es/vault');
 
   const heading = page.getByRole('heading', { level: 1, name: /bóveda|vault/i });
 
@@ -109,7 +109,7 @@ test('sets up one synchronized Vault with an explicitly chosen PIN and reopens i
   test.slow();
   const email = await signup(page);
 
-  await page.goto('/app/en/db-example/vault');
+  await page.goto('/app/en/vault');
 
   const setup = page.getByRole('button', { name: 'Set up my vault', exact: true });
   const pinOption = page.getByRole('button', { name: 'Use a PIN on this device', exact: true });
@@ -223,7 +223,7 @@ test('sets up one synchronized Vault with an explicitly chosen PIN and reopens i
 
   await primary.getByRole('link', { name: 'Home', exact: true }).click();
 
-  await primary.getByRole('link', { name: 'Vault example', exact: true }).click();
+  await primary.getByRole('link', { name: 'Vault', exact: true }).click();
 
   await page.getByRole('button', { name: /Open vault/ }).click();
 
@@ -257,7 +257,7 @@ test('sets up one synchronized Vault with an explicitly chosen PIN and reopens i
 
   await page.goto('/app/en/db-example/cloud');
 
-  await expect(page.getByRole('button', { name: 'Create a test workspace' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 
   await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
 });
@@ -275,7 +275,7 @@ test.describe('Vault passkey setup in Chromium', () => {
     await passkeySignup(page);
 
     const registered = await credentialIds();
-    const directory = '/app/en/db-example/vault';
+    const directory = '/app/en/vault';
     const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
     const open = page.getByRole('button', { name: /^Open vault/ });
     const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
@@ -403,7 +403,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     expect(registered).toHaveLength(1);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Vault example', exact: true }).click();
+    await page.locator('app-sidebar').getByRole('link', { name: 'Vault', exact: true }).click();
 
     const setup = page.getByRole('button', { name: 'Set up my vault', exact: true });
 
@@ -433,7 +433,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page).toHaveURL(url);
 
-      await expect(page.getByRole('heading', { name: 'Vault example', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Vault', exact: true })).toBeVisible();
 
       await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
 
@@ -533,7 +533,7 @@ test.describe('Vault passkey setup in Chromium', () => {
     expect(passkeys).toEqual({ credentialIds: [ownedId] });
     expect(registered).toHaveLength(2);
 
-    await page.goto('/app/en/db-example/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -604,7 +604,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       cdp.on('WebAuthn.credentialAsserted', ({ credential }) => asserted.push(credential.credentialId));
 
-      await page.goto('/app/en/db-example/vault');
+      await page.goto('/app/en/vault');
 
       await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -659,7 +659,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     expect(registered).toHaveLength(1);
 
-    await page.goto('/app/en/db-example/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 

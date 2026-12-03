@@ -42,7 +42,7 @@ enableBackupObjects((objects) => ({
 }));
 it('commits both enrolled identities together and rejects mismatched recovery approval', async () => {
   const f = await fixture();
-  const created = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const created = await f.owner.call('/vault/workspaces/setup', 'POST', {});
   const target = exampleWorkspaceTargetSchema.parse(created.body);
   const primaryDevice = identity();
   const recoveryDevice = identity();
@@ -107,7 +107,7 @@ it('commits both enrolled identities together and rejects mismatched recovery ap
 
 it('invalidates backed Vault watchers after approval, revocation, and rotation', async () => {
   const f = await fixture();
-  const setup = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const setup = await f.owner.call('/vault/workspaces/setup', 'POST', {});
   const target = exampleWorkspaceTargetSchema.parse(setup.body);
   const primary = identity();
   const first = await boot({ ...f, target }, primary);
@@ -155,7 +155,7 @@ it('invalidates backed Vault watchers after approval, revocation, and rotation',
 it('requires owner confirmation and resumes deletion after a staged object or interrupted storage cleanup', async () => {
   const f = await fixture();
   const create = async () => {
-    const response = await f.owner.call('/example/vault/workspaces/setup', 'POST', { additional: true });
+    const response = await f.owner.call('/vault/workspaces/setup', 'POST', { additional: true });
 
     return exampleWorkspaceTargetSchema.parse(response.body);
   };
@@ -166,7 +166,7 @@ it('requires owner confirmation and resumes deletion after a staged object or in
 
   await boot({ ...f, target: other }, identity());
 
-  const endpoint = `/example/vault/workspaces/${target.tenantId}/${target.scopeId}`;
+  const endpoint = `/vault/workspaces/${target.tenantId}/${target.scopeId}`;
   const removal = (scopeId = target.scopeId) => f.owner.call(endpoint, 'DELETE', { confirmScopeId: scopeId });
 
   await expect(removal(other.scopeId)).resolves.toMatchObject({ status: 403 });
@@ -189,13 +189,13 @@ it('requires owner confirmation and resumes deletion after a staged object or in
   });
 
   await expect(
-    f.owner.call(`/example/vault/workspaces/${f.tenant.tenantId}/${f.tenant.scopeId}`, 'DELETE', {
+    f.owner.call(`/vault/workspaces/${f.tenant.tenantId}/${f.tenant.scopeId}`, 'DELETE', {
       confirmScopeId: f.tenant.scopeId,
     }),
   ).resolves.toMatchObject({ status: 403 });
 
   await expect(
-    f.owner.call(`/example/vault/workspaces/${f.target.tenantId}/${f.target.scopeId}`, 'DELETE', {
+    f.owner.call(`/vault/workspaces/${f.target.tenantId}/${f.target.scopeId}`, 'DELETE', {
       confirmScopeId: f.target.scopeId,
     }),
   ).resolves.toMatchObject({ status: 403 });
@@ -238,7 +238,7 @@ it('requires owner confirmation and resumes deletion after a staged object or in
 
     await expect(f.owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({ status: 409 });
 
-    const directory = '/example/vault/workspaces';
+    const directory = '/vault/workspaces';
     const cachedClient = exampleVaultWorkspacePageSchema.shape.items.element.omit({ deletingBackup: true }).array();
     const legacy = await f.owner.call(directory);
 
@@ -252,6 +252,14 @@ it('requires owner confirmation and resumes deletion after a staged object or in
         expect.objectContaining({ scopeId: other.scopeId, deletingBackup: false }),
       ]),
     );
+    const firstPage = await f.owner.call(`${directory}?includeDeleting=true&limit=1`);
+
+    expect(firstPage.body.items).toEqual(current.body.items.slice(0, 1));
+    expect(firstPage.body.next).toBe(firstPage.body.items[0].scopeId);
+    const lastPage = await f.owner.call(`${directory}?includeDeleting=true&limit=1&after=${firstPage.body.next}`);
+
+    expect(lastPage.body.items).toEqual(current.body.items.slice(1));
+    expect(lastPage.body.next).toBeNull();
   } finally {
     fault = undefined;
   }
@@ -266,7 +274,7 @@ it('requires owner confirmation and resumes deletion after a staged object or in
   await expect(f.owner.call(`${vaultBase(other)}/devices`)).resolves.toMatchObject({ status: 200 });
 
   await expect(
-    f.owner.call(`/example/vault/workspaces/${other.tenantId}/${other.scopeId}`, 'DELETE', {
+    f.owner.call(`/vault/workspaces/${other.tenantId}/${other.scopeId}`, 'DELETE', {
       confirmScopeId: other.scopeId,
     }),
   ).resolves.toMatchObject({ status: 200 });

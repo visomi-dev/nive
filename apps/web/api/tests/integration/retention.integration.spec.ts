@@ -15,8 +15,10 @@ import { authorize, boot, identity, push, request, vaultBase } from './support/v
 const { records, commands } = persistenceSchema;
 const { opaqueEvents: events, opaqueUnits: units, opaqueStreams: streams, opaqueCommands, keyChallenges } = vaultSchema;
 const ago = (days: number) => new Date(Date.now() - days * retentionDayMs);
+const fixtureScope = (target: { tenantId: string; scopeId: string }) =>
+  base(target).replace('/vault/', '/vault/fixtures/');
 const maintainPath = (f: Awaited<ReturnType<typeof fixture>>, domain = 'operations') =>
-  `${base(f.target)}/domains/${domain}/maintenance`;
+  `${fixtureScope(f.target)}/domains/${domain}/maintenance`;
 const scoped = (table: typeof events | typeof units | typeof streams, f: Awaited<ReturnType<typeof fixture>>) =>
   and(eq(table.tenantId, f.target.tenantId), eq(table.scopeId, f.target.scopeId));
 
@@ -30,7 +32,9 @@ describe('explicit bounded persistence retention', () => {
     const denied = await f.member.call(maintainPath(f), 'POST', { limit: 10 });
     const outsider = await f.outsider.call(maintainPath(f), 'POST', { limit: 10 });
     const invalid = await f.owner.call(maintainPath(f), 'POST', { limit: 101, now: Date.now() });
-    const wrongScope = await f.owner.call(`${base(f.group)}/domains/operations/maintenance`, 'POST', { limit: 1 });
+    const wrongScope = await f.owner.call(`${fixtureScope(f.group)}/domains/operations/maintenance`, 'POST', {
+      limit: 1,
+    });
     const unknown = await f.owner.call(maintainPath(f, 'missing-domain'), 'POST', { limit: 1 });
     const result = await f.owner.call(maintainPath(f), 'POST', { limit: 1 });
     const current = await f.owner.call(`${collection(f.target)}/${record.body.id}`);

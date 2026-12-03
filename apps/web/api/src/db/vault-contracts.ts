@@ -37,7 +37,7 @@ const base = {
   tags: ['persistence'],
   security: csrfSecurity,
   description:
-    'Opt-in provisional v1. Current scope authority is checked on every operation. No plaintext fallback; PRF and device key possession are separate from cloud authentication.',
+    'Each operation checks current scope authority. Vault unlock and device key possession are separate from account authentication.',
 };
 
 export const vaultContracts = {
@@ -47,7 +47,7 @@ export const vaultContracts = {
     method: 'get',
     path: '/pairing-requests',
     operationId: 'vault_pairing_requests',
-    summary: 'Find pending requests for the current account’s Vault Example workspaces',
+    summary: 'Find pending requests for the current account’s Vault workspaces',
     request: z.object({}),
     responses: response(exampleVaultPairingListSchema),
   }),
@@ -56,7 +56,7 @@ export const vaultContracts = {
     method: 'post',
     path: pairingPath,
     operationId: 'vault_pairing_publish',
-    summary: 'Publish a proved Vault Example request for review',
+    summary: 'Publish a proved Vault request for review',
     request: z.object({ params: targetSchema, body: deviceProofSchema }),
     responses: response(deviceProofSchema),
   }),
@@ -66,7 +66,7 @@ export const vaultContracts = {
     method: 'get',
     path: `${pairingPath}/:id`,
     operationId: 'vault_pairing_read',
-    summary: 'Read a currently pending Vault Example request',
+    summary: 'Read a currently pending Vault request',
     request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
     responses: response(deviceProofSchema),
   }),
@@ -75,7 +75,7 @@ export const vaultContracts = {
     method: 'delete',
     path: `${pairingPath}/:id`,
     operationId: 'vault_pairing_cancel',
-    summary: 'Retire the current account’s active Vault Example request',
+    summary: 'Retire the current account’s active Vault request',
     request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
     responses: response(z.strictObject({ cancelled: z.literal(true) })),
   }),

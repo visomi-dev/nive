@@ -1,17 +1,17 @@
 import { Service, inject } from '@angular/core';
 import { Router, type UrlTree } from '@angular/router';
 
-import type { ExampleTarget } from '../../example-contracts';
+import type { ExampleTarget } from '../db/example-contracts';
 
 @Service({ autoProvided: false })
-export class VaultExampleNavigation {
+export class VaultNavigation {
   private readonly router = inject(Router);
 
   private destination: { tree: UrlTree; target: ExampleTarget } | undefined;
   private viewNavigationId: number | undefined;
 
   async switchView(locked: boolean, target: ExampleTarget): Promise<void> {
-    const path = locked ? '/vault/unlock' : '/db-example/vault';
+    const path = locked ? '/vault/unlock' : '/vault';
     const tree = this.router.createUrlTree([path], { queryParams: target });
     const destination = { tree, target };
 

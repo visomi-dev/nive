@@ -36,13 +36,13 @@ test('keeps the continuous shell, compact navigation and nested account destinat
   const privacy = sidebar.getByRole('link', { name: 'Privacy', exact: true });
   const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
   const expand = page.getByRole('button', { name: 'Expand sidebar' });
-  const vault = navigation.getByRole('link', { name: 'Vault example' });
+  const vault = navigation.getByRole('link', { name: 'Vault' });
 
   await expect(brand).toHaveCount(1);
 
   await expect(brand).toHaveAttribute('href', '/app/en/home');
 
-  await expect(navigation.getByRole('link')).toHaveText(['Home', 'Cloud example', 'Vault example']);
+  await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Vault']);
 
   await expect(navigation.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
@@ -57,6 +57,15 @@ test('keeps the continuous shell, compact navigation and nested account destinat
   await expect(page.getByRole('link', { name: 'Privacy', exact: true })).toHaveCount(1);
 
   await expect(privacy).toHaveAttribute('href', '/en/privacy/');
+
+  await main.evaluate((element) => {
+    const fixture = document.createElement('div');
+
+    fixture.setAttribute('data-scroll-fixture', '');
+    fixture.setAttribute('aria-hidden', 'true');
+    fixture.style.minHeight = '2000px';
+    element.append(fixture);
+  });
 
   await expect
     .poll(() =>
@@ -87,7 +96,10 @@ test('keeps the continuous shell, compact navigation and nested account destinat
   expect(afterScroll).toEqual(beforeScroll);
   expect(documentScroll).toBe(0);
 
-  await main.evaluate((element) => element.scrollTo({ top: 0, behavior: 'instant' }));
+  await main.evaluate((element) => {
+    element.scrollTo({ top: 0, behavior: 'instant' });
+    element.querySelector('[data-scroll-fixture]')?.remove();
+  });
 
   await capture(page, info, 'shell-desktop-expanded-en.png');
 
@@ -123,9 +135,9 @@ test('keeps the continuous shell, compact navigation and nested account destinat
 
   await expect(sidebar).toHaveCSS('width', '72px');
 
-  await expect(vault).toHaveAttribute('title', 'Vault example');
+  await expect(vault).toHaveAttribute('title', 'Vault');
 
-  await expect(vault.getByText('Vault example')).toHaveCSS('position', 'absolute');
+  await expect(vault.getByText('Vault')).toHaveCSS('position', 'absolute');
 
   await expect(vault.locator('svg')).toBeVisible();
 
@@ -253,7 +265,7 @@ test('keeps the continuous shell, compact navigation and nested account destinat
 
     backgrounds.add(disclosureBackground);
 
-    await drawer.getByRole('link', { name: 'Ejemplo de bóveda' }).focus();
+    await drawer.getByRole('link', { name: 'Bóveda' }).focus();
 
     await page.keyboard.press('Tab');
 
@@ -307,50 +319,18 @@ test('keeps the continuous shell, compact navigation and nested account destinat
   await expect(menu).toBeFocused();
 });
 
-test('changes the synthetic Home chart and its accessible table in each locale', async ({ page }, info) => {
+test('opens Personal finances from the localized Home page with the keyboard', async ({ page }, info) => {
   await page.setViewportSize({ width: 1366, height: 900 });
-
-  await page.emulateMedia({ colorScheme: 'light' });
 
   await signup(page);
 
-  const chart = page.getByRole('img', { name: 'Checks by day' });
-  const table = page.getByRole('table', { name: 'Daily totals' });
-  const seven = page.getByRole('button', { name: '7 days' });
+  const main = page.getByRole('main');
 
-  await expect(page.getByText(/fixed, synthetic data/)).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 
-  await expect(chart).toHaveAttribute('aria-describedby', 'example-chart-summary');
+  await expect(main.getByText('Use Nive to organize your personal finances.')).toBeVisible();
 
-  await expect(table.getByRole('row')).toHaveCount(15);
-
-  const series = chart.locator('polyline');
-  const full = await series.getAttribute('points');
-  const lightStroke = await series.evaluate((element) => getComputedStyle(element).stroke);
-
-  await page.getByRole('link', { name: 'Review security' }).focus();
-
-  await page.keyboard.press('Tab');
-
-  await expect(seven).toBeFocused();
-
-  await page.keyboard.press('Enter');
-
-  await expect(seven).toHaveAttribute('aria-pressed', 'true');
-
-  await expect(seven).toBeFocused();
-
-  const visibleFocus = await seven.evaluate((element) => element.matches(':focus-visible'));
-
-  expect(visibleFocus).toBe(true);
-
-  await expect(table.getByRole('row')).toHaveCount(8);
-
-  await expect(series).not.toHaveAttribute('points', full!);
-
-  await expect(page.getByRole('status').filter({ hasText: /checks over 7 days/ })).toBeVisible();
-
-  await capture(page, info, 'dashboard-desktop-en.png');
+  await capture(page, info, 'home-desktop-en.png');
 
   await page.setViewportSize({ width: 320, height: 750 });
 
@@ -360,34 +340,23 @@ test('changes the synthetic Home chart and its accessible table in each locale',
 
   await expect(page).toHaveURL(/\/app\/es\/home$/);
 
-  await expect(page.getByRole('heading', { name: 'Tablero de ejemplo' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
 
-  const localizedChart = page.getByRole('img', { name: 'Pruebas por día' });
+  const personal = main.getByRole('link', { name: 'Finanzas personales', exact: true });
 
-  await expect(localizedChart).toBeVisible();
-
-  await expect(localizedChart.locator('polyline')).not.toHaveCSS('stroke', lightStroke);
-
-  const localizedTable = page.getByRole('table', { name: 'Totales por día' });
-
-  await expect(localizedTable.getByRole('row')).toHaveCount(15);
-
-  const fitsCard = await localizedTable.evaluate((element) => {
-    const card = element.parentElement!;
-    const rightEdge = card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight);
-
-    return element.getBoundingClientRect().right <= rightEdge;
-  });
-
-  expect(fitsCard).toBe(true);
+  await expect(personal).toHaveAttribute('href', '/app/es/personal');
 
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
   expect(scrollWidth).toBeLessThanOrEqual(320);
 
-  await page.getByRole('img', { name: 'Pruebas por día' }).scrollIntoViewIfNeeded();
+  await capture(page, info, 'home-mobile-es.png');
 
-  await capture(page, info, 'dashboard-mobile-es.png');
+  await personal.press('Enter');
+
+  await expect(page).toHaveURL(/\/app\/es\/personal$/);
+
+  await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
 });
 
 test('switches the marketing website language with compact localized links', async ({ page }) => {

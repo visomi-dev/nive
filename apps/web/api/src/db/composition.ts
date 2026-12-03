@@ -1,4 +1,4 @@
-import { developmentPersistencePolicy, parseProductPolicy, type ProductPolicy } from '@visomi-stack/shared-db';
+import { parseProductPolicy, type ProductPolicy } from '@visomi-stack/shared-db';
 
 /** Current adapters fail composition rather than pretending unsupported server capabilities exist. */
 export function validatePersistenceComposition(input: ProductPolicy): ProductPolicy {
@@ -43,11 +43,4 @@ export function validatePersistenceComposition(input: ProductPolicy): ProductPol
   }
 
   return policy;
-}
-
-/** Explicit development composition; never selects a real product's recovery/custody policy. */
-export function persistenceExample(environment: Record<string, string | undefined>): ProductPolicy | undefined {
-  const policy = developmentPersistencePolicy(environment);
-
-  return policy ? validatePersistenceComposition(policy) : undefined;
 }

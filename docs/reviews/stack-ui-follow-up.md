@@ -17,7 +17,7 @@ The network records include the approved endpoint paths, body fields, and respon
 
 The account-email and new-device email-code forms submit when the native six-digit input becomes complete. Typing, formatted paste, and synthetic autofill replacement use the same input. The length remains in the accessible description. A visible live status accompanies verification, and the existing error alert receives focus on failure. A new entry is required for another request. The password challenge keeps its Start again destination as a text link. Authenticator and backup codes, recovery, confirmation flows, and vault PINs keep their existing submission behavior. The browser coverage simulates the autofill event that populates the native field. System autofill on a physical device remains unverified. [Browser form reference](https://web.dev/articles/sms-otp-form)
 
-## upstream review Authenticated shell and upstream review example dashboard
+## Historical review of the authenticated shell and sample dashboard
 
 The inset panel keeps the toolbar and footer outside the content scroll area. Workspace can expand and collapse in the desktop sidebar. Compact mode keeps route icons, accessible names, and active styling. The account trigger opens a native popover with identity, Account, Security, an expandable group of existing security destinations, and the separated Sign out action. The mobile drawer has the same account destinations. Its account disclosure opts into a subtle Stack surface without a perimeter border or shadow. The native summary still toggles by keyboard and keeps its focus-visible outline. The desktop account trigger uses its raised floating popover. One brand link leads Home in each visible navigation surface.
 
@@ -38,7 +38,7 @@ upstream review uses shadcn’s dashboard hierarchy as a composition reference. 
 
 The chart and shell screenshots exercise the shared recipes in light and dark themes. Browser checks cover keyboard focus, pressed range controls, the changing series and accessible summary, table rows, compact labels, and native menu dismissal.
 
-## upstream review Vault example and second-device enrollment
+## upstream review Vault and second-device enrollment
 
 The example centers the controls in a constrained card. The six equal cells fill the card's content width. A fixed synthetic note and the PIN setup stay in the local browser's isolated example database. New setup uses the example's explicit PIN action. The unavailable-passkey wording appears only on a negative capability result. Stored bindings keep their own method, and cancellation retains its existing message and behavior.
 
@@ -89,7 +89,7 @@ The uncached Nx run passed 77 vault library tests, 357 API tests at the
 configured 100% coverage, 227 Angular tests, and 16 shared UI tests. The
 22 focused Playwright cases for the capability and drawer changes passed across the configured Chromium, Firefox,
 and WebKit projects. They included both email OTP flows, Chromium's virtual
-account passkey, local PIN reopen, the isolated Vault example, and the mobile
+account passkey, local PIN reopen, the isolated Vault, and the mobile
 account disclosure. The disclosure checks covered opening, closing, full
 drawer width, keyboard focus, both themes, and the desktop popover's raised
 surface.
@@ -101,7 +101,7 @@ encrypted-sync scope. Both obtain persistence solely from the existing opt-in
 development or test example selector. The only concrete synchronized
 `private-resources` manifest is the synthetic fixture. Its app route requires
 that exact manifest and the profile selector rejects production use. The
-production-capable Vault example has its own isolated browser-local database.
+production-capable Vault has its own isolated browser-local database.
 [Gateway composition](../../apps/web/gateway/src/main.ts) ·
 [Standalone API composition](../../apps/web/api/src/main.ts) ·
 [API mounting](../../apps/web/api/src/app.ts) ·
@@ -124,7 +124,7 @@ API confirms the exact synthetic policy for the current origin. It uses the
 existing Security route and profile guard. The development reference accepts
 the initial generation and fails closed if the scope needs historical grants or
 rotation handling. Requests are kept in the current page until pairing finishes.
-The browser-local Vault example and the Account/Sessions approval keep their
+The browser-local Vault and the Account/Sessions approval keep their
 separate roles. The default production composition has no supported scope for
 this feature. [Account approval contract](../../apps/web/api/src/auth/devices/contract.ts) ·
 upstream review custody ·

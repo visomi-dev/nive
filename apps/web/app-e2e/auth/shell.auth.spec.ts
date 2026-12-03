@@ -134,13 +134,16 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
   const dialog = page.getByRole('dialog');
 
   if (width < 1024) {
-    await expect(navbar.getByRole('link')).toHaveCount(2);
+    const labels =
+      locale === 'en' ? ['Home', 'Personal finances', 'Vault'] : ['Inicio', 'Finanzas personales', 'Bóveda'];
+
+    await expect(navbar.getByRole('link')).toHaveText(labels);
 
     await expect(navbar.getByRole('button')).toHaveText(locale === 'en' ? 'Menu' : 'Menú');
 
     await expect(navbar.locator('[aria-current="page"]')).toHaveCount(1);
 
-    await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(3);
+    await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(4);
 
     const menu = navbar.getByRole('button');
 

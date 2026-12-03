@@ -27,7 +27,7 @@
 
     @if (sidebarCompact()) {
       <div class="space-y-1">
-        @for (item of primaryItems(); track item.path) {
+        @for (item of primaryItems; track item.path) {
           <ng-container [ngTemplateOutlet]="workspaceLink" [ngTemplateOutletContext]="{ item, compact: true }" />
         }
       </div>
@@ -54,7 +54,7 @@
           </svg>
         </summary>
 
-        @for (item of primaryItems(); track item.path) {
+        @for (item of primaryItems; track item.path) {
           <ng-container [ngTemplateOutlet]="workspaceLink" [ngTemplateOutletContext]="{ item }" />
         }
       </details>
@@ -181,7 +181,7 @@
     <app-consent-notice
       placement="inline"
       class="contents lg:mx-auto lg:w-full lg:max-w-xl"
-      [class.vault-consent-column]="vaultExampleActive()"
+      [class.vault-consent-column]="vaultPageActive()"
     />
 
     @if (session.full()) {
@@ -208,7 +208,7 @@
   </div>
 
   <nav appUI="navbar" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
-    @for (item of navbarItems; track item.path) {
+    @for (item of primaryItems; track item.path) {
       <a
         appUI="nav-item"
         placement="navbar"
@@ -288,7 +288,7 @@
   </header>
 
   <nav class="space-y-2" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
-    @for (item of primaryItems(); track item.path) {
+    @for (item of primaryItems; track item.path) {
       <a
         appUI="nav-item"
         [routerLink]="item.path"

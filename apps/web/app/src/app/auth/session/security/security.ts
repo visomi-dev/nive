@@ -34,7 +34,7 @@ export class Security {
   protected readonly pairingRelyingParty = computed(() => {
     const profile = this.vaultProfile();
 
-    return profile && (this.pairingBackedSample() ? profile.objectBackups : profile.hybridHarness) ? profile.rpId : '';
+    return profile?.objectBackups && this.pairingBackedSample() ? profile.rpId : '';
   });
   protected readonly pairingTargets = computed(() => {
     const params = this.params();

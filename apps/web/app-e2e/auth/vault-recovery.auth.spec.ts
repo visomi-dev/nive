@@ -14,7 +14,7 @@ import {
   vaultUnlockUrl,
 } from './support/fixtures';
 
-const directory = '/app/en/db-example/vault';
+const directory = '/app/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
@@ -648,8 +648,6 @@ test('recovers a competing setup using one deliberately created passkey after ca
     await peer.goto(page.url());
 
     const security = await peer.getByRole('link', { name: 'Link a device', exact: true }).getAttribute('href');
-
-    await peer.route('**/example/cloud/policy', (route) => route.abort());
 
     await peer.goto(security!);
 

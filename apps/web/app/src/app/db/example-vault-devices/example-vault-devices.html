@@ -83,9 +83,7 @@
         This request is no longer available. Start a new request on the other device.
       </div>
     } @else if (pairing.paired()) {
-      <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
-        Open vault note
-      </a>
+      <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault note</a>
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
         @if (!backed()) {
@@ -102,7 +100,7 @@
           } @else {
             <ol class="list-decimal space-y-2 pl-5 text-sm">
               <li i18n="@@vaultPairingStartOnNewDevice">
-                On the new device, select this vault in Vault example, choose “Link a device,” and request pairing.
+                On the new device, select this vault in Vault, choose “Link a device,” and request pairing.
               </li>
 
               <li i18n="@@vaultPairingEnterCodeHere">
@@ -186,9 +184,7 @@
           <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
         }
 
-        <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
-          Open vault note
-        </a>
+        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault note</a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {

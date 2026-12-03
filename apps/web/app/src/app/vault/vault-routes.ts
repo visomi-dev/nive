@@ -1,21 +1,20 @@
 import type { Routes } from '@angular/router';
 
-import { DatabaseExample } from '../example';
-import { VaultUnlock } from '../../../vault/unlock/vault-unlock';
-import { vaultUnlockTargetGuard } from '../../../vault/unlock/vault-unlock-target';
-
-import { VaultExample } from './vault-example';
+import { VaultPage } from './vault-page';
+import { VaultUnlock } from './unlock/vault-unlock';
+import { vaultUnlockTargetGuard } from './unlock/vault-unlock-target';
+import { VaultShell } from './vault-shell';
 
 export const vaultRoutes: Routes = [
   {
     path: '',
-    component: VaultExample,
+    component: VaultShell,
     data: { backedSample: true },
     // Load both views on entry so an open vault can still be locked and unlocked offline.
     children: [
-      { path: 'db-example/vault', pathMatch: 'full', component: DatabaseExample },
+      { path: '', pathMatch: 'full', component: VaultPage },
       {
-        path: 'vault/unlock',
+        path: 'unlock',
         component: VaultUnlock,
         data: { vaultUnlock: true },
         canActivate: [vaultUnlockTargetGuard],

@@ -20,7 +20,7 @@ import {
 } from './support/fixtures';
 
 function persistenceRequestBody(request: Request): string {
-  return request.url().includes('/api/example/vault/') ? (request.postData() ?? '') : '';
+  return request.url().includes('/api/vault/') ? (request.postData() ?? '') : '';
 }
 
 async function replicaNote(page: Page, objectId: string): Promise<{ pending?: DataEnvelope; stored?: DataEnvelope }> {
@@ -130,7 +130,7 @@ async function rejectLoginOnlyWatch(context: BrowserContext, origin: string) {
 }
 
 async function publishNote(page: Page, note: string) {
-  const panel = page.locator('app-database-example');
+  const panel = page.locator('app-vault-page');
 
   const editor = panel.getByLabel('Your note', { exact: true });
 
@@ -146,7 +146,7 @@ async function publishNote(page: Page, note: string) {
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 }
 
-test('backs up the Vault Example note to private object storage and restores it only after recipient pairing', async ({
+test('backs up the Vault note to private object storage and restores it only after recipient pairing', async ({
   page,
   context,
   browser,
@@ -181,11 +181,11 @@ test('backs up the Vault Example note to private object storage and restores it 
   page.on('request', observe);
   const email = await signup(page);
 
-  await page.goto('/app/en/db-example/vault');
+  await page.goto('/app/en/vault');
 
-  const panel = page.locator('app-database-example');
+  const panel = page.locator('app-vault-page');
 
-  await expect(page.getByRole('heading', { name: 'Vault example', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
 
   await panel.getByRole('button', { name: 'Set up my vault' }).click();
 
@@ -422,7 +422,7 @@ test('backs up the Vault Example note to private object storage and restores it 
     expect(proof.deviceId).toBe(original.deviceId);
 
     const readPairing = await outsiderContext.request.get(`${devicePath.href}/${proof.requestId}`);
-    const outsiderRequests = await outsiderContext.request.get('/api/example/vault/pairing-requests');
+    const outsiderRequests = await outsiderContext.request.get('/api/vault/pairing-requests');
     const outsiderPending = await outsiderRequests.json();
 
     expect(readPairing.ok()).toBe(false);
@@ -517,7 +517,7 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     const indicator = recipient.locator('app-vault-sync-indicator');
     const indicatorStatus = indicator.getByRole('status');
-    const peerPanel = recipient.locator('app-database-example');
+    const peerPanel = recipient.locator('app-vault-page');
     const draft = peerPanel.getByLabel('Your note', { exact: true });
 
     await expect(indicatorStatus).toHaveText('Vault synced');
@@ -596,7 +596,7 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await expect(recipient).toHaveURL(vaultUnlockUrl(localized));
 
-    const restoredPanel = recipient.locator('app-database-example');
+    const restoredPanel = recipient.locator('app-vault-page');
 
     await expect(recipient.getByRole('heading', { name: 'Abre tu bóveda', level: 1 })).toBeVisible();
 

@@ -14,16 +14,7 @@ export class DatabaseHttp {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
-  vault(path: string, body?: unknown, signal?: AbortSignal, method?: string): Promise<unknown> {
-    return this.request('vault', path, body, signal, method);
-  }
-
-  cloud(path: string, body?: unknown, signal?: AbortSignal, method?: string): Promise<unknown> {
-    return this.request('cloud', path, body, signal, method);
-  }
-
-  private async request(
-    example: 'vault' | 'cloud',
+  async vault(
     path: string,
     body?: unknown,
     signal?: AbortSignal,
@@ -48,7 +39,7 @@ export class DatabaseHttp {
     const timeout = setTimeout(cancel, 15_000);
 
     try {
-      const url = `/api/example/${example}${path}`;
+      const url = `/api/vault${path}`;
       const request = this.http.request<unknown>(method, url, { body, transferCache: false });
       const result = await firstValueFrom(request.pipe(takeUntil(fromEvent(controller.signal, 'abort'))));
 

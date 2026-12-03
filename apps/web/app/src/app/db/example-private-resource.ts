@@ -45,7 +45,7 @@ type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerI
   abortSignal: AbortSignal;
 };
 
-/** Synthetic consumer of the common protocol. Its manifest is fixed in code, independent of a cloud response. */
+/** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })
 export class ExamplePrivateResource {
   private readonly api = inject(DatabaseHttp);

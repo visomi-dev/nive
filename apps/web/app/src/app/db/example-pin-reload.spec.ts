@@ -14,8 +14,8 @@ import { ExamplePrivateResource } from './example-private-resource';
 import { ExampleVaultProfile } from './example-vault-profile';
 import { ExampleVaultWorkspaces } from './example-vault-workspaces';
 import { ExampleWorkspace } from './example-workspace';
-import { VaultExample } from './example/vault/vault-example';
-import { VaultExampleNavigation } from './example/vault/vault-example-navigation';
+import { VaultShell } from './../vault/vault-shell';
+import { VaultNavigation } from './../vault/vault-navigation';
 
 @Component({ selector: 'app-test-vault-content', template: '' })
 class TestVaultContent {}
@@ -56,10 +56,10 @@ it.each([
       provideRouter([
         {
           path: '',
-          component: VaultExample,
+          component: VaultShell,
           data: { backedSample: true },
           children: [
-            { path: 'db-example/vault', component: TestVaultContent },
+            { path: 'vault', component: TestVaultContent },
             { path: 'vault/unlock', component: VaultUnlock, data: { vaultUnlock: true } },
           ],
         },
@@ -74,12 +74,12 @@ it.each([
         },
       },
     ],
-  }).overrideComponent(VaultExample, {
+  }).overrideComponent(VaultShell, {
     set: {
       providers: [
         ExampleWorkspace,
         ExampleVaultProfile,
-        VaultExampleNavigation,
+        VaultNavigation,
         { provide: DatabaseHttp, useValue: { vault: request } },
         {
           provide: ExampleVaultWorkspaces,
@@ -121,7 +121,7 @@ it.each([
   const query = `?${new URLSearchParams(target)}`;
   const router = TestBed.inject(Router);
 
-  await harness.navigateByUrl(`/db-example/vault${query}`, VaultExample);
+  await harness.navigateByUrl(`/vault${query}`, VaultShell);
 
   const workspace = harness.routeDebugElement!.injector.get(ExampleWorkspace);
   const input = () => harness.routeNativeElement?.querySelector<HTMLInputElement>('input');
@@ -144,7 +144,7 @@ it.each([
 
   await workspace.unlockWithPin();
 
-  await vi.waitFor(() => expect(router.url).toBe(`/db-example/vault${query}`));
+  await vi.waitFor(() => expect(router.url).toBe(`/vault${query}`));
 
   expect(unlock).toHaveBeenCalledExactlyOnceWith(target, '', false, expect.objectContaining({ byteLength: 6 }), {
     mode: 'local',

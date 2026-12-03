@@ -1,20 +1,20 @@
 import { Component, effect, inject, untracked } from '@angular/core';
 import { ActivatedRoute, RouterOutlet } from '@angular/router';
 
-import { ExampleWorkspace } from '../../example-workspace';
-import { exampleWorkspaceProviders } from '../../example-workspace-providers';
+import { ExampleWorkspace } from '../db/example-workspace';
+import { exampleWorkspaceProviders } from '../db/example-workspace-providers';
 
-import { VaultExampleNavigation } from './vault-example-navigation';
+import { VaultNavigation } from './vault-navigation';
 
 @Component({
-  selector: 'app-vault-example',
+  selector: 'app-vault-shell',
   imports: [RouterOutlet],
   providers: exampleWorkspaceProviders,
-  templateUrl: './vault-example.html',
+  templateUrl: './vault-shell.html',
 })
-export class VaultExample {
+export class VaultShell {
   private readonly route = inject(ActivatedRoute);
-  private readonly navigation = inject(VaultExampleNavigation);
+  private readonly navigation = inject(VaultNavigation);
   private readonly workspace = inject(ExampleWorkspace);
 
   private readonly showWorkspaceOrUnlock = effect(() => {

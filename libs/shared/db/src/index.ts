@@ -1,8 +1,6 @@
 export * from './lib/policy';
 export {
   syntheticHybridPolicy,
-  developmentPersistencePolicy,
-  developmentPersistenceDemos,
   exampleWorkspaceTargetSchema,
   exampleVaultTargetSchema,
   exampleVaultPairingLinkSchema,

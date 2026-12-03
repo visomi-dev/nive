@@ -105,7 +105,7 @@ export class Access {
     });
   }
 
-  async startExampleVault(actor: SessionActor, additional = false) {
+  async startVault(actor: SessionActor, additional = false) {
     return this.database.transaction(async (tx) => {
       // The account row lock is shared by setup and bootstrap, including requests from other sessions.
       await this.identity(tx, actor);
@@ -116,7 +116,7 @@ export class Access {
         return pending;
       }
 
-      const [enrolled] = await this.exampleWorkspaces(tx, actor.principal.id, true).limit(1);
+      const [enrolled] = await this.vaultWorkspaces(tx, actor.principal.id).limit(1);
 
       if (enrolled && !additional) {
         return null;
@@ -133,43 +133,38 @@ export class Access {
     });
   }
 
-  async listExampleWorkspaces(
+  async listVaultWorkspaces(
     actor: SessionActor,
-    objectBackup: boolean,
     { after, limit, includeDeleting }: { after?: string; limit: number; includeDeleting?: string },
   ) {
     return this.database.transaction(async (tx) => {
       await this.identity(tx, actor);
 
-      const rows = await this.exampleWorkspaces(
-        tx,
-        actor.principal.id,
-        objectBackup,
-        after,
-        includeDeleting === 'true',
-      ).limit(limit + 1);
+      const rows = await this.vaultWorkspaces(tx, actor.principal.id, after, includeDeleting === 'true').limit(
+        limit + 1,
+      );
       const page = rows.slice(0, limit);
-      const pending = await (objectBackup ? this.pendingVault(tx, actor.principal.id) : []);
+      const pending = await this.pendingVault(tx, actor.principal.id);
 
       return {
         items: page.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
         next: rows.length > limit ? page.at(-1)!.scopeId : null,
-        ...(objectBackup && { pendingSetup: pending.length > 0 }),
+        pendingSetup: pending.length > 0,
       };
     });
   }
 
-  async listExampleVaultPairings(actor: SessionActor) {
+  async listVaultPairings(actor: SessionActor) {
     return this.database.transaction(async (tx) => {
       await this.identity(tx, actor);
 
-      const workspaces = this.exampleWorkspaces(tx, actor.principal.id, true).as('pairing_workspaces');
+      const workspaces = this.vaultWorkspaces(tx, actor.principal.id).as('pairing_workspaces');
 
       return tx
         .select({
           tenantId: keyChallenges.tenantId,
           scopeId: keyChallenges.scopeId,
-          objectId: sql<string>`coalesce(${workspaces.objectId!}, ${keyChallenges.scopeId})`,
+          objectId: sql<string>`coalesce(${workspaces.objectId}, ${keyChallenges.scopeId})`,
           requestId: keyChallenges.id,
         })
         .from(keyChallenges)
@@ -477,13 +472,7 @@ export class Access {
       .limit(1);
   }
 
-  private exampleWorkspaces(
-    tx: Transaction,
-    userId: string,
-    objectBackup: boolean,
-    after?: string,
-    includeDeleting = false,
-  ) {
+  private vaultWorkspaces(tx: Transaction, userId: string, after?: string, includeDeleting = false) {
     const directGrant = alias(grants, 'workspace_grant');
     const rootGrant = alias(grants, 'workspace_root_grant');
     const objectId = sql<string | null>`(
@@ -499,14 +488,14 @@ export class Access {
       .filter(([, allowed]) => allowed.includes('read'))
       .map(([role]) => role);
 
-    // Both example products create direct resource children. The nearer grant has precedence.
+    // Vaults are direct resource children. The nearer grant has precedence.
     return tx
       .select({
         tenantId: sql<string>`${tenants.id}`.as('workspace_tenant_id'),
         scopeId: sql<string>`${scopes.id}`.as('workspace_scope_id'),
         createdAt: tenants.createdAt,
         owner: memberships.owner,
-        ...(objectBackup ? { objectId } : {}),
+        objectId,
         ...(includeDeleting ? { deletingBackup: scopes.deletingBackup } : {}),
       })
       .from(memberships)
@@ -535,10 +524,10 @@ export class Access {
           eq(tenants.product, this.manifest.product),
           eq(tenants.policyHash, this.policyHash),
           eq(scopes.kind, 'resource'),
-          eq(scopes.objectBackup, objectBackup),
+          eq(scopes.objectBackup, true),
           or(eq(memberships.owner, true), inArray(sql`coalesce(${directGrant.role}, ${rootGrant.role})`, readable)),
-          objectBackup ? exists(vaultRegistry(tx, true)) : undefined,
-          objectBackup && !includeDeleting ? eq(scopes.deletingBackup, false) : undefined,
+          exists(vaultRegistry(tx, true)),
+          includeDeleting ? undefined : eq(scopes.deletingBackup, false),
           after ? gt(scopes.id, after) : undefined,
         ),
       )

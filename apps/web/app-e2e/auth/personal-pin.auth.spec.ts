@@ -5,7 +5,7 @@ test('creates a personal vault with a PIN without passkeys and reopens the saved
 
   await signup(page);
 
-  await page.getByRole('link', { name: 'Personal finances', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
   const vault = page.getByRole('region', { name: 'Personal vault', exact: true });
   const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });

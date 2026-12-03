@@ -20,7 +20,7 @@ export type EmbeddedAuthentication = {
   };
 };
 export type ApiModule = {
-  exampleApiVersion?: 1;
+  vaultApiVersion?: 1;
   createBackupObjects?: (environment: NodeJS.ProcessEnv) => BackupObjects | undefined;
   createApp: (options: {
     observability?: Observability;
@@ -29,7 +29,6 @@ export type ApiModule = {
     authMode: 'inherited';
     errorMode: 'inherited';
     helmetMode: 'inherited';
-    exampleHarness?: boolean;
     backupObjects?: BackupObjects;
   }) => RequestHandler;
   authConfig: (input: {

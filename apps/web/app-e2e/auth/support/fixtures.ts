@@ -98,7 +98,7 @@ export async function saveRecoveryKey(page: Page) {
 export function vaultUnlockUrl(workspace: string | URL): string {
   const url = new URL(workspace);
 
-  url.pathname = url.pathname.replace(/\/db-example\/vault$/, '/vault/unlock');
+  url.pathname = url.pathname.replace(/\/vault$/, '/vault/unlock');
 
   return url.href;
 }

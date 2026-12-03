@@ -3,7 +3,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
 
-const directory = '/app/en/db-example/vault';
+const directory = '/app/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });

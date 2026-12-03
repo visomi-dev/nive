@@ -422,17 +422,9 @@
         <source>Home</source>
         <target>Inicio</target>
       </trans-unit>
-      <trans-unit id="authWelcomeDescription" datatype="html">
-        <source>Open Account to update your email or Security to change how you sign in.</source>
-        <target>Ve a Cuenta para actualizar tu correo o a Seguridad para cambiar cómo inicias sesión.</target>
-      </trans-unit>
       <trans-unit id="authManageAccount" datatype="html">
         <source>Manage account</source>
         <target>Administrar cuenta</target>
-      </trans-unit>
-      <trans-unit id="authReviewSecurity" datatype="html">
-        <source>Review security</source>
-        <target>Revisar seguridad</target>
       </trans-unit>
       <trans-unit id="authNotFound" datatype="html">
         <source>Page not found</source>
@@ -1066,82 +1058,6 @@
         <source>Use your current password</source>
         <target>Usar tu contraseña actual</target>
       </trans-unit>
-      <trans-unit id="persistenceExampleHeading" datatype="html">
-        <source>Hybrid persistence example</source>
-        <target>Ejemplo de persistencia híbrida</target>
-      </trans-unit>
-      <trans-unit id="persistenceExampleDescription" datatype="html">
-        <source>This development example uses test workspaces. The service can read account identity and operational notes. Unlock private resources separately on this device.</source>
-        <target>Este ejemplo de desarrollo usa espacios de prueba. El servicio puede leer la identidad de la cuenta y las notas operativas. Para abrir recursos privados, desbloquéalos en este dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="persistenceExampleUnavailable" datatype="html">
-        <source>Set up the development profile to use this example.</source>
-        <target>Configura el perfil de desarrollo para usar este ejemplo.</target>
-      </trans-unit>
-      <trans-unit id="persistenceCreateWorkspace" datatype="html">
-        <source>Create a test workspace</source>
-        <target>Crear un espacio de prueba</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudHeading" datatype="html">
-        <source>Operational note · service-readable</source>
-        <target>Nota operativa · legible por el servicio</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudLabel" datatype="html">
-        <source>Operational content</source>
-        <target>Contenido operativo</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudDescription" datatype="html">
-        <source>Authorized services can read and process the contents of this note.</source>
-        <target>Los servicios autorizados pueden leer y procesar el contenido de esta nota.</target>
-      </trans-unit>
-      <trans-unit id="persistenceSaveCloud" datatype="html">
-        <source>Save operational note</source>
-        <target>Guardar nota operativa</target>
-      </trans-unit>
-      <trans-unit id="vaultHeading" datatype="html">
-        <source>Private resource</source>
-        <target>Recurso privado</target>
-      </trans-unit>
-      <trans-unit id="persistencePrivateLimits" datatype="html">
-        <source> Private content is encrypted before synchronization. This synthetic profile has no recovery: losing all usable keys can permanently lose access. Password reset does not recover private content. </source>
-        <target>El contenido privado se cifra antes de sincronizarse. Este perfil sintético no tiene recuperación: perder todas las claves utilizables puede impedir el acceso de forma permanente. Restablecer la contraseña no recupera el contenido privado.</target>
-      </trans-unit>
-      <trans-unit id="vaultUnlock" datatype="html">
-        <source>Unlock with a passkey</source>
-        <target>Desbloquear con una clave de acceso</target>
-      </trans-unit>
-      <trans-unit id="persistenceInitializePrivate" datatype="html">
-        <source>Set up an empty private resource</source>
-        <target>Configurar un recurso privado vacío</target>
-      </trans-unit>
-      <trans-unit id="vaultPrivateText" datatype="html">
-        <source>Private text</source>
-        <target>Texto privado</target>
-      </trans-unit>
-      <trans-unit id="persistencePrivateDescription" datatype="html">
-        <source>Only ciphertext is stored locally and synchronized. An encrypted pending change stays on this device until synchronization succeeds.</source>
-        <target>Solo se almacena y sincroniza contenido cifrado. Un cambio cifrado pendiente permanece en este dispositivo hasta que se sincroniza correctamente.</target>
-      </trans-unit>
-      <trans-unit id="vaultSave" datatype="html">
-        <source> Save encrypted change </source>
-        <target>Guardar cambio cifrado</target>
-      </trans-unit>
-      <trans-unit id="persistenceSynchronize" datatype="html">
-        <source> Synchronize encrypted changes </source>
-        <target>Sincronizar cambios cifrados</target>
-      </trans-unit>
-      <trans-unit id="persistencePending" datatype="html">
-        <source>An encrypted change is waiting to sync. Keep the data on this device until it syncs.</source>
-        <target>Hay un cambio cifrado pendiente. Conserva los datos en este dispositivo hasta que se sincronicen.</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudSaved" datatype="html">
-        <source>Saved the note. The server can read it.</source>
-        <target>Se guardó la nota. El servidor puede leerla.</target>
-      </trans-unit>
-      <trans-unit id="vaultSaved" datatype="html">
-        <source>The encrypted change is stored on this device. Synchronization is a separate operation.</source>
-        <target>El cambio cifrado está guardado en este dispositivo. La sincronización es una operación independiente.</target>
-      </trans-unit>
       <trans-unit id="vaultLocked" datatype="html">
         <source>Private resources are locked.</source>
         <target>Los recursos privados están bloqueados.</target>
@@ -1218,65 +1134,17 @@
         <source>Confirm your new PIN</source>
         <target>Confirma tu nuevo PIN</target>
       </trans-unit>
-      <trans-unit id="vaultPinInitialize" datatype="html">
-        <source> Set up an empty private resource with PIN </source>
-        <target>Configurar un recurso privado vacío con PIN</target>
-      </trans-unit>
       <trans-unit id="vaultPinInvalid" datatype="html">
         <source>Enter a 6-digit PIN. When setting it up, enter the same PIN twice.</source>
         <target>Escribe un PIN de 6 dígitos. Al configurarlo, escribe el mismo PIN dos veces.</target>
       </trans-unit>
       <trans-unit id="vaultDemoTitle" datatype="html">
-        <source>Vault example</source>
-        <target>Ejemplo de bóveda</target>
+        <source>Vault</source>
+        <target>Bóveda</target>
       </trans-unit>
       <trans-unit id="authVerifyingCode" datatype="html">
         <source>Verifying code…</source>
         <target>Verificando el código…</target>
-      </trans-unit>
-      <trans-unit id="exampleDashboard" datatype="html">
-        <source>Example dashboard</source>
-        <target>Tablero de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleDashboardDescription" datatype="html">
-        <source> These sample checks use fixed, synthetic data. They don’t reflect your account or site activity. </source>
-        <target>Estos datos de prueba son sintéticos y fijos. No reflejan la actividad de tu cuenta ni del sitio.</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksRun" datatype="html">
-        <source>Checks run</source>
-        <target>Pruebas ejecutadas</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksPassed" datatype="html">
-        <source>Passed</source>
-        <target>Aprobadas</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksFailed" datatype="html">
-        <source>Failed</source>
-        <target>Fallidas</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksByDay" datatype="html">
-        <source>Checks by day</source>
-        <target>Pruebas por día</target>
-      </trans-unit>
-      <trans-unit id="exampleDateRange" datatype="html">
-        <source>Example date range</source>
-        <target>Periodo de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleSevenDays" datatype="html">
-        <source> 7 days </source>
-        <target>7 días</target>
-      </trans-unit>
-      <trans-unit id="exampleFourteenDays" datatype="html">
-        <source> 14 days </source>
-        <target>14 días</target>
-      </trans-unit>
-      <trans-unit id="exampleDailyTotals" datatype="html">
-        <source>Daily totals</source>
-        <target>Totales por día</target>
-      </trans-unit>
-      <trans-unit id="exampleDate" datatype="html">
-        <source>Date</source>
-        <target>Fecha</target>
       </trans-unit>
       <trans-unit id="shellWorkspace" datatype="html">
         <source>Workspace</source>
@@ -1309,10 +1177,6 @@
       <trans-unit id="vaultDemoUsePin" datatype="html">
         <source>Use a PIN on this device</source>
         <target>Usar un PIN en este dispositivo</target>
-      </trans-unit>
-      <trans-unit id="exampleChartSummary" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ total() | number }}"/> checks over <x id="INTERPOLATION_1" equiv-text="{{ period() }}"/> days. The busiest day had <x id="INTERPOLATION_2" equiv-text="{{ peak() }}"/> checks. </source>
-        <target><x id="INTERPOLATION" equiv-text="{{ total() | number }}"/> pruebas en <x id="INTERPOLATION_1" equiv-text="{{ period() }}"/> días. El día con más actividad tuvo <x id="INTERPOLATION_2" equiv-text="{{ peak() }}"/> pruebas.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesTitle" datatype="html">
         <source>Vault devices</source>
@@ -1426,98 +1290,6 @@
         <source>The fingerprints don’t match. Check the fingerprint on the other device.</source>
         <target>Las huellas no coinciden. Revisa la huella en el otro dispositivo.</target>
       </trans-unit>
-      <trans-unit id="cloudExampleTitle" datatype="html">
-        <source>Cloud example</source>
-        <target>Ejemplo en la nube</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDescription" datatype="html">
-        <source> Write notes and choose which ones to share. Readers see shared changes automatically. </source>
-        <target>Escribe notas y elige cuáles compartir. Las personas con acceso ven los cambios automáticamente.</target>
-      </trans-unit>
-      <trans-unit id="cloudExamplePermissions" datatype="html">
-        <source> The server can read Cloud notes. Only the owner and people with permission can open them in the app. </source>
-        <target>El servidor puede leer las notas. En la aplicación, solo pueden abrirlas quien creó el espacio y las personas con permiso para verlas.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleChecking" datatype="html">
-        <source>Checking Cloud availability…</source>
-        <target>Comprobando si el ejemplo está disponible…</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleUnavailable" datatype="html">
-        <source>The Cloud example is unavailable right now.</source>
-        <target>El ejemplo en la nube no está disponible por ahora.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleInvalidLink" datatype="html">
-        <source>This test workspace link is invalid.</source>
-        <target>Este enlace al espacio de trabajo de prueba no es válido.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleEmpty" datatype="html">
-        <source>There are no notes to show yet.</source>
-        <target>Aún no hay notas para mostrar.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleScopeAudience" datatype="html">
-        <source>Shared with permitted readers</source>
-        <target>Compartida con quienes tienen acceso</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleOwnerAudience" datatype="html">
-        <source>Owner only</source>
-        <target>Solo para el propietario</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleEdit" datatype="html">
-        <source> Edit note </source>
-        <target>Editar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDelete" datatype="html">
-        <source> Delete note </source>
-        <target>Eliminar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleEditing" datatype="html">
-        <source>Edit note</source>
-        <target>Editar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleNew" datatype="html">
-        <source>New note</source>
-        <target>Nueva nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleNoteTitle" datatype="html">
-        <source>Note title</source>
-        <target>Título de la nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleNoteBody" datatype="html">
-        <source>Note text</source>
-        <target>Contenido</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleAudience" datatype="html">
-        <source>Who can read this note?</source>
-        <target>¿Quién puede leer esta nota?</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleSave" datatype="html">
-        <source>Save note</source>
-        <target>Guardar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleCancelEdit" datatype="html">
-        <source> Cancel edit </source>
-        <target>Cancelar edición</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleSaved" datatype="html">
-        <source>Note saved.</source>
-        <target>Se guardó la nota.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDeleted" datatype="html">
-        <source>Note deleted.</source>
-        <target>Se eliminó la nota.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleRevoked" datatype="html">
-        <source>Access removed.</source>
-        <target>La cuenta ya no tiene acceso.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDenied" datatype="html">
-        <source>This account doesn’t have access to the test workspace.</source>
-        <target>Esta cuenta no tiene acceso al espacio de trabajo de prueba.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleError" datatype="html">
-        <source>We couldn’t complete that action. Try again.</source>
-        <target>No pudimos completar la acción. Inténtalo de nuevo.</target>
-      </trans-unit>
       <trans-unit id="vaultBackedSampleDenied" datatype="html">
         <source>This account doesn’t have access to the backup workspace.</source>
         <target>Esta cuenta no tiene acceso al espacio de trabajo del respaldo.</target>
@@ -1558,10 +1330,6 @@
         <source>The Vault backup service is unavailable right now.</source>
         <target>El servicio de respaldo de la bóveda no está disponible en este momento.</target>
       </trans-unit>
-      <trans-unit id="cloudExampleStorageUnavailable" datatype="html">
-        <source>Cloud storage is unavailable right now. Try again later.</source>
-        <target>Por ahora no podemos acceder al almacenamiento en la nube. Inténtalo más tarde.</target>
-      </trans-unit>
       <trans-unit id="vaultLoading" datatype="html">
         <source>Loading the vault…</source>
         <target>Cargando la bóveda…</target>
@@ -1577,114 +1345,6 @@
       <trans-unit id="vaultPinSetup" datatype="html">
         <source>Set up with PIN</source>
         <target>Configurar con PIN</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleShareTitle" datatype="html">
-        <source>Share workspace</source>
-        <target>Compartir espacio</target>
-      </trans-unit>
-      <trans-unit id="cloudShareLink" datatype="html">
-        <source> Share by link </source>
-        <target>Por enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareEmail" datatype="html">
-        <source> Share by email </source>
-        <target>Por correo</target>
-      </trans-unit>
-      <trans-unit id="cloudShareLinkHelp" datatype="html">
-        <source> Anyone with this link and a verified Stack account can read shared notes. The link expires after seven days. People who have already joined keep access until you remove them. </source>
-        <target>Quien tenga el enlace y una cuenta verificada de Stack puede leer las notas compartidas. El enlace vence en siete días. Puedes quitar el acceso a quienes ya se hayan unido.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareLinkLabel" datatype="html">
-        <source>Sharing link</source>
-        <target>Enlace para compartir</target>
-      </trans-unit>
-      <trans-unit id="cloudShareCopy" datatype="html">
-        <source> Copy link </source>
-        <target>Copiar enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReplaceLink" datatype="html">
-        <source>Replace link</source>
-        <target>Reemplazar enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareCreateLink" datatype="html">
-        <source>Create link</source>
-        <target>Crear enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareDisableLink" datatype="html">
-        <source> Disable link </source>
-        <target>Desactivar enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareEmailLabel" datatype="html">
-        <source>Email address</source>
-        <target>Correo electrónico</target>
-      </trans-unit>
-      <trans-unit id="cloudShareEmailHelp" datatype="html">
-        <source>Use the email address of an existing verified Stack account.</source>
-        <target>Escribe el correo de una cuenta de Stack que ya esté verificada.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareSend" datatype="html">
-        <source> Send email </source>
-        <target>Enviar correo</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReaders" datatype="html">
-        <source>People with access</source>
-        <target>Personas con acceso</target>
-      </trans-unit>
-      <trans-unit id="cloudShareRemove" datatype="html">
-        <source> Remove access </source>
-        <target>Quitar acceso</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinTitle" datatype="html">
-        <source>Join a Cloud workspace</source>
-        <target>Abrir un espacio compartido</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinMissing" datatype="html">
-        <source>Open the original sharing link to continue.</source>
-        <target>Abre el enlace original para continuar.</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinOpen" datatype="html">
-        <source>Open workspace</source>
-        <target>Abrir espacio</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinRequirement" datatype="html">
-        <source>Sign in with a verified Stack account to open this link.</source>
-        <target>Inicia sesión con una cuenta verificada de Stack para abrir este enlace.</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinSignIn" datatype="html">
-        <source>Sign in</source>
-        <target>Iniciar sesión</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinFailed" datatype="html">
-        <source>This link is unavailable or you don’t have access.</source>
-        <target>El enlace no está disponible o ya no tienes acceso.</target>
-      </trans-unit>
-      <trans-unit id="cloudLinkCopied" datatype="html">
-        <source>Link copied.</source>
-        <target>Enlace copiado.</target>
-      </trans-unit>
-      <trans-unit id="cloudLinkCopyManually" datatype="html">
-        <source>Copy the selected link.</source>
-        <target>Copia el enlace seleccionado.</target>
-      </trans-unit>
-      <trans-unit id="cloudLinkDisabled" datatype="html">
-        <source>Link disabled.</source>
-        <target>Enlace desactivado.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareSent" datatype="html">
-        <source>Email sent.</source>
-        <target>Correo enviado.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareNotSent" datatype="html">
-        <source>Access was granted, but the email couldn’t be sent. Try sending it again.</source>
-        <target>Se concedió el acceso, pero no se pudo enviar el correo. Intenta enviarlo de nuevo.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareRecipient" datatype="html">
-        <source>Use the email address of another verified Stack account.</source>
-        <target>Escribe el correo de otra cuenta verificada de Stack.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareMailUnavailable" datatype="html">
-        <source>Email is unavailable right now. You can share a link.</source>
-        <target>Por ahora no se puede enviar correo. Puedes compartir un enlace.</target>
       </trans-unit>
       <trans-unit id="vaultAutoHelp" datatype="html">
         <source>Changes are saved automatically. The vault locks after five minutes of inactivity.</source>
@@ -1774,26 +1434,6 @@
         <source>Loading workspaces…</source>
         <target>Cargando espacios de trabajo…</target>
       </trans-unit>
-      <trans-unit id="cloudExistingWorkspaces" datatype="html">
-        <source>Your Cloud workspaces</source>
-        <target>Tus espacios de trabajo en la nube</target>
-      </trans-unit>
-      <trans-unit id="cloudOpenWorkspace" datatype="html">
-        <source>Open workspace</source>
-        <target>Abrir espacio de trabajo</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceOwned" datatype="html">
-        <source>Owned</source>
-        <target>Propio</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceShared" datatype="html">
-        <source>Shared with you</source>
-        <target>Compartido contigo</target>
-      </trans-unit>
-      <trans-unit id="cloudNoWorkspaces" datatype="html">
-        <source>You don’t have any Cloud workspaces yet.</source>
-        <target>Aún no tienes espacios de trabajo en la nube.</target>
-      </trans-unit>
       <trans-unit id="firstUseTitle" datatype="html">
         <source>What would you like to organize first?</source>
         <target>¿Qué quieres organizar primero?</target>
@@ -1801,18 +1441,6 @@
       <trans-unit id="firstUseIntroduction" datatype="html">
         <source>Welcome to Nive. You can get started on your own.</source>
         <target>Te damos la bienvenida a Nive. Puedes empezar por tu cuenta.</target>
-      </trans-unit>
-      <trans-unit id="firstUseExampleTitle" datatype="html">
-        <source>Explore an example</source>
-        <target>Explora un ejemplo</target>
-      </trans-unit>
-      <trans-unit id="firstUseExampleDescription" datatype="html">
-        <source>See how the dashboard looks with sample data.</source>
-        <target>Conoce el panel con datos de ejemplo.</target>
-      </trans-unit>
-      <trans-unit id="firstUseOpenExample" datatype="html">
-        <source>Open example dashboard</source>
-        <target>Abrir panel de ejemplo</target>
       </trans-unit>
       <trans-unit id="personalFinanceTitle" datatype="html">
         <source> Personal finances </source>
@@ -2443,8 +2071,8 @@
         <target>Cargando la solicitud de vinculación…</target>
       </trans-unit>
       <trans-unit id="vaultPairingStartOnNewDevice" datatype="html">
-        <source>On the new device, select this vault in Vault example, choose “Link a device,” and request pairing.</source>
-        <target>En el dispositivo nuevo, selecciona esta bóveda en Ejemplo de bóveda, elige “Vincular un dispositivo” y solicita la vinculación.</target>
+        <source> On the new device, select this vault in Vault, choose “Link a device,” and request pairing. </source>
+        <target>En el dispositivo nuevo, selecciona esta bóveda en Bóveda, elige «Vincular un dispositivo» y solicita la vinculación.</target>
       </trans-unit>
       <trans-unit id="vaultPairingEnterCodeHere" datatype="html">
         <source>When the pairing notice appears on this page, choose “Review request.” Enter the 8-digit code from the new device here.</source>
@@ -2542,58 +2170,6 @@
         <source>Device approved. The new device can finish linking.</source>
         <target>Dispositivo aprobado. El dispositivo nuevo puede terminar de vincularse.</target>
       </trans-unit>
-      <trans-unit id="cloudWorkspaceCreated" datatype="html">
-        <source>Created</source>
-        <target>Fecha de creación</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceRole" datatype="html">
-        <source>Role</source>
-        <target>Rol</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceEmptyHelp" datatype="html">
-        <source> Create a test workspace to try writing notes and sharing them with other Stack accounts. </source>
-        <target>Crea un espacio de trabajo de prueba para escribir notas y compartirlas con otras cuentas de Stack.</target>
-      </trans-unit>
-      <trans-unit id="cloudNotes" datatype="html">
-        <source>Notes</source>
-        <target>Notas</target>
-      </trans-unit>
-      <trans-unit id="cloudNotesEmptyOwnerHelp" datatype="html">
-        <source> Use the editor to write your first note and choose who can read it. </source>
-        <target>Usa el editor para escribir tu primera nota y elige quién puede leerla.</target>
-      </trans-unit>
-      <trans-unit id="cloudNotesEmptyReaderHelp" datatype="html">
-        <source>Notes the owner shares will appear here.</source>
-        <target>Aquí aparecerán las notas que comparta el propietario.</target>
-      </trans-unit>
-      <trans-unit id="cloudNotesLoading" datatype="html">
-        <source>Loading notes…</source>
-        <target>Cargando notas…</target>
-      </trans-unit>
-      <trans-unit id="cloudShareMethod" datatype="html">
-        <source>Sharing method</source>
-        <target>Método para compartir</target>
-      </trans-unit>
-      <trans-unit id="cloudShareYou" datatype="html">
-        <source>You</source>
-        <target>Tú</target>
-      </trans-unit>
-      <trans-unit id="cloudShareOwner" datatype="html">
-        <source>Owner</source>
-        <target>Propietario</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReadersLoading" datatype="html">
-        <source> Loading reader access… </source>
-        <target>Cargando la lista de lectores con acceso…</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReadersHelp" datatype="html">
-        <source> Choose a sharing method to see which readers have access. </source>
-        <target>Elige un método para compartir y ver qué lectores tienen acceso.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareNoReaders" datatype="html">
-        <source>No readers have access yet.</source>
-        <target>Aún no hay lectores con acceso.</target>
-      </trans-unit>
       <trans-unit id="vaultRecoveryConfirmReady" datatype="html">
         <source>Confirm once you’ve saved the key.</source>
         <target>Confirma después de guardar la clave.</target>
@@ -2673,118 +2249,6 @@
       <trans-unit id="vaultRotationComplete" datatype="html">
         <source>Vault secured. Save a new recovery file. Earlier recovery files no longer work.</source>
         <target>La bóveda está protegida. Guarda un archivo de recuperación nuevo. Los archivos de recuperación anteriores ya no funcionan.</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckBatches" datatype="html">
-        <source>Sample check batches</source>
-        <target>Lotes de pruebas de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckFilters" datatype="html">
-        <source>Filters</source>
-        <target>Filtros</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckType" datatype="html">
-        <source>Check type</source>
-        <target>Tipo de prueba</target>
-      </trans-unit>
-      <trans-unit id="exampleAllCheckTypes" datatype="html">
-        <source>All types</source>
-        <target>Todos los tipos</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchSearch" datatype="html">
-        <source>Search batch IDs</source>
-        <target>Buscar por ID de lote</target>
-      </trans-unit>
-      <trans-unit id="exampleOnlyFailures" datatype="html">
-        <source>Only batches with failures</source>
-        <target>Solo lotes con fallas</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckSort" datatype="html">
-        <source>Sort by date</source>
-        <target>Ordenar por fecha</target>
-      </trans-unit>
-      <trans-unit id="exampleNewestFirst" datatype="html">
-        <source>Newest first</source>
-        <target>Más recientes primero</target>
-      </trans-unit>
-      <trans-unit id="exampleOldestFirst" datatype="html">
-        <source>Oldest first</source>
-        <target>Más antiguos primero</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksEmpty" datatype="html">
-        <source> No sample batches match these filters. Widen the date range or change a filter. </source>
-        <target>Ningún lote de ejemplo coincide con estos filtros. Amplía el periodo o cambia un filtro.</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckPage" datatype="html">
-        <source> Page <x id="INTERPOLATION" equiv-text="{{ page() | number }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ pageCount() | number }}"/> · <x id="INTERPOLATION_2" equiv-text="{{ filteredBatches().length | number }}"/> total </source>
-        <target>Página <x id="INTERPOLATION" equiv-text="{{ page() | number }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ pageCount() | number }}"/> · <x id="INTERPOLATION_2" equiv-text="{{ filteredBatches().length | number }}"/> en total</target>
-      </trans-unit>
-      <trans-unit id="exampleBatch" datatype="html">
-        <source>Batch</source>
-        <target>Lote</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckStatus" datatype="html">
-        <source>Status</source>
-        <target>Estado</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchDetails" datatype="html">
-        <source>Details</source>
-        <target>Detalles</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchHasFailures" datatype="html">
-        <source>Has failures</source>
-        <target>Con fallas</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchPassed" datatype="html">
-        <source>All passed</source>
-        <target>Todas aprobadas</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchRunner" datatype="html">
-        <source>Sample runner</source>
-        <target>Ejecutor de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchDemoBot" datatype="html">
-        <source>Demo Bot</source>
-        <target>Demo Bot</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckPagination" datatype="html">
-        <source>Sample batch pages</source>
-        <target>Páginas de lotes de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckPrevious" datatype="html">
-        <source> Previous page </source>
-        <target>Página anterior</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckNext" datatype="html">
-        <source> Next page </source>
-        <target>Página siguiente</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckAvailability" datatype="html">
-        <source>Availability</source>
-        <target>Disponibilidad</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckResponseTime" datatype="html">
-        <source>Response time</source>
-        <target>Tiempo de respuesta</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckCertificate" datatype="html">
-        <source>Certificate</source>
-        <target>Certificado</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksLoading" datatype="html">
-        <source>Loading sample checks…</source>
-        <target>Cargando pruebas de ejemplo…</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksLoadError" datatype="html">
-        <source>The sample checks couldn’t be loaded.</source>
-        <target>No se pudieron cargar las pruebas de ejemplo.</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksRetry" datatype="html">
-        <source> Retry loading sample checks </source>
-        <target>Reintentar la carga de pruebas de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksFailureSummary" datatype="html">
-        <source> The selected date range contains <x id="INTERPOLATION" equiv-text="{{ failed() | number }}"/> failed sample checks. </source>
-        <target>En el periodo seleccionado hubo <x id="INTERPOLATION" equiv-text="{{ failed() | number }}"/> pruebas de ejemplo fallidas.</target>
       </trans-unit>
       <trans-unit id="vaultUnlockToUpdate" datatype="html">
         <source>Unlock with your passkey to update this device.</source>
@@ -2933,6 +2397,10 @@
       <trans-unit id="vaultUnlockBothMethods" datatype="html">
         <source>Use your passkey or PIN to unlock this vault.</source>
         <target>Usa tu clave de acceso o tu PIN para desbloquear esta bóveda.</target>
+      </trans-unit>
+      <trans-unit id="homeIntroduction" datatype="html">
+        <source>Use Nive to organize your personal finances.</source>
+        <target>Usa Nive para organizar tus finanzas personales.</target>
       </trans-unit>
     </body>
   </file>

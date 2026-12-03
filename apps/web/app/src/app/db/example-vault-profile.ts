@@ -16,12 +16,6 @@ export class ExampleVaultProfile {
 
   readonly current = this.value.asReadonly();
 
-  supports(backed: boolean): boolean {
-    const profile = this.current();
-
-    return Boolean(backed ? profile : profile?.hybridHarness);
-  }
-
   hydrate() {
     const { signal: abortSignal } = this.controller;
 
@@ -47,7 +41,6 @@ export class ExampleVaultProfile {
   }
 
   load() {
-    // The reference action exists only in the explicit synthetic API composition.
     return this.api
       .vault('/policy')
       .then(this.parse)

@@ -19,11 +19,6 @@ export type ExampleTarget = z.infer<typeof exampleTargetSchema>;
 
 export const scopeSchema = exampleWorkspaceTargetSchema;
 export type ExampleWorkspacePage = z.infer<typeof exampleWorkspacePageSchema>;
-export const cloudSchema = z.object({
-  items: z.array(
-    z.object({ id: z.uuid(), title: z.string(), body: z.string(), revision: z.number().int().positive() }),
-  ),
-});
 
 export function readExampleTarget(params: Pick<URLSearchParams, 'get' | 'has'>): ExampleTarget | null {
   return params.has('tenantId')
@@ -33,10 +28,6 @@ export function readExampleTarget(params: Pick<URLSearchParams, 'get' | 'has'>):
         objectId: params.get('objectId'),
       })
     : null;
-}
-
-export function exampleRecordsPath(target: ExampleTarget): string {
-  return `/tenants/${target.tenantId}/scopes/${target.scopeId}/domains/operations/records`;
 }
 
 export function examplePrivatePath(target: ExampleTarget): string {
@@ -59,7 +50,6 @@ export const exampleProfileSchema = z.strictObject({
   origin: z.url(),
   rpId: z.string().min(1).max(253),
   objectBackups: z.literal(true).optional(),
-  hybridHarness: z.literal(true).optional(),
 });
 
 export function readExampleProfile(raw: unknown, origin: string | undefined) {

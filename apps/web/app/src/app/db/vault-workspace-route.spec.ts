@@ -8,16 +8,16 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContext } from '@visomi-stack/shared-db';
 
-import { appRoutes } from '../app.routes';
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { Session } from '../auth/session/session';
 import { Navigation } from '../shared/navigation';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
+import { VaultNavigation } from '../vault/vault-navigation';
+import { VaultPage } from '../vault/vault-page';
+import { vaultRoutes } from '../vault/vault-routes';
 
-import { VaultExampleNavigation } from './example/vault/vault-example-navigation';
-import { DatabaseExample, DatabaseExampleRoute } from './example/example';
 import { ExampleWorkspace } from './example-workspace';
 import { ExampleVaultProfile } from './example-vault-profile';
 import { exampleLocalKey } from './example-contracts';
@@ -37,22 +37,15 @@ const b: ExampleTarget = {
   scopeId: '55555555-5555-4555-8555-555555555555',
   objectId: '66666666-6666-4666-8666-666666666666',
 };
-const url = (target: ExampleTarget) => `/db-example/${target.tenantId}/${target.scopeId}/${target.objectId}`;
-const records = (target: ExampleTarget) =>
-  `/tenants/${target.tenantId}/scopes/${target.scopeId}/domains/operations/records`;
+const url = (target: ExampleTarget) => `/vault?${new URLSearchParams(target)}`;
 
-function fixture(
-  intercept?: (path: string, body: unknown, signal?: AbortSignal) => Promise<unknown> | undefined,
-  guard: () => boolean | Promise<boolean> = () => true,
-  support = 'unavailable',
-  backed = false,
-) {
+function fixture(guard: () => boolean | Promise<boolean> = () => true, support = 'available', enrolled = true) {
   const owner = { id: '77777777-7777-4777-8777-777777777777' };
   const prf = signal(support);
   const capabilities = { prf, unavailable: vi.fn(() => prf.set('unavailable')) };
   const state = signal<VaultState>('locked');
   const plaintext = signal('');
-  const enrollment: WrappingContext | undefined = backed
+  const enrollment: WrappingContext | undefined = enrolled
     ? {
         key: { ...exampleLocalKey(a), generation: 1 },
         ownerId: owner.id,
@@ -102,41 +95,19 @@ function fixture(
   const api = {
     async vault(path: string, body?: unknown, abortSignal?: AbortSignal) {
       requests.push({ path, body, signal: abortSignal });
-      const delayed = intercept?.(path, body, abortSignal);
-
-      if (delayed) {
-        return delayed;
-      }
 
       if (path === '/policy') {
         return {
-          hybridHarness: true,
+          objectBackups: true,
           policy: syntheticHybridPolicy,
           origin: document.location.origin,
           rpId: document.location.hostname,
         };
       }
 
-      if (body !== undefined) {
-        return {};
-      }
-
-      const target = path.startsWith(records(a)) ? a : b;
-
-      return {
-        items: [
-          {
-            id: target.objectId,
-            title: 'Synthetic operations',
-            body: target === a ? 'Cloud A' : 'Cloud B',
-            revision: 1,
-          },
-        ],
-      };
+      throw new Error('unexpected_fixture_request');
     },
   };
-  const secured = appRoutes.find((route) => route.canActivateChild)!;
-  const { loadComponent: _load, ...parent } = secured;
   const stopWatching = vi.fn();
   const watchVault = vi.fn((_proof: () => Promise<unknown>, notify: (cursor: number) => void) => {
     queueMicrotask(() => notify(0));
@@ -151,12 +122,12 @@ function fixture(
       provideLocationMocks(),
       provideRouter([
         {
-          ...parent,
-          canActivateChild: [...(parent.canActivateChild ?? []), guard],
+          path: '',
+          canActivateChild: [guard],
           component: TestLayout,
-          children: backed
-            ? [{ path: 'db-example/vault', component: DatabaseExample, data: { backedSample: true } }]
-            : secured.children!.filter((route) => route.path?.startsWith('db-example')),
+          children: [
+            { ...vaultRoutes[0].children![0], path: 'vault', runGuardsAndResolvers: 'paramsOrQueryParamsChange' },
+          ],
         },
       ]),
       {
@@ -166,12 +137,12 @@ function fixture(
     ],
   });
 
-  TestBed.overrideComponent(backed ? DatabaseExample : DatabaseExampleRoute, {
+  TestBed.overrideComponent(VaultPage, {
     set: {
       providers: [
         ExampleWorkspace,
         ExampleVaultProfile,
-        VaultExampleNavigation,
+        VaultNavigation,
         {
           provide: ExampleVaultWorkspaces,
           useValue: {
@@ -179,7 +150,9 @@ function fixture(
             page: signal(null),
             reset: vi.fn(),
             verifiedEnrollment: async (binding?: WrappingContext) => binding && { phase: 'enrolled', binding },
-            enrollment: vi.fn(async () => ({ phase: 'enrolled', binding: enrollment })),
+            enrollment: vi.fn(async (_target: ExampleTarget, binding?: WrappingContext) => {
+              return binding ? { phase: 'enrolled', binding } : { phase: 'empty' };
+            }),
           },
         },
         { provide: DatabaseHttp, useValue: api },
@@ -193,42 +166,6 @@ function fixture(
 
 afterEach(() => vi.restoreAllMocks());
 
-it('rebinds the real reused route before saving B and never writes the previous resource', async () => {
-  const f = fixture();
-  const harness = await RouterTestingHarness.create();
-
-  await harness.navigateByUrl(url(a));
-
-  const component = harness.routeDebugElement!.query(By.directive(DatabaseExample))
-    .componentInstance as DatabaseExample;
-  const page = component.workspace;
-
-  await harness.fixture.whenStable();
-
-  expect(page.cloudDraft()).toBe('Cloud A');
-
-  await page.unlock();
-
-  page.privateDraft.set('Synthetic unfinished A');
-
-  await harness.navigateByUrl(url(b));
-
-  await harness.fixture.whenStable();
-
-  const reused = harness.routeDebugElement!.query(By.directive(DatabaseExample)).componentInstance as DatabaseExample;
-
-  expect(reused).toBe(component);
-  expect(TestBed.inject(Router).url).toBe(url(b));
-  page.cloudDraft.set('Edit intended for B');
-
-  await page.saveCloud();
-
-  expect(f.requests.filter(({ body }) => body !== undefined).map(({ path }) => path)).toEqual([records(b)]);
-  expect(page.target()).toEqual(b);
-  expect(page.privateDraft()).toBe('');
-  expect(f.privateResource.vault.ready()).toBe(false);
-});
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -239,7 +176,7 @@ function deferred<T>() {
 }
 
 async function navigateBacked(harness: RouterTestingHarness) {
-  await harness.navigateByUrl(`/db-example/vault?${new URLSearchParams(a)}`);
+  await harness.navigateByUrl(url(a));
 
   const page = workspace(harness);
 
@@ -249,7 +186,7 @@ async function navigateBacked(harness: RouterTestingHarness) {
 }
 
 it('coalesces Vault hints, preserves the outbox, and checks for missed updates after joining again', async () => {
-  const f = fixture(undefined, () => true, 'available', true);
+  const f = fixture();
   const harness = await RouterTestingHarness.create();
   const page = await navigateBacked(harness);
   const header = TestBed.inject(VaultSyncStatus);
@@ -319,8 +256,35 @@ it('coalesces Vault hints, preserves the outbox, and checks for missed updates a
   expect(f.privateResource.synchronize).toHaveBeenLastCalledWith(a, false);
 });
 
+it('releases a locked vault from background reconciliation before the network settles', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const pending = deferred<undefined>();
+
+  f.privateResource.synchronize.mockImplementationOnce(() => pending.promise);
+
+  await page.unlock();
+
+  await vi.waitFor(() => expect(page.busy()).toBe(true));
+
+  page.vault.lock();
+  TestBed.tick();
+
+  expect(page.vaultReady()).toBe(false);
+  expect(page.enrolled()).toBe(true);
+  expect(page.hasBinding()).toBe(true);
+  expect(page.busy()).toBe(false);
+
+  pending.resolve(undefined);
+
+  await harness.fixture.whenStable();
+
+  expect(page.notice()).toBe('');
+});
+
 it('waits for the opening Vault check, protects an empty edit from a remote hint, and cancels pending saves on lock', async () => {
-  const f = fixture(undefined, () => true, 'available', true);
+  const f = fixture();
   const harness = await RouterTestingHarness.create();
 
   const page = await navigateBacked(harness);
@@ -381,8 +345,7 @@ it('waits for the opening Vault check, protects an empty edit from a remote hint
 });
 
 function workspace(harness: RouterTestingHarness) {
-  return (harness.routeDebugElement!.query(By.directive(DatabaseExample)).componentInstance as DatabaseExample)
-    .workspace;
+  return (harness.routeDebugElement!.query(By.directive(VaultPage)).componentInstance as VaultPage).workspace;
 }
 
 async function navigate(harness: RouterTestingHarness, target: ExampleTarget) {
@@ -393,71 +356,18 @@ async function navigate(harness: RouterTestingHarness, target: ExampleTarget) {
   return workspace(harness);
 }
 
-it('ignores an aborted late cloud read even when the transport returns it after B loads', async () => {
-  const late = deferred<unknown>();
-  const f = fixture((path, body) => (path.startsWith(records(a)) && body === undefined ? late.promise : undefined));
-  const harness = await RouterTestingHarness.create();
-  const page = await navigate(harness, a);
-  const read = f.requests.find(({ path }) => path.startsWith(records(a)))!;
-
-  expect(page.busy()).toBe(true);
-
-  await navigate(harness, b);
-
-  expect(read.signal?.aborted).toBe(true);
-  expect(page.cloudDraft()).toBe('Cloud B');
-  late.resolve({ items: [{ id: a.objectId, title: 'Late A', body: 'Late A', revision: 9 }] });
-
-  await harness.fixture.whenStable();
-
-  expect(page.target()).toEqual(b);
-  expect(page.cloudDraft()).toBe('Cloud B');
-  expect(page.notice()).toBe('');
-  expect(page.vault.ready()).toBe(false);
-});
-
-it('does not refresh A or clear the busy state of B after an already dispatched A write completes', async () => {
-  const lateA = deferred<unknown>();
-  const lateB = deferred<unknown>();
-  const pendingWrite = (path: string) => (path === records(a) ? lateA.promise : lateB.promise);
-  const f = fixture((path, body) => (body === undefined ? undefined : pendingWrite(path)));
-  const harness = await RouterTestingHarness.create();
-  const page = await navigate(harness, a);
-
-  page.cloudDraft.set('Edit A');
-  const saveA = page.saveCloud();
-
-  await navigate(harness, b);
-
-  page.cloudDraft.set('Edit B');
-  const saveB = page.saveCloud();
-
-  lateA.resolve({});
-
-  await saveA;
-
-  expect(page.busy()).toBe(true);
-  expect(page.cloudDraft()).toBe('Edit B');
-  expect(page.notice()).toBe('');
-  expect(f.requests.filter(({ path }) => path === `${records(a)}?limit=1`)).toHaveLength(1);
-  lateB.resolve({});
-
-  await saveB;
-
-  expect(page.busy()).toBe(false);
-  expect(f.requests.filter(({ body }) => body !== undefined).map(({ path }) => path)).toEqual([records(a), records(b)]);
-});
-
 it('invalidates the selected view synchronously before a pending guard resolves or change detection runs', async () => {
   const gate = deferred<boolean>();
   let guarded = false;
-  const f = fixture(undefined, () => (guarded ? gate.promise : true));
+  const f = fixture(() => (guarded ? gate.promise : true));
   const harness = await RouterTestingHarness.create();
   const page = await navigate(harness, a);
 
   await page.unlock();
 
-  page.privateDraft.set('Synthetic unfinished A');
+  f.privateResource.synchronized.set(true);
+  page.editPrivateText('Synthetic unfinished A');
+  expect(page.editor.value()).toBe('Synthetic unfinished A');
   const router = TestBed.inject(Router);
   const navigation = TestBed.inject(Navigation);
   const previous = navigation.context();
@@ -471,10 +381,10 @@ it('invalidates the selected view synchronously before a pending guard resolves 
   expect(previous.cancellation.aborted).toBe(true);
   expect(navigation.active()).toBe(true);
   expect(page.vault.ready()).toBe(false);
-  expect(page.privateDraft()).toBe('');
+  expect(page.editor.value()).toBeNull();
   expect(f.requests[0].signal?.aborted).toBe(true);
 
-  await page.saveCloud();
+  await page.saveDraft();
 
   expect(f.requests.some(({ body }) => body !== undefined)).toBe(false);
   gate.resolve(false);
@@ -486,7 +396,6 @@ it('invalidates the selected view synchronously before a pending guard resolves 
   expect(accepted).toBe(false);
   expect(navigation.active()).toBe(false);
   expect(page.target()).toEqual(a);
-  expect(page.cloudDraft()).toBe('Cloud A');
   expect(page.vault.ready()).toBe(false);
 });
 
@@ -499,12 +408,14 @@ it.each(['tenantId', 'scopeId', 'objectId'] as const)(
 
     await page.unlock();
 
-    page.privateDraft.set('Unfinished A');
+    f.privateResource.synchronized.set(true);
+    page.editPrivateText('Unfinished A');
+    expect(page.editor.value()).toBe('Unfinished A');
 
     await navigate(harness, { ...a, [part]: b[part] });
 
     expect(page.target()).toEqual({ ...a, [part]: b[part] });
-    expect(page.privateDraft()).toBe('');
+    expect(page.editor.value()).toBeNull();
     expect(page.vault.plaintext()).toBe('');
     expect(page.vault.ready()).toBe(false);
     expect(f.privateResource.close).toHaveBeenCalled();
@@ -533,10 +444,6 @@ it('rebinds browser history without implicit unlock when no opened local binding
 
   expect(page.target()).toEqual(a);
   expect(page.vault.ready()).toBe(false);
-  page.cloudDraft.set('Back A');
-
-  await page.saveCloud();
-
   location.forward();
 
   await vi.waitFor(() => expect(router.url).toBe(url(b)));
@@ -544,17 +451,12 @@ it('rebinds browser history without implicit unlock when no opened local binding
   await harness.fixture.whenStable();
 
   expect(page.target()).toEqual(b);
-  expect(page.cloudDraft()).toBe('Cloud B');
   expect(page.vault.ready()).toBe(false);
-  page.cloudDraft.set('Forward B');
-
-  await page.saveCloud();
-
-  expect(f.requests.filter(({ body }) => body !== undefined).map(({ path }) => path)).toEqual([records(a), records(b)]);
+  expect(f.privateResource.save).not.toHaveBeenCalled();
 });
 
 it('clears PIN drafts and rejects a pending PIN unlock after Router reuses the component for another target', async () => {
-  const f = fixture();
+  const f = fixture(undefined, 'unavailable', false);
   const harness = await RouterTestingHarness.create();
   const page = await navigate(harness, a);
   let complete!: () => void;
@@ -566,6 +468,7 @@ it('clears PIN drafts and rejects a pending PIN unlock after Router reuses the c
       }),
   );
 
+  page.selectPinSetup();
   page.pinDraft.set('012345');
   page.pinConfirmation.set('012345');
   const pending = page.unlockWithPin(true);
@@ -590,9 +493,9 @@ it('clears PIN drafts and rejects a pending PIN unlock after Router reuses the c
 });
 
 it.each(['available', 'unknown', 'unavailable'])(
-  'offers new PIN setup only when PRF is unavailable: %s',
+  'defaults to PIN only when PRF is unavailable and requires explicit selection: %s',
   async (support) => {
-    fixture(undefined, undefined, support);
+    fixture(undefined, support, false);
 
     const harness = await RouterTestingHarness.create();
     const page = await navigate(harness, a);
@@ -600,12 +503,15 @@ it.each(['available', 'unknown', 'unavailable'])(
     expect(page.showPin()).toBe(support === 'unavailable');
     expect(page.showPrf()).toBe(support !== 'unavailable');
     expect(page.canInitialize()).toBe(true);
-    expect(harness.routeNativeElement?.querySelector('#vault-pin') !== null).toBe(support === 'unavailable');
+    expect(harness.routeNativeElement?.querySelector('#vault-pin')).toBeNull();
+    page.selectPinSetup();
+    TestBed.tick();
+    expect(harness.routeNativeElement?.querySelector('#vault-pin')).not.toBeNull();
   },
 );
 
 it('offers PIN after confirmed PRF unavailability and leaves PIN setup hidden after cancellation or failure', async () => {
-  const f = fixture(undefined, undefined, 'available');
+  const f = fixture(undefined, 'available', false);
   const harness = await RouterTestingHarness.create();
   const page = await navigate(harness, a);
 
@@ -630,7 +536,7 @@ it('offers PIN after confirmed PRF unavailability and leaves PIN setup hidden af
 it.each(['passkey-prf', 'pin-argon2id'] as const)(
   'honors an existing %s binding regardless of current capabilities',
   async (method) => {
-    const f = fixture(undefined, undefined, method === 'passkey-prf' ? 'unavailable' : 'available');
+    const f = fixture(undefined, method === 'passkey-prf' ? 'unavailable' : 'available', false);
     const local = {
       key: { ...exampleLocalKey(a), generation: 1 },
       ownerId: '77777777-7777-4777-8777-777777777777',

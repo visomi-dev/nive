@@ -1,7 +1,7 @@
 import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
 import { describe, expect, it } from 'vitest';
 
-import { persistenceExample, validatePersistenceComposition } from './composition';
+import { validatePersistenceComposition } from './composition';
 
 describe('explicit product adapter composition', () => {
   it('supports the synthetic hybrid and local-only client domains without enabling server readers', () => {
@@ -45,18 +45,4 @@ describe('explicit product adapter composition', () => {
       expect(() => validatePersistenceComposition(policy)).toThrow('persistence_adapter_unsupported');
     },
   );
-  it('enables the example only explicitly in development/test and rejects ambiguous or production opt-in', () => {
-    expect(persistenceExample({})).toBeUndefined();
-    expect(persistenceExample({ VISOMI_PERSISTENCE_EXAMPLE: 'false' })).toBeUndefined();
-    for (const NODE_ENV of ['development', 'test']) {
-      expect(persistenceExample({ NODE_ENV, VISOMI_PERSISTENCE_EXAMPLE: 'true' })).toEqual(syntheticHybridPolicy);
-    }
-    for (const environment of [
-      { VISOMI_PERSISTENCE_EXAMPLE: 'true' },
-      { NODE_ENV: 'production', VISOMI_PERSISTENCE_EXAMPLE: 'true' },
-      { NODE_ENV: 'development', VISOMI_PERSISTENCE_EXAMPLE: 'yes' },
-    ]) {
-      expect(() => persistenceExample(environment)).toThrow('persistence_example_unavailable');
-    }
-  });
 });

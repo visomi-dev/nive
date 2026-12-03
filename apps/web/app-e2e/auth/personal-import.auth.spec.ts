@@ -9,7 +9,7 @@ test('applies only the reviewed local batch and keeps returning vaults out of fi
 
   await virtualPasskey(page);
 
-  await page.getByRole('link', { name: 'Personal finances', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
   await page.getByRole('link', { name: 'Bring my transactions', exact: true }).click();
 
@@ -101,7 +101,7 @@ test('checks the vault deadline on return from a hidden tab and keeps account ex
 
   await virtualPasskey(page);
 
-  await page.getByRole('link', { name: 'Personal finances', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
   const create = page.getByRole('button', { name: 'Create personal vault with a passkey', exact: true });
   const locked = page.getByRole('button', { name: 'Unlock with vault passkey', exact: true });

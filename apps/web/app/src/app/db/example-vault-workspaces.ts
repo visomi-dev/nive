@@ -88,10 +88,8 @@ export class ExampleVaultWorkspaces {
     }
   }
 
-  async createWorkspace(backed: boolean, abortSignal: AbortSignal, current: () => void) {
-    const target = await (backed
-      ? this.startSetup(abortSignal, Boolean(this.page()?.items.length))
-      : this.createHarness(abortSignal));
+  async createWorkspace(abortSignal: AbortSignal, current: () => void) {
+    const target = await this.startSetup(abortSignal, Boolean(this.page()?.items.length));
 
     current();
 
@@ -101,31 +99,13 @@ export class ExampleVaultWorkspaces {
       return;
     }
 
-    if (backed) {
-      await this.router.navigate(['/db-example/vault'], { queryParams: { ...target, objectId: target.scopeId } });
-    } else {
-      const objectId = crypto.randomUUID();
-
-      await this.router.navigate(['/db-example', target.tenantId, target.scopeId, objectId]);
-    }
+    await this.router.navigate(['/vault'], { queryParams: { ...target, objectId: target.scopeId } });
   }
 
   async startSetup(abortSignal: AbortSignal, additional = false) {
     const raw = await this.api.vault('/workspaces/setup', additional ? { additional: true } : {}, abortSignal);
 
     return scopeSchema.nullable().parse(raw);
-  }
-
-  async createHarness(abortSignal: AbortSignal) {
-    const parent = await this.api.vault('/tenants', {}, abortSignal);
-    const tenant = scopeSchema.parse(parent);
-    const created = await this.api.vault(
-      `/tenants/${tenant.tenantId}/scopes/${tenant.scopeId}/children`,
-      { kind: 'resource' },
-      abortSignal,
-    );
-
-    return scopeSchema.parse(created);
   }
 
   async verifiedEnrollment(binding: WrappingContext | undefined, abortSignal: AbortSignal) {
@@ -173,7 +153,7 @@ export class ExampleVaultWorkspaces {
 
     current();
 
-    await this.router.navigate(['/db-example/vault'], { queryParams: target });
+    await this.router.navigate(['/vault'], { queryParams: target });
   }
 
   async target({ tenantId, scopeId, objectId }: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal) {

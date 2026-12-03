@@ -4,16 +4,16 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
 
-import { Session } from '../../auth/session/session';
-import { DatabaseHttp } from '../../shared/db/http';
-import { UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
-import { ExamplePrivateResource } from '../example-private-resource';
-import { ExampleVaultProfile } from '../example-vault-profile';
-import { ExampleVaultWorkspaces } from '../example-vault-workspaces';
-import { ExampleWorkspace } from '../example-workspace';
+import { Session } from '../auth/session/session';
+import { DatabaseHttp } from '../shared/db/http';
+import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
+import { ExamplePrivateResource } from '../db/example-private-resource';
+import { ExampleVaultProfile } from '../db/example-vault-profile';
+import { ExampleVaultWorkspaces } from '../db/example-vault-workspaces';
+import { ExampleWorkspace } from '../db/example-workspace';
 
-import { DatabaseExample } from './example';
-import { VaultExampleNavigation } from './vault/vault-example-navigation';
+import { VaultPage } from './vault-page';
+import { VaultNavigation } from './vault-navigation';
 
 import { button as buttonStyles, linkButton as linkButtonStyles } from '@visomi-stack/web-frontend-ui';
 
@@ -36,8 +36,8 @@ async function setup() {
     providers: [
       provideRouter([
         {
-          path: 'db-example/vault',
-          component: DatabaseExample,
+          path: 'vault',
+          component: VaultPage,
           data: { backedSample: true },
         },
       ]),
@@ -80,15 +80,12 @@ async function setup() {
         },
       },
     ],
-  }).overrideComponent(DatabaseExample, {
-    add: { providers: [ExampleWorkspace, ExampleVaultProfile, VaultExampleNavigation] },
+  }).overrideComponent(VaultPage, {
+    add: { providers: [ExampleWorkspace, ExampleVaultProfile, VaultNavigation] },
   });
 
   const harness = await RouterTestingHarness.create();
-  const { workspace } = await harness.navigateByUrl(
-    `/db-example/vault?${new URLSearchParams(target)}`,
-    DatabaseExample,
-  );
+  const { workspace } = await harness.navigateByUrl(`/vault?${new URLSearchParams(target)}`, VaultPage);
   const host = harness.routeNativeElement!;
 
   await vi.waitFor(() => expect(workspace.canInitialize() && !workspace.busy()).toBe(true));

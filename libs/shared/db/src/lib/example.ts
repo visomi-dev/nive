@@ -21,7 +21,7 @@ export const exampleVaultWorkspacePageSchema = exampleWorkspacePageSchema.extend
   pendingSetup: z.boolean().optional(),
 });
 
-/** Synthetic opt-in composition, never a derived product's recovery decision. */
+/** Persisted manifest for existing Vault workspaces. Its product and domains are part of the stored identity. */
 export const syntheticHybridPolicy = parseProductPolicy({
   version: 1,
   product: 'synthetic-example',
@@ -91,38 +91,3 @@ export const syntheticHybridPolicy = parseProductPolicy({
     },
   ],
 });
-
-export function developmentPersistenceDemos(environment: Record<string, string | undefined>): boolean {
-  if (!['development', 'test'].includes(environment['NODE_ENV'] ?? '')) {
-    return false;
-  }
-
-  const profile = environment['VISOMI_PERSISTENCE_DEMOS'];
-
-  if (profile === undefined || profile === 'false') {
-    return false;
-  }
-
-  if (profile !== 'true' || !developmentPersistencePolicy(environment)) {
-    throw new Error('persistence_demos_unavailable');
-  }
-
-  return true;
-}
-
-/** Explicit synthetic development/test composition; never a real product's recovery decision. */
-export function developmentPersistencePolicy(
-  environment: Record<string, string | undefined>,
-): typeof syntheticHybridPolicy | undefined {
-  const profile = environment['VISOMI_PERSISTENCE_EXAMPLE'];
-
-  if (profile === undefined || profile === 'false') {
-    return undefined;
-  }
-
-  if (profile !== 'true' || !['development', 'test'].includes(environment['NODE_ENV'] ?? '')) {
-    throw new Error('persistence_example_unavailable');
-  }
-
-  return parseProductPolicy(syntheticHybridPolicy);
-}

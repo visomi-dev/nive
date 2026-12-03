@@ -9,7 +9,6 @@ import { Session } from '../auth/session/session';
 import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
 
-import { ExampleAvailability } from './example-availability';
 import { watchVaultPairing } from './example-vault-pairing-watch';
 
 type Request = z.infer<typeof exampleVaultPairingListSchema>[number];
@@ -19,7 +18,6 @@ export class ExampleVaultPairingNotices {
   private readonly api = inject(DatabaseHttp);
   private readonly session = inject(Session);
   private readonly database = inject(ClientDatabase);
-  private readonly examples = inject(ExampleAvailability);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
   private readonly router = inject(Router);
   private readonly view = inject(DOCUMENT).defaultView;
@@ -87,7 +85,7 @@ export class ExampleVaultPairingNotices {
   private readonly watch = effect((cleanup) => {
     this.session.operationVersion();
 
-    if (!this.rendered() || !this.examples.enabled() || !this.view) {
+    if (!this.rendered() || !this.view) {
       this.notices.set([]);
 
       return;

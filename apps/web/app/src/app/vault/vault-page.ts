@@ -12,7 +12,7 @@ import {
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 
-import { NavigationHeading } from '../../shared/navigation-heading';
+import { NavigationHeading } from '../shared/navigation-heading';
 import {
   Alert,
   Button,
@@ -22,17 +22,15 @@ import {
   Divider,
   Field,
   Heading,
-  Link,
   LinkButton,
   PinInput,
   Text,
   Textarea,
-} from '../../ui';
-import { ExampleWorkspace } from '../example-workspace';
-import { exampleWorkspaceProviders } from '../example-workspace-providers';
+} from '../ui';
+import { ExampleWorkspace } from '../db/example-workspace';
 
 @Component({
-  selector: 'app-database-example',
+  selector: 'app-vault-page',
   host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
     Alert,
@@ -43,7 +41,6 @@ import { exampleWorkspaceProviders } from '../example-workspace-providers';
     PinInput,
     Button,
     Field,
-    Link,
     LinkButton,
     Heading,
     Text,
@@ -53,9 +50,9 @@ import { exampleWorkspaceProviders } from '../example-workspace-providers';
     DatePipe,
     NgTemplateOutlet,
   ],
-  templateUrl: './example.html',
+  templateUrl: './vault-page.html',
 })
-export class DatabaseExample {
+export class VaultPage {
   private readonly document = inject(DOCUMENT);
 
   private readonly localPinControl = viewChild<PinInput>('localPinControl');
@@ -111,7 +108,6 @@ export class DatabaseExample {
       [...head.members.values()].every(({ memberKind }) => !(memberKind === 'recovery')),
     );
   });
-  protected readonly autoUnlockPin = computed(() => !this.workspace.backedSample && this.workspace.hasBinding());
 
   protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
     const access = this.workspace.privateResource.membership();
@@ -194,7 +190,7 @@ export class DatabaseExample {
   }
 
   protected confirmRecovery(): void {
-    this.focusRecoveryResult = this.workspace.backedSample;
+    this.focusRecoveryResult = true;
     this.workspace.privateResource.recovery.confirmRecovery();
   }
 
@@ -251,12 +247,7 @@ export class DatabaseExample {
         recovery.nativeElement.focus();
       } else if (recoveryFinished && this.workspace.vaultReady()) {
         note?.nativeElement.focus();
-      } else if (
-        pin &&
-        !busy &&
-        this.workspace.backedSample &&
-        (this.workspace.pinSetupSelected() || this.workspace.resumingPinSetup())
-      ) {
+      } else if (pin && !busy && (this.workspace.pinSetupSelected() || this.workspace.resumingPinSetup())) {
         pin.focus();
       }
     },
@@ -283,28 +274,4 @@ export class DatabaseExample {
       this.accessFocus.set(null);
     },
   });
-
-  private readonly refocusAfterUnlockError = afterRenderEffect({
-    write: () => {
-      const pin = this.localPinControl();
-
-      if (
-        pin &&
-        this.autoUnlockPin() &&
-        !this.workspace.busy() &&
-        this.workspace.notice() &&
-        this.document.activeElement === this.document.body
-      ) {
-        pin.focus();
-      }
-    },
-  });
 }
-
-@Component({
-  selector: 'app-database-example-route',
-  imports: [DatabaseExample],
-  providers: exampleWorkspaceProviders,
-  template: '<app-database-example />',
-})
-export class DatabaseExampleRoute {}

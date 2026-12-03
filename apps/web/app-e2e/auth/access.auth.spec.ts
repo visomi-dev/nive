@@ -51,7 +51,7 @@ test('registers with a password, protects unverified access and restores SSR ses
 
     await expect(navigation).toHaveCount(1);
 
-    for (const name of ['Home', 'Vault example']) {
+    for (const name of ['Home', 'Personal finances', 'Vault']) {
       await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
     }
 

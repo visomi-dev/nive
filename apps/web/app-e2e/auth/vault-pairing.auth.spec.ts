@@ -36,7 +36,7 @@ function containsPrivateMaterial(request: Request, note: string, approverPin: st
   const body = request.postData() ?? '';
 
   return (
-    request.url().includes('/api/example/vault/') &&
+    request.url().includes('/api/vault/') &&
     (body.includes(note) ||
       body.includes(JSON.stringify(approverPin)) ||
       body.includes(JSON.stringify(recipientPin)) ||
@@ -64,7 +64,7 @@ test('pairs two PIN-only devices with a new 8-digit code after a wrong attempt',
   page.on('request', observe);
   const email = await signup(page);
 
-  await page.goto('/app/en/db-example/vault');
+  await page.goto('/app/en/vault');
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -216,7 +216,7 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
 
   await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
 
-  await page.goto('/app/en/db-example/vault');
+  await page.goto('/app/en/vault');
 
   await page.getByRole('button', { name: 'Set up my vault' }).click();
 
@@ -469,7 +469,7 @@ for (const firstOutputOnly of [false, true]) {
 
     await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
 
-    await page.goto('/app/en/db-example/vault');
+    await page.goto('/app/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault' }).click();
 

@@ -61,10 +61,10 @@ beforeEach(() => {
 });
 
 describe('API composition', () => {
-  it.each(['/example/vault/policy', '/example/cloud/policy'])(
+  it.each(['/vault/policy', '/example/cloud/policy'])(
     'leaves %s absent when authentication is unconfigured',
     async (path) => {
-      const response = await dispatch(createApp({ exampleHarness: true }), path);
+      const response = await dispatch(createApp(), path);
 
       expect(response).toEqual({ status: 404, body: { error: 'not_found' }, poweredBy: undefined });
     },
