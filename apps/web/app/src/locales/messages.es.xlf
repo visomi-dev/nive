@@ -1831,16 +1831,24 @@
         <target>Finanzas personales</target>
       </trans-unit>
       <trans-unit id="personalVaultPrivacy" datatype="html">
-        <source> This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey. </source>
-        <target>Este espacio está cifrado y se guarda en este navegador. Desbloquéalo por separado con la llave de acceso de tu bóveda.</target>
+        <source> This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey or PIN. </source>
+        <target>Este espacio está cifrado y se guarda en este navegador. Desbloquéalo por separado con la llave de acceso o el PIN de tu bóveda.</target>
       </trans-unit>
       <trans-unit id="personalVaultHeading" datatype="html">
         <source>Personal vault</source>
         <target>Bóveda personal</target>
       </trans-unit>
       <trans-unit id="personalVaultLock" datatype="html">
-        <source>Lock vault</source>
+        <source> Lock vault </source>
         <target>Bloquear bóveda</target>
+      </trans-unit>
+      <trans-unit id="personalVaultCreatePin" datatype="html">
+        <source> Create personal vault with a PIN </source>
+        <target>Crear bóveda personal con un PIN</target>
+      </trans-unit>
+      <trans-unit id="vaultPanelPinUnlock" datatype="html">
+        <source> Unlock with PIN </source>
+        <target>Desbloquear con el PIN</target>
       </trans-unit>
       <trans-unit id="personalVaultUnlock" datatype="html">
         <source>Unlock with vault passkey</source>

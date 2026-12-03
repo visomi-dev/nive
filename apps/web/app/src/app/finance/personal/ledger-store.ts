@@ -9,7 +9,7 @@ import {
   type KeyDomain,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
-import { createPrfCredential } from '@visomi-stack/web-frontend-db';
+import { createPinMethodId, createPrfCredential } from '@visomi-stack/web-frontend-db';
 
 import { Session } from '../../auth/session/session';
 import { ClientDatabase } from '../../shared/db/database';
@@ -43,6 +43,7 @@ export class LedgerStore {
 
   private readonly binding = signal<WrappingContext | null>(null);
   private readonly contents = signal<{ ledger: Ledger; revision: number } | null>(null);
+  private readonly detectedMethod = signal<WrappingContext['method'] | null | undefined>(undefined);
 
   private readonly lifetime = new AbortController();
   private readonly cleanup = this.destroyRef.onDestroy(() => {
@@ -52,8 +53,12 @@ export class LedgerStore {
 
   private opening: AbortController | undefined;
 
-  readonly configured = signal<boolean | null>(null);
+  readonly unlockMethod = this.detectedMethod.asReadonly();
+  readonly configured = computed(() => {
+    const method = this.unlockMethod();
 
+    return method === undefined ? null : method !== null;
+  });
   readonly ready = computed(() => this.isReady());
   readonly ledger = computed(() => (this.ready() ? (this.contents()?.ledger ?? null) : null));
 
@@ -75,10 +80,10 @@ export class LedgerStore {
     }
 
     abortSignal.throwIfAborted();
-    this.configured.set(Boolean(binding));
+    this.detectedMethod.set(binding?.method ?? null);
   }
 
-  async open(): Promise<void> {
+  async open(pin?: Uint8Array): Promise<void> {
     const ownerId = this.session.user()?.id;
     const view = this.document.defaultView;
 
@@ -91,6 +96,7 @@ export class LedgerStore {
     this.opening = opening;
     const abortSignal = AbortSignal.any([opening.signal, this.lifetime.signal, this.session.cancellation()]);
     const key = ledgerKey(ownerId);
+    const method = pin ? 'pin-argon2id' : 'passkey-prf';
     let selected: WrappingContext | undefined;
 
     try {
@@ -99,41 +105,28 @@ export class LedgerStore {
       abortSignal.throwIfAborted();
 
       if (existing) {
-        if (existing.method !== 'passkey-prf') {
-          throw new VaultError('unavailable');
+        this.detectedMethod.set(existing.method);
+
+        if (existing.method !== method) {
+          const code = existing.method === 'pin-argon2id' ? 'pin-invalid' : 'unavailable';
+
+          throw new VaultError(code);
         }
 
         selected = existing;
       } else {
-        await this.requireEmptyVault(ownerId, key, abortSignal);
+        const created = await this.createBinding(ownerId, key, view, method, abortSignal);
 
-        const methodId = await createPrfCredential(
-          {
-            origin: view.location.origin,
-            rpId: view.location.hostname,
-            credentials: view.navigator.credentials,
-            crypto: view.crypto,
-          },
-          abortSignal,
-        );
-
-        selected = {
-          key,
-          ownerId,
-          deviceId: view.crypto.randomUUID(),
-          origin: view.location.origin,
-          method: 'passkey-prf',
-          methodId,
-        };
+        selected = created;
       }
 
       abortSignal.throwIfAborted();
       this.binding.set(selected);
 
-      await this.vault.connect(selected, view.location.hostname, !existing);
+      await this.vault.connect(selected, view.location.hostname, !existing, { pin });
 
       abortSignal.throwIfAborted();
-      this.configured.set(true);
+      this.detectedMethod.set(selected.method);
 
       await this.refresh();
     } catch (error) {
@@ -249,6 +242,32 @@ export class LedgerStore {
     } finally {
       storage.close();
     }
+  }
+
+  private async createBinding(
+    ownerId: string,
+    key: KeyDomain,
+    view: Window,
+    method: 'passkey-prf' | 'pin-argon2id',
+    abortSignal: AbortSignal,
+  ): Promise<WrappingContext> {
+    await this.requireEmptyVault(ownerId, key, abortSignal);
+
+    abortSignal.throwIfAborted();
+
+    const origin = view.location.origin;
+    const base = { key, ownerId, origin, deviceId: view.crypto.randomUUID(), method };
+
+    if (method === 'pin-argon2id') {
+      return { ...base, methodId: createPinMethodId(view.crypto) };
+    }
+
+    const methodId = await createPrfCredential(
+      { origin, rpId: view.location.hostname, credentials: view.navigator.credentials, crypto: view.crypto },
+      abortSignal,
+    );
+
+    return { ...base, methodId };
   }
 
   private async requireEmptyVault(ownerId: string, key: KeyDomain, abortSignal: AbortSignal): Promise<void> {

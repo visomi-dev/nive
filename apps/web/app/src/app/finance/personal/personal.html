@@ -5,7 +5,7 @@
     </h1>
 
     <p appUI tone="muted" i18n="@@personalVaultPrivacy">
-      This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey.
+      This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey or PIN.
     </p>
   </header>
 
@@ -22,24 +22,101 @@
   <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="personal-vault">
     <h2 appUI uiSize="md" id="personal-vault" i18n="@@personalVaultHeading">Personal vault</h2>
 
+    @let creating = store.configured() === false;
+
     @if (store.ready()) {
-      <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@personalVaultLock">Lock vault</button>
-    } @else {
-      @if (store.configured() === true) {
-        <button appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultUnlock">
-          Unlock with vault passkey
-        </button>
-      } @else if (store.configured() === false) {
-        <button appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultCreate">
-          Create personal vault with a passkey
-        </button>
-      } @else if (busy()) {
-        <p role="status" i18n="@@onboardingCheckingVault">Checking your vault…</p>
-      } @else {
-        <button appUI type="button" variant="secondary" (click)="detectVault()" i18n="@@onboardingRetryVault">
-          Check vault again
+      <button #vaultButton appUI type="button" variant="secondary" (click)="lock()" i18n="@@personalVaultLock">
+        Lock vault
+      </button>
+    } @else if (usePin()) {
+      @if (creating) {
+        @if (capabilities.prf() === 'unavailable') {
+          <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
+        }
+
+        <div appUI="alert" tone="warning" id="personal-pin-warning" i18n="@@vaultPinRisk">
+          Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a
+          passkey.
+        </div>
+      }
+
+      <form
+        class="grid max-w-[33rem] gap-4"
+        [attr.aria-describedby]="creating ? 'personal-pin-warning' : null"
+        (submit)="open($event)"
+      >
+        <app-field
+          control-id="personal-pin"
+          label="Local unlock PIN"
+          i18n-label="@@vaultPinLabel"
+          description="6 digits"
+          i18n-description="@@vaultPinLength"
+        >
+          <app-pin-input
+            #localPin
+            required
+            [disabled]="busy()"
+            [value]="pinDraft()"
+            (valueChange)="pinDraft.set($event)"
+          />
+        </app-field>
+
+        @if (creating) {
+          <app-field control-id="personal-pin-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+            <app-pin-input
+              required
+              [disabled]="busy()"
+              [value]="pinConfirmation()"
+              (valueChange)="pinConfirmation.set($event)"
+            />
+          </app-field>
+
+          <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@personalVaultCreatePin">
+            Create personal vault with a PIN
+          </button>
+        } @else {
+          <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@vaultPanelPinUnlock">
+            Unlock with PIN
+          </button>
+        }
+      </form>
+
+      @if (creating && canCreateWithPasskey()) {
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          [disabled]="busy()"
+          (click)="choosePinSetup(false)"
+          i18n="@@vaultAlternativePasskey"
+        >
+          Use a passkey instead
         </button>
       }
+    } @else if (store.configured() === true) {
+      <button #vaultButton appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultUnlock">
+        Unlock with vault passkey
+      </button>
+    } @else if (creating && canCreateWithPasskey()) {
+      <div class="flex flex-wrap gap-3">
+        <button #vaultButton appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultCreate">
+          Create personal vault with a passkey
+        </button>
+
+        <button appUI type="button" variant="secondary" [disabled]="busy()" (click)="choosePinSetup(true)">
+          <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
+        </button>
+      </div>
+    } @else if (busy() || (creating && capabilities.prf() === 'checking')) {
+      <p role="status" i18n="@@onboardingCheckingVault">Checking your vault…</p>
+    } @else {
+      <button appUI type="button" variant="secondary" (click)="detectVault()" i18n="@@onboardingRetryVault">
+        Check vault again
+      </button>
+    }
+
+    @if (vaultNotice(); as notice) {
+      <p appUI role="alert">{{ notice }}</p>
     }
   </section>
 

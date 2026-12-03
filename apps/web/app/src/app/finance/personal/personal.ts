@@ -1,5 +1,15 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -20,10 +30,13 @@ import {
   type Capability,
   type MovementInput,
 } from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
 
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { Button, Card, Heading, Input, LinkButton, Select, Text } from '../../ui';
+import { canTryPrf, UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
+import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
+import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Select, Text } from '../../ui';
 
 import { ImportReview } from './import-review/import-review';
 import { Inbox } from './runtime-inbox/inbox';
@@ -46,11 +59,14 @@ type DetachedReview = {
     RuntimeInbox,
     BringMovements,
     NavigationHeading,
+    Alert,
     Button,
     Card,
+    Field,
     Heading,
     Input,
     LinkButton,
+    PinInput,
     RouterLink,
     Select,
     Text,
@@ -63,18 +79,34 @@ export class PersonalFinance {
   private readonly destroy = inject(DestroyRef);
   private readonly inbox = inject(Inbox);
 
+  private readonly pinControl = viewChild<PinInput>('localPin');
+
+  private readonly vaultFocus = signal(false);
+  private readonly pinSetupSelected = signal(false);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   private readonly desktop = signal(false);
   private readonly previewEnabled = signal(false);
 
+  private readonly vaultButton = viewChild<ElementRef<HTMLButtonElement>>('vaultButton');
+
+  protected readonly capabilities = inject(UnlockCapabilities);
   protected readonly store = inject(LedgerStore);
   protected readonly agent = inject(LocalAgent);
 
   protected readonly importResult = signal<{ accounts: boolean; movements: boolean; budgets: boolean } | null>(null);
   protected readonly busy = signal(false);
   protected readonly feedback = signal<'error' | 'saved' | 'rejected' | null>(null);
+  protected readonly vaultNotice = signal('');
+  protected readonly pinDraft = signal('');
+  protected readonly pinConfirmation = signal('');
   protected readonly month = signal('');
 
+  protected readonly canCreateWithPasskey = computed(() => canTryPrf(this.capabilities.prf()));
+  protected readonly usePin = computed(() => {
+    const creatingWithPin = this.pinSetupSelected() || this.capabilities.prf() === 'unavailable';
+
+    return this.store.unlockMethod() === 'pin-argon2id' || (this.store.configured() === false && creatingWithPin);
+  });
   protected readonly local = computed(() => this.desktop() && this.previewEnabled());
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');
@@ -133,8 +165,49 @@ export class PersonalFinance {
   protected readonly format = formatMoney;
   protected readonly currencies = currency.options;
 
-  protected open(): void {
-    void this.handle(() => this.store.open());
+  protected choosePinSetup(enabled: boolean): void {
+    this.pinSetupSelected.set(enabled);
+    this.pinDraft.set('');
+    this.pinConfirmation.set('');
+    this.vaultNotice.set('');
+    this.vaultFocus.set(true);
+  }
+
+  protected open(event?: Event): void {
+    event?.preventDefault();
+
+    void this.handle(async () => {
+      const usePin = this.usePin();
+      const creating = this.store.configured() === false;
+      const value = this.pinDraft();
+      const confirmation = this.pinConfirmation();
+      const pin = usePin ? new TextEncoder().encode(value) : undefined;
+
+      this.pinDraft.set('');
+      this.pinConfirmation.set('');
+      this.vaultNotice.set('');
+
+      try {
+        if (usePin && creating && value !== confirmation) {
+          throw new VaultError('pin-invalid');
+        }
+
+        await this.store.open(pin);
+
+        this.vaultFocus.set(true);
+      } catch (error) {
+        const code = vaultErrorCode(error);
+
+        if (creating && !usePin && code === 'unsupported-prf') {
+          this.capabilities.unavailable();
+        }
+
+        this.vaultNotice.set(vaultMessage(code));
+        this.vaultFocus.set(this.usePin());
+      } finally {
+        pin?.fill(0);
+      }
+    });
   }
 
   protected detectVault(): void {
@@ -146,6 +219,8 @@ export class PersonalFinance {
     this.reviewed.set(null);
     this.importResult.set(null);
     this.feedback.set(null);
+    this.vaultNotice.set('');
+    this.vaultFocus.set(true);
   }
 
   protected accountLabel(id: string): string {
@@ -383,5 +458,18 @@ export class PersonalFinance {
 
     this.month.set(`${today.getFullYear().toString()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
     this.detectVault();
+  });
+
+  private readonly focusVaultControl = afterRenderEffect({
+    write: () => {
+      if (!this.vaultFocus() || this.busy()) {
+        return;
+      }
+
+      const control = this.pinControl() ?? this.vaultButton()?.nativeElement;
+
+      this.vaultFocus.set(false);
+      control?.focus();
+    },
   });
 }

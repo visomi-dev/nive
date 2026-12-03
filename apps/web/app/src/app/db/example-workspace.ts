@@ -10,7 +10,7 @@ import { Session } from '../auth/session/session';
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { Navigation } from '../shared/navigation';
 import { DatabaseHttp } from '../shared/db/http';
-import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
+import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 
@@ -118,7 +118,7 @@ export class ExampleWorkspace {
     () =>
       this.binding()?.method === 'passkey-prf' ||
       this.alternate()?.method === 'passkey-prf' ||
-      (this.canChooseUnlockMethod() && ['available', 'unknown'].includes(this.capabilities.prf())),
+      (this.canChooseUnlockMethod() && canTryPrf(this.capabilities.prf())),
   );
   readonly canUnlockPin = computed(
     () => this.available() || (this.retainedPin() && !this.navigation.active() && this.sameSession()),

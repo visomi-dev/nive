@@ -1,12 +1,18 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, afterNextRender, inject, signal } from '@angular/core';
 
+type PrfSupport = 'checking' | 'available' | 'unknown' | 'unavailable';
+
+export function canTryPrf(support: PrfSupport): boolean {
+  return support === 'available' || support === 'unknown';
+}
+
 /** Client support is advisory; only a successful PRF ceremony proves authenticator support. */
 @Service()
 export class UnlockCapabilities {
   private readonly document = inject(DOCUMENT);
 
-  private readonly support = signal<'checking' | 'available' | 'unknown' | 'unavailable'>('checking');
+  private readonly support = signal<PrfSupport>('checking');
 
   readonly prf = this.support.asReadonly();
 

@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { addAccount, emptyLedger, type Ledger } from '@nive/finance';
-import { VaultError, type KeyDomain } from '@visomi-stack/shared-db';
+import { VaultError, type KeyDomain, type WrappingContext } from '@visomi-stack/shared-db';
 
 import { Session } from '../../auth/session/session';
 import { ClientDatabase } from '../../shared/db/database';
@@ -9,7 +9,7 @@ import { VaultSession } from '../../shared/vault/vault-session';
 
 import { LedgerStore } from './ledger-store';
 
-async function setup(open = true) {
+function setup(method: WrappingContext['method'] | null = 'passkey-prf') {
   const ownerId = 'f3fb5025-6b05-4450-b65a-c9c5cfcd40ab';
   const accountId = 'b9d75762-922a-4525-96dc-2d34448ad465';
   const externalChange = addAccount(emptyLedger(), accountId, {
@@ -18,13 +18,18 @@ async function setup(open = true) {
     openingMinor: '0',
   });
   let saved: Ledger | undefined;
+  let opened = false;
   const storage = { getUnit: vi.fn(), putUnit: vi.fn(), close: vi.fn() };
   const vault = {
-    localBinding: vi.fn(async (key: KeyDomain) => (open ? { key, ownerId, method: 'passkey-prf' } : undefined)),
-    connect: vi.fn(),
-    lockContext: vi.fn(),
+    localBinding: vi.fn(async (key: KeyDomain) => (method ? { key, ownerId, method } : undefined)),
+    connect: vi.fn(async () => {
+      opened = true;
+    }),
+    lockContext: vi.fn(() => {
+      opened = false;
+    }),
     isSelected: () => true,
-    isOpen: () => true,
+    isOpen: () => opened,
     readTextEnvelope: async () => JSON.stringify(saved),
     prepare: vi.fn(),
   };
@@ -52,7 +57,16 @@ async function setup(open = true) {
   TestBed.configureTestingModule({
     providers: [
       LedgerStore,
-      { provide: DOCUMENT, useValue: { defaultView: { isSecureContext: true, location: { hostname: 'localhost' } } } },
+      {
+        provide: DOCUMENT,
+        useValue: {
+          defaultView: {
+            isSecureContext: true,
+            location: { hostname: 'localhost', origin: 'http://localhost' },
+            crypto,
+          },
+        },
+      },
       {
         provide: Session,
         useValue: { user: () => ({ id: ownerId }), full: () => true, cancellation: () => new AbortController().signal },
@@ -63,15 +77,14 @@ async function setup(open = true) {
   });
   const store = TestBed.inject(LedgerStore);
 
-  if (open) {
-    await store.open();
-  }
-
-  return { store, storage, externalSave, externalChange };
+  return { store, storage, vault, externalSave, externalChange };
 }
 
 it('refreshes the ledger when an approval rejects the saved snapshot as stale', async () => {
-  const { store, storage, externalSave, externalChange } = await setup();
+  const { store, storage, externalSave, externalChange } = setup();
+
+  await store.open();
+
   const before = store.ledger();
 
   externalSave();
@@ -91,7 +104,9 @@ it('refreshes the ledger when an approval rejects the saved snapshot as stale', 
 });
 
 it('refreshes after a concurrent write wins the revision check', async () => {
-  const { store, storage, externalSave, externalChange } = await setup();
+  const { store, storage, externalSave, externalChange } = setup();
+
+  await store.open();
 
   storage.putUnit.mockImplementation(async () => {
     externalSave();
@@ -106,7 +121,7 @@ it('refreshes after a concurrent write wins the revision check', async () => {
 });
 
 it('leaves first-use state unknown when a saved snapshot has no local binding', async () => {
-  const { store, externalSave } = await setup(false);
+  const { store, externalSave } = setup(null);
 
   externalSave();
 
@@ -116,7 +131,7 @@ it('leaves first-use state unknown when a saved snapshot has no local binding', 
 });
 
 it('distinguishes a vault read error from an empty workspace', async () => {
-  const { store, storage } = await setup(false);
+  const { store, storage } = setup(null);
 
   storage.getUnit.mockRejectedValueOnce(new VaultError('unavailable'));
 
@@ -127,4 +142,88 @@ it('distinguishes a vault read error from an empty workspace', async () => {
   await store.detect();
 
   expect(store.configured()).toBe(false);
+});
+
+it('opens an existing passkey binding without a PIN', async () => {
+  const { store, vault } = setup();
+
+  await store.detect();
+
+  expect(store.unlockMethod()).toBe('passkey-prf');
+
+  await store.open();
+
+  expect(vault.connect).toHaveBeenCalledWith(expect.objectContaining({ method: 'passkey-prf' }), 'localhost', false, {
+    pin: undefined,
+  });
+
+  expect(store.ready()).toBe(true);
+});
+
+it('initializes a PIN binding without browser credentials', async () => {
+  const { store, vault } = setup(null);
+  const pin = new TextEncoder().encode('048261');
+
+  await store.open(pin);
+
+  expect(vault.connect).toHaveBeenCalledWith(
+    expect.objectContaining({ method: 'pin-argon2id', methodId: expect.stringMatching(/^[\w-]{43}$/) }),
+    'localhost',
+    true,
+    { pin },
+  );
+
+  expect(store.unlockMethod()).toBe('pin-argon2id');
+  expect(store.ledger()).toEqual(emptyLedger());
+});
+
+it('opens the existing PIN binding without reinitializing the vault', async () => {
+  const { store, vault, externalSave, externalChange } = setup('pin-argon2id');
+  const pin = new TextEncoder().encode('048261');
+
+  externalSave();
+
+  await store.detect();
+
+  expect(store.unlockMethod()).toBe('pin-argon2id');
+
+  await store.open(pin);
+
+  expect(vault.connect).toHaveBeenCalledWith(expect.objectContaining({ method: 'pin-argon2id' }), 'localhost', false, {
+    pin,
+  });
+
+  expect(store.ledger()).toEqual(externalChange);
+});
+
+it('keeps the existing PIN vault locked when the PIN fails verification', async () => {
+  const { store, storage, vault, externalSave, externalChange } = setup('pin-argon2id');
+  const wrongPin = new TextEncoder().encode('999999');
+
+  externalSave();
+  vault.connect.mockRejectedValueOnce(new VaultError('corrupt'));
+
+  await expect(store.open(wrongPin)).rejects.toMatchObject({ code: 'corrupt' });
+
+  expect(vault.lockContext).toHaveBeenCalledWith(expect.objectContaining({ method: 'pin-argon2id' }));
+  expect(store.ledger()).toBeNull();
+  expect(store.unlockMethod()).toBe('pin-argon2id');
+  expect(storage.putUnit).not.toHaveBeenCalled();
+
+  const pin = new TextEncoder().encode('048261');
+
+  await store.open(pin);
+
+  expect(store.ledger()).toEqual(externalChange);
+});
+
+it('refuses to initialize a PIN binding over a saved snapshot with no local binding', async () => {
+  const { store, vault, externalSave } = setup(null);
+  const pin = new TextEncoder().encode('048261');
+
+  externalSave();
+
+  await expect(store.open(pin)).rejects.toMatchObject({ code: 'recovery-required' });
+
+  expect(vault.connect).not.toHaveBeenCalled();
 });
