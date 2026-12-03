@@ -133,7 +133,8 @@ export function createAuthentication(options: {
     name: config.cookieName,
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, secure: config.secure, sameSite: 'strict', path: '/', maxAge: config.sessionMaxAge },
+    // SSR needs the session on cross-site top-level navigations. CSRF tokens guard mutations.
+    cookie: { httpOnly: true, secure: config.secure, sameSite: 'lax', path: '/', maxAge: config.sessionMaxAge },
   });
   const middleware: RequestHandler[] = [
     readSession,

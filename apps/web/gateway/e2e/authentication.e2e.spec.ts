@@ -40,7 +40,7 @@ test('uses inherited sessions for valid passkey signup, logout and sign-in throu
   expect(begin.status()).toBe(200);
   expect(registered.status()).toBe(201);
   expect(after.cookies[0].value).not.toBe(before.cookies[0].value);
-  expect(after.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/' });
+  expect(after.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax', path: '/' });
   const protectedResponse = await request.get('/api/auth/passkeys');
 
   expect(protectedResponse.status()).toBe(200);

@@ -62,7 +62,7 @@ test('registers and signs in with real ES256 assertions, rotates cookies and rev
 
   expect(enrolled.result.user.id).toMatch(/^[a-f0-9-]{36}$/);
   expect(after.cookies[0].value).not.toBe(before.cookies[0].value);
-  expect(after.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Strict', secure: false, path: '/' });
+  expect(after.cookies[0]).toMatchObject({ httpOnly: true, sameSite: 'Lax', secure: false, path: '/' });
   const protectedResponse = await request.get('/auth/passkeys');
   const body = await protectedResponse.json();
 
@@ -76,6 +76,7 @@ test('registers and signs in with real ES256 assertions, rotates cookies and rev
 
   expect(logout.status()).toBe(204);
   expect(logout.headers()['set-cookie']).toContain('Expires=Thu, 01 Jan 1970');
+  expect(logout.headers()['set-cookie']).toContain('SameSite=Lax');
   const revoked = await request.get('/auth/passkeys', {
     headers: { cookie: `${authenticatedCookie.name}=${authenticatedCookie.value}` },
   });

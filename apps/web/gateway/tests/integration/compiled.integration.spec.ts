@@ -473,7 +473,7 @@ describe('compiled ESM gateway and embedded API', () => {
             expect(updated).toMatch(/^__Host-visomi\.sid=/);
             expect(updated).toContain('Secure');
             expect(updated).toContain('HttpOnly');
-            expect(updated).toContain('SameSite=Strict');
+            expect(updated).toContain('SameSite=Lax');
             expect(updated).not.toMatch(/;\s*Domain=/i);
           }
 

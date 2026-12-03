@@ -157,7 +157,7 @@ test('sets production cookie protections only when TLS forwarding comes from a t
     expect(cookie).toContain('__Host-visomi.sid=');
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('Secure');
-    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain('Path=/');
     expect(cookie).not.toContain('Domain=');
     expect(ignored.headers()['set-cookie']).toBeUndefined();

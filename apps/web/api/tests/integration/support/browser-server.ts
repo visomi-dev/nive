@@ -117,9 +117,7 @@ export async function browserServer(observability?: Observability) {
     async client(cookie: string, { prf = true, mobileViewport = false } = {}) {
       const context = await browser.newContext({ viewport: mobileViewport ? { width: 390, height: 844 } : undefined });
 
-      await context.addCookies([
-        { name: 'visomi.sid', value: cookie, url: origin, httpOnly: true, sameSite: 'Strict' },
-      ]);
+      await context.addCookies([{ name: 'visomi.sid', value: cookie, url: origin, httpOnly: true, sameSite: 'Lax' }]);
 
       const page = await context.newPage();
       const cdp = await context.newCDPSession(page);
