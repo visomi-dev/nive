@@ -63,7 +63,7 @@ export function createBrowserConsent(browser: Window) {
 
         browser.localStorage.setItem(
           browserConsentKey,
-          accept ? (current ?? 'accept:' + browser.crypto.getRandomValues(new Uint32Array(4)).join('-')) : 'reject',
+          accept ? (current ?? `accept:${browser.crypto.getRandomValues(new Uint32Array(4)).join('-')}`) : 'reject',
         );
         rejected = false;
       } catch {

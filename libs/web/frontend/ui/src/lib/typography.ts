@@ -137,11 +137,8 @@ export const code = {
     return [
       variant === 'plain' ? 'font-mono' : 'font-mono text-sm text-zinc-800 dark:text-zinc-200',
       variant === 'default' ? 'rounded-lg border border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900' : '',
-      block
-        ? `block overflow-x-auto whitespace-pre${variant === 'default' ? ' p-4' : ''}`
-        : variant === 'default'
-          ? 'px-1.5 py-0.5'
-          : '',
+      block ? 'block overflow-x-auto whitespace-pre' : '',
+      variant === 'default' && (block ? 'p-4' : 'px-1.5 py-0.5'),
     ]
       .filter(Boolean)
       .join(' ');

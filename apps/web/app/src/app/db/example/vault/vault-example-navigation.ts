@@ -33,8 +33,7 @@ export class VaultExampleNavigation {
     if (
       !eligible ||
       !navigation ||
-      !destination ||
-      destination.target !== target ||
+      destination?.target !== target ||
       destination.tree.toString() !== navigation.extractedUrl.toString()
     ) {
       return false;

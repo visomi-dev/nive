@@ -1,14 +1,34 @@
-import { PrfUnlock, replicaId } from '@visomi-stack/web-frontend-db';
-import { VaultError, type WrappingContext, type KeyDomain, type VaultUnlock } from '@visomi-stack/shared-db';
+import {
+  BrowserVault,
+  DeviceCustody,
+  isVaultPin,
+  PinUnlock,
+  PrfUnlock,
+  WebCryptoCipher,
+  replicaId,
+} from '@visomi-stack/web-frontend-db';
+import {
+  VaultError,
+  wrappingAad,
+  type VaultState,
+  type WrappingContext,
+  type KeyDomain,
+  type VaultUnlock,
+} from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../db/database';
 
+import { vaultLockChannel } from './vault-auto-lock';
 import type { VaultSession } from './vault-session';
 
-export function browserPrfUnlock(view: Window, rpId: string): PrfUnlock {
+export function browserPrfUnlock(
+  view: Window,
+  rpId: string,
+  options?: Pick<ConstructorParameters<typeof PrfUnlock>[0], 'cancellation' | 'beforeAssertion'>,
+): PrfUnlock {
   const { location, navigator, crypto } = view;
 
-  return new PrfUnlock({ origin: location.origin, rpId, credentials: navigator.credentials, crypto });
+  return new PrfUnlock({ origin: location.origin, rpId, credentials: navigator.credentials, crypto, ...options });
 }
 
 export function devicePrfUnlock(view: Window | null, binding: WrappingContext, rpId: string, signal: AbortSignal) {
@@ -19,12 +39,42 @@ export function devicePrfUnlock(view: Window | null, binding: WrappingContext, r
   return browserPrfUnlock(view, rpId).forDevice(binding, signal);
 }
 
+function vaultBindingUnlock(view: Window, rpId: string, pin?: Uint8Array) {
+  return pin ? new PinUnlock(async () => Uint8Array.from(pin)) : browserPrfUnlock(view, rpId);
+}
+
+function createBrowserVault(
+  view: Window,
+  rpId: string,
+  context: WrappingContext,
+  {
+    storage,
+    pin,
+    onLock,
+    onState,
+  }: {
+    storage: Awaited<ReturnType<ClientDatabase['vault']>>;
+    pin: Uint8Array | undefined;
+    onLock: () => void;
+    onState: (state: VaultState) => void;
+  },
+): BrowserVault {
+  const channel = vaultLockChannel(context.ownerId, onLock);
+  const unlock = vaultBindingUnlock(view, rpId, pin);
+
+  return new BrowserVault(context.ownerId, storage, unlock, new WebCryptoCipher(view.crypto), {
+    changed: onState,
+    channel,
+  });
+}
+
 /** Open the note and its signing identity under the same explicit gesture. */
 export async function openVaultDevice(
   vault: VaultSession,
   binding: WrappingContext,
   rpId: string,
   options: {
+    initialKey?: Uint8Array;
     initialize?: boolean;
     provision?: boolean | 'resume';
     pin?: Uint8Array;
@@ -38,8 +88,8 @@ export async function openVaultDevice(
   const initialize = options.initialize ?? false;
   const provision = options.provision ?? false;
 
-  if (!evaluated && (!options.combinePrf || pin || vault.isOpen(binding))) {
-    await vault.connect(binding, rpId, initialize, pin);
+  if (!evaluated && (!options.combinePrf || pin || vault.openedWithPrimary(binding))) {
+    await vault.connect(binding, rpId, initialize, { pin, initialKey: options.initialKey });
 
     current();
 
@@ -57,7 +107,7 @@ export async function openVaultDevice(
   try {
     current();
 
-    await vault.connect(binding, rpId, initialize, undefined, unlock);
+    await vault.connect(binding, rpId, initialize, { unlock, initialKey: options.initialKey });
 
     current();
 
@@ -85,29 +135,36 @@ export async function openLocalVault(options: {
   pin?: Uint8Array;
   /** Use only on an explicit unlock action. Passive resume requires already-open custody. */
   allowPasskey?: boolean;
+  method?: WrappingContext['method'];
   ownerId: string;
   signal: AbortSignal;
   current: () => void;
 }) {
-  const { vault, database, key, rpId, pin, allowPasskey, ownerId, signal, current } = options;
+  const { vault, database, key, rpId, pin, allowPasskey, method, ownerId, signal, current } = options;
   const binding = await vault.localLatestBinding(key);
 
   current();
 
-  if (
-    !binding ||
-    binding.ownerId !== ownerId ||
-    (pin
-      ? binding.method !== 'pin-argon2id'
-      : !vault.isOpen(binding) && !(allowPasskey && binding.method === 'passkey-prf'))
-  ) {
+  if (binding?.ownerId !== ownerId) {
     throw new VaultError('recovery-required');
   }
+
+  const requested = method ?? (pin ? 'pin-argon2id' : undefined);
+  const alternate = await requestedAlternate(vault, binding, method, requested);
+
+  current();
 
   let storage: Awaited<ReturnType<ClientDatabase['replica']>> | undefined;
 
   try {
-    const identity = await openVaultDevice(vault, binding, rpId, { pin, combinePrf: allowPasskey, signal, current });
+    const identity = await openLocalDevice(vault, binding, rpId, {
+      alternate,
+      explicit: requested !== undefined,
+      pin,
+      allowPasskey,
+      signal,
+      current,
+    });
 
     current();
 
@@ -121,7 +178,11 @@ export async function openLocalVault(options: {
     current();
 
     if (pinned.generation > binding.key.generation) {
-      throw new VaultError('corrupt');
+      throw new VaultError(alternate ? 'primary-required' : 'corrupt');
+    }
+
+    if (alternate) {
+      await completeLocalAlternate(vault, binding, alternate, current);
     }
 
     return { binding, custody: identity, storage, pinned };
@@ -134,4 +195,208 @@ export async function openLocalVault(options: {
 
     throw error;
   }
+}
+
+async function completeLocalAlternate(
+  vault: VaultSession,
+  binding: WrappingContext,
+  alternate: WrappingContext,
+  current: () => void,
+): Promise<void> {
+  const retained = await vault.localAlternate(binding);
+
+  current();
+
+  if (!retained || wrappingAad(retained) !== wrappingAad(alternate)) {
+    throw new VaultError('primary-required');
+  }
+
+  vault.completeAlternate(binding);
+}
+
+async function openLocalDevice(
+  vault: VaultSession,
+  binding: WrappingContext,
+  rpId: string,
+  {
+    alternate,
+    explicit,
+    pin,
+    allowPasskey,
+    signal,
+    current,
+  }: {
+    alternate?: WrappingContext;
+    explicit: boolean;
+    pin?: Uint8Array;
+    allowPasskey?: boolean;
+    signal: AbortSignal;
+    current: () => void;
+  },
+) {
+  if (alternate) {
+    return vault.openAlternate(binding, alternate, rpId, signal, pin);
+  }
+
+  if (!explicit && !allowPasskey && vault.canResume(binding)) {
+    vault.resume(binding);
+
+    return vault.device(binding, rpId);
+  }
+
+  if (!pin && !allowPasskey) {
+    throw new VaultError('recovery-required');
+  }
+
+  return openVaultDevice(vault, binding, rpId, { pin, combinePrf: allowPasskey, signal, current });
+}
+
+async function requestedAlternate(
+  vault: VaultSession,
+  binding: WrappingContext,
+  method?: WrappingContext['method'],
+  requested?: WrappingContext['method'],
+) {
+  const alternate = await (method && method !== binding.method ? vault.localAlternate(binding) : undefined);
+
+  if (requested && requested !== (alternate ?? binding).method) {
+    throw new VaultError('recovery-required');
+  }
+
+  return alternate;
+}
+
+type OpenStorage = () => ReturnType<ClientDatabase['vault']>;
+
+export async function openBrowserScope({
+  scopes,
+  id,
+  context,
+  view,
+  rpId,
+  pin,
+  alternate,
+  changedMethod,
+  openStorage,
+  onLock,
+  onState,
+}: {
+  scopes: Map<string, BrowserVault>;
+  id: string;
+  context: WrappingContext;
+  view: Window;
+  rpId: string;
+  pin?: Uint8Array;
+  alternate?: WrappingContext;
+  changedMethod: boolean;
+  openStorage: OpenStorage;
+  onLock: () => void;
+  onState: (vault: BrowserVault, state: VaultState) => void;
+}) {
+  if (!alternate && context.method === 'pin-argon2id' && (!pin || !isVaultPin(pin))) {
+    throw new VaultError('pin-invalid');
+  }
+
+  if ((alternate ?? context).method === 'pin-argon2id' || changedMethod) {
+    scopes.get(id)?.close(false);
+    scopes.delete(id);
+  }
+
+  const existing = scopes.get(id);
+
+  if (existing) {
+    return existing;
+  }
+
+  const storage = await openStorage();
+  const vault = createBrowserVault(view, rpId, context, {
+    storage,
+    pin,
+    onLock,
+    onState: (state) => onState(vault, state),
+  });
+
+  scopes.set(id, vault);
+
+  return vault;
+}
+
+type DeviceUnlock = VaultUnlock | { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock };
+
+export async function openDeviceCustody({
+  devices,
+  id,
+  binding,
+  view,
+  rpId,
+  provision,
+  pin,
+  unlock,
+  openStorage,
+}: {
+  devices: Map<string, DeviceCustody>;
+  id: string;
+  binding: WrappingContext;
+  view: Window;
+  rpId: string;
+  provision: boolean | 'resume';
+  pin?: Uint8Array;
+  unlock?: DeviceUnlock;
+  openStorage: OpenStorage;
+}): Promise<DeviceCustody> {
+  const alternate = unlock && 'binding' in unlock ? unlock : undefined;
+  const cached = devices.get(id);
+  const usePin = binding.method === 'pin-argon2id';
+  const verifyPin = provision === 'resume' && usePin;
+
+  if (!alternate && cached?.ready && provision !== true && !verifyPin) {
+    return cached;
+  }
+
+  if (!alternate && binding.method === 'pin-argon2id') {
+    requirePin(pin);
+    cached?.close();
+    devices.delete(id);
+  }
+
+  const device = await restoreDevice(devices, id, binding, { openStorage, pin, view, rpId });
+
+  await device.unlock(provision, unlock && 'secret' in unlock ? unlock : undefined, alternate);
+
+  return device;
+}
+
+async function restoreDevice(
+  devices: Map<string, DeviceCustody>,
+  id: string,
+  binding: WrappingContext,
+  { openStorage, pin, view, rpId }: { openStorage: OpenStorage; pin?: Uint8Array; view: Window; rpId: string },
+): Promise<DeviceCustody> {
+  const existing = devices.get(id);
+
+  if (existing) {
+    return existing;
+  }
+
+  const storage = await openStorage();
+  const credential = vaultBindingUnlock(view, rpId, pin);
+  const device = new DeviceCustody(storage, binding, credential, view.crypto);
+
+  devices.set(id, device);
+
+  return device;
+}
+
+function requirePin(pin: Uint8Array | undefined): void {
+  if (!pin || !isVaultPin(pin)) {
+    throw new VaultError('pin-invalid');
+  }
+}
+
+export function requireVaultView(view: Window | null, origin: string): Window {
+  if (!view?.isSecureContext || view.location.origin !== origin) {
+    throw new VaultError('unavailable');
+  }
+
+  return view;
 }

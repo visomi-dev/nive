@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { resolve } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 
@@ -17,7 +17,18 @@ import { authConfig } from '../../src/auth/shared/config';
 import { Passkeys } from '../../src/auth/passkeys/service';
 import { rateLimit } from '../../src/auth/shared/security';
 import { RequestLimitStore } from '../../src/auth/shared/request-limit-store';
-import { SessionStore } from '../../src/auth/sessions/store';
+import type { SessionStore } from '../../src/auth/sessions/store';
+
+const next = (database: typeof resource.db) =>
+  new Promise<string | undefined>((resolve, reject) => {
+    const work = rateLimit(authService(RequestLimitStore, database, config), config)(
+      { method: 'POST', url: '/', ip: 'synthetic-shared-address' } as Request,
+      { setHeader: () => undefined } as unknown as Response,
+      (error) => resolve(error?.code),
+    );
+
+    void Promise.resolve(work).catch(reject);
+  });
 
 const { challenges, credentials, sessions, users } = authSchema;
 
@@ -45,7 +56,7 @@ afterAll(async () => {
 function payload(): SessionData {
   const cookie = new Cookie();
 
-  cookie.expires = new Date(Date.now() + 60000);
+  cookie.maxAge = 60000;
 
   return { cookie, csrf: 'synthetic-csrf' };
 }
@@ -94,16 +105,13 @@ async function authenticationAttempt(
   await save(fixture.store, sid);
 
   const pending = await passkeys.authenticationOptions(sid);
-  const response = fixture.device.authenticate(
-    pending.options.challenge,
-    config.origin,
-    config.rpId,
-    fixture.user.id,
-    true,
-    {
+  const response = fixture.device.authenticate(pending.options.challenge, config.origin, config.rpId, {
+    userId: fixture.user.id,
+    verified: true,
+    assertion: {
       counter,
     },
-  );
+  });
 
   return { sid, pending, run: () => passkeys.authenticate(sid, pending.challengeId, response) };
 }
@@ -198,13 +206,19 @@ describe('isolated PostgreSQL authentication persistence', () => {
     const sid = randomUUID();
     const data = payload();
 
-    data.cookie.expires = new Date(Date.now() + 24 * 60 * 60_000);
+    data.cookie.maxAge = 60 * 24 * 60 * 60_000;
 
     await save(store, sid, data);
 
     const [bounded] = await resource.db.select().from(sessions).where(eq(sessions.sid, sid));
 
-    expect(bounded.expire.getTime() - bounded.createdAt.getTime()).toBeLessThanOrEqual(8 * 60 * 60_000);
+    expect(bounded.expire.getTime() - bounded.createdAt.getTime()).toBe(30 * 24 * 60 * 60_000);
+
+    await save(store, sid, data);
+
+    const [updated] = await resource.db.select().from(sessions).where(eq(sessions.sid, sid));
+
+    expect(updated.expire).toEqual(bounded.expire);
 
     await resource.db
       .update(sessions)
@@ -280,7 +294,9 @@ describe('isolated PostgreSQL authentication persistence', () => {
       'Synthetic passkey',
     );
     const pending = await passkeys.authenticationOptions(sid);
-    const assertion = device.authenticate(pending.options.challenge, config.origin, config.rpId, registered.id);
+    const assertion = device.authenticate(pending.options.challenge, config.origin, config.rpId, {
+      userId: registered.id,
+    });
     const otherResource = createDatabase(postgres.url);
 
     try {
@@ -388,14 +404,11 @@ describe('isolated PostgreSQL authentication persistence', () => {
       await save(fixture.store, sid);
 
       const pending = await fixture.passkeys.authenticationOptions(sid);
-      const response = fixture.device.authenticate(
-        pending.options.challenge,
-        config.origin,
-        config.rpId,
-        invalid === 'userHandle' ? randomUUID() : fixture.user.id,
-        true,
-        { backupEligible: invalid === 'backupEligibility', backupState: invalid === 'backupState' },
-      );
+      const response = fixture.device.authenticate(pending.options.challenge, config.origin, config.rpId, {
+        userId: invalid === 'userHandle' ? randomUUID() : fixture.user.id,
+        verified: true,
+        assertion: { backupEligible: invalid === 'backupEligibility', backupState: invalid === 'backupState' },
+      });
 
       if (invalid === 'revoked') {
         await resource.db
@@ -551,16 +564,6 @@ describe('isolated PostgreSQL authentication persistence', () => {
 
   it('shares atomic rate-limit state across independent database clients', async () => {
     const second = createDatabase(postgres.url);
-    const next = (database: typeof resource.db) =>
-      new Promise<string | undefined>((resolve, reject) => {
-        const work = rateLimit(authService(RequestLimitStore, database, config), config)(
-          { method: 'POST', url: '/', ip: 'synthetic-shared-address' } as Request,
-          { setHeader: () => undefined } as unknown as Response,
-          (error) => resolve(error?.code),
-        );
-
-        void Promise.resolve(work).catch(reject);
-      });
 
     try {
       await resource.db.execute(sql`DELETE FROM auth_rate_limits`);
@@ -604,7 +607,7 @@ describe('isolated PostgreSQL authentication persistence', () => {
     url.pathname = '/visomi_auth_cli_test';
     const command = () =>
       execute('pnpm', ['nx', 'run', 'backend-db:db-migrate', '--output-style=static'], {
-        cwd: resolve(__dirname, '../../../../..'),
+        cwd: resolvePath(__dirname, '../../../../..'),
         env: { ...process.env, DATABASE_URL: url.toString() },
         timeout: 20000,
       });

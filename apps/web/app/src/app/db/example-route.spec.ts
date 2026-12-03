@@ -19,6 +19,7 @@ import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultExampleNavigation } from './example/vault/vault-example-navigation';
 import { DatabaseExample, DatabaseExampleRoute } from './example/example';
 import { ExampleWorkspace } from './example-workspace';
+import { ExampleVaultProfile } from './example-vault-profile';
 import { exampleLocalKey } from './example-contracts';
 import { ExampleVaultWorkspaces } from './example-vault-workspaces';
 import { ExamplePrivateResource, type ExampleTarget } from './example-private-resource';
@@ -46,6 +47,7 @@ function fixture(
   support = 'unavailable',
   backed = false,
 ) {
+  const owner = { id: '77777777-7777-4777-8777-777777777777' };
   const prf = signal(support);
   const capabilities = { prf, unavailable: vi.fn(() => prf.set('unavailable')) };
   const state = signal<VaultState>('locked');
@@ -53,47 +55,54 @@ function fixture(
   const enrollment: WrappingContext | undefined = backed
     ? {
         key: { ...exampleLocalKey(a), generation: 1 },
-        ownerId: '77777777-7777-4777-8777-777777777777',
+        ownerId: owner.id,
         deviceId: '88888888-8888-4888-8888-888888888888',
         method: 'passkey-prf',
         methodId: 'AQ',
         origin: document.location.origin,
       }
     : undefined;
+  const access = enrollment && {
+    deviceId: enrollment.deviceId,
+    registry: { key: enrollment.key, epoch: 1, phase: 'ready' as const, devices: [] },
+    verified: { head: { key: enrollment.key, members: new Map() } },
+  };
   const lock = vi.fn(() => {
     state.set('locked');
     plaintext.set('');
   });
   const privateResource = {
+    recovery: { pin: signal(''), recoveryDownload: signal('') },
     vault: {
       state,
       release: lock,
       localLatestBinding: vi.fn(async (): Promise<WrappingContext | undefined> => enrollment),
+      localAlternate: vi.fn(async () => undefined),
       ready: computed(() => state() === 'ready'),
       plaintext,
       lock,
     },
     pending: signal(false),
     synchronized: signal(false),
+    ready: computed(() => state() === 'ready'),
     conflict: signal(false),
     verifiedCursor: signal<number | null>(null),
-    watchProof: vi.fn(async () => 'synthetic-proof'),
+    membership: signal(access ?? null),
     close: vi.fn(),
     resume: vi.fn(async () => undefined),
     unlock: vi.fn(async (_target: ExampleTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {
+      privateResource.synchronized.set(false);
       state.set('ready');
       plaintext.set('Synthetic private A');
     }),
     save: vi.fn(async () => undefined),
     synchronize: vi.fn(async (_target: ExampleTarget, _flush?: boolean) => undefined),
-    keepPending: vi.fn(async () => undefined),
-    useSynchronized: vi.fn(async () => undefined),
   };
   const requests: { path: string; body: unknown; signal?: AbortSignal }[] = [];
   const api = {
-    vault: vi.fn(async (path: string, body?: unknown, signal?: AbortSignal) => {
-      requests.push({ path, body, signal });
-      const delayed = intercept?.(path, body, signal);
+    async vault(path: string, body?: unknown, abortSignal?: AbortSignal) {
+      requests.push({ path, body, signal: abortSignal });
+      const delayed = intercept?.(path, body, abortSignal);
 
       if (delayed) {
         return delayed;
@@ -124,12 +133,16 @@ function fixture(
           },
         ],
       };
-    }),
+    },
   };
   const secured = appRoutes.find((route) => route.canActivateChild)!;
   const { loadComponent: _load, ...parent } = secured;
   const stopWatching = vi.fn();
-  const watchVault = vi.fn((_proof: () => Promise<unknown>, _notify: (cursor: number) => void) => stopWatching);
+  const watchVault = vi.fn((_proof: () => Promise<unknown>, notify: (cursor: number) => void) => {
+    queueMicrotask(() => notify(0));
+
+    return stopWatching;
+  });
 
   TestBed.configureTestingModule({
     providers: [
@@ -148,12 +161,7 @@ function fixture(
       ]),
       {
         provide: Session,
-        useValue: {
-          user: signal({ id: '77777777-7777-4777-8777-777777777777' }),
-          full: signal(true),
-          operationVersion: signal(0),
-          load: async () => undefined,
-        },
+        useValue: { user: () => owner, full: () => true, operationVersion: () => 0, load: async () => undefined },
       },
     ],
   });
@@ -162,12 +170,15 @@ function fixture(
     set: {
       providers: [
         ExampleWorkspace,
+        ExampleVaultProfile,
         VaultExampleNavigation,
         {
           provide: ExampleVaultWorkspaces,
           useValue: {
+            deleting: signal(null),
             page: signal(null),
             reset: vi.fn(),
+            verifiedEnrollment: async (binding?: WrappingContext) => binding && { phase: 'enrolled', binding },
             enrollment: vi.fn(async () => ({ phase: 'enrolled', binding: enrollment })),
           },
         },
@@ -177,13 +188,10 @@ function fixture(
     },
   });
 
-  return { api, privateResource, requests, lock, capabilities, watchVault, stopWatching };
+  return { privateResource, requests, capabilities, watchVault, stopWatching };
 }
 
-afterEach(() => {
-  TestBed.resetTestingModule();
-  vi.restoreAllMocks();
-});
+afterEach(() => vi.restoreAllMocks());
 
 it('rebinds the real reused route before saving B and never writes the previous resource', async () => {
   const f = fixture();
@@ -230,17 +238,20 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function navigateBacked(harness: RouterTestingHarness) {
+  await harness.navigateByUrl(`/db-example/vault?${new URLSearchParams(a)}`);
+
+  const page = workspace(harness);
+
+  await vi.waitFor(() => expect(page.available() && !page.busy()).toBe(true));
+
+  return page;
+}
+
 it('coalesces Vault hints, preserves the outbox, and checks for missed updates after joining again', async () => {
   const f = fixture(undefined, () => true, 'available', true);
   const harness = await RouterTestingHarness.create();
-  const query = new URLSearchParams(a);
-
-  await harness.navigateByUrl(`/db-example/vault?${query}`);
-
-  await harness.fixture.whenStable();
-
-  const page = (harness.routeDebugElement!.query(By.directive(DatabaseExample)).componentInstance as DatabaseExample)
-    .workspace;
+  const page = await navigateBacked(harness);
   const header = TestBed.inject(VaultSyncStatus);
 
   await page.unlock();
@@ -303,35 +314,35 @@ it('coalesces Vault hints, preserves the outbox, and checks for missed updates a
 
   await harness.fixture.whenStable();
 
-  const rejoined = f.watchVault.mock.calls[1][1];
-
-  rejoined(0);
-
-  await harness.fixture.whenStable();
-
-  expect(f.privateResource.synchronize).toHaveBeenCalledTimes(3);
+  expect(f.watchVault).toHaveBeenCalledTimes(2);
+  expect(f.privateResource.synchronize).toHaveBeenCalledTimes(2);
   expect(f.privateResource.synchronize).toHaveBeenLastCalledWith(a, false);
 });
 
-it('protects an empty edit from a remote hint and cancels a scheduled save on lock', async () => {
+it('waits for the opening Vault check, protects an empty edit from a remote hint, and cancels pending saves on lock', async () => {
   const f = fixture(undefined, () => true, 'available', true);
   const harness = await RouterTestingHarness.create();
 
-  await harness.navigateByUrl('/db-example/vault?' + new URLSearchParams(a));
+  const page = await navigateBacked(harness);
+  const openingPull = deferred<undefined>();
 
-  await harness.fixture.whenStable();
-
-  const page = (harness.routeDebugElement!.query(By.directive(DatabaseExample)).componentInstance as DatabaseExample)
-    .workspace;
+  f.privateResource.synchronize.mockImplementationOnce(() => openingPull.promise);
 
   await page.unlock();
 
+  expect(page.editorReadOnly()).toBe(true);
   f.privateResource.synchronized.set(true);
   f.privateResource.verifiedCursor.set(1);
+  expect(page.editorReadOnly()).toBe(false);
 
   await harness.fixture.whenStable();
 
+  // A background pull must leave an already verified note editable.
   page.editPrivateText('');
+  openingPull.resolve(undefined);
+
+  await vi.waitFor(() => expect(page.editorReadOnly()).toBe(false));
+
   f.privateResource.synchronize.mockClear();
   f.watchVault.mock.calls[0][1](2);
 
@@ -369,13 +380,17 @@ it('protects an empty edit from a remote hint and cancels a scheduled save on lo
   }
 });
 
+function workspace(harness: RouterTestingHarness) {
+  return (harness.routeDebugElement!.query(By.directive(DatabaseExample)).componentInstance as DatabaseExample)
+    .workspace;
+}
+
 async function navigate(harness: RouterTestingHarness, target: ExampleTarget) {
   await harness.navigateByUrl(url(target));
 
   await harness.fixture.whenStable();
 
-  return (harness.routeDebugElement!.query(By.directive(DatabaseExample)).componentInstance as DatabaseExample)
-    .workspace;
+  return workspace(harness);
 }
 
 it('ignores an aborted late cloud read even when the transport returns it after B loads', async () => {
@@ -404,9 +419,8 @@ it('ignores an aborted late cloud read even when the transport returns it after 
 it('does not refresh A or clear the busy state of B after an already dispatched A write completes', async () => {
   const lateA = deferred<unknown>();
   const lateB = deferred<unknown>();
-  const f = fixture((path, body) =>
-    body !== undefined ? (path === records(a) ? lateA.promise : lateB.promise) : undefined,
-  );
+  const pendingWrite = (path: string) => (path === records(a) ? lateA.promise : lateB.promise);
+  const f = fixture((path, body) => (body === undefined ? undefined : pendingWrite(path)));
   const harness = await RouterTestingHarness.create();
   const page = await navigate(harness, a);
 
@@ -618,12 +632,7 @@ it.each(['passkey-prf', 'pin-argon2id'] as const)(
   async (method) => {
     const f = fixture(undefined, undefined, method === 'passkey-prf' ? 'unavailable' : 'available');
     const local = {
-      key: {
-        product: 'synthetic-example',
-        domain: 'private-resources',
-        generation: 1,
-        scope: { kind: 'resource' as const, tenantId: a.tenantId, groupId: null, resourceId: a.scopeId },
-      },
+      key: { ...exampleLocalKey(a), generation: 1 },
       ownerId: '77777777-7777-4777-8777-777777777777',
       deviceId: a.objectId,
       method,
@@ -631,7 +640,7 @@ it.each(['passkey-prf', 'pin-argon2id'] as const)(
       origin: document.location.origin,
     };
 
-    f.privateResource.vault.localLatestBinding.mockResolvedValue(local as never);
+    f.privateResource.vault.localLatestBinding.mockResolvedValue(local);
 
     const harness = await RouterTestingHarness.create();
     const page = await navigate(harness, a);

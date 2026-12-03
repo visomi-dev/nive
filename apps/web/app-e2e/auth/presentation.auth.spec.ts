@@ -153,7 +153,7 @@ test('keeps security navigation apart from actions and groups destructive confir
     ['recovery-codes', 'Replace backup codes'],
     ['password', 'Remove password'],
   ]) {
-    await page.goto('/app/en/security/' + path);
+    await page.goto(`/app/en/security/${path}`);
 
     await expect(page.getByRole('button', { name: action, exact: true })).toBeEnabled();
 

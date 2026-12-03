@@ -59,10 +59,12 @@ describe('authentication request protections', () => {
     expect(next).toHaveBeenCalledOnce();
     expect(next.mock.calls[0][0]?.code).toBe(code);
 
-    if (code) {
-      expect(next.mock.calls[0][0]).toBeInstanceOf(AuthHttpError);
-      expect(next.mock.calls[0][0].status).toBe(403);
+    if (!code) {
+      return;
     }
+
+    expect(next.mock.calls[0][0]).toBeInstanceOf(AuthHttpError);
+    expect(next.mock.calls[0][0].status).toBe(403);
   });
 
   it.each([61, 1001])('rejects exhaustion of shared PostgreSQL counters at %s hits', async (count) => {

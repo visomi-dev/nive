@@ -2,6 +2,68 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test, signup } from './support/fixtures';
 
+const mockGoogle = () => {
+  let callback: (result: { credential: string }) => void;
+  let initialized = 0;
+  let renders = 0;
+
+  Object.defineProperty(window, 'google', {
+    value: {
+      accounts: {
+        id: {
+          initialize: (options: { callback: typeof callback }) => {
+            callback = options.callback;
+            initialized++;
+          },
+          renderButton: (element: HTMLElement, options: Record<string, string>) => {
+            const frame = document.createElement('div');
+            const button = document.createElement('button');
+
+            // GIS reserves frame space outside the visible control. Flex shrinking must not narrow it.
+            frame.style.display = 'flex';
+            frame.style.width = `${Number(options['width']) + 20}px`;
+            button.type = 'button';
+            button.textContent = 'Synthetic Google account';
+            button.style.width = `${options['width']}px`;
+            button.style.height = '40px';
+            button.style.margin = '0 10px';
+            button.setAttribute('data-initialized', String(initialized));
+            button.setAttribute('data-renders', String(++renders));
+            for (const [key, value] of Object.entries(options)) {
+              button.setAttribute(`data-google-${key}`, value);
+            }
+            button.onclick = () => callback({ credential: 'synthetic-id-token' });
+            frame.append(button);
+            element.replaceChildren(frame);
+          },
+          cancel: () => undefined,
+        },
+      },
+    },
+  });
+};
+
+const installGoogle = () => {
+  Object.defineProperty(window, 'google', {
+    value: {
+      accounts: {
+        id: {
+          initialize: () => undefined,
+          cancel: () => undefined,
+          renderButton: (mount: HTMLElement, options: { width: string }) => {
+            const button = document.createElement('button');
+
+            button.textContent = 'Synthetic Google button';
+            button.style.width = `${options.width}px`;
+            button.style.height = '40px';
+            mount.replaceChildren(button);
+          },
+        },
+      },
+    },
+  });
+};
+
 test('retries Google reauthentication after another tab invalidates the attempt', async ({ page, context }) => {
   await signup(page);
 
@@ -147,7 +209,7 @@ for (const locale of ['en', 'es']) {
       let starts = 0;
       let attempts = 0;
       let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
+      const releaseGate = new Promise<void>((resolve) => {
         release = resolve;
       });
 
@@ -174,51 +236,10 @@ for (const locale of ['en', 'es']) {
       await page.route('**/api/auth/google/complete', async (route) => {
         attempts++;
 
-        await gate;
+        await releaseGate;
 
         await route.fulfill({ status: 401, json: { error: 'google_token_invalid' } });
       });
-
-      const mockGoogle = () => {
-        let callback: (result: { credential: string }) => void;
-        let initialized = 0;
-        let renders = 0;
-
-        Object.defineProperty(window, 'google', {
-          value: {
-            accounts: {
-              id: {
-                initialize: (options: { callback: typeof callback }) => {
-                  callback = options.callback;
-                  initialized++;
-                },
-                renderButton: (element: HTMLElement, options: Record<string, string>) => {
-                  const frame = document.createElement('div');
-                  const button = document.createElement('button');
-
-                  // GIS reserves frame space outside the visible control. Flex shrinking must not narrow it.
-                  frame.style.display = 'flex';
-                  frame.style.width = `${Number(options['width']) + 20}px`;
-                  button.type = 'button';
-                  button.textContent = 'Synthetic Google account';
-                  button.style.width = `${options['width']}px`;
-                  button.style.height = '40px';
-                  button.style.margin = '0 10px';
-                  button.setAttribute('data-initialized', String(initialized));
-                  button.setAttribute('data-renders', String(++renders));
-                  for (const [key, value] of Object.entries(options)) {
-                    button.setAttribute(`data-google-${key}`, value);
-                  }
-                  button.onclick = () => callback({ credential: 'synthetic-id-token' });
-                  frame.append(button);
-                  element.replaceChildren(frame);
-                },
-                cancel: () => undefined,
-              },
-            },
-          },
-        });
-      };
 
       await page.route('https://accounts.google.com/gsi/client?**', (route) => {
         expect(new URL(route.request().url()).searchParams.get('hl')).toBe(locale);
@@ -233,7 +254,19 @@ for (const locale of ['en', 'es']) {
       await page.goto(`/app/${locale}/auth/sign-in`);
 
       const provider = page.getByRole('button', { name: 'Synthetic Google account', exact: true });
+      const providerMount = page.locator('button[data-google-locale]');
       const container = page.locator('app-google-button div[aria-busy]');
+      const passkey = page.getByRole('button', {
+        name: locale === 'en' ? 'Sign in with a passkey' : 'Iniciar sesión con una clave de acceso',
+        exact: true,
+      });
+      const password = page.getByRole('link', {
+        name: locale === 'en' ? 'Use a password' : 'Usar contraseña',
+        exact: true,
+      });
+      const progress = page.getByRole('status').filter({
+        hasText: locale === 'en' ? 'Signing in with Google…' : 'Iniciando sesión con Google…',
+      });
 
       await expect(provider).toHaveAttribute('data-google-locale', locale);
 
@@ -252,9 +285,9 @@ for (const locale of ['en', 'es']) {
           .poll(async () => {
             const configuredWidth = await provider.getAttribute('data-google-width');
             const configured = Number(configuredWidth);
-            const measured = await page
-              .locator('app-sign-in > section > button')
-              .evaluate((element) => Math.min(400, Math.floor(element.getBoundingClientRect().width)));
+            const measured = await passkey.evaluate((element) =>
+              Math.min(400, Math.floor(element.getBoundingClientRect().width)),
+            );
             const visible = await provider.boundingBox();
 
             return configured === measured && Math.abs((visible?.width ?? 0) - measured) <= 1;
@@ -278,16 +311,24 @@ for (const locale of ['en', 'es']) {
 
         await expect(container).toHaveAttribute('aria-busy', 'true');
 
-        await expect(page.getByRole('status', { name: /Working|Procesando/ })).toHaveCount(1);
+        await expect(progress).toBeVisible();
+
+        await expect(page.locator('app-sign-in h1')).toBeFocused();
+
+        await expect(passkey).toBeHidden();
+
+        await expect(password).toBeHidden();
+
+        await expect(providerMount).toBeHidden();
 
         await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
 
         await page.setViewportSize({ width: 390, height: 844 });
 
-        await expect(provider).toHaveAttribute('data-renders', rendered!);
+        await expect(providerMount).toHaveAttribute('data-renders', rendered!);
 
-        // A callback can arrive twice even though the parent makes the provider inert.
-        await provider.evaluate((element: HTMLButtonElement) => element.click());
+        // GIS can deliver a duplicate even while the options are hidden.
+        await providerMount.evaluate((element: HTMLButtonElement) => element.click());
 
         await expect.poll(() => attempts).toBe(1);
 
@@ -301,6 +342,12 @@ for (const locale of ['en', 'es']) {
       });
 
       await expect(retry).toBeEnabled();
+
+      await expect(progress).toBeHidden();
+
+      await expect(passkey).toBeVisible();
+
+      await expect(password).toBeVisible();
 
       await expect(container).toHaveAttribute('aria-busy', 'false');
 
@@ -367,27 +414,6 @@ for (const surface of [
 
       await route.fulfill({ status: 201, json: googleFlow });
     });
-
-    const installGoogle = () => {
-      Object.defineProperty(window, 'google', {
-        value: {
-          accounts: {
-            id: {
-              initialize: () => undefined,
-              cancel: () => undefined,
-              renderButton: (mount: HTMLElement, options: { width: string }) => {
-                const button = document.createElement('button');
-
-                button.textContent = 'Synthetic Google button';
-                button.style.width = options.width + 'px';
-                button.style.height = '40px';
-                mount.replaceChildren(button);
-              },
-            },
-          },
-        },
-      });
-    };
 
     await page.route('https://accounts.google.com/gsi/client?**', async (route) => {
       await script.promise;

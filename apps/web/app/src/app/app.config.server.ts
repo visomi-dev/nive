@@ -1,5 +1,6 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { ErrorHandler, mergeApplicationConfig, ApplicationConfig } from '@angular/core';
+import type { ApplicationConfig } from '@angular/core';
+import { ErrorHandler, mergeApplicationConfig } from '@angular/core';
 import { provideServerRendering, withRoutes } from '@angular/ssr';
 
 import { appConfig } from './app.config';

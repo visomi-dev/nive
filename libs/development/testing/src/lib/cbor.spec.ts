@@ -29,10 +29,14 @@ describe('synthetic authenticator CBOR encoding', () => {
   });
 
   it('retains the full payload across one-byte and two-byte length boundaries', () => {
-    for (const size of [23, 24, 255, 256]) {
+    for (const [size, headerSize] of [
+      [23, 1],
+      [24, 2],
+      [255, 2],
+      [256, 3],
+    ]) {
       const bytes = Buffer.alloc(size, 42);
       const encoded = cbor(bytes);
-      const headerSize = size < 24 ? 1 : size < 256 ? 2 : 3;
 
       expect(encoded.subarray(headerSize)).toEqual(bytes);
       expect(encoded.length).toBe(size + headerSize);

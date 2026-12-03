@@ -55,7 +55,7 @@ async function compile() {
     Object.entries(messages).map(([locale, copy]) => {
       const values = { ...classes, ...copy, locale };
 
-      return [locale, template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => values[key])];
+      return [locale, template.replaceAll(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => values[key])];
     }),
   );
   const candidates = [...pages.en.matchAll(/class="([^"]+)"/g)].map((match) => match[1]).join(' ');
@@ -64,7 +64,7 @@ async function compile() {
     { from: fileURLToPath(new URL('./loading-page.css', import.meta.url)) },
   );
   const fonts = {};
-  const css = result.css.replace(/url\((['"]?)([^)'"\s]+)\1\)/g, (_, _quote, url) => {
+  const css = result.css.replaceAll(/url\((['"]?)([^)'"\s]+)\1\)/g, (_, _quote, url) => {
     const name = basename(url);
     const family = /^(inter|manrope|jetbrains-mono)-latin-\d+-normal\.woff2?$/.exec(name)?.[1];
 

@@ -1,9 +1,13 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { EnvironmentInjector, TransferState, createEnvironmentInjector } from '@angular/core';
+import { Component, EnvironmentInjector, TransferState, createEnvironmentInjector, input, output } from '@angular/core';
+import { provideRouter } from '@angular/router';
 
+import { GoogleButton } from '../google/google-button/google-button';
+import { SignIn } from '../passkeys/sign-in/sign-in';
 import { CodeEntry } from '../shared/code-entry/code-entry';
+import { Journey } from '../shared/journey';
 
 import { Session, initialSessionState } from './session';
 import { BrowserRealtimeSession } from './browser-realtime-session';
@@ -30,7 +34,7 @@ const full: SessionView = {
 const connectSession = vi.fn<BrowserRealtimeSession['connectSession']>();
 
 beforeEach(() => {
-  connectSession.mockReset().mockImplementation(() => () => undefined);
+  connectSession.mockReset().mockReturnValue(noop);
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
@@ -97,6 +101,21 @@ it('connects after sign-in, replaces a rotated connection and refreshes on revoc
 
   expect(session.full()).toBe(false);
   expect(closeSecond).toHaveBeenCalledOnce();
+});
+
+it('does not fetch sign-in options when bootstrapping a full session', async () => {
+  const http = TestBed.inject(HttpTestingController);
+  const session = TestBed.inject(Session);
+  const fixture = TestBed.createComponent(CodeEntry);
+
+  fixture.detectChanges();
+
+  await vi.waitFor(() => http.expectOne('/api/auth/session').flush(full));
+
+  await fixture.whenStable();
+
+  expect(session.full()).toBe(true);
+  http.expectNone('/api/auth/providers');
 });
 
 it('starts browser revalidation once and releases its focus listener with the injector', async () => {
@@ -361,3 +380,54 @@ it('preserves account-bound operations on a same-identity refresh', async () => 
   expect(cancellation.aborted).toBe(false);
   expect(session.full()).toBe(true);
 });
+
+@Component({
+  selector: 'app-google-button',
+  template: '@if (!checking()) { <button [disabled]="disabled()">Continue with Google</button> }',
+})
+class TestGoogleButton {
+  readonly checking = input(false);
+  readonly disabled = input(false);
+  readonly processing = output<boolean>();
+  readonly completed = output<SessionView>();
+}
+
+it('shows Google sign-in after logging out of an initially full session', async () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([]), Journey] }).overrideComponent(SignIn, {
+    remove: { imports: [GoogleButton] },
+    add: { imports: [TestGoogleButton] },
+  });
+  const http = TestBed.inject(HttpTestingController);
+  const session = TestBed.inject(Session);
+  const fixture = TestBed.createComponent(CodeEntry);
+
+  fixture.detectChanges();
+
+  await vi.waitFor(() => http.expectOne('/api/auth/session').flush(full));
+
+  await fixture.whenStable();
+
+  http.expectNone('/api/auth/providers');
+  session.clear();
+
+  const options = { google: { enabled: true, clientId: 'synthetic-google-client' } };
+  const request = http.expectOne('/api/auth/providers');
+  const signIn = TestBed.createComponent(SignIn);
+  const pending = session.loadProviders();
+
+  signIn.detectChanges();
+  request.flush(options);
+
+  await pending;
+
+  await signIn.whenStable();
+
+  expect(session.snapshot().access).toBe('anonymous');
+  expect(signIn.nativeElement.querySelector('app-google-button button')?.textContent).toContain('Continue with Google');
+
+  await session.loadProviders();
+
+  http.expectNone('/api/auth/providers');
+});
+
+const noop = () => undefined;

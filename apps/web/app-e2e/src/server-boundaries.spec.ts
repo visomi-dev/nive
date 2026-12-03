@@ -52,7 +52,7 @@ test('routes index.html through Angular with a fresh nonce and working hydration
 
 test('returns a fixed 400 for malformed path encoding without reflecting private material', async ({ request }) => {
   for (const path of ['/app/en/%zz', '/app/es/%', '/en/%E0%A4%A', '/api/%C3%28']) {
-    const response = await request.get(path + '?private=SYNTHETIC_PRIVATE_QUERY');
+    const response = await request.get(`${path}?private=SYNTHETIC_PRIVATE_QUERY`);
     const body = await response.json();
 
     expect(response.status()).toBe(400);

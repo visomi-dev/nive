@@ -4,8 +4,7 @@ import { Socket, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 import { AuthHttpError, HttpError, httpErrorHandler, initializeObservability } from '@visomi-stack/web-backend-shared';
-import type { Request, RequestHandler, Response } from 'express';
-import express, { Router } from 'express';
+import express, { Router, type RequestHandler, type Request, type Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ApiModule, EmbeddedAuthentication } from './api-module';
@@ -203,7 +202,7 @@ describe('gateway composition', () => {
         api: apiFixture(),
         auth: {
           middleware: [authenticate],
-        } as EmbeddedAuthentication,
+        },
       }),
       '/telemetry/config',
       inspect,
@@ -236,11 +235,11 @@ describe('gateway composition', () => {
     const result = await dispatch(
       createGatewayApp({
         api: apiFixture(handler),
-        auth: { middleware: [authenticate] } as EmbeddedAuthentication,
+        auth: { middleware: [authenticate] },
         application: { createApp: () => handler, clientDirectory: '/synthetic/app/browser' },
         site: { handler, clientDirectory: '/synthetic/site/client' },
       }),
-      path + '?private=SYNTHETIC_PRIVATE_QUERY',
+      `${path}?private=SYNTHETIC_PRIVATE_QUERY`,
     );
 
     expect(result).toEqual({ status: 400, body: { error: 'request_invalid' } });
@@ -480,11 +479,7 @@ describe('gateway composition', () => {
       auth: { middleware: [(_request, _response, next) => next()] },
       application: {
         clientDirectory: '/synthetic/app/browser',
-        createApp: () => (request, _response, next) => {
-          const status = Number(request.path.split('/').at(-1));
-
-          next(status === 500 ? new Error('SYNTHETIC_PRIVATE_ERROR') : new HttpError(status, 'synthetic_error'));
-        },
+        createApp: () => errorPageApp,
       },
     });
     const server = app.listen(0, '127.0.0.1');
@@ -505,7 +500,7 @@ describe('gateway composition', () => {
         ['/es/system-errors/422/index.html', 404, 'Página no encontrada'],
         ['/es//system-errors/422/index.html', 404, 'Página no encontrada'],
       ] as const) {
-        const response = await fetch(origin + path + '?private=SYNTHETIC_PRIVATE_QUERY', { headers });
+        const response = await fetch(`${origin + path}?private=SYNTHETIC_PRIVATE_QUERY`, { headers });
         const html = await response.text();
 
         expect(response.status).toBe(status);
@@ -517,19 +512,19 @@ describe('gateway composition', () => {
         expect(html).not.toContain('SYNTHETIC_PRIVATE');
       }
 
-      const api = await fetch(origin + '/api/', { headers });
+      const api = await fetch(`${origin}/api/`, { headers });
 
       expect(api.status).toBe(422);
 
       await expect(api.json()).resolves.toEqual({ error: 'request_invalid' });
 
-      const json = await fetch(origin + '/app/es/502', { headers: { accept: 'application/json' } });
+      const json = await fetch(`${origin}/app/es/502`, { headers: { accept: 'application/json' } });
 
       expect(json.status).toBe(502);
 
       await expect(json.json()).resolves.toEqual({ error: 'synthetic_error' });
 
-      const publicPage = await fetch(origin + '/es/synthetic-missing/', { headers });
+      const publicPage = await fetch(`${origin}/es/synthetic-missing/`, { headers });
 
       expect(publicPage.status).toBe(404);
 
@@ -587,7 +582,7 @@ describe('gateway composition', () => {
     const inspect = vi.fn();
     const error = new HttpError(422, 'request_invalid', 'Check the supplied fields.');
     const api = apiFixture((_request, _response, next) => next(error));
-    const errors = vi.fn((error, request, response, next) => httpErrorHandler(error, request, response, next));
+    const errors = vi.fn((cause, request, response, next) => httpErrorHandler(cause, request, response, next));
 
     parent.use((_request, response, next) => {
       response.setHeader('Content-Security-Policy', "default-src 'none'");
@@ -603,3 +598,9 @@ describe('gateway composition', () => {
     expect(inspect.mock.calls[0][0]['content-security-policy']).toBe("default-src 'none'");
   });
 });
+
+const errorPageApp: RequestHandler = (request, _response, next) => {
+  const status = Number(request.path.split('/').at(-1));
+
+  next(status === 500 ? new Error('SYNTHETIC_PRIVATE_ERROR') : new HttpError(status, 'synthetic_error'));
+};

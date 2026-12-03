@@ -79,7 +79,7 @@ it('cancels stale reviews and clears pairing codes when Angular reuses the page 
 });
 
 it('ignores an approval result after the review link changes and cancels on destruction', async () => {
-  let finishApproval: () => void = () => undefined;
+  let finishApproval: () => void = noop;
 
   decide.mockImplementationOnce(
     () =>
@@ -123,3 +123,5 @@ it('rejects an invalid request ID without reviewing or submitting', async () => 
   expect(decide).not.toHaveBeenCalled();
   expect(harness.routeNativeElement?.textContent).toContain('Open the link shown on the device that requested access.');
 });
+
+const noop = () => undefined;

@@ -45,7 +45,7 @@ export class SessionResponses {
       response.clearCookie(this.config.cookieName, {
         httpOnly: true,
         secure: this.config.secure,
-        sameSite: 'strict',
+        sameSite: 'lax',
         path: '/',
       });
       response.status(204).end();

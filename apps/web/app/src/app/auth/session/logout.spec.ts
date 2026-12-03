@@ -29,7 +29,7 @@ async function openFlow({ path, access }: (typeof flows)[number]) {
     user: { id: 'synthetic', email: 'demo@example.test', emailVerified: access !== 'unverified' },
     access,
     method: 'password',
-    nextStep: access === 'unverified' ? 'verify_email' : access === 'enrollment' ? 'enroll_method' : null,
+    nextStep: ({ unverified: 'verify_email', enrollment: 'enroll_method', full: null } as const)[access],
   });
   const session = {
     snapshot,
@@ -54,7 +54,7 @@ async function openFlow({ path, access }: (typeof flows)[number]) {
     ],
   });
 
-  const harness = await RouterTestingHarness.create('/' + path);
+  const harness = await RouterTestingHarness.create(`/${path}`);
   const journey = TestBed.inject(Journey);
 
   journey.start('email', { flowId: 'synthetic', expiresAt: '2099-01-01T00:00:00Z' });
@@ -62,7 +62,7 @@ async function openFlow({ path, access }: (typeof flows)[number]) {
 
   await harness.fixture.whenStable();
 
-  const signOut = Array.from(harness.routeNativeElement!.querySelectorAll('button')).find(
+  const signOut = [...harness.routeNativeElement!.querySelectorAll('button')].find(
     (button) => button.textContent.trim() === 'Sign out',
   )!;
   const http = TestBed.inject(HttpTestingController);
@@ -121,7 +121,7 @@ it.each(flows)('keeps $path open when logout fails and the session remains activ
 
   await vi.waitFor(() => expect(harness.routeNativeElement?.textContent).toContain('Your session changed.'));
 
-  expect(router.url).toBe('/' + flow.path);
+  expect(router.url).toBe(`/${flow.path}`);
   expect(session.load).toHaveBeenCalledTimes(flow.component === AuthenticatedLayout ? 1 : 0);
   expect(session.clear).not.toHaveBeenCalled();
   expect(journey.challenge()).not.toBeNull();

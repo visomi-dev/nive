@@ -22,6 +22,7 @@ let decorateBackup: ((objects: BackupObjects) => BackupObjects) | undefined;
 
 export let backupObjects: BackupObjects | undefined;
 export const vaultNotice = vi.fn<(scopeId: string, cursor: number) => Promise<void>>();
+export const pairingNotice = vi.fn<(userId: string) => Promise<void>>();
 export const cloudNotice = vi.fn<(userId: string) => Promise<void>>();
 export const cloudMail = vi.fn<MailTransport['send']>();
 
@@ -39,6 +40,7 @@ export const policy = structuredClone(syntheticHybridPolicy);
 
 beforeEach(async () => {
   vaultNotice.mockReset().mockResolvedValue(undefined);
+  pairingNotice.mockReset().mockResolvedValue(undefined);
   cloudNotice.mockReset().mockResolvedValue(undefined);
   cloudMail.mockReset().mockResolvedValue(undefined);
 
@@ -49,13 +51,13 @@ type Target = { tenantId: string; scopeId: string };
 type Client = {
   actor: SessionActor;
   browserAuth: { cookie: string; csrf: string };
-  sendRaw(path: string, body: string): Promise<{ status: number; body: unknown }>;
-  call(
+  sendRaw: (path: string, body: string) => Promise<{ status: number; body: unknown }>;
+  call: (
     path: string,
     method?: string,
     body?: unknown,
     headers?: Record<string, string>,
-  ): Promise<{ status: number; body: Reply; cache: string | null }>;
+  ) => Promise<{ status: number; body: Reply; cache: string | null }>;
 };
 type Reply = Target & { id: string; title: string; revision: number; items: Reply[]; next: string | null };
 
@@ -96,6 +98,7 @@ beforeAll(async () => {
       notifyUser: async () => undefined,
       notifyCloud: cloudNotice,
       notifyVault: vaultNotice,
+      notifyVaultPairing: pairingNotice,
     },
   });
 
@@ -128,7 +131,7 @@ export async function browserSession(current: SessionActor['principal']) {
         expires: expires.toISOString(),
         httpOnly: true,
         path: '/',
-        sameSite: 'strict',
+        sameSite: 'lax',
       },
       csrf,
       passport: { user: current },

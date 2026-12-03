@@ -14,15 +14,15 @@ export type EmbeddedAuthentication = {
   realtime?: {
     origin: string;
     readSession: RequestHandler;
-    readUser(serialized: unknown): Promise<string | null>;
-    watchExpiration(sessionId: string, requestId: string): Promise<number>;
-    watchVault?(session: { id: string; user: unknown; csrf?: string }, proof: unknown): Promise<string>;
+    readUser: (serialized: unknown) => Promise<string | null>;
+    watchExpiration: (sessionId: string, requestId: string) => Promise<number>;
+    watchVault?: (session: { id: string; user: unknown; csrf?: string }, proof: unknown) => Promise<string>;
   };
 };
 export type ApiModule = {
   exampleApiVersion?: 1;
-  createBackupObjects?(environment: NodeJS.ProcessEnv): BackupObjects | undefined;
-  createApp(options: {
+  createBackupObjects?: (environment: NodeJS.ProcessEnv) => BackupObjects | undefined;
+  createApp: (options: {
     observability?: Observability;
     basePath?: string;
     auth?: EmbeddedAuthentication;
@@ -31,21 +31,21 @@ export type ApiModule = {
     helmetMode: 'inherited';
     exampleHarness?: boolean;
     backupObjects?: BackupObjects;
-  }): RequestHandler;
-  authConfig(input: {
+  }) => RequestHandler;
+  authConfig: (input: {
     origin: string;
     rpId: string;
     secret: string;
     googleClientId?: string;
     totpKey?: string;
-  }): unknown;
-  createAuthentication(input: {
+  }) => unknown;
+  createAuthentication: (input: {
     database: Database;
     pool: Pool;
     config: unknown;
     mail?: MailTransport;
     realtimePublisher?: RealtimePublisher;
-  }): EmbeddedAuthentication;
+  }) => EmbeddedAuthentication;
 };
 
 export function resolveApiModule(namespace: unknown): ApiModule {

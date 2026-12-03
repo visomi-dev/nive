@@ -99,7 +99,7 @@ test('reports browser failures without private data and keeps source maps privat
       new ErrorEvent('error', {
         error,
         message: marker,
-        filename: window.location.origin + '/private/' + marker,
+        filename: `${window.location.origin}/private/${marker}`,
         lineno: 1,
         colno: 1,
       }),
@@ -112,11 +112,11 @@ test('reports browser failures without private data and keeps source maps privat
     );
   });
 
-  await page.evaluate((asset) => {
+  await page.evaluate((telemetryAsset) => {
     window.dispatchEvent(
       new ErrorEvent('error', {
         error: new RangeError('SYNTHETIC_PRIVATE_BROWSER_MARKER'),
-        filename: window.location.origin + asset.path,
+        filename: window.location.origin + telemetryAsset.path,
         lineno: 1,
         colno: 1,
       }),
@@ -140,9 +140,9 @@ test('reports browser failures without private data and keeps source maps privat
     ]),
   );
   expect(JSON.stringify(reports)).not.toContain('SYNTHETIC_PRIVATE_BROWSER_MARKER');
-  for (const asset of config.assets.slice(0, 2)) {
-    const sourceMap = await request.get(asset.path + '.map');
-    const encodedMap = await request.get(asset.path + '%2Emap');
+  for (const telemetryAsset of config.assets.slice(0, 2)) {
+    const sourceMap = await request.get(`${telemetryAsset.path}.map`);
+    const encodedMap = await request.get(`${telemetryAsset.path}%2Emap`);
 
     expect(sourceMap.status()).toBe(404);
     expect(encodedMap.status()).toBe(404);

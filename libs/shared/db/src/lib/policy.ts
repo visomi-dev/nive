@@ -65,6 +65,33 @@ const noServerProcessing = z.strictObject({
   jobs: z.literal(false),
 });
 
+function requireScopeMetadata(
+  policy: {
+    location: 'cloud' | 'local' | 'synchronized';
+    authorization: { scope: 'tenant' | 'group' | 'resource' };
+    visibleMetadata: z.infer<typeof domainFields.visibleMetadata>;
+  },
+  reject: () => void,
+): void {
+  if (policy.location === 'synchronized') {
+    const required = ['tenant-id', 'object-id', 'revision', 'generation', 'tombstone', 'checkpoint'] as const;
+
+    if (required.some((field) => !policy.visibleMetadata.includes(field))) {
+      reject();
+    }
+  }
+
+  if (policy.location === 'local' || policy.authorization.scope === 'tenant') {
+    return;
+  }
+
+  const scopeMetadata = policy.authorization.scope === 'group' ? 'group-id' : 'resource-id';
+
+  if (!policy.visibleMetadata.includes(scopeMetadata)) {
+    reject();
+  }
+}
+
 export const domainPolicySchema = z
   .discriminatedUnion('readers', [
     z.strictObject({
@@ -106,29 +133,16 @@ export const domainPolicySchema = z
       reject();
     }
 
-    if (policy.location === 'synchronized') {
-      const required = ['tenant-id', 'object-id', 'revision', 'generation', 'tombstone', 'checkpoint'] as const;
+    requireScopeMetadata(policy, reject);
 
-      if (required.some((field) => !policy.visibleMetadata.includes(field))) {
-        reject();
-      }
+    if (policy.readers !== 'client-keys-only' || policy.location === 'local') {
+      return;
     }
 
-    if (policy.location !== 'local' && policy.authorization.scope !== 'tenant') {
-      const scopeMetadata = policy.authorization.scope === 'group' ? 'group-id' : 'resource-id';
+    const scopeMetadata = { tenant: 'tenant-id', group: 'group-id', resource: 'resource-id' } as const;
 
-      if (!policy.visibleMetadata.includes(scopeMetadata)) {
-        reject();
-      }
-    }
-
-    if (policy.readers === 'client-keys-only' && policy.location !== 'local') {
-      const scopeMetadata =
-        policy.keyScope === 'tenant' ? 'tenant-id' : policy.keyScope === 'group' ? 'group-id' : 'resource-id';
-
-      if (!policy.visibleMetadata.includes(scopeMetadata)) {
-        reject();
-      }
+    if (!policy.visibleMetadata.includes(scopeMetadata[policy.keyScope])) {
+      reject();
     }
   });
 
@@ -144,7 +158,11 @@ export const productPolicySchema = z
     const names = policy.domains.map((domain) => domain.domain);
     const hasServer = policy.domains.some((domain) => domain.readers === 'server-authorized');
     const hasClient = policy.domains.some((domain) => domain.readers === 'client-keys-only');
-    const mode = hasServer && hasClient ? 'hybrid' : hasServer ? 'saas' : 'zk';
+    let mode: 'hybrid' | 'saas' | 'zk' = 'zk';
+
+    if (hasServer) {
+      mode = hasClient ? 'hybrid' : 'saas';
+    }
 
     if (names.includes('identity') || new Set(names).size !== names.length || mode !== policy.mode) {
       context.addIssue({ code: 'custom', message: 'persistence_policy_invalid' });

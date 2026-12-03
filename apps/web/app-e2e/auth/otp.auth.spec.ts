@@ -13,12 +13,17 @@ async function expectPinLayout(widget: Locator): Promise<void> {
     const availableWidth = field.clientWidth - parseFloat(fieldStyle.paddingLeft) - parseFloat(fieldStyle.paddingRight);
     const slots = Array.from(element.querySelectorAll('.slot'), (slot) => slot.getBoundingClientRect());
     const control = element.querySelector('input');
+    const last = slots.at(-1);
+
+    if (!last) {
+      throw new Error('OTP slots are missing');
+    }
 
     return {
       widthDifference: Math.abs(parseFloat(getComputedStyle(element).width) - availableWidth),
       slotWidthDifference: Math.max(...slots.map((slot) => slot.width)) - Math.min(...slots.map((slot) => slot.width)),
       firstInset: Math.abs(slots[0].left - left),
-      lastInset: Math.abs(right - slots[slots.length - 1].right),
+      lastInset: Math.abs(right - last.right),
       right,
       viewport: window.innerWidth,
       fieldOverflow: field.scrollWidth - field.clientWidth,

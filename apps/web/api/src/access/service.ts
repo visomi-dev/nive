@@ -3,18 +3,19 @@ import { createHash, randomUUID } from 'node:crypto';
 import { authSchema, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
 import { parseProductPolicy, type PersistenceAction, type ProductPolicy } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, asc, desc, eq, exists, gt, inArray, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { z } from 'zod';
 
 import { lockIdentity, requireFull, type Principal, type Transaction } from '../auth/shared/identity';
+import { vaultHasBootstrap } from '../db/vault-access';
 
 import { grantInputSchema, memberInputSchema, scopeInputSchema, targetSchema, type AccessTarget } from './contracts';
 
 const { tenants, scopes, memberships, grants } = persistenceSchema;
-const { keyScopes, opaqueUnits } = vaultSchema;
+const { keyChallenges, keyScopes, opaqueUnits } = vaultSchema;
 
-function vaultRegistry(tx: Transaction) {
+function vaultRegistry(tx: Transaction, signedOnly = false) {
   // Bootstrap commits the first device and its registry in one transaction.
   return tx
     .select({ scopeId: keyScopes.scopeId })
@@ -24,6 +25,7 @@ function vaultRegistry(tx: Transaction) {
         eq(keyScopes.tenantId, scopes.tenantId),
         eq(keyScopes.scopeId, scopes.id),
         eq(keyScopes.domain, 'private-resources'),
+        signedOnly ? and(isNotNull(keyScopes.membershipHead), vaultHasBootstrap(tx)) : undefined,
       ),
     );
 }
@@ -39,6 +41,27 @@ export type ScopeAccess = {
   membership: typeof memberships.$inferSelect;
   actions: readonly PersistenceAction[];
 };
+
+async function scopeAncestry(tx: Transaction, target: AccessTarget) {
+  const ancestry: (typeof scopes.$inferSelect)[] = [];
+  let scopeId: string | null = target.scopeId;
+
+  for (let depth = 0; scopeId && depth < 3; depth++) {
+    const [scope] = await tx
+      .select()
+      .from(scopes)
+      .where(and(eq(scopes.tenantId, target.tenantId), eq(scopes.id, scopeId)));
+
+    if (!scope || ancestry.some((entry) => entry.id === scope.id)) {
+      throw new HttpError(403, 'scope_access_denied');
+    }
+
+    ancestry.push(scope);
+    scopeId = scope.parentId;
+  }
+
+  return ancestry;
+}
 
 export function input<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -82,7 +105,7 @@ export class Access {
     });
   }
 
-  async startExampleVault(actor: SessionActor) {
+  async startExampleVault(actor: SessionActor, additional = false) {
     return this.database.transaction(async (tx) => {
       // The account row lock is shared by setup and bootstrap, including requests from other sessions.
       await this.identity(tx, actor);
@@ -95,7 +118,7 @@ export class Access {
 
       const [enrolled] = await this.exampleWorkspaces(tx, actor.principal.id, true).limit(1);
 
-      if (enrolled) {
+      if (enrolled && !additional) {
         return null;
       }
 
@@ -113,12 +136,18 @@ export class Access {
   async listExampleWorkspaces(
     actor: SessionActor,
     objectBackup: boolean,
-    { after, limit }: { after?: string; limit: number },
+    { after, limit, includeDeleting }: { after?: string; limit: number; includeDeleting?: string },
   ) {
     return this.database.transaction(async (tx) => {
       await this.identity(tx, actor);
 
-      const rows = await this.exampleWorkspaces(tx, actor.principal.id, objectBackup, after).limit(limit + 1);
+      const rows = await this.exampleWorkspaces(
+        tx,
+        actor.principal.id,
+        objectBackup,
+        after,
+        includeDeleting === 'true',
+      ).limit(limit + 1);
       const page = rows.slice(0, limit);
       const pending = await (objectBackup ? this.pendingVault(tx, actor.principal.id) : []);
 
@@ -130,11 +159,55 @@ export class Access {
     });
   }
 
+  async listExampleVaultPairings(actor: SessionActor) {
+    return this.database.transaction(async (tx) => {
+      await this.identity(tx, actor);
+
+      const workspaces = this.exampleWorkspaces(tx, actor.principal.id, true).as('pairing_workspaces');
+
+      return tx
+        .select({
+          tenantId: keyChallenges.tenantId,
+          scopeId: keyChallenges.scopeId,
+          objectId: sql<string>`coalesce(${workspaces.objectId!}, ${keyChallenges.scopeId})`,
+          requestId: keyChallenges.id,
+        })
+        .from(keyChallenges)
+        .innerJoin(
+          workspaces,
+          and(eq(workspaces.tenantId, keyChallenges.tenantId), eq(workspaces.scopeId, keyChallenges.scopeId)),
+        )
+        .innerJoin(
+          keyScopes,
+          and(
+            eq(keyScopes.tenantId, keyChallenges.tenantId),
+            eq(keyScopes.scopeId, keyChallenges.scopeId),
+            eq(keyScopes.domain, keyChallenges.domain),
+          ),
+        )
+        .where(
+          and(
+            eq(keyChallenges.ownerId, actor.principal.id),
+            eq(workspaces.owner, true),
+            eq(keyChallenges.domain, 'private-resources'),
+            eq(keyScopes.phase, 'ready'),
+            isNull(keyChallenges.consumedAt),
+            gt(keyChallenges.expiresAt, new Date()),
+            sql`${keyChallenges.value} ? 'proof'`,
+            sql`${keyChallenges.value}->'key'->>'generation' = ${keyScopes.generation}::text`,
+          ),
+        )
+        .orderBy(desc(keyChallenges.expiresAt), asc(keyChallenges.id))
+        .limit(32);
+    });
+  }
+
   async withScope<T>(
     actor: SessionActor,
     rawTarget: unknown,
     action: PersistenceAction,
     work: (access: ScopeAccess) => Promise<T>,
+    deletingBackup = false,
   ) {
     const target = input(targetSchema, rawTarget);
 
@@ -154,34 +227,21 @@ export class Access {
         throw new HttpError(403, 'scope_access_denied');
       }
 
-      const ancestry: (typeof scopes.$inferSelect)[] = [];
-      let scopeId: string | null = target.scopeId;
-
-      for (let depth = 0; scopeId && depth < 3; depth++) {
-        const [scope] = await tx
-          .select()
-          .from(scopes)
-          .where(and(eq(scopes.tenantId, target.tenantId), eq(scopes.id, scopeId)));
-
-        if (!scope || ancestry.some((entry) => entry.id === scope.id)) {
-          throw new HttpError(403, 'scope_access_denied');
-        }
-
-        ancestry.push(scope);
-        scopeId = scope.parentId;
-      }
-
+      const ancestry = await scopeAncestry(tx, target);
       const root = ancestry.at(-1);
       const scope = ancestry[0];
       const kinds = ancestry.map((entry) => entry.kind).join('/');
 
       if (
         !scope ||
-        !root ||
-        root.id !== target.tenantId ||
+        root?.id !== target.tenantId ||
         !['tenant', 'group/tenant', 'resource/tenant', 'resource/group/tenant'].includes(kinds)
       ) {
         throw new HttpError(403, 'scope_access_denied');
+      }
+
+      if (scope.deletingBackup && !deletingBackup) {
+        throw new HttpError(409, 'vault_deletion_pending');
       }
 
       let allowedActions: readonly PersistenceAction[] = ['read', 'write', 'share', 'delete'];
@@ -224,7 +284,7 @@ export class Access {
 
       const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, tenantId)).for('update');
 
-      if (!tenant || tenant.product !== this.policy.product) {
+      if (tenant?.product !== this.policy.product) {
         throw new HttpError(403, 'scope_access_denied');
       }
 
@@ -409,6 +469,7 @@ export class Access {
           eq(tenants.policyHash, this.policyHash),
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, true),
+          eq(scopes.deletingBackup, false),
           notExists(vaultRegistry(tx)),
         ),
       )
@@ -416,7 +477,13 @@ export class Access {
       .limit(1);
   }
 
-  private exampleWorkspaces(tx: Transaction, userId: string, objectBackup: boolean, after?: string) {
+  private exampleWorkspaces(
+    tx: Transaction,
+    userId: string,
+    objectBackup: boolean,
+    after?: string,
+    includeDeleting = false,
+  ) {
     const directGrant = alias(grants, 'workspace_grant');
     const rootGrant = alias(grants, 'workspace_root_grant');
     const objectId = sql<string | null>`(
@@ -427,7 +494,7 @@ export class Access {
         and not ${opaqueUnits.tombstone}
       order by ${opaqueUnits.cursor} desc
       limit 1
-    )`;
+    )`.as('object_id');
     const readable = Object.entries(actions)
       .filter(([, allowed]) => allowed.includes('read'))
       .map(([role]) => role);
@@ -435,11 +502,12 @@ export class Access {
     // Both example products create direct resource children. The nearer grant has precedence.
     return tx
       .select({
-        tenantId: tenants.id,
-        scopeId: scopes.id,
+        tenantId: sql<string>`${tenants.id}`.as('workspace_tenant_id'),
+        scopeId: sql<string>`${scopes.id}`.as('workspace_scope_id'),
         createdAt: tenants.createdAt,
         owner: memberships.owner,
         ...(objectBackup ? { objectId } : {}),
+        ...(includeDeleting ? { deletingBackup: scopes.deletingBackup } : {}),
       })
       .from(memberships)
       .innerJoin(tenants, eq(tenants.id, memberships.tenantId))
@@ -469,7 +537,8 @@ export class Access {
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, objectBackup),
           or(eq(memberships.owner, true), inArray(sql`coalesce(${directGrant.role}, ${rootGrant.role})`, readable)),
-          objectBackup ? exists(vaultRegistry(tx)) : undefined,
+          objectBackup ? exists(vaultRegistry(tx, true)) : undefined,
+          objectBackup && !includeDeleting ? eq(scopes.deletingBackup, false) : undefined,
           after ? gt(scopes.id, after) : undefined,
         ),
       )
@@ -495,20 +564,24 @@ export class Access {
   }
 
   private async revokeKeyDevices(tx: Transaction, tenantId: string, userId: string) {
-    // Conservative across the tenant: changed authority requires explicit reapproval and a fresh generation.
-    const { keyDevices, keyScopes } = vaultSchema;
+    // Cloud authority freezes writes. Only a signed membership transition removes key recipients.
+    const { keyDevices, keyScopes: vaultKeyScopes } = vaultSchema;
     const revoked = await tx
       .update(keyDevices)
-      .set({ revokedAt: new Date(), delivery: null })
+      .set({ removalRequested: true })
       .where(and(eq(keyDevices.tenantId, tenantId), eq(keyDevices.ownerId, userId), isNull(keyDevices.revokedAt)))
       .returning({ scopeId: keyDevices.scopeId, domain: keyDevices.domain });
 
     for (const key of revoked) {
       await tx
-        .update(keyScopes)
-        .set({ phase: 'rotating', epoch: sql`${keyScopes.epoch} + 1` })
+        .update(vaultKeyScopes)
+        .set({ phase: 'rotating' })
         .where(
-          and(eq(keyScopes.tenantId, tenantId), eq(keyScopes.scopeId, key.scopeId), eq(keyScopes.domain, key.domain)),
+          and(
+            eq(vaultKeyScopes.tenantId, tenantId),
+            eq(vaultKeyScopes.scopeId, key.scopeId),
+            eq(vaultKeyScopes.domain, key.domain),
+          ),
         );
     }
   }

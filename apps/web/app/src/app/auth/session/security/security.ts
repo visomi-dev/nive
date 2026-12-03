@@ -1,12 +1,11 @@
-import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 
 import { ExampleVaultDevices } from '../../../db/example-vault-devices/example-vault-devices';
 import { exampleTargetSchema } from '../../../db/example-contracts';
-import { DatabaseHttp } from '../../../shared/db/http';
 import { ExampleVaultProfile } from '../../../db/example-vault-profile';
-import { ExampleAvailability } from '../../../db/example-availability';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Heading, Text, Link, Card } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
@@ -18,22 +17,25 @@ import { Session } from '../session';
 @Component({
   selector: 'app-security',
   imports: [NavigationHeading, Heading, Text, Link, Card, RouterLink, AuthFeedback, ExampleVaultDevices],
-  providers: [Action, AuthHttp, Methods, DatabaseHttp, ExampleVaultProfile],
+  providers: [Action, AuthHttp, Methods, ExampleVaultProfile],
   templateUrl: './security.html',
 })
 export class Security {
   private readonly api = inject(Methods);
   private readonly profile = inject(ExampleVaultProfile);
   private readonly route = inject(ActivatedRoute);
-  private readonly examples = inject(ExampleAvailability, { optional: true });
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly rendered = signal(false);
 
-  protected readonly pairingRelyingParty = signal('');
+  private readonly vaultProfile = signal<Awaited<ReturnType<ExampleVaultProfile['load']>>>(undefined);
 
-  protected readonly pairingBackedSample = computed(
-    () => this.examples?.enabled() === true && this.params().get('sample') === 'vault-backup',
-  );
+  protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
+  protected readonly pairingRelyingParty = computed(() => {
+    const profile = this.vaultProfile();
+
+    return profile && (this.pairingBackedSample() ? profile.objectBackups : profile.hybridHarness) ? profile.rpId : '';
+  });
   protected readonly pairingTargets = computed(() => {
     const params = this.params();
     const target = exampleTargetSchema.safeParse({
@@ -44,6 +46,15 @@ export class Security {
 
     return target.success ? [target.data] : [];
   });
+  protected readonly vaultPairingTarget = computed(() =>
+    this.pairingBackedSample() ? this.pairingTargets()[0] : undefined,
+  );
+  protected readonly pairingRequestId = computed(() => {
+    const target = this.pairingTargets()[0];
+    const parsed = exampleVaultPairingLinkSchema.safeParse({ ...target, requestId: this.params().get('requestId') });
+
+    return parsed.success && this.pairingBackedSample() ? parsed.data.requestId : undefined;
+  });
 
   readonly session = inject(Session);
   readonly action = inject(Action);
@@ -53,24 +64,37 @@ export class Security {
   readonly enabled = $localize`:@@authEnabled:Enabled`;
   readonly disabled = $localize`:@@authNotEnabled:Not enabled`;
 
-  private readonly verifyPairingProfile = afterNextRender(async () => {
-    if (!this.pairingTargets().length) {
+  private readonly activatePairing = afterNextRender(() => this.rendered.set(true));
+
+  private readonly verifyPairingProfile = effect((cleanup) => {
+    if (!this.rendered() || !this.pairingTargets().length || this.vaultProfile()) {
       return;
     }
 
-    const rpId = await this.profile.relyingParty();
+    const controller = new AbortController();
 
-    this.pairingRelyingParty.set(rpId);
+    cleanup(() => controller.abort());
+    void this.profile.load().then((profile) => {
+      if (!controller.signal.aborted) {
+        this.vaultProfile.set(profile);
+      }
+    });
   });
 
-  private readonly initialize = afterNextRender(
-    () =>
-      void this.action.run(async () => {
-        const methods = await this.api.list();
+  private readonly loadMethods = effect(() => {
+    if (!this.rendered() || this.vaultPairingTarget() || this.methods()) {
+      return;
+    }
 
-        this.methods.set(methods);
+    untracked(
+      () =>
+        void this.action.run(async () => {
+          const methods = await this.api.list();
 
-        await this.session.loadProviders();
-      }),
-  );
+          this.methods.set(methods);
+
+          await this.session.loadProviders();
+        }),
+    );
+  });
 }

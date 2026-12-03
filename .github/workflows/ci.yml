@@ -27,6 +27,7 @@ jobs:
     outputs:
       e2e-projects: ${{ steps.selection.outputs.e2e-projects }}
       has-e2e: ${{ steps.selection.outputs.has-e2e }}
+      has-auth-e2e: ${{ steps.selection.outputs.has-auth-e2e }}
       has-container: ${{ steps.selection.outputs.has-container }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,6 +54,7 @@ jobs:
           pnpm nx show projects "${selection[@]}" -t container-check --json > "$RUNNER_TEMP/container-projects.json"
           echo "e2e-projects=$(jq -c . "$RUNNER_TEMP/e2e-projects.json")" >> "$GITHUB_OUTPUT"
           echo "has-e2e=$(jq 'length > 0' "$RUNNER_TEMP/e2e-projects.json")" >> "$GITHUB_OUTPUT"
+          echo "has-auth-e2e=$(jq 'index("web-app-e2e") != null' "$RUNNER_TEMP/e2e-projects.json")" >> "$GITHUB_OUTPUT"
           echo "has-container=$(jq 'length > 0' "$RUNNER_TEMP/container-projects.json")" >> "$GITHUB_OUTPUT"
       - name: Check changed-file formatting
         run: pnpm nx format:check --base="$NX_BASE" --head="$NX_HEAD"
@@ -96,7 +98,7 @@ jobs:
         id: app-browsers
         if: matrix.project == 'web-app-e2e'
         # Match the frozen Playwright version. Host networking keeps the runner's loopback fixtures reachable.
-        run: |
+        run: &start-app-browser-server |
           version=$(node -p "require('@playwright/test/package.json').version")
           container=$(docker run --detach --init --network host --ipc host --user pwuser \
             --mount "type=bind,source=$GITHUB_WORKSPACE/node_modules,target=/work/node_modules,readonly" \
@@ -110,16 +112,51 @@ jobs:
           E2E_PROJECT: ${{ matrix.project }}
           PW_TEST_CONNECT_WS_ENDPOINT: ${{ matrix.project == 'web-app-e2e' && 'ws://127.0.0.1:9300/' || '' }}
         run: pnpm nx run "$E2E_PROJECT:e2e"
-      - name: Run authentication end-to-end tests
-        if: matrix.project == 'web-app-e2e'
-        env:
-          PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:9300/
-        run: pnpm nx run web-app-e2e:e2e --configuration=auth --args='--fail-on-flaky-tests'
-      - name: Stop the app browser server
+      - &stop-app-browser-server
+        name: Stop the app browser server
         if: always() && steps.app-browsers.outputs.container != ''
         env:
           BROWSER_CONTAINER: ${{ steps.app-browsers.outputs.container }}
         run: docker rm --force "$BROWSER_CONTAINER"
+
+  auth-e2e:
+    needs: verify
+    if: needs.verify.outputs.has-auth-e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [auth-chromium, auth-firefox, auth-webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Start the app browser server
+        id: app-browsers
+        run: *start-app-browser-server
+      - name: Run authentication end-to-end tests
+        env:
+          PLAYWRIGHT_PROJECT: ${{ matrix.project }}
+          PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:9300/
+        run: pnpm nx run web-app-e2e:e2e --configuration=auth --args="--fail-on-flaky-tests --project=$PLAYWRIGHT_PROJECT"
+      - name: Upload Playwright failure context
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: auth-e2e-${{ matrix.project }}-failure-context
+          path: |
+            dist/.playwright/apps/web/app-e2e/auth-output/**/error-context.md
+            dist/.playwright/apps/web/app-e2e/auth-output/**/attachments/browser-console-errors-*.txt
+          if-no-files-found: ignore
+          retention-days: 7
+      - *stop-app-browser-server
 
   container:
     needs: verify
@@ -143,15 +180,17 @@ jobs:
 
   required:
     if: always()
-    needs: [verify, e2e, container]
+    needs: [verify, e2e, auth-e2e, container]
     runs-on: ubuntu-latest
     steps:
       - name: Require every selected verification job
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          AUTH_E2E_RESULT: ${{ needs.auth-e2e.result }}
           CONTAINER_RESULT: ${{ needs.container.result }}
           HAS_E2E: ${{ needs.verify.outputs.has-e2e }}
+          HAS_AUTH_E2E: ${{ needs.verify.outputs.has-auth-e2e }}
           HAS_CONTAINER: ${{ needs.verify.outputs.has-container }}
         run: |
           test "$VERIFY_RESULT" = success
@@ -159,6 +198,12 @@ jobs:
             test "$E2E_RESULT" = success
           else
             test "$HAS_E2E" = false && test "$E2E_RESULT" = skipped
+          fi
+          if [ "$HAS_AUTH_E2E" = true ]; then
+            test "$AUTH_E2E_RESULT" = success
+          else
+            test "$HAS_AUTH_E2E" = false
+            test "$AUTH_E2E_RESULT" = skipped
           fi
           if [ "$HAS_CONTAINER" = true ]; then
             test "$CONTAINER_RESULT" = success

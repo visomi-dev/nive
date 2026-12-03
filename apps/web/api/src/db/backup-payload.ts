@@ -100,7 +100,7 @@ export class BackupPayloads {
     const staged = await this.staged(context);
 
     // Leave more than the signed request lifetime for a PUT before allowing reclamation.
-    if (!staged || staged.id !== id || staged.expiresAt.getTime() <= Date.now() + 20_000) {
+    if (staged?.id !== id || staged.expiresAt.getTime() <= Date.now() + 20_000) {
       throw new HttpError(503, 'vault_backup_unavailable');
     }
 
@@ -165,6 +165,35 @@ export class BackupPayloads {
       return envelope;
     } catch {
       throw new HttpError(503, 'vault_backup_unavailable');
+    }
+  }
+
+  async deleteScope(context: ScopeAccess): Promise<void> {
+    const store = this.requireObjects();
+    const staged = await this.staged(context);
+
+    if (staged && staged.expiresAt.getTime() > Date.now()) {
+      throw new HttpError(409, 'vault_backup_busy');
+    }
+
+    // Events retain the immutable ciphertext references, including earlier revisions.
+    const events = vaultSchema.opaqueEvents;
+    const rows = await context.tx
+      .select({ envelope: events.envelope })
+      .from(events)
+      .where(and(eq(events.tenantId, context.scope.tenantId), eq(events.scopeId, context.scope.id)));
+    const ids = new Set(rows.map(({ envelope }) => referenceSchema.parse(envelope).id));
+
+    if (staged) {
+      ids.add(staged.id);
+    }
+
+    for (const id of ids) {
+      await store.delete(this.key(context, id));
+    }
+
+    if (staged) {
+      await this.clear(context, staged.id);
     }
   }
 

@@ -1,5 +1,5 @@
 <div class="mx-auto grid w-full max-w-sm gap-4 py-6" [attr.aria-busy]="workspace.busy()">
-  @if (workspace.available() && workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
+  @if (workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
     <section appUI="card" padding="lg" aria-labelledby="locked-vault-heading">
       <header class="grid justify-items-center gap-3 text-center">
         <svg
@@ -19,7 +19,9 @@
 
         <h1 appUI appNavigationHeading id="locked-vault-heading" i18n="@@vaultLockedHeading">Unlock your vault</h1>
 
-        @if (workspace.showPrf()) {
+        @if (workspace.hasAlternate()) {
+          <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to unlock this vault.</p>
+        } @else if (workspace.showPrf()) {
           <p appUI tone="muted" i18n="@@vaultUnlockPasskeySession">Use your passkey to view your data.</p>
         } @else if (workspace.showPin()) {
           <p appUI tone="muted" i18n="@@vaultUnlockPinSession">Use your PIN to view your data.</p>
@@ -30,14 +32,17 @@
         <button
           appUI
           type="button"
-          [disabled]="workspace.busy()"
+          class="w-full"
+          [disabled]="!workspace.available() || workspace.busy()"
           [attr.aria-busy]="workspace.busy()"
           (click)="workspace.unlock()"
           i18n="@@vaultUsePasskey"
         >
           Use a passkey
         </button>
-      } @else if (workspace.showPin()) {
+      }
+
+      @if (workspace.showPin()) {
         <app-field
           class="min-w-0"
           control-id="vault-pin"
@@ -50,7 +55,7 @@
           <app-pin-input
             required
             [digits]="6"
-            [disabled]="workspace.busy()"
+            [disabled]="!workspace.canUnlockPin() || workspace.busy()"
             [value]="workspace.pinDraft()"
             (valueChange)="workspace.pinDraft.set($event)"
             (completed)="!workspace.busy() && workspace.unlockWithPin()"
@@ -59,7 +64,7 @@
       }
     </section>
 
-    @if (workspace.canPair() && workspace.pairingParams(); as target) {
+    @if (workspace.available() && workspace.canPair() && workspace.pairingParams(); as target) {
       <div class="text-center">
         <a appUI variant="muted" routerLink="/security" [queryParams]="target" i18n="@@vaultUnlockLinkAnotherDevice">
           Link another device

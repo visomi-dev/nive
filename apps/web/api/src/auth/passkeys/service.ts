@@ -169,11 +169,15 @@ export class Passkeys {
 
     const [candidate] = await this.database.select().from(credentials).where(eq(credentials.credentialId, response.id));
 
-    if (
-      !candidate ||
-      (candidate.pendingGrantId &&
-        (enrollment?.grantId !== candidate.pendingGrantId || enrollment.methodId !== candidate.id))
-    ) {
+    if (!candidate) {
+      throw new HttpError(400, 'passkey_invalid');
+    }
+
+    const pendingGrant = candidate.pendingGrantId;
+    const enrollmentMismatch =
+      pendingGrant && (enrollment?.grantId !== pendingGrant || enrollment.methodId !== candidate.id);
+
+    if (enrollmentMismatch) {
       throw new HttpError(400, 'passkey_invalid');
     }
 
@@ -189,8 +193,7 @@ export class Passkeys {
         .for('update');
 
       if (
-        !credential ||
-        credential.rpId !== this.config.rpId ||
+        credential?.rpId !== this.config.rpId ||
         (response.response.userHandle &&
           response.response.userHandle !== Buffer.from(credential.userId).toString('base64url'))
       ) {
@@ -206,7 +209,7 @@ export class Passkeys {
             id: credential.credentialId,
             publicKey: Buffer.from(credential.publicKey, 'base64url'),
             counter: credential.counter,
-            transports: credential.transports as AuthenticatorTransport[],
+            transports: credential.transports,
           },
           expectedChallenge: (value) => hash(value) === pending.challengeHash,
           expectedOrigin: this.config.origin,
@@ -254,7 +257,7 @@ export class Passkeys {
           throw new HttpError(400, 'challenge_invalid');
         }
 
-        return completeEnrollment(tx, identity, grant, sid, 'passkey', credential.id);
+        return completeEnrollment(tx, identity, grant, sid, { method: 'passkey', methodId: credential.id });
       }
 
       return principal(identity, 'passkey', credential.id);
@@ -324,7 +327,7 @@ export class Passkeys {
         .from(credentials)
         .where(and(eq(credentials.userId, user.id), isNull(credentials.revokedAt)));
 
-      if (!owned.some((credential) => credential.id === id)) {
+      if (owned.every((credential) => !(credential.id === id))) {
         throw new HttpError(404, 'credential_not_found');
       }
 

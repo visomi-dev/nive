@@ -56,11 +56,10 @@ for (const locale of ['en', 'es']) {
           const toggle = document.querySelector('[data-theme-switcher]')!.getBoundingClientRect();
           const group = element.closest('nav')!.getBoundingClientRect();
           const style = getComputedStyle(element);
-          const current = element.closest('nav')!.querySelector('[aria-current="true"]')!;
-          const selected = current.getBoundingClientRect();
+          const currentLink = element.closest('nav')!.querySelector('[aria-current="true"]')!;
+          const selected = currentLink.getBoundingClientRect();
+          const range = document.createRange();
           const textFits = (option: Element) => {
-            const range = document.createRange();
-
             range.selectNodeContents(option);
             const text = range.getBoundingClientRect();
             const bounds = option.getBoundingClientRect();
@@ -72,13 +71,11 @@ for (const locale of ['en', 'es']) {
             canvas.clearRect(0, 0, 1, 1);
             canvas.fillStyle = color;
             canvas.fillRect(0, 0, 1, 1);
-            const channels = Array.from(canvas.getImageData(0, 0, 1, 1).data)
-              .slice(0, 3)
-              .map((channel) => {
-                const value = channel / 255;
+            const channels = [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3).map((channel) => {
+              const value = channel / 255;
 
-                return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-              });
+              return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            });
 
             return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
           };
@@ -109,8 +106,8 @@ for (const locale of ['en', 'es']) {
             contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
             equalOptions: Math.abs(link.width - selected.width) < 1 && link.height === selected.height,
             underline: style.textDecorationLine,
-            distinctSelection: style.backgroundColor !== getComputedStyle(current).backgroundColor,
-            textFits: textFits(element) && textFits(current),
+            distinctSelection: style.backgroundColor !== getComputedStyle(currentLink).backgroundColor,
+            textFits: textFits(element) && textFits(currentLink),
           };
         });
 

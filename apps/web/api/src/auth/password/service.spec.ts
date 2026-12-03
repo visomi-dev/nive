@@ -8,14 +8,14 @@ import { type Flow } from '../shared/flows';
 
 function passwords(results: unknown[], pending: Flow) {
   const f = storage(results);
-  const passwords = authService(Passwords, f.db, config, [{ provide: AuthMail, useValue: quietMail }]);
+  const passwordService = authService(Passwords, f.db, config, [{ provide: AuthMail, useValue: quietMail }]);
 
-  vi.spyOn(passwords.flows, 'reserve').mockResolvedValue(pending);
-  vi.spyOn(passwords.flows, 'locked').mockResolvedValue(pending);
-  vi.spyOn(passwords.flows, 'code').mockReturnValue(undefined);
-  vi.spyOn(passwords.flows, 'consume').mockResolvedValue(undefined);
+  vi.spyOn(passwordService.flows, 'reserve').mockResolvedValue(pending);
+  vi.spyOn(passwordService.flows, 'locked').mockResolvedValue(pending);
+  vi.spyOn(passwordService.flows, 'code').mockReturnValue(undefined);
+  vi.spyOn(passwordService.flows, 'consume').mockResolvedValue(undefined);
 
-  return { ...f, passwords };
+  return { ...f, passwords: passwordService };
 }
 const login = { ...flow, purpose: 'password_login' as const, data: { requiredFactor: 'email' as const } };
 

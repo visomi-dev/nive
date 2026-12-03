@@ -24,12 +24,14 @@ import {
   browserSession,
   enableBackupObjects,
   fixture,
+  grant,
+  pairingNotice,
   policy,
   resource,
   s3Endpoint,
   vaultNotice,
 } from './support/persistence';
-import { authorize, boot, digest, identity, push, request, vaultBase } from './support/vault';
+import { authorize, boot, bootstrapBody, digest, identity, prove, push, request, vaultBase } from './support/vault';
 
 let fault: 'put' | 'readback' | 'delete' | undefined;
 
@@ -56,22 +58,22 @@ enableBackupObjects((objects) => ({
   },
 }));
 
-it.each(['new', 'legacy'] as const)('lists only committed vaults and resumes %s setup', async (mode) => {
+it.each(['new', 'existing'] as const)('lists only committed vaults and resumes %s setup', async (mode) => {
   const f = await fixture();
   const directory = '/example/vault/workspaces';
   const setup = `${directory}/setup`;
-  let legacy: ReturnType<typeof exampleWorkspaceTargetSchema.parse> | undefined;
+  let pending: ReturnType<typeof exampleWorkspaceTargetSchema.parse> | undefined;
 
-  if (mode === 'legacy') {
+  if (mode === 'existing') {
     const created = await f.owner.call(`${base(f.tenant)}/children`, 'POST', { kind: 'resource', objectBackup: true });
 
     expect(created.status).toBe(200);
-    legacy = exampleWorkspaceTargetSchema.parse(created.body);
+    pending = exampleWorkspaceTargetSchema.parse(created.body);
   }
 
   await expect(f.owner.call(directory)).resolves.toMatchObject({
     status: 200,
-    body: { items: [], pendingSetup: mode === 'legacy' },
+    body: { items: [], pendingSetup: mode === 'existing' },
   });
 
   await expect(f.outsider.call(directory)).resolves.toMatchObject({
@@ -89,8 +91,8 @@ it.each(['new', 'legacy'] as const)('lists only committed vaults and resumes %s 
   expect(retry).toMatchObject({ status: 200, body: first.body });
   const target = exampleWorkspaceTargetSchema.parse(first.body);
 
-  if (legacy) {
-    expect(target).toEqual(legacy);
+  if (pending) {
+    expect(target).toEqual(pending);
   }
 
   await expect(f.owner.call(directory)).resolves.toMatchObject({
@@ -103,9 +105,14 @@ it.each(['new', 'legacy'] as const)('lists only committed vaults and resumes %s 
     body: { error: 'key_scope_uninitialized' },
   });
 
-  const proofs = await Promise.all([request(f.owner, target, identity()), request(f.owner, target, identity())]);
   const bootstraps = await Promise.all(
-    proofs.map((proof) => f.owner.call(`${vaultBase(target)}/devices/bootstrap`, 'POST', proof)),
+    [identity(), identity()].map(async (device) => {
+      const proof = await request(f.owner, target, device);
+
+      const bootstrap2 = await bootstrapBody(device, proof);
+
+      return f.owner.call(`${vaultBase(target)}/devices/bootstrap`, 'POST', bootstrap2);
+    }),
   );
 
   expect(bootstraps.map(({ status }) => status).sort()).toEqual([200, 409]);
@@ -116,6 +123,96 @@ it.each(['new', 'legacy'] as const)('lists only committed vaults and resumes %s 
   });
 
   await expect(f.owner.call(setup, 'POST', {})).resolves.toMatchObject({ status: 200, body: null });
+});
+
+it('lists only proved, live pairing requests for the owner and exact Vault Example scope', async () => {
+  const f = await fixture();
+  const workspace = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const target = exampleWorkspaceTargetSchema.parse(workspace.body);
+  const devices = `${vaultBase(target)}/devices`;
+
+  await boot({ ...f, target }, identity());
+
+  const recipient = identity();
+  const proof = await request(f.owner, target, recipient);
+  const { proof: _signature, ...challenge } = proof;
+  const different = prove(recipient, { ...challenge, challenge: Buffer.alloc(32, 27).toString('base64url') });
+  const list = '/example/vault/pairing-requests';
+  const review = `${devices}/pairing/${proof.requestId}`;
+
+  await expect(f.owner.call(list)).resolves.toMatchObject({ status: 200, body: [] });
+
+  await expect(f.owner.call(review)).resolves.toMatchObject({ status: 404 });
+
+  await expect(f.outsider.call(`${devices}/pairing`, 'POST', proof)).resolves.toMatchObject({ status: 403 });
+
+  await expect(f.owner.call(`${devices}/pairing`, 'POST', different)).resolves.toMatchObject({ status: 400 });
+
+  expect(pairingNotice).not.toHaveBeenCalled();
+  pairingNotice.mockRejectedValueOnce(new Error('Synthetic unavailable notification transport'));
+
+  await expect(f.owner.call(`${devices}/pairing`, 'POST', proof)).resolves.toMatchObject({ status: 200 });
+
+  expect(pairingNotice).toHaveBeenCalledExactlyOnceWith(proof.ownerId);
+
+  await expect(f.owner.call(list)).resolves.toMatchObject({
+    status: 200,
+    body: [{ ...target, objectId: target.scopeId, requestId: proof.requestId }],
+  });
+
+  await expect(f.owner.call(review)).resolves.toMatchObject({ status: 200, body: proof });
+
+  await expect(f.outsider.call(review)).resolves.toMatchObject({ status: 403 });
+
+  await expect(f.outsider.call(list)).resolves.toMatchObject({ status: 200, body: [] });
+
+  const second = await f.owner.call(`${base(f.tenant)}/children`, 'POST', { kind: 'resource', objectBackup: true });
+  const otherTarget = exampleWorkspaceTargetSchema.parse(second.body);
+  const otherDevice = identity();
+  const other = await request(f.owner, otherTarget, otherDevice);
+
+  const bootstrap3 = await bootstrapBody(otherDevice, other);
+
+  await expect(f.owner.call(`${vaultBase(otherTarget)}/devices/bootstrap`, 'POST', bootstrap3)).resolves.toMatchObject({
+    status: 200,
+  });
+
+  await expect(f.owner.call(`${vaultBase(otherTarget)}/devices/pairing/${proof.requestId}`)).resolves.toMatchObject({
+    status: 404,
+  });
+
+  await grant(f, 'manager', otherTarget);
+
+  await expect(f.member.call(`${vaultBase(otherTarget)}/devices/pairing/${other.requestId}`)).resolves.toMatchObject({
+    status: 403,
+  });
+
+  const registry = eq(vaultSchema.keyScopes.scopeId, target.scopeId);
+
+  await resource.db.update(vaultSchema.keyScopes).set({ phase: 'rotating' }).where(registry);
+
+  await expect(f.owner.call(review)).resolves.toMatchObject({ status: 403 });
+
+  await resource.db.update(vaultSchema.keyScopes).set({ phase: 'ready', generation: 2 }).where(registry);
+
+  await expect(f.owner.call(review)).resolves.toMatchObject({ status: 404 });
+
+  await resource.db.update(vaultSchema.keyScopes).set({ generation: 1 }).where(registry);
+
+  await boot(f, identity());
+
+  await expect(f.owner.call(`${vaultBase(f.target)}/devices/pairing/${proof.requestId}`)).resolves.toMatchObject({
+    status: 403,
+  });
+
+  await resource.db
+    .update(vaultSchema.keyChallenges)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(vaultSchema.keyChallenges.id, proof.requestId));
+
+  await expect(f.owner.call(review)).resolves.toMatchObject({ status: 404 });
+
+  await expect(f.owner.call(list)).resolves.toMatchObject({ status: 200, body: [] });
 });
 
 it('stores ciphertext privately and publishes only verified references for the current device and scope', async () => {
@@ -155,14 +252,17 @@ it('stores ciphertext privately and publishes only verified references for the c
   const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
   const signRead = (signer = device, op = createOperationId(globalThis.crypto)) => ({
     ...read,
-    authorization: authorize(signer, proof.key, 1, 'sync', syncReadBody(read, f.owner.browserAuth.csrf), op),
+    authorization: authorize(signer, proof.key, 1, 'sync', {
+      body: syncReadBody(read, f.owner.browserAuth.csrf),
+      operationId: op,
+    }),
   });
   const good = signRead();
 
   const watch = createVaultWatch(resource.db);
   const session = { id: f.owner.actor.sessionId, user: f.owner.actor.principal, csrf: f.owner.browserAuth.csrf };
   const signWatch = (key = proof.key, op = createOperationId(globalThis.crypto)) =>
-    authorize(device, key, 1, 'sync', syncWatchBody(session.csrf), op);
+    authorize(device, key, 1, 'sync', { body: syncWatchBody(session.csrf), operationId: op });
 
   await expect(watch(session, signWatch())).resolves.toBe(scoped.target.scopeId);
 
@@ -186,10 +286,16 @@ it('stores ciphertext privately and publishes only verified references for the c
 
   const { keyDevices, keyScopes } = vaultSchema;
   const scopeRegistry = eq(keyScopes.scopeId, scoped.target.scopeId);
+  const value = push(device, proof);
 
   await resource.db.update(keyScopes).set({ phase: 'rotating' }).where(scopeRegistry);
 
   await expect(watch(session, signWatch())).rejects.toMatchObject({ status: 409, code: 'rotation_required' });
+
+  await expect(f.owner.call(`${path}/push`, 'POST', value)).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'rotation_required' },
+  });
 
   await resource.db.update(keyScopes).set({ phase: 'ready' }).where(scopeRegistry);
 
@@ -242,7 +348,6 @@ it('stores ciphertext privately and publishes only verified references for the c
       body: { events: [] },
     });
 
-    const value = push(device, proof);
     const published = await f.owner.call(`${path}/push`, 'POST', value);
 
     expect(published.status).toBe(200);
@@ -308,7 +413,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
     expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(value.envelope);
 
-    const next = push(device, proof, head, 1, 2, unit.id);
+    const next = push(device, proof, { head, epoch: 1, revision: 2, id: unit.id });
     const { backupStaging } = vaultSchema;
     const stageScope = eq(backupStaging.scopeId, scoped.target.scopeId);
     const stages = () => resource.db.select().from(backupStaging).where(stageScope);
@@ -338,7 +443,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     }
 
     fault = undefined;
-    const competitor = push(device, proof, head, 1, 2, unit.id);
+    const competitor = push(device, proof, { head, epoch: 1, revision: 2, id: unit.id });
     const { authorization: _authorization, ...changed } = { ...competitor, operationId: next.operationId };
 
     await expect(f.owner.call(`${path}/push`, 'POST', competitor)).resolves.toMatchObject({ status: 503 });
@@ -346,7 +451,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     await expect(
       f.owner.call(`${path}/push`, 'POST', {
         ...changed,
-        authorization: authorize(device, proof.key, 1, 'sync', changed, next.operationId),
+        authorization: authorize(device, proof.key, 1, 'sync', { body: changed, operationId: next.operationId }),
       }),
     ).resolves.toMatchObject({ status: 409, body: { error: 'idempotency_conflict' } });
 
@@ -451,7 +556,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     expect(second.envelope).toMatchObject({ id: reservedId });
 
     const secondHead = syncHeadSchema.parse(completed.body);
-    const interrupted = push(device, proof, secondHead, 1, 3, unit.id);
+    const interrupted = push(device, proof, { head: secondHead, epoch: 1, revision: 3, id: unit.id });
 
     const rollback = vi.spyOn(BackupPayloads.prototype, 'clear').mockRejectedValueOnce(new Error('synthetic rollback'));
 

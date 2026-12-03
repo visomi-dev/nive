@@ -1,11 +1,10 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import type { IdentifiedRequest } from '../shared/http';
 import { EmailIdentity } from '../email/service';
 import { Passwords } from '../password/service';
 import { SessionResponses } from '../sessions/response';
-import { sessionView } from '../shared/http';
+import { requirePrincipal, sessionView } from '../shared/http';
 import { SecurityNotifications } from '../shared/notifications';
 
 import type {
@@ -47,16 +46,16 @@ export class PasswordController {
     await this.responses.send(request, response, user);
   }
 
-  async startReauthentication(request: IdentifiedRequest, response: Response, input: StartReauthenticationInput) {
-    const pending = await this.password.reauthStart(request.sessionID, request.user, input.body.password);
+  async startReauthentication(request: Request, response: Response, input: StartReauthenticationInput) {
+    const pending = await this.password.reauthStart(request.sessionID, requirePrincipal(request), input.body.password);
 
     response.status(202).json(pending);
   }
 
-  async completeReauthentication(request: IdentifiedRequest, response: Response, input: CompleteReauthenticationInput) {
+  async completeReauthentication(request: Request, response: Response, input: CompleteReauthenticationInput) {
     const user = await this.password.reauthComplete(
       request.sessionID,
-      request.user,
+      requirePrincipal(request),
       input.body.flowId,
       input.body.factor,
     );
@@ -64,24 +63,24 @@ export class PasswordController {
     await this.responses.send(request, response, user);
   }
 
-  async addPassword(request: IdentifiedRequest, response: Response, input: AddPasswordInput) {
-    const user = request.user;
+  async addPassword(request: Request, response: Response, input: AddPasswordInput) {
+    const user = requirePrincipal(request);
     const updated = await this.password.passwordChange(request.sessionID, user, input.body.password, true);
     const notificationSent = await this.notifications.notify(user.email, 'password_changed');
 
     await this.responses.send(request, response, updated, { notificationSent });
   }
 
-  async changePassword(request: IdentifiedRequest, response: Response, input: ChangePasswordInput) {
-    const user = request.user;
+  async changePassword(request: Request, response: Response, input: ChangePasswordInput) {
+    const user = requirePrincipal(request);
     const updated = await this.password.passwordChange(request.sessionID, user, input.body.password, false);
     const notificationSent = await this.notifications.notify(user.email, 'password_changed');
 
     await this.responses.send(request, response, updated, { notificationSent });
   }
 
-  async removePassword(request: IdentifiedRequest, response: Response, _input: RemovePasswordInput) {
-    const user = request.user;
+  async removePassword(request: Request, response: Response, _input: RemovePasswordInput) {
+    const user = requirePrincipal(request);
     const updated = await this.password.passwordChange(request.sessionID, user, null, false);
     const notificationSent = await this.notifications.notify(user.email, 'password_changed');
 

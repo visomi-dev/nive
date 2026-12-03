@@ -1,0 +1,17 @@
+<p appUI role="status" class="flex items-center gap-3">
+  @if (active()) {
+    <span appUI="loader" aria-hidden="true"></span>
+
+    @switch (intent()) {
+      @case ('link') {
+        <span i18n="@@authGoogleLinkProgress">Linking your Google account…</span>
+      }
+      @case ('reauth') {
+        <span i18n="@@authGoogleReauthProgress">Confirming with Google…</span>
+      }
+      @default {
+        <span i18n="@@authGoogleSignInProgress">Signing in with Google…</span>
+      }
+    }
+  }
+</p>

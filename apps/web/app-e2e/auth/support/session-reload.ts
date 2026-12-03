@@ -16,7 +16,8 @@ export async function expectAuthenticatedDocument(
   note: string,
   navigate: () => Promise<unknown>,
 ) {
-  const home = new URL(url).pathname.endsWith('/home');
+  const pathname = new URL(url).pathname;
+  const home = pathname.endsWith('/home');
   const cookies = await page.context().cookies(url);
   const hasSessionCookie = cookies.some((cookie) => cookie.name === 'visomi.sid');
   const document = firstDocument(page, url);
@@ -54,19 +55,17 @@ export async function expectAuthenticatedDocument(
     }
 
     const ssr = readTransferredAccess(html);
-    const route = home ? 'home' : new URL(url).pathname.endsWith('/vault/unlock') ? 'vault-unlock' : 'vault';
+    const vaultRoute = pathname.endsWith('/vault/unlock') ? 'vault-unlock' : 'vault';
+    const route = home ? 'home' : vaultRoute;
+    const redirect = destination?.pathname.endsWith('/auth/sign-in') ? 'sign-in' : 'other';
 
-    await info.attach('document-' + route, {
+    await info.attach(`document-${route}`, {
       body: JSON.stringify({
         route,
         initialStatus: first.status(),
         sessionCookieInJar: hasSessionCookie,
         ssr,
-        destination: destination
-          ? destination.pathname.endsWith('/auth/sign-in')
-            ? 'sign-in'
-            : 'other'
-          : 'same-route',
+        destination: destination ? redirect : 'same-route',
         returnToHome: destination?.searchParams.get('returnTo') === '/home',
       }),
       contentType: 'application/json',
@@ -82,7 +81,7 @@ export async function expectAuthenticatedDocument(
 
     const browser = await hydrationSession(page);
 
-    await info.attach('hydration-' + route, { body: JSON.stringify(browser), contentType: 'application/json' });
+    await info.attach(`hydration-${route}`, { body: JSON.stringify(browser), contentType: 'application/json' });
 
     expect(browser).toEqual({ status: 200, access: 'full' });
 
@@ -121,12 +120,13 @@ export async function observeHydration(context: BrowserContext) {
             }
 
             const body = await response.clone().json();
-            const access =
-              body?.authenticated && body.access === 'full' && body.user?.emailVerified
-                ? 'full'
-                : body?.authenticated === false && body.access === 'anonymous'
-                  ? 'anonymous'
-                  : 'other';
+            let access: 'full' | 'anonymous' | 'other' = 'other';
+
+            if (body?.authenticated && body.access === 'full' && body.user?.emailVerified) {
+              access = 'full';
+            } else if (body?.authenticated === false && body.access === 'anonymous') {
+              access = 'anonymous';
+            }
 
             view.firstSessionRead = { status: response.status, access };
           })

@@ -2,6 +2,18 @@
   visibility: hidden;
 }
 
+@media (width >= 64rem) {
+  :host .vault-consent-column:has(> :is(section, [data-consent-confirmation])) {
+    display: block;
+  }
+}
+
+/* Switch navigation foregrounds and backgrounds together to preserve contrast during theme changes. */
+:host nav[appUI='navbar'],
+:host nav[appUI='navbar'] * {
+  transition: none;
+}
+
 :host .mobile-navigation {
   margin: 0;
   height: 100dvh;

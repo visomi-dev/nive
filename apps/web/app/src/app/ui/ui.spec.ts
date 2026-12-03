@@ -186,7 +186,7 @@ class SignalFields {
   readonly locked = signal(false);
 
   readonly fields = form(this.model, (path) => {
-    disabled(path.email, () => this.locked());
+    disabled(path.email, { when: () => this.locked() });
   });
 }
 

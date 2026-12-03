@@ -67,7 +67,7 @@ describe('Angular browser error handler', () => {
     const remove = vi.spyOn(browser, 'removeEventListener');
     const consent = {
       permit: () => 'grant',
-      subscribe: () => () => undefined,
+      subscribe: () => noop,
       blocked: () => false,
       decided: () => true,
       decide: () => undefined,
@@ -115,3 +115,5 @@ describe('Angular browser error handler', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
+
+const noop = () => undefined;

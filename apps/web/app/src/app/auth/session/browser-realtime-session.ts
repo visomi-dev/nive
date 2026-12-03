@@ -1,26 +1,34 @@
-import { Service, signal } from '@angular/core';
+import { DOCUMENT, Service, inject, signal } from '@angular/core';
 import type { Socket } from 'socket.io-client';
+
+import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
 
 type ApprovalEvent = 'connected' | 'disconnected' | 'changed';
 
 @Service({ autoProvided: false })
 export class BrowserRealtimeSession {
+  private readonly document = inject(DOCUMENT);
+
   private readonly online = signal(false);
   private readonly cloudRevision = signal(0);
+  private readonly pairingRevision = signal(0);
 
   private session: Socket | undefined;
 
   readonly connected = this.online.asReadonly();
   readonly cloudChanges = this.cloudRevision.asReadonly();
+  readonly vaultPairingChanges = this.pairingRevision.asReadonly();
 
   connectSession(refresh: () => void): () => void {
     const invalidateCloud = () => this.cloudRevision.update((revision) => revision + 1);
+    const invalidatePairing = () => this.pairingRevision.update((revision) => revision + 1);
     const close = this.open('/session', (socket) => {
       this.session = socket;
       socket.on('connect', () => {
         this.online.set(true);
 
         invalidateCloud();
+        invalidatePairing();
       });
 
       socket.on('disconnect', (reason) => {
@@ -34,6 +42,7 @@ export class BrowserRealtimeSession {
       socket.on('connect_error', () => this.online.set(false));
       socket.on('session:changed', refresh);
       socket.on('cloud:changed', invalidateCloud);
+      socket.on('vault-pairing:changed', invalidatePairing);
     });
 
     return () => {
@@ -74,27 +83,89 @@ export class BrowserRealtimeSession {
   }
 
   watchVault(authorize: () => Promise<unknown>, notify: (cursor: number) => void): () => void {
-    return this.open('/vault', (socket) => {
-      socket.auth = (reply) => {
-        void authorize().then(
-          (proof) => reply({ proof }),
-          () => reply({}),
-        );
-      };
+    const view = this.document.defaultView;
 
-      socket.on('connect', () => notify(0));
-      socket.on('disconnect', (reason) => {
-        if (reason === 'io server disconnect') {
-          socket.connect();
-        }
-      });
+    if (!view) {
+      return () => undefined;
+    }
 
-      socket.on('vault:changed', (cursor: unknown) => {
-        if (typeof cursor === 'number' && Number.isSafeInteger(cursor) && cursor > 0 && cursor <= 2_147_483_647) {
-          notify(cursor);
-        }
-      });
-    });
+    let connected = false;
+    let failureReported = false;
+    let cursor: number | undefined;
+    const watch = watchReconciliation(
+      view,
+      () => {
+        const next = cursor ?? 0;
+
+        cursor = undefined;
+        notify(next);
+      },
+      () => connected,
+    );
+    const invalidate = (hint = 0) => {
+      cursor = cursor === 0 || hint === 0 ? 0 : Math.max(cursor ?? 0, hint);
+      watch.wake();
+    };
+    // A stalled handshake can report no error until well after the initial note should be readable.
+    const openingFallback = view.setTimeout(watch.wake, 500);
+    const failed = () => {
+      connected = false;
+      view.clearTimeout(openingFallback);
+
+      if (failureReported) {
+        return;
+      }
+
+      failureReported = true;
+      invalidate();
+    };
+    const close = this.open(
+      '/vault',
+      (socket) => {
+        socket.auth = (reply) => {
+          void authorize().then(
+            (proof) => reply({ proof }),
+            () => reply({}),
+          );
+        };
+
+        socket.on('connect', () => {
+          connected = true;
+          failureReported = false;
+          view.clearTimeout(openingFallback);
+          invalidate();
+        });
+
+        socket.on('disconnect', (reason) => {
+          failed();
+
+          if (reason === 'io server disconnect') {
+            socket.connect();
+          }
+        });
+
+        socket.on('connect_error', failed);
+
+        socket.on('vault:changed', (hint: unknown) => {
+          if (
+            this.document.visibilityState !== 'hidden' &&
+            typeof hint === 'number' &&
+            Number.isSafeInteger(hint) &&
+            hint >= 0 &&
+            hint <= 2_147_483_647
+          ) {
+            invalidate(hint);
+          }
+        });
+      },
+      failed,
+    );
+
+    return () => {
+      view.clearTimeout(openingFallback);
+      watch.stop();
+      close();
+    };
   }
 
   private open(namespace: string, configure: (socket: Socket) => void, failed?: () => void): () => void {

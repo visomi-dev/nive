@@ -9,9 +9,20 @@ import { TestBed } from '@angular/core/testing';
 
 import { CodeEntry } from '../shared/code-entry/code-entry';
 
-import type { AuthRenderContext, SessionSnapshot, SessionView } from './models';
+import type { AuthRenderContext, SessionSnapshot } from './models';
 import { Session, initialSessionState } from './session';
 import { ServerSession } from './server-session';
+
+const createRequest = (session: SessionSnapshot) =>
+  createEnvironmentInjector(
+    [
+      ServerSession,
+      { provide: Session, useExisting: ServerSession },
+      { provide: REQUEST_CONTEXT, useValue: { auth: { available: true, session } satisfies AuthRenderContext } },
+      { provide: TransferState, useFactory: () => new TransferState() },
+    ],
+    TestBed.inject(EnvironmentInjector),
+  );
 
 const full: SessionSnapshot = {
   authenticated: true,
@@ -85,16 +96,6 @@ it('preserves the standalone unavailable state when the server has no auth conte
 });
 
 it('keeps request identities and transfer state isolated across server injectors', () => {
-  const createRequest = (session: SessionSnapshot) =>
-    createEnvironmentInjector(
-      [
-        ServerSession,
-        { provide: Session, useExisting: ServerSession },
-        { provide: REQUEST_CONTEXT, useValue: { auth: { available: true, session } satisfies AuthRenderContext } },
-        { provide: TransferState, useFactory: () => new TransferState() },
-      ],
-      TestBed.inject(EnvironmentInjector),
-    );
   const first = createRequest(full);
   const second = createRequest({ ...full, user: { ...full.user!, id: 'another-user', email: 'other@example.test' } });
 
@@ -117,7 +118,7 @@ it('rejects browser session operations instead of issuing mutations or changing 
 
   await expect(session.invalidate()).rejects.toThrow('browser_required');
 
-  expect(() => session.accept({ ...full, csrfToken: 'synthetic-csrf' } as SessionView)).toThrow('browser_required');
+  expect(() => session.accept({ ...full, csrfToken: 'synthetic-csrf' })).toThrow('browser_required');
   expect(() => session.clear()).toThrow('browser_required');
   expect(() => session.invalidateToken()).toThrow('browser_required');
   expect(() => session.cancelOperations()).toThrow('browser_required');

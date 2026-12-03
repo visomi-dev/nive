@@ -41,10 +41,12 @@ export class CodeEntry implements OnChanges {
   readonly label = $localize`:@@authVerificationCode:Verification code`;
 
   ngOnChanges(changes: SimpleChanges<CodeEntry>): void {
-    if (changes.backup) {
-      this.fields().reset({ code: '' });
-      this.attempted.set(false);
+    if (!changes.backup) {
+      return;
     }
+
+    this.fields().reset({ code: '' });
+    this.attempted.set(false);
   }
 
   protected verify(event: Event): void {

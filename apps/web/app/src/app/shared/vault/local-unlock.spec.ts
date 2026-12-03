@@ -39,7 +39,11 @@ function fixture() {
     lock: vi.fn(),
     lockContext: vi.fn(),
     canResume: vi.fn(() => false),
-    isOpen: vi.fn(() => true),
+    openedWithPrimary: vi.fn(() => true),
+    resume: vi.fn(() => true),
+    completeAlternate: vi.fn(),
+    localAlternate: vi.fn<(binding: WrappingContext) => Promise<WrappingContext | undefined>>(),
+    openAlternate: vi.fn(async () => custody),
   };
   const database = { replica: vi.fn(async () => storage) };
   const options = {
@@ -66,7 +70,11 @@ describe('local PIN connection ownership and rollback boundary', () => {
     const result = await openLocalVault(f.options);
 
     expect(f.vault.localLatestBinding).toHaveBeenCalledWith(f.options.key);
-    expect(f.vault.connect).toHaveBeenCalledWith(binding, f.options.rpId, false, f.options.pin);
+    expect(f.vault.connect).toHaveBeenCalledWith(binding, f.options.rpId, false, {
+      pin: f.options.pin,
+      initialKey: undefined,
+    });
+
     expect(result.pinned).toEqual({ cursor: 8, checkpoint: 'synthetic-checkpoint', generation: 2, epoch: 3 });
     expect(result.storage).toBe(f.storage);
     expect(f.storage.close).not.toHaveBeenCalled();
@@ -137,4 +145,50 @@ it('does not lock retained custody used by a newer view when an obsolete local c
   expect(f.custody.lock).not.toHaveBeenCalled();
   expect(f.vault.lock).not.toHaveBeenCalled();
   expect(f.vault.lockContext).not.toHaveBeenCalled();
+});
+
+it('opens both alternate wrappers while retaining the primary for replica selection and resume', async () => {
+  const f = fixture();
+  const alternate = { ...binding, method: 'passkey-prf' as const, methodId: 'AQ' };
+
+  f.vault.localAlternate.mockResolvedValue(alternate);
+
+  const opened = await openLocalVault({ ...f.options, method: alternate.method, pin: undefined, allowPasskey: true });
+
+  expect(f.vault.openAlternate).toHaveBeenCalledWith(binding, alternate, f.options.rpId, f.options.signal, undefined);
+  expect(f.vault.completeAlternate).toHaveBeenCalledWith(binding);
+  expect(f.vault.connect).not.toHaveBeenCalled();
+  expect(opened.binding).toBe(binding);
+  expect(opened.custody).toBe(f.custody);
+});
+
+it('requires the primary if the replica generation advances during an alternate unlock', async () => {
+  const f = fixture();
+  const alternate = { ...binding, method: 'passkey-prf' as const, methodId: 'AQ' };
+
+  f.vault.localAlternate.mockResolvedValue(alternate);
+  f.storage.pin.mockResolvedValueOnce({ cursor: 8, checkpoint: 'synthetic-checkpoint', generation: 3, epoch: 3 });
+
+  await expect(
+    openLocalVault({ ...f.options, method: alternate.method, pin: undefined, allowPasskey: true }),
+  ).rejects.toMatchObject({ code: 'primary-required' });
+
+  expect(f.vault.completeAlternate).not.toHaveBeenCalled();
+  expect(f.vault.lockContext).toHaveBeenCalledWith(binding);
+});
+
+it('rejects an alternate retired while its custody opened and leaves primary unlock available', async () => {
+  const f = fixture();
+  const alternate = { ...binding, method: 'passkey-prf' as const, methodId: 'AQ' };
+
+  f.vault.localAlternate.mockResolvedValueOnce(alternate).mockResolvedValueOnce(undefined);
+
+  await expect(
+    openLocalVault({ ...f.options, method: alternate.method, pin: undefined, allowPasskey: true }),
+  ).rejects.toHaveProperty('code', 'primary-required');
+
+  expect(f.vault.completeAlternate).not.toHaveBeenCalled();
+  expect(f.vault.lockContext).toHaveBeenCalledWith(binding);
+
+  await expect(openLocalVault(f.options)).resolves.toHaveProperty('binding', binding);
 });

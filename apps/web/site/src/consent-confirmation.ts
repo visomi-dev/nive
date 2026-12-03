@@ -18,10 +18,12 @@ export function confirmConsent(root: HTMLElement, consent: BrowserConsent, grant
         announcement.textContent = message;
       }
 
-      if (view.kind === 'confirmation') {
-        progress.value = view.seconds;
-        seconds.textContent = view.seconds + ' s';
+      if (!(view.kind === 'confirmation')) {
+        return;
       }
+
+      progress.value = view.seconds;
+      seconds.textContent = `${view.seconds} s`;
     },
     { grant, startedAt },
   );

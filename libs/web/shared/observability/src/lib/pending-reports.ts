@@ -51,10 +51,12 @@ export function createPendingReports() {
     discard(report: BrowserErrorReport): void {
       const index = pending.findIndex((item) => item.report === report);
 
-      if (index !== -1) {
-        pending.splice(index, 1);
-        refresh();
+      if (!(index !== -1)) {
+        return;
       }
+
+      pending.splice(index, 1);
+      refresh();
     },
     items: () => pending.filter(({ expires }) => expires > Date.now()).map(({ report }) => report),
     has: (report: BrowserErrorReport) => pending.some((item) => item.report === report && item.expires > Date.now()),

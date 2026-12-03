@@ -117,14 +117,10 @@ export function createAuthentication(options: {
       grantId: user.grantId,
     }),
   );
-  passport.deserializeUser<Express.User>(async (serialized, done) => {
-    try {
-      const user = await readPrincipal(database, serialized);
-
-      done(null, user);
-    } catch {
-      done(new Error('authentication_unavailable'));
-    }
+  passport.deserializeUser<Express.User>((serialized, done) => {
+    readPrincipal(database, serialized)
+      .then((user) => done(null, user))
+      .catch(() => done(new Error('authentication_unavailable')));
   });
 
   const readSession = session({
@@ -133,7 +129,8 @@ export function createAuthentication(options: {
     name: config.cookieName,
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, secure: config.secure, sameSite: 'strict', path: '/', maxAge: config.sessionMaxAge },
+    // SSR needs the session on cross-site top-level navigations. CSRF tokens guard mutations.
+    cookie: { httpOnly: true, secure: config.secure, sameSite: 'lax', path: '/', maxAge: config.sessionMaxAge },
   });
   const middleware: RequestHandler[] = [
     readSession,

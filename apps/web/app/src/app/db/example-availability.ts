@@ -15,17 +15,21 @@ export class ExampleAvailability {
 
   readonly enabled = computed(() => this.session.full() && this.confirmed() === this.session.operationVersion());
 
-  private readonly check = afterNextRender(async () => {
+  private async verifyAvailability(): Promise<void> {
     const version = this.session.operationVersion();
-    const signal = this.session.cancellation();
+    const abortSignal = this.session.cancellation();
 
     try {
-      const raw = await this.api.cloud('/policy', undefined, signal);
+      const raw = await this.api.cloud('/policy', undefined, abortSignal);
       const document = raw as {
         policy?: { product?: unknown };
       } | null;
 
-      if (!signal.aborted && !this.destroyRef.destroyed && document?.policy?.product === 'synthetic-cloud-example') {
+      if (
+        !abortSignal.aborted &&
+        !this.destroyRef.destroyed &&
+        document?.policy?.product === 'synthetic-cloud-example'
+      ) {
         this.confirmed.set(version);
       }
     } catch {
@@ -35,5 +39,10 @@ export class ExampleAvailability {
         this.checked.set(true);
       }
     }
+  }
+
+  private readonly check = afterNextRender(() => {
+    // Render hooks do not await the availability probe.
+    void this.verifyAvailability();
   });
 }

@@ -18,7 +18,7 @@ const vector = {
 const path = new URL('../../../../shared/db/fixtures/pin-v1.json', import.meta.url);
 
 if (process.argv.includes('--write')) {
-  await writeFile(path, JSON.stringify(vector, null, 2) + '\n');
+  await writeFile(path, `${JSON.stringify(vector, null, 2)}\n`);
 } else {
   const contents = await readFile(path, 'utf8');
   const existing = JSON.parse(contents);

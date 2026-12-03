@@ -1,3 +1,5 @@
+import { ok } from 'node:assert/strict';
+
 import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
@@ -6,6 +8,7 @@ import {
   backupStaging,
   keyChallenges,
   keyDevices,
+  keyMembership,
   keyScopes,
   opaqueCommands,
   opaqueEvents,
@@ -47,6 +50,7 @@ describe('persistence database security boundaries', () => {
         (foreignKey) => foreignKey.reference().foreignTable === scopes,
       );
 
+      ok(scoped);
       expect(scoped.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id']);
       expect(scoped.reference().foreignColumns.map((column) => column.name)).toEqual(['tenant_id', 'id']);
       expect(scoped.onDelete).toBe('cascade');
@@ -65,10 +69,12 @@ describe('persistence database security boundaries', () => {
     for (const table of [keyScopes, keyChallenges, opaqueStreams, opaqueUnits, opaqueEvents, opaqueCommands]) {
       const reference = getTableConfig(table).foreignKeys.find((key) => key.reference().foreignTable === scopes);
 
+      ok(reference);
       expect(reference.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id']);
     }
     const registry = getTableConfig(keyDevices).foreignKeys.find((key) => key.reference().foreignTable === keyScopes);
 
+    ok(registry);
     expect(registry.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id', 'domain']);
   });
 
@@ -81,6 +87,21 @@ describe('persistence database security boundaries', () => {
     expect(scope.reference().foreignTable).toBe(scopes);
     expect(scope.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id']);
     expect(scope.onDelete).not.toBe('cascade');
+  });
+
+  it('keys membership transitions by scope and signed epoch', () => {
+    const membership = getTableConfig(keyMembership);
+    const [registry] = membership.foreignKeys;
+
+    expect(membership.primaryKeys[0].columns.map((column) => column.name)).toEqual([
+      'tenant_id',
+      'scope_id',
+      'domain',
+      'epoch',
+    ]);
+    expect(registry.reference().foreignTable).toBe(keyScopes);
+    expect(registry.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id', 'domain']);
+    expect(registry.onDelete).toBe('cascade');
   });
 
   it('declares ancestry, revision and role checks with scoped pagination indexes', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 describe('actual Chromium WebCrypto and IndexedDB vault', () => {
   it('blocks a credential without PRF instead of creating a fallback key', async () => {
@@ -73,7 +73,7 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
 
           return { code, state, keyPresent: key !== undefined };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({ code: 'unsupported-prf', state: 'unsupported-prf', keyPresent: false });
@@ -96,10 +96,10 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
 
       for (const [index, page] of [first, second].entries()) {
         await page.evaluate(
-          async ({ name, vector, initialize }) => {
+          async ({ name: databaseName, vector, initialize }) => {
             const host = globalThis as FixtureWindow;
             const { api } = host.fixtureModules;
-            const storage = await api.IndexedDbVaultStorage.open(indexedDB, name);
+            const storage = await api.IndexedDbVaultStorage.open(indexedDB, databaseName);
             const unlocker = {
               async secret() {
                 return new Uint8Array(32).fill(9);
@@ -113,10 +113,12 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
               storage,
               unlocker,
               new api.WebCryptoCipher(crypto),
-              (state) => {
-                host.fixtureState = state;
+              {
+                changed: (state) => {
+                  host.fixtureState = state;
+                },
+                channel: new BroadcastChannel(databaseName),
               },
-              new BroadcastChannel(name),
             );
 
             host.fixtureVault = vault;
@@ -127,7 +129,7 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
               await vault.unlock(vector.wrapped.context);
             }
           },
-          { name, vector, initialize: index === 0 },
+          { name, vector: loadVector, initialize: index === 0 },
         );
       }
 
@@ -189,7 +191,7 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
             },
           });
 
-          if (!credential || credential.type !== 'public-key') {
+          if (credential?.type !== 'public-key') {
             throw new Error('synthetic_credential_missing');
           }
 
@@ -236,7 +238,7 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
 
           return { text, wrongOrigin, unsupported, prfEnabled: publicKey.getClientExtensionResults().prf?.enabled };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -335,7 +337,7 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
             secretsErased: secrets.every((secret) => secret.every((value) => value === 0)),
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -392,7 +394,7 @@ describe('actual Chromium WebCrypto and IndexedDB vault', () => {
             revision: stored?.context.revision ?? null,
           };
         },
-        { vector },
+        { vector: loadVector },
       );
 
       expect(result).toEqual({
@@ -464,7 +466,7 @@ it('keeps the encryption reservation after a stale IndexedDB write and browser r
 
         return { stale, exhausted, preserved: first.ciphertext === unit?.ciphertext };
       },
-      { vector },
+      { vector: loadVector },
     );
 
     expect(result).toEqual({ stale: 'revision-conflict', exhausted: 'quota', preserved: true });

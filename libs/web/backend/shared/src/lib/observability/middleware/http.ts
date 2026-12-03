@@ -33,13 +33,15 @@ export function httpObservability(observability: Observability): RequestHandler 
         response.off('finish', complete);
         response.off('close', complete);
         const status = response.statusCode;
-        const outcome = !response.writableFinished
-          ? 'aborted'
-          : status >= 500
-            ? 'server_error'
-            : status >= 400
-              ? 'client_error'
-              : 'success';
+        let outcome: Parameters<Ownership['finish']>[0] = 'success';
+
+        if (!response.writableFinished) {
+          outcome = 'aborted';
+        } else if (status >= 500) {
+          outcome = 'server_error';
+        } else if (status >= 400) {
+          outcome = 'client_error';
+        }
 
         request.finish(outcome, status);
       };

@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest';
 
-import { browser, prepare, vector, pinVector, type FixtureWindow } from './support/browser';
+import {
+  browser,
+  prepare,
+  vector as loadVector,
+  pinVector as loadPinVector,
+  type FixtureWindow,
+} from './support/browser';
 
 it('encrypts and reopens local data and independent signing custody with a PIN without WebAuthn or network', async () => {
   const page = await browser.newPage();
@@ -90,15 +96,10 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
           new api.PinUnlock(async () => new TextEncoder().encode('999999')),
           new api.WebCryptoCipher(crypto),
         );
-        let rejected = false;
-
-        try {
-          const unlocked = wrong.unlock(binding);
-
-          await unlocked;
-        } catch {
-          rejected = wrong.state !== 'ready';
-        }
+        const wrongPin = await wrong.unlock(binding).then(
+          () => 'accepted',
+          (error) => error.code,
+        );
 
         wrong.close();
         const correctStorage = await open();
@@ -108,21 +109,40 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
 
         const afterFailure = await correct.open(context);
         const preserved = new TextDecoder().decode(afterFailure) === 'SYNTHETIC_OFFLINE_PIN_CONTENT';
+        const retryStorage = await open();
+        const retryCustody = new api.DeviceCustody(retryStorage, binding, source(), crypto);
+
+        await retryCustody.unlock();
+
+        const retryKeys = await retryCustody.publicKeys();
+        const custodyAfterFailure = JSON.stringify(retryKeys) === JSON.stringify(publicKeys);
 
         afterFailure.fill(0);
+        retryCustody.close();
         correct.close();
 
-        return { equal, sameIdentity, onlyCiphertext, rejected, preserved, discovered, wrongOwner, rosterFloor };
+        return {
+          equal,
+          sameIdentity,
+          onlyCiphertext,
+          wrongPin,
+          preserved,
+          custodyAfterFailure,
+          discovered,
+          wrongOwner,
+          rosterFloor,
+        };
       },
-      { vector },
+      { vector: loadVector },
     );
 
     expect(result).toEqual({
       equal: true,
       sameIdentity: true,
       onlyCiphertext: true,
-      rejected: true,
+      wrongPin: 'corrupt',
       preserved: true,
+      custodyAfterFailure: true,
       discovered: true,
       wrongOwner: 'corrupt',
       rosterFloor: true,
@@ -208,7 +228,7 @@ it('binds PIN wrapping to context and wipes disposable PINs; rejects late deriva
           invalidResults,
         };
       },
-      { vector, pinVector },
+      { vector: loadVector, pinVector: loadPinVector },
     );
 
     expect(result).toEqual({
@@ -273,11 +293,14 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
         const cipher = new api.WebCryptoCipher(crypto);
         const pinUnlock = () => new api.PinUnlock(async () => new TextEncoder().encode(pinVector.pin));
         const openStorage = () => api.IndexedDbVaultStorage.open(indexedDB, name, { localPasskeys: true });
-        const code = (work: Promise<unknown>) =>
-          work.then(
-            () => 'accepted',
-            (error) => error.code,
-          );
+        const storageOutcome = {
+          async code(work: Promise<unknown>) {
+            return work.then(
+              () => 'accepted',
+              (error) => error.code,
+            );
+          },
+        };
 
         const legacy = await api.IndexedDbVaultStorage.open(indexedDB, name);
         const previous = new api.BrowserVault(pin.ownerId, legacy, pinUnlock(), cipher);
@@ -295,13 +318,15 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
 
         const storage = await openStorage();
         const pinVault = new api.BrowserVault(pin.ownerId, storage, pinUnlock(), cipher);
-        const locked = await code(pinVault.addLocalPasskey('AQ', new api.PrfUnlock(passkeyEnv), cancellation));
+        const locked = await storageOutcome.code(
+          pinVault.addLocalPasskey('AQ', new api.PrfUnlock(passkeyEnv), cancellation),
+        );
 
         await pinVault.unlock(pin);
 
         const methodId = await api.createPrfCredential(passkeyEnv, cancellation);
         const passkey = await pinVault.addLocalPasskey(methodId, new api.PrfUnlock(passkeyEnv), cancellation);
-        const budgetAfterAdd = await code(storage.reserveEncryption(id, 1));
+        const budgetAfterAdd = await storageOutcome.code(storage.reserveEncryption(id, 1));
         const second = await storage.localPasskeys!.get(id);
         const verifier = pinUnlock();
 
@@ -330,7 +355,7 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
 
         await prfVault.encrypt(unit, text);
 
-        const budgetAfterPrf = await code(prfStorage.reserveEncryption(id, 2));
+        const budgetAfterPrf = await storageOutcome.code(prfStorage.reserveEncryption(id, 2));
 
         prfVault.close();
 
@@ -343,7 +368,7 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
 
         await pinReader.encrypt(unit, text);
 
-        const budgetAfterPin = await code(oldReader.reserveEncryption(id, 3));
+        const budgetAfterPin = await storageOutcome.code(oldReader.reserveEncryption(id, 3));
         const primary = await oldReader.getKey(id);
         const catalog = await oldReader.latestBindings(pin.ownerId);
         const unchanged = await oldReader.getUnit(unitId);
@@ -375,7 +400,7 @@ it('adds native PRF to a legacy PIN vault with the same key, bytes, generation a
           alternateRemoved: retainedAlternate === undefined,
         };
       },
-      { vector, pinVector },
+      { vector: loadVector, pinVector: loadPinVector },
     );
 
     expect(result).toEqual({
@@ -486,9 +511,9 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
         let rolledBack: string;
 
         try {
-          const result = await code(vault.addLocalPasskey('AQ', mockPrf(1), logout.signal));
+          const errorCode = await code(vault.addLocalPasskey('AQ', mockPrf(1), logout.signal));
 
-          rolledBack = result;
+          rolledBack = errorCode;
         } finally {
           IDBObjectStore.prototype.add = add;
         }
@@ -504,9 +529,9 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
         let quota: string;
 
         try {
-          const result = await code(vault.addLocalPasskey('AQ', mockPrf(1), forever));
+          const errorCode = await code(vault.addLocalPasskey('AQ', mockPrf(1), forever));
 
-          quota = result;
+          quota = errorCode;
         } finally {
           IDBObjectStore.prototype.add = add;
         }
@@ -558,7 +583,7 @@ it('rolls back cancelled, failed, stale and concurrent local passkey additions',
           winner: ['AQ', 'Ag'].includes(enrolled.context.methodId),
         };
       },
-      { vector, pinVector },
+      { vector: loadVector, pinVector: loadPinVector },
     );
 
     expect(result).toEqual({

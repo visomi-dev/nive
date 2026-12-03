@@ -72,25 +72,37 @@ describe('device approval revocation and races', () => {
       const f = storage([result]);
 
       await expect(
-        authService(Devices, f.db, config, [
-          { provide: Flows, useValue: { limit: vi.fn() } as unknown as Flows },
-        ]).decide('approver', current, flow.id, true, '123456'),
+        authService(Devices, f.db, config, [{ provide: Flows, useValue: { limit: vi.fn() } }]).decide(
+          'approver',
+          current,
+          flow.id,
+          true,
+          '123456',
+        ),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     }
     const mismatch = storage([[request], [{ ...user, email: 'other@example.test' }], [session]]);
 
     await expect(
-      authService(Devices, mismatch.db, config, [
-        { provide: Flows, useValue: { limit: vi.fn() } as unknown as Flows },
-      ]).decide('approver', current, flow.id, true, '123456'),
+      authService(Devices, mismatch.db, config, [{ provide: Flows, useValue: { limit: vi.fn() } }]).decide(
+        'approver',
+        current,
+        flow.id,
+        true,
+        '123456',
+      ),
     ).rejects.toMatchObject({ code: 'verification_failed' });
 
     const raced = storage([[request], [user], [session], []]);
 
     await expect(
-      authService(Devices, raced.db, config, [
-        { provide: Flows, useValue: { limit: vi.fn() } as unknown as Flows },
-      ]).decide('approver', current, flow.id, true, '123456'),
+      authService(Devices, raced.db, config, [{ provide: Flows, useValue: { limit: vi.fn() } }]).decide(
+        'approver',
+        current,
+        flow.id,
+        true,
+        '123456',
+      ),
     ).rejects.toMatchObject({ code: 'verification_failed' });
 
     const cancelled = storage([[session], []]);
@@ -151,7 +163,10 @@ describe('restricted enrollment guards', () => {
       const f = storage();
 
       await expect(
-        completeEnrollment(f.tx, user, { ...flow, ...change } as Flow, session.sid, 'passkey', 'key'),
+        completeEnrollment(f.tx, user, { ...flow, ...change } as Flow, session.sid, {
+          method: 'passkey',
+          methodId: 'key',
+        }),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     },
   );

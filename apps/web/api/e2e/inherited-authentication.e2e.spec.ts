@@ -7,12 +7,14 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import express from 'express';
 import { authenticator } from '@visomi-stack/dev-testing';
 
+import type * as ApiApp from '../src/app';
+
 import { expect, authTest as test } from './fixtures/http';
 import { testDatabasePool } from './support/database';
 
 const { createApp, authConfig, createAuthentication } = require(
   resolve(__dirname, '../../../../dist/apps/web/api/app'),
-) as typeof import('../src/app');
+) as typeof ApiApp;
 const origin = 'http://127.0.0.1:3307';
 
 async function parentHost(initialize: boolean, options: { origin?: string; trustProxy?: string[] } = {}) {
@@ -157,7 +159,7 @@ test('sets production cookie protections only when TLS forwarding comes from a t
     expect(cookie).toContain('__Host-visomi.sid=');
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('Secure');
-    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain('Path=/');
     expect(cookie).not.toContain('Domain=');
     expect(ignored.headers()['set-cookie']).toBeUndefined();

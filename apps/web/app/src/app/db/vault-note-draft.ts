@@ -11,6 +11,7 @@ export class VaultNoteDraft {
   private timer?: ReturnType<typeof setTimeout>;
 
   readonly saveFailed = signal(false);
+  readonly saveDue = signal(false);
 
   readonly displayed = computed(() => this.text() ?? this.resource.vault.plaintext());
   readonly readOnly = computed(
@@ -25,7 +26,11 @@ export class VaultNoteDraft {
     private readonly status: VaultSyncStatus,
   ) {}
 
-  edit(text: string, save: () => void): void {
+  readOnlyForAccess(interactive: boolean): boolean {
+    return interactive || this.resource.membership()?.registry.phase === 'rotating' || this.readOnly();
+  }
+
+  edit(text: string): void {
     this.clear();
 
     if (text === this.resource.vault.plaintext()) {
@@ -35,7 +40,7 @@ export class VaultNoteDraft {
     this.text.set(text);
     this.document.defaultView?.addEventListener('beforeunload', this.warn);
     this.status.show('idle');
-    this.timer = setTimeout(save, 600);
+    this.timer = setTimeout(() => this.saveDue.set(true), 600);
   }
 
   async persist(target: ExampleTarget, current: () => void, retryBackup: () => void): Promise<void> {
@@ -46,13 +51,17 @@ export class VaultNoteDraft {
     }
 
     clearTimeout(this.timer);
+    this.saveDue.set(false);
     this.saveFailed.set(false);
 
     try {
       await this.resource.save(target, draft);
 
       current();
-      this.clear();
+
+      if (this.text() === draft) {
+        this.clear();
+      }
     } catch (error) {
       current();
 
@@ -96,6 +105,7 @@ export class VaultNoteDraft {
     clearTimeout(this.timer);
     this.document.defaultView?.removeEventListener('beforeunload', this.warn);
     this.text.set(null);
+    this.saveDue.set(false);
     this.saveFailed.set(false);
   }
 

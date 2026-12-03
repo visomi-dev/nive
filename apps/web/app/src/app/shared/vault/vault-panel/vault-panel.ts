@@ -3,7 +3,7 @@ import { VaultError, type DataContext, type DataEnvelope, type WrappingContext }
 
 import { Button, Field, PinInput, Heading, Text, Textarea } from '../../../ui';
 import { VaultSession } from '../vault-session';
-import { vaultMessage } from '../vault-messages';
+import { vaultErrorCode, vaultMessage } from '../vault-messages';
 
 /** Consumers supply a configured scope and an explicit local unlock binding. */
 @Component({
@@ -65,7 +65,7 @@ export class VaultPanel {
         }
 
         await (pin
-          ? this.vault.connect(this.binding(), this.rpId(), initialize, pin)
+          ? this.vault.connect(this.binding(), this.rpId(), initialize, { pin })
           : this.vault.connect(this.binding(), this.rpId(), initialize));
 
         current();
@@ -181,9 +181,7 @@ export class VaultPanel {
         return;
       }
 
-      const code = (error as { code?: unknown })?.code;
-
-      this.notice.set(vaultMessage(typeof code === 'string' ? code : 'unavailable'));
+      this.notice.set(vaultMessage(vaultErrorCode(error)));
     } finally {
       if (valid()) {
         this.busy.set(false);
@@ -192,10 +190,12 @@ export class VaultPanel {
   }
 
   private readonly clearLockedEditor = effect(() => {
-    if (!this.ready()) {
-      this.editor.set('');
-      this.notice.set('');
+    if (this.ready()) {
+      return;
     }
+
+    this.editor.set('');
+    this.notice.set('');
   });
 
   private readonly scopeChanged = effect(() => {

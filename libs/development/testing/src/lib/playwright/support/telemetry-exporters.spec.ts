@@ -18,11 +18,13 @@ afterEach(async () => {
 
   runtime = undefined;
 
-  if (directory) {
-    await rm(directory, { recursive: true, force: true });
-
-    directory = undefined;
+  if (!directory) {
+    return;
   }
+
+  await rm(directory, { recursive: true, force: true });
+
+  directory = undefined;
 });
 
 describe('local test exporters', () => {

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { reloadSocketSession } from '../session/identity';
 
 export type DeviceApprovalAccess = {
-  watchExpiration(sessionId: string, requestId: string): Promise<number>;
+  watchExpiration: (sessionId: string, requestId: string) => Promise<number>;
 };
 
 const requestIdSchema = z.uuid();

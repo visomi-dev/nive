@@ -1,53 +1,63 @@
-import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Service, inject, signal } from '@angular/core';
-import {
-  VaultError,
-  approvedDeliverySchema,
-  deviceChallengeSchema,
-  deviceProofSchema,
-  keyDomainId,
-  signingPinSchema,
-  type DeviceProof,
-  type WrappingContext,
-} from '@visomi-stack/shared-db';
-import {
-  WebCryptoDevices,
-  createPinMethodId,
-  createPrfCredential,
-  encodeBytes,
-  isVaultPin,
-  replicaId,
-} from '@visomi-stack/web-frontend-db';
+import { DOCUMENT, Location } from '@angular/common';
+import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
+import { VaultError, deviceProofSchema, type DeviceProof, type WrappingContext } from '@visomi-stack/shared-db';
+import { isVaultPin, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
 
+import { listVaultPasskeyIds } from '../auth/passkeys/passkeys';
+import { AuthHttp } from '../auth/shared/http';
 import { Session } from '../auth/session/session';
+import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSession } from '../shared/vault/vault-session';
-import { vaultMessage } from '../shared/vault/vault-messages';
+import { vaultPrimaryMessage, vaultMessage } from '../shared/vault/vault-messages';
 
-import { exampleLocalKey, rosterSchema, type ExampleTarget } from './example-contracts';
+import { ExamplePairingEnrollment, withPairingPin } from './example-pairing-enrollment';
+import { ExamplePairingDraft } from './example-pairing-draft';
+import { ExamplePairingPasskey } from './example-pairing-passkey';
+import type { ApproverPairingCode } from './example-pairing-code';
+import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
+import { examplePrivatePath, type ExampleTarget } from './example-contracts';
+
+type PendingPairing = {
+  context: WrappingContext;
+  custody?: Awaited<ReturnType<VaultSession['device']>>;
+  proof: DeviceProof;
+  fingerprint: string;
+  token: string;
+  reviewLink?: string;
+};
 
 @Service({ autoProvided: false })
 export class ExampleVaultPairing {
+  private readonly auth = inject(AuthHttp);
   private readonly api = inject(DatabaseHttp);
   private readonly database = inject(ClientDatabase);
   private readonly session = inject(Session);
   private readonly vault = inject(VaultSession);
   private readonly view = inject(DOCUMENT).defaultView!;
+  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
 
   private readonly lifetime = new AbortController();
+  private readonly exchange = new ExamplePairingExchange(
+    this.view,
+    (proof, abortSignal, message) =>
+      this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}/code`, message, abortSignal),
+    () => Boolean(this.realtime?.connected()),
+    (error) => this.drafts.retired(error),
+    // The authenticated layout owns this request so retiring an attempt can outlive its view.
+    (proof) => this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}`, undefined, undefined, 'DELETE'),
+  );
 
-  readonly pending = signal<{
-    context: WrappingContext;
-    custody: Awaited<ReturnType<VaultSession['device']>>;
-    proof: DeviceProof;
-    fingerprint: string;
-    token: string;
-  } | null>(null);
+  readonly pending = signal<PendingPairing | null>(null);
 
   private readonly cleanup = inject(DestroyRef).onDestroy(() => {
     this.lifetime.abort();
+    this.exchange.clearRecipient();
     const pending = this.pending();
 
     if (pending) {
@@ -55,248 +65,441 @@ export class ExampleVaultPairing {
     }
   });
 
+  private readonly passkey = new ExamplePairingPasskey(this.view, (prompted) =>
+    this.phase.set(prompted ? 'passkey' : null),
+  );
+
+  private reviewSignal?: AbortSignal;
+  private operation?: AbortController;
+  private drafts!: ExamplePairingDraft;
+  private enrollment!: ExamplePairingEnrollment;
   private target!: ExampleTarget;
   private rpId!: string;
+  private backed = false;
 
   readonly capabilities = inject(UnlockCapabilities);
 
   readonly busy = signal(false);
   readonly message = signal('');
+  readonly phase = signal<'preparing' | 'passkey' | 'code' | 'delivering' | 'installing' | null>(null);
   readonly existing = signal<WrappingContext | null>(null);
+  readonly pinSelected = signal(false);
+  readonly recoveryInput = signal<File | string | null>(null);
   readonly ready = signal(false);
   readonly paired = signal(false);
   readonly approverFingerprint = signal('');
+  readonly reviewProof = signal<DeviceProof | null>(null);
+  readonly reviewFailure = signal<'unavailable' | 'ended' | null>(null);
   readonly pin = signal('');
   readonly confirmPin = signal('');
 
-  async initialize(target: ExampleTarget, rpId: string): Promise<void> {
+  readonly approverReady = computed(() => {
+    const existing = this.existing();
+
+    return existing !== null && this.vault.canResume(existing) && this.vault.openedWithPrimary(existing);
+  });
+  readonly approval = computed(() => this.exchange.approval());
+  readonly code = computed(() => this.exchange.code());
+  readonly hasDedicatedPasskey = computed(() => this.ready() && this.drafts.dedicated());
+
+  readonly passkeyAction = this.passkey.action;
+  readonly verifyingCode = this.exchange.verifyingCode;
+  readonly recipientEnd = this.exchange.recipientEnd;
+
+  async initialize(target: ExampleTarget, rpId: string, backed: boolean): Promise<void> {
     this.target = target;
+    this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, this.api);
     this.rpId = rpId;
+    this.backed = backed;
+    this.enrollment = new ExamplePairingEnrollment({
+      api: this.api,
+      database: this.database,
+      vault: this.vault,
+      crypto: this.view.crypto,
+      rpId,
+      path: this.path(),
+      backed,
+      target,
+    });
 
-    await this.run(async (signal, ownerId) => {
-      const registry = await this.roster(ownerId, signal);
-      const existing = await this.vault.localBinding(registry.key);
+    await this.run(async (abortSignal, ownerId) => {
+      if (backed) {
+        this.enrollment.preload(ownerId, abortSignal);
+      }
 
-      signal.throwIfAborted();
+      const local = await this.enrollment.openApprover(ownerId);
+      const registry = await (local ? undefined : this.enrollment.roster(ownerId, abortSignal));
+      const existing = await (registry ? this.enrollment.registeredBinding(registry) : local);
+
+      abortSignal.throwIfAborted();
       this.existing.set(existing ?? null);
+
+      if (registry && backed && !existing) {
+        const pending = await this.drafts.resume(ownerId, registry.key, abortSignal);
+
+        abortSignal.throwIfAborted();
+
+        if (pending) {
+          this.exchange.resume(pending.authenticatedSigner, pending.proof);
+        }
+
+        this.pending.set(pending);
+
+        if (!pending) {
+          const credentials = await listVaultPasskeyIds(this.auth, abortSignal).catch(() => undefined);
+
+          abortSignal.throwIfAborted();
+          this.drafts.prepare(ownerId, registry, credentials?.credentialIds);
+        }
+      }
+
       this.ready.set(true);
 
-      if (!existing || !this.vault.canResume(existing)) {
+      if (backed || !registry || !existing || !this.vault.canResume(existing)) {
         return;
       }
 
       const custody = await this.vault.device(existing, this.rpId);
       const keys = await custody.publicKeys();
-      const fingerprint = await this.digest({ deviceId: existing.deviceId, signing: keys.signing });
+      const membership = await this.enrollment.membership(registry, ownerId, abortSignal);
+      const fingerprint = await this.enrollment.signerFingerprint({
+        deviceId: existing.deviceId,
+        signing: keys.signing,
+        membership: membership.head.pin,
+      });
 
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
       this.approverFingerprint.set(fingerprint);
     });
   }
 
-  async request(usePin = false): Promise<void> {
+  async loadReview(requestId: string | undefined, abortSignal: AbortSignal): Promise<void> {
+    this.reviewSignal = abortSignal;
+    this.reviewProof.set(null);
+    this.reviewFailure.set(null);
+
+    if (!requestId) {
+      return;
+    }
+
+    const review = await this.exchange.readReview(requestId, abortSignal, () =>
+      this.api.vault(`${this.path()}/devices/pairing/${requestId}`, undefined, abortSignal),
+    );
+
+    if (abortSignal.aborted) {
+      return;
+    }
+
+    this.reviewProof.set(typeof review === 'object' ? review : null);
+    this.reviewFailure.set(typeof review === 'string' ? review : null);
+  }
+
+  async request(usePin = false, createNew = false): Promise<void> {
     const supplied = this.takePin(usePin, true);
 
     if (usePin && !supplied?.length) {
       return;
     }
 
+    let prepared: PreparedKeyWrap | undefined;
+
     try {
-      await this.run(async (signal, ownerId) => {
-        if (this.pending() || this.existing() || (usePin && this.capabilities.prf() !== 'unavailable')) {
+      await this.run(async (abortSignal, ownerId) => {
+        if (this.pending() || this.existing()) {
           throw new VaultError('unavailable');
         }
 
-        const registry = await this.roster(ownerId, signal);
-        const existing = await this.vault.localBinding(registry.key);
+        const request = await this.drafts.openRequest({
+          auth: this.auth,
+          enrollment: this.enrollment,
+          passkey: this.passkey,
+          vault: this.vault,
+          rpId: this.rpId,
+          backed: this.backed,
+          ownerId,
+          usePin,
+          createNew,
+          supplied,
+          recovery: this.recoveryInput(),
+          signal: abortSignal,
+          preparing: () => this.phase.set('preparing'),
+        });
 
-        if (existing) {
-          throw new VaultError('revision-conflict');
+        const { context, custody, proof, fingerprint, authority } = request;
+
+        prepared = request.prepared;
+
+        if (authority) {
+          this.drafts.save(context, { proof, recovering: true });
+
+          await this.enrollment.recover(authority, proof, request.registry, {
+            context,
+            enrolled: request.enrolled,
+            signal: abortSignal,
+            reset: () => this.drafts.save(context),
+            pin: supplied,
+            prepared,
+            custodyReady: custody.ready,
+            prf: this.passkeyFor(context, abortSignal, true),
+          });
+
+          this.completed(ownerId);
+
+          return;
         }
 
-        const methodId = await (usePin
-          ? createPinMethodId(this.view.crypto)
-          : createPrfCredential(
-              {
-                origin: this.view.location.origin,
-                rpId: this.rpId,
-                credentials: this.view.navigator.credentials,
-                crypto: this.view.crypto,
-              },
-              signal,
-            ));
-        const context: WrappingContext = {
-          key: registry.key,
-          ownerId,
-          deviceId: this.view.crypto.randomUUID(),
-          method: usePin ? 'pin-argon2id' : 'passkey-prf',
-          methodId,
-          origin: this.view.location.origin,
-        };
+        abortSignal.throwIfAborted();
+        this.exchange.approval.set('waiting');
+        const pending = { context, custody, proof, fingerprint, token: JSON.stringify(proof) };
 
-        signal.throwIfAborted();
+        if (this.backed) {
+          this.drafts.save(context, { proof });
 
-        const custody = await this.vault.device(context, this.rpId, true, supplied);
-        const keys = await custody.publicKeys();
-        const raw = await this.api.vault(
-          `${this.path()}/devices/request`,
-          { deviceId: context.deviceId, keys },
-          signal,
-        );
-        const proof = await custody.prove(deviceChallengeSchema.parse(raw));
-        const fingerprint = await new WebCryptoDevices(this.view.crypto).fingerprint(proof);
+          await this.exchange.startRecipient(proof, abortSignal, {
+            pin: supplied,
+            prepared,
+            publish: (active) => this.drafts.publish(context, proof, active),
+          });
 
-        signal.throwIfAborted();
-        this.pending.set({ context, custody, proof, fingerprint, token: JSON.stringify(proof) });
+          prepared = undefined;
+          abortSignal.throwIfAborted();
+          this.pending.set({ ...pending, reviewLink: this.drafts.reviewLink(proof) });
+        } else {
+          this.pending.set(pending);
+        }
       }, true);
     } finally {
+      prepared?.discard();
       supplied?.fill(0);
     }
   }
 
+  restartRequest(): void {
+    const pending = this.pending();
+
+    if (!(pending && this.recipientEnd())) {
+      return;
+    }
+
+    this.exchange.clearRecipient();
+    this.exchange.authenticatedSigner = undefined;
+    this.vault.lockContext(pending.context);
+
+    if (this.backed) {
+      this.drafts.save(pending.context);
+    }
+
+    this.pending.set(null);
+    this.exchange.approval.set('waiting');
+  }
+
+  cancelRequest(): void {
+    this.exchange.endRecipient('cancelled');
+  }
+
+  continueWithPasskey(): void {
+    this.passkey.continue();
+  }
+
+  cancelOperation(): void {
+    this.exchange.discardWrap();
+    this.operation?.abort();
+  }
+
+  approveReview(value: string): Promise<void> {
+    const proof = this.reviewProof();
+    const reviewSignal = this.reviewSignal;
+    const code = value.replaceAll(' ', '');
+
+    if (!this.backed || !proof || !reviewSignal || this.busy() || !/^[0-9]{8}$/.test(code)) {
+      return Promise.resolve();
+    }
+
+    return this.run(async (abortSignal, ownerId) => {
+      const review = AbortSignal.any([abortSignal, reviewSignal]);
+      const outcome = await this.exchange
+        .review(code, proof, review, (attempt, active) => this.approveProof(proof, ownerId, active, attempt))
+        .catch((error: unknown) => {
+          const message =
+            error instanceof PairingCodeReadUnavailable ? error.message : vaultPrimaryMessage(this.existing()?.method);
+
+          this.message.set(message);
+        });
+
+      if (outcome === 'cancelled') {
+        this.message.set(vaultMessage('cancelled'));
+      } else if (outcome === 'ended' && !reviewSignal.aborted) {
+        this.reviewProof.set(null);
+        this.reviewFailure.set('ended');
+      }
+    });
+  }
+
   approve(token: string, verifiedFingerprint: string): Promise<void> {
-    return this.run(async (signal, ownerId) => {
-      const existing = this.existing();
+    if (this.backed) {
+      return Promise.resolve();
+    }
 
-      if (!existing || !this.vault.canResume(existing) || token.length > 4096) {
+    return this.run(async (abortSignal, ownerId) => {
+      if (token.length > 4096) {
         throw new VaultError('locked');
       }
 
-      const registry = await this.roster(ownerId, signal);
-      const proof = deviceProofSchema.parse(JSON.parse(token));
-      const fingerprint = await new WebCryptoDevices(this.view.crypto).fingerprint(proof);
-
-      if (fingerprint !== verifiedFingerprint.trim()) {
-        this.fingerprintMismatch();
-
-        return;
-      }
-
-      if (
-        proof.ownerId !== ownerId ||
-        proof.deviceId === existing.deviceId ||
-        Date.parse(proof.expiresAt) <= Date.now() ||
-        keyDomainId(ownerId, proof.key) !== keyDomainId(ownerId, registry.key) ||
-        !this.vault.resume(existing)
-      ) {
-        throw new VaultError('corrupt');
-      }
-
-      const custody = await this.vault.device(existing, this.rpId);
-      const delivery = await this.vault.deliver(existing, this.deliveryBinding(proof, fingerprint));
-      const body = { proof, delivery };
-      const bodyHash = await this.digest(body);
-      const authorization = await custody.sign({
-        key: registry.key,
-        action: 'approve',
-        deviceId: existing.deviceId,
-        epoch: registry.epoch,
-        operationId: this.view.crypto.randomUUID(),
-        bodyHash,
-      });
-
-      signal.throwIfAborted();
-
-      if (!this.vault.canResume(existing)) {
-        throw new VaultError('locked');
-      }
-
-      await this.api.vault(`${this.path()}/devices/approve`, { ...body, authorization }, signal);
-
-      this.message.set($localize`:@@vaultDevicesApproved:Device approved. Finish on the other device.`);
+      await this.approveProof(deviceProofSchema.parse(JSON.parse(token)), ownerId, abortSignal, verifiedFingerprint);
     });
   }
 
   async finish(verifiedFingerprint: string): Promise<void> {
     const pending = this.pending();
 
-    if (!pending) {
+    if (this.backed || !pending) {
       return;
     }
 
-    const usePin = pending.context.method === 'pin-argon2id';
-    const pin = this.takePin(usePin);
+    await this.withFinishPin(pending.context, undefined, async (abortSignal, ownerId, pin) => {
+      const { context, proof } = pending;
+      const approval = await this.enrollment.readManualApproval(context, ownerId, abortSignal, verifiedFingerprint);
+
+      if (!approval) {
+        this.fingerprintMismatch();
+
+        return;
+      }
+
+      if (pin) {
+        pending.custody?.lock();
+      }
+
+      await this.enrollment.install(context, proof, {
+        signer: approval.signer,
+        signal: abortSignal,
+        pin,
+        registry: approval.registry,
+      });
+
+      this.completed(ownerId);
+    });
+  }
+
+  async finishBacked(passive = false): Promise<void> {
+    const pending = this.pending();
+    const signer = this.exchange.authenticatedSigner;
+
+    if (!pending?.reviewLink || !signer || this.approval() !== 'approved' || this.busy()) {
+      return;
+    }
+
+    const prepared = this.exchange.wrappingCapability();
+    const custodyReady = pending.custody?.ready;
+
+    if (passive && pending.context.method === 'passkey-prf' && (!prepared?.matches(pending.context) || !custodyReady)) {
+      return;
+    }
+
+    const provisionedPin = this.exchange.takePin();
+
+    await this.withFinishPin(pending.context, provisionedPin, async (abortSignal, ownerId, pin) => {
+      this.phase.set('installing');
+
+      const installed = await this.enrollment.install(pending.context, pending.proof, {
+        signer,
+        signal: abortSignal,
+        pin,
+        verifyPin: !provisionedPin,
+        prepared,
+        passive,
+        custodyReady,
+        prf: this.passkeyFor(pending.context, abortSignal, passive),
+      });
+
+      if (installed) {
+        this.completed(ownerId);
+      }
+    });
+  }
+
+  private async withFinishPin(
+    context: WrappingContext,
+    existingPin: Uint8Array | undefined,
+    install: (abortSignal: AbortSignal, ownerId: string, pin?: Uint8Array) => Promise<void>,
+  ): Promise<void> {
+    const usePin = context.method === 'pin-argon2id';
+    const pin = existingPin ?? this.takePin(usePin);
 
     if (usePin && !pin?.length) {
       return;
     }
 
     try {
-      await this.run(async (signal, ownerId) => {
-        const registry = await this.roster(ownerId, signal);
-        const raw = await this.api.vault(
-          `${this.path()}/devices/${pending.context.deviceId}/delivery`,
-          undefined,
-          signal,
-        );
-        const delivery = approvedDeliverySchema.parse(raw);
-        const candidate = registry.devices.find(
-          ({ id, revokedAt }) => id === delivery.authorization.deviceId && !revokedAt,
-        );
-        const signer = signingPinSchema.parse({ deviceId: candidate?.id, signing: candidate?.signing });
-        const fingerprint = await this.digest(signer);
-
-        if (fingerprint !== verifiedFingerprint.trim()) {
-          this.fingerprintMismatch();
-
-          return;
-        }
-
-        if (delivery.witness.kind !== 'enrollment' || delivery.witness.history) {
-          throw new VaultError('corrupt');
-        }
-
-        signal.throwIfAborted();
-
-        if (pin) {
-          pending.custody.lock();
-        }
-
-        const custody = await this.vault.device(pending.context, this.rpId, false, pin);
-
-        signal.throwIfAborted();
-
-        const key = await custody.open(this.deliveryBinding(pending.proof, pending.fingerprint), delivery, signer);
-
-        try {
-          signal.throwIfAborted();
-
-          const storage = await this.database.replica(ownerId, signal);
-
-          try {
-            const id = replicaId(ownerId, registry.key, registry.key.scope);
-
-            await storage.advanceControl(id, {
-              generation: registry.key.generation,
-              epoch: delivery.authorization.epoch + 1,
-            });
-          } finally {
-            storage.close();
-          }
-
-          signal.throwIfAborted();
-
-          const installed = await this.vault.localBinding(registry.key);
-
-          signal.throwIfAborted();
-
-          if (!custody.ready || installed) {
-            throw new VaultError('locked');
-          }
-
-          await this.vault.install(pending.context, this.rpId, key, pin);
-        } finally {
-          key.fill(0);
-        }
-
-        signal.throwIfAborted();
-        this.pending.set(null);
-        this.paired.set(true);
-        this.message.set($localize`:@@vaultDevicesPaired:Device paired. You can open the test private resource here.`);
-      });
+      await this.run((abortSignal, ownerId) =>
+        withPairingPin(pin, abortSignal, () => install(abortSignal, ownerId, pin)),
+      );
     } finally {
       pin?.fill(0);
     }
+  }
+
+  private passkeyFor(binding: WrappingContext, abortSignal: AbortSignal, requireClick: boolean) {
+    return binding.method === 'passkey-prf'
+      ? this.passkey.unlock(this.rpId, abortSignal, 'finish', requireClick)
+      : undefined;
+  }
+
+  private async approveProof(
+    proof: DeviceProof,
+    ownerId: string,
+    abortSignal: AbortSignal,
+    verification: string | ApproverPairingCode,
+  ): Promise<void> {
+    const existing = this.existing();
+
+    if (!existing) {
+      throw new VaultError('locked');
+    }
+
+    const verifying = typeof verification !== 'string';
+    const result = await this.enrollment.approve(proof, ownerId, abortSignal, {
+      existing,
+      verification:
+        typeof verification === 'string'
+          ? verification
+          : (signer) => {
+              this.phase.set('code');
+
+              return this.exchange.authenticateRecipient(proof, signer, verification, abortSignal);
+            },
+      prf:
+        verifying && existing.method === 'passkey-prf'
+          ? this.passkey.unlock(this.rpId, abortSignal, 'approve')
+          : undefined,
+      delivering: verifying ? () => this.phase.set('delivering') : undefined,
+      takePin: () => this.takePin(existing.method === 'pin-argon2id'),
+    });
+
+    if (result === 'mismatch') {
+      this.fingerprintMismatch();
+    } else if (result === 'approved') {
+      this.reviewProof.set(null);
+      this.message.set(
+        this.backed
+          ? $localize`:@@vaultPairingCodeApproved:Device approved. The new device can finish linking.`
+          : $localize`:@@vaultDevicesApproved:Device approved. Finish on the other device.`,
+      );
+    }
+  }
+
+  private completed(ownerId: string): void {
+    this.exchange.clearRecipient();
+    this.exchange.authenticatedSigner = undefined;
+
+    if (this.backed) {
+      this.view.localStorage.removeItem(this.drafts.draftKey(ownerId));
+    }
+
+    this.pending.set(null);
+    this.recoveryInput.set(null);
+    this.paired.set(true);
+    this.message.set($localize`:@@vaultDevicesPaired:Device paired. You can open the test private resource here.`);
   }
 
   private fingerprintMismatch(): void {
@@ -306,39 +509,7 @@ export class ExampleVaultPairing {
   }
 
   private path(): string {
-    const { tenantId, scopeId } = this.target;
-
-    return `/tenants/${tenantId}/scopes/${scopeId}/domains/private-resources`;
-  }
-
-  private async roster(ownerId: string, signal: AbortSignal) {
-    const raw = await this.api.vault(`${this.path()}/devices`, undefined, signal);
-    const registry = rosterSchema.parse(raw);
-    const expected = { ...exampleLocalKey(this.target), generation: 1 };
-
-    if (registry.phase !== 'ready' || keyDomainId(ownerId, registry.key) !== keyDomainId(ownerId, expected)) {
-      throw new VaultError('recovery-required');
-    }
-
-    return registry;
-  }
-
-  private deliveryBinding(proof: DeviceProof, fingerprint: string) {
-    return {
-      key: proof.key,
-      ownerId: proof.ownerId,
-      deviceId: proof.deviceId,
-      requestId: proof.requestId,
-      challenge: proof.challenge,
-      fingerprint,
-      encryption: proof.keys.encryption,
-    };
-  }
-
-  private async digest(value: unknown): Promise<string> {
-    const bytes = await this.view.crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)));
-
-    return encodeBytes(new Uint8Array(bytes));
+    return examplePrivatePath(this.target);
   }
 
   private takePin(usePin: boolean, confirm = false): Uint8Array | undefined {
@@ -370,17 +541,27 @@ export class ExampleVaultPairing {
       return;
     }
 
-    const signal = AbortSignal.any([this.lifetime.signal, this.session.cancellation()]);
+    const operation = new AbortController();
+
+    this.operation = operation;
+    const signals = [this.lifetime.signal, this.session.cancellation(), operation.signal];
+
+    if (this.backed) {
+      signals.push(this.vault.cancellation());
+    }
+
+    const abortSignal = AbortSignal.any(signals);
 
     this.busy.set(true);
+    this.phase.set('preparing');
     this.message.set('');
 
     try {
-      signal.throwIfAborted();
+      abortSignal.throwIfAborted();
 
-      await action(signal, ownerId);
+      await action(abortSignal, ownerId);
     } catch (error) {
-      if (!signal.aborted) {
+      if (!abortSignal.aborted) {
         const code = error instanceof VaultError ? error.code : 'unavailable';
 
         if (probe && code === 'unsupported-prf') {
@@ -390,7 +571,49 @@ export class ExampleVaultPairing {
         this.message.set(vaultMessage(code));
       }
     } finally {
+      this.operation = undefined;
+      this.phase.set(null);
       this.busy.set(false);
     }
   }
+
+  private readonly pairingHints = effect(() => {
+    this.realtime?.vaultPairingChanges();
+    this.realtime?.connected();
+
+    untracked(() => this.exchange.wake());
+  });
+
+  private readonly watchApproval = effect((cleanup) => {
+    const pending = this.pending();
+
+    if (!pending?.reviewLink || !this.session.full() || this.approval() !== 'waiting') {
+      return;
+    }
+
+    const controller = new AbortController();
+    const abortSignal = AbortSignal.any([controller.signal, this.lifetime.signal, this.session.cancellation()]);
+    const { proof, context } = pending;
+    const stop = this.exchange.watchRecipient(
+      proof,
+      abortSignal,
+      (signer) =>
+        this.drafts.save(context, {
+          proof,
+          published: true,
+          verifiedPairing: signer && { requestId: proof.requestId, signer, verified: true },
+        }),
+      () => this.enrollment.hasDelivery(context.deviceId, abortSignal),
+      (auto) => {
+        if (auto && (context.method !== 'pin-argon2id' || this.exchange.hasPin())) {
+          void this.finishBacked(true);
+        }
+      },
+    );
+
+    cleanup(() => {
+      stop();
+      controller.abort();
+    });
+  });
 }

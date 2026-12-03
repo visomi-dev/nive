@@ -12,7 +12,7 @@ export function passwordInput(value: unknown): string {
 
   const normalized = value.normalize('NFC');
 
-  if (Array.from(normalized).length < 12 || Array.from(normalized).length > 128) {
+  if ([...normalized].length < 12 || [...normalized].length > 128) {
     throw new HttpError(400, 'password_policy');
   }
 

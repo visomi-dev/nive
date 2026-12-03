@@ -14,7 +14,7 @@ for (const locale of ['en', 'es']) {
 
         const layouts = await page.locator('[data-cta-group]').evaluateAll((groups) =>
           groups.map((group) => {
-            const [first, second] = Array.from(group.children).map((element) => element.getBoundingClientRect());
+            const [first, second] = [...group.children].map((element) => element.getBoundingClientRect());
             const parent = group.getBoundingClientRect();
             const sameRow = Math.abs(first.top + first.height / 2 - (second.top + second.height / 2)) < 1;
 

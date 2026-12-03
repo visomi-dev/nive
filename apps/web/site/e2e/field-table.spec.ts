@@ -129,10 +129,10 @@ test('responsive table keeps headers and cell associations when changing to mobi
       const header = row.querySelector('th');
 
       if (header) {
-        header.id = 'synthetic-workspace-' + index;
+        header.id = `synthetic-workspace-${index}`;
       }
 
-      row.querySelector('td')?.setAttribute('headers', 'docs-status synthetic-workspace-' + index);
+      row.querySelector('td')?.setAttribute('headers', `docs-status synthetic-workspace-${index}`);
       body.append(row);
     }
   });

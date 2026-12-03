@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import { expect, it } from 'vitest';
-import { syncHeadSchema, type ApprovedDelivery, type KeyDomain } from '@visomi-stack/shared-db';
+import { syncHeadSchema, type KeyDomain } from '@visomi-stack/shared-db';
 
 import { fixture } from './support/persistence';
 import { browserServer, type FixtureHost } from './support/browser-server';
-import { authorize, boot, deliver, identity, push, vaultBase } from './support/vault';
+import { boot, deliver, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
 
 it('replays pre-rotation history on a newly approved device without resetting its checkpoint', async () => {
   const f = await fixture();
@@ -15,7 +15,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
   const created = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
     'POST',
-    push(signer, first, undefined, 1, 1, objectId),
+    push(signer, first, { epoch: 1, revision: 1, id: objectId }),
   );
 
   expect(created.status).toBe(200);
@@ -24,41 +24,71 @@ it('replays pre-rotation history on a newly approved device without resetting it
   const obsolete = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
     'POST',
-    push(signer, first, firstHead, 1, 1, deletedId),
+    push(signer, first, { head: firstHead, epoch: 1, revision: 1, id: deletedId }),
   );
 
   expect(obsolete.status).toBe(200);
   const tombstone = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
     'POST',
-    push(signer, first, syncHeadSchema.parse(obsolete.body), 1, 2, deletedId, 'tombstone'),
+    push(signer, first, {
+      head: syncHeadSchema.parse(obsolete.body),
+      epoch: 1,
+      revision: 2,
+      id: deletedId,
+      kind: 'tombstone',
+    }),
   );
 
   expect(tombstone.status).toBe(200);
-  const rotation = { deliveries: [deliver(first, 2, Buffer.alloc(32, 23))] };
-  const rotated = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-    ...rotation,
-    authorization: authorize(signer, first.key, 1, 'rotate', rotation),
+  const path = `${vaultBase(f.target)}/devices`;
+  const temporary = identity();
+  const tempProof = await request(f.owner, f.target, temporary);
+  const tempApprovalHead = await membershipHead(f.owner, f.target);
+
+  const tempApproval = await transition(signer, tempApprovalHead, {
+    kind: 'approve',
+    memberKind: 'device',
+    proof: tempProof,
+    delivery: deliver(tempProof),
   });
 
-  expect(rotated.status).toBe(200);
+  await expect(f.owner.call(`${path}/approve`, 'POST', tempApproval)).resolves.toMatchObject({ status: 200 });
+
+  const removeHead = await membershipHead(f.owner, f.target);
+
+  const remove = await transition(signer, removeHead, {
+    kind: 'revoke',
+    deviceIds: [temporary.id],
+  });
+
+  await expect(f.owner.call(`${path}/revoke`, 'POST', remove)).resolves.toMatchObject({ status: 200 });
+
+  const rotationHead = await membershipHead(f.owner, f.target);
+
+  const rotation = await transition(signer, rotationHead, {
+    kind: 'rotate',
+    deliveries: [deliver(first, 2, Buffer.alloc(32, 23))],
+  });
+
+  await expect(f.owner.call(`${path}/rotate`, 'POST', rotation)).resolves.toMatchObject({ status: 200 });
+
+  const rotated = await membershipHead(f.owner, f.target);
   const key: KeyDomain = { ...first.key, generation: 2 };
   const currentId = randomUUID();
   const current = await f.owner.call(
     `${vaultBase(f.target)}/sync/push`,
     'POST',
-    push(
-      signer,
-      first,
-      syncHeadSchema.parse(tombstone.body),
-      2,
-      1,
-      currentId,
-      'record',
-      2,
-      Buffer.from('Synthetic current generation'),
-      Buffer.alloc(32, 23),
-    ),
+    push(signer, first, {
+      head: syncHeadSchema.parse(tombstone.body),
+      epoch: rotated.pin.epoch,
+      revision: 1,
+      id: currentId,
+      kind: 'record',
+      generation: 2,
+      plaintext: Buffer.from('Synthetic current generation'),
+      rawDataKey: Buffer.alloc(32, 23),
+    }),
   );
 
   expect(current.status).toBe(200);
@@ -68,7 +98,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
   try {
     const browser = await server.client(f.owner.browserAuth.cookie);
     let proof = await browser.page.evaluate(
-      async ({ key, csrf, path, ownerId }) => {
+      async ({ key: domainKey, csrf, path: targetPath, ownerId }) => {
         const host = globalThis as FixtureHost;
         const { api, contracts } = host.modules;
         const environment = {
@@ -79,7 +109,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
         };
         const methodId = await api.createPrfCredential(environment, new AbortController().signal);
         const binding = {
-          key,
+          key: domainKey,
           ownerId,
           deviceId: crypto.randomUUID(),
           method: 'passkey-prf' as const,
@@ -99,7 +129,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
         await custody.unlock(true);
 
         const keys = await custody.publicKeys();
-        const response = await fetch(`${path}/devices/request`, {
+        const response = await fetch(`${targetPath}/devices/request`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-csrf-token': csrf },
           body: JSON.stringify({ deviceId: binding.deviceId, keys }),
@@ -108,17 +138,19 @@ it('replays pre-rotation history on a newly approved device without resetting it
         const challenge = await custody.prove(contracts.deviceChallengeSchema.parse(raw));
         const storage = await api.IndexedDbReplicaStorage.open(indexedDB, ownerId);
 
-        host.client = { binding, vault, custody, challenge, storage, csrf, path };
+        host.client = { binding, vault, custody, challenge, storage, csrf, path: targetPath };
 
         return challenge;
       },
       { key, csrf: f.owner.browserAuth.csrf, ownerId: f.owner.actor.principal.id, path: `/api${vaultBase(f.target)}` },
     );
-    const incomplete = { proof, delivery: deliver(proof, 2, Buffer.alloc(32, 23)) };
-    const missing = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...incomplete,
-      authorization: authorize(signer, key, 2, 'approve', incomplete),
+    const incomplete = await transition(signer, rotated, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof, 2, Buffer.alloc(32, 23)),
     });
+    const missing = await f.owner.call(`${path}/approve`, 'POST', incomplete);
 
     expect(missing.status).toBe(409);
     expect(missing.body).toEqual({ error: 'device_history_required' });
@@ -135,29 +167,55 @@ it('replays pre-rotation history on a newly approved device without resetting it
         client,
         modules: { contracts },
       } = globalThis as FixtureHost;
-      const proof = await client.custody.prove(contracts.deviceChallengeSchema.parse(raw));
+      const deviceProof = await client.custody.prove(contracts.deviceChallengeSchema.parse(raw));
 
-      client.challenge = proof;
+      client.challenge = deviceProof;
 
-      return proof;
+      return deviceProof;
     }, fresh.body);
 
     proof = nextProof;
-    const body = { proof, delivery: deliver(proof, 2, Buffer.alloc(32, 23)), history: [deliver(proof, 1)] };
-    const approved = await f.owner.call(`${vaultBase(f.target)}/devices/approve`, 'POST', {
-      ...body,
-      authorization: authorize(signer, key, 2, 'approve', body),
+    const approval = await transition(signer, rotated, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof, 2, Buffer.alloc(32, 23)),
+      history: [deliver(proof, 1)],
     });
 
-    expect(approved.status).toBe(200);
+    await expect(f.owner.call(`${path}/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
+
     const result = await browser.page.evaluate(
-      async ({ signing, deviceId, objectId, deletedId, currentId }) => {
+      async ({ membershipPin, objectId: targetObjectId, deletedId: deletedObjectId, currentId: currentObjectId }) => {
         const {
           client,
           modules: { api, contracts },
         } = globalThis as FixtureHost;
         const response = await fetch(`${client.path}/devices/${client.binding.deviceId}/delivery`);
-        const approved: ApprovedDelivery = await response.json();
+        const responseBody = await response.json();
+
+        const approved = contracts.membershipRecordSchema.parse(responseBody);
+        const response2 = await fetch(`${client.path}/devices`);
+
+        const roster = await response2.json();
+        const log = contracts.membershipLogSchema.parse(roster.membership);
+        const verified = await contracts.verifyMembershipLog(
+          api.membershipCrypto(crypto),
+          log,
+          membershipPin,
+          client.binding.ownerId,
+          client.binding.key,
+        );
+        const { change } = approved.payload;
+
+        if (
+          change.kind !== 'approve' ||
+          !verified.members.has(client.binding.deviceId) ||
+          log.records.every((record) => !(record.next === approved.next && record.signature === approved.signature))
+        ) {
+          throw new Error('synthetic_enrollment_required');
+        }
+
         const fingerprint = await new api.WebCryptoDevices(crypto).fingerprint(client.challenge);
         const expected = {
           key: client.binding.key,
@@ -168,7 +226,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
           fingerprint,
           encryption: client.challenge.keys.encryption,
         };
-        const raw = await client.custody.open(expected, approved, { deviceId, signing });
+        const raw = await client.custody.openMembership(expected, change.delivery);
 
         try {
           await client.vault.install(client.binding, raw);
@@ -178,55 +236,52 @@ it('replays pre-rotation history on a newly approved device without resetting it
 
         const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
         let rewind: { generation?: number; epoch?: number } = {};
-        const replica = new api.SyncReplica(
-          id,
-          client.binding.key,
-          client.binding.key.scope,
-          client.storage,
-          {
+        const replica = new api.SyncReplica(id, client.binding.key, client.binding.key.scope, {
+          store: client.storage,
+          transport: {
             pull: async (head, signal) => {
-              const response = await fetch(`${client.path}/sync/pull`, {
+              const syncResponse = await fetch(`${client.path}/sync/pull`, {
                 method: 'POST',
                 signal,
                 headers: { 'content-type': 'application/json', 'x-csrf-token': client.csrf },
                 body: JSON.stringify({ protocol: 1, head }),
               });
-              const raw = await response.json();
+              const syncBody = await syncResponse.json();
 
-              if (!response.ok) {
-                throw new Error(raw.error);
+              if (!syncResponse.ok) {
+                throw new Error(syncBody.error);
               }
 
-              return { ...raw, ...rewind };
+              return { ...syncBody, ...rewind };
             },
             push: async (value, signal) => {
-              const response = await fetch(`${client.path}/sync/push`, {
+              const syncResponse = await fetch(`${client.path}/sync/push`, {
                 method: 'POST',
                 signal,
                 headers: { 'content-type': 'application/json', 'x-csrf-token': client.csrf },
                 body: JSON.stringify(value),
               });
-              const raw = await response.json();
+              const syncBody = await syncResponse.json();
 
-              if (!response.ok) {
-                throw new Error(raw.error);
+              if (!syncResponse.ok) {
+                throw new Error(syncBody.error);
               }
 
-              return raw;
+              return syncBody;
             },
           },
           crypto,
-          async (envelope) => {
+          authenticate: async (envelope) => {
             const clear = await client.vault.decrypt(envelope.context, envelope);
 
             clear.fill(0);
           },
-          approved.authorization.epoch + 1,
-        );
+          minimumEpoch: approved.payload.epoch,
+        });
 
         client.replica = replica;
         const makeWrite = async (
-          objectId: string,
+          recordObjectId: string,
           revision: number,
           head: { cursor: number; checkpoint?: string | null },
           text: string,
@@ -239,7 +294,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
               {
                 key: client.binding.key,
                 target: client.binding.key.scope,
-                objectId,
+                objectId: recordObjectId,
                 revision,
                 schemaVersion: 1,
                 kind: 'record',
@@ -266,7 +321,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
             key: client.binding.key,
             deviceId: client.binding.deviceId,
             operationId,
-            epoch: approved.authorization.epoch + 1,
+            epoch: approved.payload.epoch,
             action: 'sync',
             bodyHash: api.encodeBytes(new Uint8Array(digest)),
           });
@@ -294,28 +349,22 @@ it('replays pre-rotation history on a newly approved device without resetting it
 
         await client.vault.unlock(client.binding);
 
-        if (approved.witness.kind !== 'enrollment') {
-          throw new Error('synthetic_enrollment_required');
-        }
-
-        for (const historical of approved.witness.history ?? []) {
-          const raw = await client.custody.open(
-            expected,
-            approved,
-            { deviceId, signing },
-            historical.binding.key.generation,
+        for (const historical of change.history ?? []) {
+          const openedMembership = await client.custody.openMembership(
+            { ...expected, key: historical.binding.key },
+            historical,
           );
 
           try {
-            await client.vault.installHistory(historical.binding.key, raw);
+            await client.vault.installHistory(historical.binding.key, openedMembership);
           } finally {
-            raw.fill(0);
+            openedMembership.fill(0);
           }
         }
 
         const rollback: string[] = [];
 
-        for (const advertised of [{ generation: 1 }, { epoch: approved.authorization.epoch }]) {
+        for (const advertised of [{ generation: 1 }, { epoch: approved.payload.epoch - 1 }]) {
           rewind = advertised;
 
           try {
@@ -331,15 +380,15 @@ it('replays pre-rotation history on a newly approved device without resetting it
 
         await replica.pull();
 
-        const unit = await client.storage.unit(id, objectId);
+        const unit = await client.storage.unit(id, targetObjectId);
         const clear = await client.vault.decrypt(unit!.context, unit!);
         const text = new TextDecoder().decode(clear);
 
         clear.fill(0);
 
         const pin = await client.storage.pin(id);
-        const deleted = await client.storage.unit(id, deletedId);
-        const latest = await client.storage.unit(id, currentId);
+        const deleted = await client.storage.unit(id, deletedObjectId);
+        const latest = await client.storage.unit(id, currentObjectId);
         const currentClear = await client.vault.decrypt(latest!.context, latest!);
         const pendingAfter = await client.storage.pending(id);
 
@@ -348,7 +397,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
         // This is an explicit fixture decision, never part of pull/retry or bootstrap.
         await replica.resolve(pending.operationId, null);
 
-        const changed = await makeWrite(objectId, 2, pin, 'Synthetic new recipient write');
+        const changed = await makeWrite(targetObjectId, 2, pin, 'Synthetic new recipient write');
 
         await replica.enqueue(changed);
 
@@ -356,7 +405,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
 
         const published = await client.storage.pin(id);
         const afterFlush = await client.storage.pending(id);
-        const changedUnit = await client.storage.unit(id, objectId);
+        const changedUnit = await client.storage.unit(id, targetObjectId);
         const changedClear = await client.vault.decrypt(changedUnit!.context, changedUnit!);
 
         try {
@@ -378,7 +427,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
           changedClear.fill(0);
         }
       },
-      { signing: signer.keys.signing, deviceId: signer.id, objectId, deletedId, currentId },
+      { membershipPin: rotated.pin, objectId, deletedId, currentId },
     );
 
     expect(result.text).toBe('Synthetic secret payload');
@@ -389,40 +438,42 @@ it('replays pre-rotation history on a newly approved device without resetting it
     expect(result.afterRollback).toEqual(result.before);
     expect(result.deleted).toBe('tombstone');
     expect(result.current).toBe(2);
-    expect(result.pin).toMatchObject({ ...currentHead, generation: 2, epoch: 3 });
+    expect(result.pin).toMatchObject({ ...currentHead, generation: 2, epoch: approval.payload.epoch });
     expect(result.preservedPending).toBe(true);
     expect(result.acknowledged).toBe(true);
-    expect(result.published).toMatchObject({ cursor: 5, generation: 2, epoch: 3 });
+    expect(result.published).toMatchObject({ cursor: 5, generation: 2, epoch: approval.payload.epoch });
 
-    const revocation = { deviceId: proof.deviceId };
-    const revoked = await f.owner.call(`${vaultBase(f.target)}/devices/revoke`, 'POST', {
-      ...revocation,
-      authorization: authorize(signer, key, 3, 'revoke', revocation),
+    const revokeHead = await membershipHead(f.owner, f.target);
+
+    const revoke = await transition(signer, revokeHead, {
+      kind: 'revoke',
+      deviceIds: [proof.deviceId],
     });
 
-    expect(revoked.status).toBe(200);
-    const nextRotation = { deliveries: [deliver(first, 3, Buffer.alloc(32, 31))] };
-    const next = await f.owner.call(`${vaultBase(f.target)}/devices/rotate`, 'POST', {
-      ...nextRotation,
-      authorization: authorize(signer, key, 4, 'rotate', nextRotation),
+    await expect(f.owner.call(`${path}/revoke`, 'POST', revoke)).resolves.toMatchObject({ status: 200 });
+
+    const nextHead = await membershipHead(f.owner, f.target);
+
+    const next = await transition(signer, nextHead, {
+      kind: 'rotate',
+      deliveries: [deliver(first, 3, Buffer.alloc(32, 31))],
     });
 
-    expect(next.status).toBe(200);
+    await expect(f.owner.call(`${path}/rotate`, 'POST', next)).resolves.toMatchObject({ status: 200 });
+
     const future = await f.owner.call(
       `${vaultBase(f.target)}/sync/push`,
       'POST',
-      push(
-        signer,
-        first,
-        { cursor: result.published.cursor, checkpoint: result.published.checkpoint },
-        5,
-        3,
-        objectId,
-        'record',
-        3,
-        Buffer.from('Synthetic revoked-device exclusion'),
-        Buffer.alloc(32, 31),
-      ),
+      push(signer, first, {
+        head: { cursor: result.published.cursor, checkpoint: result.published.checkpoint },
+        epoch: next.payload.epoch,
+        revision: 3,
+        id: objectId,
+        kind: 'record',
+        generation: 3,
+        plaintext: Buffer.from('Synthetic revoked-device exclusion'),
+        rawDataKey: Buffer.alloc(32, 31),
+      }),
     );
 
     expect(future.status).toBe(200);

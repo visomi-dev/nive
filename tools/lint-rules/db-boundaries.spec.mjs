@@ -15,7 +15,10 @@ async function messages(directory, path, source, ruleId) {
 
   return linter.verify(source, [
     {
-      languageOptions: config.languageOptions,
+      languageOptions: {
+        ...config.languageOptions,
+        parserOptions: { ...config.languageOptions.parserOptions, projectService: false },
+      },
       plugins: config.plugins,
       settings: config.settings,
       rules: { [ruleId]: config.rules[ruleId] },
@@ -36,7 +39,7 @@ for (const mode of ['root', 'project']) {
       import { ESLint } from 'eslint';
       const { source, filePath } = JSON.parse(readFileSync(0, 'utf8'));
       const [result] = await new ESLint().lintText(source, { filePath });
-      process.stdout.write(JSON.stringify(result.messages.filter(({ ruleId }) => ruleId === 'import-x/order')));
+      process.stdout.write(JSON.stringify(result.messages.filter(({ fatal, ruleId }) => fatal || ruleId === 'import-x/order')));
     `,
       ],
       {

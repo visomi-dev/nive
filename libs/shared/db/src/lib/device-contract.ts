@@ -66,29 +66,20 @@ export const deviceActionSchema = z.strictObject({
   deviceId: protocolIdSchema,
   operationId: protocolIdSchema,
   epoch: z.number().int().min(1).max(2_147_483_647),
-  action: z.enum(['approve', 'revoke', 'rotate', 'sync']),
+  action: z.literal('sync'),
   bodyHash: encodedBytes(32),
   signature: encodedBytes(64),
 });
 export type DeviceAction = z.infer<typeof deviceActionSchema>;
 
-export const approvedDeliverySchema = z.strictObject({
-  format: z.literal('visomi.approved-device-key'),
-  version: z.literal(1),
-  delivery: deviceDeliverySchema,
-  authorization: deviceActionSchema,
-  witness: z.discriminatedUnion('kind', [
-    z.strictObject({
-      kind: z.literal('enrollment'),
-      proof: deviceProofSchema,
-      delivery: deviceDeliverySchema,
-      history: deviceHistorySchema.optional(),
-    }),
-    z.strictObject({ kind: z.literal('rotation'), deliveries: z.array(deviceDeliverySchema).min(1).max(64) }),
-  ]),
+export const signingPinSchema = z.strictObject({
+  deviceId: protocolIdSchema,
+  signing: encodedBytes(91),
+  membership: z.strictObject({
+    epoch: z.number().int().min(1).max(2_147_483_647),
+    checkpoint: encodedBytes(32),
+  }),
 });
-export type ApprovedDelivery = z.infer<typeof approvedDeliverySchema>;
-export const signingPinSchema = z.strictObject({ deviceId: protocolIdSchema, signing: encodedBytes(91) });
 export type SigningPin = z.infer<typeof signingPinSchema>;
 
 export function deviceActionMessage(input: Omit<DeviceAction, 'signature'>): string {

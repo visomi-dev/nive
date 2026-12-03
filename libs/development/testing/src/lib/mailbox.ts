@@ -14,7 +14,7 @@ export async function readMailCode(email: string) {
     .split('\n')
     .filter(Boolean)
     .map((line) => JSON.parse(line) as { to: string; raw: string });
-  const message = messages.filter((entry) => entry.to === email).slice(-1)[0];
+  const message = messages.filter((entry) => entry.to === email).at(-1);
   const code = message?.raw.match(/\b\d{6}\b/)?.[0];
 
   if (!code) {

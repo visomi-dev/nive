@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 // @nx-target-name: serve
 import { createServer } from 'node:http';
-import { resolve } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createDatabase, type BackupObjects, type DatabaseResource } from '@visomi-stack/backend-db';
@@ -27,10 +27,11 @@ import { developmentPersistenceDemos } from '@visomi-stack/shared-db';
 import packageJson from '../package.json' with { type: 'json' };
 
 import { loadApi } from './api-module';
-import type { EmbeddedAuthentication } from './api-module';
+import type { ApiModule, EmbeddedAuthentication } from './api-module';
 import { createGatewayApp } from './app';
 import { loadSite } from './site-module';
 import { loadApplication } from './application-module';
+import { configuredLocalAgentOrigin } from './local-agent-config';
 import { loadRealtime } from './realtime-module';
 
 import { stackVisitPages } from '@visomi-stack/web-shared-observability';
@@ -80,30 +81,39 @@ async function stop(exitCode: number): Promise<void> {
   }
 
   clearTimeout(drain);
-  let databaseClosed = true;
-
-  try {
-    browserTelemetry?.close();
-    visits?.close();
-    mail?.close();
-    backupObjects?.close();
-  } catch {
-    databaseClosed = false;
-  }
+  let databaseClosed = closeAdapters();
 
   try {
     await database?.close();
   } catch {
     databaseClosed = false;
   }
-  observability.event(
-    !listenerClosed || !databaseClosed || exitCode ? 'runtime.failed' : 'runtime.stopped',
-    !listenerClosed || !databaseClosed ? 'shutdown_failed' : exitCode ? 'startup_failed' : 'none',
-  );
+
+  if (!listenerClosed || !databaseClosed) {
+    observability.event('runtime.failed', 'shutdown_failed');
+  } else if (exitCode) {
+    observability.event('runtime.failed', 'startup_failed');
+  } else {
+    observability.event('runtime.stopped', 'none');
+  }
+
   const flushed = await observability.shutdown(1000);
 
   clearTimeout(deadline);
   process.exitCode = flushed && listenerClosed && databaseClosed ? exitCode : 1;
+}
+
+function closeAdapters(): boolean {
+  try {
+    browserTelemetry?.close();
+    visits?.close();
+    mail?.close();
+    backupObjects?.close();
+
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function onSignal(): void {
@@ -117,80 +127,56 @@ server.once('error', () => void stop(1));
 const host = process.env.HOST ?? 'localhost';
 const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
 
-async function bootstrap() {
-  if (!Number.isInteger(port) || port < 0 || port > 65535) {
-    throw new Error('gateway_configuration_invalid');
+async function configureAuthentication(api: ApiModule, databaseUrl: string): Promise<void> {
+  if (process.env.REALTIME_REDIS_URL) {
+    realtimeTransport = createRedisRealtimeTransport(process.env.REALTIME_REDIS_URL, () =>
+      observability.event('runtime.failed'),
+    );
   }
 
-  const publicUrl = new URL(process.env['AUTH_ORIGIN'] || 'http://localhost:3000');
-  const origin = publicUrl.origin;
+  const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
+  const config = api.authConfig({
+    origin: process.env.AUTH_ORIGIN!,
+    rpId: process.env.AUTH_RP_ID!,
+    secret: process.env.SESSION_SECRET!,
+    googleClientId: googleClientId?.length ? googleClientId : undefined,
+    totpKey: totpKey?.length ? totpKey : undefined,
+  });
 
-  if (!['http:', 'https:'].includes(publicUrl.protocol) || publicUrl.href !== origin + '/') {
-    throw new Error('gateway_configuration_invalid');
-  }
+  const smtp = smtpConfig(process.env);
 
-  const entry = process.env.API_APP_PATH
-    ? pathToFileURL(resolve(process.env.API_APP_PATH))
-    : new URL('../api/app.js', import.meta.url);
-  const siteEntry = process.env.SITE_APP_PATH
-    ? pathToFileURL(resolve(process.env.SITE_APP_PATH))
-    : new URL('../site/server/entry.mjs', import.meta.url);
-  const applicationEntry = process.env.APPLICATION_APP_PATH
-    ? pathToFileURL(resolve(process.env.APPLICATION_APP_PATH))
-    : new URL('../app/server/server.mjs', import.meta.url);
-  const [api, site, angular] = await Promise.all([
-    loadApi(entry),
-    loadSite(siteEntry),
-    loadApplication(applicationEntry),
-  ]);
+  mail = smtp ? createSmtp(smtp) : undefined;
+  database = createDatabase(databaseUrl, () => observability.event('runtime.failed'));
+  auth = api.createAuthentication({
+    database: database.db,
+    pool: database.pool,
+    config,
+    mail,
+    realtimePublisher: createRealtimePublisher(realtimeTransport),
+  });
 
-  if (stopping) {
-    return;
-  }
+  await database.pool.query('SELECT 1');
+}
 
-  if (process.env.DATABASE_URL) {
-    if (process.env.REALTIME_REDIS_URL) {
-      realtimeTransport = createRedisRealtimeTransport(process.env.REALTIME_REDIS_URL, () =>
-        observability.event('runtime.failed'),
-      );
-    }
+function resolveEntry(configured: string | undefined, fallback: string): URL {
+  return configured ? pathToFileURL(resolvePath(configured)) : new URL(fallback, import.meta.url);
+}
 
-    const config = api.authConfig({
-      origin: process.env.AUTH_ORIGIN!,
-      rpId: process.env.AUTH_RP_ID!,
-      secret: process.env.SESSION_SECRET!,
-      googleClientId: process.env.GOOGLE_AUTH_CLIENT_ID || undefined,
-      totpKey: process.env.AUTH_TOTP_ENCRYPTION_KEY || undefined,
-    });
-
-    const smtp = smtpConfig(process.env);
-
-    mail = smtp ? createSmtp(smtp) : undefined;
-    database = createDatabase(process.env.DATABASE_URL, () => observability.event('runtime.failed'));
-    auth = api.createAuthentication({
-      database: database.db,
-      pool: database.pool,
-      config,
-      mail,
-      realtimePublisher: createRealtimePublisher(realtimeTransport),
-    });
-
-    await database.pool.query('SELECT 1');
-  }
-
-  if (stopping) {
-    return;
-  }
-
-  const [applicationAssets, siteAssets] = await Promise.all([
-    browserAssets(angular.clientDirectory, '/app'),
-    site ? browserAssets(site.clientDirectory) : Promise.resolve(undefined),
-  ]);
-
-  if (stopping) {
-    return;
-  }
-
+function configureApplication({
+  api,
+  site,
+  angular,
+  origin,
+  applicationAssets,
+  siteAssets,
+}: {
+  api: ApiModule;
+  site: Awaited<ReturnType<typeof loadSite>>;
+  angular: Awaited<ReturnType<typeof loadApplication>>;
+  origin: string;
+  applicationAssets: Awaited<ReturnType<typeof browserAssets>>;
+  siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
+}) {
   browserTelemetry = createBrowserTelemetry({
     observability,
     assets: { 'web-app': applicationAssets, ...(siteAssets ? { 'web-site': siteAssets } : {}) },
@@ -209,8 +195,9 @@ async function bootstrap() {
 
   backupObjects = api.exampleApiVersion === 1 ? api.createBackupObjects?.(process.env) : undefined;
 
-  const application = createGatewayApp({
+  return createGatewayApp({
     visits,
+    localAgentOrigin: configuredLocalAgentOrigin(process.env),
     ...(exampleHarness ? { exampleHarness } : {}),
     ...(backupObjects ? { backupObjects } : {}),
     api,
@@ -219,41 +206,92 @@ async function bootstrap() {
     auth,
     observability,
     staticDirectory: process.env.STATIC_ASSETS_PATH
-      ? resolve(process.env.STATIC_ASSETS_PATH)
+      ? resolvePath(process.env.STATIC_ASSETS_PATH)
       : fileURLToPath(new URL('./static/', import.meta.url)),
     browserTelemetry,
     ...proxyConfiguration(process.env.AUTH_TRUST_PROXY),
   });
+}
 
-  server.on('request', application);
+async function configureRealtime(access: NonNullable<EmbeddedAuthentication['realtime']>): Promise<void> {
+  const module = await loadRealtime(new URL('../realtime/app.js', import.meta.url));
 
-  if (auth?.realtime) {
-    const module = await loadRealtime(new URL('../realtime/app.js', import.meta.url));
+  if (stopping) {
+    return;
+  }
 
-    if (stopping) {
-      return;
-    }
+  realtime = module.attachRealtimeServer(server, access);
 
-    realtime = module.attachRealtimeServer(server, auth.realtime);
+  await subscribeRealtime(realtimeTransport, realtime);
+}
 
-    await subscribeRealtime(realtimeTransport, realtime);
+function gatewayOrigin(): string {
+  const configuredOrigin = process.env['AUTH_ORIGIN'];
+  const publicUrl = new URL(configuredOrigin?.length ? configuredOrigin : 'http://localhost:3000');
+  const origin = publicUrl.origin;
+
+  if (!['http:', 'https:'].includes(publicUrl.protocol) || publicUrl.href !== `${origin}/`) {
+    throw new Error('gateway_configuration_invalid');
+  }
+
+  return origin;
+}
+
+async function bootstrap() {
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new Error('gateway_configuration_invalid');
+  }
+
+  const origin = gatewayOrigin();
+
+  const entry = resolveEntry(process.env.API_APP_PATH, '../api/app.js');
+  const siteEntry = resolveEntry(process.env.SITE_APP_PATH, '../site/server/entry.mjs');
+  const applicationEntry = resolveEntry(process.env.APPLICATION_APP_PATH, '../app/server/server.mjs');
+  const [api, site, angular] = await Promise.all([
+    loadApi(entry),
+    loadSite(siteEntry),
+    loadApplication(applicationEntry),
+  ]);
+
+  if (stopping) {
+    return;
+  }
+
+  if (process.env.DATABASE_URL) {
+    await configureAuthentication(api, process.env.DATABASE_URL);
   }
 
   if (stopping) {
     return;
   }
 
-  server.listen(port, host, async () => {
+  const [applicationAssets, siteAssets] = await Promise.all([
+    browserAssets(angular.clientDirectory, '/app'),
+    site ? browserAssets(site.clientDirectory) : Promise.resolve(undefined),
+  ]);
+
+  if (stopping) {
+    return;
+  }
+
+  const application = configureApplication({ api, site, angular, origin, applicationAssets, siteAssets });
+
+  server.on('request', application);
+
+  if (auth?.realtime) {
+    await configureRealtime(auth.realtime);
+  }
+
+  if (stopping) {
+    return;
+  }
+
+  server.listen(port, host, () => {
     observability.event('runtime.started');
 
     if (process.env.NX_READY_SIGNAL_SOCKET) {
-      try {
-        const { emitReadySignal } = await import('@nx/js/ready-signal');
-
-        emitReadySignal(server);
-      } catch {
-        // Nx readiness is optional for standalone execution.
-      }
+      // Nx readiness is optional for standalone execution.
+      signalReadiness().catch(() => undefined);
     }
   });
 }
@@ -263,3 +301,9 @@ void bootstrap().catch(() => {
     void stop(1);
   }
 });
+
+async function signalReadiness(): Promise<void> {
+  const { emitReadySignal } = await import('@nx/js/ready-signal');
+
+  emitReadySignal(server);
+}

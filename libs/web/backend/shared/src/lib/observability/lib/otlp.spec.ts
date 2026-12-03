@@ -1,6 +1,6 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import type { Server } from 'node:http';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { gunzipSync } from 'node:zlib';
 
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
@@ -23,7 +23,7 @@ const servers: Server[] = [];
 let telemetry: Observability | undefined;
 
 function encodedBasic(credentials: string): string {
-  return encodeURIComponent('Basic ' + Buffer.from(credentials).toString('base64'));
+  return encodeURIComponent(`Basic ${Buffer.from(credentials).toString('base64')}`);
 }
 
 async function listen(server: Server): Promise<string> {
@@ -111,24 +111,29 @@ describe('OTLP trace export', () => {
     'exports only approved HTTP/job spans over OTLP and isolates receiver status %s',
     async (status) => {
       const requests: { path: string; contentType: string; authorization: string; body: Buffer }[] = [];
+
+      async function collectTrace(request: IncomingMessage, response: ServerResponse): Promise<void> {
+        const chunks: Buffer[] = [];
+
+        for await (const chunk of request) {
+          chunks.push(chunk);
+        }
+
+        const bytes = Buffer.concat(chunks);
+
+        requests.push({
+          path: request.url!,
+          contentType: request.headers['content-type']!,
+          authorization: request.headers.authorization!,
+          body: request.headers['content-encoding'] === 'gzip' ? gunzipSync(bytes) : bytes,
+        });
+        response.writeHead(status, { 'content-type': 'application/x-protobuf' });
+        response.end();
+      }
+
       const receiver = await listen(
-        createServer(async (request, response) => {
-          const chunks: Buffer[] = [];
-
-          for await (const chunk of request) {
-            chunks.push(chunk);
-          }
-
-          const bytes = Buffer.concat(chunks);
-
-          requests.push({
-            path: request.url!,
-            contentType: request.headers['content-type']!,
-            authorization: request.headers.authorization!,
-            body: request.headers['content-encoding'] === 'gzip' ? gunzipSync(bytes) : bytes,
-          });
-          response.writeHead(status, { 'content-type': 'application/x-protobuf' });
-          response.end();
+        createServer((request, response) => {
+          collectTrace(request, response).catch(() => response.destroy());
         }),
       );
 
@@ -204,7 +209,7 @@ describe('OTLP trace export', () => {
       expect(requests.every((request) => request.path === '/v1/traces')).toBe(true);
       expect(requests[0].contentType).toBe('application/x-protobuf');
       expect(requests[0].authorization).toBe('Bearer SYNTHETIC_RECEIVER_CREDENTIAL');
-      const spans = exported.mock.calls.flatMap(([spans]) => spans);
+      const spans = exported.mock.calls.flatMap(([batch]) => batch);
 
       expect(spans.map((span) => span.name).sort()).toEqual(['http.request', 'http.request', 'job.execute']);
       for (const span of spans) {

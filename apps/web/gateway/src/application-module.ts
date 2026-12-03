@@ -10,13 +10,13 @@ export type AuthSnapshot = {
 };
 
 export type ApplicationModule = {
-  createApp(options: {
+  createApp: (options: {
     observability?: Observability;
     errorMode: 'inherited';
     helmetMode: 'inherited';
     trustProxy?: string[] | 1;
     authContext?: (request: Request) => { available: boolean; session: AuthSnapshot | null };
-  }): RequestHandler;
+  }) => RequestHandler;
   clientDirectory: string;
 };
 

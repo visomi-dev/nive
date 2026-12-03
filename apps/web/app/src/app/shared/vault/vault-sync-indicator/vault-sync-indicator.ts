@@ -1,25 +1,44 @@
 import { Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
 
-import { Button } from '../../../ui';
+import { Badge, Button } from '../../../ui';
 import { VaultSyncStatus } from '../vault-sync-status';
 
 @Component({
   selector: 'app-vault-sync-indicator',
-  imports: [Button],
-  host: { class: 'inline-grid size-9 shrink-0 place-items-center' },
+  imports: [Badge, Button, DatePipe],
+  host: {
+    class:
+      'inline-flex min-w-0 items-center justify-center gap-1 max-[375px]:w-11 max-sm:h-11 max-sm:shrink-0 min-[375px]:max-sm:w-17',
+    '[class.absolute]': "sync.displayPhase() === 'idle'",
+  },
   templateUrl: './vault-sync-indicator.html',
 })
 export class VaultSyncIndicator {
   protected readonly sync = inject(VaultSyncStatus);
 
+  protected readonly tone = computed(() => {
+    switch (this.sync.displayPhase()) {
+      case 'retry':
+        return 'warning';
+      case 'synced':
+        return 'success';
+      default:
+        return 'neutral';
+    }
+  });
   protected readonly label = computed(() => {
-    switch (this.sync.phase()) {
+    switch (this.sync.displayPhase()) {
       case 'syncing':
         return $localize`:@@vaultSyncInProgress:Syncing Vault…`;
       case 'synced':
         return $localize`:@@vaultSyncComplete:Vault synced`;
       case 'retry':
         return $localize`:@@vaultSyncFailed:Vault sync failed`;
+      case 'waiting':
+        return $localize`:@@vaultSyncWaiting:Waiting for backup`;
+      case 'offline':
+        return $localize`:@@vaultSyncOffline:Vault offline`;
       default:
         return '';
     }

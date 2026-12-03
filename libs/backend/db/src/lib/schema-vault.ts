@@ -12,7 +12,13 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { DataEnvelope, DeviceChallenge, ApprovedDelivery } from '@visomi-stack/shared-db';
+import type {
+  DataEnvelope,
+  DeviceChallenge,
+  DeviceProof,
+  MembershipRecord,
+  PairingCodeExchange,
+} from '@visomi-stack/shared-db';
 
 import { memberships, scopes } from './schema-persistence';
 
@@ -34,12 +40,32 @@ export const keyScopes = pgTable(
     generation: integer('generation').notNull().default(1),
     epoch: integer('epoch').notNull().default(1),
     phase: text('phase').$type<'ready' | 'rotating'>().notNull().default('ready'),
+    membershipHead: text('membership_head'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain] }),
     foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }).onDelete('cascade'),
     check('vault_key_generation', sql`${t.generation} > 0 AND ${t.epoch} > 0`),
     check('vault_key_phase', sql`${t.phase} IN ('ready','rotating')`),
+  ],
+);
+
+export const keyMembership = pgTable(
+  'vault_key_membership',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    domain: text('domain').notNull(),
+    epoch: integer('epoch').notNull(),
+    record: jsonb('record').$type<MembershipRecord>().notNull(),
+    approvedAt: timestamp('approved_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.epoch] }),
+    foreignKey({
+      columns: [t.tenantId, t.scopeId, t.domain],
+      foreignColumns: [keyScopes.tenantId, keyScopes.scopeId, keyScopes.domain],
+    }).onDelete('cascade'),
   ],
 );
 
@@ -78,9 +104,8 @@ export const keyDevices = pgTable(
     ownerId: uuid('owner_id').notNull(),
     signing: text('signing').notNull(),
     encryption: text('encryption').notNull(),
-    challenge: jsonb('challenge').$type<DeviceChallenge>().notNull(),
-    delivery: jsonb('delivery').$type<ApprovedDelivery>(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    removalRequested: boolean('removal_requested').notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.id] }),
@@ -103,7 +128,10 @@ export const keyChallenges = pgTable(
     domain: text('domain').notNull(),
     id: uuid('id').notNull(),
     ownerId: uuid('owner_id').notNull(),
-    value: jsonb('value').$type<DeviceChallenge>().notNull(),
+    value: jsonb('value').$type<DeviceChallenge | DeviceProof>().notNull(),
+    pairingR1: text('pairing_r1'),
+    pairingA1: jsonb('pairing_a1').$type<NonNullable<PairingCodeExchange['a1']>>(),
+    pairingR2: text('pairing_r2'),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     consumedAt: timestamp('consumed_at', { withTimezone: true }),
   },

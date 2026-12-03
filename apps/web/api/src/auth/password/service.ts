@@ -115,7 +115,7 @@ export class Passwords {
       const [user] = await tx.select().from(users).where(eq(users.id, reserved.userId!)).for('update');
       const flow = await this.flows.locked(tx, sid, id, reserved.purpose);
 
-      if (!user || !user.passwordHash || user.authVersion !== flow.authVersion || user.email !== flow.email) {
+      if (!user?.passwordHash || user.authVersion !== flow.authVersion || user.email !== flow.email) {
         throw unavailable();
       }
 

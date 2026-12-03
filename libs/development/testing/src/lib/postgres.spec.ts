@@ -1,3 +1,4 @@
+import type * as FileSystem from 'node:fs/promises';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -18,14 +19,14 @@ const boundary = vi.hoisted(() => ({
 vi.mock('./compose', () => ({ createTestCompose: vi.fn(), runTestCompose: vi.fn() }));
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
 vi.mock('node:fs/promises', async (original) => {
-  const actual = await original<typeof import('node:fs/promises')>();
+  const actual = await original<typeof FileSystem>();
 
   return { ...actual, readFile: vi.fn(actual.readFile) };
 });
 vi.mock('drizzle-orm/node-postgres', () => ({ drizzle: (options: unknown) => options }));
 vi.mock('drizzle-orm/node-postgres/migrator', () => ({ migrate: vi.fn() }));
-vi.mock('pg', () => ({
-  Pool: vi.fn(function () {
+vi.mock('pg', () => {
+  function createPool() {
     const client = {
       query: vi.fn().mockImplementation(async () => {
         if (boundary.failures-- > 0) {
@@ -40,8 +41,10 @@ vi.mock('pg', () => ({
     boundary.clients.push(client);
 
     return client;
-  }),
-}));
+  }
+
+  return { Pool: vi.fn(createPool) };
+});
 
 let directory: string;
 
@@ -66,7 +69,7 @@ beforeEach(async () => {
     telemetryDirectory,
     app,
   }));
-  const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  const actual = await vi.importActual<typeof FileSystem>('node:fs/promises');
 
   vi.mocked(readFile).mockImplementation(actual.readFile);
   const temporary = await mkdtemp(join(tmpdir(), 'visomi-postgres-unit-'));

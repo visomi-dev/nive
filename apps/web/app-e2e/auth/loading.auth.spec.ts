@@ -2,18 +2,15 @@ import type { Page } from '@playwright/test';
 
 import { expect, test, password } from './support/fixtures';
 
-for (const locale of ['en', 'es']) {
-  for (const method of ['passkey', 'password']) {
+for (const locale of ['en', 'es'] as const) {
+  for (const method of ['passkey', 'password'] as const) {
     const suffix = method === 'password' ? '/password' : '';
     const endpoint = method === 'passkey' ? 'passkeys/authentication/options' : 'password/sign-in';
-    const name =
-      method === 'passkey'
-        ? locale === 'en'
-          ? 'Sign in with a passkey'
-          : 'Iniciar sesión con una clave de acceso'
-        : locale === 'en'
-          ? 'Sign in'
-          : 'Iniciar sesión';
+    const labels = {
+      en: { passkey: 'Sign in with a passkey', password: 'Sign in' },
+      es: { passkey: 'Iniciar sesión con una clave de acceso', password: 'Iniciar sesión' },
+    } as const;
+    const name = labels[locale][method];
     const prepare =
       method === 'password'
         ? async (page: Page) => {

@@ -14,7 +14,7 @@ export class HttpError extends Error {
   ) {
     super(message ?? code);
 
-    if (!Number.isInteger(status) || status < 400 || status > 599) {
+    if (!validStatus(status)) {
       throw new RangeError('http_error_status_invalid');
     }
 
@@ -30,10 +30,7 @@ export class HttpError extends Error {
       httpErrorKey in error &&
       error[httpErrorKey] === true &&
       'status' in error &&
-      typeof error.status === 'number' &&
-      Number.isInteger(error.status) &&
-      error.status >= 400 &&
-      error.status <= 599 &&
+      validStatus(error.status) &&
       'code' in error &&
       typeof error.code === 'string' &&
       'message' in error &&
@@ -41,4 +38,8 @@ export class HttpError extends Error {
       (!('publicMessage' in error) || error.publicMessage === undefined || typeof error.publicMessage === 'string')
     );
   }
+}
+
+function validStatus(status: unknown): boolean {
+  return typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599;
 }

@@ -1,4 +1,5 @@
-import { ErrorHandler, Service } from '@angular/core';
+import type { ErrorHandler } from '@angular/core';
+import { Service } from '@angular/core';
 
 @Service({ autoProvided: false })
 export class ServerErrors implements ErrorHandler {

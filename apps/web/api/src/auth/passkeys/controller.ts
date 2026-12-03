@@ -2,11 +2,10 @@ import { inject } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
-import type { IdentifiedRequest } from '../shared/http';
 import { EmailIdentity } from '../email/service';
 import { Passkeys } from '../passkeys/service';
 import { SessionResponses } from '../sessions/response';
-import { sessionView } from '../shared/http';
+import { requirePrincipal, sessionView } from '../shared/http';
 import { SecurityNotifications } from '../shared/notifications';
 
 import type {
@@ -90,26 +89,26 @@ export class PasskeysController {
     response.json(sessionView(request));
   }
 
-  async listPasskeys(request: IdentifiedRequest, response: Response) {
-    const result = await this.passkeys.list(request.user);
+  async listPasskeys(request: Request, response: Response) {
+    const result = await this.passkeys.list(requirePrincipal(request));
 
     response.json({ credentials: result });
   }
 
-  async vaultCredentialIds(request: IdentifiedRequest, response: Response) {
-    const credentialIds = await this.passkeys.vaultCredentialIds(request.user);
+  async vaultCredentialIds(request: Request, response: Response) {
+    const credentialIds = await this.passkeys.vaultCredentialIds(requirePrincipal(request));
 
     response.json({ credentialIds });
   }
 
-  async renamePasskey(request: IdentifiedRequest, response: Response, input: RenamePasskeyInput) {
-    await this.passkeys.rename(request.sessionID, request.user, input.params.id, input.body.label);
+  async renamePasskey(request: Request, response: Response, input: RenamePasskeyInput) {
+    await this.passkeys.rename(request.sessionID, requirePrincipal(request), input.params.id, input.body.label);
 
     response.status(204).end();
   }
 
-  async revokePasskey(request: IdentifiedRequest, response: Response, input: RevokePasskeyInput) {
-    await this.passkeys.revoke(request.sessionID, request.user, input.params.id);
+  async revokePasskey(request: Request, response: Response, input: RevokePasskeyInput) {
+    await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id);
 
     response.status(204).end();
   }

@@ -1,4 +1,5 @@
-import { Component, ElementRef, afterRenderEffect, input, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { Component, afterRenderEffect, input, signal, viewChild } from '@angular/core';
 
 @Component({
   selector: 'app-totp-qr',

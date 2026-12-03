@@ -87,7 +87,7 @@ test('polls a new device request after cancelling one whose status response is d
   const expiresAt = '2099-01-01T00:00:00Z';
   let requests = 0;
   const polled: string[] = [];
-  let releaseStatus: () => void = () => undefined;
+  let releaseStatus: () => void = noop;
   const delayed = new Promise<void>((resolve) => {
     releaseStatus = resolve;
   });
@@ -164,10 +164,12 @@ test('approves another browser and grants enrollment rather than full access', a
   requester.on('websocket', (socket) => {
     if (new URL(socket.url()).pathname === '/socket.io/') {
       socket.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string') {
-          subscribed ||= payload.startsWith('40{');
-          notified ||= payload === '42["device-approval:changed"]';
+        if (!(typeof payload === 'string')) {
+          return;
         }
+
+        subscribed ||= payload.startsWith('40{');
+        notified ||= payload === '42["device-approval:changed"]';
       });
     }
   });
@@ -265,3 +267,5 @@ test('cancels and denies device requests without granting access', async ({ page
     await context.close();
   }
 });
+
+const noop = () => undefined;

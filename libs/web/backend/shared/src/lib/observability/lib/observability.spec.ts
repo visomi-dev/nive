@@ -179,7 +179,7 @@ describe('observability runtime', () => {
   it.each(['spans', 'metrics', 'logs'] as const)(
     'blocks reinitialization until delayed %s cleanup succeeds after timeout',
     async (sink) => {
-      let release: () => void = () => undefined;
+      let release: () => void = noop;
       const pending = new Promise<void>((resolve) => {
         release = resolve;
       });
@@ -366,3 +366,5 @@ describe('observability runtime', () => {
     expect(f.spans.getFinishedSpans()).toHaveLength(0);
   });
 });
+
+const noop = () => undefined;

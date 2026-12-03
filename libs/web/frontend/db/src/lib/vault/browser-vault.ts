@@ -3,8 +3,6 @@ import {
   dataContextSchema,
   keyDomainId,
   protocolIdSchema,
-  parseProductPolicy,
-  wrappedKeySchema,
   deliveryBindingSchema,
   vaultUnitId,
   wrappingContextSchema,
@@ -23,39 +21,61 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 
-import { WebCryptoCipher } from '../crypto/cipher';
+import type { PreparedKeyWrap, WebCryptoCipher } from '../crypto/cipher';
 import type { WebCryptoDevices } from '../crypto/devices';
 
+import {
+  assertRecoveryPolicy,
+  recoveryEnvelope,
+  unwrapRecovery,
+  withRecoverySecret,
+  type RecoveryInstall,
+} from './recovery';
+import { vaultFailureState } from './vault-failure';
+import { openVaultUnit, sealVaultUnit } from './vault-units';
 import { LocalPasskeyEnrollment, type LocalPasskeyStorage } from './local-passkey';
-import { historicalBinding, storeHistoricalKey, withStoredKey } from './stored-key';
+import {
+  hasStoredHistory,
+  verifiedDeliveryBatch,
+  historicalBinding,
+  requireNextGeneration,
+  storeGenerationKey,
+  storeHistoricalKey,
+  withStoredKey,
+  withUnwrappedKey,
+} from './stored-key';
 
-type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: VaultUnlock };
+type KeySetup = { supplied?: Uint8Array; exhausted?: boolean; unlock?: VaultUnlock; prepared?: PreparedKeyWrap };
 
 /** One independently locked key scope; records are loaded/decrypted individually. */
 export class BrowserVault implements VaultPort {
   private readonly recoveryOperations = new Set<VaultUnlock>();
   private readonly localEnrollment = new LocalPasskeyEnrollment();
+  private readonly changed: (state: VaultState) => void;
+  private readonly channel?: BroadcastChannel;
 
   private phase: VaultState = 'locked';
   private epoch = 0;
   private key: CryptoKey | undefined;
   private binding: WrappingContext | undefined;
   private closed = false;
-  private localPinEnvelope: WrappedKey | undefined;
+  private primaryEnvelope: WrappedKey | undefined;
 
   constructor(
     private readonly ownerId: string,
     private readonly storage: VaultStorage & { readonly localPasskeys?: LocalPasskeyStorage },
     private readonly unlocker: VaultUnlock,
     private readonly crypto: WebCryptoCipher,
-    private readonly changed: (state: VaultState) => void = () => undefined,
-    private readonly channel?: BroadcastChannel,
+    options: { changed?: (state: VaultState) => void; channel?: BroadcastChannel } = {},
   ) {
+    this.changed = options.changed ?? (() => undefined);
+    this.channel = options.channel;
+
     if (!protocolIdSchema.safeParse(ownerId).success) {
       throw new VaultError('unavailable');
     }
 
-    channel?.addEventListener('message', this.message);
+    this.channel?.addEventListener('message', this.message);
   }
 
   get state(): VaultState {
@@ -67,28 +87,66 @@ export class BrowserVault implements VaultPort {
   }
 
   /** Explicit approved recipient/recovery path; never used as an implicit fallback from unlock. */
-  async install(context: WrappingContext, supplied: Uint8Array): Promise<void> {
+  async install(
+    context: WrappingContext,
+    supplied: Uint8Array,
+    unlock: VaultUnlock | PreparedKeyWrap = this.unlocker,
+  ): Promise<void> {
     if (supplied.length !== 32) {
       throw new VaultError('corrupt');
     }
 
-    return this.initializeKey(context, { supplied });
+    return this.initializeKey(context, 'wrap' in unlock ? { supplied, prepared: unlock } : { supplied, unlock });
   }
 
   /** Caller verifies the signed recipient grant first. Keep current writing authority selected. */
-  async installHistory(key: KeyDomain, supplied: Uint8Array): Promise<void> {
-    if (!this.binding || !this.key) {
-      throw new VaultError('locked');
-    }
-
+  async installHistory(key: KeyDomain, supplied: Uint8Array, unlock = this.unlocker): Promise<void> {
     const epoch = this.epoch;
-    const binding = historicalBinding(this.binding, key);
+    const binding = this.retainedBinding(key);
 
     try {
-      await storeHistoricalKey(this.storage, this.unlocker, this.crypto, binding, supplied, () => this.current(epoch));
+      await storeHistoricalKey(this.storage, unlock, this.crypto, {
+        binding,
+        supplied,
+        current: () => this.current(epoch),
+      });
     } catch (error) {
       throw this.failure(error, epoch);
     }
+  }
+
+  async hasHistory(key: KeyDomain): Promise<boolean> {
+    const epoch = this.epoch;
+
+    return hasStoredHistory(this.storage, this.retainedBinding(key), () => this.current(epoch));
+  }
+
+  /** Advance a verified delivery. Pass allowPasskey only during an explicit unlock. */
+  async advanceGeneration(context: WrappingContext, supplied: Uint8Array, allowPasskey = false): Promise<void> {
+    const binding = this.context(context);
+    const current = this.binding;
+
+    if (!current || !this.key || supplied.length !== 32) {
+      throw new VaultError('corrupt');
+    }
+
+    this.requirePrimary();
+    requireNextGeneration(current, binding);
+
+    if (binding.method === 'passkey-prf' && !allowPasskey) {
+      throw new VaultError('unlock-to-update');
+    }
+
+    const epoch = this.epoch;
+    const { key, wrapped } = await storeGenerationKey(this.storage, this.unlocker, this.crypto, {
+      binding,
+      current: () => this.current(epoch),
+      supplied,
+    });
+
+    this.current(epoch);
+    this.epoch++;
+    this.selectKey(binding, key, wrapped);
   }
 
   unlock(context: WrappingContext, unlock = this.unlocker): Promise<void> {
@@ -102,15 +160,15 @@ export class BrowserVault implements VaultPort {
       throw new VaultError('unavailable');
     }
 
-    return this.unlockKey(context, (id) => local.get(id));
+    return this.unlockKey(context, (id) => local.get(id), this.unlocker, false);
   }
 
   /** Add a wrapper for the currently unlocked PIN key without exporting or sealing any data. */
   async addLocalPasskey(methodId: string, unlock: VaultUnlock, signal: AbortSignal): Promise<WrappingContext> {
     const local = this.storage.localPasskeys;
-    const original = this.localPinEnvelope;
+    const original = this.primaryEnvelope;
 
-    if (!local || !original || !this.key || this.phase !== 'ready') {
+    if (!local || original?.context.method !== 'pin-argon2id' || !this.key || this.phase !== 'ready') {
       throw new VaultError('locked');
     }
 
@@ -127,6 +185,60 @@ export class BrowserVault implements VaultPort {
       signal,
       current: () => this.current(epoch),
     });
+  }
+
+  /** Install both wrappers for the current resource generation and its independent device identity. */
+  async addLocalAlternate(
+    context: WrappingContext,
+    alternate: VaultUnlock,
+    signal: AbortSignal,
+    primary = this.unlocker,
+  ): Promise<void> {
+    const storage = this.storage.localPasskeys;
+    const original = this.primaryEnvelope;
+    const epoch = this.epoch;
+
+    try {
+      if (!storage || !original || this.phase !== 'ready') {
+        throw new VaultError('locked');
+      }
+
+      await this.localEnrollment.addPair({
+        storage: this.storage,
+        pairs: storage,
+        original,
+        context: this.context(context),
+        primary,
+        alternate,
+        crypto: this.crypto,
+        signal,
+        current: () => this.current(epoch),
+      });
+    } finally {
+      alternate.cancel();
+
+      if (primary !== this.unlocker) {
+        primary.cancel();
+      }
+    }
+  }
+
+  unlockLocalAlternate(
+    primary: WrappingContext,
+    context: WrappingContext,
+    unlock: VaultUnlock,
+    custody = false,
+  ): Promise<void> {
+    return this.unlockKey(
+      context,
+      async () => {
+        const pair = await this.storage.localPasskeys?.getPair(primary);
+
+        return (custody ? pair?.custody : pair?.resource)?.alternate;
+      },
+      unlock,
+      false,
+    );
   }
 
   async seal(context: DataContext, plaintext: Uint8Array): Promise<DataEnvelope> {
@@ -148,7 +260,6 @@ export class BrowserVault implements VaultPort {
 
     const operation = parsed.data;
     const key = this.dataKey(operation);
-    let plaintext: Uint8Array | undefined;
 
     try {
       const envelope = await this.storage.getUnit(vaultUnitId(this.ownerId, operation));
@@ -159,15 +270,10 @@ export class BrowserVault implements VaultPort {
         throw new VaultError('unavailable');
       }
 
-      const opened = await this.crypto.open(key, operation, envelope);
-
-      plaintext = opened;
-      this.current(epoch);
+      const plaintext = await openVaultUnit(this.crypto, key, operation, envelope, () => this.current(epoch));
 
       return plaintext;
     } catch (error) {
-      plaintext?.fill(0);
-
       throw this.failure(error, epoch);
     }
   }
@@ -181,75 +287,49 @@ export class BrowserVault implements VaultPort {
     }
 
     const key = await this.decryptionKey(parsed.data);
-    let plaintext: Uint8Array | undefined;
 
     try {
-      const opened = await this.crypto.open(key, parsed.data, envelope);
-
-      plaintext = opened;
-      this.current(epoch);
+      const plaintext = await openVaultUnit(this.crypto, key, parsed.data, envelope, () => this.current(epoch));
 
       return plaintext;
     } catch (error) {
-      plaintext?.fill(0);
-
       throw this.failure(error, epoch);
     }
   }
 
-  async deliver(recipient: DeliveryBinding, devices: WebCryptoDevices): Promise<DeviceDelivery> {
-    const parsed = deliveryBindingSchema.safeParse(recipient);
+  async deliver(recipient: DeliveryBinding, devices: WebCryptoDevices, unlock = this.unlocker) {
+    const [target] = verifiedDeliveryBatch([recipient], this.key && this.binding);
 
-    if (!parsed.success) {
-      throw new VaultError('corrupt');
-    }
-
-    if (
-      !this.binding ||
-      !this.key ||
-      keyDomainId(this.ownerId, parsed.data.key) !== keyDomainId(this.ownerId, this.binding.key)
-    ) {
-      throw new VaultError('locked');
-    }
-
-    return this.withRawKey((raw) => devices.seal(raw, parsed.data));
+    return this.withRawKey((raw) => devices.seal(raw, target), this.binding, unlock);
   }
 
   /** Explicit historical grant preparation; the caller signs this ciphertext in the current approval body. */
-  async deliverHistory(recipient: DeliveryBinding, devices: WebCryptoDevices): Promise<DeviceDelivery> {
+  async deliverHistory(
+    recipient: DeliveryBinding,
+    devices: WebCryptoDevices,
+    unlock = this.unlocker,
+  ): Promise<DeviceDelivery> {
     const parsed = deliveryBindingSchema.safeParse(recipient);
 
     if (!parsed.success) {
       throw new VaultError('corrupt');
     }
 
-    if (!this.binding || !this.key) {
-      throw new VaultError('locked');
-    }
+    const binding = this.retainedBinding(parsed.data.key);
 
-    const binding = historicalBinding(this.binding, parsed.data.key);
-
-    return this.withRawKey((raw) => devices.seal(raw, parsed.data), binding);
+    return this.withRawKey((raw) => devices.seal(raw, parsed.data), binding, unlock);
   }
 
   async createRecovery(policy: ProductPolicy, context: WrappingContext, recovery: VaultUnlock): Promise<WrappedKey> {
     const binding = this.context(context);
 
-    this.recoveryPolicy(policy, binding);
+    assertRecoveryPolicy(policy, binding, this.key ? this.binding : undefined, true);
     this.recoveryOperations.add(recovery);
 
     try {
-      const result = await this.withRawKey(async (raw) => {
-        const secret = await recovery.secret(binding);
-
-        try {
-          const envelope = await this.crypto.wrap(secret, raw, binding);
-
-          return envelope;
-        } finally {
-          secret.fill(0);
-        }
-      });
+      const result = await this.withRawKey((raw) =>
+        withRecoverySecret(recovery, binding, (secret) => this.crypto.wrap(secret, raw, binding)),
+      );
 
       return result;
     } finally {
@@ -259,88 +339,38 @@ export class BrowserVault implements VaultPort {
 
   /** Explicitly verified recipient set; no cloud roster is implicitly trusted or fetched here. */
   async deliverBatch(recipients: readonly DeliveryBinding[], devices: WebCryptoDevices): Promise<DeviceDelivery[]> {
-    const parsed = deliveryBindingSchema.array().min(1).max(64).safeParse(recipients);
-    const binding = this.binding;
-
-    if (!parsed.success || new Set(recipients.map((recipient) => recipient.deviceId)).size !== recipients.length) {
-      throw new VaultError('corrupt');
-    }
-
-    if (
-      !binding ||
-      !this.key ||
-      parsed.data.some(
-        (recipient) => keyDomainId(this.ownerId, recipient.key) !== keyDomainId(this.ownerId, binding.key),
-      )
-    ) {
-      throw new VaultError('locked');
-    }
-
+    const recipientsForKey = verifiedDeliveryBatch(recipients, this.key && this.binding);
     const epoch = this.epoch;
 
-    return this.withRawKey(async (raw) => {
-      const deliveries: DeviceDelivery[] = [];
-
-      for (const recipient of parsed.data) {
-        this.current(epoch);
-        const delivery = await devices.seal(raw, recipient);
-
-        this.current(epoch);
-        deliveries.push(delivery);
-      }
-
-      return deliveries;
-    });
+    return this.withRawKey((raw) => devices.sealBatch(raw, recipientsForKey, () => this.current(epoch)));
   }
 
   async installRecovery(
     policy: ProductPolicy,
-    recoveryContext: WrappingContext,
-    envelope: WrappedKey,
-    recovery: VaultUnlock,
-    localContext: WrappingContext,
-    minimumGeneration: number,
+    { recoveryContext, envelope, recovery, localContext, minimumGeneration }: RecoveryInstall,
   ): Promise<void> {
     const binding = this.context(recoveryContext);
     const local = this.context(localContext);
 
-    this.recoveryPolicy(policy, binding, false);
-    const parsed = wrappedKeySchema.safeParse(envelope);
-
-    if (
-      !parsed.success ||
-      !Number.isInteger(minimumGeneration) ||
-      minimumGeneration < 1 ||
-      local.key.generation < minimumGeneration ||
-      local.method !== 'passkey-prf' ||
-      keyDomainId(this.ownerId, binding.key) !== keyDomainId(this.ownerId, local.key)
-    ) {
-      throw new VaultError('corrupt');
-    }
+    assertRecoveryPolicy(policy, binding);
+    const wrapped = recoveryEnvelope(envelope, { binding, local, minimumGeneration });
 
     this.lock(false);
     const epoch = this.epoch;
 
     this.recoveryOperations.add(recovery);
-    let secret: Uint8Array | undefined;
-    let raw: Uint8Array | undefined;
 
     try {
-      const recovered = await recovery.secret(binding);
+      await unwrapRecovery(this.crypto, binding, recovery, wrapped, {
+        current: () => this.current(epoch),
+        install: (raw) => {
+          this.recoveryOperations.delete(recovery);
 
-      secret = recovered;
-      this.current(epoch);
-      const unwrapped = await this.crypto.unwrap(secret, binding, parsed.data);
-
-      raw = unwrapped;
-      this.current(epoch);
-      this.recoveryOperations.delete(recovery);
-
-      await this.initializeKey(local, { supplied: raw, exhausted: true });
+          return this.initializeKey(local, { supplied: raw, exhausted: true });
+        },
+      });
     } finally {
       this.recoveryOperations.delete(recovery);
-      secret?.fill(0);
-      raw?.fill(0);
     }
   }
 
@@ -360,7 +390,7 @@ export class BrowserVault implements VaultPort {
     this.epoch++;
     this.key = undefined;
     this.binding = undefined;
-    this.localPinEnvelope = undefined;
+    this.primaryEnvelope = undefined;
     this.localEnrollment.cancel();
     this.unlocker.cancel();
     for (const recovery of this.recoveryOperations) {
@@ -391,12 +421,11 @@ export class BrowserVault implements VaultPort {
     context: WrappingContext,
     load: (id: string) => Promise<WrappedKey | undefined>,
     unlock = this.unlocker,
+    primary = true,
   ): Promise<void> {
     this.lock(false);
     const epoch = this.epoch;
     const binding = this.context(context);
-    let secret: Uint8Array | undefined;
-    let raw: Uint8Array | undefined;
 
     try {
       const wrapped = await load(keyDomainId(this.ownerId, binding.key));
@@ -407,25 +436,15 @@ export class BrowserVault implements VaultPort {
         throw new VaultError('recovery-required');
       }
 
-      const unlockedSecret = await unlock.secret(binding);
+      const key = await withUnwrappedKey(unlock, this.crypto, binding, {
+        envelope: wrapped,
+        current: () => this.current(epoch),
+        work: (raw) => this.crypto.importDataKey(raw),
+      });
 
-      secret = unlockedSecret;
-      this.current(epoch);
-      const unwrapped = await this.crypto.unwrap(secret, binding, wrapped);
-
-      raw = unwrapped;
-      const key = await this.crypto.importDataKey(raw);
-
-      this.current(epoch);
-      this.key = key;
-      this.binding = binding;
-      this.localPinEnvelope = this.storage.localPasskeys && binding.method === 'pin-argon2id' ? wrapped : undefined;
-      this.setState('ready');
+      this.selectKey(binding, key, primary ? wrapped : undefined);
     } catch (error) {
       throw this.failure(error, epoch);
-    } finally {
-      secret?.fill(0);
-      raw?.fill(0);
     }
   }
 
@@ -439,115 +458,97 @@ export class BrowserVault implements VaultPort {
 
     const operation = parsed.data;
     const key = this.dataKey(operation);
-    const copy = Uint8Array.from(plaintext);
 
     try {
-      // Local per-generation accounting only; global multi-device budget remains a release gate.
-      await this.storage.reserveEncryption(keyDomainId(this.ownerId, operation.key), 1_048_576);
-
-      this.current(epoch);
-      const envelope = await this.crypto.seal(key, operation, copy);
-
-      this.current(epoch);
-
-      if (persist) {
-        await this.storage.putUnit(vaultUnitId(this.ownerId, operation), operation.revision - 1, envelope);
-
-        this.current(epoch);
-      }
+      const envelope = await sealVaultUnit({
+        storage: this.storage,
+        crypto: this.crypto,
+        ownerId: this.ownerId,
+        context: operation,
+        key,
+        plaintext,
+        persist,
+        current: () => this.current(epoch),
+      });
 
       return envelope;
     } catch (error) {
       throw this.failure(error, epoch);
-    } finally {
-      copy.fill(0);
     }
+  }
+
+  private async persistGeneration(binding: WrappingContext, options: KeySetup) {
+    const { supplied, exhausted, prepared, unlock = this.unlocker } = options;
+    const epoch = this.epoch;
+    const { key, wrapped } = await storeGenerationKey(this.storage, unlock, this.crypto, {
+      binding,
+      current: () => this.current(epoch),
+      supplied,
+      exhausted,
+      prepared,
+    });
+
+    this.current(epoch);
+    this.selectKey(binding, key, wrapped);
+  }
+
+  private selectKey(binding: WrappingContext, key: CryptoKey, wrapped?: WrappedKey) {
+    this.key = key;
+    this.binding = binding;
+    this.primaryEnvelope = wrapped;
+    this.setState('ready');
   }
 
   private async initializeKey(context: WrappingContext, options: KeySetup = {}): Promise<void> {
-    const { supplied, exhausted = false, unlock = this.unlocker } = options;
-
     this.lock(false);
     const epoch = this.epoch;
     const binding = this.context(context);
-    const id = keyDomainId(this.ownerId, binding.key);
-    let secret: Uint8Array | undefined;
-    let raw: Uint8Array | undefined = supplied ? Uint8Array.from(supplied) : undefined;
 
     try {
-      const current = await this.storage.getKey(id);
-
-      this.current(epoch);
-
-      if (current) {
-        throw new VaultError('revision-conflict');
-      }
-
-      const unlockedSecret = await unlock.secret(binding);
-
-      secret = unlockedSecret;
-      this.current(epoch);
-      raw ??= this.crypto.randomBytes(32);
-      const wrapped = await this.crypto.wrap(secret, raw, binding);
-      const key = await this.crypto.importDataKey(raw);
-
-      this.current(epoch);
-
-      await this.storage.putKey(id, wrapped, exhausted);
-
-      this.current(epoch);
-      this.key = key;
-      this.binding = binding;
-      this.localPinEnvelope = this.storage.localPasskeys && binding.method === 'pin-argon2id' ? wrapped : undefined;
-      this.setState('ready');
+      await this.persistGeneration(binding, options);
     } catch (error) {
       throw this.failure(error, epoch);
-    } finally {
-      secret?.fill(0);
-      raw?.fill(0);
     }
   }
 
-  private recoveryPolicy(input: ProductPolicy, context: WrappingContext, requireUnlocked = true): void {
-    const policy = parseProductPolicy(input);
-    const binding = this.context(context);
-    const domain = policy.domains.find((domain) => domain.domain === binding.key.domain);
-
-    if (
-      binding.method !== 'recovery-key' ||
-      policy.product !== binding.key.product ||
-      domain?.readers !== 'client-keys-only' ||
-      domain.recovery !== 'user-held-recovery-key' ||
-      domain.keyScope !== binding.key.scope.kind ||
-      (requireUnlocked &&
-        (!this.binding ||
-          !this.key ||
-          keyDomainId(this.ownerId, this.binding.key) !== keyDomainId(this.ownerId, binding.key)))
-    ) {
-      throw new VaultError('recovery-required');
+  private retainedBinding(key: KeyDomain) {
+    if (!this.binding || !this.key) {
+      throw new VaultError('locked');
     }
+
+    this.requirePrimary();
+
+    return historicalBinding(this.binding, key);
   }
 
-  private async withRawKey<T>(work: (raw: Uint8Array) => Promise<T>, binding = this.binding): Promise<T> {
+  private async withRawKey<T>(
+    work: (raw: Uint8Array) => Promise<T>,
+    binding = this.binding,
+    unlock = this.unlocker,
+  ): Promise<T> {
     if (!binding || !this.key) {
       throw new VaultError('locked');
     }
 
+    this.requirePrimary();
     const epoch = this.epoch;
 
     try {
-      const result = await withStoredKey(
-        this.storage,
-        this.unlocker,
-        this.crypto,
+      const result = await withStoredKey(this.storage, unlock, this.crypto, {
         binding,
-        () => this.current(epoch),
+        current: () => this.current(epoch),
         work,
-      );
+      });
 
       return result;
     } catch (error) {
       throw this.failure(error, epoch);
+    }
+  }
+
+  private requirePrimary(): void {
+    if (!this.primaryEnvelope) {
+      throw new VaultError('primary-required');
     }
   }
 
@@ -600,29 +601,15 @@ export class BrowserVault implements VaultPort {
       return new VaultError('stale-operation');
     }
 
-    const code =
-      error instanceof VaultError ? error.code : error instanceof CryptoContractError ? error.code : 'unavailable';
-    const state: VaultState =
-      code === 'quota' || code === 'quota-exceeded'
-        ? 'quota'
-        : code === 'recovery-required'
-          ? 'recovery-required'
-          : code === 'unsupported-prf'
-            ? 'unsupported-prf'
-            : code === 'cancelled'
-              ? 'cancelled'
-              : code === 'origin-mismatch'
-                ? 'origin-mismatch'
-                : ['integrity-failure', 'context-mismatch', 'key-invalid', 'malformed', 'corrupt'].includes(code)
-                  ? 'corrupt'
-                  : 'unavailable';
+    const code = error instanceof VaultError || error instanceof CryptoContractError ? error.code : 'unavailable';
+    const state = vaultFailureState(code);
 
     this.setState(state);
 
     if (state !== 'quota') {
       this.key = undefined;
       this.binding = undefined;
-      this.localPinEnvelope = undefined;
+      this.primaryEnvelope = undefined;
       this.localEnrollment.cancel();
       // Failed authentication invalidates other in-flight reads under this unlocked state as well.
       this.epoch++;

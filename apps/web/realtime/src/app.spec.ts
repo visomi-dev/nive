@@ -1,3 +1,4 @@
+import { ok } from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 
@@ -55,7 +56,7 @@ async function setup() {
     throw new Error('fixture_address_unavailable');
   }
 
-  const url = 'http://127.0.0.1:' + address.port;
+  const url = `http://127.0.0.1:${address.port}`;
 
   return {
     ...realtime,
@@ -169,20 +170,33 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
 
     approved.on('vault:changed', (...args: unknown[]) => hints.push(args));
     sibling.on('vault:changed', (...args: unknown[]) => hints.push(['wrong-scope', ...args]));
-    const firstHint = once(approved, 'vault:changed');
+    const firstHint = new Promise<unknown[]>((resolve) =>
+      approved.once('vault:changed', (...args: unknown[]) => resolve(args)),
+    );
+    const { notifyVault } = fixture;
 
-    await fixture.notifyVault!(vaultScope, 4);
+    ok(notifyVault);
+
+    await notifyVault(vaultScope, 4);
 
     await expect(firstHint).resolves.toEqual([4]);
 
-    fixture.vaultScopes.delete(first.id);
-    const revoked = once(approved, 'disconnect');
+    const invalidated = new Promise<unknown[]>((resolve) =>
+      approved.once('vault:changed', (...args: unknown[]) => resolve(args)),
+    );
 
-    await fixture.notifyVault!(vaultScope, 5);
+    await notifyVault(vaultScope, 0);
+
+    await expect(invalidated).resolves.toEqual([0]);
+
+    fixture.vaultScopes.delete(first.id);
+    const revoked = new Promise<string>((resolve) => approved.once('disconnect', resolve));
+
+    await notifyVault(vaultScope, 0);
 
     await revoked;
 
-    expect(hints).toEqual([[4]]);
+    expect(hints).toEqual([[4], [0]]);
     expect(sibling.connected).toBe(true);
   } finally {
     await fixture.close();
@@ -224,11 +238,13 @@ it('routes session and user notices separately and rechecks the persisted sessio
     const other = await fixture.newSession(false, 'other-user');
     const received = [vi.fn(), vi.fn(), vi.fn()];
     const cloud = [vi.fn(), vi.fn(), vi.fn()];
+    const pairing = [vi.fn(), vi.fn(), vi.fn()];
     const sockets = [first, second, other].map(({ cookie }, index) => {
       const socket = fixture.connect(cookie, origin, '/session');
 
       socket.on('session:changed', received[index]);
       socket.on('cloud:changed', cloud[index]);
+      socket.on('vault-pairing:changed', pairing[index]);
 
       return socket;
     });
@@ -256,11 +272,14 @@ it('routes session and user notices separately and rechecks the persisted sessio
 
     await fixture.notifyCloud('synthetic-user');
 
+    await fixture.notifyVaultPairing('synthetic-user');
+
     await Promise.all(
       sockets.map((socket) => expect(socket.timeout(1000).emitWithAck('session:check')).resolves.toBe(true)),
     );
 
     expect(cloud.map((listener) => listener.mock.calls)).toEqual([[[]], [[]], []]);
+    expect(pairing.map((listener) => listener.mock.calls)).toEqual([[[]], [[]], []]);
     expect(received.map((listener) => listener.mock.calls.length)).toEqual([2, 1, 0]);
 
     await fixture.revoke(first.id);

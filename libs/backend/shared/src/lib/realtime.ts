@@ -1,14 +1,15 @@
 import { InjectionToken } from './injection';
 
 export type RealtimePublisher = {
-  notifyDeviceApproval(requestId: string): Promise<void>;
-  notifySession(sessionId: string): Promise<void>;
-  notifyUser(userId: string): Promise<void>;
-  notifyCloud?(userId: string): Promise<void>;
-  notifyVault?(scopeId: string, cursor: number): Promise<void>;
+  notifyDeviceApproval: (requestId: string) => Promise<void>;
+  notifySession: (sessionId: string) => Promise<void>;
+  notifyUser: (userId: string) => Promise<void>;
+  notifyCloud?: (userId: string) => Promise<void>;
+  notifyVaultPairing?: (userId: string) => Promise<void>;
+  notifyVault?: (scopeId: string, cursor: number) => Promise<void>;
 };
 
-export type RealtimeRuntime = RealtimePublisher & { close(): Promise<void> };
+export type RealtimeRuntime = RealtimePublisher & { close: () => Promise<void> };
 
 export const REALTIME_PUBLISHER = new InjectionToken<RealtimePublisher>('RealtimePublisher');
 
@@ -17,6 +18,7 @@ const notificationMethods = {
   session: 'notifySession',
   user: 'notifyUser',
   cloud: 'notifyCloud',
+  pairing: 'notifyVaultPairing',
 } as const;
 
 export type RealtimeEvent =
@@ -24,9 +26,9 @@ export type RealtimeEvent =
 type Receive = (event: RealtimeEvent) => Promise<void>;
 
 export type RealtimeTransport = {
-  publish(event: RealtimeEvent): Promise<void>;
-  subscribe(receive: Receive): Promise<void>;
-  close(): void;
+  publish: (event: RealtimeEvent) => Promise<void>;
+  subscribe: (receive: Receive) => Promise<void>;
+  close: () => void;
 };
 
 export function createRealtimePublisher(transport: RealtimeTransport) {
@@ -35,6 +37,7 @@ export function createRealtimePublisher(transport: RealtimeTransport) {
     notifySession: (id) => transport.publish({ kind: 'session', id }),
     notifyUser: (id) => transport.publish({ kind: 'user', id }),
     notifyCloud: (id) => transport.publish({ kind: 'cloud', id }),
+    notifyVaultPairing: (id) => transport.publish({ kind: 'pairing', id }),
     notifyVault: (id, cursor) => transport.publish({ kind: 'vault', id, cursor }),
   } satisfies RealtimePublisher;
 }

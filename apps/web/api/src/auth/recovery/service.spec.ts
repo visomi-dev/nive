@@ -7,23 +7,24 @@ import { Recovery } from '../recovery/service';
 import { Flows, type Flow } from '../shared/flows';
 import { Factors } from '../totp/service';
 
-describe('recovery proof binding', () => {
-  function recovery(results: unknown[], pending: Flow) {
-    const f = storage(results);
-    const proofs = {
-      reserve: vi.fn().mockResolvedValue(pending),
-      locked: vi.fn().mockResolvedValue(pending),
-      code: vi.fn(),
-      consume: vi.fn().mockResolvedValue(undefined),
-    };
-    const factors = { active: vi.fn().mockResolvedValue(undefined), verify: vi.fn() };
-    const recovery = authService(Recovery, f.db, config, [
-      { provide: Flows, useValue: proofs as unknown as Flows },
-      { provide: Factors, useValue: factors as unknown as Factors },
-    ]);
+function recovery(results: unknown[], pending: Flow) {
+  const f = storage(results);
+  const proofs = {
+    reserve: vi.fn().mockResolvedValue(pending),
+    locked: vi.fn().mockResolvedValue(pending),
+    code: vi.fn(),
+    consume: vi.fn().mockResolvedValue(undefined),
+  };
+  const factors = { active: vi.fn().mockResolvedValue(undefined), verify: vi.fn() };
+  const recoveryService = authService(Recovery, f.db, config, [
+    { provide: Flows, useValue: proofs },
+    { provide: Factors, useValue: factors },
+  ]);
 
-    return { ...f, proofs, factors, recovery };
-  }
+  return { ...f, proofs, factors, recovery: recoveryService };
+}
+
+describe('recovery proof binding', () => {
   it('rejects recovery after a user, email, password or second-factor change', async () => {
     for (const candidate of [
       undefined,
@@ -43,7 +44,7 @@ describe('recovery proof binding', () => {
       data: { requiredFactor: 'totp', factorId: 'old' },
     });
 
-    changed.factors.active.mockResolvedValue(factor as never);
+    changed.factors.active.mockResolvedValue(factor);
 
     await expect(changed.recovery.verify(session.sid, flow.id, '123456')).rejects.toMatchObject({
       code: 'verification_failed',
@@ -52,7 +53,7 @@ describe('recovery proof binding', () => {
     const removed = recovery([[{ ...user, passwordHash: null }]], { ...flow, purpose: 'password_reset' });
 
     await expect(
-      removed.recovery.verify(session.sid, flow.id, '123456', undefined, 'Synthetic new password!'),
+      removed.recovery.verify(session.sid, flow.id, '123456', { resetPassword: 'Synthetic new password!' }),
     ).rejects.toMatchObject({ code: 'verification_failed' });
   });
   it('does not enroll a password with a changed grant or without a restricted authority', async () => {
@@ -89,7 +90,7 @@ describe('recovery proof binding', () => {
       const f = recovery([[user], [session], [flow], [flow]], flow);
 
       f.proofs.locked.mockResolvedValueOnce(grant).mockResolvedValueOnce(proof);
-      f.factors.active.mockResolvedValue(active as never);
+      f.factors.active.mockResolvedValue(active);
 
       await expect(
         f.recovery.passwordComplete(session.sid, granted, 'proof', password, { kind: 'totp', code: '123456' }),

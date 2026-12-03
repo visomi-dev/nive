@@ -1,4 +1,5 @@
-import { Component, DestroyRef, ElementRef, computed, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { Component, DestroyRef, computed, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
@@ -31,6 +32,8 @@ import { BrowserPrivacy } from '../../observability/browser-privacy/browser-priv
 import { ConsentNotice } from '../../observability/consent-notice/consent-notice';
 import { PrivacyLink } from '../../observability/privacy-link/privacy-link';
 import { ExampleAvailability } from '../../db/example-availability';
+import { vaultReviewParams } from '../../db/example-contracts';
+import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 
 @Component({
   selector: 'app-authenticated-layout',
@@ -59,7 +62,7 @@ import { ExampleAvailability } from '../../db/example-availability';
     AuthFeedback,
     Dialog,
   ],
-  providers: [Action, AuthHttp, Logout, DatabaseHttp, ExampleAvailability],
+  providers: [Action, AuthHttp, Logout, DatabaseHttp, ExampleAvailability, ExampleVaultPairingNotices],
   templateUrl: './authenticated-layout.html',
   styleUrl: './authenticated-layout.css',
 })
@@ -74,6 +77,7 @@ export class AuthenticatedLayout {
 
   private readonly desktopAccount = viewChild.required<ElementRef<HTMLElement>>('desktopAccount');
 
+  protected readonly vaultPairings = inject(ExampleVaultPairingNotices);
   protected readonly vault = inject(VaultSession);
 
   protected readonly sidebarCompact = signal(false);
@@ -81,11 +85,22 @@ export class AuthenticatedLayout {
 
   readonly session = inject(Session);
 
-  protected readonly accountGlyph = computed(() => this.session.user()?.email?.charAt(0).toUpperCase() ?? '');
+  protected readonly accountEmail = computed(() => this.session.user()?.email ?? '');
+  protected readonly accountInitials = computed(() => {
+    const mailbox = this.accountEmail().split(/[+@]/, 1)[0];
+    const [first = '', second] = mailbox.split(/[._-]+/).filter(Boolean);
+
+    return (first.charAt(0) + (second?.charAt(0) ?? first.charAt(1))).toUpperCase();
+  });
   protected readonly accountRouteActive = computed(() => {
     const path = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path;
 
     return path === 'account' || path === 'security';
+  });
+  protected readonly vaultExampleActive = computed(() => {
+    const segments = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments;
+
+    return segments?.length === 2 && segments[0]?.path === 'db-example' && segments[1]?.path === 'vault';
   });
 
   protected readonly navbarItems = [
@@ -96,6 +111,7 @@ export class AuthenticatedLayout {
       icon: 'M4 5h16v14H4zM8 5v14m8-7h.01M12 12h.01',
     },
   ] as const;
+
   protected readonly primaryItems = computed(() => [
     this.navbarItems[0],
     ...(this.examples.enabled()
@@ -113,6 +129,7 @@ export class AuthenticatedLayout {
     this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),
   );
 
+  protected readonly vaultReviewParams = vaultReviewParams;
   protected readonly signOutLabel = $localize`:@@authSignOut:Sign out`;
   protected readonly expandSidebar = $localize`:@@shellExpandSidebar:Expand sidebar`;
   protected readonly collapseSidebar = $localize`:@@shellCollapseSidebar:Collapse sidebar`;

@@ -8,10 +8,12 @@ import {
   syncReadBody,
   syncCheckpointMessage,
   type SyncHead,
+  type DomainPolicy,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, eq, gt, sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { z } from 'zod';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 
@@ -52,7 +54,11 @@ export class OpaqueSync {
           throw new HttpError(403, 'device_approval_required');
         }
 
-        await requireSyncDevice(context, key, registry.epoch, proof, proof.operationId, syncReadBody(value, csrf));
+        await requireSyncDevice(context, key, registry.epoch, {
+          authorization: proof,
+          operationId: proof.operationId,
+          body: syncReadBody(value, csrf),
+        });
 
         requireCurrentOperation(proof.operationId, policy);
         this.payloads.requireObjects();
@@ -81,8 +87,8 @@ export class OpaqueSync {
         return bytes <= 2_097_152;
       });
       const page = await Promise.all(
-        selected.map(async ({ bytes, envelope, ...event }) => {
-          const opened = await this.payloads.read(context, envelope, bytes);
+        selected.map(async ({ bytes: eventBytes, envelope, ...event }) => {
+          const opened = await this.payloads.read(context, envelope, eventBytes);
 
           return { ...event, envelope: opened };
         }),
@@ -117,10 +123,6 @@ export class OpaqueSync {
         this.scope(context, policy.authorization.scope);
         const { registry, key } = await this.vault.registry(context, policy);
 
-        if (registry.phase !== 'ready') {
-          throw new HttpError(409, 'rotation_required');
-        }
-
         const expected = { ...value.envelope.context, key, target: this.vault.identity(context) };
 
         if (dataAad(expected) !== dataAad(value.envelope.context)) {
@@ -135,7 +137,15 @@ export class OpaqueSync {
           envelope: value.envelope,
         };
 
-        await requireSyncDevice(context, key, registry.epoch, value.authorization, value.operationId, body);
+        await requireSyncDevice(context, key, registry.epoch, {
+          authorization: value.authorization,
+          operationId: value.operationId,
+          body,
+        });
+
+        if (registry.phase !== 'ready') {
+          throw new HttpError(409, 'rotation_required');
+        }
 
         requireCurrentOperation(value.operationId, policy);
         const fingerprint = publicHash(JSON.stringify(body));
@@ -158,50 +168,9 @@ export class OpaqueSync {
           return { cursor: previous.cursor, checkpoint: previous.checkpoint };
         }
 
-        const head = await this.head(context, domain);
+        const { head, current } = await this.writePosition(context, domain, value);
 
-        if (
-          head.cursor !== value.head.cursor ||
-          head.checkpoint !== value.head.checkpoint ||
-          value.envelope.context.previousCheckpoint !== head.checkpoint
-        ) {
-          throw new HttpError(409, 'sync_conflict');
-        }
-
-        const [current] = await context.tx
-          .select()
-          .from(units)
-          .where(and(this.predicate(units, context, domain), eq(units.id, value.envelope.context.objectId)));
-
-        if (
-          (current?.revision ?? 0) !== value.expectedRevision ||
-          value.envelope.context.revision !== value.expectedRevision + 1
-        ) {
-          throw new HttpError(409, 'revision_conflict');
-        }
-
-        if (head.cursor >= 2_147_483_647) {
-          throw new HttpError(409, 'cursor_exhausted');
-        }
-
-        const [usage] = await context.tx
-          .select({
-            bytes: sql<number>`coalesce(sum(${units.bytes}),0)::integer`,
-            count: sql<number>`count(*)::integer`,
-          })
-          .from(units)
-          .where(this.predicate(units, context, domain));
-        const [history] = await context.tx
-          .select({ bytes: sql<number>`coalesce(sum(${events.bytes}),0)::integer` })
-          .from(events)
-          .where(this.predicate(events, context, domain));
-
-        if (
-          usage.count + (current ? 0 : 1) > policy.quotas.maxUnits ||
-          usage.bytes - (current?.bytes ?? 0) + history.bytes + bytes * 2 > policy.quotas.maxScopeBytes
-        ) {
-          throw new HttpError(413, 'quota_exceeded');
-        }
+        await this.requireWriteQuota(context, domain, policy, current, bytes);
 
         const cursor = head.cursor + 1;
         const checkpoint = publicHash(syncCheckpointMessage(cursor, head.checkpoint, value.envelope));
@@ -294,6 +263,63 @@ export class OpaqueSync {
     return { cursor: result.cursor, checkpoint: result.checkpoint };
   }
 
+  private async writePosition(context: ScopeAccess, domain: string, value: z.output<typeof syncWriteSchema>) {
+    const head = await this.head(context, domain);
+
+    if (
+      head.cursor !== value.head.cursor ||
+      head.checkpoint !== value.head.checkpoint ||
+      value.envelope.context.previousCheckpoint !== head.checkpoint
+    ) {
+      throw new HttpError(409, 'sync_conflict');
+    }
+
+    const [current] = await context.tx
+      .select()
+      .from(units)
+      .where(and(this.predicate(units, context, domain), eq(units.id, value.envelope.context.objectId)));
+
+    if (
+      (current?.revision ?? 0) !== value.expectedRevision ||
+      value.envelope.context.revision !== value.expectedRevision + 1
+    ) {
+      throw new HttpError(409, 'revision_conflict');
+    }
+
+    if (head.cursor >= 2_147_483_647) {
+      throw new HttpError(409, 'cursor_exhausted');
+    }
+
+    return { head, current };
+  }
+
+  private async requireWriteQuota(
+    context: ScopeAccess,
+    domain: string,
+    policy: DomainPolicy,
+    current: typeof units.$inferSelect | undefined,
+    bytes: number,
+  ): Promise<void> {
+    const [usage] = await context.tx
+      .select({
+        bytes: sql<number>`coalesce(sum(${units.bytes}),0)::integer`,
+        count: sql<number>`count(*)::integer`,
+      })
+      .from(units)
+      .where(this.predicate(units, context, domain));
+    const [history] = await context.tx
+      .select({ bytes: sql<number>`coalesce(sum(${events.bytes}),0)::integer` })
+      .from(events)
+      .where(this.predicate(events, context, domain));
+
+    if (
+      usage.count + (current ? 0 : 1) > policy.quotas.maxUnits ||
+      usage.bytes - (current?.bytes ?? 0) + history.bytes + bytes * 2 > policy.quotas.maxScopeBytes
+    ) {
+      throw new HttpError(413, 'quota_exceeded');
+    }
+  }
+
   private scope(context: ScopeAccess, kind: string) {
     if (context.scope.kind !== kind) {
       throw new HttpError(403, 'scope_access_denied');
@@ -353,7 +379,7 @@ export class OpaqueSync {
       .from(events)
       .where(and(this.predicate(events, context, domain), eq(events.cursor, requested.cursor)));
 
-    if (!anchor || anchor.checkpoint !== requested.checkpoint) {
+    if (anchor?.checkpoint !== requested.checkpoint) {
       throw new HttpError(409, 'sync_checkpoint_conflict');
     }
   }

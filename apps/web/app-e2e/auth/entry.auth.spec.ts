@@ -5,7 +5,7 @@ import { expect, test, address, password, expireEmailVerification, continueAfter
 test('keeps the device review destination when changing the sign-in language', async ({ page }) => {
   const destination = '/security/devices/review?requestId=11111111-1111-4111-8111-111111111111';
 
-  await page.goto('/app/en' + destination);
+  await page.goto(`/app/en${destination}`);
 
   await page.getByRole('link', { name: 'Español', exact: true }).click();
 

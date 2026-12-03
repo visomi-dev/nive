@@ -1,7 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import type { IdentifiedRequest } from '../shared/http';
+import { requirePrincipal } from '../shared/http';
 import { Google } from '../google/service';
 import { SessionResponses } from '../sessions/response';
 import { SecurityNotifications } from '../shared/notifications';
@@ -32,7 +32,7 @@ export class GoogleController {
     if (completed.pending) {
       response.status(202).json(completed.pending);
     } else {
-      await this.responses.send(request, response, completed.user!);
+      await this.responses.send(request, response, completed.user);
     }
   }
 
@@ -42,8 +42,8 @@ export class GoogleController {
     await this.responses.send(request, response, user);
   }
 
-  async unlinkGoogle(request: IdentifiedRequest, response: Response, input: UnlinkGoogleInput) {
-    const user = request.user;
+  async unlinkGoogle(request: Request, response: Response, input: UnlinkGoogleInput) {
+    const user = requirePrincipal(request);
     const updated = await this.google.unlink(request.sessionID, user, input.params.id);
     const notificationSent = await this.notifications.notify(user.email, 'google_unlinked');
 

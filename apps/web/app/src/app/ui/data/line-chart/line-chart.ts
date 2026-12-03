@@ -16,7 +16,7 @@ export class LineChart {
   protected readonly points = computed(() => lineChart.points(this.values()));
   protected readonly coordinates = computed(() =>
     this.points()
-      .map(({ x, y }) => x + ',' + y)
+      .map(({ x, y }) => `${x},${y}`)
       .join(' '),
   );
 

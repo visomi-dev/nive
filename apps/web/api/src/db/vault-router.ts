@@ -10,17 +10,79 @@ import { KeyDevices } from './devices';
 import { OpaqueSync } from './opaque';
 import { vaultContracts as contracts } from './vault-contracts';
 
+const actor = (req: Request) => ({ sessionId: req.sessionID, principal: requireFull(req.user) });
+
+const target = ({ tenantId, scopeId }: { tenantId: string; scopeId: string }) => ({ tenantId, scopeId });
+
 export function registerVaultRoutes(
   router: Router,
   access: Access,
   objects?: BackupObjects,
-  notifyVault?: RealtimePublisher['notifyVault'],
+  realtime?: RealtimePublisher,
 ) {
   const devices = new KeyDevices(access);
-  const sync = new OpaqueSync(access, objects, notifyVault);
-  const actor = (req: Request) => ({ sessionId: req.sessionID, principal: requireFull(req.user) });
+  const sync = new OpaqueSync(access, objects, realtime?.notifyVault);
+  // Zero requests reconciliation of signed membership without advertising a note cursor.
+  const notifyMembership = (scopeId: string) => void realtime?.notifyVault?.(scopeId, 0).catch(() => undefined);
+  const notifyPairing = (ownerId: string) => void realtime?.notifyVaultPairing?.(ownerId).catch(() => undefined);
 
   routes.register(router, [
+    {
+      contract: contracts.pairings,
+      handler: async (req, res) => {
+        const result = await access.listExampleVaultPairings(actor(req));
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: contracts.publishPairing,
+      handler: async (req, res, value) => {
+        const result = await devices.publishPairing(actor(req), value.params, value.body);
+
+        notifyPairing(result.ownerId);
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: contracts.readPairing,
+      handler: async (req, res, value) => {
+        const proof = await devices.readPairing(actor(req), target(value.params), value.params.id);
+
+        return res.json(proof);
+      },
+    },
+    {
+      contract: contracts.cancelPairing,
+      handler: async (req, res, value) => {
+        const session = actor(req);
+        const result = await devices.cancelPairing(session, target(value.params), value.params.id);
+
+        notifyPairing(session.principal.id);
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: contracts.readPairingCode,
+      handler: async (req, res, value) => {
+        const exchange = await devices.readPairingCode(actor(req), target(value.params), value.params.id);
+
+        return res.json(exchange);
+      },
+    },
+    {
+      contract: contracts.writePairingCode,
+      handler: async (req, res, value) => {
+        const session = actor(req);
+        const result = await devices.writePairingCode(session, target(value.params), value.params.id, value.body);
+
+        notifyPairing(session.principal.id);
+
+        return res.json(result);
+      },
+    },
     {
       contract: contracts.request,
       handler: async (req, res, value) => {
@@ -50,14 +112,17 @@ export function registerVaultRoutes(
     {
       contract: contracts.approve,
       handler: async (req, res, value) => {
-        const result = await devices.approve(
+        const { approval, ownerId } = await devices.approve(
           actor(req),
           { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
           value.params.domain,
           value.body,
         );
 
-        return res.json(result);
+        notifyPairing(ownerId);
+        notifyMembership(value.params.scopeId);
+
+        return res.json(approval);
       },
     },
     {
@@ -88,27 +153,37 @@ export function registerVaultRoutes(
     {
       contract: contracts.revoke,
       handler: async (req, res, value) => {
-        const result = await devices.revoke(
+        const { response } = await devices.changeMembership(
           actor(req),
           { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
           value.params.domain,
           value.body,
+          'revoke',
         );
 
-        return res.json(result);
+        notifyMembership(value.params.scopeId);
+
+        return res.json(response);
       },
     },
     {
       contract: contracts.rotate,
       handler: async (req, res, value) => {
-        const result = await devices.rotate(
+        const { response, objectBackup } = await devices.changeMembership(
           actor(req),
           { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
           value.params.domain,
           value.body,
+          'rotate',
         );
 
-        return res.json(result);
+        notifyMembership(value.params.scopeId);
+
+        if (objectBackup) {
+          notifyPairing(value.body.payload.ownerId);
+        }
+
+        return res.json(response);
       },
     },
     {

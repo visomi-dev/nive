@@ -9,5 +9,9 @@ export const vaultUnlockTargetGuard: CanActivateFn = (_route, state) => {
   const router = inject(Router);
   const destination = safeReturnTo(state.url, location.prepareExternalUrl('/'));
 
-  return destination?.startsWith('/db-example/vault?') || router.createUrlTree(['/db-example/vault']);
+  if (destination?.startsWith('/db-example/vault?')) {
+    return true;
+  }
+
+  return router.createUrlTree(['/db-example/vault']);
 };

@@ -1,6 +1,15 @@
 import type { Page, Request, Response, TestInfo } from '@playwright/test';
 
-import { expect, expireSession, passkeySignup, signup, test, vaultUnlockUrl, virtualPasskey } from './support/fixtures';
+import {
+  saveRecoveryKey,
+  expect,
+  expireSession,
+  passkeySignup,
+  signup,
+  test,
+  vaultUnlockUrl,
+  virtualPasskey,
+} from './support/fixtures';
 import {
   firstDocument,
   expectAuthenticatedDocument,
@@ -53,6 +62,10 @@ async function setupVault(page: Page) {
 }
 
 async function saveNote(page: Page) {
+  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+
+  await expect(page.getByLabel('Your note', { exact: true })).toBeEditable();
+
   const [publication] = await Promise.all([
     page.waitForResponse((response) => response.url().endsWith('/sync/push')),
     page.getByLabel('Your note', { exact: true }).fill(note),
@@ -76,6 +89,8 @@ async function setupPinVault(page: Page) {
 
   await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
+  await saveRecoveryKey(page);
+
   await expect(page.getByLabel('Your note', { exact: true })).toBeVisible();
 }
 
@@ -87,7 +102,7 @@ function expectSignInRedirect(status: number, location: string | undefined, prot
   expect(redirect.origin).toBe(target.origin);
   expect(redirect.pathname).toBe('/app/en/auth/sign-in');
   expect(redirect.searchParams.get('returnTo')).toBe(
-    target.pathname.endsWith('/home') ? '/home' : '/db-example/vault' + target.search,
+    target.pathname.endsWith('/home') ? '/home' : `/db-example/vault${target.search}`,
   );
 }
 
@@ -131,6 +146,8 @@ test('hard reload locks a configured passkey vault with a live session and keeps
   await setupVault(page);
 
   await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+
+  await saveRecoveryKey(page);
 
   await saveNote(page);
 
@@ -283,6 +300,8 @@ test('ordinary reload retains the session before and after passkey unlock on Vau
   await setupVault(page);
 
   await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+
+  await saveRecoveryKey(page);
 
   await saveNote(page);
 
@@ -463,7 +482,11 @@ test('a locked vault links to its device pairing instructions by keyboard', asyn
 
   await pairing.press('Enter');
 
-  await expect(page.getByRole('heading', { name: 'Seguridad', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vincular un dispositivo', exact: true })).toBeVisible();
+
+  await expect(
+    page.getByRole('link', { name: 'Volver al espacio de trabajo de la bóveda', exact: true }),
+  ).toBeVisible();
 
   const security = new URL(page.url());
 

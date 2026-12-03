@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 it('opens native version-one ciphertext databases without upgrading or resetting pins, outboxes or encryption budgets', async () => {
   const page = await browser.newPage();
@@ -81,6 +81,7 @@ it('opens native version-one ciphertext databases without upgrading or resetting
         const vault = await api.IndexedDbVaultStorage.open(indexedDB, owner);
         const second = await api.IndexedDbVaultStorage.open(indexedDB, owner);
         const replica = await api.IndexedDbReplicaStorage.open(indexedDB, owner);
+        const [discardUsed] = await Promise.allSettled([vault.discardUnusedBinding(wrapped.context)]);
         const restoredKey = await vault.getCurrentKey(owner, wrapped.context.key);
         const restoredUnit = await vault.getUnit(unitId);
         const restoredPin = await replica.pin('synthetic-stream');
@@ -109,6 +110,7 @@ it('opens native version-one ciphertext databases without upgrading or resetting
 
         return {
           versions,
+          discardUsed: discardUsed.status === 'rejected' && discardUsed.reason.code,
           key: restoredKey?.ciphertext === wrapped.ciphertext,
           unit: restoredUnit?.ciphertext === envelope.ciphertext,
           pin: JSON.stringify(restoredPin) === JSON.stringify(pin),
@@ -121,11 +123,12 @@ it('opens native version-one ciphertext databases without upgrading or resetting
           preserved: JSON.stringify(afterAck) === JSON.stringify(pending),
         };
       },
-      { vector },
+      { vector: loadVector },
     );
 
     expect(result).toEqual({
       versions: [1, 1],
+      discardUsed: 'revision-conflict',
       key: true,
       unit: true,
       pin: true,
@@ -148,12 +151,12 @@ it.each([1, 2])(
     try {
       await prepare(page);
 
-      const result = await page.evaluate(async (version) => {
+      const result = await page.evaluate(async (schemaVersion) => {
         const { api } = (globalThis as FixtureWindow).fixtureModules;
         const owner = crypto.randomUUID();
         const name = `visomi-vault:${owner}`;
         const native = await new Promise<IDBDatabase>((resolve, reject) => {
-          const request = indexedDB.open(name, version);
+          const request = indexedDB.open(name, schemaVersion);
 
           request.onupgradeneeded = () =>
             request.result.createObjectStore('keys', { keyPath: 'id' }).put({ id: 'synthetic-retained', marker: true });
@@ -174,11 +177,11 @@ it.each([1, 2])(
           request.onsuccess = () => resolve(request.result);
           request.onerror = () => reject(request.error);
         });
-        const result = { code, version: native.version, stores: Array.from(native.objectStoreNames), retained };
+        const snapshot = { code, version: native.version, stores: [...native.objectStoreNames], retained };
 
         native.close();
 
-        return result;
+        return snapshot;
       }, version);
 
       expect(result).toEqual({

@@ -4,6 +4,24 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 
 const railwayHost = 't3.storageapi.dev';
 
+function backupOrigin(url: URL, environment: string | undefined) {
+  const hostname = url.hostname.replace(/\.$/, '');
+  const railway = hostname === railwayHost;
+  const localHttp =
+    url.protocol === 'http:' && url.hostname === '127.0.0.1' && ['test', 'development'].includes(environment ?? '');
+
+  if (
+    url.href !== `${url.origin}/` ||
+    (url.protocol !== 'https:' && !localHttp) ||
+    (railway && url.origin !== `https://${railwayHost}`) ||
+    hostname.endsWith(`.${railwayHost}`)
+  ) {
+    return undefined;
+  }
+
+  return { railway };
+}
+
 export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjects | undefined {
   const endpoint = environment['PRIVATE_S3_ENDPOINT'];
   const accessKey = environment['PRIVATE_S3_ACCESS_KEY'];
@@ -22,22 +40,13 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
   }
 
   const url = new URL(endpoint);
-  const hostname = url.hostname.replace(/\.$/, '');
-  const railway = hostname === railwayHost;
-  const localHttp =
-    url.protocol === 'http:' &&
-    url.hostname === '127.0.0.1' &&
-    ['test', 'development'].includes(environment['NODE_ENV'] ?? '');
+  const configuration = backupOrigin(url, environment['NODE_ENV']);
 
-  if (
-    url.href !== `${url.origin}/` ||
-    (url.protocol !== 'https:' && !localHttp) ||
-    (railway && url.origin !== `https://${railwayHost}`) ||
-    hostname.endsWith(`.${railwayHost}`)
-  ) {
+  if (!configuration) {
     return undefined;
   }
 
+  const { railway } = configuration;
   const destinationOrigin = railway ? `https://${bucket}.${railwayHost}` : url.origin;
   const client = new S3Client({
     endPoint: url.origin,
@@ -67,8 +76,7 @@ export function createBackupObjects(environment: NodeJS.ProcessEnv): BackupObjec
     const path = railway ? `/${key}` : `/${bucket}/${key}`;
 
     if (
-      !destination ||
-      destination.origin !== destinationOrigin ||
+      destination?.origin !== destinationOrigin ||
       destination.pathname !== path ||
       destination.username ||
       destination.password ||

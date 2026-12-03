@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { browser, prepare, vector, type FixtureWindow } from './support/browser';
+import { browser, prepare, vector as loadVector, type FixtureWindow } from './support/browser';
 
 describe('actual Chromium historical recipient key custody', () => {
   it('rejects invalid historical contexts and clears key material if locking interrupts its local wrapping', async () => {
@@ -96,11 +96,11 @@ describe('actual Chromium historical recipient key custody', () => {
 
         return {
           failures,
-          saved: !!saved,
-          rawCleared: !!raw?.length && raw.every((byte) => byte === 0),
-          secretCleared: !!secret?.length && secret.every((byte) => byte === 0),
+          saved: Boolean(saved),
+          rawCleared: raw !== undefined && raw.length > 0 && raw.every((byte) => byte === 0),
+          secretCleared: secret !== undefined && secret.length > 0 && secret.every((byte) => byte === 0),
         };
-      }, vector);
+      }, loadVector);
 
       expect(result).toEqual({
         failures: ['locked', 'corrupt', 'corrupt', 'corrupt', 'corrupt', 'stale-operation'],
@@ -218,7 +218,7 @@ describe('actual Chromium historical recipient key custody', () => {
         old.close();
 
         return { text, reopenedText, oldWrite, exhausted, rollback, active: active?.context.key.generation };
-      }, vector);
+      }, loadVector);
 
       expect(result).toEqual({
         text: 'Synthetic retained plaintext',
@@ -242,7 +242,7 @@ describe('actual Chromium historical recipient key custody', () => {
         await prepare(page);
 
         const result = await page.evaluate(
-          async ({ vector, mode }) => {
+          async ({ vector, mode: historyMode }) => {
             const { api } = (globalThis as FixtureWindow).fixtureModules;
             const binding = {
               ...vector.wrapped.context,
@@ -277,16 +277,16 @@ describe('actual Chromium historical recipient key custody', () => {
 
             cipher.importDataKey = async (value) => {
               raw = value;
-              const key = await originalImport(value);
+              const importedKey = await originalImport(value);
 
-              return key;
+              return importedKey;
             };
             cipher.open = async (...args) => {
               const value = await originalOpen(...args);
 
               clear = value;
 
-              if (mode === 'lock') {
+              if (historyMode === 'lock') {
                 vault.lock();
               } else {
                 try {
@@ -311,11 +311,11 @@ describe('actual Chromium historical recipient key custody', () => {
             return {
               code,
               failure,
-              rawCleared: !!raw?.length && raw.every((byte) => byte === 0),
-              clearCleared: !!clear?.length && clear.every((byte) => byte === 0),
+              rawCleared: raw !== undefined && raw.length > 0 && raw.every((byte) => byte === 0),
+              clearCleared: clear !== undefined && clear.length > 0 && clear.every((byte) => byte === 0),
             };
           },
-          { vector, mode },
+          { vector: loadVector, mode },
         );
 
         expect(result).toEqual({

@@ -21,20 +21,19 @@ export default defineConfig([
           this.emitFile({
             type: 'asset',
             fileName: 'package.json',
-            source:
-              JSON.stringify(
-                {
-                  name: packageJson.name,
-                  version: packageJson.version,
-                  private: true,
-                  type: 'commonjs',
-                  main: './app.js',
-                  exports: { '.': './app.js', './app': './app.js' },
-                  dependencies: packageJson.dependencies,
-                },
-                null,
-                2,
-              ) + '\n',
+            source: `${JSON.stringify(
+              {
+                name: packageJson.name,
+                version: packageJson.version,
+                private: true,
+                type: 'commonjs',
+                main: './app.js',
+                exports: { '.': './app.js', './app': './app.js' },
+                dependencies: packageJson.dependencies,
+              },
+              null,
+              2,
+            )}\n`,
           });
         },
       },

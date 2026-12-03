@@ -273,7 +273,7 @@ describe('typed HTTP route contracts', () => {
 
   it('documents the registered path, request input and response output without global route state', () => {
     const first = document();
-    const operation = first.paths!['/example/{id}']!.post!;
+    const operation = first.paths!['/example/{id}'].post!;
 
     expect(operation.operationId).toBe(contract.operationId);
     expect(operation.parameters).toHaveLength(3);
@@ -288,7 +288,7 @@ describe('typed HTTP route contracts', () => {
 
     expect(second.servers).toEqual([{ url: '/api' }]);
     expect(Object.keys(second.paths!)).toEqual(['/other']);
-    expect(second.paths!['/other']!.get!.requestBody).toBeUndefined();
+    expect(second.paths!['/other'].get!.requestBody).toBeUndefined();
     expect(Object.keys(first.paths!)).toEqual(['/example/{id}']);
   });
 

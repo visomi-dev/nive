@@ -37,7 +37,7 @@ it('records bounded anonymous page views, survives a new receiver and expires ol
         body: JSON.stringify(body),
       });
 
-    const status = await fetch(url + '/config');
+    const status = await fetch(`${url}/config`);
 
     const config = await status.json();
 
@@ -65,7 +65,7 @@ it('records bounded anonymous page views, survives a new receiver and expires ol
       send(page, { 'sec-gpc': '1' }),
     ]);
 
-    expect(responses.map(({ status }) => status)).toEqual([204, 204, 204, 400, 400, 403, 204]);
+    expect(responses.map(({ status: statusCode }) => statusCode)).toEqual([204, 204, 204, 400, 400, 403, 204]);
     const restarted = createVisitAnalytics(options);
 
     try {

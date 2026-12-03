@@ -32,7 +32,11 @@ export class Theme {
   readonly colorScheme = computed(() => {
     const preference = this.preference();
 
-    return preference === 'system' ? (this.systemDark() ? 'dark' : 'light') : preference;
+    if (preference !== 'system') {
+      return preference;
+    }
+
+    return this.systemDark() ? 'dark' : 'light';
   });
   readonly isDark = computed(() => this.colorScheme() === 'dark');
 
@@ -101,10 +105,12 @@ export class Theme {
 
       this.systemDark.set(media.matches);
 
-      if (wasDark !== this.isDark()) {
-        this.changed.set(true);
-        this.transition();
+      if (!(wasDark !== this.isDark())) {
+        return;
       }
+
+      this.changed.set(true);
+      this.transition();
     };
 
     this.systemDark.set(media.matches);

@@ -11,6 +11,7 @@ import { requireFull } from '../auth/shared/identity';
 import { csrf, rateLimit } from '../auth/shared/security';
 
 import {
+  exampleVaultDeleteContract,
   exampleVaultSetupContract,
   exampleVaultWorkspacesContract,
   persistenceContracts as contracts,
@@ -21,6 +22,27 @@ import { registerVaultRoutes } from './vault-router';
 import { validatePersistenceComposition } from './composition';
 import { PersistenceMaintenance } from './maintenance';
 import { cloudChangeRecipients, cloudExamplePolicy, useCloudRecordRole } from './cloud-example';
+
+const actor = (request: Request) => ({ sessionId: request.sessionID, principal: requireFull(request.user) });
+
+const target = (params: { tenantId: string; scopeId: string }) => ({
+  tenantId: params.tenantId,
+  scopeId: params.scopeId,
+});
+
+const errors: ErrorRequestHandler = (error, _request, _response, next) => {
+  const type = (error as { type?: string })?.type;
+
+  if (HttpError.is(error)) {
+    next(error);
+  } else if (type === 'entity.too.large') {
+    next(new HttpError(413, 'request_invalid'));
+  } else if (type === 'entity.parse.failed') {
+    next(new HttpError(400, 'request_invalid'));
+  } else {
+    next(new HttpError(503, 'persistence_unavailable'));
+  }
+};
 
 export function createPersistenceRouter(
   auth: AuthRuntime,
@@ -37,11 +59,6 @@ export function createPersistenceRouter(
     publishCloudChange && { recipients: cloudChangeRecipients, publish: publishCloudChange },
   );
   const maintenance = new PersistenceMaintenance(access, objects);
-  const actor = (request: Request) => ({ sessionId: request.sessionID, principal: requireFull(request.user) });
-  const target = (params: { tenantId: string; scopeId: string }) => ({
-    tenantId: params.tenantId,
-    scopeId: params.scopeId,
-  });
 
   router.use((_request, response, next) => {
     response.set('cache-control', 'no-store');
@@ -117,7 +134,9 @@ export function createPersistenceRouter(
         const backup = value.body.objectBackup === true;
         const rootResource = value.body.kind === 'resource' && value.params.scopeId === value.params.tenantId;
 
-        if (cloud ? backup || !rootResource : backup ? !rootResource : !harness) {
+        const requiresRootResource = cloud || backup;
+
+        if ((cloud && backup) || (requiresRootResource ? !rootResource : !harness)) {
           throw new HttpError(403, 'scope_access_denied');
         }
 
@@ -201,34 +220,33 @@ export function createPersistenceRouter(
   } else {
     routes.register(router, [
       {
+        contract: exampleVaultDeleteContract,
+        handler: async (req, res, value) => {
+          const result = await maintenance.deleteVault(
+            actor(req),
+            value.params,
+            value.body.confirmScopeId,
+            (scopeId) => void auth.realtimePublisher?.notifyVault?.(scopeId, 0).catch(() => undefined),
+          );
+
+          return res.json(result);
+        },
+      },
+      {
         contract: exampleVaultSetupContract,
-        handler: async (req, res) => {
+        handler: async (req, res, value) => {
           if (!objects) {
             throw new HttpError(503, 'vault_backup_unavailable');
           }
 
-          const result = await access.startExampleVault(actor(req));
+          const result = await access.startExampleVault(actor(req), value.body.additional);
 
           return res.json(result);
         },
       },
     ]);
-    registerVaultRoutes(router, access, objects, auth.realtimePublisher?.notifyVault);
+    registerVaultRoutes(router, access, objects, auth.realtimePublisher);
   }
-
-  const errors: ErrorRequestHandler = (error, _request, _response, next) => {
-    const type = (error as { type?: string })?.type;
-
-    next(
-      HttpError.is(error)
-        ? error
-        : type === 'entity.too.large'
-          ? new HttpError(413, 'request_invalid')
-          : type === 'entity.parse.failed'
-            ? new HttpError(400, 'request_invalid')
-            : new HttpError(503, 'persistence_unavailable'),
-    );
-  };
 
   router.use(errors);
 

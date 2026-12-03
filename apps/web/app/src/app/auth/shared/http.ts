@@ -1,4 +1,5 @@
-import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import type { HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NEVER, firstValueFrom, fromEvent, takeUntil, tap } from 'rxjs';
@@ -30,18 +31,20 @@ export class AuthHttp {
       }
 
       const result = await firstValueFrom(
-        this.http.request<T>(method, '/api/auth' + path, { body, transferCache: false }).pipe(
+        this.http.request<T>(method, `/api/auth${path}`, { body, transferCache: false }).pipe(
           takeUntilDestroyed(this.destroyRef),
           takeUntil(fromEvent(cancellation, 'abort')),
           takeUntil(signal ? fromEvent(signal, 'abort') : NEVER),
-          tap((result) => {
-            if (isSession(result)) {
-              if (version !== this.session.operationVersion()) {
-                throw new DOMException('Cancelled', 'AbortError');
-              }
-
-              this.session.accept(result);
+          tap((session) => {
+            if (!isSession(session)) {
+              return;
             }
+
+            if (version !== this.session.operationVersion()) {
+              throw new DOMException('Cancelled', 'AbortError');
+            }
+
+            this.session.accept(session);
           }),
         ),
       );
@@ -52,15 +55,23 @@ export class AuthHttp {
         throw new DOMException('Cancelled', 'AbortError');
       }
 
-      if (
-        error instanceof HttpErrorResponse &&
-        (['session_expired', 'authentication_required'].includes(error.error?.error) ||
-          (!['GET', 'HEAD', 'OPTIONS'].includes(method) && (error.status === 0 || error.status >= 500)))
-      ) {
-        await this.session.load(true);
-      }
+      await this.refreshAfterFailure(error, method);
 
       throw error;
+    }
+  }
+
+  private async refreshAfterFailure(error: unknown, method: string): Promise<void> {
+    if (!(error instanceof HttpErrorResponse)) {
+      return;
+    }
+
+    const invalidSession = ['session_expired', 'authentication_required'].includes(error.error?.error);
+    const uncertainWrite =
+      !invalidSession && !['GET', 'HEAD', 'OPTIONS'].includes(method) && (error.status === 0 || error.status >= 500);
+
+    if (invalidSession || uncertainWrite) {
+      await this.session.load(true);
     }
   }
 }

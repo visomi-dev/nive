@@ -50,7 +50,7 @@ export class Navigation {
       return null;
     }
 
-    return transition[0] !== transition[1] ? transition : null;
+    return transition[0] === transition[1] ? null : transition;
   });
 
   private readonly initialize = afterNextRender(() => {

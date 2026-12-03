@@ -37,8 +37,10 @@ account-existence differences. Security changes report `notificationSent` when
 notification delivery is attempted after the committed change.
 
 Production cookies are secure, HttpOnly, host-only `__Host-visomi.sid`, with
-SameSite=Strict and path `/`. Loopback HTTP uses `visomi.sid`. Only configured
-proxy addresses may influence forwarded-protocol handling.
+`SameSite=Lax` and path `/`. Lax lets SSR read the existing session on top-level
+GET navigations from other sites. API mutations require the configured origin
+and a CSRF token matched against the session. Loopback HTTP uses `visomi.sid`.
+Only configured proxy addresses may influence forwarded-protocol handling.
 
 ### Railway deployment
 
@@ -377,8 +379,9 @@ security version. Six-digit codes expire in ten minutes, allow five attempts and
 have a sixty-second resend cooldown, including replacement requests through the
 email verification/change routes. Replacements retain the original attempt budget
 and expiry; failed SMTP delivery permits immediate retry. Shared PostgreSQL limits supplement those
-budgets. WebAuthn ceremonies expire after three minutes; sessions have an absolute
-eight-hour limit. Revoked SID tombstones remain immutable and are not pruned.
+budgets. WebAuthn ceremonies expire after three minutes. Sessions have an absolute
+30-day lifetime from creation and do not roll forward with activity. Revoked SID
+tombstones remain immutable and are not pruned.
 
 The auth router uses `express-rate-limit` with an injected PostgreSQL store for
 60 requests per exact address and 1,000 requests globally per minute. Addresses

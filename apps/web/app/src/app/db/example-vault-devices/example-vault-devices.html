@@ -1,49 +1,345 @@
-<section appUI="card" class="space-y-3" aria-labelledby="vault-devices-title" [attr.aria-busy]="pairing.busy()">
+<section appUI="card" aria-labelledby="vault-devices-title" [attr.aria-busy]="backed() ? null : pairing.busy()">
   <header class="space-y-2">
     <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@vaultDevicesTitle">Vault devices</h2>
 
-    <p appUI tone="muted" i18n="@@vaultDevicesDescription">
-      Open this page on both devices and sign in to the same account. Approve the new device from the one where you can
-      already open the note.
-    </p>
+    @if (!backed()) {
+      <p appUI tone="muted" i18n="@@vaultDevicesDescription">
+        Open this page on both devices and sign in to the same account. Approve the new device from the one where you
+        can already open the note.
+      </p>
+    }
   </header>
 
   @if (pairing.message()) {
-    <p role="status">{{ pairing.message() }}</p>
+    <div appUI="alert" role="status">{{ pairing.message() }}</div>
+  }
+
+  @if (backed()) {
+    <div role="status" class="text-sm">
+      @switch (pairing.phase()) {
+        @case ('preparing') {
+          <span i18n="@@vaultPairingPreparing">Preparing to link the device…</span>
+        }
+        @case ('passkey') {
+          <span i18n="@@vaultPairingWaitingForPasskey">
+            Waiting for your passkey. Follow the prompts on this device or your phone.
+          </span>
+        }
+        @case ('code') {
+          <span i18n="@@vaultPairingCheckingCode">Waiting for the new device to verify the code.</span>
+        }
+        @case ('delivering') {
+          <span i18n="@@vaultPairingSendingApproval">Sending approval to the new device…</span>
+        }
+        @case ('installing') {
+          <span i18n="@@vaultPairingInstalling">Finishing pairing on this device.</span>
+        }
+        @default {
+          @if (pairing.verifyingCode()) {
+            <span i18n="@@vaultPairingVerifyingCode">Verifying the pairing code…</span>
+          } @else if (pairing.pending() && pairing.approval() === 'waiting') {
+            <span i18n="@@vaultPairingWaiting">Waiting for approval on your other device.</span>
+          }
+        }
+      }
+    </div>
+  }
+
+  @if (pairing.passkeyAction(); as action) {
+    <div class="flex flex-wrap gap-2">
+      <button appUI type="button" #passkeyContinuation (click)="pairing.continueWithPasskey()">
+        @switch (action) {
+          @case ('approve') {
+            <span i18n="@@vaultPairingApprovePasskey">Approve</span>
+          }
+          @case ('finish') {
+            <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
+          }
+          @default {
+            <span i18n="@@vaultPairingContinuePasskey">Continue with your passkey</span>
+          }
+        }
+      </button>
+
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        (click)="pairing.cancelOperation()"
+        i18n="@@vaultPairingCancelOperation"
+      >
+        Cancel
+      </button>
+    </div>
   }
 
   @if (pairing.ready()) {
-    @if (pairing.paired()) {
+    @if (pairing.reviewFailure() === 'ended') {
+      <div appUI="alert" tone="warning" role="status" tabindex="-1" #reviewOutcome i18n="@@vaultPairingReviewEnded">
+        The code wasn’t confirmed or the request was cancelled. Start again on the new device.
+      </div>
+    } @else if (pairing.reviewFailure() === 'unavailable') {
+      <div appUI="alert" tone="warning" role="status" i18n="@@vaultPairingUnavailable">
+        This request is no longer available. Start a new request on the other device.
+      </div>
+    } @else if (pairing.paired()) {
       <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
         Open vault note
       </a>
     } @else if (pairing.existing()) {
-      @if (pairing.approverFingerprint()) {
-        <p appUI i18n="@@vaultDevicesApproverFingerprint">Approving device fingerprint</p>
+      @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
+        @if (!backed()) {
+          <p appUI i18n="@@vaultDevicesApproverFingerprint">Approving device fingerprint</p>
 
-        <code class="block break-all" data-vault-approver>{{ pairing.approverFingerprint() }}</code>
+          <code class="block break-all" data-vault-approver>{{ pairing.approverFingerprint() }}</code>
+        }
 
-        <form
-          class="space-y-3"
-          (submit)="$event.preventDefault(); pairing.approve(proof.value, recipientFingerprint.value)"
-        >
-          <p appUI tone="muted" i18n="@@vaultDevicesApproveInstructions">
-            Paste the request from the new device. Enter the fingerprint shown directly on that device.
-          </p>
+        @if (backed() && !pairing.reviewProof()) {
+          @if (review()) {
+            @if (!pairing.message()) {
+              <p appUI tone="muted" role="status" i18n="@@vaultPairingLoadingReview">Loading pairing request…</p>
+            }
+          } @else {
+            <ol class="list-decimal space-y-2 pl-5 text-sm">
+              <li i18n="@@vaultPairingStartOnNewDevice">
+                On the new device, select this vault in Vault example, choose “Link a device,” and request pairing.
+              </li>
 
-          <app-field control-id="vault-recipient-request" label="Pairing request" i18n-label="@@vaultDevicesRequest">
-            <textarea appUI id="vault-recipient-request" #proof maxlength="4096" rows="3" required></textarea>
-          </app-field>
+              <li i18n="@@vaultPairingEnterCodeHere">
+                When the pairing notice appears on this page, choose “Review request.” Enter the 8-digit code from the
+                new device here.
+              </li>
+            </ol>
 
+            <div role="status">
+              @if (hasPendingReview()) {
+                <span appUI="badge" tone="accent" i18n="@@vaultPairingRequestReady">Request ready to review</span>
+              } @else {
+                <span appUI="badge" i18n="@@vaultPairingWaitingHere">Waiting for a link request…</span>
+              }
+            </div>
+          }
+        } @else if (backed()) {
+          <form class="grid max-w-md gap-4" (submit)="approveCode($event)">
+            <app-field
+              control-id="vault-pairing-code"
+              [label]="codeLabel"
+              description="Enter the 8-digit code shown on the new device."
+              i18n-description="@@vaultPairingCodeInstructions"
+            >
+              <app-pin-input
+                type="text"
+                autocomplete="one-time-code"
+                required
+                accept-spaces
+                accept-formatted-paste
+                [digits]="8"
+                [value]="reviewCode()"
+                [disabled]="pairing.busy()"
+                (valueChange)="reviewCode.set($event)"
+              />
+            </app-field>
+
+            <ng-container [ngTemplateOutlet]="approverPin" />
+
+            <ng-container [ngTemplateOutlet]="approveButton" />
+          </form>
+        } @else {
+          <form class="space-y-3" (submit)="approveManually($event, credential)">
+            <p appUI tone="muted" i18n="@@vaultDevicesApproveInstructions">
+              Paste the request from the new device. Enter the fingerprint shown directly on that device.
+            </p>
+
+            <app-field control-id="vault-recipient-request" label="Pairing request" i18n-label="@@vaultDevicesRequest">
+              <textarea
+                appUI
+                id="vault-recipient-request"
+                #proof
+                maxlength="4096"
+                rows="3"
+                required
+                (input)="manualProof = proof.value"
+              ></textarea>
+            </app-field>
+
+            <app-field control-id="vault-recipient-fingerprint" [label]="fingerprintLabel">
+              <input
+                appUI
+                id="vault-recipient-fingerprint"
+                #credential
+                maxlength="48"
+                autocomplete="off"
+                required
+                spellcheck="false"
+              />
+            </app-field>
+
+            <ng-container [ngTemplateOutlet]="approverPin" />
+
+            <ng-container [ngTemplateOutlet]="approveButton" />
+          </form>
+        }
+      } @else {
+        @if (pairingPrimaryPrompt(); as prompt) {
+          <p appUI role="status">{{ prompt }}</p>
+        } @else {
+          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
+        }
+
+        <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
+          Open vault note
+        </a>
+      }
+    } @else if (pairing.pending(); as request) {
+      @if (request.reviewLink; as link) {
+        @if (pairing.recipientEnd(); as reason) {
+          <div appUI="alert" [tone]="reason === 'cancelled' ? 'neutral' : 'warning'" role="status">
+            @switch (reason) {
+              @case ('unconfirmed') {
+                <span i18n="@@vaultPairingCodeUnconfirmed">
+                  The code couldn’t be confirmed. Start again and enter the new code on the device approving the
+                  request.
+                </span>
+              }
+              @case ('expired') {
+                <span i18n="@@vaultPairingCodeExpired">
+                  This pairing request expired. Start again to get a new code.
+                </span>
+              }
+              @case ('cancelled') {
+                <span i18n="@@vaultPairingRequestCancelled">
+                  You cancelled this pairing request. Start again if you still want to link this device.
+                </span>
+              }
+            }
+          </div>
+
+          <button
+            appUI
+            type="button"
+            class="w-full sm:w-fit"
+            (click)="pairing.restartRequest()"
+            i18n="@@vaultPairingStartAgain"
+          >
+            Start again
+          </button>
+        } @else if (pairing.approval() === 'waiting') {
+          @if (pairing.code(); as code) {
+            <div appUI="card" tone="subtle" class="items-center text-center">
+              <label appUI for="vault-displayed-pairing-code">{{ codeLabel }}</label>
+
+              <output
+                id="vault-displayed-pairing-code"
+                class="font-mono text-3xl leading-tight tracking-wide whitespace-pre tabular-nums sm:text-4xl"
+                [attr.aria-label]="spokenCode()"
+              >
+                <span aria-hidden="true">{{ code }}</span>
+              </output>
+
+              <p appUI tone="muted" i18n="@@vaultPairingLinkInstructions">
+                On a device that can already open this vault, choose “Review request” and enter this code.
+              </p>
+            </div>
+          }
+
+          @if (pairing.code()) {
+            <div class="grid gap-2">
+              <p appUI tone="muted" i18n="@@vaultPairingReviewFallback">
+                If the notice doesn’t appear, copy the review link and open it on that other device.
+              </p>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button
+                  appUI
+                  variant="secondary"
+                  type="button"
+                  size="sm"
+                  class="w-full sm:w-fit"
+                  (click)="copyReviewLink(link)"
+                  i18n="@@vaultPairingCopyLink"
+                >
+                  Copy review link
+                </button>
+
+                <a
+                  appUI
+                  class="inline-flex min-h-11 items-center"
+                  [href]="link"
+                  target="_blank"
+                  rel="noopener"
+                  i18n="@@vaultPairingOpenLink"
+                >
+                  Review link for the other device
+                </a>
+
+                <button
+                  appUI
+                  variant="ghost"
+                  type="button"
+                  size="sm"
+                  class="w-full sm:w-fit"
+                  (click)="pairing.cancelRequest()"
+                  i18n="@@vaultPairingCancel"
+                >
+                  Cancel pairing
+                </button>
+              </div>
+            </div>
+          }
+        } @else {
+          @if (!pairing.busy()) {
+            <form class="space-y-3" (submit)="$event.preventDefault(); pairing.finishBacked()">
+              @if (request.context.method === 'pin-argon2id') {
+                <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+                  <app-pin-input
+                    required
+                    [digits]="6"
+                    [value]="pairing.pin()"
+                    (valueChange)="pairing.pin.set($event)"
+                  />
+                </app-field>
+              }
+
+              <button appUI type="submit" class="w-full sm:w-fit">
+                @if (request.context.method === 'pin-argon2id') {
+                  <span i18n="@@vaultPairingUnlockToFinish">Unlock to finish linking</span>
+                } @else {
+                  <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
+                }
+              </button>
+            </form>
+          }
+        }
+      } @else {
+        <app-field control-id="vault-pairing-request" label="Pairing request" i18n-label="@@vaultDevicesRequest">
+          <textarea appUI id="vault-pairing-request" rows="3" readonly [value]="request.token"></textarea>
+        </app-field>
+      }
+
+      @if (!request.reviewLink) {
+        <p appUI i18n="@@vaultDevicesRecipientFingerprint">New device fingerprint</p>
+
+        <code class="block break-all" data-vault-recipient>{{ request.fingerprint }}</code>
+      }
+
+      @if (!request.reviewLink) {
+        <p appUI tone="muted" i18n="@@vaultDevicesFinishInstructions">
+          Share the request and fingerprint with the approving device. Then enter the fingerprint you see directly on
+          that device.
+        </p>
+      }
+
+      @if (!request.reviewLink) {
+        <form class="space-y-3" (submit)="$event.preventDefault(); pairing.finish(approver.value)">
           <app-field
-            control-id="vault-recipient-fingerprint"
-            label="New device fingerprint"
-            i18n-label="@@vaultDevicesRecipientFingerprint"
+            control-id="vault-approver-fingerprint"
+            label="Approving device fingerprint"
+            i18n-label="@@vaultDevicesApproverFingerprint"
           >
             <input
               appUI
-              id="vault-recipient-fingerprint"
-              #recipientFingerprint
+              id="vault-approver-fingerprint"
+              #approver
               maxlength="48"
               required
               autocomplete="off"
@@ -51,108 +347,316 @@
             />
           </app-field>
 
-          <button appUI type="submit" [disabled]="pairing.busy()" i18n="@@vaultDevicesApprove">
-            Approve this device
+          @if (request.context.method === 'pin-argon2id') {
+            <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+              <app-pin-input
+                required
+                [digits]="6"
+                [disabled]="pairing.busy()"
+                [value]="pairing.pin()"
+                (valueChange)="pairing.pin.set($event)"
+              />
+            </app-field>
+          }
+
+          <button appUI type="submit" class="w-full sm:w-fit" [disabled]="pairing.busy()" i18n="@@vaultDevicesFinish">
+            Finish pairing
           </button>
         </form>
-      } @else {
-        <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
-
-        <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
-          Open vault note
-        </a>
       }
-    } @else if (pairing.pending(); as request) {
-      <app-field control-id="vault-pairing-request" label="Pairing request" i18n-label="@@vaultDevicesRequest">
-        <textarea appUI id="vault-pairing-request" rows="3" readonly [value]="request.token"></textarea>
-      </app-field>
+    } @else if (review()) {
+      <p appUI role="status" i18n="@@vaultPairingNeedsLinkedDevice">
+        Open this review link on a device that can already unlock this vault.
+      </p>
+    } @else {
+      @if (!pairing.recoveryInput()) {
+        <ng-container [ngTemplateOutlet]="requestActions" />
+      }
 
-      <p appUI i18n="@@vaultDevicesRecipientFingerprint">New device fingerprint</p>
+      @if (backed()) {
+        <details appUI>
+          <summary i18n="@@vaultRestoreFile">Recover with a saved key</summary>
 
-      <code class="block break-all" data-vault-recipient>{{ request.fingerprint }}</code>
+          <div class="grid gap-3">
+            <p appUI tone="muted" i18n="@@vaultRestoreHelp">
+              Choose the .txt file or paste the recovery key you saved for this vault, then choose how to unlock it on
+              this device.
+            </p>
 
-      <p appUI tone="muted" i18n="@@vaultDevicesFinishInstructions">
-        Share the request and fingerprint with the approving device. Then enter the fingerprint you see directly on that
-        device.
+            <app-field control-id="recover-vault-file" label="Vault recovery key file" i18n-label="@@vaultRecoveryFile">
+              <input
+                appUI
+                id="recover-vault-file"
+                type="file"
+                accept=".txt,text/plain"
+                #file
+                [disabled]="pairing.busy()"
+                (change)="pasted.value = ''; pairing.recoveryInput.set(file.files?.item(0) ?? null)"
+              />
+            </app-field>
+
+            <app-field
+              control-id="recover-vault-text"
+              label="Or paste your recovery key"
+              i18n-label="@@vaultRecoveryPaste"
+            >
+              <textarea
+                appUI
+                id="recover-vault-text"
+                rows="3"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                #pasted
+                [disabled]="pairing.busy()"
+                (input)="file.value = ''; pairing.recoveryInput.set(pasted.value || null)"
+              ></textarea>
+            </app-field>
+
+            @if (pairing.recoveryInput()) {
+              <ng-container [ngTemplateOutlet]="requestActions" />
+
+              <button
+                appUI
+                variant="ghost"
+                type="button"
+                class="w-full sm:w-fit"
+                [disabled]="pairing.busy()"
+                (click)="file.value = ''; pasted.value = ''; pairing.recoveryInput.set(null)"
+                i18n="@@vaultPairingUseDevice"
+              >
+                Use device pairing instead
+              </button>
+            }
+          </div>
+        </details>
+      }
+    }
+  }
+</section>
+
+@if (backed() && primaryMethod()) {
+  <section appUI="card" aria-labelledby="vault-local-methods" [attr.aria-busy]="methodBusy()">
+    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Unlock methods on this device</h2>
+
+    <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
+
+    <ul class="list-disc space-y-1 pl-5">
+      @if (primaryMethod() === 'pin-argon2id') {
+        <li i18n="@@vaultPrimaryPin">PIN (primary)</li>
+      } @else {
+        <li i18n="@@vaultPrimaryPasskey">Passkey (primary)</li>
+      }
+
+      @if (alternate()?.method === 'pin-argon2id') {
+        <li i18n="@@vaultAlternatePin">PIN</li>
+      }
+
+      @if (alternate()?.method === 'passkey-prf') {
+        <li i18n="@@vaultAlternatePasskey">Passkey</li>
+      }
+    </ul>
+
+    @if (!alternate()) {
+      @if (!usableMethods()) {
+        <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
+      } @else if (primaryMethod() === 'pin-argon2id') {
+        <button
+          appUI
+          type="button"
+          class="w-full sm:w-fit"
+          [disabled]="methodBusy()"
+          (click)="enrollAlternate()"
+          i18n="@@vaultAddLocalPasskey"
+        >
+          Add a passkey
+        </button>
+      } @else {
+        <details appUI>
+          <summary i18n="@@vaultAddLocalPin">Add a PIN</summary>
+
+          <form class="grid max-w-md gap-4" (submit)="enrollAlternate($event)">
+            <div appUI="alert" tone="warning" id="vault-pin-protection-warning" i18n="@@vaultAlternatePinWarning">
+              Anyone with a copy of this browser’s data can guess a 6-digit PIN offline. Adding a PIN lowers the
+              protection of this device’s vault.
+            </div>
+
+            <app-field control-id="vault-alternate-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+              <app-pin-input
+                required
+                [digits]="6"
+                [value]="newPin()"
+                [disabled]="methodBusy()"
+                (valueChange)="newPin.set($event)"
+              />
+            </app-field>
+
+            <app-field
+              control-id="vault-alternate-pin-confirm"
+              label="Confirm your new PIN"
+              i18n-label="@@vaultPinConfirm"
+            >
+              <app-pin-input
+                required
+                [digits]="6"
+                [value]="confirmPin()"
+                [disabled]="methodBusy()"
+                (valueChange)="confirmPin.set($event)"
+              />
+            </app-field>
+
+            <label appUI class="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                required
+                aria-describedby="vault-pin-protection-warning"
+                [checked]="pinConsent()"
+                [disabled]="methodBusy()"
+                (change)="pinConsent.set(consent.checked)"
+                #consent
+              />
+
+              <span i18n="@@vaultAlternatePinConsent">I understand and want to add a PIN.</span>
+            </label>
+
+            <button
+              appUI
+              type="submit"
+              class="w-full sm:w-fit"
+              [disabled]="methodBusy() || !pinConsent()"
+              i18n="@@vaultConfirmLocalPin"
+            >
+              Confirm and add PIN
+            </button>
+          </form>
+        </details>
+      }
+    }
+
+    @if (methodNotice()) {
+      <div appUI="alert" role="status">{{ methodNotice() }}</div>
+    }
+  </section>
+}
+
+<ng-template #finishWithPasskeyLabel>
+  <span i18n="@@vaultPairingFinishPasskey">Finish linking with a passkey</span>
+</ng-template>
+
+<ng-template #approverPin>
+  @if (pairing.existing()?.method === 'pin-argon2id') {
+    <app-field control-id="approve-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+      <app-pin-input
+        [digits]="6"
+        [disabled]="pairing.busy()"
+        [value]="pairing.pin()"
+        (valueChange)="pairing.pin.set($event)"
+      />
+    </app-field>
+  }
+</ng-template>
+
+<ng-template #approveButton>
+  <button appUI type="submit" class="w-full sm:w-fit" [disabled]="pairing.busy()" i18n="@@vaultDevicesApprove">
+    Approve this device
+  </button>
+</ng-template>
+
+<ng-template #requestActions>
+  @if (pairing.capabilities.prf() === 'unavailable' || pairing.pinSelected()) {
+    <form class="space-y-3" (submit)="$event.preventDefault(); pairing.request(true)">
+      <p appUI tone="muted" i18n="@@vaultPairPinHelp">
+        A local PIN unlocks this vault on this device. Someone with a copy of its encrypted storage can try PINs
+        offline.
       </p>
 
-      <form class="space-y-3" (submit)="$event.preventDefault(); pairing.finish(approver.value)">
-        <app-field
-          control-id="vault-approver-fingerprint"
-          label="Approving device fingerprint"
-          i18n-label="@@vaultDevicesApproverFingerprint"
-        >
-          <input
-            appUI
-            id="vault-approver-fingerprint"
-            #approver
-            maxlength="48"
-            required
-            autocomplete="off"
-            spellcheck="false"
-          />
-        </app-field>
+      <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
+        <app-pin-input
+          required
+          [digits]="6"
+          [disabled]="pairing.busy()"
+          [value]="pairing.pin()"
+          (valueChange)="pairing.pin.set($event)"
+        />
+      </app-field>
 
-        @if (request.context.method === 'pin-argon2id') {
-          <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
-            <app-pin-input
-              required
-              [digits]="6"
-              [disabled]="pairing.busy()"
-              [value]="pairing.pin()"
-              (valueChange)="pairing.pin.set($event)"
-            />
-          </app-field>
+      <app-field control-id="vault-pairing-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+        <app-pin-input
+          required
+          [digits]="6"
+          [disabled]="pairing.busy()"
+          [value]="pairing.confirmPin()"
+          (valueChange)="pairing.confirmPin.set($event)"
+        />
+      </app-field>
+
+      <button appUI type="submit" class="w-full sm:w-fit" [disabled]="pairing.busy()">
+        @if (pairing.recoveryInput()) {
+          <span i18n="@@vaultRecoverPin">Recover with PIN</span>
+        } @else {
+          <span i18n="@@vaultDevicesRequestWithPin">Request pairing with PIN</span>
         }
-
-        <button appUI type="submit" [disabled]="pairing.busy()" i18n="@@vaultDevicesFinish">Finish pairing</button>
-      </form>
-    } @else if (pairing.capabilities.prf() === 'unavailable') {
-      <form class="space-y-3" (submit)="$event.preventDefault(); pairing.request(true)">
-        <p appUI tone="muted" i18n="@@vaultDevicesPinDescription">
-          Passkey unlock is unavailable. A PIN can unlock this vault on this device and is easier to guess if someone
-          copies the encrypted storage.
-        </p>
-
-        <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
-          <app-pin-input
-            required
-            [digits]="6"
-            [disabled]="pairing.busy()"
-            [value]="pairing.pin()"
-            (valueChange)="pairing.pin.set($event)"
-          />
-        </app-field>
-
-        <app-field control-id="vault-pairing-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
-          <app-pin-input
-            required
-            [digits]="6"
-            [disabled]="pairing.busy()"
-            [value]="pairing.confirmPin()"
-            (valueChange)="pairing.confirmPin.set($event)"
-          />
-        </app-field>
-
-        <button appUI type="submit" [disabled]="pairing.busy()" i18n="@@vaultDevicesRequestWithPin">
-          Request pairing with PIN
-        </button>
-      </form>
-    } @else {
+      </button>
+    </form>
+  } @else {
+    @if (!backed()) {
       <p appUI tone="muted" i18n="@@vaultPairDesktop">
         If your passkey is on your phone, choose that option in the browser and scan the QR code. Keep Bluetooth on for
         both devices. If passkey unlock is unavailable, you can set a PIN on this device.
       </p>
+    }
 
+    <button
+      appUI
+      type="button"
+      class="w-full sm:w-fit"
+      [disabled]="pairing.busy() || pairing.capabilities.prf() === 'checking'"
+      (click)="pairing.request()"
+    >
+      @if (pairing.recoveryInput()) {
+        <span i18n="@@vaultRecoverPasskey">Recover with a passkey</span>
+      } @else {
+        <span i18n="@@vaultDevicesRequestWithPasskey">Request pairing with a passkey</span>
+      }
+    </button>
+
+    @if (backed()) {
       <button
         appUI
+        variant="secondary"
         type="button"
-        [disabled]="pairing.busy() || pairing.capabilities.prf() === 'checking'"
-        (click)="pairing.request()"
-        i18n="@@vaultDevicesRequestWithPasskey"
+        class="w-full sm:w-fit"
+        [disabled]="pairing.busy()"
+        (click)="pairing.pinSelected.set(true)"
+        i18n="@@vaultAlternativePin"
       >
-        Request pairing with a passkey
+        Use a PIN instead
       </button>
+
+      <details appUI>
+        <summary i18n="@@vaultNewCredentialOptions">Other passkey options</summary>
+
+        <div class="grid gap-3">
+          <p appUI tone="muted" i18n="@@vaultPairingPhoneHelp">
+            To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices.
+          </p>
+
+          <button
+            appUI
+            variant="secondary"
+            class="w-full sm:w-fit"
+            type="button"
+            [disabled]="pairing.busy()"
+            (click)="pairing.request(false, true)"
+          >
+            @if (pairing.hasDedicatedPasskey()) {
+              <span i18n="@@vaultResumeLocalCredential">Continue with this device’s passkey</span>
+            } @else {
+              <span i18n="@@vaultCreateLocalCredential">Create a new passkey for this device</span>
+            }
+          </button>
+        </div>
+      </details>
     }
   }
-</section>
+</ng-template>

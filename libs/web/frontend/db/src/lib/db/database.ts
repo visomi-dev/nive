@@ -53,7 +53,7 @@ export function storageError(error: unknown): VaultError {
 function validate(database: IDBDatabase, stores: readonly string[], keyPath: string | null): void {
   if (
     database.version !== 1 ||
-    JSON.stringify(Array.from(database.objectStoreNames).sort()) !== JSON.stringify([...stores].sort())
+    JSON.stringify([...database.objectStoreNames].sort()) !== JSON.stringify([...stores].sort())
   ) {
     throw new VaultError('unavailable');
   }

@@ -2,8 +2,13 @@ import { defineRoute } from '@visomi-stack/web-backend-shared';
 import {
   deviceChallengeSchema,
   deviceProofSchema,
-  approvedDeliverySchema,
+  exampleVaultPairingListSchema,
   keyDomainSchema,
+  membershipLogSchema,
+  membershipRecordSchema,
+  membershipRevocationReceiptSchema,
+  pairingCodeExchangeSchema,
+  pairingCodeMessageSchema,
   syncWriteSchema,
   syncReadSchema,
   syncPageSchema,
@@ -14,10 +19,11 @@ import { z } from 'zod';
 import { targetSchema } from '../access/contracts';
 import { commonErrors, cookieSecurity, csrfSecurity } from '../auth/shared/contracts';
 
-import { approvalSchema, enrollmentRequestSchema, revokeDeviceSchema, rotateDevicesSchema } from './devices';
+import { bootstrapSchema, enrollmentRequestSchema } from './device-schemas';
 
 const params = targetSchema.extend({ domain: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/) });
 const path = '/tenants/:tenantId/scopes/:scopeId/domains/:domain';
+const pairingPath = '/tenants/:tenantId/scopes/:scopeId/domains/private-resources/devices/pairing';
 const version = z.number().int().positive();
 const state = z.strictObject({ generation: version, epoch: version, phase: z.enum(['ready', 'rotating']).optional() });
 const response = (schema: z.ZodType) => ({
@@ -35,6 +41,63 @@ const base = {
 };
 
 export const vaultContracts = {
+  pairings: defineRoute({
+    ...base,
+    security: cookieSecurity,
+    method: 'get',
+    path: '/pairing-requests',
+    operationId: 'vault_pairing_requests',
+    summary: 'Find pending requests for the current account’s Vault Example workspaces',
+    request: z.object({}),
+    responses: response(exampleVaultPairingListSchema),
+  }),
+  publishPairing: defineRoute({
+    ...base,
+    method: 'post',
+    path: pairingPath,
+    operationId: 'vault_pairing_publish',
+    summary: 'Publish a proved Vault Example request for review',
+    request: z.object({ params: targetSchema, body: deviceProofSchema }),
+    responses: response(deviceProofSchema),
+  }),
+  readPairing: defineRoute({
+    ...base,
+    security: cookieSecurity,
+    method: 'get',
+    path: `${pairingPath}/:id`,
+    operationId: 'vault_pairing_read',
+    summary: 'Read a currently pending Vault Example request',
+    request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
+    responses: response(deviceProofSchema),
+  }),
+  cancelPairing: defineRoute({
+    ...base,
+    method: 'delete',
+    path: `${pairingPath}/:id`,
+    operationId: 'vault_pairing_cancel',
+    summary: 'Retire the current account’s active Vault Example request',
+    request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
+    responses: response(z.strictObject({ cancelled: z.literal(true) })),
+  }),
+  readPairingCode: defineRoute({
+    ...base,
+    security: cookieSecurity,
+    method: 'get',
+    path: `${pairingPath}/:id/code`,
+    operationId: 'vault_pairing_code_read',
+    summary: 'Read the public messages for a pending pairing',
+    request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
+    responses: response(pairingCodeExchangeSchema),
+  }),
+  writePairingCode: defineRoute({
+    ...base,
+    method: 'post',
+    path: `${pairingPath}/:id/code`,
+    operationId: 'vault_pairing_code_write',
+    summary: 'Store the next public pairing message once',
+    request: z.object({ params: targetSchema.extend({ id: z.uuid() }), body: pairingCodeMessageSchema }),
+    responses: response(z.strictObject({ accepted: z.literal(true) })),
+  }),
   request: defineRoute({
     ...base,
     method: 'post',
@@ -50,7 +113,7 @@ export const vaultContracts = {
     path: `${path}/devices/bootstrap`,
     operationId: 'vault_device_bootstrap',
     summary: 'Initialize an empty key scope with owner possession proof',
-    request: z.object({ params, body: deviceProofSchema }),
+    request: z.object({ params, body: bootstrapSchema }),
     responses: response(state),
   }),
   approve: defineRoute({
@@ -59,7 +122,7 @@ export const vaultContracts = {
     path: `${path}/devices/approve`,
     operationId: 'vault_device_approve',
     summary: 'Approve a proved recipient with an authorized device signature',
-    request: z.object({ params, body: approvalSchema }),
+    request: z.object({ params, body: membershipRecordSchema }),
     responses: response(state),
   }),
   roster: defineRoute({
@@ -76,6 +139,8 @@ export const vaultContracts = {
         epoch: version,
         phase: z.enum(['ready', 'rotating']),
         objectBackup: z.literal(true).optional(),
+        membership: membershipLogSchema,
+        history: z.array(version).max(66),
         devices: z.array(
           z.strictObject({
             id: z.uuid(),
@@ -83,6 +148,8 @@ export const vaultContracts = {
             signing: z.string(),
             encryption: z.string(),
             revokedAt: z.string().nullable(),
+            removalRequested: z.boolean(),
+            approvedAt: z.iso.datetime().optional(),
           }),
         ),
       }),
@@ -96,7 +163,7 @@ export const vaultContracts = {
     operationId: 'vault_device_delivery',
     summary: 'Read an active device delivery for its current owner',
     request: z.object({ params: params.extend({ id: z.uuid() }) }),
-    responses: response(approvedDeliverySchema),
+    responses: response(membershipRecordSchema),
   }),
   revoke: defineRoute({
     ...base,
@@ -104,8 +171,8 @@ export const vaultContracts = {
     path: `${path}/devices/revoke`,
     operationId: 'vault_device_revoke',
     summary: 'Revoke a device and block writes until rotation commits',
-    request: z.object({ params, body: revokeDeviceSchema }),
-    responses: response(state),
+    request: z.object({ params, body: membershipRecordSchema }),
+    responses: response(membershipRevocationReceiptSchema),
   }),
   rotate: defineRoute({
     ...base,
@@ -113,7 +180,7 @@ export const vaultContracts = {
     path: `${path}/devices/rotate`,
     operationId: 'vault_device_rotate',
     summary: 'Atomically install a generation for every remaining active device',
-    request: z.object({ params, body: rotateDevicesSchema }),
+    request: z.object({ params, body: membershipRecordSchema }),
     responses: response(state),
   }),
   pull: defineRoute({

@@ -35,11 +35,11 @@ export type SecurityNotice = keyof typeof notices;
 export type CodePurpose = keyof typeof copy;
 const escape = (value: string) =>
   value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 
 export function renderMessage(
   origin: string,
@@ -49,7 +49,7 @@ export function renderMessage(
   code = '',
 ) {
   const fields = { title, description, code, origin: new URL(origin).origin };
-  const html = templates[kind].replace(
+  const html = templates[kind].replaceAll(
     /\{\{\s*(title|description|code|origin)\s*\}\}/g,
     (_match, field: keyof typeof fields) => escape(fields[field]),
   );

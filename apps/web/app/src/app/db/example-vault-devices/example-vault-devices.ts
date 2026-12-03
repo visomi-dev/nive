@@ -1,20 +1,116 @@
-import { Component, afterNextRender, computed, inject, input } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import {
+  Component,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import type { WrappingContext } from '@visomi-stack/shared-db';
 
-import { Button, Card, Field, Heading, Input, Link, PinInput, Text, Textarea } from '../../ui';
-import { type ExampleTarget } from '../example-contracts';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Disclosure,
+  Field,
+  Heading,
+  Input,
+  Label,
+  Link,
+  PinInput,
+  Text,
+  Textarea,
+} from '../../ui';
+import { Session } from '../../auth/session/session';
+import { Navigation } from '../../shared/navigation';
+import { VaultSession } from '../../shared/vault/vault-session';
+import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
+import { exampleLocalKey, type ExampleTarget } from '../example-contracts';
+import { withExamplePin } from '../example-vault-enrollment';
 import { ExampleVaultPairing } from '../example-vault-pairing';
+import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
 
 @Component({
   selector: 'app-example-vault-devices',
-  imports: [Button, Card, Field, Heading, Input, Link, PinInput, Text, Textarea, RouterLink],
+  host: { class: 'grid min-w-0 gap-4' },
+  imports: [
+    Alert,
+    Badge,
+    Button,
+    Card,
+    Disclosure,
+    Field,
+    Heading,
+    Input,
+    Label,
+    Link,
+    PinInput,
+    Text,
+    Textarea,
+    RouterLink,
+    NgTemplateOutlet,
+  ],
   providers: [ExampleVaultPairing],
   templateUrl: './example-vault-devices.html',
 })
 export class ExampleVaultDevices {
+  private readonly notices = inject(ExampleVaultPairingNotices, { optional: true });
+  private readonly document = inject(DOCUMENT);
+  private readonly session = inject(Session);
+  private readonly navigation = inject(Navigation);
+  private readonly vault = inject(VaultSession);
+
+  private readonly methodsRendered = signal(false);
+  private readonly methodBinding = signal<WrappingContext | undefined>(undefined);
+
+  private readonly reviewOutcome = viewChild<ElementRef<HTMLElement>>('reviewOutcome');
+  private readonly passkeyContinuation = viewChild<ElementRef<HTMLButtonElement>>('passkeyContinuation');
+
+  private methodLoad?: AbortSignal;
+
   protected readonly pairing = inject(ExampleVaultPairing);
 
+  protected readonly alternate = signal<WrappingContext | undefined>(undefined);
+  protected readonly methodBusy = signal(false);
+  protected readonly methodNotice = signal('');
+  protected readonly newPin = signal('');
+  protected readonly confirmPin = signal('');
+  protected readonly pinConsent = signal(false);
+  protected readonly reviewCode = signal('');
+
+  protected readonly primaryMethod = computed(() => this.methodBinding()?.method);
+  protected readonly usableMethods = computed(() => {
+    const binding = this.methodBinding();
+
+    return Boolean(binding && this.vault.canResume(binding));
+  });
+  protected readonly pairingPrimaryPrompt = computed(() => {
+    const binding = this.pairing.existing();
+
+    return binding && this.vault.canResume(binding) && !this.vault.openedWithPrimary(binding)
+      ? vaultPrimaryMessage(binding.method)
+      : '';
+  });
+
   readonly target = input.required<ExampleTarget>();
+
+  protected readonly hasPendingReview = computed(() => {
+    const { tenantId, scopeId } = this.target();
+
+    return (
+      this.notices?.pending().some((request) => request.tenantId === tenantId && request.scopeId === scopeId) ?? false
+    );
+  });
+
   readonly backed = input(false);
   protected readonly resourceLink = computed(() => {
     const { tenantId, scopeId, objectId } = this.target();
@@ -22,8 +118,192 @@ export class ExampleVaultDevices {
     return this.backed() ? ['/db-example/vault'] : ['/db-example', tenantId, scopeId, objectId];
   });
   protected readonly resourceParams = computed(() => (this.backed() ? this.target() : null));
+  protected readonly spokenCode = computed(() => {
+    const digits = this.pairing.code().replaceAll(' ', '').split('').join(' ');
 
+    return $localize`:@@vaultPairingSpokenCode:Pairing code, ${digits}:digits:`;
+  });
+
+  protected readonly codeLabel = $localize`:@@vaultPairingCodeLabel:Pairing code`;
+  protected readonly fingerprintLabel = $localize`:@@vaultDevicesRecipientFingerprint:New device fingerprint`;
+
+  protected manualProof = '';
+
+  readonly review = input<string>();
   readonly rpId = input.required<string>();
 
-  private readonly initialize = afterNextRender(() => void this.pairing.initialize(this.target(), this.rpId()));
+  protected approveManually(event: Event, credential: HTMLInputElement): void {
+    event.preventDefault();
+    void this.pairing.approve(this.manualProof, credential.value);
+  }
+
+  protected approveCode(event: Event): void {
+    event.preventDefault();
+    const code = this.reviewCode();
+
+    this.reviewCode.set('');
+    void this.pairing.approveReview(code);
+  }
+
+  protected async copyReviewLink(link: string): Promise<void> {
+    try {
+      await this.document.defaultView!.navigator.clipboard.writeText(link);
+
+      this.pairing.message.set($localize`:@@vaultPairingLinkCopied:Review link copied.`);
+    } catch {
+      this.pairing.message.set($localize`:@@vaultPairingLinkCopyFailed:Select and copy the review link below.`);
+    }
+  }
+
+  protected async enrollAlternate(event?: Event): Promise<void> {
+    event?.preventDefault();
+    const binding = this.methodBinding();
+    const load = this.methodLoad;
+
+    if (!binding || !load || !this.canEnrollAlternate(load)) {
+      return;
+    }
+
+    const pin = this.newPin();
+    const confirmation = this.confirmPin();
+    const usePin = binding.method === 'passkey-prf';
+
+    if (usePin && !this.pinConsent()) {
+      return;
+    }
+
+    this.clearPinEnrollment();
+    this.methodNotice.set('');
+    this.methodBusy.set(true);
+    const cancellation = AbortSignal.any([load, this.vault.cancellation(), this.session.cancellation()]);
+
+    try {
+      const enroll = (value?: Uint8Array) => this.vault.enrollAlternate(binding, this.rpId(), cancellation, value);
+
+      await (usePin ? withExamplePin(pin, confirmation, enroll) : enroll());
+
+      const alternate = await this.vault.localAlternate(binding);
+
+      if (!cancellation.aborted && alternate) {
+        this.alternate.set(alternate);
+        this.methodNotice.set($localize`:@@vaultAlternateAdded:Unlock method added in this browser on this device.`);
+      }
+    } catch (error) {
+      if (!cancellation.aborted) {
+        const code = vaultErrorCode(error);
+
+        this.methodNotice.set(this.enrollmentNotice(code, binding.method));
+      }
+    } finally {
+      if (!load.aborted) {
+        this.methodBusy.set(false);
+      }
+    }
+  }
+
+  private canEnrollAlternate(load: AbortSignal): boolean {
+    return !load.aborted && !this.methodBusy() && !this.alternate() && this.usableMethods();
+  }
+
+  private enrollmentNotice(code: string, method: WrappingContext['method']): string {
+    if (code === 'cancelled') {
+      return $localize`:@@vaultAlternateCancelled:Adding an unlock method was canceled.`;
+    }
+
+    return code === 'primary-required' ? vaultPrimaryMessage(method) : vaultMessage(code);
+  }
+
+  private clearPinEnrollment(): void {
+    this.newPin.set('');
+    this.confirmPin.set('');
+    this.pinConsent.set(false);
+  }
+
+  private async readMethods(target: ExampleTarget, cancellation: AbortSignal): Promise<void> {
+    try {
+      const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
+      const alternate = await (binding && this.vault.localAlternate(binding));
+
+      if (!cancellation.aborted) {
+        this.methodBinding.set(binding);
+        this.alternate.set(alternate);
+      }
+    } catch (error) {
+      if (!cancellation.aborted) {
+        this.methodNotice.set(vaultMessage(vaultErrorCode(error)));
+      }
+    }
+  }
+
+  private readonly initializeMethods = afterNextRender(() => this.methodsRendered.set(true));
+
+  private readonly loadMethods = effect((cleanup) => {
+    const target = this.target();
+    const navigation = this.navigation.context().cancellation;
+
+    this.session.operationVersion();
+    this.methodBinding.set(undefined);
+    this.alternate.set(undefined);
+    this.clearPinEnrollment();
+    this.methodNotice.set('');
+    this.methodBusy.set(false);
+
+    const enrolled = this.pairing.existing() !== null || this.pairing.paired();
+
+    if (!this.methodsRendered() || !this.backed() || !this.session.full() || !enrolled) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const cancellation = AbortSignal.any([controller.signal, navigation, this.session.cancellation()]);
+
+    this.methodLoad = cancellation;
+    cleanup(() => controller.abort());
+    void this.readMethods(target, cancellation);
+  });
+
+  private readonly clearPinOnLock = effect(() => {
+    if (!this.usableMethods()) {
+      this.clearPinEnrollment();
+    }
+  });
+
+  private readonly initialize = afterNextRender(
+    () => void this.pairing.initialize(this.target(), this.rpId(), this.backed()),
+  );
+
+  private readonly loadReview = effect((cleanup) => {
+    const requestId = this.review();
+
+    if (!this.backed() || !this.pairing.ready()) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const ready = untracked(() => this.pairing.approverReady());
+
+    this.reviewCode.set('');
+    void this.pairing.loadReview(ready ? requestId : undefined, controller.signal);
+    cleanup(() => controller.abort());
+  });
+
+  private readonly focusPasskeyContinuation = afterRenderEffect({
+    write: () => {
+      const continuation = this.passkeyContinuation();
+
+      if (continuation && this.document.activeElement === this.document.body) {
+        continuation.nativeElement.focus();
+      }
+    },
+  });
+
+  private readonly focusReviewOutcome = afterRenderEffect({
+    write: () => {
+      const outcome = this.reviewOutcome();
+
+      if (outcome && this.document.activeElement === this.document.body) {
+        outcome.nativeElement.focus();
+      }
+    },
+  });
 }

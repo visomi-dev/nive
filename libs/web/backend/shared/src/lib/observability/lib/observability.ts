@@ -311,18 +311,15 @@ class ObservabilityRuntime implements Observability {
     let span: Span | undefined;
 
     isolate(() => {
-      span = this.tracer.startSpan(
-        operation,
-        {
-          kind:
-            operation === 'http.request'
-              ? SpanKind.SERVER
-              : operation === 'job.execute'
-                ? SpanKind.CONSUMER
-                : SpanKind.INTERNAL,
-        },
-        parent,
-      );
+      let kind = SpanKind.INTERNAL;
+
+      if (operation === 'http.request') {
+        kind = SpanKind.SERVER;
+      } else if (operation === 'job.execute') {
+        kind = SpanKind.CONSUMER;
+      }
+
+      span = this.tracer.startSpan(operation, { kind }, parent);
     });
 
     const ctx = (span ? trace.setSpan(parent, span) : parent).setValue(requestKey, requestId);

@@ -13,7 +13,7 @@ export function createTelemetryOptions(
   const pendingSpans = new Set<Promise<void>>();
   const pendingMetrics = new Set<Promise<void>>();
   const heldSpans: (() => void)[] = [];
-  const write = (file: string, value: unknown) => appendFileSync(join(directory, file), JSON.stringify(value) + '\n');
+  const write = (file: string, value: unknown) => appendFileSync(join(directory, file), `${JSON.stringify(value)}\n`);
   const exportRecord = (file: string, value: unknown, callback: (result: { code: 0 }) => void) => {
     write('pending.jsonl', { file });
     const pending = file === 'spans.jsonl' ? pendingSpans : pendingMetrics;

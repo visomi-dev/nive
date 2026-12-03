@@ -16,7 +16,7 @@ export function appVisitPage(path: string): VisitPage | undefined {
     return { locale: match[1] === 'es' ? 'es' : 'en', page: match[2] === 'home' ? 'app-dashboard' : 'app-foundations' };
   }
 
-  return;
+  return undefined;
 }
 
 export function siteVisitPage(path: string): VisitPage | undefined {

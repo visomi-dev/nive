@@ -110,24 +110,22 @@ for (const locale of ['en', 'es']) {
 
     await page.goto(`/app/${locale}/security/password`);
 
-    const spanish = locale === 'es';
-    const newPassword = page.getByLabel(spanish ? 'Nueva contraseña' : 'New password', { exact: true });
+    const copy = passwordCopy(locale);
+    const newPassword = page.getByLabel(copy.newPassword, { exact: true });
 
     await newPassword.fill('Synthetic updated password 42!');
 
-    await page.getByRole('button', { name: spanish ? 'Guardar contraseña' : 'Save password', exact: true }).click();
+    await page.getByRole('button', { name: copy.save, exact: true }).click();
 
-    const currentPassword = page.getByLabel(spanish ? 'Contraseña actual' : 'Current password', { exact: true });
+    const currentPassword = page.getByLabel(copy.currentPassword, { exact: true });
 
-    await expect(
-      page.getByRole('heading', { name: spanish ? 'Confirma tu identidad' : 'Confirm your identity', exact: true }),
-    ).toBeFocused();
+    await expect(page.getByRole('heading', { name: copy.confirmIdentity, exact: true })).toBeFocused();
 
     await expect(currentPassword).toBeHidden();
 
     const choice = page.locator('app-reauthenticate summary');
 
-    await expect(choice).toHaveText(spanish ? 'Usar tu contraseña actual' : 'Use your current password');
+    await expect(choice).toHaveText(copy.useCurrentPassword);
 
     await page.evaluate(() => document.fonts.ready);
 
@@ -143,9 +141,9 @@ for (const locale of ['en', 'es']) {
 
     await currentPassword.fill(existingPassword);
 
-    await page.getByRole('button', { name: spanish ? 'Continuar' : 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: copy.continue, exact: true }).click();
 
-    const verification = page.getByLabel(spanish ? 'Código de verificación' : 'Verification code', { exact: true });
+    const verification = page.getByLabel(copy.verificationCode, { exact: true });
 
     await expect(verification).toBeVisible();
 
@@ -153,42 +151,34 @@ for (const locale of ['en', 'es']) {
 
     await verification.fill(code);
 
-    await page.getByRole('button', { name: spanish ? 'Verificar' : 'Verify', exact: true }).click();
+    await page.getByRole('button', { name: copy.verify, exact: true }).click();
 
     try {
-      await expect(
-        page.getByRole('heading', { name: spanish ? 'Guardando tu contraseña' : 'Saving your password', exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: copy.saving, exact: true })).toBeVisible();
 
       await expect(newPassword).toHaveCount(0);
 
       await expect(currentPassword).toHaveCount(0);
 
-      await expect(
-        page.getByRole('button', { name: spanish ? 'Guardar contraseña' : 'Save password', exact: true }),
-      ).toBeDisabled();
+      await expect(page.getByRole('button', { name: copy.save, exact: true })).toBeDisabled();
     } finally {
       release();
     }
 
     const success = page.getByRole('heading', {
-      name: spanish ? 'Contraseña guardada' : 'Password saved',
+      name: copy.saved,
       exact: true,
     });
 
     await expect(success).toBeFocused();
 
-    await expect(
-      page.getByRole('button', { name: spanish ? 'Guardar contraseña' : 'Save password', exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: copy.save, exact: true })).toHaveCount(0);
 
-    await expect(
-      page.getByRole('button', { name: spanish ? 'Eliminar contraseña' : 'Remove password', exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: copy.remove, exact: true })).toHaveCount(0);
 
     await expect(newPassword).toHaveCount(0);
 
-    const back = page.getByRole('link', { name: spanish ? 'Volver a seguridad' : 'Back to security', exact: true });
+    const back = page.getByRole('link', { name: copy.back, exact: true });
 
     await expect(back).toHaveAttribute('href', `/app/${locale}/security`);
 
@@ -200,16 +190,48 @@ for (const locale of ['en', 'es']) {
 
     await page.screenshot({ path: info.outputPath('password-saved.png'), animations: 'disabled' });
 
-    await page
-      .getByRole('button', { name: spanish ? 'Volver a cambiar la contraseña' : 'Change password again', exact: true })
-      .click();
+    await page.getByRole('button', { name: copy.changeAgain, exact: true }).click();
 
     await expect(newPassword).toHaveValue('');
 
-    await expect(
-      page.getByRole('heading', { name: spanish ? 'Administrar contraseña' : 'Manage password', exact: true }),
-    ).toBeFocused();
+    await expect(page.getByRole('heading', { name: copy.manage, exact: true })).toBeFocused();
 
     expect(changes).toBe(2);
   });
+}
+
+function passwordCopy(locale: string) {
+  return locale === 'es'
+    ? {
+        newPassword: 'Nueva contraseña',
+        save: 'Guardar contraseña',
+        currentPassword: 'Contraseña actual',
+        confirmIdentity: 'Confirma tu identidad',
+        useCurrentPassword: 'Usar tu contraseña actual',
+        continue: 'Continuar',
+        verificationCode: 'Código de verificación',
+        verify: 'Verificar',
+        saving: 'Guardando tu contraseña',
+        saved: 'Contraseña guardada',
+        remove: 'Eliminar contraseña',
+        back: 'Volver a seguridad',
+        changeAgain: 'Volver a cambiar la contraseña',
+        manage: 'Administrar contraseña',
+      }
+    : {
+        newPassword: 'New password',
+        save: 'Save password',
+        currentPassword: 'Current password',
+        confirmIdentity: 'Confirm your identity',
+        useCurrentPassword: 'Use your current password',
+        continue: 'Continue',
+        verificationCode: 'Verification code',
+        verify: 'Verify',
+        saving: 'Saving your password',
+        saved: 'Password saved',
+        remove: 'Remove password',
+        back: 'Back to security',
+        changeAgain: 'Change password again',
+        manage: 'Manage password',
+      };
 }

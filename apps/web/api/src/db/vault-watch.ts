@@ -36,13 +36,17 @@ export function createVaultWatch(database: Database) {
 
       const { key, registry } = await vault.registry(context, policy, true);
 
+      requireCurrentOperation(action.operationId, policy);
+
+      await requireSyncDevice(context, key, registry.epoch, {
+        authorization: action,
+        operationId: action.operationId,
+        body,
+      });
+
       if (registry.phase !== 'ready') {
         throw new HttpError(409, 'rotation_required');
       }
-
-      requireCurrentOperation(action.operationId, policy);
-
-      await requireSyncDevice(context, key, registry.epoch, action, action.operationId, body);
 
       return context.scope.id;
     });

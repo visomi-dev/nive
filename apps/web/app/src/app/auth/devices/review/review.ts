@@ -56,8 +56,8 @@ export class DeviceReview {
       return;
     }
 
-    const { signal } = review;
-    const isCurrent = () => !signal.aborted && this.requestId() === requestId;
+    const { signal: abortSignal } = review;
+    const isCurrent = () => !abortSignal.aborted && this.requestId() === requestId;
 
     this.attempted.set(true);
     void submit(this.fields, {
@@ -69,7 +69,7 @@ export class DeviceReview {
             }
 
             try {
-              await this.api.decide(requestId, this.model().code, approve, signal);
+              await this.api.decide(requestId, this.model().code, approve, abortSignal);
 
               if (isCurrent()) {
                 this.status.set(approve ? 'approved' : 'denied');
@@ -81,14 +81,14 @@ export class DeviceReview {
               }
             }
           },
-          { signal, name: approve ? 'approve' : 'deny' },
+          { signal: abortSignal, name: approve ? 'approve' : 'deny' },
         ),
       onInvalid: focusInvalid,
     });
   }
 
-  private loadReview(requestId: string | null, signal: AbortSignal): void {
-    this.review = { requestId, signal };
+  private loadReview(requestId: string | null, abortSignal: AbortSignal): void {
+    this.review = { requestId, signal: abortSignal };
     this.status.set(null);
     this.fields().reset({ code: '' });
     this.attempted.set(false);
@@ -97,13 +97,13 @@ export class DeviceReview {
     if (requestId) {
       void this.action.run(
         async () => {
-          const review = await this.api.review(requestId, signal);
+          const review = await this.api.review(requestId, abortSignal);
 
-          if (!signal.aborted && this.requestId() === requestId) {
+          if (!abortSignal.aborted && this.requestId() === requestId) {
             this.status.set(review.status);
           }
         },
-        { signal },
+        { signal: abortSignal },
       );
     }
   }

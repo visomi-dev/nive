@@ -17,7 +17,7 @@ it('reads only approved timing aggregates and disconnects every observer when pe
     static supportedEntryTypes = ['paint', 'largest-contentful-paint', 'layout-shift', 'event', 'first-input'];
 
     readonly disconnect = vi.fn();
-    readonly takeRecords = vi.fn((): PerformanceEntry[] => []);
+    readonly takeRecords = vi.fn(emptyPerformanceRecords);
 
     constructor(readonly callback: (list: Pick<PerformanceObserverEntryList, 'getEntries'>) => void) {}
 
@@ -84,3 +84,5 @@ it('reads only approved timing aggregates and disconnects every observer when pe
   expect(report).toHaveBeenCalledTimes(4);
   expect(JSON.stringify(report.mock.calls)).not.toContain(marker);
 });
+
+const emptyPerformanceRecords = (): PerformanceEntry[] => [];

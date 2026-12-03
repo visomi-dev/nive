@@ -1,6 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { DataContext, DataEnvelope, WrappingContext } from '@visomi-stack/shared-db';
+import {
+  CryptoContractError,
+  type DataContext,
+  type DataEnvelope,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 
 import { Session } from '../../../auth/session/session';
 import { VaultSession } from '../vault-session';
@@ -61,9 +66,16 @@ function fixture() {
       plaintext.set('');
     }),
     clearDisplay: () => plaintext.set(''),
-    connect: vi.fn(async (_binding: WrappingContext, _rpId: string, _initialize = false, _pin?: Uint8Array) => {
-      ready.set(true);
-    }),
+    connect: vi.fn(
+      async (
+        _binding: WrappingContext,
+        _rpId: string,
+        _initialize = false,
+        _options?: Parameters<VaultSession['connect']>[3],
+      ) => {
+        ready.set(true);
+      },
+    ),
     seal: vi.fn(async (context: DataContext, _value: string) => envelope(context)),
     read: vi.fn(async (_context: DataContext) => undefined),
   };
@@ -84,6 +96,23 @@ function fixture() {
 }
 
 afterEach(() => TestBed.resetTestingModule());
+
+it.each([
+  { error: new CryptoContractError('key-invalid'), notice: 'We couldn’t verify the encrypted data.' },
+  {
+    error: new DOMException('Synthetic private diagnostic', 'InvalidStateError'),
+    notice: 'Private storage is unavailable',
+  },
+])('shows a safe unlock notice for $error.name', async ({ error, notice }) => {
+  const f = fixture();
+
+  f.vault.connect.mockRejectedValueOnce(error);
+
+  await f.panel.unlock();
+
+  expect(f.panel.notice()).toContain(notice);
+  expect(f.panel.notice()).not.toContain(error.message);
+});
 
 it('requires explicit unlock for a newly supplied object even when its key scope is already ready', async () => {
   const f = fixture();
@@ -210,7 +239,11 @@ it('clears PIN inputs on binding changes and wipes bytes passed to local unlock'
   const unlocking = f.panel.unlock();
 
   expect(f.panel.pinDraft()).toBe('');
-  const bytes = f.vault.connect.mock.calls[0][3] as Uint8Array;
+  const bytes = f.vault.connect.mock.calls[0][3]?.pin;
+
+  if (!bytes) {
+    throw new Error('Expected a PIN for local unlock');
+  }
 
   expect(new TextDecoder().decode(bytes)).toBe('012345');
   f.view.componentRef.setInput('context', b);

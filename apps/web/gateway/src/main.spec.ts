@@ -1,3 +1,5 @@
+import type * as BackendWeb from '@visomi-stack/web-backend-shared';
+import type * as Backend from '@visomi-stack/backend-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const boundary = vi.hoisted(() => ({
@@ -35,7 +37,7 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('node:http', () => ({ createServer: boundary.createServer }));
 vi.mock('@visomi-stack/web-backend-shared', async (original) => {
-  const { proxyConfiguration } = await original<typeof import('@visomi-stack/web-backend-shared')>();
+  const { proxyConfiguration } = await original<typeof BackendWeb>();
 
   return {
     proxyConfiguration,
@@ -47,7 +49,7 @@ vi.mock('@visomi-stack/web-backend-shared', async (original) => {
 });
 vi.mock('@visomi-stack/backend-db', () => ({ createDatabase: boundary.createDatabase }));
 vi.mock('@visomi-stack/backend-shared', async (original) => {
-  const shared = await original<typeof import('@visomi-stack/backend-shared')>();
+  const shared = await original<typeof Backend>();
 
   return {
     ...shared,
@@ -348,11 +350,7 @@ describe('gateway executable ownership', () => {
   it('does not create intake resources after shutdown while the asset allowlist is loading', async () => {
     let loaded!: (assets: Map<string, unknown>) => void;
 
-    boundary.browserAssets.mockReturnValue(
-      new Promise((resolve) => {
-        loaded = resolve;
-      }),
-    );
+    boundary.browserAssets.mockReturnValue(new Promise((resolve) => (loaded = resolve)));
 
     await start();
 
@@ -390,7 +388,9 @@ describe('gateway executable ownership', () => {
 
     await start();
 
-    await boundary.server.listen.mock.calls[0][2]();
+    boundary.server.listen.mock.calls[0][2]();
+
+    await vi.dynamicImportSettled();
 
     expect(boundary.ready).toHaveBeenCalledWith(boundary.server);
     expect(boundary.observability.event).toHaveBeenCalledExactlyOnceWith('runtime.started');
@@ -420,11 +420,7 @@ describe('gateway executable ownership', () => {
   it('does not restart shutdown when module loading rejects after a signal', async () => {
     let reject!: (error: Error) => void;
 
-    boundary.loadApi.mockReturnValue(
-      new Promise((_resolve, failed) => {
-        reject = failed;
-      }),
-    );
+    boundary.loadApi.mockReturnValue(new Promise((_resolve, failed) => (reject = failed)));
 
     await start();
 
@@ -550,13 +546,9 @@ describe('gateway executable ownership', () => {
   });
 
   it('does not create resources after shutdown interrupts module loading', async () => {
-    let resolve: (api: typeof boundary.api) => void = () => undefined;
+    let resolve: (api: typeof boundary.api) => void = noop;
 
-    boundary.loadApi.mockReturnValue(
-      new Promise((ready) => {
-        resolve = ready;
-      }),
-    );
+    boundary.loadApi.mockReturnValue(new Promise((ready) => (resolve = ready)));
 
     await start();
 
@@ -573,14 +565,10 @@ describe('gateway executable ownership', () => {
   });
 
   it('does not listen when database connectivity finishes after shutdown', async () => {
-    let resolve: () => void = () => undefined;
+    let resolve: () => void = noop;
 
     vi.stubEnv('DATABASE_URL', 'postgresql://synthetic/unused');
-    boundary.database.pool.query.mockReturnValue(
-      new Promise<void>((ready) => {
-        resolve = ready;
-      }),
-    );
+    boundary.database.pool.query.mockReturnValue(new Promise<void>((ready) => (resolve = ready)));
 
     await start();
 
@@ -646,3 +634,5 @@ it.each([false, true])(
     );
   },
 );
+
+const noop = () => undefined;

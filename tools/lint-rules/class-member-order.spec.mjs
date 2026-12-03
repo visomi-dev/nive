@@ -15,7 +15,10 @@ async function configuration(directory) {
 
   return [
     {
-      languageOptions: resolved.languageOptions,
+      languageOptions: {
+        ...resolved.languageOptions,
+        parserOptions: { ...resolved.languageOptions.parserOptions, projectService: false },
+      },
       plugins: resolved.plugins,
       rules: { [ruleId]: resolved.rules[ruleId] },
     },

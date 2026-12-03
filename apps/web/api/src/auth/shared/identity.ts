@@ -22,6 +22,19 @@ export type Principal = {
 
 export function principal(
   user: User,
+  method: 'passkey',
+  methodId: string,
+  level?: Principal['level'],
+): Principal & { credentialId: string };
+export function principal(
+  user: User,
+  method: Principal['method'],
+  methodId?: string,
+  level?: Principal['level'],
+): Principal;
+
+export function principal(
+  user: User,
   method: Principal['method'],
   methodId?: string,
   level: Principal['level'] = user.emailVerifiedAt ? 'full' : 'unverified',
@@ -151,7 +164,7 @@ export async function readPrincipal(database: Database, serialized: unknown): Pr
 
   const [user] = await database.select().from(users).where(eq(users.id, serialized.id));
 
-  if (!user || user.authVersion !== serialized.version || (serialized.method === 'password' && !user.passwordHash)) {
+  if (user?.authVersion !== serialized.version || (serialized.method === 'password' && !user.passwordHash)) {
     return false;
   }
 
@@ -180,12 +193,7 @@ export async function lockIdentity(tx: Transaction, sid: string, current: Expres
 
   const active = await activeMethod(tx, current);
 
-  if (
-    !user ||
-    user.authVersion !== current.version ||
-    !active ||
-    (current.method === 'password' && !user.passwordHash)
-  ) {
+  if (user?.authVersion !== current.version || !active || (current.method === 'password' && !user.passwordHash)) {
     throw new AuthHttpError(401, 'authentication_required');
   }
 
@@ -256,7 +264,7 @@ export async function lastMethod(
 
   if (
     !(removing !== 'password' && user.passwordHash && user.emailVerifiedAt) &&
-    !keys.some((k) => removing !== 'passkey' || k.id !== id) &&
+    keys.every((k) => !(removing !== 'passkey' || k.id !== id)) &&
     !(googleEnabled && providers.some((p) => removing !== 'google' || p.id !== id))
   ) {
     throw new HttpError(409, 'last_access_method');

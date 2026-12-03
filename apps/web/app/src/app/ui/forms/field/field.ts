@@ -48,7 +48,11 @@ export class Field {
 
   readonly descriptionId = computed(() => `${this.controlId()}-help`);
   readonly errorId = computed(() => `${this.controlId()}-error`);
-  readonly message = computed(() => this.manualError()?.trim() || this.error().trim());
+  readonly message = computed(() => {
+    const manual = this.manualError()?.trim();
+
+    return manual?.length ? manual : this.error().trim();
+  });
   readonly describedBy = computed(() => {
     const ids = [this.description() ? this.descriptionId() : null, this.message() ? this.errorId() : null];
 

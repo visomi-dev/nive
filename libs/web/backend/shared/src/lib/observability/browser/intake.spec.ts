@@ -1,3 +1,4 @@
+import type * as NodeCrypto from 'node:crypto';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
@@ -13,7 +14,7 @@ import { httpObservability } from '../middleware/http';
 import { createBrowserTelemetry } from './intake';
 
 vi.mock('node:crypto', async (original) => {
-  const crypto = await original<typeof import('node:crypto')>();
+  const crypto = await original<typeof NodeCrypto>();
 
   return { ...crypto, randomBytes: () => Buffer.alloc(32, 42) };
 });
@@ -72,10 +73,10 @@ async function fixture(useClock = true, includeApp = false) {
   cleanup.push(async () => telemetry.close());
   cleanup.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  const configuration = await fetch(url + '/telemetry/config');
+  const configuration = await fetch(`${url}/telemetry/config`);
   const config = await configuration.json();
   const send = (body: unknown = report, headers: Record<string, string> = {}, path = '/errors') =>
-    fetch(url + '/telemetry' + path, {
+    fetch(`${url}/telemetry${path}`, {
       method: 'POST',
       headers: {
         origin,
@@ -127,7 +128,7 @@ describe('private browser error intake', () => {
     const privateData = await f.send({ ...body, navigationId: 1, url: marker, reason: marker }, {}, '/performance');
 
     expect([accepted.status, astro.status, privateData.status]).toEqual([202, 400, 400]);
-    const span = f.spans.getFinishedSpans().find((span) => span.name === 'frontend.performance')!;
+    const span = f.spans.getFinishedSpans().find((entry) => entry.name === 'frontend.performance')!;
 
     expect(span.attributes).toEqual({
       operation: 'frontend.performance',
@@ -263,7 +264,7 @@ describe('private browser error intake', () => {
   });
   it('exports only verified fields, correlates server-issued context, and never adopts incoming traceparent', async () => {
     const f = await fixture();
-    const response = await fetch(f.url + '/api/failure', {
+    const response = await fetch(`${f.url}/api/failure`, {
       headers: { traceparent: `00-${'f'.repeat(32)}-${'f'.repeat(16)}-01`, 'x-request-id': marker },
     });
     const correlated = await f.send({
@@ -301,12 +302,12 @@ describe('private browser error intake', () => {
     expect(errors.every((span) => span.events.length === 0 && span.links.length === 0)).toBe(true);
     expect(JSON.stringify(errors.map((span) => span.attributes)) + f.lines.join('')).not.toContain(marker);
     expect(request.spanContext().traceId).not.toBe('f'.repeat(32));
-    const rootApi = await fetch(f.url + '/api');
+    const rootApi = await fetch(`${f.url}/api`);
 
     expect(rootApi.headers.has('x-telemetry-context')).toBe(true);
   });
 
-  it.each([
+  it.each<Record<string, string>>([
     { origin: 'https://untrusted.example.test' },
     { 'content-type': 'text/plain' },
     { 'x-browser-telemetry': '' },
@@ -359,7 +360,7 @@ describe('private browser error intake', () => {
     expect(oversized.status).toBe(400);
     expect(compressed.status).toBe(400);
     for (let i = 0; i < 118; i++) {
-      await fetch(f.url + '/telemetry/config');
+      await fetch(`${f.url}/telemetry/config`);
     }
     const limited = await f.send();
 
@@ -372,7 +373,7 @@ describe('private browser error intake', () => {
     const expired = await f.send();
 
     expect(expired.status).toBe(403);
-    const refreshed = await fetch(f.url + '/telemetry/config');
+    const refreshed = await fetch(`${f.url}/telemetry/config`);
 
     expect(refreshed.status).toBe(200);
   });

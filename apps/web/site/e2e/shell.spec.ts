@@ -86,7 +86,7 @@ for (const width of [360, 1023, 1024, 1440]) {
 
       const geometry = await action.evaluate((element) => {
         const target = element.getBoundingClientRect();
-        const mobile = Array.from(document.querySelectorAll('nav'))
+        const mobile = [...document.querySelectorAll('nav')]
           .find((nav) => getComputedStyle(nav.parentElement as HTMLElement).position === 'fixed')
           ?.getBoundingClientRect();
 

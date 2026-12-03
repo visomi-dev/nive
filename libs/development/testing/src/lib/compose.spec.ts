@@ -95,7 +95,7 @@ describe('test Compose command ownership', () => {
       expect.arrayContaining([
         'compose',
         '--env-file',
-        owner.directory + '/compose.env',
+        `${owner.directory}/compose.env`,
         '-p',
         owner.project,
         'up',

@@ -6,6 +6,7 @@ import {
   LOCALE_ID,
   afterNextRender,
   inject,
+  input,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -41,24 +42,32 @@ export class ConsentNotice {
 
   protected readonly duration = consentConfirmationSeconds;
   protected readonly copy = browserPrivacyCopy[this.locale];
-  protected readonly privacyUrl = '/' + this.locale + '/privacy/';
+  protected readonly privacyUrl = `/${this.locale}/privacy/`;
+
+  readonly placement = input<'floating' | 'inline'>('floating');
 
   protected choose(accepted: boolean): void {
     this.notice?.choose(accepted);
   }
 
-  private readonly initialize = afterNextRender(() => {
-    if (this.consent && this.browser) {
-      const notice = connectConsentNotice(this.browser, this.consent, (view) => this.view.set(view));
+  protected close(): void {
+    this.notice?.dismiss();
+  }
 
-      this.notice = notice;
-      this.destroyRef.onDestroy(notice.destroy);
-      this.router.events
-        .pipe(
-          filter((event) => event instanceof NavigationStart),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe(notice.dismiss);
+  private readonly initialize = afterNextRender(() => {
+    if (!(this.consent && this.browser)) {
+      return;
     }
+
+    const notice = connectConsentNotice(this.browser, this.consent, (view) => this.view.set(view));
+
+    this.notice = notice;
+    this.destroyRef.onDestroy(notice.destroy);
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationStart),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(notice.dismiss);
   });
 }

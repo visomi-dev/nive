@@ -5,12 +5,16 @@ export {
   developmentPersistenceDemos,
   exampleWorkspaceTargetSchema,
   exampleVaultTargetSchema,
+  exampleVaultPairingLinkSchema,
+  exampleVaultPairingListSchema,
   exampleWorkspacePageSchema,
   exampleVaultWorkspacePageSchema,
 } from './lib/example';
 export * from './lib/crypto-contract';
 export * from './lib/vault-contract';
 export * from './lib/device-contract';
+export * from './lib/membership';
+export * from './lib/pairing-code-contract';
 export * from './lib/sync-contract';
 export * from './lib/backup-contract';
 export * from './lib/operations';

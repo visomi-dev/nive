@@ -6,8 +6,9 @@ import {
   type DeliveryBinding,
   type DeviceAction,
   type DeviceChallenge,
-  type ApprovedDelivery,
-  type SigningPin,
+  type DeviceDelivery,
+  type MembershipHead,
+  type MembershipPayload,
   type VaultStorage,
   type VaultUnlock,
   type WrappingContext,
@@ -65,30 +66,31 @@ export class DeviceCustody {
       previousCheckpoint: null,
     };
     this.devices = new WebCryptoDevices(crypto);
-    this.vault = new BrowserVault(
-      this.binding.ownerId,
-      storage,
-      unlock,
-      new WebCryptoCipher(crypto),
-      (state) => {
-        if (state !== 'ready') {
-          this.identity = undefined;
-          this.epoch++;
+    this.vault = new BrowserVault(this.binding.ownerId, storage, unlock, new WebCryptoCipher(crypto), {
+      changed: (state) => {
+        if (!(state !== 'ready')) {
+          return;
         }
+
+        this.identity = undefined;
+        this.epoch++;
       },
       channel,
-    );
+    });
   }
 
   get ready(): boolean {
     return Boolean(this.identity && this.vault.state === 'ready');
   }
 
-  async unlock(provision: boolean | 'resume' = false, unlock?: VaultUnlock): Promise<void> {
+  async unlock(
+    provision: boolean | 'resume' = false,
+    unlock?: VaultUnlock,
+    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+  ): Promise<void> {
     this.identity = undefined;
     // Starting the vault operation synchronously emits its initial lock. Capture before yielding to other operations.
-    const unlocking =
-      provision === true ? this.vault.initialize(this.binding, unlock) : this.vault.unlock(this.binding, unlock);
+    const unlocking = this.unlockIdentityKey(provision, unlock, alternate);
     const epoch = this.epoch;
 
     await unlocking;
@@ -169,12 +171,26 @@ export class DeviceCustody {
     return action;
   }
 
-  async open(
-    binding: DeliveryBinding,
-    delivery: ApprovedDelivery,
-    trusted: SigningPin,
-    historicalGeneration?: number,
-  ): Promise<Uint8Array> {
+  async signMembership(payload: MembershipPayload, prior?: MembershipHead) {
+    const { identity, epoch } = this.active();
+
+    if (
+      payload.signer !== this.binding.deviceId ||
+      payload.key.product !== this.binding.key.product ||
+      payload.key.scope.tenantId !== this.binding.key.scope.tenantId
+    ) {
+      throw new VaultError('corrupt');
+    }
+
+    const record = await this.devices.signMembership(identity, payload, prior);
+
+    this.current(epoch);
+
+    return record;
+  }
+
+  /** Open a contextual delivery taken from an already verified membership log. */
+  async openMembership(binding: DeliveryBinding, delivery: DeviceDelivery): Promise<Uint8Array> {
     const { identity, epoch } = this.active();
 
     if (
@@ -186,23 +202,14 @@ export class DeviceCustody {
       throw new VaultError('corrupt');
     }
 
-    let raw: Uint8Array | undefined;
+    const raw = await this.devices.open(identity.encryption.privateKey, binding, delivery);
 
     try {
-      const result = await this.devices.accept(
-        identity.encryption.privateKey,
-        binding,
-        delivery,
-        trusted,
-        historicalGeneration,
-      );
-
-      raw = result;
       this.current(epoch);
 
       return raw;
     } catch (error) {
-      raw?.fill(0);
+      raw.fill(0);
 
       throw error;
     }
@@ -217,6 +224,23 @@ export class DeviceCustody {
   close(): void {
     this.lock();
     this.vault.close();
+  }
+
+  private unlockIdentityKey(
+    provision: boolean | 'resume',
+    unlock?: VaultUnlock,
+    alternate?: { primary: WrappingContext; binding: WrappingContext; unlock: VaultUnlock },
+  ) {
+    if (alternate) {
+      return this.vault.unlockLocalAlternate(
+        alternate.primary,
+        deviceCustodyContext(alternate.binding),
+        alternate.unlock,
+        true,
+      );
+    }
+
+    return provision === true ? this.vault.initialize(this.binding, unlock) : this.vault.unlock(this.binding, unlock);
   }
 
   private active() {

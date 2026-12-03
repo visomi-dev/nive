@@ -41,12 +41,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
   it('enrolls an approved recipient, synchronizes encrypted changes in both directions and audits persisted content', async () => {
     const f = await fixture();
 
-    if (!sameAccount) {
-      await grant(f, 'manager');
-    }
-
-    const recipientPrincipal = (sameAccount ? f.owner : f.member).actor.principal;
-    const recipientSession = await (sameAccount ? browserSession(recipientPrincipal) : f.member.browserAuth);
+    const { recipientSession, recipientPrincipal } = await authorizeRecipient(f, sameAccount);
 
     const lines: unknown[] = [];
     const spans = new InMemorySpanExporter();
@@ -103,25 +98,25 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
       const objectId = randomUUID();
       const write = async (browser: ProtocolBrowser, text: string) => {
         await browser.page.evaluate(
-          async ({ objectId, text }) => {
+          async ({ objectId: targetObjectId, text: content }) => {
             const {
               client,
               modules: { api, contracts },
             } = globalThis as FixtureHost;
             const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
             const pin = await client.storage.pin(id);
-            const previous = await client.storage.unit(id, objectId);
+            const previous = await client.storage.unit(id, targetObjectId);
             const envelope = await client.vault.encrypt(
               {
                 key: client.binding.key,
                 target: client.binding.key.scope,
-                objectId,
+                objectId: targetObjectId,
                 schemaVersion: 1,
                 revision: (previous?.context.revision ?? 0) + 1,
                 kind: 'record',
                 previousCheckpoint: pin.checkpoint,
               },
-              new TextEncoder().encode(text),
+              new TextEncoder().encode(content),
             );
             const operationId = contracts.createOperationId(crypto);
             const body = {
@@ -150,13 +145,13 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
       };
 
       const read = (browser: ProtocolBrowser) =>
-        browser.page.evaluate(async (objectId) => {
+        browser.page.evaluate(async (targetObjectId) => {
           const {
             client,
             modules: { api },
           } = globalThis as FixtureHost;
           const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
-          const envelope = await client.storage.unit(id, objectId);
+          const envelope = await client.storage.unit(id, targetObjectId);
 
           if (!envelope) {
             throw new Error('synthetic_unit_absent');
@@ -245,14 +240,14 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
       ]);
 
       const observedCipher = await member.page.evaluate(
-        async ({ objectId, sameAccount }) => {
+        async ({ objectId: targetObjectId, sameAccount: sharedAccount }) => {
           const {
             client,
             modules: { api },
           } = globalThis as FixtureHost;
           const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
-          const envelope = await (sameAccount
-            ? client.storage.unit(id, objectId)
+          const envelope = await (sharedAccount
+            ? client.storage.unit(id, targetObjectId)
             : client.storage.pending(id).then((pending) => pending?.envelope));
 
           if (!envelope) {
@@ -432,11 +427,11 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
             client,
             modules: { api },
           } = globalThis as FixtureHost;
-          const pin = await client.storage.pin(
+          const storedPin = await client.storage.pin(
             api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope),
           );
 
-          return { cursor: pin.cursor, checkpoint: pin.checkpoint };
+          return { cursor: storedPin.cursor, checkpoint: storedPin.checkpoint };
         });
         const sync = new OpaqueSync(new Access(restored.db, policy));
 
@@ -460,3 +455,16 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
     }
   }, 120_000);
 });
+
+async function authorizeRecipient(fixtureState: Awaited<ReturnType<typeof fixture>>, sameAccount: boolean) {
+  if (sameAccount) {
+    const recipientPrincipal = fixtureState.owner.actor.principal;
+    const recipientSession = await browserSession(recipientPrincipal);
+
+    return { recipientPrincipal, recipientSession };
+  }
+
+  await grant(fixtureState, 'manager');
+
+  return { recipientPrincipal: fixtureState.member.actor.principal, recipientSession: fixtureState.member.browserAuth };
+}

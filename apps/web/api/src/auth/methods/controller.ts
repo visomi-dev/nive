@@ -1,7 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import type { IdentifiedRequest } from '../shared/http';
+import { requirePrincipal } from '../shared/http';
 import { Methods } from '../methods/service';
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 
@@ -18,8 +18,8 @@ export class MethodsController {
     });
   }
 
-  async getMethods(request: IdentifiedRequest, response: Response) {
-    const methods = await this.methods.overview(request.user);
+  async getMethods(request: Request, response: Response) {
+    const methods = await this.methods.overview(requirePrincipal(request));
 
     response.json(methods);
   }

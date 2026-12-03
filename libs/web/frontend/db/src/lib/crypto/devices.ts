@@ -12,15 +12,47 @@ import {
   type DeviceDelivery,
   deviceActionMessage,
   deviceActionSchema,
-  approvedDeliverySchema,
-  signingPinSchema,
+  membershipMessage,
+  nextMembership,
+  type MembershipHead,
+  type MembershipCrypto,
+  type MembershipPayload,
+  type MembershipRecord,
   type DeviceAction,
-  type SigningPin,
 } from '@visomi-stack/shared-db';
 
 import { decodeBytes, encodeBytes } from './cipher';
+import { restoreRsaOaepPlaintext } from './rsa-oaep';
 
 export type DeviceIdentity = { signing: CryptoKeyPair; encryption: CryptoKeyPair };
+
+export function membershipCrypto(crypto: Crypto): MembershipCrypto {
+  const encoder = new TextEncoder();
+
+  return {
+    digest: async (message) => {
+      const digest = await crypto.subtle.digest('SHA-256', encoder.encode(message));
+
+      return encodeBytes(new Uint8Array(digest));
+    },
+    verify: async (signing, signature, message) => {
+      const key = await crypto.subtle.importKey(
+        'spki',
+        decodeBytes(signing, 91),
+        { name: 'ECDSA', namedCurve: 'P-256' },
+        false,
+        ['verify'],
+      );
+
+      return crypto.subtle.verify(
+        { name: 'ECDSA', hash: 'SHA-256' },
+        key,
+        decodeBytes(signature, 64),
+        encoder.encode(message),
+      );
+    },
+  };
+}
 
 /** Ephemeral operational identity. Persistent custody must encrypt exported material separately. */
 export class WebCryptoDevices {
@@ -146,6 +178,21 @@ export class WebCryptoDevices {
     return { ...parsed.data, signature: encodeBytes(new Uint8Array(signature)) };
   }
 
+  async signMembership(
+    identity: DeviceIdentity,
+    payload: MembershipPayload,
+    prior?: MembershipHead,
+  ): Promise<MembershipRecord> {
+    const head = await nextMembership(membershipCrypto(this.crypto), payload, prior);
+    const signature = await this.crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      identity.signing.privateKey,
+      this.encoder.encode(membershipMessage(payload)),
+    );
+
+    return { version: 2, payload, next: head.pin.checkpoint, signature: encodeBytes(new Uint8Array(signature)) };
+  }
+
   async seal(rawDataKey: Uint8Array, input: DeliveryBinding): Promise<DeviceDelivery> {
     const parsed = deliveryBindingSchema.safeParse(input);
 
@@ -186,6 +233,21 @@ export class WebCryptoDevices {
     }
   }
 
+  async sealBatch(raw: Uint8Array, recipients: readonly DeliveryBinding[], current: () => void) {
+    const deliveries: DeviceDelivery[] = [];
+
+    for (const recipient of recipients) {
+      current();
+
+      const delivery = await this.seal(raw, recipient);
+
+      current();
+      deliveries.push(delivery);
+    }
+
+    return deliveries;
+  }
+
   async open(key: CryptoKey, expected: DeliveryBinding, input: unknown): Promise<Uint8Array> {
     const parsed = deviceDeliverySchema.safeParse(input);
     const binding = deliveryBindingSchema.safeParse(expected);
@@ -204,127 +266,21 @@ export class WebCryptoDevices {
       throw new CryptoContractError('key-invalid');
     }
 
+    let result: ArrayBuffer;
+
     try {
-      const result = await this.crypto.subtle.decrypt(
+      const decrypted = await this.crypto.subtle.decrypt(
         { name: 'RSA-OAEP', label: this.encoder.encode(deviceDeliveryLabel(binding.data)) },
         key,
         decodeBytes(parsed.data.ciphertext, 384),
       );
-      const bytes = new Uint8Array(result);
 
-      if (bytes.length !== 32) {
-        bytes.fill(0);
-
-        throw new CryptoContractError('key-invalid');
-      }
-
-      return bytes;
+      result = decrypted;
     } catch {
       throw new CryptoContractError('integrity-failure');
     }
-  }
 
-  /** The signing pin must come from the existing trusted approval channel, never just the fetched cloud roster. */
-  async accept(
-    key: CryptoKey,
-    expected: DeliveryBinding,
-    input: unknown,
-    trusted: SigningPin,
-    historicalGeneration?: number,
-  ): Promise<Uint8Array> {
-    const parsed = approvedDeliverySchema.safeParse(input);
-    const pin = signingPinSchema.safeParse(trusted);
-    const binding = deliveryBindingSchema.safeParse(expected);
-
-    if (!parsed.success || !pin.success || !binding.success) {
-      throw new CryptoContractError('malformed');
-    }
-
-    const { delivery, witness, authorization } = parsed.data;
-    const rotation = witness.kind === 'rotation';
-    const signedKey = { ...binding.data.key, generation: binding.data.key.generation - (rotation ? 1 : 0) };
-
-    if (
-      signedKey.generation < 1 ||
-      authorization.deviceId !== pin.data.deviceId ||
-      authorization.action !== (rotation ? 'rotate' : 'approve') ||
-      deviceActionMessage({ ...authorization, key: signedKey }) !== deviceActionMessage(authorization) ||
-      deviceDeliveryLabel(delivery.binding) !== deviceDeliveryLabel(binding.data)
-    ) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    const candidates = witness.kind === 'enrollment' ? [witness.delivery] : witness.deliveries;
-
-    if (!candidates.some((candidate) => JSON.stringify(candidate) === JSON.stringify(delivery))) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    const history = witness.kind === 'enrollment' ? (witness.history ?? []) : [];
-    let previous = 0;
-
-    for (const item of history) {
-      const generation = item.binding.key.generation;
-      const context = { ...binding.data, key: { ...binding.data.key, generation } };
-
-      if (
-        generation <= previous ||
-        generation >= binding.data.key.generation ||
-        deviceDeliveryLabel(item.binding) !== deviceDeliveryLabel(context)
-      ) {
-        throw new CryptoContractError('context-mismatch');
-      }
-
-      previous = generation;
-    }
-
-    const selected =
-      historicalGeneration === undefined
-        ? delivery
-        : history.find((item) => item.binding.key.generation === historicalGeneration);
-
-    if (!selected) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    const body =
-      witness.kind === 'enrollment'
-        ? { proof: witness.proof, delivery: witness.delivery, ...(witness.history ? { history: witness.history } : {}) }
-        : { deliveries: witness.deliveries };
-
-    if (witness.kind === 'enrollment') {
-      const fingerprint = await this.fingerprint(witness.proof);
-
-      if (fingerprint !== binding.data.fingerprint) {
-        throw new CryptoContractError('context-mismatch');
-      }
-    }
-
-    try {
-      const digest = await this.crypto.subtle.digest('SHA-256', this.encoder.encode(JSON.stringify(body)));
-      const signing = await this.crypto.subtle.importKey(
-        'spki',
-        decodeBytes(pin.data.signing, 91),
-        { name: 'ECDSA', namedCurve: 'P-256' },
-        false,
-        ['verify'],
-      );
-      const valid = await this.crypto.subtle.verify(
-        { name: 'ECDSA', hash: 'SHA-256' },
-        signing,
-        decodeBytes(authorization.signature, 64),
-        this.encoder.encode(deviceActionMessage(authorization)),
-      );
-
-      if (authorization.bodyHash !== encodeBytes(new Uint8Array(digest)) || !valid) {
-        throw new Error();
-      }
-    } catch {
-      throw new CryptoContractError('integrity-failure');
-    }
-    const raw = await this.open(key, selected.binding, selected);
-
-    return raw;
+    return restoreRsaOaepPlaintext(result, 32);
   }
 
   private async importEncryption(encoded: string): Promise<CryptoKey> {

@@ -5,15 +5,19 @@ import { join } from 'node:path';
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 import { backupS3Client } from '@visomi-stack/dev-testing/s3';
-import { serializeDataEnvelope, syncWriteSchema, type DataEnvelope } from '@visomi-stack/shared-db';
+import { deviceProofSchema, serializeDataEnvelope, syncWriteSchema, type DataEnvelope } from '@visomi-stack/shared-db';
 import { Pool } from 'pg';
 import { io } from 'socket.io-client';
 
-import { expect, test, signup, passwordStart, vaultUnlockUrl } from './support/fixtures';
-
-// The paired recipient uses Chromium's native virtual WebAuthn authenticator.
-// eslint-disable-next-line playwright/no-skipped-test
-test.skip(({ browserName }) => browserName !== 'chromium', 'Requires Chromium CDP');
+import {
+  waitForRequestWindow,
+  saveRecoveryKey,
+  expect,
+  test,
+  signup,
+  passwordStart,
+  vaultUnlockUrl,
+} from './support/fixtures';
 
 function persistenceRequestBody(request: Request): string {
   return request.url().includes('/api/example/vault/') ? (request.postData() ?? '') : '';
@@ -146,7 +150,17 @@ test('backs up the Vault Example note to private object storage and restores it 
   page,
   context,
   browser,
+  browserName,
 }, info) => {
+  // eslint-disable-next-line playwright/no-skipped-test
+  test.skip(
+    browserName !== 'chromium',
+    'Requires Chromium CDP and a virtual WebAuthn PRF authenticator for the recipient',
+  );
+  test.slow();
+
+  await context.setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.127.6' });
+
   await context.addInitScript(() => {
     Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
   });
@@ -183,6 +197,8 @@ test('backs up the Vault Example note to private object storage and restores it 
 
   await panel.getByRole('button', { name: 'Set up with PIN' }).click();
 
+  await saveRecoveryKey(page);
+
   const workspace = new URL(page.url());
   const objectId = workspace.searchParams.get('objectId')!;
   const editor = panel.getByLabel('Your note', { exact: true });
@@ -195,7 +211,7 @@ test('backs up the Vault Example note to private object storage and restores it 
 
   await expect(panel.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
 
-  await expect(page.getByRole('button', { name: 'Retry Vault sync' })).toBeVisible();
+  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Waiting for backup');
 
   const source = await replicaNote(page, objectId);
 
@@ -221,19 +237,16 @@ test('backs up the Vault Example note to private object storage and restores it 
 
   await panel.getByRole('link', { name: 'Link a device' }).click();
 
-  const approving = page.locator('[data-vault-approver]');
+  await expect(page.getByRole('status').filter({ hasText: 'Waiting for a link request…' })).toBeVisible();
 
-  await expect(approving).toHaveText(/^[A-Za-z0-9_-]{43}$/);
-
-  const approver = await approving.innerText();
   const pairingUrl = page.url();
   const recipientContext = await browser.newContext({
     baseURL: info.project.use.baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.1.1' },
+    extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.7' },
   });
   const outsiderContext = await browser.newContext({
     baseURL: info.project.use.baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.1.2' },
+    extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.8' },
   });
   const s3 = backupS3Client(object.endpoint);
 
@@ -260,7 +273,7 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await cdp.send('WebAuthn.enable');
 
-    await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
       options: {
         protocol: 'ctap2',
         transport: 'internal',
@@ -302,6 +315,21 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
+    await recipient.goto('/app/en/security/passkeys');
+
+    await recipient.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+    await expect(recipient.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+
+    const ids = async () => {
+      const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+
+      return result.credentials.map((c) => c.credentialId);
+    };
+    const registered = await ids();
+
+    expect(registered).toHaveLength(1);
+
     await recipient.goto(workspace.href);
 
     const restore = recipient.getByRole('button', { name: 'Download and restore note' });
@@ -332,28 +360,82 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await rejectLoginOnlyWatch(recipientContext, workspace.origin);
 
+    await waitForRequestWindow();
+
     await recipient.getByRole('link', { name: 'Link a device' }).click();
 
     await expect(recipient).toHaveURL(pairingUrl);
 
+    await recipient.evaluate(() => {
+      const original = navigator.credentials.get.bind(navigator.credentials);
+
+      Object.defineProperty(navigator.credentials, 'get', {
+        configurable: true,
+        value: async () => {
+          Object.defineProperty(navigator.credentials, 'get', { configurable: true, value: original });
+
+          throw new DOMException('Synthetic cancellation', 'NotAllowedError');
+        },
+      });
+    });
+
     await recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click();
 
-    const fingerprint = recipient.locator('[data-vault-recipient]');
+    await expect(recipient.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
 
-    await expect(fingerprint).toHaveText(/^[A-Za-z0-9_-]{43}$/);
+    const afterCancellation = await ids();
 
-    const recipientId = await fingerprint.innerText();
-    const pairingRequest = await recipient.getByLabel('Pairing request', { exact: true }).inputValue();
-    const trust = recipient.getByLabel('Approving device fingerprint', { exact: true });
-    const finish = recipient.getByRole('button', { name: 'Finish pairing', exact: true });
+    expect(afterCancellation).toEqual(registered);
+    const publish = () =>
+      Promise.all([
+        recipient.waitForResponse((response) => response.url().endsWith('/devices/pairing')),
+        recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click(),
+      ]);
+    const [publication] = await publish();
 
-    await trust.fill(approver);
+    expect(publication.ok()).toBe(true);
+    const original = deviceProofSchema.parse(publication.request().postDataJSON());
+    const displayedCode = recipient.getByRole('status', { name: /^Pairing code, / });
 
-    const unapproved = recipient.waitForResponse((response) => response.url().endsWith('/delivery'));
+    await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
 
-    await finish.click();
+    await recipient.reload();
 
-    const deniedDelivery = await unapproved;
+    const restart = recipient.getByRole('button', { name: 'Start again', exact: true });
+
+    await expect(restart).toBeVisible();
+
+    await expect(displayedCode).toHaveCount(0);
+
+    await restart.click();
+
+    const [retryPublication] = await publish();
+
+    expect(retryPublication.ok()).toBe(true);
+    const afterRestart = await ids();
+
+    expect(afterRestart).toEqual(registered);
+    const proof = deviceProofSchema.parse(retryPublication.request().postDataJSON());
+    const devicePath = new URL(retryPublication.url());
+
+    expect(proof.requestId).not.toBe(original.requestId);
+    expect(proof.deviceId).toBe(original.deviceId);
+
+    const readPairing = await outsiderContext.request.get(`${devicePath.href}/${proof.requestId}`);
+    const outsiderRequests = await outsiderContext.request.get('/api/example/vault/pairing-requests');
+    const outsiderPending = await outsiderRequests.json();
+
+    expect(readPairing.ok()).toBe(false);
+    expect(outsiderRequests.ok()).toBe(true);
+    expect(outsiderPending).toEqual([]);
+
+    await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
+
+    await expect(recipient.getByLabel('Pairing request', { exact: true })).toHaveCount(0);
+
+    const deniedDelivery = await recipientContext.request.get(
+      devicePath.href.replace(/\/pairing$/, `/${proof.deviceId}/delivery`),
+    );
 
     expect(deniedDelivery.status()).toBe(404);
 
@@ -361,15 +443,24 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await expect(replicaNote(recipient, objectId)).resolves.toEqual({});
 
-    await page.getByLabel('Pairing request', { exact: true }).fill(pairingRequest);
+    await page
+      .getByRole('link', { name: 'Review request', exact: true })
+      .and(page.locator(`[href$="requestId=${proof.requestId}"]`))
+      .click();
 
-    await page.getByLabel('New device fingerprint', { exact: true }).fill(recipientId);
+    const pairingCode = await displayedCode.innerText();
+
+    await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
+
+    await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 
     await page.getByRole('button', { name: 'Approve this device' }).click();
 
-    await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-    await finish.click();
+    await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
+
+    await expect(recipient.getByRole('link', { name: 'Open vault note' })).toBeVisible({ timeout: 25_000 });
 
     const replace = async (body: string) => {
       const result = await s3('PUT', object.key, body);
@@ -493,9 +584,17 @@ test('backs up the Vault Example note to private object storage and restores it 
 
     await expect(indicatorStatus).toHaveText('Vault synced');
 
+    // The localized offline reopen starts a separate visit after the accelerated linking and live-sync journey.
+    await waitForRequestWindow();
+
     await recipient.route('**/sync/pull', (route) => route.abort());
 
-    await recipient.goto(workspace.href.replace('/app/en/', '/app/es/'));
+    const localized = workspace.href.replace('/app/en/', '/app/es/');
+    const localizedDocument = await recipient.goto(localized);
+
+    expect(localizedDocument?.status()).toBe(200);
+
+    await expect(recipient).toHaveURL(vaultUnlockUrl(localized));
 
     const restoredPanel = recipient.locator('app-database-example');
 

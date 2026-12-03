@@ -32,21 +32,13 @@ describe('explicit product adapter composition', () => {
 
       if (kind === 'cloud') {
         domain.location = 'cloud';
-      }
-
-      if (kind === 'record-rules') {
+      } else if (kind === 'record-rules') {
         domain.authorization.recordRules = 'domain-required';
-      }
-
-      if (kind === 'scope') {
+      } else if (kind === 'scope') {
         domain.authorization.scope = 'tenant';
-      }
-
-      if (kind === 'metadata') {
+      } else if (kind === 'metadata') {
         domain.visibleMetadata = domain.visibleMetadata.filter((field) => field !== 'device-id');
-      }
-
-      if (kind === 'active-retention') {
+      } else if (kind === 'active-retention') {
         domain.retention.activeDays = 1;
       }
 

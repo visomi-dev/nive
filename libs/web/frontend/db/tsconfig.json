@@ -7,7 +7,6 @@
     "experimentalDecorators": false,
     "emitDecoratorMetadata": false,
     "forceConsistentCasingInFileNames": true,
-    "strict": true,
     "importHelpers": true,
     "noImplicitOverride": true,
     "noImplicitReturns": true,

@@ -146,18 +146,8 @@ export class BrowserSession implements Session {
     }
 
     const previous = this.value();
-    const changedUser = previous.user?.id !== result.user?.id;
-    const rotated = this.csrfToken !== null && this.csrfToken !== result.csrfToken;
 
-    if (!broadcast && changedUser) {
-      this.cancelOperations();
-    } else if (broadcast || previous.access !== result.access || changedUser || rotated) {
-      this.transition.update((version) => version + 1);
-    }
-
-    if (broadcast || changedUser || rotated) {
-      this.realtimeGeneration.update((value) => value + 1);
-    }
+    this.acceptTransition(previous, result, broadcast);
 
     this.revision++;
     this.csrfToken = result.csrfToken;
@@ -165,6 +155,10 @@ export class BrowserSession implements Session {
 
     this.value.set({ authenticated, user, access, method, nextStep });
     this.state.set('ready');
+
+    if (this.rendered() && previous.access !== 'anonymous' && access === 'anonymous') {
+      void this.loadProviders();
+    }
 
     if (broadcast) {
       this.channel?.postMessage('session-changed');
@@ -178,6 +172,10 @@ export class BrowserSession implements Session {
     this.value.set(anonymousSession);
     this.state.set('ready');
     this.channel?.postMessage('session-changed');
+
+    if (this.rendered()) {
+      void this.loadProviders();
+    }
   }
 
   invalidateToken(): void {
@@ -208,6 +206,21 @@ export class BrowserSession implements Session {
     }
 
     previous.abort();
+  }
+
+  private acceptTransition(previous: SessionSnapshot, result: SessionView, broadcast: boolean): void {
+    const changedUser = previous.user?.id !== result.user?.id;
+    const rotated = this.csrfToken !== null && this.csrfToken !== result.csrfToken;
+
+    if (!broadcast && changedUser) {
+      this.cancelOperations();
+    } else if (broadcast || previous.access !== result.access || changedUser || rotated) {
+      this.transition.update((version) => version + 1);
+    }
+
+    if (broadcast || changedUser || rotated) {
+      this.realtimeGeneration.update((value) => value + 1);
+    }
   }
 
   private restoreInitialSession(): boolean {
@@ -277,7 +290,11 @@ export class BrowserSession implements Session {
     }
 
     this.destroyRef.onDestroy(() => view.removeEventListener('focus', refresh));
-    void this.load(true);
-    void this.loadProviders();
+    void this.load(true).then(() => {
+      // Signed-in settings load provider options on demand.
+      if (!this.full()) {
+        void this.loadProviders();
+      }
+    });
   });
 }

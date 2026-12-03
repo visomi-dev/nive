@@ -28,8 +28,7 @@ export async function completeEnrollment(
   user: User,
   grant: Flow,
   sid: string,
-  method: 'passkey' | 'password',
-  methodId?: string,
+  { method, methodId }: { method: 'passkey' | 'password'; methodId?: string },
 ) {
   if (
     grant.userId !== user.id ||
@@ -127,7 +126,12 @@ export class Recovery {
     return { flowId: flow.id, expiresAt: flow.expiresAt };
   }
 
-  async verify(sid: string, id: string, code: string, factor?: Factor, resetPassword?: string, current?: Express.User) {
+  async verify(
+    sid: string,
+    id: string,
+    code: string,
+    { factor, resetPassword, current }: { factor?: Factor; resetPassword?: string; current?: Express.User } = {},
+  ) {
     const reserved = await this.proofs.reserve(sid, id, resetPassword === undefined ? 'recovery' : 'password_reset');
     let passwordHash: string | undefined;
 
@@ -145,7 +149,7 @@ export class Recovery {
       const [user] = await tx.select().from(users).where(eq(users.id, reserved.userId)).for('update');
       const flow = await this.proofs.locked(tx, sid, id, reserved.purpose);
 
-      if (!user || !user.emailVerifiedAt || user.email !== flow.email || user.authVersion !== flow.authVersion) {
+      if (!user?.emailVerifiedAt || user.email !== flow.email || user.authVersion !== flow.authVersion) {
         throw unavailable();
       }
 
@@ -311,7 +315,7 @@ export class Recovery {
 
       await this.proofs.consume(tx, proof);
 
-      return completeEnrollment(tx, user, grant, sid, 'password');
+      return completeEnrollment(tx, user, grant, sid, { method: 'password' });
     });
   }
 }

@@ -29,6 +29,9 @@ Google account unification, TOTP and backup codes, restricted recovery/device
 enrollment, and method/session management under `/auth`, backed by PostgreSQL. Unknown routes and
 application errors return fixed responses. See the [API guide](../apps/web/api/README.md)
 for the schema, migration commands and managed/inherited ownership contract.
+Sessions expire 30 days after creation. The `SameSite=Lax` cookie lets SSR
+recognize an existing session on a cross-site top-level GET. API mutations
+require the configured origin and a session-bound CSRF token.
 
 `backend-shared` exposes the pinned `injection-js` DI surface and database/SMTP
 resource tokens. Auth composes a graph per runtime, with property-injected services

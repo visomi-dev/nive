@@ -33,8 +33,8 @@ export class LanguageSwitcher {
   readonly locale = inject(LOCALE_ID);
 
   // Compile-time locales use separate bundles, so switching language requires document navigation.
-  readonly english = computed(() => '/app/en' + this.localizedPath());
-  readonly spanish = computed(() => '/app/es' + this.localizedPath());
+  readonly english = computed(() => `/app/en${this.localizedPath()}`);
+  readonly spanish = computed(() => `/app/es${this.localizedPath()}`);
 
   readonly languages = [
     { code: 'en', label: 'English' },
@@ -48,7 +48,7 @@ export class LanguageSwitcher {
       const request = this.router.parseUrl(this.url()).queryParams['requestId'];
 
       if (typeof request === 'string' && /^[a-f0-9-]{36}$/.test(request)) {
-        return path + '?requestId=' + encodeURIComponent(request);
+        return `${path}?requestId=${encodeURIComponent(request)}`;
       }
 
       return path;

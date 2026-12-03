@@ -1,8 +1,16 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import {
+  expect,
+  test as base,
+  type BrowserContext,
+  type ConsoleMessage,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
@@ -26,6 +34,21 @@ async function isolatedPool(): Promise<Pool> {
   }
 
   return new Pool({ connectionString: url.toString() });
+}
+
+export async function expireVaultPairing(requestId: string): Promise<void> {
+  const pool = await isolatedPool();
+
+  try {
+    const result = await pool.query(
+      'UPDATE vault_key_challenges SET expires_at = now() WHERE id = $1 AND consumed_at IS NULL',
+      [requestId],
+    );
+
+    expect(result.rowCount).toBe(1);
+  } finally {
+    await pool.end();
+  }
 }
 
 export async function expireEmailVerification(email: string): Promise<void> {
@@ -56,6 +79,20 @@ export async function expireAuthentication(email: string): Promise<void> {
   } finally {
     await pool.end();
   }
+}
+
+export async function saveRecoveryKey(page: Page) {
+  const download = page.waitForEvent('download');
+
+  await page.getByRole('link', { name: 'Download recovery key (.txt)', exact: true }).click();
+
+  const file = await download;
+
+  expect(file.suggestedFilename()).toMatch(/^vault-recovery-[a-f0-9-]+\.txt$/);
+
+  await page.getByRole('button', { name: 'I saved my recovery key', exact: true }).click();
+
+  return file;
 }
 
 export function vaultUnlockUrl(workspace: string | URL): string {
@@ -125,6 +162,23 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
   return { cdp, credentialIds };
 }
 
+/** Several full journeys run in seconds on one synthetic client. Respect the gateway's real one-minute budget. */
+export async function waitForRequestWindow(): Promise<void> {
+  const pool = await isolatedPool();
+
+  try {
+    const result = await pool.query<{ remaining: number }>(
+      `SELECT COALESCE(CEIL(EXTRACT(EPOCH FROM (max(expires_at) - now())) * 1000), 0)::int AS remaining
+       FROM auth_rate_limits WHERE key <> 'global' AND attempts >= 24
+         AND expires_at BETWEEN now() AND now() + interval '1 minute'`,
+    );
+
+    await delay(result.rows[0].remaining);
+  } finally {
+    await pool.end();
+  }
+}
+
 async function resetLimits(): Promise<void> {
   const pool = await isolatedPool();
 
@@ -160,7 +214,7 @@ export async function continueAfterSignup(page: Page): Promise<void> {
     page.getByRole('heading', { name: 'What would you like to organize first?', exact: true }),
   ).toBeVisible();
 
-  await page.getByRole('link', { name: 'Continue to Nive', exact: true }).click();
+  await page.getByRole('link', { name: 'Start without files', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 }
@@ -214,13 +268,59 @@ export async function passwordStart(page: Page, email: string, value = password)
   await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
 }
 
-export const test = base.extend<{ rateLimitIsolation: void }>({
-  rateLimitIsolation: [
-    async ({ context }, use, info) => {
-      // Separate journeys share a test gateway but represent distinct clients.
-      const address = `198.18.${info.workerIndex}.${++clientSequence}`;
+export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void }>({
+  consoleErrors: [
+    async ({ browser }, use, info) => {
+      const contexts = new Set<BrowserContext>();
+      const pageNumbers = new Map<Page, number>();
+      const errors: string[] = [];
+      const record = (message: ConsoleMessage) => {
+        const page = message.page();
 
-      await context.setExtraHTTPHeaders({ 'x-forwarded-for': address });
+        if (message.type() !== 'error' || !page) {
+          return;
+        }
+
+        const number = pageNumbers.get(page) ?? pageNumbers.size + 1;
+
+        pageNumbers.set(page, number);
+        // Capture text from synthetic journeys without fetching console arguments or network payloads.
+        errors.push(`[Page ${number}] ${message.text()}`);
+      };
+      const observe = (context: BrowserContext) => {
+        contexts.add(context);
+        context.on('console', record);
+      };
+
+      browser.on('context', observe);
+
+      try {
+        await use();
+      } finally {
+        browser.off('context', observe);
+        for (const context of contexts) {
+          context.off('console', record);
+        }
+
+        if (info.status !== 'skipped' && info.status !== info.expectedStatus && errors.length > 0) {
+          const path = info.outputPath('browser-console-errors.txt');
+
+          await writeFile(path, `${errors.join('\n')}\n`);
+
+          await info.attach('browser-console-errors', { path, contentType: 'text/plain' });
+
+          await unlink(path);
+        }
+      }
+    },
+    { auto: true },
+  ],
+  rateLimitIsolation: [
+    async ({ consoleErrors: _consoleErrors, context }, use, info) => {
+      // Separate journeys share a test gateway but represent distinct clients.
+      const clientAddress = `198.18.${info.workerIndex}.${++clientSequence}`;
+
+      await context.setExtraHTTPHeaders({ 'x-forwarded-for': clientAddress });
 
       await resetLimits();
 

@@ -68,15 +68,15 @@ globalThis.fetch = async (input, init) => {
           return;
         }
 
-        const headers = new Headers();
+        const responseHeaders = new Headers();
 
         for (const [name, value] of Object.entries(response.headers)) {
           if (value !== undefined) {
-            headers.set(name, typeof value === 'string' ? value : value.join(', '));
+            responseHeaders.set(name, typeof value === 'string' ? value : value.join(', '));
           }
         }
 
-        resolve(new Response(Readable.toWeb(response) as unknown as BodyInit, { status, headers }));
+        resolve(new Response(Readable.toWeb(response) as unknown as BodyInit, { status, headers: responseHeaders }));
       },
     );
 

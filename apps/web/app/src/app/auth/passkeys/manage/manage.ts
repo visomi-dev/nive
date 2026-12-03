@@ -111,7 +111,7 @@ export class ManagePasskeys {
 
             await this.reload();
           },
-          { name: 'rename:' + id },
+          { name: `rename:${id}` },
         ),
       onInvalid: focusInvalid,
     });
@@ -132,7 +132,7 @@ export class ManagePasskeys {
           await this.navigation.complete();
         }
       },
-      { name: 'remove:' + id },
+      { name: `remove:${id}` },
     );
   }
 

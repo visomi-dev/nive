@@ -124,14 +124,15 @@ for (const file of brand.files) {
   const expected = await readFile(new URL(`../../assets/brand/${file}`, import.meta.url));
 
   assert.equal(response.status, 200);
-  assert.match(
-    response.headers.get('content-type'),
-    file.endsWith('.png')
-      ? /image\/png/
-      : file.endsWith('.svg')
-        ? /image\/svg\+xml/
-        : /application\/(?:x-pem-file|x-x509-ca-cert|octet-stream)/,
-  );
+  let contentType = /application\/(?:x-pem-file|x-x509-ca-cert|octet-stream)/;
+
+  if (file.endsWith('.png')) {
+    contentType = /image\/png/;
+  } else if (file.endsWith('.svg')) {
+    contentType = /image\/svg\+xml/;
+  }
+
+  assert.match(response.headers.get('content-type'), contentType);
   assert.match(response.headers.get('cache-control'), /max-age=31536000/);
   assert.match(response.headers.get('cache-control'), /immutable/);
   assert.equal(response.headers.get('cross-origin-resource-policy'), 'cross-origin');

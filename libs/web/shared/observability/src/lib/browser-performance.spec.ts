@@ -60,7 +60,7 @@ function fixture(allowedAtStartup = true, application: BrowserApplication = 'web
     subscribe(listener) {
       notify = listener;
 
-      return () => undefined;
+      return noop;
     },
     blocked: () => false,
     decided: () => true,
@@ -218,3 +218,5 @@ describe('performance reporting lifecycle', () => {
     site.reporter.stop();
   });
 });
+
+const noop = () => undefined;

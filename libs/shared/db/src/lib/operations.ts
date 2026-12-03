@@ -26,7 +26,7 @@ export function operationTimestamp(id: string): number {
 
 /** The runtime supplies a cryptographically secure random source. No sorting/monotonicity claim. */
 export function createOperationId(
-  source: { getRandomValues(value: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> },
+  source: { getRandomValues: (value: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> },
   now = Date.now(),
 ): string {
   if (!Number.isSafeInteger(now) || now < 0 || now > 0xffffffffffff) {

@@ -16,7 +16,7 @@ const open = controls?.querySelector<HTMLButtonElement>('[data-open]');
 
 function syncReports(): void {
   if (open) {
-    open.hidden = !!consent.permit() || !reporter?.pending().length;
+    open.hidden = Boolean(consent.permit()) || !reporter?.pending().length;
   }
 }
 
@@ -49,8 +49,6 @@ function reportAfterLoad(report: BrowserErrorReport, permit: string | undefined)
       }
 
       ready.remember(report, capturedAt);
-
-      return;
     })
     .catch(ignoreImportFailure);
 }
@@ -100,7 +98,7 @@ if (languageLink) {
 
   // Fragments never reach SSR; enhance the native link without intercepting navigation.
   const preserveFragment = () => {
-    languageLink.setAttribute('href', path + window.location.hash);
+    languageLink.setAttribute('href', path + location.hash);
   };
 
   preserveFragment();
@@ -122,8 +120,17 @@ if (notice && (settings || !consent.decided())) {
     }
 
     accept.disabled = consent.blocked();
-    status.textContent =
-      status.dataset[accept.disabled ? 'blocked' : grant ? 'on' : consent.decided() ? 'off' : ''] ?? '';
+    let statusKey: 'blocked' | 'on' | 'off' | '';
+
+    if (accept.disabled) {
+      statusKey = 'blocked';
+    } else if (grant) {
+      statusKey = 'on';
+    } else {
+      statusKey = consent.decided() ? 'off' : '';
+    }
+
+    status.textContent = status.dataset[statusKey] ?? '';
   };
 
   notice.hidden = false;
@@ -134,22 +141,24 @@ if (notice && (settings || !consent.decided())) {
     consent.decide(true);
     const grant = fresh && consent.permit();
 
-    if (grant) {
-      let startedAt = performance.now();
-
-      window.addEventListener(
-        'pagehide',
-        () => {
-          startedAt = -Infinity;
-        },
-        { once: true },
-      );
-      const confirmation = import('./consent-confirmation');
-
-      void confirmation
-        .then(({ confirmConsent }) => confirmConsent(notice.parentElement!, consent, grant, startedAt))
-        .catch(ignoreImportFailure);
+    if (!grant) {
+      return;
     }
+
+    let startedAt = performance.now();
+
+    window.addEventListener(
+      'pagehide',
+      () => {
+        startedAt = -Infinity;
+      },
+      { once: true },
+    );
+    const confirmation = import('./consent-confirmation');
+
+    void confirmation
+      .then(({ confirmConsent }) => confirmConsent(notice.parentElement!, consent, grant, startedAt))
+      .catch(ignoreImportFailure);
   };
   consent.subscribe(sync);
   sync();

@@ -1,4 +1,4 @@
-import type { createBrowserReporter } from '@visomi-stack/web-shared-observability';
+import type { BrowserErrorReport, createBrowserReporter } from '@visomi-stack/web-shared-observability';
 
 export function connectBrowserPrivacy(controls: Element, reporter: ReturnType<typeof createBrowserReporter>): void {
   const dialog = controls.querySelector('dialog')!;
@@ -18,7 +18,7 @@ export function connectBrowserPrivacy(controls: Element, reporter: ReturnType<ty
   let sending = false;
 
   function sync(): void {
-    const automatic = !!consent.permit();
+    const automatic = Boolean(consent.permit());
     const pending = automatic ? [] : reporter.pending();
 
     reports.hidden = !pending.length;
@@ -37,15 +37,7 @@ export function connectBrowserPrivacy(controls: Element, reporter: ReturnType<ty
           report.kind === 'unknown' ? (template.dataset['unknownKind'] ?? '') : report.kind;
         item.querySelector('[data-screen]')!.textContent = template.dataset[report.screen] ?? '';
         send.disabled = sending;
-        send.addEventListener('click', async () => {
-          sending = true;
-          sync();
-          const sent = await reporter.sendPending(report);
-
-          feedback.textContent = feedback.dataset[sent ? 'sent' : 'failed'] ?? '';
-          sending = false;
-          sync();
-        });
+        send.addEventListener('click', () => sendReport(report));
         item.querySelector('[data-discard]')!.addEventListener('click', () => {
           close.focus();
           feedback.textContent = '';
@@ -55,6 +47,18 @@ export function connectBrowserPrivacy(controls: Element, reporter: ReturnType<ty
         return item;
       }),
     );
+  }
+
+  function sendReport(report: BrowserErrorReport): void {
+    sending = true;
+    sync();
+    reporter.sendPending(report).then(showReportResult, () => showReportResult(false));
+  }
+
+  function showReportResult(sent: boolean): void {
+    feedback.textContent = feedback.dataset[sent ? 'sent' : 'failed'] ?? '';
+    sending = false;
+    sync();
   }
 
   close.addEventListener('click', () => dialog.close());

@@ -16,11 +16,13 @@ let directory: string | undefined;
 afterEach(async () => {
   vi.unstubAllEnvs();
 
-  if (directory) {
-    await rm(directory, { recursive: true, force: true });
-
-    directory = undefined;
+  if (!directory) {
+    return;
   }
+
+  await rm(directory, { recursive: true, force: true });
+
+  directory = undefined;
 });
 
 describe('shared Playwright telemetry fixture', () => {

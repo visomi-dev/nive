@@ -29,23 +29,28 @@ async function configuredRules(cwd = workspace) {
 }
 
 describe('workspace lint configuration', () => {
+  // The first ESLint run cold-starts the TypeScript project service for typed linting.
   it.each([
     { name: 'root hooks', cwd: workspace },
     { name: 'Nx project tasks', cwd: resolve(workspace, 'apps/web/app-e2e') },
-  ])('keeps testing package imports in the dependency group for $name', async ({ cwd }) => {
-    const source = [
-      "import { expect } from '@playwright/test';",
-      "import { readMailCode } from '@visomi-stack/dev-testing';",
-      "import { testPostgres } from '@visomi-stack/dev-testing/postgres';",
-      '',
-      "import { test } from './support/fixtures';",
-      '',
-    ].join('\n');
-    const { linter, config } = await configuredRules(cwd);
-    const messages = linter.verify(source, config, { filename });
+  ])(
+    'keeps testing package imports in the dependency group for $name',
+    async ({ cwd }) => {
+      const source = [
+        "import { expect } from '@playwright/test';",
+        "import { readMailCode } from '@visomi-stack/dev-testing';",
+        "import { testPostgres } from '@visomi-stack/dev-testing/postgres';",
+        '',
+        "import { test } from './support/fixtures';",
+        '',
+      ].join('\n');
+      const { linter, config } = await configuredRules(cwd);
+      const messages = linter.verify(source, config, { filename });
 
-    expect(messages).toEqual([]);
-  });
+      expect(messages).toEqual([]);
+    },
+    30_000,
+  );
 
   it.each([
     'export type Options = { autoProvided: boolean };',
@@ -53,8 +58,8 @@ describe('workspace lint configuration', () => {
     'export const options = { autoProvided: false };',
   ])('requires and fixes a blank line after %s before a decorated class', async (declaration) => {
     const service = '@Service({ autoProvided: false })\nexport class Example {}\n';
-    const invalid = declaration + '\n' + service;
-    const valid = declaration + '\n\n' + service;
+    const invalid = `${declaration}\n${service}`;
+    const valid = `${declaration}\n\n${service}`;
     const { linter, config } = await configuredRules();
     const messages = linter.verify(invalid, config, { filename });
 

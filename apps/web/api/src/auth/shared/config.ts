@@ -26,16 +26,8 @@ export function authConfig(input: {
     throw new Error('auth_configuration_invalid');
   }
 
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
-
   if (
-    origin.origin !== input.origin ||
-    origin.username ||
-    origin.password ||
-    (origin.protocol !== 'https:' && !(local && origin.protocol === 'http:')) ||
-    !input.rpId ||
-    (!local && !input.rpId.includes('.')) ||
-    !(origin.hostname === input.rpId || origin.hostname.endsWith(`.${input.rpId}`)) ||
+    !validOrigin(origin, input.origin, input.rpId) ||
     typeof input.secret !== 'string' ||
     Buffer.byteLength(input.secret) < 32
   ) {
@@ -47,8 +39,24 @@ export function authConfig(input: {
     secure: origin.protocol === 'https:',
     cookieName: origin.protocol === 'https:' ? '__Host-visomi.sid' : 'visomi.sid',
     flowMaxAge: 10 * 60_000,
-    sessionMaxAge: 8 * 60 * 60_000,
+    sessionMaxAge: 30 * 24 * 60 * 60_000,
     challengeMaxAge: 3 * 60_000,
     freshMaxAge: 5 * 60_000,
   });
+}
+
+function validOrigin(origin: URL, configured: string, rpId: string): boolean {
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+
+  const protocolAllowed = origin.protocol === 'https:' || (local && origin.protocol === 'http:');
+
+  return (
+    origin.origin === configured &&
+    !origin.username &&
+    !origin.password &&
+    protocolAllowed &&
+    Boolean(rpId) &&
+    (local || rpId.includes('.')) &&
+    (origin.hostname === rpId || origin.hostname.endsWith(`.${rpId}`))
+  );
 }

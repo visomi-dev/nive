@@ -20,7 +20,7 @@ it('validates intake before the persistence boundary and returns only aggregate 
   expect(summary).toEqual({ state: 'ready', period: 7, firstDay: '2026-11-11', days });
 
   await withReceiver(service, async (url) => {
-    const configuration = await fetch(url + '/config');
+    const configuration = await fetch(`${url}/config`);
     const payload = await configuration.json();
     const send = (body: object, headers: Record<string, string> = {}) =>
       fetch(url, {
@@ -67,7 +67,7 @@ it('keeps disabled dispatch inert and reports an unavailable database without fo
 
   await withReceiver(disabled, async (url) => {
     const ignored = await fetch(url, { ...post, body: '{' });
-    const config = await fetch(url + '/config');
+    const config = await fetch(`${url}/config`);
     const payload = await config.json();
 
     expect(ignored.status).toBe(204);
@@ -75,9 +75,9 @@ it('keeps disabled dispatch inert and reports an unavailable database without fo
   });
 
   await withReceiver(missing, async (url) => {
-    const missing = await fetch(url, post);
+    const missingResponse = await fetch(url, post);
 
-    expect(missing.status).toBe(503);
+    expect(missingResponse.status).toBe(503);
   });
 
   await withReceiver(failing, async (url) => {
