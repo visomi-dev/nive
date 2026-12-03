@@ -354,6 +354,18 @@
         <source>Try Google again</source>
         <target>Volver a intentar con Google</target>
       </trans-unit>
+      <trans-unit id="authGoogleLinkProgress" datatype="html">
+        <source>Linking your Google account…</source>
+        <target>Vinculando tu cuenta de Google…</target>
+      </trans-unit>
+      <trans-unit id="authGoogleReauthProgress" datatype="html">
+        <source>Confirming with Google…</source>
+        <target>Confirmando con Google…</target>
+      </trans-unit>
+      <trans-unit id="authGoogleSignInProgress" datatype="html">
+        <source>Signing in with Google…</source>
+        <target>Iniciando sesión con Google…</target>
+      </trans-unit>
       <trans-unit id="authManageGoogle" datatype="html">
         <source>Manage Google</source>
         <target>Administrar Google</target>

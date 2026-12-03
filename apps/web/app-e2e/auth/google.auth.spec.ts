@@ -233,7 +233,19 @@ for (const locale of ['en', 'es']) {
       await page.goto(`/app/${locale}/auth/sign-in`);
 
       const provider = page.getByRole('button', { name: 'Synthetic Google account', exact: true });
+      const providerMount = page.locator('button[data-google-locale]');
       const container = page.locator('app-google-button div[aria-busy]');
+      const passkey = page.getByRole('button', {
+        name: locale === 'en' ? 'Sign in with a passkey' : 'Iniciar sesión con una clave de acceso',
+        exact: true,
+      });
+      const password = page.getByRole('link', {
+        name: locale === 'en' ? 'Use a password' : 'Usar contraseña',
+        exact: true,
+      });
+      const progress = page.getByRole('status').filter({
+        hasText: locale === 'en' ? 'Signing in with Google…' : 'Iniciando sesión con Google…',
+      });
 
       await expect(provider).toHaveAttribute('data-google-locale', locale);
 
@@ -252,9 +264,9 @@ for (const locale of ['en', 'es']) {
           .poll(async () => {
             const configuredWidth = await provider.getAttribute('data-google-width');
             const configured = Number(configuredWidth);
-            const measured = await page
-              .locator('app-sign-in > section > button')
-              .evaluate((element) => Math.min(400, Math.floor(element.getBoundingClientRect().width)));
+            const measured = await passkey.evaluate((element) =>
+              Math.min(400, Math.floor(element.getBoundingClientRect().width)),
+            );
             const visible = await provider.boundingBox();
 
             return configured === measured && Math.abs((visible?.width ?? 0) - measured) <= 1;
@@ -278,16 +290,24 @@ for (const locale of ['en', 'es']) {
 
         await expect(container).toHaveAttribute('aria-busy', 'true');
 
-        await expect(page.getByRole('status', { name: /Working|Procesando/ })).toHaveCount(1);
+        await expect(progress).toBeVisible();
+
+        await expect(page.locator('app-sign-in h1')).toBeFocused();
+
+        await expect(passkey).toBeHidden();
+
+        await expect(password).toBeHidden();
+
+        await expect(providerMount).toBeHidden();
 
         await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
 
         await page.setViewportSize({ width: 390, height: 844 });
 
-        await expect(provider).toHaveAttribute('data-renders', rendered!);
+        await expect(providerMount).toHaveAttribute('data-renders', rendered!);
 
-        // A callback can arrive twice even though the parent makes the provider inert.
-        await provider.evaluate((element: HTMLButtonElement) => element.click());
+        // GIS can deliver a duplicate even while the options are hidden.
+        await providerMount.evaluate((element: HTMLButtonElement) => element.click());
 
         await expect.poll(() => attempts).toBe(1);
 
@@ -301,6 +321,12 @@ for (const locale of ['en', 'es']) {
       });
 
       await expect(retry).toBeEnabled();
+
+      await expect(progress).toBeHidden();
+
+      await expect(passkey).toBeVisible();
+
+      await expect(password).toBeVisible();
 
       await expect(container).toHaveAttribute('aria-busy', 'false');
 

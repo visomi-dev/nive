@@ -12,6 +12,7 @@ import { Session } from '../../session/session';
 import type { Pending, SessionView } from '../../session/models';
 import { CodeEntry } from '../../shared/code-entry/code-entry';
 import { GoogleButton } from '../google-button/google-button';
+import { GoogleProgress } from '../google-progress/google-progress';
 import { Google } from '../google';
 
 @Component({
@@ -26,6 +27,7 @@ import { Google } from '../google';
     RouterLink,
     AuthFeedback,
     GoogleButton,
+    GoogleProgress,
     CodeEntry,
     Alert,
   ],

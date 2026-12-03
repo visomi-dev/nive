@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { RouterLink, Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Button, Heading, Text, Link, Alert } from '../../../ui';
@@ -10,18 +10,29 @@ import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthNavigation } from '../../shared/navigation';
 import { Journey } from '../../shared/journey';
 import { GoogleButton } from '../../google/google-button/google-button';
+import { GoogleProgress } from '../../google/google-progress/google-progress';
 import type { Pending, SessionView } from '../../session/models';
 import { Passkeys } from '../passkeys';
 
 @Component({
   selector: 'app-sign-in',
-  imports: [NavigationHeading, Button, Heading, Text, Link, Alert, RouterLink, AuthFeedback, GoogleButton],
+  imports: [
+    NavigationHeading,
+    Button,
+    Heading,
+    Text,
+    Link,
+    Alert,
+    RouterLink,
+    AuthFeedback,
+    GoogleButton,
+    GoogleProgress,
+  ],
   providers: [Action, AuthHttp, Passkeys],
   templateUrl: './sign-in.html',
 })
 export class SignIn {
   private readonly keys = inject(Passkeys);
-  private readonly router = inject(Router);
   private readonly journey = inject(Journey);
 
   readonly session = inject(Session);
@@ -55,17 +66,6 @@ export class SignIn {
   }
 
   google(result: SessionView | (Pending & { factor: 'email' })): void {
-    void this.action.run(
-      async () => {
-        if ('access' in result) {
-          await this.navigation.complete();
-        } else {
-          this.journey.start('google', result);
-
-          await this.router.navigate(['/auth/google/verify-email'], { queryParams: this.navigation.returnQuery() });
-        }
-      },
-      { name: 'provider' },
-    );
+    void this.action.run(() => this.navigation.completeGoogle(result, this.journey), { name: 'provider' });
   }
 }

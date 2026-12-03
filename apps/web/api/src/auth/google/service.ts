@@ -14,7 +14,6 @@ import {
   lastMethod,
   lockEmail,
   lockIdentity,
-  lockSession,
   principal,
   requireFull,
   updatedPrincipal,
@@ -246,8 +245,6 @@ export class Google {
             [user] = result4;
           }
         }
-
-        await lockSession(tx, sid);
       }
 
       const flow = await this.proofs.locked(tx, sid, id, candidate.purpose);

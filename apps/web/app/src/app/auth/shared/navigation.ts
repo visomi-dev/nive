@@ -4,8 +4,10 @@ import { Router, type UrlTree } from '@angular/router';
 
 import { welcomeEntry } from '../../onboarding/welcome-entry';
 import { Session } from '../session/session';
-import type { Notified } from '../session/models';
+import type { Notified, Pending, SessionView } from '../session/models';
 import { destination, safeReturnTo } from '../session/navigation';
+
+import type { Journey } from './journey';
 
 @Service()
 export class AuthNavigation {
@@ -37,24 +39,39 @@ export class AuthNavigation {
     return this.router.parseUrl(this.returnPath() ?? '/security');
   }
 
-  async complete(result?: Notified, newPersonalAccount?: string): Promise<void> {
+  async complete(result?: Notified, newPersonalAccount?: string): Promise<boolean> {
     this.failedNotification.set(result?.notificationSent === false);
 
     const full = this.session.full();
     const returnTo = full ? this.returnPath() : null;
 
     if (full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount) {
-      await this.router.navigateByUrl('/welcome', { info: welcomeEntry(newPersonalAccount), replaceUrl: true });
-
-      return;
+      return this.router.navigateByUrl('/welcome', { info: welcomeEntry(newPersonalAccount), replaceUrl: true });
     }
 
-    await this.router.navigateByUrl(
+    return this.router.navigateByUrl(
       this.session.status() !== 'ready'
         ? '/auth/sign-in'
         : full
           ? (returnTo ?? '/home')
           : destination(this.session.snapshot()),
     );
+  }
+
+  async completeGoogle(result: SessionView | (Pending & { factor: 'email' }), journey: Journey): Promise<void> {
+    let navigation: Promise<boolean>;
+
+    if ('access' in result) {
+      navigation = this.complete();
+    } else {
+      journey.start('google', result);
+      navigation = this.router.navigate(['/auth/google/verify-email'], { queryParams: this.returnQuery() });
+    }
+
+    const navigated = await navigation;
+
+    if (!navigated) {
+      throw new Error('navigation_cancelled');
+    }
   }
 }

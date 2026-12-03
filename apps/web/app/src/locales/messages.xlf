@@ -413,6 +413,27 @@
           <context context-type="linenumber">6,9</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authGoogleLinkProgress" datatype="html">
+        <source>Linking your Google account…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/google/google-progress/google-progress.html</context>
+          <context context-type="linenumber">7,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleReauthProgress" datatype="html">
+        <source>Confirming with Google…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/google/google-progress/google-progress.html</context>
+          <context context-type="linenumber">10,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleSignInProgress" datatype="html">
+        <source>Signing in with Google…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/google/google-progress/google-progress.html</context>
+          <context context-type="linenumber">13,18</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="authManageGoogle" datatype="html">
         <source>Manage Google</source>
         <context-group purpose="location">

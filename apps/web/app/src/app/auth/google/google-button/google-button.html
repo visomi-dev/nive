@@ -4,7 +4,7 @@
     <div
       #button
       class="col-start-1 row-start-1 grid min-h-11 w-full min-w-0 items-center scheme-light"
-      [class.invisible]="loading()"
+      [class.invisible]="loading() || submitted()"
       [attr.aria-busy]="pending() || loading()"
     ></div>
 
@@ -15,7 +15,7 @@
 
   <app-auth-feedback [action]="action" [indicator]="false" />
 
-  @if (action.error() || action.pending() === 'retry') {
+  @if ((submitted() && !disabled()) || action.error() || action.pending() === 'retry') {
     <button
       appUI
       variant="secondary"

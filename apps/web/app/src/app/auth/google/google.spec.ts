@@ -1,16 +1,20 @@
 import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { CSP_NONCE } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { CSP_NONCE, Component, computed, signal, type Type } from '@angular/core';
+import { Router, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 
 import { AuthHttp } from '../shared/http';
-import { Session } from '../session/session';
+import { Journey } from '../shared/journey';
+import type { SessionSnapshot, SessionView } from '../session/models';
+import { anonymousSession, Session } from '../session/session';
+import { SignIn } from '../passkeys/sign-in/sign-in';
+import { SignUp } from '../passkeys/sign-up/sign-up';
 
 import { Google } from './google';
 import { GoogleButton } from './google-button/google-button';
 
-const session = {
+const session: SessionView = {
   authenticated: true,
   user: { id: 'synthetic', email: 'demo@example.test', emailVerified: true },
   access: 'full',
@@ -25,9 +29,11 @@ const initialize = vi.fn((options: { callback: typeof callback }) => {
 const renderButton = vi.fn();
 const disconnect = vi.fn();
 let cancellation: AbortController;
+let snapshot: ReturnType<typeof signal<SessionSnapshot>>;
 
 beforeEach(() => {
   cancellation = new AbortController();
+  snapshot = signal(anonymousSession);
   vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(320);
   vi.stubGlobal(
     'ResizeObserver',
@@ -48,17 +54,165 @@ beforeEach(() => {
       provideHttpClientTesting(),
       AuthHttp,
       Google,
+      Journey,
       {
         provide: Session,
         useValue: {
-          accept: vi.fn(),
+          accept: (value: SessionView) => snapshot.set(value),
           load: vi.fn().mockResolvedValue(undefined),
           token: vi.fn().mockResolvedValue('synthetic-csrf'),
           operationVersion: () => 0,
           cancellation: () => cancellation.signal,
+          snapshot,
+          full: computed(() => snapshot().access === 'full'),
+          status: () => 'ready',
+          providers: () => ({ google: { enabled: true } }),
+          providersLoading: () => false,
         },
       },
     ],
+  });
+});
+
+@Component({ template: '' })
+class Destination {}
+
+const emailChallenge = { flowId: 'synthetic-email-flow', factor: 'email', expiresAt: '2099-01-01T00:00:00Z' };
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+
+  return { promise, resolve };
+}
+
+async function startSignIn(page: Type<SignIn | SignUp>) {
+  const fixture = TestBed.createComponent(page);
+  const http = TestBed.inject(HttpTestingController);
+  const root = fixture.nativeElement as HTMLElement;
+  const status = () => root.querySelector('app-google-progress [role="status"]');
+
+  fixture.detectChanges();
+
+  const start = await vi.waitFor(() => http.expectOne('/api/auth/google/start'));
+
+  start.flush({ flowId: 'synthetic-flow', clientId: 'synthetic-client', nonce: 'synthetic-nonce' });
+
+  await fixture.whenStable();
+
+  await vi.waitFor(() => expect(renderButton).toHaveBeenCalledOnce());
+
+  expect(status()?.textContent?.trim()).toBe('');
+
+  callback({ credential: 'synthetic-id-token' });
+
+  const complete = await vi.waitFor(() => http.expectOne('/api/auth/google/complete'));
+
+  fixture.detectChanges();
+
+  const expectProgress = () => {
+    expect(status()?.textContent?.trim()).toBe('Signing in with Google…');
+    expect(root.querySelector('app-google-button')?.closest('[inert]')?.classList.contains('invisible')).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('h1'));
+  };
+
+  expectProgress();
+
+  return { fixture, root, status, complete, expectProgress };
+}
+
+describe.each([
+  ['sign-in', SignIn],
+  ['sign-up', SignUp],
+] as const)('%s Google completion', (_name, page) => {
+  it.each([
+    ['home', session],
+    ['auth/google/verify-email', emailChallenge],
+  ] as const)('keeps progress visible while navigating to %s', async (path, result) => {
+    const router = TestBed.inject(Router);
+    const guard = deferred<boolean>();
+    const lazy = deferred<typeof Destination>();
+    const canActivate = vi.fn(() => guard.promise);
+    const loadComponent = vi.fn(() => lazy.promise);
+
+    router.resetConfig([{ path, canActivate: [canActivate], loadComponent }]);
+
+    const { fixture, complete, expectProgress, status } = await startSignIn(page);
+
+    complete.flush(result);
+
+    await vi.waitFor(() => expect(canActivate).toHaveBeenCalledOnce());
+
+    fixture.detectChanges();
+    expectProgress();
+
+    guard.resolve(true);
+
+    await vi.waitFor(() => expect(loadComponent).toHaveBeenCalledOnce());
+
+    fixture.detectChanges();
+    expectProgress();
+
+    lazy.resolve(Destination);
+
+    await fixture.whenStable();
+
+    expect(router.url).toBe(`/${path}`);
+    expect(status()?.textContent?.trim()).toBe('');
+  });
+
+  it('restores the options and Google retry after a completion request fails', async () => {
+    const { root, complete, status } = await startSignIn(page);
+
+    complete.flush({ error: 'google_token_invalid' }, { status: 401, statusText: 'Unauthorized' });
+
+    await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
+
+    expect(root.querySelector('app-google-button')?.closest('[inert]')).toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t verify these details.');
+    expect(root.querySelector('app-google-button button')?.textContent).toContain('Try Google again');
+    expect(document.activeElement).toBe(root.querySelector('[role="alert"]'));
+  });
+
+  it('restores retry and error feedback when the verification navigation is canceled', async () => {
+    TestBed.inject(Router).resetConfig([
+      { path: 'auth/google/verify-email', canActivate: [() => false], component: Destination },
+    ]);
+
+    const { root, complete, status } = await startSignIn(page);
+
+    complete.flush(emailChallenge);
+
+    await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
+
+    expect(root.querySelector('app-google-button')?.closest('[inert]')).toBeNull();
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.');
+    expect(root.querySelector('app-google-button button')?.textContent).toContain('Try Google again');
+  });
+
+  it('offers to continue the signed-in session after its navigation is canceled', async () => {
+    const router = TestBed.inject(Router);
+    const canActivate = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    router.resetConfig([{ path: 'home', canActivate: [canActivate], component: Destination }]);
+
+    const { root, complete, status } = await startSignIn(page);
+
+    complete.flush(session);
+
+    await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
+
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.');
+
+    const button = root.querySelector('button');
+
+    expect(button?.textContent).toBe('Continue');
+
+    button?.click();
+
+    await vi.waitFor(() => expect(router.url).toBe('/home'));
   });
 });
 

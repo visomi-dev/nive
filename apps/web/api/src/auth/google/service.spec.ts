@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { config, current, flow, session, storage, user } from '../../../tests/support/auth-state';
 import { authService } from '../../../tests/support/injection';
 import { Flows } from '../shared/flows';
+import { digest } from '../shared/secrets';
 
 import { Google } from './service';
 
@@ -98,7 +99,7 @@ it('does not let a provider result skip an SMTP proof attached concurrently', as
     reserve: vi.fn().mockResolvedValue(pending),
     locked: vi.fn().mockResolvedValueOnce(pending).mockResolvedValueOnce(candidate),
   } as unknown as Flows;
-  const f = storage([[], [candidate], [], [], [], [user], [session]]);
+  const f = storage([[], [candidate], [], [], [], [user]]);
   const verify = vi.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockResolvedValue({
     getPayload: () => ({
       iss: 'https://accounts.google.com',
@@ -119,4 +120,27 @@ it('does not let a provider result skip an SMTP proof attached concurrently', as
   } finally {
     verify.mockRestore();
   }
+});
+
+it.each([true, false])('locks the session once during login finish (active: %s)', async (active) => {
+  const code = '123456';
+  const candidate = {
+    ...flow,
+    purpose: 'google_login' as const,
+    data: { issuer: 'https://accounts.google.com', subject: 'subject', providerEmail: user.email },
+    codeHash: digest(config.secret, flow.id, code),
+  };
+  const link = { id: 'synthetic-link', userId: user.id, revokedAt: null };
+  const rows = [[candidate], [candidate], [], [], [link], [user], active ? [session] : [], [candidate], [candidate]];
+  const f = storage(rows);
+  const google = authService(Google, f.db, config);
+  const completion = google.emailComplete(session.sid, candidate.id, code);
+
+  if (active) {
+    await expect(completion).resolves.toMatchObject({ id: user.id, method: 'google' });
+  } else {
+    await expect(completion).rejects.toMatchObject({ code: 'session_expired' });
+  }
+
+  expect(f.run).toHaveBeenCalledTimes(active ? 9 : 7);
 });

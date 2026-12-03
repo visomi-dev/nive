@@ -24,7 +24,7 @@ beforeEach(() => {
   verifyGoogle.mockReset().mockResolvedValue(undefined);
   verifyPassword.mockReset().mockResolvedValue(undefined);
   verifyPasskey.mockReset().mockResolvedValue(undefined);
-  complete.mockReset().mockResolvedValue(undefined);
+  complete.mockReset().mockResolvedValue(true);
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),

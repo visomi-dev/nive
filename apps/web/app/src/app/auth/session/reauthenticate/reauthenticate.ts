@@ -15,6 +15,7 @@ import { requiredMessage, focusInvalid } from '../../shared/form-errors';
 import { Passkeys } from '../../passkeys/passkeys';
 import { Passwords } from '../../password/passwords';
 import { GoogleButton } from '../../google/google-button/google-button';
+import { GoogleProgress } from '../../google/google-progress/google-progress';
 import { Google } from '../../google/google';
 import { Methods, type MethodsView } from '../methods';
 import { Session } from '../session';
@@ -39,6 +40,7 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
     CodeEntry,
     ResendCode,
     GoogleButton,
+    GoogleProgress,
   ],
   providers: [Action, AuthHttp, Methods, Passkeys, Passwords, Google],
   templateUrl: './reauthenticate.html',
@@ -174,8 +176,14 @@ export class Reauthenticate {
 
     if (this.embedded()) {
       this.completed.emit();
-    } else {
-      await this.navigation.complete();
+
+      return;
+    }
+
+    const navigated = await this.navigation.complete();
+
+    if (!navigated) {
+      throw new Error('navigation_cancelled');
     }
   }
 
