@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import { expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
 
 const directory = '/app/en/vault';
@@ -118,15 +119,8 @@ test('copies a recovery key on mobile and restores the vault by pasting it in an
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
     const note = 'Synthetic note recovered from the clipboard';
-    const stored = page.waitForResponse((response) => response.url().endsWith('/sync/push'));
 
-    await page.getByLabel('Your note', { exact: true }).fill(note);
-
-    const response = await stored;
-
-    expect(response.ok()).toBe(true);
-
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+    await publishLedgerAccount(page, note);
 
     const workspace = page.url();
 
@@ -156,9 +150,9 @@ test('copies a recovery key on mobile and restores the vault by pasting it in an
 
     await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
 
-    await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
+    await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+    await expectLedgerAccount(peer, note);
   } finally {
     await mobile.close();
   }

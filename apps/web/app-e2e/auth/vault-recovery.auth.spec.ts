@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   expect,
   passwordStart,
@@ -47,19 +48,16 @@ async function beginVault(page: Page, label: string) {
   await expect(page.getByRole('button', { name: 'I saved my recovery key' })).toBeDisabled();
 }
 
-async function makeVault(page: Page, label: string, note: string) {
+async function makeVault(page: Page, label: string, account?: string) {
   await beginVault(page, label);
 
   const download = await saveRecoveryKey(page);
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
-  const [stored] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(note),
-  ]);
-
-  expect(stored.ok()).toBe(true);
+  if (account) {
+    await publishLedgerAccount(page, account);
+  }
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
@@ -146,19 +144,19 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
 
     await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-    const open = peer.getByRole('link', { name: 'Open vault note', exact: true });
+    const open = peer.getByRole('link', { name: 'Open vault', exact: true });
 
     await expect(open).toBeVisible({ timeout: 45_000 });
 
     await open.click();
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(oldNote);
+    await expectLedgerAccount(peer, oldNote);
 
     await page.goto(owner.url);
 
     await localPin(page).fill(pin);
 
-    await expect(page.getByLabel('Your note', { exact: true })).toHaveValue(oldNote);
+    await expectLedgerAccount(page, oldNote);
   };
   const selectRecover = async (peer: Page, file: typeof owner.file, peerPin: string) => {
     await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles(file);
@@ -250,17 +248,7 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
 
     await localPin(page).fill(pin);
 
-    const note = page.getByLabel('Your note', { exact: true });
-
-    await expect(note).toBeEditable();
-
-    const stored = page.waitForResponse((response) => response.url().endsWith('/sync/push'));
-
-    await note.fill(newNote);
-
-    const result = await stored;
-
-    expect(result.ok()).toBe(true);
+    await publishLedgerAccount(page, newNote);
 
     await revoked.goto(newNoteUrl.href);
 
@@ -270,7 +258,7 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
       revoked.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
     ).toBeVisible();
 
-    await expect(revoked.getByLabel('Your note', { exact: true })).toHaveCount(0);
+    await expect(openPersonal(revoked)).toHaveCount(0);
 
     const recovered = await spawnProfile('198.19.126.3');
 
@@ -291,15 +279,15 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
 
     await selectRecover(recovered, freshFile, '371054');
 
-    await recovered.getByRole('link', { name: 'Open vault note', exact: true }).click();
+    await recovered.getByRole('link', { name: 'Open vault', exact: true }).click();
 
-    await expect(recovered.getByLabel('Your note', { exact: true })).toHaveValue(oldNote);
+    await expectLedgerAccount(recovered, oldNote);
 
     await recovered.goto(newNoteUrl.href);
 
     await localPin(recovered).fill('371054');
 
-    await expect(recovered.getByLabel('Your note', { exact: true })).toHaveValue(newNote);
+    await expectLedgerAccount(recovered, newNote);
 
     const newcomer = await spawnProfile('198.19.126.4');
 
@@ -309,7 +297,7 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
 
     await localPin(newcomer).fill('104608');
 
-    await expect(newcomer.getByLabel('Your note', { exact: true })).toHaveValue(newNote);
+    await expectLedgerAccount(newcomer, newNote);
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
   }
@@ -320,7 +308,7 @@ test('recovers with the original profile gone and deletes only the selected vaul
 
   const email = await signup(page);
   const first = await makeVault(page, 'Set up my vault', 'Synthetic first vault note');
-  const other = await makeVault(page, 'Create another vault', 'Synthetic independent note');
+  const other = await makeVault(page, 'Create another vault');
   const firstId = new URL(first.url).searchParams.get('scopeId')!;
   const otherId = new URL(other.url).searchParams.get('scopeId')!;
 
@@ -433,22 +421,22 @@ test('recovers with the original profile gone and deletes only the selected vaul
       peer.getByRole('status').filter({ hasText: /couldn’t verify|Private storage is unavailable/ }),
     ).toBeVisible({ timeout: 30_000 });
 
-    await expect(peer.getByRole('link', { name: 'Open vault note', exact: true })).toHaveCount(0, { timeout: 30_000 });
+    await expect(peer.getByRole('link', { name: 'Open vault', exact: true })).toHaveCount(0, { timeout: 30_000 });
 
-    await test.step('Retry committed recovery and open the restored note', async () => {
+    await test.step('Retry committed recovery and read the restored ledger', async () => {
       await localPin(peer).fill(pin);
 
       await confirmPin(peer).fill(pin);
 
       await recover.click();
 
-      const open = peer.getByRole('link', { name: 'Open vault note', exact: true });
+      const open = peer.getByRole('link', { name: 'Open vault', exact: true });
 
       await expect(open).toBeVisible({ timeout: 30_000 });
 
       await open.click({ timeout: 10_000 });
 
-      await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue('Synthetic first vault note');
+      await expectLedgerAccount(peer, 'Synthetic first vault note');
     });
 
     await peer.reload();
@@ -457,7 +445,7 @@ test('recovers with the original profile gone and deletes only the selected vaul
 
     await localPin(peer).fill(pin);
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue('Synthetic first vault note');
+    await expectLedgerAccount(peer, 'Synthetic first vault note');
 
     await peer.goto(directory);
 
@@ -485,7 +473,7 @@ test('recovers with the original profile gone and deletes only the selected vaul
 
     await localPin(peer).fill(pin);
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue('Synthetic first vault note');
+    await expectLedgerAccount(peer, 'Synthetic first vault note');
 
     expect(sentPrivateMaterial).toBe(false);
   } finally {
@@ -530,12 +518,8 @@ test('enrolls recovery on an existing vault and restores it with an existing pas
   await expect(page.getByText('Your recovery key is ready to use.', { exact: true })).toBeVisible();
 
   const updated = 'Synthetic edit after enrolling recovery';
-  const [publication] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(updated),
-  ]);
 
-  expect(publication.ok()).toBe(true);
+  await publishLedgerAccount(page, updated);
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
@@ -578,9 +562,9 @@ test('enrolls recovery on an existing vault and restores it with an existing pas
 
     await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
 
-    await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
+    await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(updated);
+    await expectLedgerAccount(peer, updated);
 
     const after = await credentialIds();
 
@@ -629,12 +613,7 @@ test('recovers a competing setup using one deliberately created passkey after ca
 
     const note = 'Synthetic winning setup';
 
-    const [stored] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-      page.getByLabel('Your note', { exact: true }).fill(note),
-    ]);
-
-    expect(stored.ok()).toBe(true);
+    await publishLedgerAccount(page, note);
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
@@ -693,9 +672,9 @@ test('recovers a competing setup using one deliberately created passkey after ca
 
     await peer.getByRole('button', { name: 'Finish linking with a passkey', exact: true }).click();
 
-    await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
+    await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+    await expectLedgerAccount(peer, note);
 
     const afterRetry = await credentialIds();
 

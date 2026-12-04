@@ -10,6 +10,14 @@ import { Pool } from 'pg';
 import { io } from 'socket.io-client';
 
 import {
+  createLedgerAccount,
+  expectLedgerAccount,
+  ledgerAccount,
+  openPersonal,
+  publishLedgerAccount,
+  vaultSync,
+} from './support/ledger';
+import {
   waitForRequestWindow,
   saveRecoveryKey,
   expect,
@@ -23,7 +31,7 @@ function persistenceRequestBody(request: Request): string {
   return request.url().includes('/api/vault/') ? (request.postData() ?? '') : '';
 }
 
-async function replicaNote(page: Page, objectId: string): Promise<{ pending?: DataEnvelope; stored?: DataEnvelope }> {
+async function replicaLedger(page: Page, objectId: string): Promise<{ pending?: DataEnvelope; stored?: DataEnvelope }> {
   return page.evaluate(async (id) => {
     const databases = await indexedDB.databases();
     const name = databases.find((database) => database.name?.startsWith('visomi-sync:'))?.name;
@@ -129,24 +137,7 @@ async function rejectLoginOnlyWatch(context: BrowserContext, origin: string) {
   }
 }
 
-async function publishNote(page: Page, note: string) {
-  const panel = page.locator('app-vault-page');
-
-  const editor = panel.getByLabel('Your note', { exact: true });
-
-  await expect(editor).toBeEditable();
-
-  const [response] = await Promise.all([
-    page.waitForResponse((candidate) => candidate.url().endsWith('/sync/push')),
-    editor.fill(note),
-  ]);
-
-  expect(response.ok()).toBe(true);
-
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
-}
-
-test('backs up the Vault note to private object storage and restores it only after recipient pairing', async ({
+test('backs up the personal ledger to private object storage and restores it only after recipient pairing', async ({
   page,
   context,
   browser,
@@ -200,20 +191,23 @@ test('backs up the Vault note to private object storage and restores it only aft
   await saveRecoveryKey(page);
 
   const workspace = new URL(page.url());
-  const objectId = workspace.searchParams.get('objectId')!;
-  const editor = panel.getByLabel('Your note', { exact: true });
+  const objectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
-  await expect(editor).toBeEditable();
+  await openPersonal(page).click();
+
+  await expect(page.getByRole('region', { name: 'Accounts and balances', exact: true })).toBeVisible();
+
+  await expect(vaultSync(page)).toHaveText('Vault synced');
 
   await context.setOffline(true);
 
-  await editor.fill(note);
+  await createLedgerAccount(page, note);
 
-  await expect(panel.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
+  await expect(page.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Waiting for backup');
 
-  const source = await replicaNote(page, objectId);
+  const source = await replicaLedger(page, objectId);
 
   expect(source.stored).toBeUndefined();
   expect(source.pending).toBeDefined();
@@ -229,11 +223,13 @@ test('backs up the Vault note to private object storage and restores it only aft
 
   const attemptsBeforePairing = uploads;
 
-  const committed = await replicaNote(page, objectId);
+  const committed = await replicaLedger(page, objectId);
 
   expect(committed.stored).toEqual(uploaded.envelope);
   expect(committed.pending).toBeUndefined();
   const object = await objectFor(workspace.searchParams.get('scopeId')!, objectId, uploaded.envelope);
+
+  await page.goBack();
 
   await panel.getByRole('link', { name: 'Link a device' }).click();
 
@@ -297,7 +293,7 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await expect(outsider.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
 
-    await expect(outsider.getByRole('button', { name: 'Download and restore note' })).toHaveCount(0);
+    await expect(openPersonal(outsider)).toHaveCount(0);
 
     await outsider.goto(vaultUnlockUrl(workspace));
 
@@ -305,7 +301,7 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await expect(outsider.getByRole('button', { name: 'Use a passkey', exact: true })).toHaveCount(0);
 
-    await expect(outsider.getByLabel('Your note', { exact: true })).toHaveCount(0);
+    await expect(openPersonal(outsider)).toHaveCount(0);
 
     await passwordStart(recipient, email);
 
@@ -332,15 +328,13 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await recipient.goto(workspace.href);
 
-    const restore = recipient.getByRole('button', { name: 'Download and restore note' });
+    await expect(recipient.getByText(/To open the vault in this browser/)).toBeVisible();
 
-    await expect(recipient.getByText(/To restore the note on this browser/)).toBeVisible();
-
-    await expect(restore).toHaveCount(0);
+    await expect(openPersonal(recipient)).toHaveCount(0);
 
     await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
 
-    await expect(replicaNote(recipient, objectId)).resolves.toEqual({});
+    await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
     const pullPath = new URL(request.url()).pathname.replace(/\/push$/, '/pull');
     const loginOnlyStatus = await recipient.evaluate(async (path) => {
@@ -439,9 +433,9 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     expect(deniedDelivery.status()).toBe(404);
 
-    await expect(recipient.getByRole('link', { name: 'Open vault note' })).toHaveCount(0);
+    await expect(recipient.getByRole('link', { name: 'Open vault' })).toHaveCount(0);
 
-    await expect(replicaNote(recipient, objectId)).resolves.toEqual({});
+    await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
     await page
       .getByRole('link', { name: 'Review request', exact: true })
@@ -460,7 +454,7 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
 
-    await expect(recipient.getByRole('link', { name: 'Open vault note' })).toBeVisible({ timeout: 25_000 });
+    await expect(recipient.getByRole('link', { name: 'Open vault' })).toBeVisible({ timeout: 25_000 });
 
     const replace = async (body: string) => {
       const result = await s3('PUT', object.key, body);
@@ -472,7 +466,7 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     const [failed] = await Promise.all([
       recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
-      recipient.getByRole('link', { name: 'Open vault note' }).click(),
+      recipient.getByRole('link', { name: 'Open vault' }).click(),
     ]);
 
     await expect(recipient).toHaveURL(workspace.href);
@@ -483,7 +477,7 @@ test('backs up the Vault note to private object storage and restores it only aft
       recipient.getByText('We couldn’t verify the encrypted backup. Your local data is unchanged. Try again later.'),
     ).toBeVisible();
 
-    await expect(replicaNote(recipient, objectId)).resolves.toEqual({});
+    await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
     await replace(object.wire);
 
@@ -498,9 +492,11 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     expect(download.ok()).toBe(true);
 
-    await expect(recipient.getByLabel('Your note', { exact: true })).toHaveValue(note);
+    await openPersonal(recipient).click();
 
-    const restored = await replicaNote(recipient, objectId);
+    await expect(ledgerAccount(recipient, note)).toBeVisible();
+
+    const restored = await replicaLedger(recipient, objectId);
 
     expect(restored.stored).toEqual(uploaded.envelope);
     expect(restored.pending).toBeUndefined();
@@ -511,14 +507,15 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await expect(editor).toHaveValue(note);
+    await openPersonal(page).click();
+
+    await expect(ledgerAccount(page, note)).toBeVisible();
 
     await recipient.setViewportSize({ width: 390, height: 844 });
 
     const indicator = recipient.locator('app-vault-sync-indicator');
     const indicatorStatus = indicator.getByRole('status');
-    const peerPanel = recipient.locator('app-vault-page');
-    const draft = peerPanel.getByLabel('Your note', { exact: true });
+    const recipientUrl = recipient.url();
 
     await expect(indicatorStatus).toHaveText('Vault synced');
 
@@ -535,13 +532,15 @@ test('backs up the Vault note to private object storage and restores it only aft
     });
 
     try {
-      await publishNote(page, nextNote);
+      await publishLedgerAccount(page, nextNote);
 
       await expect.poll(() => hints).toEqual([['vault:changed', 2]]);
 
-      await expect(draft).toHaveValue(note);
+      await expect(ledgerAccount(recipient, note)).toBeVisible();
 
-      await expect(replicaNote(recipient, objectId)).resolves.toEqual(restored);
+      await expect(ledgerAccount(recipient, nextNote)).toHaveCount(0);
+
+      await expect(replicaLedger(recipient, objectId)).resolves.toEqual(restored);
 
       await expect(indicatorStatus).toHaveText('Syncing Vault…');
 
@@ -550,37 +549,39 @@ test('backs up the Vault note to private object storage and restores it only aft
       releasePull();
     }
 
-    await expect(draft).toHaveValue(nextNote);
+    await expect(ledgerAccount(recipient, nextNote)).toBeVisible();
 
     await expect(indicatorStatus).toHaveText('Vault synced');
 
     await expect(indicator.boundingBox()).resolves.toEqual(originalBox);
 
-    await expect(recipient).toHaveURL(workspace.href);
+    await expect(recipient).toHaveURL(recipientUrl);
 
     await recipient.unroute('**/sync/pull');
 
-    const prior = await replicaNote(recipient, objectId);
+    const prior = await replicaLedger(recipient, objectId);
 
     expect(prior.stored?.context.revision).toBe(2);
 
+    const connectionsBeforeLock = vaultConnections;
+
     await recipient.evaluate(() => window.dispatchEvent(new Event('pagehide')));
 
-    await expect(recipient.getByRole('button', { name: 'Use a passkey' })).toBeVisible();
+    await expect(recipient.getByRole('button', { name: 'Unlock with vault passkey' })).toBeVisible();
 
-    await publishNote(page, offlineNote);
+    await publishLedgerAccount(page, offlineNote);
 
-    await expect(draft).toHaveCount(0);
+    await expect(ledgerAccount(recipient, note)).toHaveCount(0);
 
-    await expect(replicaNote(recipient, objectId)).resolves.toEqual(prior);
+    await expect(replicaLedger(recipient, objectId)).resolves.toEqual(prior);
 
     expect(hints).toEqual([['vault:changed', 2]]);
 
-    await recipient.getByRole('button', { name: 'Use a passkey' }).click();
+    await recipient.getByRole('button', { name: 'Unlock with vault passkey' }).click();
 
-    await expect(draft).toHaveValue(offlineNote);
+    await expect(ledgerAccount(recipient, offlineNote)).toBeVisible();
 
-    await expect.poll(() => vaultConnections).toBeGreaterThan(1);
+    await expect.poll(() => vaultConnections).toBeGreaterThan(connectionsBeforeLock);
 
     await expect(indicatorStatus).toHaveText('Vault synced');
 
@@ -596,8 +597,6 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await expect(recipient).toHaveURL(vaultUnlockUrl(localized));
 
-    const restoredPanel = recipient.locator('app-vault-page');
-
     await expect(recipient.getByRole('heading', { name: 'Abre tu bóveda', level: 1 })).toBeVisible();
 
     await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
@@ -608,9 +607,9 @@ test('backs up the Vault note to private object storage and restores it only aft
 
     await locked.getByRole('button', { name: 'Usar passkey', exact: true }).click();
 
-    await expect(restoredPanel.locator('#private-note')).toHaveValue(offlineNote);
+    await expectLedgerAccount(recipient, offlineNote);
 
-    await expect(restoredPanel.getByLabel('Tu nota', { exact: true })).toHaveValue(offlineNote);
+    await expect(openPersonal(recipient)).toBeVisible();
 
     await expect(recipient.locator('header').getByRole('button', { name: /bloquear/i })).toHaveCount(0);
 

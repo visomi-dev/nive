@@ -1,6 +1,6 @@
 import { VaultError } from '@visomi-stack/shared-db';
 
-import { openWithBindingRefresh } from './example-vault-enrollment';
+import { openWithBindingRefresh } from './vault-enrollment';
 
 it.each(['current', 'refresh'])('keeps the original open failure when %s also throws', async (failure) => {
   const original = new VaultError('unsupported-prf');

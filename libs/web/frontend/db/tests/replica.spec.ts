@@ -76,7 +76,7 @@ describe('actual Chromium ciphertext replicas', () => {
             },
           });
 
-          await replica.enqueue(pending);
+          await replica.enqueue(pending, () => undefined);
 
           await replica.pull();
 
@@ -108,6 +108,24 @@ describe('actual Chromium ciphertext replicas', () => {
 
           await replica.resolve(replacement.operationId, null);
 
+          let staleEnqueue = '';
+
+          try {
+            await replica.enqueue(pending, () => undefined);
+          } catch (error) {
+            staleEnqueue = (error as { code: string }).code;
+          }
+
+          let deniedEnqueue = '';
+
+          try {
+            await replica.enqueue(replacement, () => {
+              throw new contracts.VaultError('stale-operation');
+            });
+          } catch (error) {
+            deniedEnqueue = (error as { code: string }).code;
+          }
+
           const empty = await storage.pending('conflict');
           const current = await storage.unit('conflict', context.objectId);
 
@@ -115,6 +133,8 @@ describe('actual Chromium ciphertext replicas', () => {
 
           return {
             wrongOperation,
+            staleEnqueue,
+            deniedEnqueue,
             preserved: preserved?.operationId === pending.operationId,
             oldHead,
             replaced: updated?.operationId === replacement.operationId,
@@ -127,6 +147,8 @@ describe('actual Chromium ciphertext replicas', () => {
 
       expect(result).toEqual({
         wrongOperation: 'revision-conflict',
+        staleEnqueue: 'revision-conflict',
+        deniedEnqueue: 'stale-operation',
         preserved: true,
         oldHead: 'revision-conflict',
         replaced: true,

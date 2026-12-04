@@ -1,5 +1,6 @@
 import type { Page, Request, Response, TestInfo } from '@playwright/test';
 
+import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   saveRecoveryKey,
   expect,
@@ -61,19 +62,6 @@ async function setupVault(page: Page) {
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 }
 
-async function saveNote(page: Page) {
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
-
-  await expect(page.getByLabel('Your note', { exact: true })).toBeEditable();
-
-  const [publication] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(note),
-  ]);
-
-  expect(publication.ok()).toBe(true);
-}
-
 async function setupPinVault(page: Page) {
   await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
@@ -91,7 +79,7 @@ async function setupPinVault(page: Page) {
 
   await saveRecoveryKey(page);
 
-  await expect(page.getByLabel('Your note', { exact: true })).toBeVisible();
+  await expect(openPersonal(page)).toBeVisible();
 }
 
 function expectSignInRedirect(status: number, location: string | undefined, protectedUrl: string) {
@@ -129,7 +117,7 @@ function trackSignInVaultRequests(page: Page) {
   };
 }
 
-test('hard reload locks a configured passkey vault with a live session and keeps the note URL', async ({
+test('hard reload locks a configured passkey vault with a live session and keeps the workspace URL', async ({
   page,
   browser,
   browserName,
@@ -149,15 +137,15 @@ test('hard reload locks a configured passkey vault with a live session and keeps
 
   await saveRecoveryKey(page);
 
-  await saveNote(page);
+  await publishLedgerAccount(page, note);
 
   const url = page.url();
   const unlockUrl = vaultUnlockUrl(url);
-  const editor = page.getByLabel('Your note', { exact: true });
+  const personal = openPersonal(page);
   const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
   const unlock = locked.getByRole('button', { name: 'Use a passkey', exact: true });
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   expect(assertions).toEqual(registered);
 
@@ -170,7 +158,7 @@ test('hard reload locks a configured passkey vault with a live session and keeps
 
   await unlock.click();
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   const beforeReload = [...registered, ...registered];
 
@@ -190,7 +178,7 @@ test('hard reload locks a configured passkey vault with a live session and keeps
 
   await expect(page.locator('app-pin-input')).toHaveCount(0);
 
-  await expect(editor).toHaveCount(0);
+  await expect(personal).toHaveCount(0);
 
   expect(assertions).toEqual(beforeReload);
 
@@ -211,13 +199,13 @@ test('hard reload locks a configured passkey vault with a live session and keeps
 
   await expect(page).toHaveURL(unlockUrl);
 
-  await expect(editor).toHaveCount(0);
+  await expect(personal).toHaveCount(0);
 
   expect(assertions).toEqual(beforeReload);
 
   await unlock.click();
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await expect(page).toHaveURL(url);
 
@@ -259,6 +247,9 @@ test('hard reload locks a configured passkey vault with a live session and keeps
     contentType: 'application/json',
   });
 
+  // The preceding document and sync requests use the first synthetic address’s request budget.
+  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.124.1' });
+
   const beforeSignIn = assertions.length;
   const [verified] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/passkeys/authentication/verify'),
@@ -272,7 +263,7 @@ test('hard reload locks a configured passkey vault with a live session and keeps
 
   await expect(locked).toBeVisible();
 
-  await expect(editor).toHaveCount(0);
+  await expect(personal).toHaveCount(0);
 
   const beforeHome = assertions.length;
 
@@ -303,11 +294,10 @@ test('ordinary reload retains the session before and after passkey unlock on Vau
 
   await saveRecoveryKey(page);
 
-  await saveNote(page);
+  await publishLedgerAccount(page, note);
 
   const url = page.url();
   const locked = vaultUnlockUrl(url);
-  const editor = page.getByLabel('Your note', { exact: true });
   const unlock = page.getByRole('button', { name: 'Use a passkey', exact: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -328,7 +318,7 @@ test('ordinary reload retains the session before and after passkey unlock on Vau
 
   await unlock.click();
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await expect(page).toHaveURL(url);
 
@@ -340,7 +330,7 @@ test('ordinary reload retains the session before and after passkey unlock on Vau
 
   await unlock.click();
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await reloadHomeFromOpenVault(page, info, 'Home');
 
@@ -350,12 +340,11 @@ test('ordinary reload retains the session before and after passkey unlock on Vau
 test('ordinary reload retains the session before and after PIN unlock on Vault and Home', async ({ page }, info) => {
   await setupPinVault(page);
 
-  await saveNote(page);
+  await publishLedgerAccount(page, note);
 
   const url = page.url().replace('/app/en/', '/app/es/');
   const unlockUrl = vaultUnlockUrl(url);
   const pin = page.getByLabel('PIN de desbloqueo local', { exact: true });
-  const editor = page.getByLabel('Tu nota', { exact: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
 
@@ -367,7 +356,7 @@ test('ordinary reload retains the session before and after PIN unlock on Vault a
 
   await pin.fill('048261');
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await expectAuthenticatedDocument(page, info, url, note, () => page.reload());
 
@@ -375,24 +364,24 @@ test('ordinary reload retains the session before and after PIN unlock on Vault a
 
   await pin.fill('048261');
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await reloadHomeFromOpenVault(page, info, 'Inicio');
 });
 
-test('a directly opened PIN vault stays in the localized shell after hard reload and opens the same note', async ({
+test('a directly opened PIN vault stays in the localized shell after hard reload and opens the same ledger', async ({
   page,
 }, info) => {
   await setupPinVault(page);
 
-  await saveNote(page);
+  await publishLedgerAccount(page, note);
 
   const url = page.url().replace('/app/en/', '/app/es/');
   const unlockUrl = vaultUnlockUrl(url);
   const locked = page.getByRole('region', { name: 'Abre tu bóveda', exact: true });
   const pin = locked.getByLabel('PIN de desbloqueo local', { exact: true });
   const unlock = locked.getByRole('button', { name: 'Desbloquear con PIN', exact: true });
-  const editor = page.getByLabel('Tu nota', { exact: true });
+  const personal = openPersonal(page);
 
   await page.setViewportSize({ width: 390, height: 844 });
 
@@ -404,17 +393,17 @@ test('a directly opened PIN vault stays in the localized shell after hard reload
 
   await expect(pin).toHaveValue('04826');
 
-  await expect(editor).toHaveCount(0);
+  await expect(personal).toHaveCount(0);
 
   await pin.pressSequentially('1');
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await expectAuthenticatedDocument(page, info, url, note, () => hardReload(page, url));
 
   await expect(page).toHaveURL(unlockUrl);
 
-  await expect(editor).toHaveCount(0);
+  await expect(personal).toHaveCount(0);
 
   await expect(locked.getByRole('button', { name: 'Usar passkey', exact: true })).toHaveCount(0);
 
@@ -439,7 +428,7 @@ test('a directly opened PIN vault stays in the localized shell after hard reload
     element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }));
   });
 
-  await expect(editor).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await expect(page).toHaveURL(url);
 
@@ -452,7 +441,7 @@ test('a directly opened PIN vault stays in the localized shell after hard reload
 
     await pin.fill('048261');
 
-    await expect(editor).toHaveValue(note);
+    await expectLedgerAccount(page, note);
 
     await expect(page).toHaveURL(url);
   } finally {
@@ -496,7 +485,7 @@ test('a locked vault links to its device pairing instructions by keyboard', asyn
   }
 
   await expect(
-    page.getByText('Desbloquea la nota en este dispositivo para poder aprobar el otro.', { exact: true }),
+    page.getByText('Desbloquea la bóveda en este dispositivo para poder aprobar el otro.', { exact: true }),
   ).toBeVisible();
 });
 

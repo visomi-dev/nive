@@ -31,7 +31,7 @@ import { LanguageSwitcher } from '../../i18n/language-switcher/language-switcher
 import { BrowserPrivacy } from '../../observability/browser-privacy/browser-privacy';
 import { ConsentNotice } from '../../observability/consent-notice/consent-notice';
 import { PrivacyLink } from '../../observability/privacy-link/privacy-link';
-import { vaultReviewParams } from '../../db/example-contracts';
+import { vaultReviewParams } from '../../db/vault-contracts';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 
 @Component({

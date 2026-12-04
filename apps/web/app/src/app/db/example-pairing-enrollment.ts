@@ -22,9 +22,9 @@ import type { ClientDatabase } from '../shared/db/database';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { exampleLocalKey, rosterSchema, type ExampleTarget } from './example-contracts';
+import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
 import { loadOpaque } from './example-pairing-code';
-import { installApprovedKey } from './example-vault-enrollment';
+import { installApprovedKey } from './vault-enrollment';
 import { deliveryRecipient, recoverCheckpointApproval, type readRecovery } from './example-vault-recovery';
 import {
   checkMembership,
@@ -33,7 +33,7 @@ import {
   membershipChange,
   verifiedGrants,
   verifiedSigningKey,
-  type ExampleRoster,
+  type VaultRoster,
   type VerifiedMembership,
 } from './example-membership';
 
@@ -47,7 +47,7 @@ export class ExamplePairingEnrollment {
       rpId: string;
       path: string;
       backed: boolean;
-      target: ExampleTarget;
+      target: VaultTarget;
     },
   ) {}
 
@@ -83,7 +83,7 @@ export class ExamplePairingEnrollment {
     }
 
     const { vault, target } = this.options;
-    const binding = await vault.localLatestBinding(exampleLocalKey(target));
+    const binding = await vault.localLatestBinding(vaultLocalKey(target));
 
     return binding?.ownerId === ownerId && vault.canResume(binding) ? binding : undefined;
   }
@@ -229,7 +229,7 @@ export class ExamplePairingEnrollment {
       signal: AbortSignal;
       pin?: Uint8Array;
       verifyPin?: boolean;
-      registry?: ExampleRoster;
+      registry?: VaultRoster;
       verified?: VerifiedMembership;
       prepared?: PreparedKeyWrap;
       prf?: PrfUnlock;
@@ -302,7 +302,7 @@ export class ExamplePairingEnrollment {
   async recover(
     authority: Awaited<ReturnType<typeof readRecovery>>,
     proof: DeviceProof,
-    registry: ExampleRoster,
+    registry: VaultRoster,
     options: {
       context: WrappingContext;
       enrolled: boolean;
@@ -373,7 +373,7 @@ export class ExamplePairingEnrollment {
   async roster(ownerId: string, signal: AbortSignal) {
     const raw = await this.options.api.vault(`${this.options.path}/devices`, undefined, signal);
     const registry = rosterSchema.parse(raw);
-    const expected = { ...exampleLocalKey(this.options.target), generation: registry.key.generation };
+    const expected = { ...vaultLocalKey(this.options.target), generation: registry.key.generation };
 
     if (
       Boolean(registry.objectBackup) !== this.options.backed ||
@@ -386,11 +386,11 @@ export class ExamplePairingEnrollment {
     return registry;
   }
 
-  async membership(registry: ExampleRoster, ownerId: string, signal: AbortSignal, anchor?: SigningPin['membership']) {
+  async membership(registry: VaultRoster, ownerId: string, signal: AbortSignal, anchor?: SigningPin['membership']) {
     const storage = await this.options.database.replica(ownerId, signal);
 
     try {
-      const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(this.options.target), {
+      const verified = await checkMembership(registry, ownerId, storage, vaultLocalKey(this.options.target), {
         anchor,
       });
 
@@ -437,7 +437,7 @@ export class ExamplePairingEnrollment {
     }: {
       signer: SigningPin;
       signal: AbortSignal;
-      registry?: ExampleRoster;
+      registry?: VaultRoster;
       verified?: VerifiedMembership;
     },
   ) {
@@ -466,7 +466,7 @@ export class ExamplePairingEnrollment {
     return { current, membership, grants, next, grant };
   }
 
-  private enrollmentRecord(registry: ExampleRoster, deviceId: string) {
+  private enrollmentRecord(registry: VaultRoster, deviceId: string) {
     return registry.membership.records.find(
       ({ payload: { change } }) => change.kind === 'approve' && change.proof.deviceId === deviceId,
     )?.payload;

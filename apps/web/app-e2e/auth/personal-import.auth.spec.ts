@@ -2,12 +2,13 @@ import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
 
-import { expect, expireSession, signup, test, virtualPasskey } from './support/fixtures';
+import { expect, expireSession, passkeySignup, test, virtualPasskey } from './support/fixtures';
+import { setupPersonalVault } from './support/ledger';
 
 test('applies only the reviewed local batch and keeps returning vaults out of first use', async ({ page }) => {
-  await signup(page);
-
   await virtualPasskey(page);
+
+  await passkeySignup(page);
 
   await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
@@ -15,7 +16,7 @@ test('applies only the reviewed local batch and keeps returning vaults out of fi
 
   await page.getByRole('link', { name: 'Import in Nive', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Create personal vault with a passkey' }).click();
+  await setupPersonalVault(page, 'passkey');
 
   await expect(page.getByRole('heading', { name: 'Import in Nive' })).toBeVisible();
 
@@ -97,13 +98,13 @@ test('applies only the reviewed local batch and keeps returning vaults out of fi
 });
 
 test('checks the vault deadline on return from a hidden tab and keeps account expiry separate', async ({ page }) => {
-  const email = await signup(page);
-
   await virtualPasskey(page);
+
+  const email = await passkeySignup(page);
 
   await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-  const create = page.getByRole('button', { name: 'Create personal vault with a passkey', exact: true });
+  const create = page.getByRole('link', { name: 'Set up or link your vault', exact: true });
   const locked = page.getByRole('button', { name: 'Unlock with vault passkey', exact: true });
   const open = page.getByRole('button', { name: 'Lock vault', exact: true });
 
@@ -115,7 +116,7 @@ test('checks the vault deadline on return from a hidden tab and keeps account ex
 
   await page.clock.install({ time: now });
 
-  await create.click();
+  await setupPersonalVault(page, 'passkey');
 
   await expect(open).toBeVisible();
 

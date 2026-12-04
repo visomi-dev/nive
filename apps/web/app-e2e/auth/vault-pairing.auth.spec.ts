@@ -1,6 +1,7 @@
 import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   expect,
   test,
@@ -82,12 +83,7 @@ test('pairs two PIN-only devices with a new 8-digit code after a wrong attempt',
 
   await expect(syncStatus).toHaveText('Vault synced');
 
-  const [publication] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(note),
-  ]);
-
-  expect(publication.ok()).toBe(true);
+  await publishLedgerAccount(page, note);
 
   await expect(syncStatus).toHaveText('Vault synced');
 
@@ -122,7 +118,7 @@ test('pairs two PIN-only devices with a new 8-digit code after a wrong attempt',
     const localPin = peer.getByLabel('Local unlock PIN', { exact: true });
     const displayedCode = peer.getByRole('status', { name: /^Pairing code, / });
     const reviewLink = peer.getByRole('link', { name: 'Review link for the other device', exact: true });
-    const openNote = peer.getByRole('link', { name: 'Open vault note', exact: true });
+    const openNote = peer.getByRole('link', { name: 'Open vault', exact: true });
     const requestPairing = async () => {
       await localPin.fill(recipientPin);
 
@@ -178,15 +174,13 @@ test('pairs two PIN-only devices with a new 8-digit code after a wrong attempt',
 
     await openNote.click();
 
-    const peerNote = peer.getByLabel('Your note', { exact: true });
-
-    await expect(peerNote).toHaveValue(note);
+    await expectLedgerAccount(peer, note);
 
     await peer.reload();
 
     await localPin.fill(recipientPin);
 
-    await expect(peerNote).toHaveValue(note);
+    await expectLedgerAccount(peer, note);
 
     expect(sentPrivateMaterial).toBe(false);
   } finally {
@@ -225,12 +219,8 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
   await saveRecoveryKey(page);
 
   const note = 'Synthetic note from the first linked device';
-  const [publication] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(note),
-  ]);
 
-  expect(publication.ok()).toBe(true);
+  await publishLedgerAccount(page, note);
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
@@ -262,7 +252,7 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
 
     await expect(peer).toHaveURL(workspace);
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveCount(0);
+    await expect(openPersonal(peer)).toHaveCount(0);
 
     await expect(peer.getByRole('button', { name: 'Set up with a passkey', exact: true })).toHaveCount(0);
 
@@ -315,7 +305,7 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
     await resumed.goto(relative.href);
 
     await expect(
-      resumed.getByText('Unlock the note on this device before approving another one.', { exact: true }),
+      resumed.getByText('Unlock the vault on this device before approving another one.', { exact: true }),
     ).toBeVisible();
 
     await reviewNotice(page, relative).click();
@@ -333,7 +323,7 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
 
     await expect(displayedCode).toHaveCount(0);
 
-    await expect(peer.getByRole('link', { name: 'Open vault note' })).toHaveCount(0);
+    await expect(peer.getByRole('link', { name: 'Open vault' })).toHaveCount(0);
 
     await restart.click();
 
@@ -369,21 +359,21 @@ test('opens the backed note on an approved desktop with its own PIN and no passk
 
     await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
 
-    await expect(peer.getByRole('link', { name: 'Open vault note' })).toBeVisible({ timeout: 25_000 });
+    await expect(peer.getByRole('link', { name: 'Open vault' })).toBeVisible({ timeout: 25_000 });
 
     await expect(peer.getByLabel('Approving device fingerprint', { exact: true })).toHaveCount(0);
 
     await expect(pin).toHaveCount(0);
 
-    await peer.getByRole('link', { name: 'Open vault note' }).click();
+    await peer.getByRole('link', { name: 'Open vault' }).click();
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+    await expectLedgerAccount(peer, note);
 
     await peer.reload();
 
     await pin.fill('208146');
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+    await expectLedgerAccount(peer, note);
 
     await resumed.close();
   } finally {
@@ -478,12 +468,8 @@ for (const firstOutputOnly of [false, true]) {
     await saveRecoveryKey(page);
 
     const note = 'Synthetic note for passkey pairing';
-    const [publication] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-      page.getByLabel('Your note', { exact: true }).fill(note),
-    ]);
 
-    expect(publication.ok()).toBe(true);
+    await publishLedgerAccount(page, note);
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
@@ -561,9 +547,9 @@ for (const firstOutputOnly of [false, true]) {
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      await peer.getByRole('link', { name: 'Open vault note', exact: true }).click({ timeout: 30_000 });
+      await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 30_000 });
 
-      await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+      await expectLedgerAccount(peer, note);
 
       await expect.poll(() => assertionCount(peer)).toBe(firstOutputOnly ? 2 : 1);
 

@@ -10,24 +10,12 @@ import {
   viewChildren,
 } from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
 
 import { NavigationHeading } from '../shared/navigation-heading';
-import {
-  Alert,
-  Button,
-  Card,
-  Dialog,
-  Disclosure,
-  Divider,
-  Field,
-  Heading,
-  LinkButton,
-  PinInput,
-  Text,
-  Textarea,
-} from '../ui';
-import { ExampleWorkspace } from '../db/example-workspace';
+import { Alert, Button, Card, Dialog, Disclosure, Divider, Field, Heading, LinkButton, PinInput, Text } from '../ui';
+import { VaultWorkspace } from '../db/vault-workspace';
 
 @Component({
   selector: 'app-vault-page',
@@ -44,7 +32,6 @@ import { ExampleWorkspace } from '../db/example-workspace';
     LinkButton,
     Heading,
     Text,
-    Textarea,
     NavigationHeading,
     RouterLink,
     DatePipe,
@@ -60,11 +47,11 @@ export class VaultPage {
 
   private readonly setupFocus = signal<'pin' | 'passkey' | null>(null);
   private readonly accessFocus = signal<string | null>(null);
+  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
 
   private readonly passkeySetupButton = viewChild<ElementRef<HTMLButtonElement>>('passkeySetupButton');
   private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
   private readonly recoveryHeading = viewChild<ElementRef<HTMLHeadingElement>>('recoveryHeading');
-  private readonly noteHeading = viewChild<ElementRef<HTMLHeadingElement>>('noteHeading');
   private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
 
   private focusRecoveryResult = false;
@@ -75,7 +62,13 @@ export class VaultPage {
   protected readonly accessSubmitting = signal(false);
   protected readonly prefersRecoveryCopy = signal(false);
 
-  readonly workspace = inject(ExampleWorkspace);
+  protected readonly personalSetup = computed(() => {
+    const step = this.params()?.get('personalSetup');
+
+    return step === 'choose' || step === 'local' || step === 'agent' ? step : null;
+  });
+
+  readonly workspace = inject(VaultWorkspace);
   protected readonly canEnrollRecovery = computed(
     () => this.workspace.privateResource.membership()?.registry.phase === 'ready',
   );
@@ -230,7 +223,6 @@ export class VaultPage {
   private readonly focusVaultStep = afterRenderEffect({
     write: () => {
       const recovery = this.recoveryHeading();
-      const note = this.noteHeading();
       const pin = this.localPinControl();
       const busy = this.workspace.busy();
       const recoveryFinished = this.focusRecoveryResult && !busy && !recovery;
@@ -246,7 +238,7 @@ export class VaultPage {
       if (recovery) {
         recovery.nativeElement.focus();
       } else if (recoveryFinished && this.workspace.vaultReady()) {
-        note?.nativeElement.focus();
+        this.accessHeading()?.nativeElement.focus();
       } else if (pin && !busy && (this.workspace.pinSetupSelected() || this.workspace.resumingPinSetup())) {
         pin.focus();
       }

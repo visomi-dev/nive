@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 
+import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import { expect, openAccount, passkeySignup, saveRecoveryKey, signup, test, virtualPasskey } from './support/fixtures';
 
 const pin = '048261';
@@ -11,21 +12,6 @@ async function fillPin(page: Page) {
   await page.getByLabel(localPin, { exact: true }).fill(pin);
 
   await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
-}
-
-async function publish(page: Page, note: string) {
-  const editor = page.getByLabel('Your note', { exact: true });
-
-  await expect(editor).toBeEditable();
-
-  const [response] = await Promise.all([
-    page.waitForResponse((candidate) => candidate.url().endsWith('/sync/push')),
-    editor.fill(note),
-  ]);
-
-  expect(response.ok()).toBe(true);
-
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText(synced);
 }
 
 async function lockAndReload(page: Page) {
@@ -112,7 +98,10 @@ async function verifyAlternateRetry(page: Page, pinPrimary: boolean) {
   await expect(page.getByRole('button', { name: 'Use a passkey', exact: true })).toBeEnabled();
 }
 
-for (const primary of ['PIN', 'passkey']) {
+for (const { primary, alternateAddress, continuedAddress } of [
+  { primary: 'PIN', alternateAddress: '198.19.124.2', continuedAddress: '198.19.124.4' },
+  { primary: 'passkey', alternateAddress: '198.19.124.3', continuedAddress: '198.19.124.5' },
+]) {
   test(`adds the alternate to a ${primary} vault and syncs with either method`, async ({
     page,
     browser,
@@ -133,7 +122,7 @@ for (const primary of ['PIN', 'passkey']) {
     const alternateEdit = 'Synthetic edit with the alternate';
     const primaryEdit = 'Synthetic edit with the primary';
 
-    await publish(page, original);
+    await publishLedgerAccount(page, original);
 
     await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -145,19 +134,22 @@ for (const primary of ['PIN', 'passkey']) {
 
     await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
 
-    const editor = page.getByLabel('Your note', { exact: true });
-
-    await expect(editor).toHaveValue(original);
+    await expectLedgerAccount(page, original);
 
     await lockAndReload(page);
+
+    // Keep each phase within the gateway's per-address budget.
+    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': alternateAddress });
 
     await verifyAlternateRetry(page, pinPrimary);
 
     await unlock(page, !pinPrimary);
 
-    await expect(editor).toHaveValue(original);
+    await expectLedgerAccount(page, original);
 
-    await publish(page, alternateEdit);
+    await publishLedgerAccount(page, alternateEdit);
+
+    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': continuedAddress });
 
     await page.getByText('Manage recovery key', { exact: true }).click();
 
@@ -177,15 +169,15 @@ for (const primary of ['PIN', 'passkey']) {
 
     await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
 
-    await expect(editor).toHaveValue(alternateEdit);
+    await expectLedgerAccount(page, alternateEdit);
 
     await lockAndReload(page);
 
     await unlock(page, pinPrimary);
 
-    await expect(editor).toHaveValue(alternateEdit);
+    await expectLedgerAccount(page, alternateEdit);
 
-    await publish(page, primaryEdit);
+    await publishLedgerAccount(page, primaryEdit);
 
     const storageState = await page.context().storageState();
     const peer = await browser.newContext({ storageState });

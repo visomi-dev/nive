@@ -8,13 +8,6 @@
   [attr.aria-busy]="workspace.busy() && !recoveryUrl && !workspace.vaultReady()"
 >
   @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
-  @if (!configuredVaultLocked && !workspace.canInitialize() && !recoveryUrl) {
-    <p appUI tone="muted" i18n="@@vaultBackedSampleExplanation">
-      Write a note here and it backs up automatically. Your browser encrypts it before it leaves this device. You can
-      open the same note on a linked device.
-    </p>
-  }
-
   @if (workspace.loading() && !workspace.canUnlockPin()) {
     <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
   } @else if (!workspace.canUnlockPin()) {
@@ -353,75 +346,20 @@
       }
     </section>
   } @else {
-    <section appUI="card" aria-labelledby="vault-note-heading">
-      <h2 appUI uiSize="sm" id="vault-note-heading" tabindex="-1" #noteHeading i18n="@@vaultBackedSampleNote">
-        Vault note
-      </h2>
-
-      @if (workspace.vaultReady()) {
-        <app-field
-          control-id="private-note"
-          label="Your note"
-          i18n-label="@@vaultYourNote"
-          description="Changes are saved automatically. The vault locks after five minutes of inactivity."
-          i18n-description="@@vaultAutoHelp"
-          #editor="appField"
-        >
-          <textarea
-            appUI
-            id="private-note"
-            name="private-note"
-            rows="5"
-            maxlength="8192"
-            autocomplete="off"
-            spellcheck="false"
-            #note
-            [attr.aria-describedby]="editor.describedBy()"
-            [value]="workspace.editor.displayed()"
-            [readOnly]="workspace.editorReadOnly()"
-            (input)="workspace.editPrivateText(note.value)"
-            (blur)="workspace.saveDraft()"
-          ></textarea>
-        </app-field>
-
-        <div role="status" class="empty:absolute">
-          @if (workspace.editor.saveFailed()) {
-            <div appUI="alert" tone="warning" i18n="@@vaultLocalSaveFailed">
-              Your changes haven’t been saved on this device yet. Keep this page open and try again.
-            </div>
-          } @else if (workspace.editor.value() !== null) {
-            <p appUI tone="muted" i18n="@@vaultDraftPending">Saving on this device…</p>
-          } @else if (workspace.privateResource.pending()) {
-            <p appUI tone="muted" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
-          } @else if (workspace.editorReadOnly() && !workspace.notice()) {
-            <p appUI tone="muted" i18n="@@vaultLoading">Loading the vault…</p>
-          }
-        </div>
-
-        @if (workspace.editor.saveFailed()) {
-          <button
-            appUI
-            variant="secondary"
-            type="button"
-            class="w-full sm:w-fit"
-            [disabled]="workspace.busy()"
-            (click)="workspace.saveDraft()"
-            i18n="@@vaultLocalRetry"
-          >
-            Try saving again
-          </button>
-        }
-
-        <ng-container [ngTemplateOutlet]="conflictActions" />
-      } @else if (workspace.canPair() && !workspace.hasBinding()) {
+    @if (workspace.vaultReady()) {
+      <a appUI="button" routerLink="/personal" [queryParams]="{ setup: personalSetup() }" i18n="@@vaultOpenPersonal">
+        Open personal finances
+      </a>
+    } @else if (workspace.canPair() && !workspace.hasBinding()) {
+      <section appUI="card">
         <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          To restore the note on this browser, link it from a device that can open your vault or use your saved recovery
+          To open the vault in this browser, link it from a device that can open your vault or use your saved recovery
           key in Vault devices.
         </p>
 
         <ng-container [ngTemplateOutlet]="linkDevice" />
-      }
-    </section>
+      </section>
+    }
 
     @if (workspace.vaultReady()) {
       <section class="grid gap-3" aria-labelledby="vault-access-heading">
@@ -678,38 +616,4 @@
     offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock offline if you’re
     already signed in.
   </ng-container>
-</ng-template>
-
-<ng-template #conflictActions>
-  @if (workspace.privateResource.pending() && workspace.privateResource.conflict()) {
-    <p i18n="@@persistenceConflictChoice">
-      Choose which version to keep. Keeping your pending version replaces the synchronized content after checking for
-      new changes. Discarding removes your pending copy from this device.
-    </p>
-
-    <div class="flex flex-wrap gap-3">
-      <button
-        appUI
-        type="button"
-        class="w-full sm:w-fit"
-        [disabled]="workspace.busy()"
-        (click)="workspace.resolveConflict(true)"
-        i18n="@@persistenceKeepPending"
-      >
-        Keep my pending version and synchronize
-      </button>
-
-      <button
-        appUI
-        type="button"
-        variant="secondary"
-        class="w-full sm:w-fit"
-        [disabled]="workspace.busy()"
-        (click)="workspace.resolveConflict(false)"
-        i18n="@@persistenceDiscardPending"
-      >
-        Discard my pending change and use the synchronized version
-      </button>
-    </div>
-  }
 </ng-template>

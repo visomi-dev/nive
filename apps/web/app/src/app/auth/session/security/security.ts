@@ -4,8 +4,8 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { exampleVaultPairingLinkSchema } from '@visomi-stack/shared-db';
 
 import { ExampleVaultDevices } from '../../../db/example-vault-devices/example-vault-devices';
-import { exampleTargetSchema } from '../../../db/example-contracts';
-import { ExampleVaultProfile } from '../../../db/example-vault-profile';
+import { vaultTargetSchema } from '../../../db/vault-contracts';
+import { VaultProfile } from '../../../db/vault-profile';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Heading, Text, Link, Card } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
@@ -17,18 +17,18 @@ import { Session } from '../session';
 @Component({
   selector: 'app-security',
   imports: [NavigationHeading, Heading, Text, Link, Card, RouterLink, AuthFeedback, ExampleVaultDevices],
-  providers: [Action, AuthHttp, Methods, ExampleVaultProfile],
+  providers: [Action, AuthHttp, Methods, VaultProfile],
   templateUrl: './security.html',
 })
 export class Security {
   private readonly api = inject(Methods);
-  private readonly profile = inject(ExampleVaultProfile);
+  private readonly profile = inject(VaultProfile);
   private readonly route = inject(ActivatedRoute);
 
   private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
   private readonly rendered = signal(false);
 
-  private readonly vaultProfile = signal<Awaited<ReturnType<ExampleVaultProfile['load']>>>(undefined);
+  private readonly vaultProfile = signal<Awaited<ReturnType<VaultProfile['load']>>>(undefined);
 
   protected readonly pairingBackedSample = computed(() => this.params().get('sample') === 'vault-backup');
   protected readonly pairingRelyingParty = computed(() => {
@@ -38,7 +38,7 @@ export class Security {
   });
   protected readonly pairingTargets = computed(() => {
     const params = this.params();
-    const target = exampleTargetSchema.safeParse({
+    const target = vaultTargetSchema.safeParse({
       tenantId: params.get('tenantId'),
       scopeId: params.get('scopeId'),
       objectId: params.get('objectId'),

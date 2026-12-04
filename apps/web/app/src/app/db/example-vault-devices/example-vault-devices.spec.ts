@@ -6,7 +6,7 @@ import type { WrappingContext } from '@visomi-stack/shared-db';
 import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
-import { exampleLocalKey } from '../example-contracts';
+import { vaultLocalKey } from '../vault-contracts';
 import { ExampleVaultPairing } from '../example-vault-pairing';
 
 import { ExampleVaultDevices } from './example-vault-devices';
@@ -23,7 +23,7 @@ async function fixture(enrolled: boolean) {
   const context = signal({ cancellation: initialNavigation.signal });
   const unlocked = signal<WrappingContext | undefined>(undefined);
   const binding: WrappingContext = {
-    key: { ...exampleLocalKey(target), generation: 1 },
+    key: { ...vaultLocalKey(target), generation: 1 },
     ownerId: target.tenantId,
     deviceId: target.objectId,
     method: 'pin-argon2id',
@@ -125,17 +125,17 @@ it('offers enrollment only for the matching unlocked vault and clears it on navi
   expect(enroll.mock.calls[0][2].aborted).toBe(true);
 });
 
-it('keeps the note link hidden while recovery replaces a competing setup wrapper', async () => {
+it('keeps the vault link hidden while recovery replaces a competing setup wrapper', async () => {
   const { view, element, paired, local, binding } = await fixture(false);
-  const noteLinks = () =>
-    [...element.querySelectorAll('a')].filter((link) => link.textContent.trim() === 'Open vault note');
+  const vaultLinks = () =>
+    [...element.querySelectorAll('a')].filter((link) => link.textContent.trim() === 'Open vault');
 
   await Promise.resolve();
 
   view.detectChanges();
 
   expect(element.textContent).toContain('Continue with this device’s passkey');
-  expect(noteLinks()).toHaveLength(0);
+  expect(vaultLinks()).toHaveLength(0);
   expect(element.querySelector('#vault-local-methods')).toBeNull();
 
   local.set({ ...binding, method: 'passkey-prf', methodId: 'AQ' });
@@ -147,5 +147,5 @@ it('keeps the note link hidden while recovery replaces a competing setup wrapper
     expect(element.querySelector('#vault-local-methods')?.parentElement?.textContent).toContain('Passkey (primary)');
   });
 
-  expect(noteLinks()).toHaveLength(1);
+  expect(vaultLinks()).toHaveLength(1);
 });

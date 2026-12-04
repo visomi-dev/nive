@@ -1901,7 +1901,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesDescription" datatype="html">
-        <source> Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the note. </source>
+        <source>Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the vault.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">7,11</context>
@@ -1992,7 +1992,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesOpen" datatype="html">
-        <source>Open vault note</source>
+        <source>Open vault</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">86,87</context>
@@ -2074,7 +2074,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesUnlockFirst" datatype="html">
-        <source>Unlock the note on this device before approving another one.</source>
+        <source>Unlock the vault on this device before approving another one.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">184,187</context>
@@ -2534,7 +2534,7 @@
       <trans-unit id="vaultRecoveryEnabled" datatype="html">
         <source>Your recovery key is ready to use.</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/db/example-workspace.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/db/vault-workspace.ts</context>
           <context context-type="linenumber">167</context>
         </context-group>
       </trans-unit>
@@ -2984,7 +2984,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultPrivacy" datatype="html">
-        <source> This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey or PIN. </source>
+        <source>Your ledger is encrypted in your vault and syncs to linked devices.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">8,12</context>
@@ -3021,7 +3021,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultHeading" datatype="html">
-        <source>Personal vault</source>
+        <source>Vault</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">23,25</context>
@@ -3071,13 +3071,6 @@
           <context context-type="linenumber">595,596</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalVaultCreatePin" datatype="html">
-        <source> Create personal vault with a PIN </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">75,77</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultPanelPinUnlock" datatype="html">
         <source> Unlock with PIN </source>
         <context-group purpose="location">
@@ -3101,13 +3094,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">98,100</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="personalVaultCreate" datatype="html">
-        <source> Create personal vault with a passkey </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">103,106</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingCheckingVault" datatype="html">
@@ -4468,13 +4454,6 @@
           <context context-type="linenumber">397,399</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultBackedSampleExplanation" datatype="html">
-        <source> Write a note here and it backs up automatically. Your browser encrypts it before it leaves this device. You can open the same note on a linked device. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">13,18</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultBackupUnavailable" datatype="html">
         <source>The Vault backup service is unavailable right now.</source>
         <context-group purpose="location">
@@ -4734,57 +4713,8 @@
           <context context-type="linenumber">350,352</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="vaultBackedSampleNote" datatype="html">
-        <source> Vault note </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">358,361</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultYourNote" datatype="html">
-        <source>Your note</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">364,365</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultAutoHelp" datatype="html">
-        <source>Changes are saved automatically. The vault locks after five minutes of inactivity.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">366,367</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultLocalSaveFailed" datatype="html">
-        <source> Your changes haven’t been saved on this device yet. Keep this page open and try again. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">390,392</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultDraftPending" datatype="html">
-        <source>Saving on this device…</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">393,394</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultBackupPending" datatype="html">
-        <source>Saved on this device. Waiting for backup.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">395,396</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="vaultLocalRetry" datatype="html">
-        <source> Try saving again </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">411,412</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
-        <source> To restore the note on this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices. </source>
+        <source>To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">418,422</context>
@@ -4930,32 +4860,30 @@
           <context context-type="linenumber">677,681</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="persistenceConflictChoice" datatype="html">
-        <source> Choose which version to keep. Keeping your pending version replaces the synchronized content after checking for new changes. Discarding removes your pending copy from this device. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">686,690</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="persistenceKeepPending" datatype="html">
-        <source> Keep my pending version and synchronize </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">699,702</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="persistenceDiscardPending" datatype="html">
-        <source> Discard my pending change and use the synchronized version </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
-          <context context-type="linenumber">711,715</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="vaultRotationComplete" datatype="html">
         <source>Vault secured. Save a new recovery file. Earlier recovery files no longer work.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.ts</context>
           <context context-type="linenumber">177</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultOpenPersonal" datatype="html">
+        <source>Open personal finances</source>
+      </trans-unit>
+      <trans-unit id="personalOpenVault" datatype="html">
+        <source>Set up or link your vault</source>
+      </trans-unit>
+      <trans-unit id="personalVaultSyncConflict" datatype="html">
+        <source>Your pending ledger change conflicts with a newer version. Load the synchronized ledger before trying again.</source>
+      </trans-unit>
+      <trans-unit id="personalDiscardPending" datatype="html">
+        <source>Discard pending change and load ledger</source>
+      </trans-unit>
+      <trans-unit id="vaultBackupPending" datatype="html">
+        <source>Saved on this device. Waiting for backup.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">395,396</context>
         </context-group>
       </trans-unit>
     </body>

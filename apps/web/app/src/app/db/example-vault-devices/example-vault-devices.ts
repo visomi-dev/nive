@@ -34,8 +34,8 @@ import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
-import { exampleLocalKey, type ExampleTarget } from '../example-contracts';
-import { withExamplePin } from '../example-vault-enrollment';
+import { vaultLocalKey, type VaultTarget } from '../vault-contracts';
+import { withVaultPin } from '../vault-enrollment';
 import { ExampleVaultPairing } from '../example-vault-pairing';
 import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
 
@@ -101,7 +101,7 @@ export class ExampleVaultDevices {
       : '';
   });
 
-  readonly target = input.required<ExampleTarget>();
+  readonly target = input.required<VaultTarget>();
 
   protected readonly hasPendingReview = computed(() => {
     const { tenantId, scopeId } = this.target();
@@ -173,7 +173,7 @@ export class ExampleVaultDevices {
     try {
       const enroll = (value?: Uint8Array) => this.vault.enrollAlternate(binding, this.rpId(), cancellation, value);
 
-      await (usePin ? withExamplePin(pin, confirmation, enroll) : enroll());
+      await (usePin ? withVaultPin(pin, confirmation, enroll) : enroll());
 
       const alternate = await this.vault.localAlternate(binding);
 
@@ -212,9 +212,9 @@ export class ExampleVaultDevices {
     this.pinConsent.set(false);
   }
 
-  private async readMethods(target: ExampleTarget, cancellation: AbortSignal): Promise<void> {
+  private async readMethods(target: VaultTarget, cancellation: AbortSignal): Promise<void> {
     try {
-      const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
+      const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
       const alternate = await (binding && this.vault.localAlternate(binding));
 
       if (!cancellation.aborted) {

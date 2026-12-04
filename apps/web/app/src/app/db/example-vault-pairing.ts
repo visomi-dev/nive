@@ -19,7 +19,7 @@ import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingPasskey } from './example-pairing-passkey';
 import type { ApproverPairingCode } from './example-pairing-code';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
-import { examplePrivatePath, type ExampleTarget } from './example-contracts';
+import { vaultPrivatePath, type VaultTarget } from './vault-contracts';
 
 type PendingPairing = {
   context: WrappingContext;
@@ -73,7 +73,7 @@ export class ExampleVaultPairing {
   private operation?: AbortController;
   private drafts!: ExamplePairingDraft;
   private enrollment!: ExamplePairingEnrollment;
-  private target!: ExampleTarget;
+  private target!: VaultTarget;
   private rpId!: string;
   private backed = false;
 
@@ -106,7 +106,7 @@ export class ExampleVaultPairing {
   readonly verifyingCode = this.exchange.verifyingCode;
   readonly recipientEnd = this.exchange.recipientEnd;
 
-  async initialize(target: ExampleTarget, rpId: string, backed: boolean): Promise<void> {
+  async initialize(target: VaultTarget, rpId: string, backed: boolean): Promise<void> {
     this.target = target;
     this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, this.api);
     this.rpId = rpId;
@@ -509,7 +509,7 @@ export class ExampleVaultPairing {
   }
 
   private path(): string {
-    return examplePrivatePath(this.target);
+    return vaultPrivatePath(this.target);
   }
 
   private takePin(usePin: boolean, confirm = false): Uint8Array | undefined {

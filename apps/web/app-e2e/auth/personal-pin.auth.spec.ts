@@ -1,13 +1,14 @@
+import { setupPersonalVault } from './support/ledger';
 import { expect, signup, test } from './support/fixtures';
 
-test('creates a personal vault with a PIN without passkeys and reopens the saved ledger', async ({ page }) => {
+test('sets up the shared vault with a PIN without passkeys and reopens the saved ledger', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
   await signup(page);
 
   await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-  const vault = page.getByRole('region', { name: 'Personal vault', exact: true });
+  const vault = page.getByRole('region', { name: 'Vault', exact: true });
   const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
   const pin = vault.getByLabel('Local unlock PIN', { exact: true });
   const accountName = 'Synthetic PIN account';
@@ -15,15 +16,7 @@ test('creates a personal vault with a PIN without passkeys and reopens the saved
 
   await expect(vault).toBeVisible();
 
-  await expect(vault.getByText('Passkey unlock is unavailable here.')).toBeVisible();
-
-  await expect(vault.getByRole('button', { name: 'Create personal vault with a passkey' })).toHaveCount(0);
-
-  await pin.fill('048261');
-
-  await vault.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
-
-  await vault.getByRole('button', { name: 'Create personal vault with a PIN', exact: true }).click();
+  await setupPersonalVault(page, 'pin');
 
   await expect(accounts).toBeVisible();
 

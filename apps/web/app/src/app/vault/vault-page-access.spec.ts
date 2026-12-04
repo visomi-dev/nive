@@ -1,7 +1,8 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
-import { ExampleWorkspace } from '../db/example-workspace';
+import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultPage } from './vault-page';
 
@@ -12,8 +13,9 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
 
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       {
-        provide: ExampleWorkspace,
+        provide: VaultWorkspace,
         useValue: {
           busy,
           backedSample: true,

@@ -5,7 +5,7 @@
     @if (!backed()) {
       <p appUI tone="muted" i18n="@@vaultDevicesDescription">
         Open this page on both devices and sign in to the same account. Approve the new device from the one where you
-        can already open the note.
+        can already open the vault.
       </p>
     }
   </header>
@@ -83,7 +83,7 @@
         This request is no longer available. Start a new request on the other device.
       </div>
     } @else if (pairing.paired()) {
-      <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault note</a>
+      <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
         @if (!backed()) {
@@ -181,10 +181,10 @@
         @if (pairingPrimaryPrompt(); as prompt) {
           <p appUI role="status">{{ prompt }}</p>
         } @else {
-          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
+          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the vault on this device before approving another one.</p>
         }
 
-        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault note</a>
+        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {

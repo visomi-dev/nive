@@ -6,10 +6,12 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationStart, provideRouter, Router, RouterOutlet } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
+import { emptyLedger, addAccount } from '@nive/finance';
 import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContext } from '@visomi-stack/shared-db';
 
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { Session } from '../auth/session/session';
+import { LedgerStore } from '../finance/personal/ledger-store';
 import { Navigation } from '../shared/navigation';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -18,26 +20,26 @@ import { VaultNavigation } from '../vault/vault-navigation';
 import { VaultPage } from '../vault/vault-page';
 import { vaultRoutes } from '../vault/vault-routes';
 
-import { ExampleWorkspace } from './example-workspace';
-import { ExampleVaultProfile } from './example-vault-profile';
-import { exampleLocalKey } from './example-contracts';
-import { ExampleVaultWorkspaces } from './example-vault-workspaces';
-import { ExamplePrivateResource, type ExampleTarget } from './example-private-resource';
+import { VaultWorkspace } from './vault-workspace';
+import { VaultProfile } from './vault-profile';
+import { vaultLocalKey } from './vault-contracts';
+import { VaultWorkspaces } from './vault-workspaces';
+import { VaultResource, type VaultTarget } from './vault-resource';
 
 @Component({ selector: 'app-test-persistence-layout', imports: [RouterOutlet], template: '<router-outlet />' })
 class TestLayout {}
 
-const a: ExampleTarget = {
+const a: VaultTarget = {
   tenantId: '11111111-1111-4111-8111-111111111111',
   scopeId: '22222222-2222-4222-8222-222222222222',
   objectId: '33333333-3333-4333-8333-333333333333',
 };
-const b: ExampleTarget = {
+const b: VaultTarget = {
   tenantId: '44444444-4444-4444-8444-444444444444',
   scopeId: '55555555-5555-4555-8555-555555555555',
   objectId: '66666666-6666-4666-8666-666666666666',
 };
-const url = (target: ExampleTarget) => `/vault?${new URLSearchParams(target)}`;
+const url = (target: VaultTarget) => `/vault?${new URLSearchParams(target)}`;
 
 function fixture(guard: () => boolean | Promise<boolean> = () => true, support = 'available', enrolled = true) {
   const owner = { id: '77777777-7777-4777-8777-777777777777' };
@@ -47,7 +49,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   const plaintext = signal('');
   const enrollment: WrappingContext | undefined = enrolled
     ? {
-        key: { ...exampleLocalKey(a), generation: 1 },
+        key: { ...vaultLocalKey(a), generation: 1 },
         ownerId: owner.id,
         deviceId: '88888888-8888-4888-8888-888888888888',
         method: 'passkey-prf',
@@ -75,6 +77,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       plaintext,
       lock,
     },
+    object: signal({ text: null as string | null, revision: 0 }),
     pending: signal(false),
     synchronized: signal(false),
     ready: computed(() => state() === 'ready'),
@@ -83,13 +86,13 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     membership: signal(access ?? null),
     close: vi.fn(),
     resume: vi.fn(async () => undefined),
-    unlock: vi.fn(async (_target: ExampleTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {
+    unlock: vi.fn(async (_target: VaultTarget, _rpId: string, _initialize: boolean, _pin?: Uint8Array) => {
       privateResource.synchronized.set(false);
       state.set('ready');
       plaintext.set('Synthetic private A');
     }),
     save: vi.fn(async () => undefined),
-    synchronize: vi.fn(async (_target: ExampleTarget, _flush?: boolean) => undefined),
+    synchronize: vi.fn(async (_target: VaultTarget, _flush?: boolean) => undefined),
   };
   const requests: { path: string; body: unknown; signal?: AbortSignal }[] = [];
   const api = {
@@ -140,23 +143,24 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
   TestBed.overrideComponent(VaultPage, {
     set: {
       providers: [
-        ExampleWorkspace,
-        ExampleVaultProfile,
+        VaultWorkspace,
+        LedgerStore,
+        VaultProfile,
         VaultNavigation,
         {
-          provide: ExampleVaultWorkspaces,
+          provide: VaultWorkspaces,
           useValue: {
             deleting: signal(null),
             page: signal(null),
             reset: vi.fn(),
             verifiedEnrollment: async (binding?: WrappingContext) => binding && { phase: 'enrolled', binding },
-            enrollment: vi.fn(async (_target: ExampleTarget, binding?: WrappingContext) => {
+            enrollment: vi.fn(async (_target: VaultTarget, binding?: WrappingContext) => {
               return binding ? { phase: 'enrolled', binding } : { phase: 'empty' };
             }),
           },
         },
         { provide: DatabaseHttp, useValue: api },
-        { provide: ExamplePrivateResource, useValue: privateResource },
+        { provide: VaultResource, useValue: privateResource },
       ],
     },
   });
@@ -283,72 +287,11 @@ it('releases a locked vault from background reconciliation before the network se
   expect(page.notice()).toBe('');
 });
 
-it('waits for the opening Vault check, protects an empty edit from a remote hint, and cancels pending saves on lock', async () => {
-  const f = fixture();
-  const harness = await RouterTestingHarness.create();
-
-  const page = await navigateBacked(harness);
-  const openingPull = deferred<undefined>();
-
-  f.privateResource.synchronize.mockImplementationOnce(() => openingPull.promise);
-
-  await page.unlock();
-
-  expect(page.editorReadOnly()).toBe(true);
-  f.privateResource.synchronized.set(true);
-  f.privateResource.verifiedCursor.set(1);
-  expect(page.editorReadOnly()).toBe(false);
-
-  await harness.fixture.whenStable();
-
-  // A background pull must leave an already verified note editable.
-  page.editPrivateText('');
-  openingPull.resolve(undefined);
-
-  await vi.waitFor(() => expect(page.editorReadOnly()).toBe(false));
-
-  f.privateResource.synchronize.mockClear();
-  f.watchVault.mock.calls[0][1](2);
-
-  await harness.fixture.whenStable();
-
-  expect(page.editor.displayed()).toBe('');
-  expect(f.privateResource.synchronize).not.toHaveBeenCalled();
-
-  f.privateResource.save.mockRejectedValueOnce(new VaultError('quota'));
-
-  await page.saveDraft();
-
-  expect(page.editor.saveFailed()).toBe(true);
-  expect(page.editor.value()).toBe('');
-  expect(f.privateResource.synchronize).not.toHaveBeenCalled();
-  f.privateResource.save.mockClear();
-
-  await page.saveDraft();
-
-  expect(f.privateResource.save).toHaveBeenCalledExactlyOnceWith(a, '');
-  expect(f.privateResource.synchronize).toHaveBeenCalledWith(a, true);
-
-  await harness.fixture.whenStable();
-
-  vi.useFakeTimers();
-
-  try {
-    page.editPrivateText('synthetic draft');
-    page.lock();
-    vi.advanceTimersByTime(1000);
-    expect(page.editor.value()).toBeNull();
-    expect(f.privateResource.save).toHaveBeenCalledTimes(1);
-  } finally {
-    vi.useRealTimers();
-  }
-});
-
 function workspace(harness: RouterTestingHarness) {
   return (harness.routeDebugElement!.query(By.directive(VaultPage)).componentInstance as VaultPage).workspace;
 }
 
-async function navigate(harness: RouterTestingHarness, target: ExampleTarget) {
+async function navigate(harness: RouterTestingHarness, target: VaultTarget) {
   await harness.navigateByUrl(url(target));
 
   await harness.fixture.whenStable();
@@ -365,9 +308,6 @@ it('invalidates the selected view synchronously before a pending guard resolves 
 
   await page.unlock();
 
-  f.privateResource.synchronized.set(true);
-  page.editPrivateText('Synthetic unfinished A');
-  expect(page.editor.value()).toBe('Synthetic unfinished A');
   const router = TestBed.inject(Router);
   const navigation = TestBed.inject(Navigation);
   const previous = navigation.context();
@@ -381,10 +321,7 @@ it('invalidates the selected view synchronously before a pending guard resolves 
   expect(previous.cancellation.aborted).toBe(true);
   expect(navigation.active()).toBe(true);
   expect(page.vault.ready()).toBe(false);
-  expect(page.editor.value()).toBeNull();
   expect(f.requests[0].signal?.aborted).toBe(true);
-
-  await page.saveDraft();
 
   expect(f.requests.some(({ body }) => body !== undefined)).toBe(false);
   gate.resolve(false);
@@ -400,7 +337,7 @@ it('invalidates the selected view synchronously before a pending guard resolves 
 });
 
 it.each(['tenantId', 'scopeId', 'objectId'] as const)(
-  'clears the selected view and drafts for a change to $0 alone',
+  'clears the selected view for a change to $0 alone',
   async (part) => {
     const f = fixture();
     const harness = await RouterTestingHarness.create();
@@ -408,14 +345,9 @@ it.each(['tenantId', 'scopeId', 'objectId'] as const)(
 
     await page.unlock();
 
-    f.privateResource.synchronized.set(true);
-    page.editPrivateText('Unfinished A');
-    expect(page.editor.value()).toBe('Unfinished A');
-
     await navigate(harness, { ...a, [part]: b[part] });
 
     expect(page.target()).toEqual({ ...a, [part]: b[part] });
-    expect(page.editor.value()).toBeNull();
     expect(page.vault.plaintext()).toBe('');
     expect(page.vault.ready()).toBe(false);
     expect(f.privateResource.close).toHaveBeenCalled();
@@ -538,7 +470,7 @@ it.each(['passkey-prf', 'pin-argon2id'] as const)(
   async (method) => {
     const f = fixture(undefined, method === 'passkey-prf' ? 'unavailable' : 'available', false);
     const local = {
-      key: { ...exampleLocalKey(a), generation: 1 },
+      key: { ...vaultLocalKey(a), generation: 1 },
       ownerId: '77777777-7777-4777-8777-777777777777',
       deviceId: a.objectId,
       method,
@@ -556,3 +488,33 @@ it.each(['passkey-prf', 'pin-argon2id'] as const)(
     expect(page.canInitialize()).toBe(false);
   },
 );
+
+it('refreshes the ledger signal when the workspace reconciles a remote cursor hint', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const ledger = harness.routeDebugElement!.query(By.directive(VaultPage)).injector.get(LedgerStore);
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  expect(ledger.ledger()).toEqual(emptyLedger());
+
+  const next = addAccount(emptyLedger(), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', {
+    name: 'Synthetic account from the paired device',
+    currency: 'MXN',
+    openingMinor: '0',
+  });
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => {
+    f.privateResource.object.set({ text: JSON.stringify(next), revision: 1 });
+    f.privateResource.verifiedCursor.set(1);
+  });
+
+  f.watchVault.mock.calls[0][1](1);
+
+  await harness.fixture.whenStable();
+
+  expect(ledger.ledger()).toEqual(next);
+});

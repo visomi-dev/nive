@@ -1098,18 +1098,6 @@
         <source>Private storage is unavailable on this device. The server can’t read your private data.</source>
         <target>El almacenamiento privado no está disponible en este dispositivo. El servidor no puede leer tus datos privados.</target>
       </trans-unit>
-      <trans-unit id="persistenceConflictChoice" datatype="html">
-        <source> Choose which version to keep. Keeping your pending version replaces the synchronized content after checking for new changes. Discarding removes your pending copy from this device. </source>
-        <target>Elige qué versión conservar. Conservar tu versión pendiente reemplaza el contenido sincronizado después de comprobar los cambios nuevos. Descartar elimina tu copia pendiente de este dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="persistenceKeepPending" datatype="html">
-        <source> Keep my pending version and synchronize </source>
-        <target>Conservar mi versión pendiente y sincronizar</target>
-      </trans-unit>
-      <trans-unit id="persistenceDiscardPending" datatype="html">
-        <source> Discard my pending change and use the synchronized version </source>
-        <target>Descartar mi cambio pendiente y usar la versión sincronizada</target>
-      </trans-unit>
       <trans-unit id="vaultHistoryExpired" datatype="html">
         <source>This device is older than the retained synchronization history. Keep its encrypted copy and pending changes. Recovery requires trusted client state; synchronization will not reset its checkpoint.</source>
         <target>Este dispositivo es anterior al historial de sincronización conservado. Conserva su copia cifrada y los cambios pendientes. La recuperación requiere el estado de un cliente de confianza; la sincronización no restablecerá su checkpoint.</target>
@@ -1183,12 +1171,12 @@
         <target>Dispositivos de la bóveda</target>
       </trans-unit>
       <trans-unit id="vaultDevicesDescription" datatype="html">
-        <source> Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the note. </source>
-        <target>Abre esta página en ambos dispositivos e inicia sesión con la misma cuenta. Aprueba el nuevo dispositivo desde el que ya puede abrir la nota.</target>
+        <source>Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the vault.</source>
+        <target>Abre esta página en ambos dispositivos e inicia sesión con la misma cuenta. Aprueba el nuevo dispositivo desde el que ya puede abrir la bóveda.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesOpen" datatype="html">
-        <source> Open vault note </source>
-        <target>Abrir nota</target>
+        <source>Open vault</source>
+        <target>Abrir bóveda</target>
       </trans-unit>
       <trans-unit id="vaultDevicesApproverFingerprint" datatype="html">
         <source>Approving device fingerprint</source>
@@ -1259,8 +1247,8 @@
         <target>Aprobar este dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultDevicesUnlockFirst" datatype="html">
-        <source> Unlock the note on this device before approving another one. </source>
-        <target>Desbloquea la nota en este dispositivo para poder aprobar el otro.</target>
+        <source>Unlock the vault on this device before approving another one.</source>
+        <target>Desbloquea la bóveda en este dispositivo para poder aprobar el otro.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesFinishInstructions" datatype="html">
         <source> Share the request and fingerprint with the approving device. Then enter the fingerprint you see directly on that device. </source>
@@ -1294,10 +1282,6 @@
         <source>This account doesn’t have access to the backup workspace.</source>
         <target>Esta cuenta no tiene acceso al espacio de trabajo del respaldo.</target>
       </trans-unit>
-      <trans-unit id="vaultBackedSampleExplanation" datatype="html">
-        <source> Write a note here and it backs up automatically. Your browser encrypts it before it leaves this device. You can open the same note on a linked device. </source>
-        <target>Escribe una nota y la bóveda la respaldará automáticamente. Tu navegador la cifra antes de enviarla. Puedes abrir la misma nota en otro dispositivo vinculado.</target>
-      </trans-unit>
       <trans-unit id="vaultSyncInProgress" datatype="html">
         <source>Syncing Vault…</source>
         <target>Sincronizando bóveda…</target>
@@ -1313,10 +1297,6 @@
       <trans-unit id="vaultSyncRetry" datatype="html">
         <source>Retry Vault sync</source>
         <target>Reintentar sincronización de la bóveda</target>
-      </trans-unit>
-      <trans-unit id="vaultBackedSampleNote" datatype="html">
-        <source>Vault note</source>
-        <target>Nota de la bóveda</target>
       </trans-unit>
       <trans-unit id="vaultBackupStorageDisabled" datatype="html">
         <source>Vault backups are unavailable right now. Try again later.</source>
@@ -1346,10 +1326,6 @@
         <source>Set up with PIN</source>
         <target>Configurar con PIN</target>
       </trans-unit>
-      <trans-unit id="vaultAutoHelp" datatype="html">
-        <source>Changes are saved automatically. The vault locks after five minutes of inactivity.</source>
-        <target>Los cambios se guardan automáticamente. La bóveda se bloquea después de cinco minutos sin actividad.</target>
-      </trans-unit>
       <trans-unit id="vaultSetupConfirm" datatype="html">
         <source>Use a passkey already registered to this account.</source>
         <target>Usa una clave de acceso que ya esté registrada en esta cuenta.</target>
@@ -1358,14 +1334,6 @@
         <source>Use a passkey registered to this account. You can manage your passkeys in Security.</source>
         <target>Usa una clave de acceso registrada en esta cuenta. Puedes administrar tus claves de acceso en Seguridad.</target>
       </trans-unit>
-      <trans-unit id="vaultDraftPending" datatype="html">
-        <source>Saving on this device…</source>
-        <target>Guardando en este dispositivo…</target>
-      </trans-unit>
-      <trans-unit id="vaultBackupPending" datatype="html">
-        <source>Saved on this device. Waiting for backup.</source>
-        <target>El cambio ya está guardado en este dispositivo. El respaldo está pendiente.</target>
-      </trans-unit>
       <trans-unit id="vaultPairDesktop" datatype="html">
         <source>If your passkey is on your phone, choose that option in the browser and scan the QR code. Keep Bluetooth on for both devices. If passkey unlock is unavailable, you can set a PIN on this device.</source>
         <target>Si tienes la clave de acceso en tu teléfono, elige esa opción en el navegador y escanea el código QR. Activa Bluetooth en ambos dispositivos. Si tu equipo no admite este tipo de desbloqueo, puedes configurar un PIN local.</target>
@@ -1373,10 +1341,6 @@
       <trans-unit id="vaultLockNow" datatype="html">
         <source>Lock vault now</source>
         <target>Bloquear bóveda ahora</target>
-      </trans-unit>
-      <trans-unit id="vaultYourNote" datatype="html">
-        <source>Your note</source>
-        <target>Tu nota</target>
       </trans-unit>
       <trans-unit id="vaultLockedHeading" datatype="html">
         <source>Unlock your vault</source>
@@ -1393,14 +1357,6 @@
       <trans-unit id="vaultUsePasskey" datatype="html">
         <source>Use a passkey</source>
         <target>Usar passkey</target>
-      </trans-unit>
-      <trans-unit id="vaultLocalSaveFailed" datatype="html">
-        <source>Your changes haven’t been saved on this device yet. Keep this page open and try again.</source>
-        <target>Tus cambios todavía no se han guardado en este dispositivo. Mantén abierta esta página y vuelve a intentarlo.</target>
-      </trans-unit>
-      <trans-unit id="vaultLocalRetry" datatype="html">
-        <source>Try saving again</source>
-        <target>Reintentar guardado</target>
       </trans-unit>
       <trans-unit id="vaultUnlockLinkAnotherDevice" datatype="html">
         <source>Link another device</source>
@@ -1459,20 +1415,16 @@
         <target>Finanzas personales</target>
       </trans-unit>
       <trans-unit id="personalVaultPrivacy" datatype="html">
-        <source> This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey or PIN. </source>
-        <target>Este espacio está cifrado y se guarda en este navegador. Desbloquéalo por separado con la llave de acceso o el PIN de tu bóveda.</target>
+        <source>Your ledger is encrypted in your vault and syncs to linked devices.</source>
+        <target>Tus registros financieros se cifran en tu bóveda y se sincronizan con tus dispositivos vinculados.</target>
       </trans-unit>
       <trans-unit id="personalVaultHeading" datatype="html">
-        <source>Personal vault</source>
-        <target>Bóveda personal</target>
+        <source>Vault</source>
+        <target>Bóveda</target>
       </trans-unit>
       <trans-unit id="personalVaultLock" datatype="html">
         <source> Lock vault </source>
         <target>Bloquear bóveda</target>
-      </trans-unit>
-      <trans-unit id="personalVaultCreatePin" datatype="html">
-        <source> Create personal vault with a PIN </source>
-        <target>Crear bóveda personal con un PIN</target>
       </trans-unit>
       <trans-unit id="vaultPanelPinUnlock" datatype="html">
         <source> Unlock with PIN </source>
@@ -1481,10 +1433,6 @@
       <trans-unit id="personalVaultUnlock" datatype="html">
         <source>Unlock with vault passkey</source>
         <target>Desbloquear con la llave de la bóveda</target>
-      </trans-unit>
-      <trans-unit id="personalVaultCreate" datatype="html">
-        <source>Create personal vault with a passkey</source>
-        <target>Crear bóveda personal con una llave de acceso</target>
       </trans-unit>
       <trans-unit id="personalAgentHeading" datatype="html">
         <source>Local agent</source>
@@ -2043,8 +1991,8 @@
         <target>Configurar una clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
-        <source>To restore the note on this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
-        <target>Para recuperar la nota en este navegador, vincúlalo desde un dispositivo que pueda abrir tu bóveda o usa tu clave de recuperación guardada en Dispositivos de la bóveda.</target>
+        <source>To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
+        <target>Para abrir la bóveda en este navegador, vincúlalo desde un dispositivo que pueda abrirla o usa tu clave de recuperación guardada en Dispositivos de la bóveda.</target>
       </trans-unit>
       <trans-unit id="vaultDeletionPending" datatype="html">
         <source>Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.</source>
@@ -2401,6 +2349,26 @@
       <trans-unit id="homeIntroduction" datatype="html">
         <source>Use Nive to organize your personal finances.</source>
         <target>Usa Nive para organizar tus finanzas personales.</target>
+      </trans-unit>
+      <trans-unit id="vaultOpenPersonal" datatype="html">
+        <source>Open personal finances</source>
+        <target>Abrir finanzas personales</target>
+      </trans-unit>
+      <trans-unit id="personalOpenVault" datatype="html">
+        <source>Set up or link your vault</source>
+        <target>Configurar o vincular tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="personalVaultSyncConflict" datatype="html">
+        <source>Your pending ledger change conflicts with a newer version. Load the synchronized ledger before trying again.</source>
+        <target>Tu cambio pendiente entra en conflicto con una versión más reciente. Carga los registros sincronizados antes de volver a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="personalDiscardPending" datatype="html">
+        <source>Discard pending change and load ledger</source>
+        <target>Descartar el cambio pendiente y cargar los registros</target>
+      </trans-unit>
+      <trans-unit id="vaultBackupPending" datatype="html">
+        <source>Saved on this device. Waiting for backup.</source>
+        <target>El cambio ya está guardado en este dispositivo. El respaldo está pendiente.</target>
       </trans-unit>
     </body>
   </file>

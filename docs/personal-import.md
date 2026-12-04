@@ -3,7 +3,7 @@
 Run Codex, the stdio runtime and the Nive browser on the same machine. Use a fresh browser profile,
 an isolated database and the [four synthetic documents](fixtures/personal-import/). Selecting a
 document in Codex authorizes that client and its model provider to process it. Nive receives
-structured proposals through loopback. Its encrypted browser vault stores the approved ledger,
+structured proposals through loopback. The encrypted Nive vault stores the approved ledger,
 source locators and replay receipts. It does not receive or retain the original attachments.
 
 ## Start the synthetic workspace
@@ -42,7 +42,7 @@ locked vault before continuing.
 
 1. Configure the local `nive` MCP entry in Codex as shown in the [runtime guide](personal-runtime.md).
    Set its `NIVE_WEB_ORIGIN` to `http://localhost:18184` and start a Codex session on the same
-   computer as the Nive tab. Open your vault with a PRF-capable passkey. In **Local runtime**,
+   computer as the Nive tab. Open your vault with its configured PIN or passkey. In **Local runtime**,
    enter the one-time code from the private runtime directory, confirm consent and pair. Select
    **Prepare import proposals** and click **Authorize for 15 minutes**. You can close the tab during this window. Keep
    Codex and the runtime running. The setup URL holds only the step.
@@ -78,7 +78,7 @@ locked vault before continuing.
    restart as ciphertext until reviewed or revoked. Restart to get a fresh code after revocation.
 7. Stop the gateway, close Codex and remove this fixture's disposable services and volume
    using `podman compose -p "$project" -f "$fixture" down --volumes` in the original shell.
-   Removing the throwaway browser profile also removes the synthetic browser vault.
+   Delete the synthetic vault from Vault to remove its backup. Removing the throwaway browser profile clears that device’s local copy.
 
 ## Local CSV and CFDI imports
 

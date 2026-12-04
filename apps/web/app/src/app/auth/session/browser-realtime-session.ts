@@ -101,7 +101,7 @@ export class BrowserRealtimeSession {
       cursor = cursor === 0 || hint === 0 ? 0 : Math.max(cursor ?? 0, hint);
       watch.wake();
     };
-    // A stalled handshake can report no error until well after the initial note should be readable.
+    // A stalled handshake can report no error until well after the initial vault data should be readable.
     const openingFallback = view.setTimeout(watch.wake, 500);
     const failed = () => {
       connected = false;

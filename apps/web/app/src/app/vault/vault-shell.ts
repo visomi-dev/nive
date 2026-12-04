@@ -1,21 +1,21 @@
 import { Component, effect, inject, untracked } from '@angular/core';
 import { ActivatedRoute, RouterOutlet } from '@angular/router';
 
-import { ExampleWorkspace } from '../db/example-workspace';
-import { exampleWorkspaceProviders } from '../db/example-workspace-providers';
+import { VaultWorkspace } from '../db/vault-workspace';
+import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 
 import { VaultNavigation } from './vault-navigation';
 
 @Component({
   selector: 'app-vault-shell',
   imports: [RouterOutlet],
-  providers: exampleWorkspaceProviders,
+  providers: vaultWorkspaceProviders,
   templateUrl: './vault-shell.html',
 })
 export class VaultShell {
   private readonly route = inject(ActivatedRoute);
   private readonly navigation = inject(VaultNavigation);
-  private readonly workspace = inject(ExampleWorkspace);
+  private readonly workspace = inject(VaultWorkspace);
 
   private readonly showWorkspaceOrUnlock = effect(() => {
     if (this.workspace.busy() || !this.workspace.bindingLoaded()) {

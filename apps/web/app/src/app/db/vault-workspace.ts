@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -13,27 +13,26 @@ import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messag
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 
-import { VaultNoteDraft } from './vault-note-draft';
-import { ExamplePrivateResource } from './example-private-resource';
+import { VaultResource } from './vault-resource';
 import type { AccessDecision } from './example-membership';
-import { openExampleBinding, readExampleBinding, openWithExamplePin } from './example-vault-enrollment';
-import { ExampleVaultWorkspaces } from './example-vault-workspaces';
-import { ExampleVaultProfile } from './example-vault-profile';
-import { readExampleTarget, type ExampleTarget, type ExampleWorkspacePage } from './example-contracts';
+import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
+import { VaultWorkspaces } from './vault-workspaces';
+import { VaultProfile } from './vault-profile';
+import { readVaultTarget, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
+import { isSyncConflict } from './vault-sync-conflict';
 
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
-export class ExampleWorkspace {
-  private readonly workspaceDirectory = inject(ExampleVaultWorkspaces);
+export class VaultWorkspace {
+  private readonly workspaceDirectory = inject(VaultWorkspaces);
   private readonly session = inject(Session);
   private readonly route = inject(ActivatedRoute);
   private readonly navigation = inject(Navigation);
-  private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
   private readonly syncStatus = inject(VaultSyncStatus);
   private readonly vaultView = inject(VaultNavigation);
-  private readonly policy = inject(ExampleVaultProfile);
+  private readonly policy = inject(VaultProfile);
 
   private readonly rendered = signal(false);
   private readonly busyState = signal<'interactive' | 'background' | null>(null);
@@ -42,13 +41,14 @@ export class ExampleWorkspace {
   private readonly binding = signal<WrappingContext | null>(null);
   private readonly methodLoaded = signal(false);
   private readonly backedScope = signal<'unknown' | 'empty' | 'enrolled'>('unknown');
-  private readonly targetState = signal<ExampleTarget | null>(null);
+  private readonly targetState = signal<VaultTarget | null>(null);
   private readonly watchCursor = signal<number | null>(null);
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
   });
 
-  readonly privateResource = inject(ExamplePrivateResource);
+  readonly privateResource = inject(VaultResource);
+
   private readonly watchEpoch = computed(() => this.privateResource.membership()?.registry.epoch ?? null);
   private readonly waitingForRotation = computed(
     () => this.privateResource.membership()?.registry.phase === 'rotating',
@@ -72,16 +72,17 @@ export class ExampleWorkspace {
       this.primaryPin() || this.alternate()?.method === 'pin-argon2id' || (this.canChooseUnlockMethod() && preferPin)
     );
   });
-
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
   private readonly canResumeTarget = computed(() => this.enrolled() && this.hasBinding());
 
+  private readonly personal = this.route.snapshot.data['personalVault'] === true;
   private readonly ownerId = this.session.user()?.id;
   private readonly version = this.session.operationVersion();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
 
   private navigationSignal: AbortSignal | undefined;
   private controller = new AbortController();
+  private reconciling: Promise<void> | undefined;
 
   readonly pinDraft = signal('');
   readonly pinConfirmation = signal('');
@@ -91,11 +92,14 @@ export class ExampleWorkspace {
   readonly available = computed(
     () => !this.navigation.active() && this.sameSession() && Boolean(this.policy.current()),
   );
-
-  readonly editor = new VaultNoteDraft(this.document, this.privateResource, this.syncStatus);
-
-  readonly editorReadOnly = computed(
-    () => !this.available() || this.editor.readOnlyForAccess(this.busyState() === 'interactive'),
+  readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
+  readonly vaultReady = computed(() => this.enrolled() && this.privateResource.ready());
+  readonly canWriteObject = computed(
+    () =>
+      this.vaultReady() &&
+      !this.waitingForRotation() &&
+      !this.privateResource.pending() &&
+      (this.privateResource.synchronized() || this.privateResource.verifiedCursor() !== null),
   );
   readonly showPrf = computed(
     () =>
@@ -106,7 +110,6 @@ export class ExampleWorkspace {
   readonly canUnlockPin = computed(
     () => this.available() || (this.retainedPin() && !this.navigation.active() && this.sameSession()),
   );
-  readonly vaultReady = computed(() => this.enrolled() && this.privateResource.ready());
   readonly canInitialize = computed(
     () => this.methodLoaded() && this.objectBackups() && this.backedScope() === 'empty',
   );
@@ -129,8 +132,78 @@ export class ExampleWorkspace {
   readonly notice = this.noticeState.asReadonly();
   readonly target = this.targetState.asReadonly();
 
-  openWorkspace(workspace: ExampleWorkspacePage['items'][number]) {
-    return this.run((cancel) => this.workspaceDirectory.openWorkspace(workspace, cancel, () => this.current(cancel)));
+  async detectPersonal(): Promise<void> {
+    await this.run(
+      async (abortSignal) => {
+        const policy = this.policy.hydrate();
+        const target = await this.workspaceDirectory.personalTarget(abortSignal);
+
+        await this.loadTarget(target, abortSignal, policy);
+
+        this.methodLoaded.set(this.bindingLoaded() || target === null);
+      },
+      { propagate: true },
+    );
+  }
+
+  async openPersonal(pin?: Uint8Array): Promise<void> {
+    await this.run(
+      async (abortSignal) => {
+        const supported = pin ? this.showPin() && this.canUnlockPin() : this.showPrf() && this.available();
+
+        if (!this.enrolled() || !this.hasBinding() || !supported) {
+          throw new VaultError('unavailable');
+        }
+
+        await this.openSelectedVault(abortSignal, false, pin);
+      },
+      { propagate: true },
+    );
+  }
+
+  async saveObject(value: string, revision: number, authorize: () => void): Promise<void> {
+    if (this.busyState() === 'background') {
+      await this.reconciling;
+    }
+
+    await this.run(
+      async (abortSignal) => {
+        const target = this.requiredTarget(true);
+
+        if (!this.canWriteObject()) {
+          throw new VaultError(this.privateResource.pending() ? 'revision-conflict' : 'unavailable');
+        }
+
+        const operationId = await this.privateResource.save(target, value, revision, () => {
+          this.current(abortSignal);
+          authorize();
+        });
+
+        if (!this.available()) {
+          return;
+        }
+
+        try {
+          await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
+        } catch (error) {
+          if (isSyncConflict(error)) {
+            await this.trackSync(() => this.privateResource.useSynchronized(target, operationId), abortSignal);
+
+            throw new VaultError('revision-conflict');
+          }
+
+          // The encrypted outbox retains the write across a failed backup and retries the same operation.
+          if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
+            throw error;
+          }
+        }
+      },
+      { propagate: true },
+    );
+  }
+
+  openWorkspace(workspace: VaultWorkspacePage['items'][number]) {
+    return this.run((cancel) => this.workspaceDirectory.openWorkspace(workspace, () => this.current(cancel)));
   }
 
   async discoverWorkspaces(after?: string): Promise<void> {
@@ -140,12 +213,6 @@ export class ExampleWorkspace {
   selectPinSetup(selected = true): void {
     if (this.canInitialize() && !this.hasBinding()) {
       this.pinSetupSelected.set(selected);
-    }
-  }
-
-  editPrivateText(value: string): void {
-    if (this.available() && this.vaultReady() && !this.editor.readOnly()) {
-      this.editor.edit(value);
     }
   }
 
@@ -198,34 +265,17 @@ export class ExampleWorkspace {
     this.clearPinInputs();
 
     await this.run((cancel) =>
-      openWithExamplePin(this, { value, confirmation, initialize }, (pin) =>
+      openWithVaultPin(this, { value, confirmation, initialize }, (pin) =>
         this.openSelectedVault(cancel, initialize, pin),
       ),
     );
   }
 
-  async saveDraft(): Promise<void> {
-    if (this.editor.value() === null || !this.vaultReady() || this.busy() || this.editorReadOnly()) {
-      return;
-    }
-
-    await this.run((abortSignal) =>
-      this.editor.persist(this.requiredTarget(), () => this.current(abortSignal), this.checkBackup),
-    );
-  }
-
-  synchronize(flush = true): Promise<void> {
-    return this.runSync((target) => this.privateResource.synchronize(target, flush));
-  }
-
-  resolveConflict(keep: boolean): Promise<void> {
-    return this.runSync((target) =>
-      keep ? this.privateResource.keepPending(target) : this.privateResource.useSynchronized(target),
-    );
+  discardConflict(): Promise<void> {
+    return this.runSync((target) => this.privateResource.useSynchronized(target));
   }
 
   lock(): void {
-    this.editor.clear();
     this.clearPinInputs();
     this.vault.lock();
     this.privateResource.close();
@@ -240,7 +290,7 @@ export class ExampleWorkspace {
     const deferServer = Boolean(pin && !initialize && !this.available());
     const target = this.requiredTarget(deferServer);
 
-    await openExampleBinding({
+    await openVaultBinding({
       resource: this.privateResource,
       target,
       rpId: this.policy.current()?.rpId ?? '',
@@ -260,13 +310,31 @@ export class ExampleWorkspace {
 
   private readonly checkBackup = () => this.watchCursor.set(this.vaultReady() ? 0 : null);
 
-  private runSync(operation: (target: ExampleTarget) => Promise<void>, background = false): Promise<void> {
-    return this.run((abortSignal) => {
-      const target = this.requiredTarget();
-      const work = () => operation(target);
+  private runSync(operation: (target: VaultTarget) => Promise<void>, background = false): Promise<void> {
+    const request = this.run(
+      (abortSignal) => {
+        const target = this.requiredTarget();
 
-      return this.editor.track(work, () => this.current(abortSignal), this.checkBackup);
-    }, background);
+        return this.trackSync(() => operation(target), abortSignal);
+      },
+      { background },
+    );
+
+    if (background) {
+      this.reconciling = request;
+    }
+
+    return request;
+  }
+
+  private trackSync(work: () => Promise<void>, abortSignal: AbortSignal): Promise<void> {
+    return this.syncStatus.track(work, {
+      current: () => this.current(abortSignal),
+      ready: this.vaultReady,
+      synchronized: this.privateResource.synchronized,
+      conflict: this.privateResource.conflict,
+      retry: this.checkBackup,
+    });
   }
 
   private requiredTarget(allowLocal = false) {
@@ -279,8 +347,8 @@ export class ExampleWorkspace {
     return target;
   }
 
-  private async loadBinding(target: ExampleTarget, abortSignal: AbortSignal, localOnly = false): Promise<void> {
-    const { state, alternate } = await readExampleBinding({
+  private async loadBinding(target: VaultTarget, abortSignal: AbortSignal, localOnly = false): Promise<void> {
+    const { state, alternate } = await readVaultBinding({
       vault: this.vault,
       directory: this.workspaceDirectory,
       target,
@@ -303,11 +371,13 @@ export class ExampleWorkspace {
   }
 
   private current(abortSignal: AbortSignal): void {
+    const changingView =
+      this.navigationSignal?.aborted === true || this.navigationSignal !== this.navigation.context().cancellation;
+
     if (
       abortSignal.aborted ||
       abortSignal !== this.controller.signal ||
-      this.navigationSignal?.aborted ||
-      this.navigationSignal !== this.navigation.context().cancellation ||
+      (!this.personal && changingView) ||
       this.navigation.active() ||
       !this.sameSession()
     ) {
@@ -334,7 +404,6 @@ export class ExampleWorkspace {
     this.workspaceDirectory.reset();
     this.policy.reset();
     this.targetState.set(null);
-    this.editor.clear();
     this.clearPinInputs();
     this.pinSetupSelected.set(false);
     this.recoveryPin.set('');
@@ -345,8 +414,15 @@ export class ExampleWorkspace {
     this.syncStatus.reset();
   }
 
-  private async run(work: (signal: AbortSignal) => Promise<void>, background = false): Promise<void> {
+  private async run(
+    work: (signal: AbortSignal) => Promise<void>,
+    { background = false, propagate = false } = {},
+  ): Promise<void> {
     if (this.busy() || this.navigation.active()) {
+      if (propagate) {
+        throw new VaultError('unavailable');
+      }
+
       return;
     }
 
@@ -361,13 +437,64 @@ export class ExampleWorkspace {
 
       await work(abortSignal);
     } catch (error) {
-      if (!abortSignal.aborted && abortSignal === this.controller.signal) {
+      if (this.activeOperation(abortSignal)) {
         this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
       }
+
+      if (propagate) {
+        throw error;
+      }
     } finally {
-      if (abortSignal === this.controller.signal && !abortSignal.aborted) {
+      if (this.activeOperation(abortSignal)) {
         this.busyState.set(null);
       }
+    }
+  }
+
+  private activeOperation(abortSignal: AbortSignal): boolean {
+    return !abortSignal.aborted && abortSignal === this.controller.signal;
+  }
+
+  private async loadTarget(
+    target: VaultTarget | null,
+    abortSignal: AbortSignal,
+    policy: Promise<unknown>,
+  ): Promise<void> {
+    this.current(abortSignal);
+    this.targetState.set(target);
+
+    if (target) {
+      await this.loadBinding(target, abortSignal, true);
+    }
+
+    if (!this.retainedPin()) {
+      await policy;
+
+      this.current(abortSignal);
+    }
+
+    if (!target) {
+      return;
+    }
+
+    if (!this.bindingLoaded()) {
+      await this.loadBinding(target, abortSignal);
+    }
+
+    if (this.canResumeTarget()) {
+      await this.resumeTarget(target, abortSignal);
+    }
+  }
+
+  private async resumeTarget(target: VaultTarget, abortSignal: AbortSignal): Promise<void> {
+    const deferServer = !this.available();
+
+    await this.privateResource.resume(target, this.policy.current()?.rpId ?? '', deferServer);
+
+    this.current(abortSignal);
+
+    if (deferServer) {
+      this.checkBackup();
     }
   }
 
@@ -378,7 +505,6 @@ export class ExampleWorkspace {
     if (ready) {
       this.syncStatus.setPending(this.privateResource.pending());
     } else {
-      this.editor.clear();
       this.syncStatus.reset();
 
       // A locked vault can switch to the unlock view while a failed network request settles.
@@ -427,17 +553,11 @@ export class ExampleWorkspace {
   });
 
   private readonly syncOnVaultHint = effect(() => {
-    if (this.editor.saveDue() && this.vaultReady() && !this.busy() && !this.editorReadOnly()) {
-      untracked(() => void this.saveDraft());
-
-      return;
-    }
-
-    // A sync queued during local unlock follows the workspace to the note view.
+    // A sync queued during local unlock follows the workspace to the vault view.
     this.navigation.context();
     const hint = this.watchCursor();
     const cursor = this.privateResource.verifiedCursor();
-    const editing = this.route.firstChild?.snapshot.data['vaultUnlock'] === true || this.editor.value() !== null;
+    const onUnlockPage = !this.personal && this.route.firstChild?.snapshot.data['vaultUnlock'] === true;
     const syncBlocked = this.busy() || this.privateResource.conflict();
     const backupCheck = hint === 0;
 
@@ -445,14 +565,14 @@ export class ExampleWorkspace {
       hint !== null &&
       this.available() &&
       this.vaultReady() &&
-      !editing &&
+      !onUnlockPage &&
       !syncBlocked &&
       (backupCheck || !this.privateResource.pending())
     ) {
       untracked(() => {
         this.watchCursor.set(null);
 
-        if (backupCheck || (cursor !== null && hint > cursor)) {
+        if (backupCheck || cursor === null || hint > cursor) {
           void this.runSync((target) => this.privateResource.synchronize(target, this.privateResource.pending()), true);
         }
       });
@@ -460,6 +580,10 @@ export class ExampleWorkspace {
   });
 
   private readonly routeChanged = effect((onCleanup) => {
+    if (this.personal) {
+      return;
+    }
+
     const params = this.params();
     const rendered = this.rendered();
     const navigating = this.navigation.active();
@@ -480,38 +604,12 @@ export class ExampleWorkspace {
       }
 
       void this.run(async (abortSignal) => {
-        const target = readExampleTarget(params);
+        const target = readVaultTarget(params);
         const policy = this.policy.hydrate();
 
-        this.targetState.set(target);
+        await this.loadTarget(target, abortSignal, policy);
 
-        if (target) {
-          await this.loadBinding(target, abortSignal, true);
-        }
-
-        if (!this.retainedPin()) {
-          await policy;
-
-          this.current(abortSignal);
-        }
-
-        if (target) {
-          if (!this.bindingLoaded()) {
-            await this.loadBinding(target, abortSignal);
-          }
-
-          if (this.canResumeTarget()) {
-            const deferServer = !this.available();
-
-            await this.privateResource.resume(target, this.policy.current()?.rpId ?? '', deferServer);
-
-            this.current(abortSignal);
-
-            if (deferServer) {
-              this.checkBackup();
-            }
-          }
-        } else {
+        if (!target) {
           await this.workspaceDirectory.load(abortSignal);
         }
       });

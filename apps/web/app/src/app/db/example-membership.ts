@@ -24,15 +24,15 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { rosterSchema } from './example-contracts';
+import { rosterSchema } from './vault-contracts';
 
-export type ExampleRoster = ReturnType<typeof rosterSchema.parse>;
+export type VaultRoster = ReturnType<typeof rosterSchema.parse>;
 export type VerifiedMembership = { head: MembershipHead; records: readonly MembershipRecord[] };
-export type CheckedMembership = { registry: ExampleRoster; verified: VerifiedMembership };
+export type CheckedMembership = { registry: VaultRoster; verified: VerifiedMembership };
 export type VaultAccessView = CheckedMembership & { deviceId: string };
 
 export async function checkMembership(
-  registry: ExampleRoster,
+  registry: VaultRoster,
   ownerId: string,
   storage: IndexedDbReplicaStorage,
   expected: Omit<WrappingContext['key'], 'generation'>,
@@ -74,7 +74,7 @@ export async function checkMembership(
 
 function requireRegistryHead(
   head: MembershipHead,
-  registry: ExampleRoster,
+  registry: VaultRoster,
   records: readonly MembershipRecord[],
   anchor?: MembershipPin,
 ): void {
@@ -224,7 +224,7 @@ const membershipStateSchema = rosterSchema.pick({ epoch: true, phase: true }).pa
   generation: z.number().int().positive(),
 });
 
-function approvedDevice({ deviceId, ownerId, keys }: DeviceProof): ExampleRoster['devices'][number] {
+function approvedDevice({ deviceId, ownerId, keys }: DeviceProof): VaultRoster['devices'][number] {
   return { id: deviceId, ownerId, ...keys, revokedAt: null, approvedAt: new Date().toISOString() };
 }
 
@@ -269,7 +269,7 @@ export async function commitMembership(
 
 function acceptedMembershipRoster(
   head: MembershipHead,
-  registry: ExampleRoster,
+  registry: VaultRoster,
   change: MembershipPayload['change'],
   raw: unknown,
 ) {
@@ -324,7 +324,7 @@ function requireCommitReceipt(
   }
 }
 
-export async function matchesCurrentDevice(registry: ExampleRoster, binding: WrappingContext, custody: DeviceCustody) {
+export async function matchesCurrentDevice(registry: VaultRoster, binding: WrappingContext, custody: DeviceCustody) {
   const keys = await custody.publicKeys();
   const member = registry.devices.find((row) => row.id === binding.deviceId && !row.revokedAt && !row.removalRequested);
 
@@ -415,7 +415,7 @@ export async function updateVaultMembership(
   context: MembershipOperation,
   decision: AccessDecision,
   refresh: (committed?: CheckedMembership) => Promise<CheckedMembership>,
-): Promise<ExampleRoster> {
+): Promise<VaultRoster> {
   const { binding, custody, signal } = context;
   const commit = (current: CheckedMembership, record: MembershipRecord) =>
     commitMembership(api, path, context, current, record).then(refresh, async (error: unknown) => {

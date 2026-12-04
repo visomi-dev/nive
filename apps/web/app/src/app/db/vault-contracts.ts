@@ -14,15 +14,17 @@ import {
   type DataEnvelope,
 } from '@visomi-stack/shared-db';
 
-export const exampleTargetSchema = exampleVaultTargetSchema;
-export type ExampleTarget = z.infer<typeof exampleTargetSchema>;
+export const vaultTargetSchema = exampleVaultTargetSchema;
+export type VaultTarget = z.infer<typeof vaultTargetSchema>;
 
 export const scopeSchema = exampleWorkspaceTargetSchema;
-export type ExampleWorkspacePage = z.infer<typeof exampleWorkspacePageSchema>;
+export type VaultWorkspacePage = z.infer<typeof exampleWorkspacePageSchema>;
 
-export function readExampleTarget(params: Pick<URLSearchParams, 'get' | 'has'>): ExampleTarget | null {
+export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
+
+export function readVaultTarget(params: Pick<URLSearchParams, 'get' | 'has'>): VaultTarget | null {
   return params.has('tenantId')
-    ? exampleTargetSchema.parse({
+    ? vaultTargetSchema.parse({
         tenantId: params.get('tenantId'),
         scopeId: params.get('scopeId'),
         objectId: params.get('objectId'),
@@ -30,7 +32,7 @@ export function readExampleTarget(params: Pick<URLSearchParams, 'get' | 'has'>):
     : null;
 }
 
-export function examplePrivatePath(target: ExampleTarget): string {
+export function vaultPrivatePath(target: VaultTarget): string {
   return `/tenants/${target.tenantId}/scopes/${target.scopeId}/domains/private-resources`;
 }
 
@@ -38,22 +40,22 @@ export function vaultReviewParams({
   tenantId,
   scopeId,
   requestId,
-}: Pick<ExampleTarget, 'tenantId' | 'scopeId'> & {
+}: Pick<VaultTarget, 'tenantId' | 'scopeId'> & {
   requestId: string;
 }) {
-  // Pairing is scoped to the vault. Use its default note so both links stay stable as other notes are edited.
+  // Pairing is scoped to the vault and uses a stable review URL.
   return { sample: 'vault-backup', tenantId, scopeId, objectId: scopeId, requestId };
 }
 
-export const exampleProfileSchema = z.strictObject({
+export const vaultProfileSchema = z.strictObject({
   policy: productPolicySchema,
   origin: z.url(),
   rpId: z.string().min(1).max(253),
   objectBackups: z.literal(true).optional(),
 });
 
-export function readExampleProfile(raw: unknown, origin: string | undefined) {
-  const profile = exampleProfileSchema.parse(raw);
+export function readVaultProfile(raw: unknown, origin: string | undefined) {
+  const profile = vaultProfileSchema.parse(raw);
 
   if (JSON.stringify(profile.policy) !== JSON.stringify(syntheticHybridPolicy) || profile.origin !== origin) {
     throw new VaultError('unavailable');
@@ -82,7 +84,7 @@ export const rosterSchema = z.object({
   ),
 });
 
-export function validateExampleEnvelope(binding: WrappingContext | undefined, envelope: DataEnvelope): void {
+export function validateVaultEnvelope(binding: WrappingContext | undefined, envelope: DataEnvelope): void {
   if (envelope.context.schemaVersion !== 1 || !['record', 'tombstone'].includes(envelope.context.kind)) {
     throw new VaultError('unsupported-version');
   }
@@ -100,7 +102,7 @@ export function validateExampleEnvelope(binding: WrappingContext | undefined, en
   }
 }
 
-export function exampleLocalKey(target: { tenantId: string; scopeId: string }): Omit<KeyDomain, 'generation'> {
+export function vaultLocalKey(target: { tenantId: string; scopeId: string }): Omit<KeyDomain, 'generation'> {
   return {
     product: syntheticHybridPolicy.product,
     domain: 'private-resources',

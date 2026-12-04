@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   waitForRequestWindow,
   saveRecoveryKey,
@@ -103,7 +104,7 @@ test('shows an unavailable backup state in Spanish without enabling another stor
   await expect(page.locator('app-pin-input')).toHaveCount(0);
 });
 
-test('sets up one synchronized Vault with an explicitly chosen PIN and reopens its note', async ({ page }, info) => {
+test('sets up one synchronized Vault with an explicitly chosen PIN and reopens its ledger', async ({ page }, info) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
   test.slow();
@@ -152,12 +153,7 @@ test('sets up one synchronized Vault with an explicitly chosen PIN and reopens i
 
   await saveRecoveryKey(page);
 
-  const [publication] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(note),
-  ]);
-
-  expect(publication.ok()).toBe(true);
+  await publishLedgerAccount(page, note);
 
   await expect(page.getByRole('button', { name: /save encrypted|upload encrypted/i })).toHaveCount(0);
 
@@ -215,7 +211,7 @@ test('sets up one synchronized Vault with an explicitly chosen PIN and reopens i
 
   await pin.fill('048261');
 
-  await expect(page.getByLabel('Your note', { exact: true })).toHaveValue(note);
+  await expectLedgerAccount(page, note);
 
   await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -279,7 +275,7 @@ test.describe('Vault passkey setup in Chromium', () => {
     const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
     const open = page.getByRole('button', { name: /^Open vault/ });
     const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
-    const note = page.getByLabel('Your note', { exact: true });
+    const personal = openPersonal(page);
 
     await page.goto(directory);
 
@@ -328,7 +324,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       page.getByRole('status').filter({ hasText: 'Private storage is unavailable on this device.' }),
     ).toBeVisible();
 
-    await expect(note).toHaveCount(0);
+    await expect(personal).toHaveCount(0);
 
     await expect(page.getByRole('heading', { name: 'Unlock your vault' })).toHaveCount(0);
 
@@ -391,9 +387,9 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     expect(firstPull.status()).toBe(200);
 
-    await expect(note).toBeEditable();
+    await personal.click();
 
-    await expect(note).toHaveValue('');
+    await expect(page.getByText('Add an account to get started.')).toBeVisible();
   });
 
   test('hard reload keeps an unconfigured Vault in the verified passkey session', async ({ page, browser }) => {
@@ -582,7 +578,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     await saveRecoveryKey(page);
 
-    await expect(page.getByLabel('Your note', { exact: true })).toBeEditable();
+    await expect(openPersonal(page)).toBeVisible();
 
     expect(asserted).toEqual([foreign, owned]);
     const afterRetry = await credentialIds();
@@ -623,7 +619,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page.locator('app-pin-input')).toHaveCount(0);
 
-      await expect(page.getByLabel('Your note', { exact: true })).toHaveCount(0);
+      await expect(openPersonal(page)).toHaveCount(0);
 
       await pinOption.click();
 
@@ -635,7 +631,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await saveRecoveryKey(page);
 
-      await expect(page.getByLabel('Your note', { exact: true })).toBeEditable();
+      await expect(openPersonal(page)).toBeVisible();
 
       const afterPin = await credentialIds();
 
@@ -701,9 +697,9 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     await saveRecoveryKey(page);
 
-    await expect(page.getByLabel('Your note', { exact: true })).toBeVisible();
+    await expect(openPersonal(page)).toBeVisible();
 
-    await expect(page.getByLabel('Your note', { exact: true })).toBeEditable();
+    await expect(openPersonal(page)).toBeVisible();
 
     expect(assertions).toEqual(registered);
     const afterSetup = await credentialIds();
@@ -739,7 +735,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
     await usePasskey.press('Enter');
 
-    await expect(page.getByLabel('Your note', { exact: true })).toBeEditable();
+    await expect(openPersonal(page)).toBeVisible();
 
     expect(assertions).toEqual([...registered, ...registered]);
     const afterUnlock = await credentialIds();

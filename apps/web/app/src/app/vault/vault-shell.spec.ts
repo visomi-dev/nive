@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 
-import { ExampleWorkspace } from '../db/example-workspace';
+import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultShell } from './vault-shell';
 import { VaultNavigation } from './vault-navigation';
@@ -17,7 +17,7 @@ it('routes a verified local vault to unlock when the backup service is unavailab
       { provide: ActivatedRoute, useValue: { firstChild: null } },
       { provide: VaultNavigation, useValue: { switchView } },
       {
-        provide: ExampleWorkspace,
+        provide: VaultWorkspace,
         useValue: {
           canUnlockPin: () => false,
           busy: () => false,

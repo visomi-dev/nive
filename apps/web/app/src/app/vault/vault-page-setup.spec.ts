@@ -7,10 +7,10 @@ import { syntheticHybridPolicy } from '@visomi-stack/shared-db';
 import { Session } from '../auth/session/session';
 import { DatabaseHttp } from '../shared/db/http';
 import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
-import { ExamplePrivateResource } from '../db/example-private-resource';
-import { ExampleVaultProfile } from '../db/example-vault-profile';
-import { ExampleVaultWorkspaces } from '../db/example-vault-workspaces';
-import { ExampleWorkspace } from '../db/example-workspace';
+import { VaultResource } from '../db/vault-resource';
+import { VaultProfile } from '../db/vault-profile';
+import { VaultWorkspaces } from '../db/vault-workspaces';
+import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultPage } from './vault-page';
 import { VaultNavigation } from './vault-navigation';
@@ -58,7 +58,7 @@ async function setup() {
         },
       },
       {
-        provide: ExampleVaultWorkspaces,
+        provide: VaultWorkspaces,
         useValue: {
           deleting: signal(null),
           reset: vi.fn(),
@@ -67,7 +67,7 @@ async function setup() {
         },
       },
       {
-        provide: ExamplePrivateResource,
+        provide: VaultResource,
         useValue: {
           recovery,
           vault: { release: vi.fn(), localLatestBinding: async () => undefined },
@@ -81,7 +81,7 @@ async function setup() {
       },
     ],
   }).overrideComponent(VaultPage, {
-    add: { providers: [ExampleWorkspace, ExampleVaultProfile, VaultNavigation] },
+    add: { providers: [VaultWorkspace, VaultProfile, VaultNavigation] },
   });
 
   const harness = await RouterTestingHarness.create();

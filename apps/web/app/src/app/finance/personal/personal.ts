@@ -30,13 +30,13 @@ import {
   type Capability,
   type MovementInput,
 } from '@nive/finance';
-import { VaultError } from '@visomi-stack/shared-db';
 
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { canTryPrf, UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
+import { VaultWorkspace } from '../../db/vault-workspace';
+import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
-import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Select, Text } from '../../ui';
+import { Button, Card, Field, Heading, Input, LinkButton, PinInput, Select, Text } from '../../ui';
 
 import { ImportReview } from './import-review/import-review';
 import { Inbox } from './runtime-inbox/inbox';
@@ -59,7 +59,6 @@ type DetachedReview = {
     RuntimeInbox,
     BringMovements,
     NavigationHeading,
-    Alert,
     Button,
     Card,
     Field,
@@ -71,7 +70,7 @@ type DetachedReview = {
     Select,
     Text,
   ],
-  providers: [LedgerStore, LocalAgent, Inbox],
+  providers: [...vaultWorkspaceProviders, LedgerStore, LocalAgent, Inbox],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {
@@ -82,14 +81,13 @@ export class PersonalFinance {
   private readonly pinControl = viewChild<PinInput>('localPin');
 
   private readonly vaultFocus = signal(false);
-  private readonly pinSetupSelected = signal(false);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
   private readonly desktop = signal(false);
   private readonly previewEnabled = signal(false);
 
   private readonly vaultButton = viewChild<ElementRef<HTMLButtonElement>>('vaultButton');
 
-  protected readonly capabilities = inject(UnlockCapabilities);
+  protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(LedgerStore);
   protected readonly agent = inject(LocalAgent);
 
@@ -98,15 +96,9 @@ export class PersonalFinance {
   protected readonly feedback = signal<'error' | 'saved' | 'rejected' | null>(null);
   protected readonly vaultNotice = signal('');
   protected readonly pinDraft = signal('');
-  protected readonly pinConfirmation = signal('');
   protected readonly month = signal('');
 
-  protected readonly canCreateWithPasskey = computed(() => canTryPrf(this.capabilities.prf()));
-  protected readonly usePin = computed(() => {
-    const creatingWithPin = this.pinSetupSelected() || this.capabilities.prf() === 'unavailable';
-
-    return this.store.unlockMethod() === 'pin-argon2id' || (this.store.configured() === false && creatingWithPin);
-  });
+  protected readonly usePin = computed(() => this.store.unlockMethod() === 'pin-argon2id');
   protected readonly local = computed(() => this.desktop() && this.previewEnabled());
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');
@@ -165,42 +157,23 @@ export class PersonalFinance {
   protected readonly format = formatMoney;
   protected readonly currencies = currency.options;
 
-  protected choosePinSetup(enabled: boolean): void {
-    this.pinSetupSelected.set(enabled);
-    this.pinDraft.set('');
-    this.pinConfirmation.set('');
-    this.vaultNotice.set('');
-    this.vaultFocus.set(true);
-  }
-
   protected open(event?: Event): void {
     event?.preventDefault();
 
     void this.handle(async () => {
       const usePin = this.usePin();
-      const creating = this.store.configured() === false;
       const value = this.pinDraft();
-      const confirmation = this.pinConfirmation();
       const pin = usePin ? new TextEncoder().encode(value) : undefined;
 
       this.pinDraft.set('');
-      this.pinConfirmation.set('');
       this.vaultNotice.set('');
 
       try {
-        if (usePin && creating && value !== confirmation) {
-          throw new VaultError('pin-invalid');
-        }
-
         await this.store.open(pin);
 
         this.vaultFocus.set(true);
       } catch (error) {
         const code = vaultErrorCode(error);
-
-        if (creating && !usePin && code === 'unsupported-prf') {
-          this.capabilities.unavailable();
-        }
 
         this.vaultNotice.set(vaultMessage(code));
         this.vaultFocus.set(this.usePin());
@@ -413,10 +386,15 @@ export class PersonalFinance {
 
     this.busy.set(true);
     this.feedback.set(null);
+    this.vaultNotice.set('');
 
     try {
       await action();
-    } catch {
+    } catch (error) {
+      if (vaultErrorCode(error) === 'revision-conflict') {
+        this.vaultNotice.set(vaultMessage('revision-conflict'));
+      }
+
       this.feedback.set('error');
     } finally {
       this.busy.set(false);

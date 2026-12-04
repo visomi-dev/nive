@@ -23,9 +23,9 @@ import type { Session } from '../auth/session/session';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { validateExampleEnvelope } from './example-contracts';
-import type { ExampleRoster } from './example-membership';
-import { isSyncConflict } from './example-sync-conflict';
+import { validateVaultEnvelope } from './vault-contracts';
+import type { VaultRoster } from './example-membership';
+import { isSyncConflict } from './vault-sync-conflict';
 
 type TransportOptions = {
   api: DatabaseHttp;
@@ -34,13 +34,13 @@ type TransportOptions = {
   crypto: Crypto;
   custody: DeviceCustody;
   binding: WrappingContext;
-  registry: () => ExampleRoster | undefined;
+  registry: () => VaultRoster | undefined;
 };
 
 export async function watchBackup(
   session: Session,
   { binding, custody, view, signal }: Pick<SyncSigner, 'binding' | 'custody'> & { view: Window; signal: AbortSignal },
-  registry: ExampleRoster,
+  registry: VaultRoster,
 ) {
   if (registry.objectBackup && registry.phase === 'ready') {
     return signedSyncAction({ session, binding, custody, crypto: view.crypto }, registry, syncWatchBody, signal);
@@ -95,8 +95,7 @@ export async function prepareSyncWrite(
     id: string;
   },
   vault: VaultSession,
-  objectId: string,
-  value: string,
+  { objectId, value, expectedRevision }: { objectId: string; value: string; expectedRevision?: number },
   current: () => void,
 ) {
   const pin = await storage.pin(id);
@@ -107,13 +106,19 @@ export async function prepareSyncWrite(
 
   current();
 
+  const revision = previous?.context.revision ?? 0;
+
+  if (expectedRevision !== undefined && expectedRevision !== revision) {
+    throw new VaultError('revision-conflict');
+  }
+
   const envelope = await vault.prepare(
     {
       key: binding.key,
       target: binding.key.scope,
       objectId,
       schemaVersion: 1,
-      revision: (previous?.context.revision ?? 0) + 1,
+      revision: revision + 1,
       kind: 'record',
       previousCheckpoint: pin.checkpoint,
     },
@@ -125,7 +130,7 @@ export async function prepareSyncWrite(
   return signSyncWrite(view.crypto, binding, custody, pin, { envelope, current });
 }
 
-export function exampleReplica(
+export function vaultReplica(
   options: TransportOptions & {
     vault: VaultSession;
     storage: ReplicaStorage;
@@ -138,11 +143,11 @@ export function exampleReplica(
 
   return new SyncReplica(replicaId(ownerId, key, key.scope), key, key.scope, {
     store: storage,
-    transport: exampleTransport(options),
+    transport: vaultTransport(options),
     crypto,
     authenticate: (envelope) => {
       current();
-      validateExampleEnvelope(binding, envelope);
+      validateVaultEnvelope(binding, envelope);
 
       return vault.readEnvelope(envelope, false);
     },
@@ -150,7 +155,7 @@ export function exampleReplica(
   });
 }
 
-export async function pullExamplePages(replica: SyncReplica, complete: boolean, current: () => void): Promise<void> {
+export async function pullVaultPages(replica: SyncReplica, complete: boolean, current: () => void): Promise<void> {
   let more: boolean;
 
   do {
@@ -162,7 +167,7 @@ export async function pullExamplePages(replica: SyncReplica, complete: boolean, 
   } while (more);
 }
 
-function exampleTransport(options: TransportOptions): ReplicaTransport {
+function vaultTransport(options: TransportOptions): ReplicaTransport {
   const { api, path } = options;
 
   return {
@@ -243,7 +248,7 @@ async function retryRestore(request: () => Promise<unknown>, signal: AbortSignal
   }
 }
 
-export async function readLocalNote(
+export async function readLocalObject(
   storage: ReplicaStorage,
   id: string,
   objectId: string,
@@ -253,10 +258,10 @@ export async function readLocalNote(
   const staged = pending && pending.envelope.context.objectId === objectId;
   const envelope = await (staged ? pending.envelope : storage.unit(id, objectId));
 
-  return { envelope: envelope?.context.kind === 'tombstone' ? undefined : envelope, pending: Boolean(pending) };
+  return { envelope, pending: Boolean(pending) };
 }
 
-export async function synchronizeExampleReplica({
+export async function synchronizeVaultReplica({
   access,
   objectId,
   flush,
@@ -286,7 +291,7 @@ export async function synchronizeExampleReplica({
   }
 
   try {
-    await (pending ? replica.flush(backed) : pullExamplePages(replica, backed, current));
+    await (pending ? replica.flush(backed) : pullVaultPages(replica, backed, current));
 
     current();
   } catch (error) {
@@ -306,7 +311,7 @@ export async function synchronizeExampleReplica({
   return {
     synced: true as const,
     cursor: pin ? pin.cursor : null,
-    envelope: value?.context.kind === 'tombstone' ? undefined : value,
+    envelope: value,
   };
 }
 
@@ -314,33 +319,36 @@ export async function acceptSynchronizedReplica(
   { storage, replica, id }: { storage: ReplicaStorage; replica: SyncReplica; id: string },
   objectId: string,
   backed: boolean,
-  current: () => void,
-  display: (envelope: DataEnvelope) => Promise<void>,
-): Promise<DataEnvelope | undefined> {
+  {
+    current,
+    display,
+    operationId,
+  }: {
+    current: () => void;
+    display: (envelope?: DataEnvelope) => Promise<void>;
+    operationId?: string;
+  },
+): Promise<void> {
   const pending = await storage.pending(id);
 
   current();
 
-  if (pending?.envelope.context.objectId !== objectId) {
+  if (pending?.envelope.context.objectId !== objectId || (operationId && pending.operationId !== operationId)) {
     throw new VaultError('revision-conflict');
   }
 
-  await pullExamplePages(replica, backed, current);
+  await pullVaultPages(replica, backed, current);
 
-  const { envelope } = await readLocalNote(storage, id, objectId, false);
+  const { envelope } = await readLocalObject(storage, id, objectId, false);
 
   current();
 
   // Keep the pending write until the synchronized version can actually be opened.
-  if (envelope) {
-    await display(envelope);
-  }
+  await display(envelope);
 
   await replica.resolve(pending.operationId, null);
 
   current();
-
-  return envelope;
 }
 
 export type OpenMode = 'sync' | 'verify' | 'local';
@@ -357,17 +365,14 @@ export function finishLocalOpen(
   return mode === 'local' ? undefined : verify();
 }
 
-export function displayExampleEnvelope(
-  vault: VaultSession,
+export function validateObjectEnvelope(
   binding: WrappingContext | undefined,
   objectId: string,
   envelope: DataEnvelope,
-): Promise<void> {
-  validateExampleEnvelope(binding, envelope);
+): void {
+  validateVaultEnvelope(binding, envelope);
 
   if (envelope.context.objectId !== objectId) {
     throw new VaultError('corrupt');
   }
-
-  return vault.readEnvelope(envelope);
 }

@@ -1,33 +1,39 @@
-import { Router } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Service, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { exampleVaultWorkspacePageSchema, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 import { replicaId } from '@visomi-stack/web-frontend-db';
 
+import { Session } from '../auth/session/session';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 
 import {
-  exampleLocalKey,
-  examplePrivatePath,
+  vaultLocalKey,
+  personalLedgerObjectId,
+  vaultPrivatePath,
   rosterSchema,
   scopeSchema,
-  type ExampleTarget,
-  type ExampleWorkspacePage,
-} from './example-contracts';
+  type VaultTarget,
+  type VaultWorkspacePage,
+} from './vault-contracts';
 
-/** Directory of authorized workspaces and the note to open in each one. */
+/** Directory of authorized vault workspaces. */
 @Service({ autoProvided: false })
-export class ExampleVaultWorkspaces {
+export class VaultWorkspaces {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly document = inject(DOCUMENT);
+  private readonly session = inject(Session);
   private readonly api = inject(DatabaseHttp);
   private readonly database = inject(ClientDatabase);
   private readonly vault = inject(VaultSession);
 
   private readonly result = signal<ReturnType<typeof exampleVaultWorkspacePageSchema.parse> | null>(null);
 
-  readonly deleting = signal<ExampleWorkspacePage['items'][number] | null>(null);
+  readonly deleting = signal<VaultWorkspacePage['items'][number] | null>(null);
 
   readonly page = this.result.asReadonly();
 
@@ -70,8 +76,41 @@ export class ExampleVaultWorkspaces {
     this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
   }
 
-  async forgetLocal(target: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal) {
-    const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
+  async personalTarget(abortSignal: AbortSignal): Promise<VaultTarget | null> {
+    const owner = this.session.user();
+
+    if (!owner) {
+      throw new VaultError('unavailable');
+    }
+
+    const cacheKey = `nive:personal-workspace:${owner.id}`;
+    const workspace = await this.findPersonalWorkspace(abortSignal).then(
+      (target) => {
+        abortSignal.throwIfAborted();
+        this.rememberWorkspace(cacheKey, target);
+
+        return target;
+      },
+      (error: unknown) => {
+        abortSignal.throwIfAborted();
+
+        if (error instanceof HttpErrorResponse && error.status === 0) {
+          const retained = this.rememberedWorkspace(cacheKey);
+
+          if (retained) {
+            return retained;
+          }
+        }
+
+        throw error;
+      },
+    );
+
+    return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
+  }
+
+  async forgetLocal(target: VaultWorkspacePage['items'][number], abortSignal: AbortSignal) {
+    const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
 
     if (!binding) {
       return;
@@ -99,7 +138,9 @@ export class ExampleVaultWorkspaces {
       return;
     }
 
-    await this.router.navigate(['/vault'], { queryParams: { ...target, objectId: target.scopeId } });
+    await this.router.navigate(['/vault'], {
+      queryParams: { ...target, objectId: target.scopeId, ...this.returnParams() },
+    });
   }
 
   async startSetup(abortSignal: AbortSignal, additional = false) {
@@ -119,7 +160,7 @@ export class ExampleVaultWorkspaces {
     return undefined;
   }
 
-  async enrollment(target: ExampleTarget, binding: WrappingContext | undefined, abortSignal: AbortSignal) {
+  async enrollment(target: VaultTarget, binding: WrappingContext | undefined, abortSignal: AbortSignal) {
     const verified = await this.verifiedEnrollment(binding, abortSignal);
 
     if (verified) {
@@ -127,7 +168,7 @@ export class ExampleVaultWorkspaces {
     }
 
     try {
-      const raw = await this.api.vault(`${examplePrivatePath(target)}/devices`, undefined, abortSignal);
+      const raw = await this.api.vault(`${vaultPrivatePath(target)}/devices`, undefined, abortSignal);
       const registry = rosterSchema.parse(raw);
 
       if (!registry.objectBackup) {
@@ -148,37 +189,64 @@ export class ExampleVaultWorkspaces {
     }
   }
 
-  async openWorkspace(workspace: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal, current: () => void) {
-    const target = await this.target(workspace, abortSignal);
-
+  async openWorkspace({ tenantId, scopeId }: VaultWorkspacePage['items'][number], current: () => void) {
     current();
 
-    await this.router.navigate(['/vault'], { queryParams: target });
+    await this.router.navigate(['/vault'], {
+      queryParams: { tenantId, scopeId, objectId: scopeId, ...this.returnParams() },
+    });
   }
 
-  async target({ tenantId, scopeId, objectId }: ExampleWorkspacePage['items'][number], abortSignal: AbortSignal) {
-    if (objectId) {
-      return { tenantId, scopeId, objectId };
+  private async findPersonalWorkspace(abortSignal: AbortSignal) {
+    let primary: VaultWorkspacePage['items'][number] | undefined;
+    let after: string | null = null;
+
+    do {
+      const query = new URLSearchParams({ includeDeleting: 'true' });
+
+      if (after) {
+        query.set('after', after);
+      }
+
+      const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+      const page = exampleVaultWorkspacePageSchema.parse(raw);
+
+      for (const item of page.items) {
+        if (item.owner && (!primary || item.createdAt < primary.createdAt)) {
+          primary = item;
+        }
+      }
+
+      after = page.next;
+    } while (after);
+
+    if (primary?.deletingBackup) {
+      throw new VaultError('unavailable');
     }
 
-    // A note created before the stable scope-based ID may still be pending its first sync.
-    const binding = await this.vault.localLatestBinding(exampleLocalKey({ tenantId, scopeId }));
+    return primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null;
+  }
 
-    abortSignal.throwIfAborted();
-
-    if (!binding) {
-      return { tenantId, scopeId, objectId: scopeId };
-    }
-
-    const storage = await this.database.replica(binding.ownerId, abortSignal);
-
+  private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {
     try {
-      const pending = await storage.pending(replicaId(binding.ownerId, binding.key, binding.key.scope));
-
-      return { tenantId, scopeId, objectId: pending?.envelope.context.objectId ?? scopeId };
-    } finally {
-      storage.close();
+      this.document.defaultView?.localStorage.setItem(cacheKey, JSON.stringify(workspace));
+    } catch {
+      // The verified online directory remains usable when browser storage is blocked.
     }
+  }
+
+  private rememberedWorkspace(cacheKey: string) {
+    try {
+      const cached = this.document.defaultView?.localStorage.getItem(cacheKey);
+
+      return cached ? scopeSchema.parse(JSON.parse(cached) as unknown) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private returnParams() {
+    return { personalSetup: this.route.snapshot.queryParamMap.get('personalSetup') };
   }
 
   private async previouslyEnrolled(binding: WrappingContext, abortSignal: AbortSignal) {

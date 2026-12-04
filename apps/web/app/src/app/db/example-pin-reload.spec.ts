@@ -9,11 +9,11 @@ import { Session } from '../auth/session/session';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
 
-import { exampleLocalKey, type ExampleTarget } from './example-contracts';
-import { ExamplePrivateResource } from './example-private-resource';
-import { ExampleVaultProfile } from './example-vault-profile';
-import { ExampleVaultWorkspaces } from './example-vault-workspaces';
-import { ExampleWorkspace } from './example-workspace';
+import { vaultLocalKey, type VaultTarget } from './vault-contracts';
+import { VaultResource } from './vault-resource';
+import { VaultProfile } from './vault-profile';
+import { VaultWorkspaces } from './vault-workspaces';
+import { VaultWorkspace } from './vault-workspace';
 import { VaultShell } from './../vault/vault-shell';
 import { VaultNavigation } from './../vault/vault-navigation';
 
@@ -32,10 +32,10 @@ it.each([
     origin: document.location.origin,
     method: 'pin-argon2id',
     methodId: 'A'.repeat(43),
-    key: { ...exampleLocalKey(target), generation: 2 },
+    key: { ...vaultLocalKey(target), generation: 2 },
   };
   const ready = signal(false);
-  const unlock = vi.fn(async (_target: ExampleTarget, _rpId: string, _initialize: boolean, pin: Uint8Array) => {
+  const unlock = vi.fn(async (_target: VaultTarget, _rpId: string, _initialize: boolean, pin: Uint8Array) => {
     expect(new TextDecoder().decode(pin)).toBe('012345');
     ready.set(true);
   });
@@ -77,12 +77,12 @@ it.each([
   }).overrideComponent(VaultShell, {
     set: {
       providers: [
-        ExampleWorkspace,
-        ExampleVaultProfile,
+        VaultWorkspace,
+        VaultProfile,
         VaultNavigation,
         { provide: DatabaseHttp, useValue: { vault: request } },
         {
-          provide: ExampleVaultWorkspaces,
+          provide: VaultWorkspaces,
           useValue: {
             deleting: signal(null),
             reset: vi.fn(),
@@ -91,7 +91,7 @@ it.each([
           },
         },
         {
-          provide: ExamplePrivateResource,
+          provide: VaultResource,
           useValue: {
             recovery: { pin: signal('') },
             ready,
@@ -123,7 +123,7 @@ it.each([
 
   await harness.navigateByUrl(`/vault${query}`, VaultShell);
 
-  const workspace = harness.routeDebugElement!.injector.get(ExampleWorkspace);
+  const workspace = harness.routeDebugElement!.injector.get(VaultWorkspace);
   const input = () => harness.routeNativeElement?.querySelector<HTMLInputElement>('input');
 
   await vi.waitFor(() => expect(input()?.disabled).toBe(false));
@@ -153,7 +153,7 @@ it.each([
 
   expect(workspace.vaultReady()).toBe(true);
   expect(workspace.canPair()).toBe(false);
-  expect(workspace.editorReadOnly()).toBe(true);
+  expect(workspace.canWriteObject()).toBe(false);
   expect(synchronize).not.toHaveBeenCalled();
 
   await workspace.enrollRecovery();

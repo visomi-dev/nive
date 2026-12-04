@@ -22,14 +22,14 @@ import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock'
 import type { VaultSession } from '../shared/vault/vault-session';
 import type { DatabaseHttp } from '../shared/db/http';
 
-import { exampleLocalKey, rosterSchema, type ExampleTarget } from './example-contracts';
-import { checkMembership, matchesCurrentDevice, type ExampleRoster } from './example-membership';
-import type { ExamplePrivateResource } from './example-private-resource';
-import type { ExampleWorkspace } from './example-workspace';
-import type { ExampleVaultWorkspaces } from './example-vault-workspaces';
+import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
+import { checkMembership, matchesCurrentDevice, type VaultRoster } from './example-membership';
+import type { VaultResource } from './vault-resource';
+import type { VaultWorkspace } from './vault-workspace';
+import type { VaultWorkspaces } from './vault-workspaces';
 import type { ExampleRecoverySetup } from './example-recovery-setup';
 
-export async function openExampleDevice(options: {
+export async function openWorkspaceDevice(options: {
   view: Window;
   key: KeyDomain;
   ownerId: string;
@@ -50,7 +50,7 @@ export async function openExampleDevice(options: {
 
   try {
     if (!binding) {
-      const selected = await createExampleBinding(options);
+      const selected = await createVaultBinding(options);
 
       binding = selected.binding;
       evaluated = selected.evaluated;
@@ -95,7 +95,7 @@ export async function openExampleDevice(options: {
   }
 }
 
-async function createExampleBinding({
+async function createVaultBinding({
   view,
   key,
   ownerId,
@@ -104,7 +104,7 @@ async function createExampleBinding({
   pin,
   backedSample,
   auth,
-}: Parameters<typeof openExampleDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: VaultUnlock }> {
+}: Parameters<typeof openWorkspaceDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: VaultUnlock }> {
   const context = {
     key,
     ownerId,
@@ -223,9 +223,9 @@ export async function installApprovedKey(options: {
   }
 }
 
-export async function initializeExampleVault(options: {
+export async function initializeVault(options: {
   path: string;
-  target: ExampleTarget;
+  target: VaultTarget;
   view: Window;
   ownerId: string;
   rpId: string;
@@ -240,8 +240,8 @@ export async function initializeExampleVault(options: {
 }) {
   const { path, target, view, ownerId, pin, api, vault, backedSample, recovery, signal, current } = options;
   const registry = await initialRegistry(api, path, signal, current);
-  const key: KeyDomain = registry?.key ?? { ...exampleLocalKey(target), generation: 1 };
-  const expected = { ...exampleLocalKey(target), generation: key.generation };
+  const key: KeyDomain = registry?.key ?? { ...vaultLocalKey(target), generation: 1 };
+  const expected = { ...vaultLocalKey(target), generation: key.generation };
 
   if (keyDomainId(ownerId, key) !== keyDomainId(ownerId, expected)) {
     throw new VaultError('corrupt');
@@ -259,7 +259,7 @@ export async function initializeExampleVault(options: {
     backedSample && !registry && !existing ? view.crypto.getRandomValues(new Uint8Array(32)) : undefined;
 
   try {
-    const { binding, custody } = await openExampleDevice({
+    const { binding, custody } = await openWorkspaceDevice({
       ...options,
       key,
       existing,
@@ -315,7 +315,7 @@ async function initialRegistry(api: DatabaseHttp, path: string, signal: AbortSig
   return registry;
 }
 
-export async function withExamplePin(value: string, expected: string, work: (pin: Uint8Array) => Promise<void>) {
+export async function withVaultPin(value: string, expected: string, work: (pin: Uint8Array) => Promise<void>) {
   const pin = new TextEncoder().encode(value);
 
   try {
@@ -358,7 +358,7 @@ export async function openWithBindingRefresh(
   await refresh();
 }
 
-export function openExampleBinding({
+export function openVaultBinding({
   resource,
   target,
   rpId,
@@ -370,8 +370,8 @@ export function openExampleBinding({
   current,
   unsupportedPrf,
 }: {
-  resource: ExamplePrivateResource;
-  target: ExampleTarget;
+  resource: VaultResource;
+  target: VaultTarget;
   rpId: string;
   initialize: boolean;
   backed: boolean;
@@ -416,11 +416,11 @@ export async function pinInitializedVault({
   database: ClientDatabase;
   vault: VaultSession;
   ownerId: string;
-  target: ExampleTarget;
+  target: VaultTarget;
   binding: WrappingContext;
   custody: DeviceCustody;
-  registry: ExampleRoster;
-  anchor: Awaited<ReturnType<typeof initializeExampleVault>>['anchor'];
+  registry: VaultRoster;
+  anchor: Awaited<ReturnType<typeof initializeVault>>['anchor'];
   abortSignal: AbortSignal;
   current: () => void;
 }) {
@@ -440,7 +440,7 @@ export async function pinInitializedVault({
     current();
     const { key } = binding;
     const id = replicaId(ownerId, key, key.scope);
-    const verified = await checkMembership(registry, ownerId, storage, exampleLocalKey(target), { anchor });
+    const verified = await checkMembership(registry, ownerId, storage, vaultLocalKey(target), { anchor });
 
     await storage.advanceControl(id, { epoch: registry.epoch, generation: key.generation });
 
@@ -454,7 +454,7 @@ export async function pinInitializedVault({
   }
 }
 
-export async function readExampleBinding({
+export async function readVaultBinding({
   vault,
   directory,
   target,
@@ -464,14 +464,14 @@ export async function readExampleBinding({
   current,
 }: {
   vault: VaultSession;
-  directory: ExampleVaultWorkspaces;
-  target: ExampleTarget;
+  directory: VaultWorkspaces;
+  target: VaultTarget;
   abortSignal: AbortSignal;
   localOnly: boolean;
   backed: boolean;
   current: () => void;
 }) {
-  const binding = await vault.localLatestBinding(exampleLocalKey(target));
+  const binding = await vault.localLatestBinding(vaultLocalKey(target));
 
   if (!backed) {
     current();
@@ -492,9 +492,9 @@ export async function readExampleBinding({
   return { state, alternate };
 }
 
-export function openWithExamplePin(
+export function openWithVaultPin(
   choices: Pick<
-    ExampleWorkspace,
+    VaultWorkspace,
     'showPin' | 'canInitialize' | 'resumingPinSetup' | 'pinSetupSelected' | 'backedSample' | 'enrolled'
   >,
   { value, confirmation, initialize }: { value: string; confirmation: string; initialize: boolean },
@@ -512,5 +512,5 @@ export function openWithExamplePin(
     throw new VaultError('unavailable');
   }
 
-  return withExamplePin(value, initialize && !resuming ? confirmation : value, open);
+  return withVaultPin(value, initialize && !resuming ? confirmation : value, open);
 }

@@ -3,14 +3,14 @@ import { Service, inject, signal } from '@angular/core';
 
 import { DatabaseHttp } from '../shared/db/http';
 
-import { readExampleProfile } from './example-contracts';
+import { readVaultProfile } from './vault-contracts';
 
 @Service({ autoProvided: false })
-export class ExampleVaultProfile {
+export class VaultProfile {
   private readonly api = inject(DatabaseHttp);
   private readonly document = inject(DOCUMENT);
 
-  private readonly value = signal<ReturnType<typeof readExampleProfile> | undefined>(undefined);
+  private readonly value = signal<ReturnType<typeof readVaultProfile> | undefined>(undefined);
 
   private controller = new AbortController();
 
@@ -29,7 +29,13 @@ export class ExampleVaultProfile {
     });
 
     // A workspace with verified local PIN custody can proceed while this request settles.
-    void request.catch(() => undefined);
+    void request.catch(() => {
+      const view = this.document.defaultView;
+
+      if (view && !view.navigator.onLine && !abortSignal.aborted) {
+        view.addEventListener('online', this.retryHydrate, { once: true, signal: abortSignal });
+      }
+    });
 
     return request;
   }
@@ -47,5 +53,9 @@ export class ExampleVaultProfile {
       .catch(() => undefined);
   }
 
-  private readonly parse = (raw: unknown) => readExampleProfile(raw, this.document.defaultView?.location.origin);
+  private readonly retryHydrate = () => {
+    void this.hydrate();
+  };
+
+  private readonly parse = (raw: unknown) => readVaultProfile(raw, this.document.defaultView?.location.origin);
 }

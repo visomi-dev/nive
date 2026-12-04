@@ -1,8 +1,8 @@
 # Use the Nive personal runtime with Codex
 
 The local preview connects Codex to the personal finance workspace on a loopback Nive development
-site. The browser holds the workspace key, the ledger of record and the approval UI. An independent
-WebAuthn PRF passkey unlocks that vault in IndexedDB. A paired runtime can read a disposable encrypted
+site. The ledger of record is encrypted in the [Nive vault](vault.md) and syncs across enrolled devices.
+The browser holds the workspace key and the approval UI. Unlock with the vault’s PIN or PRF passkey. A paired runtime can read a disposable encrypted
 copy and receive structured proposals during a separately authorized window, including when the
 browser is closed.
 
@@ -43,7 +43,7 @@ For attachment analysis and a multi-month spending plan, follow the [synthetic C
 ## Use the paired runtime with the tab closed
 
 1. Open **Local runtime** in Personal finances or choose **Use my agent** during onboarding.
-   Open the personal vault, enter the one-use code and confirm trust. An existing import-only
+   Unlock the Nive vault, enter the one-use code and confirm trust. An existing import-only
    enrollment can finish its drafts. To enable the new permissions, revoke that enrollment, restart
    the runtime and pair it with a fresh code.
 2. Choose the tools to authorize and click **Authorize for 15 minutes**. **Share account names,
@@ -77,7 +77,7 @@ that acknowledgement leaves the same result.
 ### Custody, freshness and revocation
 
 The local model follows the device, custody and operation boundaries of v6 M13. The browser
-authenticates the user with the account session and the separate vault unlock. The one-use
+authenticates the user with the account session and the vault unlock. The one-use
 pairing code proves local possession. The browser and enrolled runtime authenticate subsequent
 control messages with a per-installation key, an expiring one-use challenge and AES-GCM. The
 request and response bind the operation, challenge and direction. The browser uses the fixed
@@ -96,12 +96,12 @@ against the actual accounts when reviewed in the web vault.
 The runtime keeps one encrypted unresolved proposal at a time. The browser retains its proposal
 key so it can recover the draft after a runtime restart. It commits the final decision with the
 reviewed ledger revision and acknowledges the runtime afterwards. A lost acknowledgement can be
-retried. The financial receipt remains in the authoritative browser ledger.
+retried. The financial receipt remains in the authoritative encrypted ledger.
 
 Closing the tab, locking it or signing out suspends web review. A previously granted runtime
 authorization expires within its original 15-minute window. Restarting the runtime discards
 all active permissions and in-memory keys. Use **Revoke this installation** to record revocation
-in the browser vault immediately and discard the runtime copy and pending proposal when reachable.
+in the shared vault immediately and discard the runtime copy and pending proposal when reachable.
 If the runtime cannot be reached, the local lease may continue until its original deadline.
 Retry when it returns. A trusted local OS account and runtime directory are part of this preview.
 Software with control of the same OS account or an unlocked process may bypass that boundary.
@@ -115,8 +115,8 @@ the read copy or the proposals remotely.
 
 The account session can last up to 30 days from creation. The server still enforces its absolute
 deadline and existing revocation controls. Reloading a browser with a valid account session and a
-configured vault prompts for the vault method. A first-use account goes to setup. Personal
-Finances uses a PRF-capable passkey. The existing Stack vault supports local PIN where configured.
+configured vault prompts for the vault method. A first-use account sets up the Nive vault, saves the recovery file and returns to Personal finances.
+A previously linked device uses its configured PIN or PRF passkey.
 
 On the web, five minutes without trusted input locks the vault. Hidden time counts and a tab
 switch does not itself lock or renew it. Runtime calls, application traffic and synthetic events

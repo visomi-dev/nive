@@ -1,18 +1,21 @@
 import { Service, inject } from '@angular/core';
-import { Router, type UrlTree } from '@angular/router';
+import { ActivatedRoute, Router, type UrlTree } from '@angular/router';
 
-import type { ExampleTarget } from '../db/example-contracts';
+import type { VaultTarget } from '../db/vault-contracts';
 
 @Service({ autoProvided: false })
 export class VaultNavigation {
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
-  private destination: { tree: UrlTree; target: ExampleTarget } | undefined;
+  private destination: { tree: UrlTree; target: VaultTarget } | undefined;
   private viewNavigationId: number | undefined;
 
-  async switchView(locked: boolean, target: ExampleTarget): Promise<void> {
+  async switchView(locked: boolean, target: VaultTarget): Promise<void> {
     const path = locked ? '/vault/unlock' : '/vault';
-    const tree = this.router.createUrlTree([path], { queryParams: target });
+    const tree = this.router.createUrlTree([path], {
+      queryParams: { ...target, personalSetup: this.route.snapshot.queryParamMap.get('personalSetup') },
+    });
     const destination = { tree, target };
 
     this.destination = destination;
@@ -26,7 +29,7 @@ export class VaultNavigation {
     }
   }
 
-  acceptView(target: ExampleTarget | null, eligible: boolean): boolean {
+  acceptView(target: VaultTarget | null, eligible: boolean): boolean {
     const navigation = this.router.currentNavigation();
     const destination = this.destination;
 

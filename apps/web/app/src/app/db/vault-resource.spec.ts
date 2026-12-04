@@ -26,7 +26,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 import { AuthHttp } from '../auth/shared/http';
 
-import { ExamplePrivateResource } from './example-private-resource';
+import { VaultResource } from './vault-resource';
 
 afterEach(() => {
   TestBed.resetTestingModule();
@@ -191,6 +191,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
     })),
     ready: signal(true),
     readEnvelope: vi.fn(async () => undefined),
+    readTextEnvelope: vi.fn(async () => 'Synthetic object'),
     clearDisplay: vi.fn(),
     lock: vi.fn(),
     lockContext: vi.fn(),
@@ -225,7 +226,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
 
   TestBed.configureTestingModule({
     providers: [
-      ExamplePrivateResource,
+      VaultResource,
       {
         provide: Session,
         useValue: {
@@ -245,7 +246,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
   });
 
   return {
-    resource: TestBed.inject(ExamplePrivateResource),
+    resource: TestBed.inject(VaultResource),
     api,
     storage,
     target,
@@ -401,7 +402,7 @@ it('authenticates and displays an authorized historical generation while retaini
   });
 
   expect(f.vault.readEnvelope).toHaveBeenCalledWith(f.envelope, false);
-  expect(f.vault.readEnvelope).toHaveBeenCalledWith(f.envelope);
+  expect(f.vault.readTextEnvelope).toHaveBeenCalledWith(f.envelope);
   expect(f.commit).toHaveBeenCalledWith(
     expect.any(String),
     f.initial,
@@ -463,7 +464,7 @@ it('rejects every operation for an object other than the explicitly unlocked tar
   for (const action of [
     () => f.resource.save(target, 'Wrong object'),
     () => f.resource.synchronize(target),
-    () => f.resource.keepPending(target),
+    () => f.resource.readObject(target),
     () => f.resource.useSynchronized(target),
   ]) {
     await expect(action()).rejects.toMatchObject({ code: 'stale-operation' });
@@ -520,7 +521,7 @@ it('restores an already opened local scope for its new view with a membership re
   expect(f.vault.resume).toHaveBeenCalledWith(f.binding);
   expect(f.vault.connect).not.toHaveBeenCalled();
 
-  expect(f.vault.readEnvelope).toHaveBeenCalledWith(f.envelope);
+  expect(f.vault.readTextEnvelope).toHaveBeenCalledWith(f.envelope);
   f.resource.close();
   expect(f.vault.lock).not.toHaveBeenCalled();
   expect(f.storage.close).toHaveBeenCalled();

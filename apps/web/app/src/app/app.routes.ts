@@ -108,6 +108,7 @@ export const appRoutes: Routes = [
       { path: 'home', loadComponent: () => import('./home/home').then((m) => m.Home) },
       {
         path: 'personal',
+        data: { personalVault: true, backedSample: true },
         loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
       },
       {
