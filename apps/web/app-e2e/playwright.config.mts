@@ -65,14 +65,15 @@ export default defineConfig(
         workers: 1,
         timeout: 60000,
         use: { baseURL: 'http://localhost:4204', trace: 'off' },
-        globalTeardown: './auth/support/teardown.ts',
         webServer: {
-          command: 'pnpm exec tsx --tsconfig apps/web/app-e2e/tsconfig.json apps/web/app-e2e/auth/support/serve.ts',
+          command: 'exec node --import tsx apps/web/app-e2e/auth/support/serve.ts',
           url: 'http://localhost:4204/api/',
           cwd: workspaceRoot,
           timeout: 120000,
           reuseExistingServer: false,
+          gracefulShutdown: { signal: 'SIGTERM', timeout: 60_000 },
           env: {
+            TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
             VISOMI_E2E_TELEMETRY_DIR: process.env['VISOMI_E2E_TELEMETRY_DIR']!,
             ...(process.env['VISOMI_TEST_COMPOSE'] ? { VISOMI_TEST_COMPOSE: process.env['VISOMI_TEST_COMPOSE'] } : {}),
           },

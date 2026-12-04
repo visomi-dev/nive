@@ -10,7 +10,8 @@ import {
   type MembershipPin,
   type SigningPin,
 } from '@visomi-stack/shared-db';
-import { decodeBytes } from '@visomi-stack/web-frontend-db';
+
+import { decodeBytes } from '../crypto/cipher';
 
 const maxFileSize = 20_000;
 const maxMaterialLength = 8192;

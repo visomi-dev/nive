@@ -514,7 +514,7 @@ it('does not resume an old save after another object is unlocked in the same sco
 it('restores an already opened local scope for its new view with a membership refresh before synchronization', async () => {
   const f = await fixture();
 
-  await f.resource.resume(f.target, 'synthetic.example.test');
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
 
   expect(f.api.vault.mock.calls).toEqual([[expect.stringMatching(/\/devices$/), undefined, expect.any(AbortSignal)]]);
   expect(f.vault.canResume).toHaveBeenCalledWith(f.binding);
@@ -537,7 +537,7 @@ it('rejects a late navigation resume before it can replace the target or reconne
         finish = resolve;
       }),
   );
-  const pending = f.resource.resume(f.target, 'synthetic.example.test');
+  const pending = f.resource.resume(f.target, f.binding, 'synthetic.example.test');
   const rejected = expect(pending).rejects.toMatchObject({ code: 'stale-operation' });
 
   f.resource.close();
@@ -567,7 +567,7 @@ it('retains the authorized roster epoch and generation through navigation before
   expect(f.commit).not.toHaveBeenCalled();
   f.resource.close();
 
-  await f.resource.resume(f.target, 'synthetic.example.test');
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
 
   f.api.vault.mockImplementation(async (path) => {
     const page = await request(path);

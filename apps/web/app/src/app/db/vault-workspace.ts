@@ -73,7 +73,6 @@ export class VaultWorkspace {
     );
   });
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
-  private readonly canResumeTarget = computed(() => this.enrolled() && this.hasBinding());
 
   private readonly personal = this.route.snapshot.data['personalVault'] === true;
   private readonly ownerId = this.session.user()?.id;
@@ -481,15 +480,17 @@ export class VaultWorkspace {
       await this.loadBinding(target, abortSignal);
     }
 
-    if (this.canResumeTarget()) {
-      await this.resumeTarget(target, abortSignal);
+    const binding = this.binding();
+
+    if (binding && this.enrolled()) {
+      await this.resumeTarget(target, binding, abortSignal);
     }
   }
 
-  private async resumeTarget(target: VaultTarget, abortSignal: AbortSignal): Promise<void> {
+  private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {
     const deferServer = !this.available();
 
-    await this.privateResource.resume(target, this.policy.current()?.rpId ?? '', deferServer);
+    await this.privateResource.resume(target, binding, this.policy.current()?.rpId ?? '', deferServer);
 
     this.current(abortSignal);
 
@@ -526,17 +527,26 @@ export class VaultWorkspace {
       return;
     }
 
+    const needsSnapshot = untracked(this.privateResource.verifiedCursor) === null;
     const close = this.realtime?.watchVault(
       () => this.privateResource.watchProof(target),
       (cursor) =>
         this.watchCursor.update((pending) => (pending === 0 || cursor === 0 ? 0 : Math.max(pending ?? 0, cursor))),
+      { checkOnFirstConnection: !needsSnapshot },
     );
 
-    if (!close) {
-      untracked(this.checkBackup);
-    }
+    let watching = true;
+
+    // A device without a verified snapshot needs a first pull even if the watcher is suspended.
+    // Give any notification received during setup a chance to request the same pull.
+    queueMicrotask(() => {
+      if (watching && (!close || this.privateResource.verifiedCursor() === null)) {
+        this.checkBackup();
+      }
+    });
 
     onCleanup(() => {
+      watching = false;
       close?.();
       this.watchCursor.set(null);
     });
@@ -606,12 +616,9 @@ export class VaultWorkspace {
       void this.run(async (abortSignal) => {
         const target = readVaultTarget(params);
         const policy = this.policy.hydrate();
+        const directory = target ? undefined : this.workspaceDirectory.load(abortSignal);
 
-        await this.loadTarget(target, abortSignal, policy);
-
-        if (!target) {
-          await this.workspaceDirectory.load(abortSignal);
-        }
+        await Promise.all([this.loadTarget(target, abortSignal, policy), directory]);
       });
     });
   });

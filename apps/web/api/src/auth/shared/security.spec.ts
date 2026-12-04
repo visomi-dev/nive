@@ -1,5 +1,7 @@
 import type { Database } from '@visomi-stack/backend-db';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
+import type { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { Request, RequestHandler, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -15,8 +17,8 @@ const config = authConfig({
   secret: 'synthetic-session-secret-with-32-bytes',
 });
 
-function limits(execute: Database['execute']) {
-  return rateLimit(authService(RequestLimitStore, { execute } as Database, config), config);
+function limits(execute: Database['execute'], area?: Parameters<typeof rateLimit>[2]) {
+  return rateLimit(authService(RequestLimitStore, { execute } as Database, config), config, area);
 }
 
 function invoke(middleware: RequestHandler, request: Partial<Request>, response = {} as Response) {
@@ -81,6 +83,34 @@ describe('authentication request protections', () => {
     expect(error).toBeInstanceOf(HttpError);
     expect(error).not.toBeInstanceOf(AuthHttpError);
     expect(response.setHeader).toHaveBeenCalledWith('Retry-After', '60');
+  });
+
+  it.each(['auth', 'vault'] as const)('isolates the %s address budget and shares the global ceiling', async (area) => {
+    const counters = new Map<string, number>();
+    const dialect = new PgDialect();
+    const execute = vi.fn().mockImplementation(async (query: SQL) => {
+      const key = dialect.sqlToQuery(query).params[0] as string;
+      const attempts = (counters.get(key) ?? 0) + 1;
+
+      counters.set(key, attempts);
+
+      return { rows: [{ attempts }] };
+    });
+    const middleware = limits(execute, area);
+    const other = limits(execute, area === 'auth' ? 'vault' : 'auth');
+    const request = { method: 'GET', ip: '198.18.1.1' };
+    const response = { setHeader: vi.fn() } as unknown as Response;
+
+    for (let attempts = 0; attempts < 60; attempts++) {
+      await expect(invoke(middleware, request)).resolves.toBeUndefined();
+    }
+
+    await expect(invoke(middleware, request, response)).resolves.toMatchObject({ status: 429 });
+
+    await expect(invoke(other, request)).resolves.toBeUndefined();
+
+    expect(counters.get('global')).toBe(61);
+    expect(counters.size).toBe(3);
   });
 
   it('fails closed if shared rate-limit storage is unavailable', async () => {

@@ -49,7 +49,7 @@ export function persistenceGuards(auth: AuthRuntime) {
     },
     auth.requireInitialized,
     auth.requireVerifiedSession,
-    rateLimit(auth.requestLimits, auth.config),
+    rateLimit(auth.requestLimits, auth.config, 'vault'),
     csrf(auth.config),
   ];
 }

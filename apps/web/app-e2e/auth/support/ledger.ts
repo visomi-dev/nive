@@ -10,7 +10,7 @@ export const ledgerAccount = (page: Page, name: string) =>
 
 export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator').getByRole('status');
 
-export async function createLedgerAccount(page: Page, name: string) {
+async function submitLedgerAccount(page: Page, name: string): Promise<void> {
   const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
 
   await accounts.getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
@@ -18,25 +18,44 @@ export async function createLedgerAccount(page: Page, name: string) {
   await accounts.getByRole('combobox', { name: 'Currency', exact: true }).selectOption('MXN');
 
   await accounts.getByRole('button', { name: 'Add account', exact: true }).click();
+}
+
+export async function createLedgerAccount(page: Page, name: string) {
+  await submitLedgerAccount(page, name);
 
   await expect(ledgerAccount(page, name)).toBeVisible();
+}
+
+export async function completeVaultPull<T>(page: Page, perform: () => Promise<T>): Promise<T> {
+  const [response, result] = await Promise.all([
+    page.waitForResponse((candidate) => candidate.url().endsWith('/sync/pull')),
+    perform(),
+  ]);
+
+  expect(response.ok(), `Vault pull returned HTTP ${response.status()}`).toBe(true);
+
+  return result;
 }
 
 export async function publishLedgerAccount(page: Page, name: string) {
   const inVault = /\/vault(?:\/unlock)?$/.test(new URL(page.url()).pathname);
 
   if (inVault) {
-    await openPersonal(page).click();
+    await completeVaultPull(page, () => openPersonal(page).click());
   }
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
 
-  const [response] = await Promise.all([
-    page.waitForResponse((candidate) => candidate.url().endsWith('/sync/push')),
-    createLedgerAccount(page, name),
-  ]);
+  const [response] = await completeVaultPull(page, () =>
+    Promise.all([
+      page.waitForResponse((candidate) => candidate.url().endsWith('/sync/push')),
+      submitLedgerAccount(page, name),
+    ]),
+  );
 
   expect(response.ok()).toBe(true);
+
+  await expect(ledgerAccount(page, name)).toBeVisible();
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
 
@@ -44,7 +63,7 @@ export async function publishLedgerAccount(page: Page, name: string) {
     return;
   }
 
-  await page.goBack();
+  await completeVaultPull(page, () => page.goBack());
 
   await expect(openPersonal(page)).toBeVisible();
 }

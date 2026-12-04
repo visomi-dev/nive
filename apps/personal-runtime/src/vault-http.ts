@@ -1,0 +1,211 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import {
+  exampleVaultWorkspacePageSchema,
+  exampleWorkspaceTargetSchema,
+  rosterSchema,
+  type KeyDomain,
+} from '@visomi-stack/shared-db';
+import { z } from 'zod';
+
+import { AccountClient, AccountHttpError } from './account-client';
+import type { AccountCredentials } from './account-credential';
+
+const errorSchema = z.object({ error: z.string() });
+
+type Target = z.infer<typeof exampleWorkspaceTargetSchema>;
+type Workspace = z.infer<typeof exampleVaultWorkspacePageSchema>['items'][number];
+
+export class VaultHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super('vault_request_failed');
+  }
+}
+
+export class VaultHttp {
+  private constructor(
+    private readonly account: AccountClient,
+    readonly ownerId: string,
+  ) {}
+
+  static async open(credentials: AccountCredentials, origin: string, signal: AbortSignal) {
+    const sessionFile = await credentials.read();
+    const stored = sessionFile?.credential;
+
+    if (stored?.origin !== origin) {
+      throw new Error('login_required');
+    }
+
+    const account = new AccountClient(origin, stored.credential);
+    const session = await account.session(signal).catch((error: unknown) => {
+      if (error instanceof AccountHttpError && error.status === 401) {
+        throw new Error('login_required', { cause: error });
+      }
+
+      throw error;
+    });
+
+    if (
+      !session.authenticated ||
+      session.access !== 'full' ||
+      session.method !== 'local-agent' ||
+      session.user?.id !== stored.accountId
+    ) {
+      throw new Error('login_required');
+    }
+
+    return new VaultHttp(account, stored.accountId);
+  }
+
+  get origin() {
+    return this.account.origin;
+  }
+
+  get csrf() {
+    return this.account.sessionCsrf;
+  }
+
+  async request(path: string, signal: AbortSignal, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
+    const response = await fetch(new URL(`/api/vault${path}`, this.origin), {
+      method,
+      headers: {
+        Origin: this.origin,
+        Cookie: this.account.sessionCredential,
+        'X-CSRF-Token': this.csrf,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    });
+    const value: unknown = await (response.status === 204 ? undefined : response.json().catch(() => undefined));
+
+    signal.throwIfAborted();
+
+    if (!response.ok) {
+      throw new VaultHttpError(response.status, errorSchema.safeParse(value).data?.error);
+    }
+
+    return value;
+  }
+
+  async workspace(signal: AbortSignal, create = false): Promise<Target> {
+    let primary: Workspace | undefined;
+    let after: string | null = null;
+
+    do {
+      const query = new URLSearchParams({ includeDeleting: 'true' });
+
+      if (after) {
+        query.set('after', after);
+      }
+
+      const response = await this.request(`/workspaces?${query}`, signal);
+      const page = exampleVaultWorkspacePageSchema.parse(response);
+
+      for (const item of page.items) {
+        if (item.owner && (!primary || item.createdAt < primary.createdAt)) {
+          primary = item;
+        }
+      }
+      after = page.next;
+    } while (after);
+
+    if (primary?.deletingBackup) {
+      throw new Error('unavailable');
+    }
+
+    if (primary) {
+      return { tenantId: primary.tenantId, scopeId: primary.scopeId };
+    }
+
+    if (!create) {
+      throw new Error('vault_missing');
+    }
+
+    const value = await this.request('/workspaces/setup', signal, {});
+    const target = exampleWorkspaceTargetSchema.nullable().parse(value);
+
+    return target ?? this.workspace(signal);
+  }
+
+  async roster(path: string, signal: AbortSignal) {
+    try {
+      const response = await this.request(`${path}/devices`, signal);
+
+      return rosterSchema.parse(response);
+    } catch (error) {
+      if (error instanceof VaultHttpError && error.code === 'key_scope_uninitialized') {
+        return undefined;
+      }
+
+      throw error;
+    }
+  }
+
+  async waitForPairing<T>(read: () => Promise<T | undefined>, signal: AbortSignal): Promise<T> {
+    const socket = await this.socket('/session');
+    let changed = new AbortController();
+    const wake = () => changed.abort();
+    let interval = 750;
+
+    socket.on('connect', wake);
+    socket.on('disconnect', wake);
+    socket.on('connect_error', wake);
+    socket.on('vault-pairing:changed', wake);
+    socket.connect();
+
+    try {
+      for (;;) {
+        signal.throwIfAborted();
+        changed = new AbortController();
+        const value = await read();
+
+        if (value !== undefined) {
+          return value;
+        }
+
+        // Reconcile occasionally if a notification was missed.
+        await delay(socket.connected ? 15_000 : interval, undefined, {
+          signal: AbortSignal.any([signal, changed.signal]),
+        }).catch(() => signal.throwIfAborted());
+
+        interval = Math.min(interval * 2, 5000);
+      }
+    } finally {
+      socket.disconnect();
+      socket.removeAllListeners();
+    }
+  }
+
+  async socket(namespace: '/session' | '/vault', auth?: Record<string, unknown>) {
+    const { io } = await import('socket.io-client');
+
+    return io(this.origin + namespace, {
+      auth,
+      autoConnect: false,
+      forceNew: true,
+      transports: ['websocket'],
+      extraHeaders: { Origin: this.origin, Cookie: this.account.sessionCredential },
+      timeout: 2000,
+      reconnection: false,
+    });
+  }
+}
+
+export function workspaceTarget({ scope }: Pick<KeyDomain, 'scope'>): Target {
+  if (scope.kind !== 'resource' || scope.groupId !== null) {
+    throw new Error('invalid');
+  }
+
+  return { tenantId: scope.tenantId, scopeId: scope.resourceId };
+}
+
+export function vaultPath(key: Pick<KeyDomain, 'scope'>) {
+  const { tenantId, scopeId } = workspaceTarget(key);
+
+  return `/tenants/${tenantId}/scopes/${scopeId}/domains/private-resources`;
+}

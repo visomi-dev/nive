@@ -1,6 +1,6 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { address, expect, password, test } from './support/fixtures';
+import { address, completeAuthRequest, expect, password, test } from './support/fixtures';
 
 const locales = [
   {
@@ -41,7 +41,9 @@ for (const { locale, title, create, codeLabel, bring, local, agent, onward, pers
 
     await page.locator('#account-password').fill(password);
 
-    await page.getByRole('button', { name: create, exact: true }).click();
+    await completeAuthRequest(page, 'password/sign-up', () =>
+      page.getByRole('button', { name: create, exact: true }).click(),
+    );
 
     const heading = page.getByRole('heading', { name: title, exact: true });
     const code = page.getByLabel(codeLabel, { exact: true });
@@ -52,7 +54,7 @@ for (const { locale, title, create, codeLabel, bring, local, agent, onward, pers
 
     const verifyCode = await readMailCode(email);
 
-    await code.fill(verifyCode);
+    await completeAuthRequest(page, 'email/verify', () => code.fill(verifyCode));
 
     await expect(page).toHaveURL(`/app/${locale}/welcome`);
 

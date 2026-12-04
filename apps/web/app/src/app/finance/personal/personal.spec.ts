@@ -15,6 +15,7 @@ import { Inbox } from './runtime-inbox/inbox';
 
 async function setupVault(method: WrappingContext['method'] | null) {
   const ready = signal(false);
+  const canWriteObject = signal(false);
   let submittedPin: string | undefined;
   const open = vi.fn(async (pin?: Uint8Array) => {
     submittedPin = pin && new TextDecoder().decode(pin);
@@ -27,7 +28,11 @@ async function setupVault(method: WrappingContext['method'] | null) {
       providers: [
         {
           provide: VaultWorkspace,
-          useValue: { notice: () => '', privateResource: { conflict: () => false, pending: () => false } },
+          useValue: {
+            canWriteObject,
+            notice: () => '',
+            privateResource: { conflict: () => false, pending: () => false },
+          },
         },
         { provide: Inbox, useValue: { movementProposal: () => null } },
         { provide: LocalAgent, useValue: { importProposal: () => null, proposal: () => null, connected: () => false } },
@@ -70,7 +75,7 @@ async function setupVault(method: WrappingContext['method'] | null) {
     expect(button(name)?.disabled).toBe(false);
   });
 
-  return { fixture, host, button, fill, open, getPin: () => submittedPin };
+  return { fixture, host, button, fill, open, canWriteObject, getPin: () => submittedPin };
 }
 
 it('links to shared vault setup when the browser has no binding', async () => {
@@ -115,7 +120,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
 });
 
 it('reopens an existing passkey vault with its passkey', async () => {
-  const { fixture, host, button, open } = await setupVault('passkey-prf');
+  const { fixture, host, button, open, canWriteObject } = await setupVault('passkey-prf');
 
   expect(host.querySelector('#personal-pin')).toBeNull();
   button('Unlock with vault passkey')?.click();
@@ -124,6 +129,13 @@ it('reopens an existing passkey vault with its passkey', async () => {
 
   expect(open).toHaveBeenCalledWith(undefined);
   expect(button('Lock vault')).toBeDefined();
+  expect(button('Add account')?.disabled).toBe(true);
+
+  canWriteObject.set(true);
+
+  await fixture.whenStable();
+
+  expect(button('Add account')?.disabled).toBe(false);
 });
 
 it('keeps the open local importer mounted when an agent batch arrives', async () => {
@@ -135,7 +147,11 @@ it('keeps the open local importer mounted when an agent batch arrives', async ()
       providers: [
         {
           provide: VaultWorkspace,
-          useValue: { notice: () => '', privateResource: { conflict: () => false, pending: () => false } },
+          useValue: {
+            canWriteObject: () => true,
+            notice: () => '',
+            privateResource: { conflict: () => false, pending: () => false },
+          },
         },
         { provide: Inbox, useValue: { movementProposal: () => null } },
         { provide: LocalAgent, useValue: { importProposal: proposal, proposal: () => null, connected: () => false } },

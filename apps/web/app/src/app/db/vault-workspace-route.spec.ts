@@ -189,6 +189,65 @@ async function navigateBacked(harness: RouterTestingHarness) {
   return page;
 }
 
+it.each(['unlock', 'resume'] as const)('reconciles after %s without a realtime notification', async (action) => {
+  const f = fixture();
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+
+  if (action === 'resume') {
+    f.privateResource.resume.mockImplementationOnce(async () => {
+      f.privateResource.vault.state.set('ready');
+
+      return undefined;
+    });
+  }
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  if (action === 'unlock') {
+    await page.unlock();
+  }
+
+  await harness.fixture.whenStable();
+
+  expect(f.watchVault).toHaveBeenCalledExactlyOnceWith(expect.any(Function), expect.any(Function), {
+    checkOnFirstConnection: false,
+  });
+
+  expect(f.privateResource.synchronize).toHaveBeenCalledExactlyOnceWith(a, false);
+});
+
+it('uses the realtime watcher to reconcile an already verified local replica', async () => {
+  const f = fixture();
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+  f.privateResource.resume.mockImplementationOnce(async () => {
+    f.privateResource.verifiedCursor.set(1);
+    f.privateResource.vault.state.set('ready');
+
+    return undefined;
+  });
+
+  const harness = await RouterTestingHarness.create();
+
+  await navigateBacked(harness);
+
+  await harness.fixture.whenStable();
+
+  expect(f.watchVault).toHaveBeenCalledExactlyOnceWith(expect.any(Function), expect.any(Function), {
+    checkOnFirstConnection: true,
+  });
+
+  expect(f.privateResource.synchronize).not.toHaveBeenCalled();
+
+  f.watchVault.mock.calls[0][1](0);
+
+  await harness.fixture.whenStable();
+
+  expect(f.privateResource.synchronize).toHaveBeenCalledExactlyOnceWith(a, false);
+});
+
 it('coalesces Vault hints, preserves the outbox, and checks for missed updates after joining again', async () => {
   const f = fixture();
   const harness = await RouterTestingHarness.create();

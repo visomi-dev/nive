@@ -13,11 +13,11 @@ import {
   restoreDeviceIdentity,
   type DeviceCustody,
 } from '@visomi-stack/web-frontend-db';
+import { readRecoveryText, writeRecoveryText } from '@visomi-stack/web-frontend-db';
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { readRecoveryText, writeRecoveryText } from './example-recovery-text';
 import {
   deliverScopeHistory,
   membershipChange,

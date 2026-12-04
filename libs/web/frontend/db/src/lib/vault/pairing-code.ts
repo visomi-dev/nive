@@ -7,7 +7,9 @@ import {
   type PairingCodeExchange,
   type SigningPin,
 } from '@visomi-stack/shared-db';
-import { WebCryptoDevices, encodeBytes } from '@visomi-stack/web-frontend-db';
+
+import { WebCryptoDevices } from '../crypto/devices';
+import { encodeBytes } from '../crypto/cipher';
 
 type Opaque = typeof OpaqueSdk;
 type Identifiers = Awaited<ReturnType<typeof pairingCodeIdentifiers>>;

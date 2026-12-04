@@ -3,6 +3,7 @@ import { DestroyRef, Service, computed, effect, inject, signal, untracked } from
 import { Router } from '@angular/router';
 import { VaultError, deviceProofSchema, type DeviceProof, type WrappingContext } from '@visomi-stack/shared-db';
 import { isVaultPin, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
+import { type ApproverPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 
 import { listVaultPasskeyIds } from '../auth/passkeys/passkeys';
 import { AuthHttp } from '../auth/shared/http';
@@ -17,7 +18,6 @@ import { vaultPrimaryMessage, vaultMessage } from '../shared/vault/vault-message
 import { ExamplePairingEnrollment, withPairingPin } from './example-pairing-enrollment';
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingPasskey } from './example-pairing-passkey';
-import type { ApproverPairingCode } from './example-pairing-code';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
 import { vaultPrivatePath, type VaultTarget } from './vault-contracts';
 

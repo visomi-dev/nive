@@ -32,6 +32,7 @@
       "@visomi-stack/web-shared-observability/visits": ["./libs/web/shared/observability/src/lib/visit-browser.ts"],
       "@visomi-stack/web-frontend-db": ["./libs/web/frontend/db/src/index.ts"],
       "@visomi-stack/shared-db": ["./libs/shared/db/src/index.ts"],
+      "@visomi-stack/web-frontend-db/pairing": ["./libs/web/frontend/db/src/pairing.ts"],
       "@visomi-stack/web-frontend-db/storage": ["./libs/web/frontend/db/src/storage.ts"],
       "@visomi-stack/backend-db": ["./libs/backend/db/src/index.ts"]
     }

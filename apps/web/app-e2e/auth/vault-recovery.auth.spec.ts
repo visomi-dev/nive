@@ -4,10 +4,11 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
+import { completeVaultPull, expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   expect,
   passwordStart,
+  requestPairingWithPin,
   saveRecoveryKey,
   signup,
   test,
@@ -112,7 +113,7 @@ test('revokes a PIN device and recovers and pairs across signed generations', as
 
     await confirmPin(peer).fill(peerPin);
 
-    await peer.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+    await requestPairingWithPin(peer);
 
     const code = peer.getByRole('status', { name: /^Pairing code, / });
 
@@ -607,7 +608,7 @@ test('recovers a competing setup using one deliberately created passkey after ca
 
     expect(peer.url()).toBe(page.url());
 
-    const winner = await saveRecoveryKey(page);
+    const winner = await completeVaultPull(page, () => saveRecoveryKey(page));
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 

@@ -3,8 +3,8 @@ import { join } from 'node:path';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
-import { expect, signup, test } from './support/fixtures';
-import { openPersonal, setupPersonalVault, vaultSync } from './support/ledger';
+import { expect, requestPairingWithPin, signup, test } from './support/fixtures';
+import { completeVaultPull, openPersonal, setupPersonalVault, vaultSync } from './support/ledger';
 
 const account = 'Synthetic paired checking';
 const movement = 'Synthetic notebooks';
@@ -99,7 +99,7 @@ test('an eight-digit pairing restores a personal account and its movement on a s
 
     await peer.getByLabel('Confirm your new PIN', { exact: true }).fill('208146');
 
-    await peer.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+    await requestPairingWithPin(peer);
 
     const code = peer.getByRole('status', { name: /^Pairing code, / });
 
@@ -119,7 +119,7 @@ test('an eight-digit pairing restores a personal account and its movement on a s
 
     await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
 
-    await openPersonal(peer).click();
+    await completeVaultPull(peer, () => openPersonal(peer).click());
 
     await expectImportedLedger(peer);
   } finally {

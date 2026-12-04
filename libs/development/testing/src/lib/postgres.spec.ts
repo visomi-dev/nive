@@ -79,6 +79,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 
   await rm(directory, { recursive: true, force: true });
 });
@@ -176,13 +177,37 @@ describe('Compose PostgreSQL resource', () => {
     await resource.stop();
   });
 
+  it('accepts PostgreSQL when quick connection failures precede a slow startup', async () => {
+    let elapsed = 0;
+
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    vi.mocked(delay).mockImplementation(async () => {
+      elapsed += 100;
+    });
+    boundary.failures = 410;
+
+    const resource = await testPostgres();
+
+    expect(elapsed).toBe(41_000);
+    expect(boundary.clients[0].query).toHaveBeenCalledTimes(411);
+    expect(migrate).toHaveBeenCalledOnce();
+
+    await resource.stop();
+  });
+
   it('bounds readiness retries and cleans the container and pool after a timeout', async () => {
-    boundary.failures = 100;
+    let elapsed = 0;
+
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    vi.mocked(delay).mockImplementation(async () => {
+      elapsed += 100;
+    });
+    boundary.failures = 601;
 
     await expect(testPostgres()).rejects.toThrow('isolated_postgres_setup_failed');
 
-    expect(boundary.clients[0].query).toHaveBeenCalledTimes(100);
-    expect(delay).toHaveBeenCalledTimes(99);
+    expect(boundary.clients[0].query).toHaveBeenCalledTimes(601);
+    expect(delay).toHaveBeenCalledTimes(600);
     expect(boundary.clients[0].end).toHaveBeenCalledOnce();
     expect(migrate).not.toHaveBeenCalled();
   });

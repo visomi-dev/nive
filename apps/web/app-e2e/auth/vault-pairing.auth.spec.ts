@@ -7,6 +7,7 @@ import {
   test,
   signup,
   passwordStart,
+  requestPairingWithPin,
   vaultUnlockUrl,
   expireVaultPairing,
   virtualPasskey,
@@ -124,7 +125,7 @@ test('pairs two PIN-only devices with a new 8-digit code after a wrong attempt',
 
       await peer.getByLabel('Confirm your new PIN', { exact: true }).fill(recipientPin);
 
-      await peer.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+      await requestPairingWithPin(peer);
 
       await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
 

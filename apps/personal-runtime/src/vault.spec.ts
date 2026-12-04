@@ -1,0 +1,241 @@
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { bootstrapDigest, bootstrapPlanSchema } from '@nive/finance';
+import {
+  createPinMethodId,
+  deviceCustodyContext,
+  encodeBytes,
+  replicaId,
+  signSyncWrite,
+} from '@visomi-stack/web-frontend-db';
+import { keyDomainId, vaultLocalKey, type WrappingContext } from '@visomi-stack/shared-db';
+import { expect, it, vi } from 'vitest';
+
+import { reviewMcpBootstrap } from './bootstrap-mcp';
+import { reviewInTerminal } from './terminal';
+import { RuntimeCustody } from './vault-custody';
+import { AccountCredentials } from './account-credential';
+import { agentAvailable, callVault, socketPath, startVaultSocket } from './vault-socket';
+import { FileVaultStorage } from './vault-storage';
+
+const origin = 'http://localhost:8080';
+const pin = () => new TextEncoder().encode('024681');
+const plan = bootstrapPlanSchema.parse({
+  accounts: [{ name: 'Synthetic savings', currency: 'MXN', openingMinor: '100' }],
+  transactions: [],
+  budgets: [],
+});
+
+it('wraps keys and identity, restores a device only with its PIN and erases wrappers after revocation', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-vault-unit-'));
+  const signal = new AbortController().signal;
+  const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID() };
+
+  try {
+    const storage = await FileVaultStorage.open(directory);
+    const binding: WrappingContext = {
+      ownerId: crypto.randomUUID(),
+      deviceId: crypto.randomUUID(),
+      origin,
+      key: { ...vaultLocalKey(target), generation: 1 },
+      method: 'pin-argon2id',
+      methodId: createPinMethodId(crypto),
+    };
+    const supplied = pin();
+    const first = await RuntimeCustody.open(storage, binding, supplied, signal);
+
+    expect(supplied.every((byte) => byte === 0)).toBe(true);
+
+    await first.device.unlock(true);
+
+    await first.vault.initialize(binding);
+
+    const keys = await first.device.publicKeys();
+
+    const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+    const checkpoint = encodeBytes(crypto.getRandomValues(new Uint8Array(32)));
+    const objectId = crypto.randomUUID();
+
+    await storage.setEnrollment({ binding, anchor: { epoch: 1, checkpoint } });
+
+    const before = await storage.pin(id);
+    const envelope = await first.vault.encrypt(
+      {
+        key: binding.key,
+        target: binding.key.scope,
+        kind: 'record',
+        schemaVersion: 1,
+        revision: 1,
+        previousCheckpoint: null,
+        objectId,
+      },
+      new TextEncoder().encode('Synthetic ledger data'),
+    );
+    const write = await signSyncWrite(crypto, binding, first.device, before, {
+      envelope,
+      current: () => signal.throwIfAborted(),
+    });
+
+    await storage.enqueue(id, write);
+
+    await expect(storage.acknowledged(id, write.operationId)).rejects.toThrow('revision-conflict');
+
+    const event = { cursor: 1, checkpoint, previousCheckpoint: null, envelope };
+    const after = { ...before, cursor: 1, checkpoint };
+
+    await storage.commit(id, before, after, [event]);
+
+    await expect(storage.commit(id, before, after, [event])).rejects.toThrow('revision-conflict');
+
+    await storage.acknowledged(id, write.operationId);
+
+    await expect(storage.unit(id, objectId)).resolves.toEqual(envelope);
+
+    first.close();
+
+    await expect(first.device.publicKeys()).rejects.toThrow('locked');
+
+    expect(first.vault.state).toBe('unavailable');
+
+    const filename = join(directory, 'vault.json');
+
+    const info = await stat(filename);
+
+    expect(info.mode & 0o777).toBe(0o600);
+    const disk = await readFile(filename, 'utf8');
+
+    expect(disk).not.toContain('024681');
+    expect(disk).not.toContain('privateKey');
+    expect(disk).not.toContain('Synthetic ledger data');
+    expect(disk).toContain('ciphertext');
+    const reopened = await FileVaultStorage.open(directory);
+    const wrong = await RuntimeCustody.open(reopened, binding, new TextEncoder().encode('111111'), signal);
+
+    try {
+      await expect(wrong.device.unlock()).rejects.toThrow();
+    } finally {
+      wrong.close();
+    }
+
+    const correct = await RuntimeCustody.open(reopened, binding, pin(), signal);
+
+    try {
+      await correct.device.unlock();
+
+      await correct.vault.unlock(binding);
+
+      await expect(correct.device.publicKeys()).resolves.toEqual(keys);
+
+      const wrapperId = keyDomainId(binding.ownerId, deviceCustodyContext(binding).key);
+
+      await expect(reopened.getKey(wrapperId)).resolves.toBeDefined();
+
+      await expect(reopened.reserveEncryption(wrapperId, 1)).rejects.toThrow('quota');
+
+      await reopened.reset(true);
+
+      const revoked = await FileVaultStorage.open(directory);
+
+      expect(revoked.revoked).toBe(true);
+
+      await expect(revoked.getKey(wrapperId)).resolves.toBeUndefined();
+    } finally {
+      correct.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('owns a private socket and accepts lock from a separate client', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-vault-socket-'));
+  const stop = await startVaultSocket(directory, origin);
+  const signal = new AbortController().signal;
+
+  try {
+    const info = await stat(socketPath(directory));
+    const running = await agentAvailable(directory);
+
+    expect(info.mode & 0o777).toBe(0o600);
+    expect(running).toBe(true);
+
+    await expect(startVaultSocket(directory, origin)).rejects.toThrow();
+
+    await expect(callVault(directory, { kind: 'lock' }, signal)).resolves.toEqual({ status: 'locked' });
+
+    await expect(callVault(directory, { kind: 'vault-status' }, signal)).resolves.toEqual({ status: 'not_enrolled' });
+
+    const credentials = await AccountCredentials.open(directory);
+
+    await expect(credentials.read()).resolves.toBeUndefined();
+  } finally {
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('requires an explicit y in the terminal after displaying the plan', async () => {
+  const terminal = { isTTY: true, write: vi.fn(), question: vi.fn().mockResolvedValue('y') };
+
+  const digest = await bootstrapDigest(plan);
+
+  await expect(reviewInTerminal(plan, terminal)).resolves.toBe(digest);
+
+  expect(terminal.write).toHaveBeenCalledWith(expect.stringContaining('Synthetic savings'));
+  expect(terminal.question).toHaveBeenLastCalledWith('Apply this plan? [y/N] ');
+
+  terminal.question.mockResolvedValue('Y');
+
+  await expect(reviewInTerminal(plan, terminal)).resolves.toBeUndefined();
+
+  terminal.question.mockClear();
+
+  await expect(reviewInTerminal(plan, { ...terminal, isTTY: false })).rejects.toThrow('terminal_required');
+
+  expect(terminal.question).not.toHaveBeenCalled();
+});
+
+it('only calls apply for a form elicitation accepted by the MCP client', async () => {
+  const apply = vi.fn().mockResolvedValue({ status: 'applied' });
+  const request = { requestId: 7, signal: new AbortController().signal };
+  const client = {
+    getClientCapabilities: vi.fn().mockReturnValue({ elicitation: { form: {} } }),
+    elicitInput: vi.fn(),
+  };
+  const review = (input: unknown) => reviewMcpBootstrap(input, client, '/synthetic', request, apply);
+
+  client.elicitInput.mockResolvedValue({ action: 'decline' });
+
+  await expect(review({ plan })).resolves.toMatchObject({ status: 'decline' });
+
+  client.elicitInput.mockResolvedValue({ action: 'cancel' });
+
+  await expect(review({ plan })).resolves.toMatchObject({ status: 'cancel' });
+
+  await expect(review({ plan, approved: true })).resolves.toMatchObject({ error: 'invalid_plan' });
+
+  client.getClientCapabilities.mockReturnValue({});
+
+  await expect(review({ plan })).resolves.toMatchObject({ status: 'approval_required' });
+
+  expect(apply).not.toHaveBeenCalled();
+
+  client.getClientCapabilities.mockReturnValue({ elicitation: { form: {} } });
+  client.elicitInput.mockResolvedValue({ action: 'accept', content: {} });
+
+  await expect(review({ plan })).resolves.toMatchObject({ status: 'applied' });
+
+  const digest = await bootstrapDigest(plan);
+
+  expect(apply).toHaveBeenCalledExactlyOnceWith('/synthetic', { kind: 'bootstrap', plan, digest }, request.signal);
+  expect(client.elicitInput).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      mode: 'form',
+      message: expect.stringContaining('Synthetic savings'),
+    }),
+    expect.objectContaining({ relatedRequestId: 7 }),
+  );
+});

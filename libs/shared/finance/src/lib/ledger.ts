@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { sha256 } from './digest';
 import { inboxEnrollment } from './runtime-inbox';
 
+export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
+
 // Nive v6 represents money as canonical signed minor-unit strings.
 export const currency = z.enum(['MXN', 'USD', 'EUR', 'JPY', 'KWD']);
 export type Currency = z.infer<typeof currency>;
@@ -10,14 +12,14 @@ const precision: Record<Currency, number> = { MXN: 2, USD: 2, EUR: 2, JPY: 0, KW
 const signedMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,17})$/);
 
 export const positiveMinor = z.string().regex(/^[1-9][0-9]{0,17}$/);
-const label = z.string().trim().min(1).max(80);
+export const ledgerLabel = z.string().trim().min(1).max(80);
 const note = z.string().trim().max(140);
 
 export const period = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
 
 const accountSchema = z.strictObject({
   id: z.uuid(),
-  name: label,
+  name: ledgerLabel,
   currency,
   openingMinor: signedMinor,
 });
@@ -61,13 +63,13 @@ const movementRecord = z.strictObject({
   id: z.uuid(),
   movement: movementInput,
   proposalDigest: z.hash('sha256').optional(),
-  category: label.optional(),
+  category: ledgerLabel.optional(),
   sources: z.array(importSource).max(32).optional(),
 });
 
 export const budgetLine = z.strictObject({
   month: period,
-  category: label,
+  category: ledgerLabel,
   limitMinor: positiveMinor,
   basisMonths: z.array(period).min(1).max(12),
 });
@@ -75,6 +77,7 @@ export const periodBudget = budgetLine.extend({ accountId: z.uuid() });
 
 export const ledgerSchema = z.strictObject({
   version: z.literal(1),
+  bootstrapDigest: z.hash('sha256').optional(),
   runtimeInbox: inboxEnrollment.optional(),
   accounts: z.array(accountSchema).max(100),
   movements: z.array(movementRecord).max(1000),
@@ -176,7 +179,7 @@ const total = z.string().regex(/^(0|-?[1-9][0-9]{0,22})$/);
 
 export const summarySchema = z.strictObject({
   month: period,
-  accounts: z.array(z.strictObject({ id: z.uuid(), name: label, currency, balanceMinor: total })).max(100),
+  accounts: z.array(z.strictObject({ id: z.uuid(), name: ledgerLabel, currency, balanceMinor: total })).max(100),
   totals: z.array(z.strictObject({ currency, incomeMinor: total, expenseMinor: total })).max(5),
 });
 

@@ -32,8 +32,8 @@ it('waits for a private test bucket under the existing fixture owner', async () 
     environment: { PRIVATE_S3_BUCKET: backupBucket },
   });
 
-  expect(runTestCompose).toHaveBeenNthCalledWith(1, owner, ['up', '-d', 'vault-s3']);
-  expect(runTestCompose).toHaveBeenNthCalledWith(2, owner, ['port', 'vault-s3', '8333']);
+  expect(runTestCompose).toHaveBeenNthCalledWith(1, owner, ['up', '-d', 'vault-s3'], undefined);
+  expect(runTestCompose).toHaveBeenNthCalledWith(2, owner, ['port', 'vault-s3', '8333'], undefined);
   expect(fetchFixture).toHaveBeenCalledTimes(2);
   const [signed, init] = fetchFixture.mock.calls[0];
   const url = new URL(String(signed));
@@ -81,4 +81,21 @@ it('bounds retries if the private bucket is never ready', async () => {
   await expect(testBackupS3(owner)).rejects.toThrow('isolated_s3_startup_timeout');
 
   expect(fetchFixture).toHaveBeenCalledTimes(80);
+});
+
+it('cancels the signed readiness probe on fixture shutdown', async () => {
+  const controller = new AbortController();
+
+  fetchFixture.mockImplementationOnce(async (_input, init) => {
+    controller.abort();
+
+    expect(init?.signal?.aborted).toBe(true);
+
+    throw controller.signal.reason;
+  });
+
+  await expect(testBackupS3(owner, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+
+  expect(runTestCompose).toHaveBeenNthCalledWith(1, owner, ['up', '-d', 'vault-s3'], controller.signal);
+  expect(fetchFixture).toHaveBeenCalledTimes(1);
 });

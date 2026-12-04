@@ -64,6 +64,10 @@ export class AccountClient {
     accountOrigin(origin);
   }
 
+  get sessionCsrf(): string {
+    return this.csrf;
+  }
+
   get sessionCredential(): string {
     return this.credential;
   }

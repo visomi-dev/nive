@@ -326,17 +326,15 @@ export class VaultResource {
     this.openingRegistry = undefined;
   }
 
-  async resume(target: VaultTarget, rpId: string, deferServer = false): Promise<void> {
+  async resume(target: VaultTarget, binding: WrappingContext, rpId: string, deferServer = false): Promise<void> {
     this.close();
     const abortSignal = this.controller.signal;
 
     this.version = this.session.operationVersion();
 
-    const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
-
     this.current(abortSignal);
 
-    if (!binding || !this.vault.canResume(binding)) {
+    if (!this.vault.canResume(binding)) {
       return;
     }
 

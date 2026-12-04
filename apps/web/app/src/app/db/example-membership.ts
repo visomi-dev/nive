@@ -2,16 +2,19 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { z } from 'zod';
 import {
   keyDomainId,
+  membershipChange,
+  type VerifiedMembership,
   membershipRecipient,
   membershipRevocationReceiptSchema,
   requireMembershipRoster,
   verifyMembershipLog,
+  verifiedGrants,
+  type MembershipPayload,
   verifyMembershipRecord,
   VaultError,
   type DeviceDelivery,
   type DeviceProof,
   type MembershipHead,
-  type MembershipPayload,
   type MembershipPin,
   type MembershipRecord,
   type WrappingContext,
@@ -27,7 +30,6 @@ import type { VaultSession } from '../shared/vault/vault-session';
 import { rosterSchema } from './vault-contracts';
 
 export type VaultRoster = ReturnType<typeof rosterSchema.parse>;
-export type VerifiedMembership = { head: MembershipHead; records: readonly MembershipRecord[] };
 export type CheckedMembership = { registry: VaultRoster; verified: VerifiedMembership };
 export type VaultAccessView = CheckedMembership & { deviceId: string };
 
@@ -85,59 +87,6 @@ function requireRegistryHead(
   ) {
     throw new VaultError('corrupt');
   }
-}
-
-export function membershipChange(
-  binding: WrappingContext,
-  head: MembershipHead,
-  change: MembershipPayload['change'],
-): MembershipPayload {
-  return {
-    ownerId: head.ownerId,
-    signer: binding.deviceId,
-    key: { ...head.key, generation: head.key.generation + Number(change.kind === 'rotate') },
-    epoch: head.pin.epoch + 1,
-    previous: head.pin.checkpoint,
-    change,
-  };
-}
-
-export function verifiedGrants(membership: VerifiedMembership, deviceId: string): Map<number, DeviceDelivery> {
-  if (!membership.head.members.has(deviceId)) {
-    throw new VaultError('recovery-required');
-  }
-
-  const grants = new Map<number, DeviceDelivery>();
-
-  for (const {
-    payload: { change },
-  } of membership.records) {
-    if (change.kind === 'approve' && change.proof.deviceId === deviceId) {
-      for (const grant of [change.delivery, ...(change.history ?? [])]) {
-        grants.set(grant.binding.key.generation, grant);
-      }
-    } else if (change.kind === 'rotate') {
-      const grant = change.deliveries.find(({ binding }) => binding.deviceId === deviceId);
-
-      if (grant) {
-        grants.set(grant.binding.key.generation, grant);
-      }
-    }
-  }
-
-  return grants;
-}
-
-export function verifiedSigningKey(membership: VerifiedMembership, deviceId: string): string | undefined {
-  for (const {
-    payload: { change },
-  } of membership.records) {
-    if ((change.kind === 'approve' || change.kind === 'bootstrap') && change.proof.deviceId === deviceId) {
-      return change.proof.keys.signing;
-    }
-  }
-
-  return undefined;
 }
 
 export async function deliverScopeHistory(
@@ -506,3 +455,5 @@ export async function refreshWhileOnline(refresh: () => Promise<unknown>, localP
     }
   }
 }
+
+export { membershipChange, verifiedGrants, verifiedSigningKey, type VerifiedMembership } from '@visomi-stack/shared-db';

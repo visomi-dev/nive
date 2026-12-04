@@ -1,0 +1,317 @@
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+import { workspaceRoot } from '@nx/devkit';
+import type { Page } from '@playwright/test';
+
+import { expect, signup, test } from './support/fixtures';
+import { openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+
+test.use({ actionTimeout: 15_000 });
+
+const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
+const agent = join(workspaceRoot, 'dist/apps/personal-runtime/agent.mjs');
+const execute = promisify(execFile);
+const pin = '208146';
+const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
+
+function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal = false) {
+  const argv = [process.execPath, cli, ...args];
+  const child = terminal
+    ? spawn('script', ['-qefc', argv.map(quote).join(' '), '/dev/null'], { env: { ...env, SHELL: '/bin/sh' } })
+    : spawn(process.execPath, [cli, ...args], { env });
+  const finished = once(child, 'close');
+  let stdout = '';
+  let exited = false;
+
+  void finished.then(() => {
+    exited = true;
+  });
+
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+
+  return {
+    child,
+    finished,
+    output: () => stdout.replaceAll('\r', ''),
+    respond: async (prompt: string, answer: string) => {
+      await expect.poll(() => stdout).toContain(prompt);
+
+      child.stdin.write(`${answer}\n`);
+    },
+    success: async () => {
+      await expect.poll(() => exited, { timeout: 30_000 }).toBe(true);
+
+      const [code] = await finished;
+
+      expect(code, stdout).toBe(0);
+    },
+  };
+}
+
+async function approveAccount(page: Page, env: NodeJS.ProcessEnv, email: string) {
+  const command = runtimeProcess(env, ['login', '--email', email]);
+
+  try {
+    await expect.poll(() => command.output()).toMatch(/^Approve at: .+$/m);
+
+    const code = /^Pairing code: (\d{6})$/m.exec(command.output())![1];
+    const url = /^Approve at: (.+)$/m.exec(command.output())![1];
+
+    await page.goto(url);
+
+    await page.getByLabel('Pairing code', { exact: true }).fill(code);
+
+    await page.getByRole('button', { name: 'Approve request', exact: true }).click();
+
+    await command.success();
+  } finally {
+    command.child.kill();
+  }
+}
+
+async function runtime(origin: string) {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-vault-auth-'));
+  const env = { ...process.env, NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin };
+  const child = spawn(process.execPath, [agent], { env, stdio: 'ignore' });
+  const finished = once(child, 'close');
+
+  return {
+    directory,
+    env,
+    command: (args: string[]) => runtimeProcess(env, args, true),
+    status: () => execute(process.execPath, [cli, 'vault-status'], { env, timeout: 15_000 }),
+    stop: async () => {
+      child.kill('SIGTERM');
+
+      await finished;
+
+      await rm(directory, { recursive: true, force: true });
+    },
+  };
+}
+
+test('the runtime initializes its signed vault, bootstraps once, and pairs a browser that reads the ledger', async ({
+  page,
+  baseURL,
+}) => {
+  test.slow();
+
+  const local = await runtime(baseURL!);
+  const account = 'Synthetic runtime checking';
+  const movement = 'Synthetic runtime books';
+
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    const email = await signup(page);
+
+    await approveAccount(page, local.env, email);
+
+    const recovery = join(local.directory, 'recovery.txt');
+    const init = local.command(['init', '--recovery', recovery]);
+
+    try {
+      await init.respond('New vault PIN: ', pin);
+
+      await init.respond('Confirm new vault PIN: ', pin);
+
+      await init.respond('Type saved once the recovery key is safe: ', 'saved');
+
+      await init.success();
+
+      expect(init.output()).not.toContain(pin);
+      const info = await stat(recovery);
+      const contents = await readFile(recovery, 'utf8');
+
+      expect(info.mode & 0o777).toBe(0o600);
+      expect(contents).toMatch(/^# Nive recovery key\n[\s\S]*Format: visomi\.vault-recovery\.v3/);
+    } finally {
+      init.child.kill();
+    }
+
+    const plan = join(local.directory, 'plan.json');
+
+    await writeFile(
+      plan,
+      JSON.stringify({
+        accounts: [{ name: account, currency: 'MXN', openingMinor: '10000' }],
+        transactions: [{ account, kind: 'expense', date: '2026-10-20', amountMinor: '2450', note: movement }],
+        budgets: [],
+      }),
+      { mode: 0o600 },
+    );
+
+    for (const expected of ['Plan applied.', 'Plan already applied.']) {
+      const bootstrap = local.command(['bootstrap', '--plan', plan]);
+
+      try {
+        await bootstrap.respond('Apply this plan? [y/N] ', 'y');
+
+        await bootstrap.success();
+
+        expect(bootstrap.output()).toContain(expected);
+      } finally {
+        bootstrap.child.kill();
+      }
+    }
+
+    await page.goto('/app/en/vault');
+
+    await page.getByRole('button', { name: 'Open vault', exact: true }).click();
+
+    await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+
+    await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+
+    await page.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+
+    const code = page.getByRole('status', { name: /^Pairing code, / });
+
+    await expect(code).toHaveText(/^\d{4} \d{4}$/);
+
+    const review = await page
+      .getByRole('link', { name: 'Review link for the other device', exact: true })
+      .getAttribute('href');
+    const requestId = new URL(review!, baseURL).searchParams.get('requestId');
+    const pair = local.command(['pair', '--request', requestId!]);
+
+    try {
+      const pairingCode = await code.innerText();
+
+      await pair.respond('Browser pairing code: ', pairingCode);
+
+      await pair.respond('Approve browser pairing request', 'y');
+
+      await pair.success();
+    } finally {
+      pair.child.kill();
+    }
+
+    await page.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+
+    await openPersonal(page).click();
+
+    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+    const movements = page.getByRole('region', { name: 'Movements', exact: true });
+
+    await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+
+    await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+  } finally {
+    await local.stop();
+  }
+});
+
+test('the runtime joins a browser vault, unlocks its ledger and drops keys after revocation', async ({
+  page,
+  baseURL,
+}) => {
+  test.slow();
+
+  const local = await runtime(baseURL!);
+
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    const email = await signup(page);
+
+    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin');
+
+    await publishLedgerAccount(page, 'Synthetic browser checking');
+
+    const review = await page.context().newPage();
+
+    try {
+      await approveAccount(review, local.env, email);
+    } finally {
+      await review.close();
+    }
+
+    const joinCommand = local.command(['join']);
+
+    try {
+      await joinCommand.respond('New vault PIN: ', pin);
+
+      await joinCommand.respond('Confirm new vault PIN: ', pin);
+
+      await expect.poll(joinCommand.output).toMatch(/^Approve at: .+$/m);
+
+      const code = /^Vault pairing code: (\d{8})$/m.exec(joinCommand.output())![1];
+
+      await page.goBack();
+
+      await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await page.getByRole('link', { name: 'Review request', exact: true }).click();
+
+      await page.getByLabel('Pairing code', { exact: true }).fill(code);
+
+      await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+
+      await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
+
+      await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
+
+      await joinCommand.success();
+    } finally {
+      joinCommand.child.kill();
+    }
+
+    await expect(local.status()).resolves.toMatchObject({
+      stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
+    });
+
+    await execute(process.execPath, [cli, 'lock'], { env: local.env });
+
+    await expect(local.status()).resolves.toMatchObject({ stdout: 'Vault locked.\n' });
+
+    const unlock = local.command(['unlock', '--for', '1m']);
+
+    try {
+      await unlock.respond('Vault PIN: ', pin);
+
+      await unlock.success();
+
+      expect(unlock.output()).not.toContain(pin);
+    } finally {
+      unlock.child.kill();
+    }
+
+    await expect(local.status()).resolves.toMatchObject({
+      stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
+    });
+
+    await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
+
+    await page
+      .getByRole('dialog', { name: 'Secure this vault', exact: true })
+      .getByRole('button', { name: 'Confirm', exact: true })
+      .click();
+
+    await expect
+      .poll(async () => {
+        const state = await readFile(join(local.directory, 'vault.json'), 'utf8');
+
+        return JSON.parse(state) as unknown;
+      })
+      .toMatchObject({ revoked: true, keys: {}, units: {} });
+
+    await expect(local.status()).rejects.toMatchObject({ stdout: 'Vault revoked.\n' });
+  } finally {
+    await local.stop();
+  }
+});

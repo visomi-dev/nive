@@ -1,0 +1,290 @@
+import { constants } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { open } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+
+import { bootstrapPlanSchema } from '@nive/finance';
+import { z } from 'zod';
+
+import { FileVaultStorage } from './vault-storage';
+import type { Notice, VaultCommand } from './vault-agent';
+import { requireTerminal, reviewInTerminal, terminalQuestion } from './terminal';
+import { agentAvailable, callVault } from './vault-socket';
+
+const defaultIdle = 15 * 60 * 1000;
+
+export async function startAgent(directory: string, origin: string, signal: AbortSignal) {
+  const running = await agentAvailable(directory);
+
+  if (running) {
+    return;
+  }
+
+  const processEntry = fileURLToPath(new URL('./agent.mjs', import.meta.url));
+  const child = spawn(process.execPath, [processEntry], {
+    detached: true,
+    stdio: 'ignore',
+    env: { ...process.env, NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin },
+  });
+
+  child.on('error', () => undefined);
+  child.unref();
+
+  for (let attempt = 0; attempt < 100; attempt++) {
+    await delay(50, undefined, { signal });
+
+    const ready = await agentAvailable(directory).catch(() => false);
+
+    if (ready) {
+      return;
+    }
+  }
+
+  throw new Error('agent_unavailable');
+}
+
+export async function readPlan(path: string) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {
+    throw new Error('invalid_plan');
+  });
+
+  try {
+    const info = await file.stat();
+
+    if (!info.isFile() || info.size > 2_000_000) {
+      throw new Error();
+    }
+
+    const contents = await file.readFile('utf8');
+
+    return bootstrapPlanSchema.parse(JSON.parse(contents));
+  } catch {
+    throw new Error('invalid_plan');
+  } finally {
+    await file.close();
+  }
+}
+
+type VaultTerminal = {
+  directory: string;
+  origin: string;
+  signal: AbortSignal;
+  output: (value: string) => void;
+};
+type Invoke = (
+  value: VaultCommand,
+  notice?: (value: Notice) => Promise<boolean | void>,
+) => ReturnType<typeof callVault>;
+
+export async function runVaultCommand(
+  command: string,
+  options: { recovery?: string; for?: string; plan?: string; request?: string },
+  { directory, origin, signal, output }: VaultTerminal,
+) {
+  const expected = new Map([
+    ['init', 'recovery'],
+    ['unlock', 'for'],
+    ['bootstrap', 'plan'],
+    ['pair', 'request'],
+  ]);
+
+  if (Object.entries(options).some(([name, value]) => value !== undefined && name !== expected.get(command))) {
+    throw new Error('usage');
+  }
+
+  const invoke = (value: VaultCommand, notice?: (value: Notice) => Promise<boolean | void>) =>
+    callVault(directory, value, signal, notice);
+
+  if (command === 'lock' || command === 'vault-status') {
+    return localStatus(command, directory, invoke, output);
+  }
+
+  requireTerminal();
+
+  if (command === 'bootstrap') {
+    return bootstrap(options.plan, invoke, { signal, output });
+  }
+
+  if (command === 'pair') {
+    return pair(options.request, invoke, { signal, output });
+  }
+
+  await startAgent(directory, origin, signal);
+
+  if (command === 'unlock') {
+    const milliseconds = options.for === undefined ? defaultIdle : parseDuration(options.for);
+    const pin = await readPin('Vault PIN: ', signal);
+
+    await invoke({ kind: 'unlock', pin, milliseconds });
+
+    output('Vault unlocked.');
+
+    return 0;
+  }
+
+  if (command === 'init') {
+    await invoke({ kind: 'check-init' });
+  }
+
+  const pin = await readPin('New vault PIN: ', signal);
+  const match = await readPin('Confirm new vault PIN: ', signal);
+
+  if (match !== pin) {
+    throw new Error('pin-invalid');
+  }
+
+  if (command === 'join') {
+    await invoke({ kind: 'join', pin }, async (notice) => {
+      if (!('pairingCode' in notice)) {
+        return;
+      }
+
+      output(`Vault pairing code: ${notice.pairingCode}`);
+      output(`Approve at: ${notice.reviewUrl}`);
+    });
+
+    output('Vault joined and unlocked.');
+
+    return 0;
+  }
+
+  const chosen = await (options.recovery ?? terminalQuestion('Recovery file [./nive-recovery-key.txt]: ', signal));
+  const recoveryPath = resolve(chosen || './nive-recovery-key.txt');
+
+  if (!recoveryPath.toLowerCase().endsWith('.txt')) {
+    throw new Error('recovery_extension');
+  }
+
+  await invoke({ kind: 'init', pin, recoveryPath }, async (notice) => {
+    if (!('recoverySaved' in notice)) {
+      return;
+    }
+
+    output('Recovery file written. Copy it somewhere safe outside this device.');
+    const answer = await terminalQuestion('Type saved once the recovery key is safe: ', signal);
+
+    return answer === 'saved';
+  });
+
+  output('Vault initialized and unlocked.');
+
+  return 0;
+}
+
+async function localStatus(
+  kind: 'lock' | 'vault-status',
+  directory: string,
+  invoke: Invoke,
+  output: VaultTerminal['output'],
+) {
+  const running = await agentAvailable(directory);
+
+  if (!running) {
+    const storage = await FileVaultStorage.open(directory);
+    const revoked = kind === 'vault-status' && storage.revoked;
+
+    output(revoked ? 'Vault revoked.' : 'Vault locked.');
+
+    return revoked ? 1 : 0;
+  }
+
+  const result = await invoke({ kind });
+
+  if (result.status === 'unlocked') {
+    output(
+      `Vault unlocked. ${result.accounts} accounts, ${result.transactions} transactions, ${result.budgets} budgets.`,
+    );
+  } else {
+    output(`Vault ${result.status.replaceAll('_', ' ')}.`);
+  }
+
+  return result.status === 'revoked' ? 1 : 0;
+}
+
+async function bootstrap(
+  path: string | undefined,
+  invoke: Invoke,
+  { signal, output }: Pick<VaultTerminal, 'signal' | 'output'>,
+) {
+  if (!path) {
+    throw new Error('usage');
+  }
+
+  const plan = await readPlan(path);
+  const digest = await reviewInTerminal(plan, {
+    isTTY: process.stdin.isTTY,
+    rows: process.stdout.rows,
+    write: (text) => {
+      process.stdout.write(text);
+    },
+    question: (label) => terminalQuestion(label, signal),
+  });
+
+  if (!digest) {
+    output('Plan declined.');
+
+    return 0;
+  }
+
+  const result = await invoke({ kind: 'bootstrap', plan, digest });
+
+  output(result.status === 'already_applied' ? 'Plan already applied.' : 'Plan applied.');
+
+  return 0;
+}
+
+async function pair(
+  requestId: string | undefined,
+  invoke: Invoke,
+  { signal, output }: Pick<VaultTerminal, 'signal' | 'output'>,
+) {
+  const id = z.uuid().safeParse(requestId);
+
+  if (!id.success) {
+    throw new Error('usage');
+  }
+
+  const entry = await terminalQuestion('Browser pairing code: ', signal, true);
+  const code = entry.replaceAll(' ', '');
+
+  if (!/^\d{8}$/.test(code)) {
+    throw new Error('invalid_code');
+  }
+
+  const answer = await terminalQuestion(`Approve browser pairing request ${id.data}? [y/N] `, signal);
+
+  if (answer !== 'y') {
+    output('Pairing declined.');
+
+    return 0;
+  }
+
+  await invoke({ kind: 'pair', requestId: id.data, code });
+
+  output('Browser device approved.');
+
+  return 0;
+}
+
+async function readPin(label: string, signal: AbortSignal) {
+  const pin = await terminalQuestion(label, signal, true);
+
+  if (!/^\d{6}$/.test(pin)) {
+    throw new Error('pin-invalid');
+  }
+
+  return pin;
+}
+
+export function parseDuration(value: string): number {
+  const match = /^(\d{1,5})(m|h)$/.exec(value);
+  const minutes = Number(match?.[1]) * (match?.[2] === 'h' ? 60 : 1);
+
+  if (!match || minutes <= 0 || minutes > 480) {
+    throw new Error('invalid_duration');
+  }
+
+  return minutes * 60_000;
+}

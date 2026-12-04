@@ -1,55 +1,40 @@
 # Use the Nive personal runtime with Codex
 
-The local preview connects Codex to the personal finance workspace on a loopback Nive development
-site. The ledger of record is encrypted in the [Nive vault](vault.md) and syncs across enrolled devices.
-The browser holds the workspace key and the approval UI. Unlock with the vault’s PIN or PRF passkey. A paired runtime can read a disposable encrypted
-copy and receive structured proposals during a separately authorized window, including when the
-browser is closed.
+The Nive runtime can create a personal vault, become its first signed member device, and load
+the initial ledger. It can also join a vault created in the browser. Both devices read the same
+[encrypted vault](vault.md).
 
-For attachment analysis and a multi-month spending plan, follow the [synthetic Codex walkthrough](personal-import.md).
+## Build and connect
 
-## Start the runtime
+Use Node 24 and the repository's locked dependencies.
 
-1. Run the existing [local Compose setup](development.md#gateway-inside-podman) with the private
-   root `.env` setting `NIVE_LOCAL_AGENT=1`. Use `localhost` as the browser hostname and set
-   `AUTH_ORIGIN` to the same origin, including the port. The development gateway allows its app to
-   connect to the one fixed loopback address used by the runtime.
-2. In a trusted copy of the repo on the same Unix machine as Codex and the browser, install the
-   locked dependencies and build the runtime.
+```sh
+pnpm nx build personal-runtime
+alias nive='node /absolute/path/to/nive/dist/apps/personal-runtime/cli.mjs'
+export NIVE_WEB_ORIGIN=http://localhost:8080
+```
 
-   ```sh
-   pnpm install --frozen-lockfile
-   NX_DAEMON=false pnpm nx build personal-runtime
-   ```
+For local development, use the [gateway Compose setup](development.md#gateway-inside-podman).
+Set `AUTH_ORIGIN` to the same origin, including the port. Use HTTPS for a hosted Nive.
 
-3. Add the entry below to your user Codex configuration and start a new Codex session. Use
-   absolute paths and adjust `NIVE_WEB_ORIGIN` if you use a custom gateway port. Codex launches the
-   process on stdio. Keep port 43871 local to that machine.
+The MCP server can run alongside the CLI. Configure your MCP client to launch the stdio entrypoint.
+Give both clients the same `NIVE_WEB_ORIGIN` and, if set, `NIVE_RUNTIME_DIR`.
 
-   ```toml
-   [mcp_servers.nive]
-   command = "/absolute/path/to/node"
-   args = ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
+```toml
+[mcp_servers.nive]
+command = "/absolute/path/to/node"
+args = ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
 
-   [mcp_servers.nive.env]
-   NIVE_WEB_ORIGIN = "http://localhost:8080"
-   ```
-
-4. Sign in at the Nive development origin. Open `~/.nive-runtime/pairing-code` in a trusted
-   local editor. Use the code within five minutes. Keep it out of chats, logs, prompts and Codex
-   configuration. The runtime creates the file with owner-only permissions and removes it when
-   consumed or expired.
+[mcp_servers.nive.env]
+NIVE_WEB_ORIGIN = "http://localhost:8080"
+```
 
 ## Sign in the runtime
 
-Build `personal-runtime` as shown above and set `NIVE_WEB_ORIGIN` to the Nive web origin.
-Use HTTPS for hosted Nive. HTTP is supported on loopback for local development.
-
 ```sh
-export NIVE_WEB_ORIGIN=http://localhost:8080
-node dist/apps/personal-runtime/cli.mjs login
-node dist/apps/personal-runtime/cli.mjs status
-node dist/apps/personal-runtime/cli.mjs logout
+nive login
+nive status
+nive logout
 ```
 
 `login` prompts for your account email in a terminal. Use `login --email you@example.com`
@@ -72,7 +57,108 @@ with Nive and shows a masked email. `logout` revokes the session before removing
 You can also end it from **Security → Sessions**, and the next `status` will remove the
 stale credential.
 
-## Use the paired runtime with the tab closed
+## Initialize or join a vault
+
+- Run `nive init` to create the vault and its empty personal ledger. Enter a new six-digit PIN
+  twice in the terminal. Choose a recovery file location or accept `./nive-recovery-key.txt`.
+  Use `--recovery /path/to/key.txt` to specify the location on the command line. The command
+  writes a mode `0600` v3 recovery file with the header `# Nive recovery key`. Copy it somewhere
+  safe outside the device, then type `saved` to publish the signed enrollment. An existing vault
+  requires `nive join`.
+- Run `nive join` to enroll the runtime in an existing vault. Enter a new local PIN twice.
+  On an already enrolled browser, unlock the vault and open **Link a device → Review request**.
+  Enter the eight-digit code printed in the terminal and approve the new member.
+- To add the first browser after `nive init`, open **Link a device** in that browser and request
+  pairing. Keep the browser request open. Find `requestId` in **Review link for the other device**.
+  Run `nive pair --request <requestId>` in your unlocked runtime. Enter the browser's eight-digit
+  code and confirm the pairing in the terminal. Then open the vault and Personal finances in
+  the browser.
+
+## Unlock and lock
+
+```sh
+nive unlock
+nive unlock --for 2h
+nive vault-status
+nive lock
+```
+
+The CLI reads the PIN through the terminal with echo suppressed. The MCP tool never asks for a
+PIN. The agent locks after 15 minutes of idle time by default. `--for` accepts whole minutes
+or hours up to eight hours. Vault use renews the idle window. Realtime events do not renew it.
+`nive lock`, `nive logout`, and an agent restart discard unlocked custody.
+
+One process owns the unlocked vault per runtime directory. The CLI and MCP talk to its Unix socket
+inside the mode `0700` directory. The mode `0600` socket and directory permissions enforce the
+local OS account boundary. Node's socket API does not expose peer credentials. Use a trusted OS
+account and trusted MCP client. The agent stores PIN-wrapped keys, encrypted device identity and
+replica ciphertext in a mode `0600` file. The runtime holds unlocked keys in memory and clears
+disposable buffers on lock. The user-held recovery file is a separate copy of recovery authority.
+
+## Approve the initial ledger
+
+Save this synthetic plan as `plan.json` and run `nive bootstrap --plan plan.json` in a terminal.
+
+```json
+{
+  "accounts": [{ "name": "Synthetic cash", "currency": "MXN", "openingMinor": "10000" }],
+  "transactions": [
+    {
+      "account": "Synthetic cash",
+      "kind": "expense",
+      "date": "2026-10-20",
+      "amountMinor": "2450",
+      "note": "Synthetic books"
+    }
+  ],
+  "budgets": [
+    {
+      "account": "Synthetic cash",
+      "month": "2026-10",
+      "category": "Books",
+      "limitMinor": "5000",
+      "basisMonths": ["2026-09"]
+    }
+  ]
+}
+```
+
+Use unique account names as references. A transfer also has a `destination` account in the same
+currency. Amounts are strings in exact minor units. The terminal shows counts, every row and the
+SHA-256 digest. Type `y` to apply. A script with piped stdin cannot approve the plan.
+
+The `nive_bootstrap` MCP tool accepts `{ "plan": { ... } }` and requests approval with a form in
+the MCP client. The form shows the exact plan and its digest. Declining or cancelling leaves the
+ledger untouched. If the client lacks form elicitation, ask the tool to export the plan. It will
+write a private file under the runtime directory and return its path for terminal review.
+The exported file contains the plan in plaintext, so keep it private.
+
+Sensitive operations ask for approval through the CLI's TTY prompt or the MCP client's
+elicitation dialog. Any process running as the same OS user, including an agent with shell
+access, can call the runtime's Unix socket directly and bypass that approval. The owner
+accepted this trade-off for convenience.
+
+Bootstrap writes one encrypted ledger revision through the signed sync outbox. Applying the same
+digest again returns the original outcome without duplicating entries. A different plan needs
+its own approval and an empty ledger. The daily finance commands are outside this workflow.
+
+## Revoke a runtime member
+
+From an enrolled browser, open **Vault access**, select the runtime under **Another device**, and
+confirm **Revoke device**. After verifying the signed removal on the next reconciliation, the
+runtime reports `revoked` and removes its local wrappers and ciphertext replica. Reconciliation
+uses WebSocket hints and checks status when the connection is unavailable. The server also checks
+device authority on every signed sync request. To authorize the installation again, use
+`nive join` and approve its new device from a member browser.
+
+## Legacy browser proposal preview
+
+Signed vault membership replaces the browser lease for signed-in runtime profiles. The three preview
+tools below remain available in unsigned loopback preview profiles. Their grants and data copy
+belong to the legacy browser workflow. For that workflow, enable `NIVE_LOCAL_AGENT=1` in the Compose
+environment, launch the MCP server without a stored account session, and use its owner-only
+`pairing-code` within five minutes. Keep port 43871 local to the machine. If both workflows are
+needed, use a separate runtime directory for the preview.
 
 1. Open **Local runtime** in Personal finances or choose **Use my agent** during onboarding.
    Unlock the Nive vault, enter the one-use code and confirm trust. An existing import-only
@@ -143,23 +229,7 @@ The separate tab-bound preview remains available for earlier setups. Its grants 
 sign-out, navigation or timeout. This preview keeps data on one computer and does not synchronize
 the read copy or the proposals remotely.
 
-### Web account session and vault inactivity
-
-The account session can last up to 30 days from creation. The server still enforces its absolute
-deadline and existing revocation controls. Reloading a browser with a valid account session and a
-configured vault prompts for the vault method. A first-use account sets up the Nive vault, saves the recovery file and returns to Personal finances.
-A previously linked device uses its configured PIN or PRF passkey.
-
-On the web, five minutes without trusted input locks the vault. Hidden time counts and a tab
-switch does not itself lock or renew it. Runtime calls, application traffic and synthetic events
-do not count as activity. The app checks the deadline when the tab returns and before and after
-vault operations, independent of timer delivery. The existing Stack BrowserVault and DeviceCustody
-retain custody in browser memory. Moving the timer to a worker would leave those key handles
-in the page and could still be suspended. Exclusive worker custody would require moving the
-crypto and IndexedDB operations behind a new boundary. This preview keeps the existing custody
-and checks the deadline directly.
-
-## Tools and review
+### Preview tools and review
 
 | Tool                     | Input                                                                                                                                                                       | Result                                                                                                                                               |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -181,7 +251,3 @@ For a local check, use a synthetic account and a synthetic expense. Check that t
 once after explicit approval and that refreshing and unlocking the same browser shows the same
 movement. Try denying one capability, locking the vault, and revoking the grant. The build's
 `personal-runtime:test` target exercises the official MCP client over real stdio with local fixtures.
-
-This preview uses browser-local data. Cross-device sync, indefinite authorizations, the full v6 budget domain,
-corrections, standalone CLI and managed harness are outside this slice. The
-app does not send the workspace key or financial plaintext to the gateway.

@@ -256,7 +256,13 @@
           <input appUI name="opening" value="0" required inputmode="decimal" maxlength="23" />
         </label>
 
-        <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@personalAccountAdd">
+        <button
+          appUI
+          type="submit"
+          class="justify-self-start"
+          [disabled]="busy() || !workspace.canWriteObject()"
+          i18n="@@personalAccountAdd"
+        >
           Add account
         </button>
       </form>

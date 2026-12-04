@@ -9,7 +9,7 @@ const secretKey = 'synthetic-s3-test-password';
 
 export const backupBucket = 'visomi-test-vault-backups';
 
-export function backupS3Client(endpoint: string) {
+export function backupS3Client(endpoint: string, cancellation?: AbortSignal) {
   const url = new URL(endpoint);
 
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.href !== `${url.origin}/`) {
@@ -26,7 +26,8 @@ export function backupS3Client(endpoint: string) {
   });
 
   return async (method: 'GET' | 'PUT', key: string, body?: string, timeout = 4_000) => {
-    const signal = AbortSignal.timeout(timeout);
+    const deadline = AbortSignal.timeout(timeout);
+    const signal = cancellation ? AbortSignal.any([deadline, cancellation]) : deadline;
     const signed = await client.getPresignedUrl(method, key, { expirySeconds: 15 });
     const response = await fetch(signed, { method, body, redirect: 'error', signal });
 
@@ -41,10 +42,12 @@ export function backupS3Client(endpoint: string) {
 }
 
 /** Uses the test PostgreSQL fixture's owned Compose project and disposable volume. */
-export async function testBackupS3(compose: TestCompose) {
-  await runTestCompose(compose, ['up', '-d', 'vault-s3']);
+export async function testBackupS3(compose: TestCompose, signal?: AbortSignal) {
+  signal?.throwIfAborted();
 
-  const result = await runTestCompose(compose, ['port', 'vault-s3', '8333']);
+  await runTestCompose(compose, ['up', '-d', 'vault-s3'], signal);
+
+  const result = await runTestCompose(compose, ['port', 'vault-s3', '8333'], signal);
   const port = /^(?:127\.0\.0\.1:)?(\d+)$/.exec(result.stdout.trim())?.[1];
 
   if (!port || Number(port) < 1 || Number(port) > 65535) {
@@ -52,9 +55,11 @@ export async function testBackupS3(compose: TestCompose) {
   }
 
   const endpoint = `http://127.0.0.1:${port}`;
-  const request = backupS3Client(endpoint);
+  const request = backupS3Client(endpoint, signal);
 
   for (let attempt = 0; ; attempt++) {
+    signal?.throwIfAborted();
+
     try {
       // A signed write also proves that the configured private bucket has been created.
       const response = await request('PUT', 'fixture-readiness', 'ready', 1_000);
@@ -63,11 +68,13 @@ export async function testBackupS3(compose: TestCompose) {
 
       break;
     } catch {
+      signal?.throwIfAborted();
+
       if (attempt === 79) {
         throw new Error('isolated_s3_startup_timeout');
       }
 
-      await delay(125);
+      await delay(125, undefined, { signal });
     }
   }
 

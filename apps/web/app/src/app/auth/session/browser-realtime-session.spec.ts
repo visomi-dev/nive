@@ -62,6 +62,38 @@ it('lets the backup socket join first and wakes immediately for its cursor and m
   stop();
 });
 
+it('leaves the first pull to the caller while delivering changes and reconnect hints', async () => {
+  const notify = vi.fn();
+  const stop = TestBed.inject(BrowserRealtimeSession).watchVault(async () => ({}), notify, {
+    checkOnFirstConnection: false,
+  });
+
+  await vi.dynamicImportSettled();
+
+  await vi.advanceTimersByTimeAsync(500);
+
+  receive('connect');
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(notify).not.toHaveBeenCalled();
+
+  receive('vault:changed', 5);
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(notify.mock.calls).toEqual([[5]]);
+
+  receive('disconnect');
+  receive('connect');
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  expect(notify.mock.calls).toEqual([[5], [0]]);
+
+  stop();
+});
+
 it('reads the opening backup when a blocked socket reports neither a connection nor an error', async () => {
   const notify = vi.fn();
   const stop = TestBed.inject(BrowserRealtimeSession).watchVault(async () => ({}), notify);

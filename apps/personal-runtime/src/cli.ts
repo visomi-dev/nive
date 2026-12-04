@@ -5,6 +5,8 @@ import { parseArgs } from 'node:util';
 
 import { accountOrigin, AccountClient, AccountHttpError, type AccountSession } from './account-client';
 import { AccountCredentials } from './account-credential';
+import { runVaultCommand } from './vault-cli';
+import { agentAvailable, callVault } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 
@@ -157,24 +159,52 @@ async function useStoredSession(origin: string, store: AccountCredentials, logou
   return false;
 }
 
+async function lockAgent(directory: string, signal: AbortSignal) {
+  const running = await agentAvailable(directory);
+
+  if (running) {
+    await callVault(directory, { kind: 'lock' }, signal);
+  }
+}
+
 async function run(cancel: AbortController): Promise<number> {
   const { positionals, values } = parseArgs({
-    options: { email: { type: 'string' } },
+    options: {
+      email: { type: 'string' },
+      recovery: { type: 'string' },
+      for: { type: 'string' },
+      plan: { type: 'string' },
+      request: { type: 'string' },
+    },
     allowPositionals: true,
   });
   const [command] = positionals;
+  const vault = ['init', 'join', 'unlock', 'lock', 'vault-status', 'bootstrap', 'pair'].includes(command);
+  const account = ['login', 'status', 'logout'].includes(command);
+  const { email, ...options } = values;
 
   if (
     positionals.length !== 1 ||
-    !['login', 'status', 'logout'].includes(command) ||
-    (values.email !== undefined && command !== 'login')
+    (!vault && !account) ||
+    (email !== undefined && command !== 'login') ||
+    (account && Object.values(options).some((value) => value !== undefined))
   ) {
     throw new Error('usage');
   }
 
   const { signal } = cancel;
   const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
-  const store = await AccountCredentials.open(process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime'));
+  const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
+  const store = await AccountCredentials.open(directory);
+
+  if (vault) {
+    return runVaultCommand(command, options, { directory, origin, signal, output });
+  }
+
+  if (command === 'logout') {
+    await lockAgent(directory, signal);
+  }
+
   const signedIn = await useStoredSession(origin, store, command === 'logout', signal);
 
   if (signedIn) {
@@ -182,13 +212,13 @@ async function run(cancel: AbortController): Promise<number> {
   }
 
   if (command === 'login') {
-    const email = await accountEmail(values.email, cancel);
+    const address = await accountEmail(email, cancel);
 
-    if (!email) {
+    if (!address) {
       throw new Error('email_required');
     }
 
-    return login(new AccountClient(origin), store, email, signal);
+    return login(new AccountClient(origin), store, address, signal);
   }
 
   output('Signed out.');
@@ -197,7 +227,39 @@ async function run(cancel: AbortController): Promise<number> {
 }
 
 const messages = new Map([
-  ['usage', 'Usage: nive login [--email <address>] | nive status | nive logout'],
+  [
+    'usage',
+    'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
+  ],
+  [
+    'account_mismatch',
+    'This vault belongs to another account or origin. Use the original account and runtime directory.',
+  ],
+  ['agent_unavailable', 'The vault agent could not start. Check the runtime directory and socket.'],
+  ['busy', 'The vault agent is handling another request. Retry shortly.'],
+  ['cancelled', 'Operation cancelled.'],
+  ['init_resume', 'Initialization is pending. Run nive unlock to resume it.'],
+  ['invalid_code', 'Enter the eight-digit code from the browser.'],
+  ['invalid_plan', 'The bootstrap plan is invalid. Check the JSON and account references.'],
+  ['invalid_duration', 'Use a duration from 1m to 8h.'],
+  ['ledger_missing', 'The personal ledger has been deleted from this vault.'],
+  ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
+  ['plan_changed', 'The plan changed after review. Approve the updated plan before applying it.'],
+  ['locked', 'Vault locked. Run nive unlock in a terminal.'],
+  ['login_required', 'Sign in first with nive login.'],
+  ['not_enrolled', 'Run nive init or nive join first.'],
+  ['pin-invalid', 'Enter a matching six-digit PIN.'],
+  ['corrupt', 'Vault unlock or verification failed. Check the PIN and local vault state.'],
+  ['recovery_exists', 'The recovery file already exists. Choose another path.'],
+  ['recovery_extension', 'Choose a recovery filename ending in .txt.'],
+  ['recovery_write_failed', 'The recovery file could not be written. Check the chosen location.'],
+  ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
+  ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
+  ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
+  ['terminal_required', 'This command requires an interactive terminal.'],
+  ['unlock_existing', 'This runtime has a vault enrollment. Run nive unlock.'],
+  ['vault_exists', 'This account already has a vault. Run nive join.'],
+  ['vault_missing', 'There is no vault to join. Run nive init to create one.'],
   ['email_required', 'Enter an account email in a terminal or pass --email <address>.'],
   ['invalid_origin', 'Set NIVE_WEB_ORIGIN to an HTTPS origin or a loopback HTTP origin.'],
   ['origin_mismatch', 'Set NIVE_WEB_ORIGIN to the origin used to sign in to this runtime.'],
@@ -228,7 +290,7 @@ void run(cancel)
     const message = error instanceof Error ? messages.get(error.message) : undefined;
 
     process.stderr.write(
-      `${message ?? 'Nive could not complete the account command. Check the origin, connection and runtime directory.'}\n`,
+      `${message ?? 'Nive could not complete the command. Check the origin, connection and runtime directory.'}\n`,
     );
     process.exitCode = 1;
   })

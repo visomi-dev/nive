@@ -35,8 +35,10 @@ export function csrf(config: AuthConfig): RequestHandler {
   };
 }
 
-export function rateLimit(store: RequestLimitStore, config: AuthConfig): Router {
+export function rateLimit(store: RequestLimitStore, config: AuthConfig, area: 'auth' | 'vault' = 'auth'): Router {
   const router = Router();
+  // Verified Vault traffic has its own address budget. Both routers still share the global ceiling.
+  const addressPrefix = area === 'vault' ? 'vault:' : '';
   const options = {
     windowMs: 60_000,
     store,
@@ -59,6 +61,7 @@ export function rateLimit(store: RequestLimitStore, config: AuthConfig): Router 
       limit: 60,
       keyGenerator: (request: Request) =>
         createHmac('sha256', config.secret)
+          .update(addressPrefix)
           .update(request.ip ?? 'unknown')
           .digest('hex'),
     }),

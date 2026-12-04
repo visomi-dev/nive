@@ -1,17 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  createOperationId,
   syncReadBody,
   syncWatchBody,
-  syncWriteSchema,
   type DataEnvelope,
-  type SyncHead,
   VaultError,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import {
-  encodeBytes,
   replicaId,
+  signSyncWrite,
+  signSyncRequest,
   SyncReplica,
   type DeviceCustody,
   type ReplicaStorage,
@@ -47,37 +45,6 @@ export async function watchBackup(
   }
 
   return undefined;
-}
-
-async function signSyncWrite(
-  crypto: Crypto,
-  binding: WrappingContext,
-  custody: DeviceCustody,
-  { cursor, checkpoint, epoch }: SyncHead & { epoch: number },
-  { envelope, current }: { envelope: DataEnvelope; current: () => void },
-) {
-  const operationId = createOperationId(crypto);
-  const body = {
-    protocol: 1 as const,
-    operationId,
-    expectedRevision: envelope.context.revision - 1,
-    head: { cursor, checkpoint },
-    envelope,
-  };
-  const bodyHash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
-
-  current();
-
-  const authorization = await custody.sign({
-    key: binding.key,
-    deviceId: binding.deviceId,
-    operationId,
-    epoch,
-    action: 'sync',
-    bodyHash: encodeBytes(new Uint8Array(bodyHash)),
-  });
-
-  return syncWriteSchema.parse({ ...body, authorization });
 }
 
 export async function prepareSyncWrite(
@@ -205,22 +172,8 @@ async function signedSyncAction(
   }
 
   const csrf = await session.token();
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body(csrf))));
 
-  signal.throwIfAborted();
-
-  const proof = await custody.sign({
-    key: binding.key,
-    deviceId: binding.deviceId,
-    epoch: registry.epoch,
-    operationId: createOperationId(crypto),
-    action: 'sync',
-    bodyHash: encodeBytes(new Uint8Array(digest)),
-  });
-
-  signal.throwIfAborted();
-
-  return proof;
+  return signSyncRequest({ crypto, binding, custody }, registry.epoch, body(csrf), () => signal.throwIfAborted());
 }
 
 async function retryRestore(request: () => Promise<unknown>, signal: AbortSignal): Promise<unknown> {

@@ -4,7 +4,16 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, test, address, password, signup, logout, passwordStart } from './support/fixtures';
+import {
+  expect,
+  test,
+  address,
+  password,
+  signup,
+  logout,
+  passwordStart,
+  completeAuthRequest,
+} from './support/fixtures';
 
 async function pendingAccount(page: Page, locale: string): Promise<string> {
   const email = address();
@@ -15,7 +24,7 @@ async function pendingAccount(page: Page, locale: string): Promise<string> {
 
   await page.locator('#account-password').fill(password);
 
-  await page.locator('button[type="submit"]').click();
+  await completeAuthRequest(page, 'password/sign-up', () => page.locator('button[type="submit"]').click());
 
   await expect(page.locator('#verification-code')).toBeEnabled();
 

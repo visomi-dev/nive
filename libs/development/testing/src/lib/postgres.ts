@@ -11,13 +11,18 @@ import { createTestCompose, runTestCompose } from './compose';
 import type { TestCompose } from './compose';
 
 async function waitForPostgres(pool: Pool, signal?: AbortSignal): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
+  const deadline = performance.now() + 60_000;
+
+  for (;;) {
+    signal?.throwIfAborted();
+
     try {
       await pool.query('SELECT 1');
 
-      break;
+      return;
     } catch {
-      if (attempt === 99) {
+      // Forwarded ports can refuse connections immediately while initdb is still running.
+      if (performance.now() >= deadline) {
         throw new Error('test_postgres_startup_timeout');
       }
 

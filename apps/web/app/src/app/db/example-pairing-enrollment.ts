@@ -17,13 +17,13 @@ import {
   type PreparedKeyWrap,
   type PrfUnlock,
 } from '@visomi-stack/web-frontend-db';
+import { loadOpaque } from '@visomi-stack/web-frontend-db/pairing';
 
 import type { ClientDatabase } from '../shared/db/database';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
 import { vaultLocalKey, rosterSchema, type VaultTarget } from './vault-contracts';
-import { loadOpaque } from './example-pairing-code';
 import { installApprovedKey } from './vault-enrollment';
 import { deliveryRecipient, recoverCheckpointApproval, type readRecovery } from './example-vault-recovery';
 import {

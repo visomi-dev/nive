@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { appendFile, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -20,25 +21,36 @@ async function serve(): Promise<void> {
 
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
+  let childClosed: Promise<void> | undefined;
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
+  const controller = new AbortController();
+  const { signal } = controller;
+  let stage = 'postgres';
   let resolveStopped: () => void = noop;
   const stopped = new Promise<void>((resolve) => {
     resolveStopped = resolve;
   });
   const stop = () => {
-    child?.kill('SIGTERM');
+    controller.abort();
     resolveStopped();
   };
 
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+  process.stdin.once('end', stop);
+  process.stdin.resume();
 
   try {
-    const result1 = await testPostgres(join(directory, 'postgres.json'), 'web-gateway');
+    const resource = await testPostgres(join(directory, 'postgres.json'), 'web-gateway', signal);
 
-    postgres = result1;
-    const s3 = await testBackupS3(postgres.compose);
+    postgres = resource;
+    signal.throwIfAborted();
+    stage = 's3';
+    const s3 = await testBackupS3(postgres.compose, signal);
+
+    signal.throwIfAborted();
+    stage = 'receivers';
 
     await writeFile(join(directory, 's3.json'), JSON.stringify({ endpoint: s3.endpoint }));
 
@@ -64,7 +76,13 @@ async function serve(): Promise<void> {
       },
     });
 
-    await new Promise<void>((resolve) => smtp!.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve, reject) => {
+      smtp!.once('error', reject);
+      smtp!.listen(0, '127.0.0.1', () => {
+        smtp!.off('error', reject);
+        resolve();
+      });
+    });
 
     const smtpPort = ((smtp as unknown as { server: Server }).server.address() as { port: number }).port;
     const authorization = `Basic ${Buffer.from('gateway:synthetic-auth-ui-receiver').toString('base64')}`;
@@ -97,8 +115,13 @@ async function serve(): Promise<void> {
       receiveTrace(request, response).catch(() => response.destroy());
     });
 
-    await new Promise<void>((resolve) => otlp!.listen(0, '127.0.0.1', resolve));
+    const listening = once(otlp, 'listening');
 
+    otlp.listen(0, '127.0.0.1');
+
+    await listening;
+
+    signal.throwIfAborted();
     const otlpPort = (otlp.address() as AddressInfo).port;
 
     const gatewayArgs = [
@@ -107,9 +130,10 @@ async function serve(): Promise<void> {
       'dist/apps/web/gateway/main.js',
     ];
 
+    stage = 'gateway';
     child = spawn(process.execPath, gatewayArgs, {
       cwd: workspaceRoot,
-      stdio: 'inherit',
+      stdio: ['ignore', 'inherit', 'inherit'],
       env: {
         ...process.env,
         NODE_OPTIONS: '',
@@ -144,34 +168,48 @@ async function serve(): Promise<void> {
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
       },
     });
-    child.once('exit', () => resolveStopped());
-    child.once('error', () => resolveStopped());
+    childClosed = new Promise<void>((resolve) => {
+      child!.once('error', noop);
+      child!.once('close', () => resolve());
+    });
 
-    await stopped;
+    await Promise.race([stopped, childClosed]);
+
+    if (!signal.aborted) {
+      throw new Error('isolated_auth_gateway_exited');
+    }
+  } catch {
+    if (!signal.aborted) {
+      process.stderr.write(`isolated_auth_ui_startup_failed (${stage})\n`);
+      process.exitCode = 1;
+    }
   } finally {
-    process.off('SIGTERM', stop);
-    process.off('SIGINT', stop);
+    try {
+      if (child?.pid && child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM');
+      }
 
-    if (child?.exitCode === null) {
-      const exited = new Promise<void>((resolve) => child!.once('exit', () => resolve()));
+      await childClosed;
 
-      child.kill('SIGTERM');
+      const cleanup = await Promise.allSettled([
+        smtp && new Promise<void>((resolve) => smtp!.close(resolve)),
+        otlp && new Promise<void>((resolve) => otlp!.close(() => resolve())),
+        postgres?.stop(),
+      ]);
 
-      await exited;
+      if (cleanup.some(({ status }) => status === 'rejected')) {
+        process.stderr.write('isolated_auth_ui_cleanup_failed\n');
+        process.exitCode = 1;
+      }
+    } finally {
+      process.stdin.off('end', stop);
+      process.stdin.pause();
+      process.off('SIGTERM', stop);
+      process.off('SIGINT', stop);
     }
-
-    if (smtp) {
-      await new Promise<void>((resolve) => smtp!.close(resolve));
-    }
-
-    if (otlp) {
-      await new Promise<void>((resolve) => otlp!.close(() => resolve()));
-    }
-
-    await postgres?.stop();
   }
 }
 void serve().catch(() => {
-  process.stderr.write('isolated_auth_ui_startup_failed\n');
+  process.stderr.write('isolated_auth_ui_fixture_failed\n');
   process.exitCode = 1;
 });
