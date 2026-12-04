@@ -3372,6 +3372,12 @@
           <context context-type="linenumber">571,572</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalAccountArchived" datatype="html">
+        <source>Archived</source>
+      </trans-unit>
+      <trans-unit id="personalMovementVoided" datatype="html">
+        <source>Void</source>
+      </trans-unit>
       <trans-unit id="personalMovementsEmpty" datatype="html">
         <source>No movements yet.</source>
         <context-group purpose="location">

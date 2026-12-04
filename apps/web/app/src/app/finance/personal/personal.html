@@ -272,6 +272,9 @@
           @for (account of values.accounts; track account.id) {
             <li class="break-words">
               {{ account.name }} · {{ account.currency }} {{ format(account.balanceMinor, account.currency) }}
+              @if (account.archived) {
+                <span i18n="@@personalAccountArchived">Archived</span>
+              }
             </li>
           } @empty {
             <li i18n="@@personalAccountEmpty">Add an account to get started.</li>
@@ -555,6 +558,10 @@
             {{ entry.movement.date }} · {{ movementName(entry.movement.kind) }} ·
             {{ displayAmount(entry.movement.accountId, entry.movement.amountMinor) }} · {{ entry.movement.note }} ·
             {{ entry.category }}
+            @if (entry.voided) {
+              <span i18n="@@personalMovementVoided">Void</span>
+            }
+
             @for (source of entry.sources; track $index) {
               <small>{{ sourceText(source) }}</small>
             }

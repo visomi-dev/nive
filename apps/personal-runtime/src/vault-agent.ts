@@ -1,11 +1,13 @@
 import { isAbsolute } from 'node:path';
 
-import { bootstrapPlanSchema } from '@nive/finance';
+import { bootstrapDigest, bootstrapPlanSchema, changePlanDigest } from '@nive/finance';
 import { keyDomainId, vaultLocalKey, VaultError, syncWatchBody } from '@visomi-stack/shared-db';
 import { isVaultPin, signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
+import { financeInput } from './finance-errors';
+import { applyFinanceCommand, isFinanceCommand, readFinanceCommand, writeFinanceCommand } from './finance-protocol';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { VaultHttp, VaultHttpError, vaultPath } from './vault-http';
 import { VaultLedger } from './vault-ledger';
@@ -37,11 +39,15 @@ const command = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ kind: z.literal('lock') }),
   z.strictObject({ kind: z.literal('vault-status') }),
-  z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema, digest: z.hash('sha256') }),
+  z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
+  readFinanceCommand,
+  writeFinanceCommand,
+  applyFinanceCommand,
 ]);
 
 export type VaultCommand = z.input<typeof command>;
-export type Notice = PairingNotice | { recoverySaved: true };
+export type Notice = PairingNotice | { recoverySaved: true } | { approvalDigest: string };
+type Approve = (digest: string, signal: AbortSignal) => Promise<string | undefined>;
 const defaultIdle = 15 * 60 * 1000;
 
 export class VaultAgent {
@@ -50,6 +56,7 @@ export class VaultAgent {
   private idle = defaultIdle;
   private timeout?: NodeJS.Timeout;
   private operation?: AbortController;
+  private reconciliation?: Promise<void>;
   private stopWatching?: () => void;
 
   constructor(
@@ -73,19 +80,21 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal) => Promise<void>,
     signal: AbortSignal,
+    approve?: Approve,
   ) {
-    const parsed = command.safeParse(input);
-
-    if (!parsed.success) {
-      throw new Error('invalid');
-    }
-
-    const value = parsed.data;
+    const value = financeInput(command, input);
 
     if (value.kind === 'lock') {
       this.lock();
 
       return { status: 'locked' };
+    }
+
+    if (isFinanceCommand(value.kind) && this.reconciliation) {
+      // A WebSocket hint can arrive between consecutive commands from the same client.
+      await this.reconciliation;
+
+      signal.throwIfAborted();
     }
 
     if (this.operation) {
@@ -112,7 +121,7 @@ export class VaultAgent {
         return result;
       }
 
-      const result = await this.runCommand(value, api, lifetime);
+      const result = await this.runCommand(value, api, lifetime, approve);
 
       return result;
     } catch (error) {
@@ -165,7 +174,7 @@ export class VaultAgent {
     }
   }
 
-  private async runCommand(value: z.output<typeof command>, api: VaultHttp, signal: AbortSignal) {
+  private async runCommand(value: z.output<typeof command>, api: VaultHttp, signal: AbortSignal, approve?: Approve) {
     if (value.kind === 'check-init') {
       await this.initialKey(api, signal);
 
@@ -173,6 +182,11 @@ export class VaultAgent {
     }
 
     const custody = this.requireCustody(api);
+
+    if (value.kind === 'bootstrap' || value.kind === 'apply-plan') {
+      return this.applyReviewed(value, { api, custody, signal }, approve);
+    }
+
     const { head, roster } = await this.refresh(api, custody, signal);
     const ledger = new VaultLedger(this.storage, custody, head, api, signal);
 
@@ -184,10 +198,12 @@ export class VaultAgent {
       return { status: 'paired' };
     }
 
-    if (value.kind === 'bootstrap') {
-      const status = await ledger.bootstrap(head, value.plan, value.digest);
+    if (value.kind === 'finance-read') {
+      return ledger.query(value.read);
+    }
 
-      return { status };
+    if (value.kind === 'finance-write') {
+      return ledger.change(head, { requestId: value.requestId, operations: [value.operation] });
     }
 
     const saved = await ledger.read();
@@ -198,6 +214,38 @@ export class VaultAgent {
       transactions: saved?.movements.length ?? 0,
       budgets: saved?.budgets.length ?? 0,
     };
+  }
+
+  private async applyReviewed(
+    value: Extract<VaultCommand, { kind: 'bootstrap' | 'apply-plan' }>,
+    { api, custody, signal }: { api: VaultHttp; custody: RuntimeCustody; signal: AbortSignal },
+    approve?: Approve,
+  ) {
+    const digest = await (value.kind === 'bootstrap' ? bootstrapDigest(value.plan) : changePlanDigest(value.plan));
+    const approved = await approve?.(digest, signal);
+
+    signal.throwIfAborted();
+
+    if (!approved) {
+      return { status: 'declined' };
+    }
+
+    if (approved !== digest) {
+      throw new Error('plan_changed');
+    }
+
+    const { head } = await this.refresh(api, custody, signal);
+    const ledger = new VaultLedger(this.storage, custody, head, api, signal);
+
+    this.touch();
+
+    if (value.kind === 'bootstrap') {
+      const status = await ledger.bootstrap(head, value.plan, approved);
+
+      return { status };
+    }
+
+    return ledger.change(head, value.plan, approved);
   }
 
   private async initialKey(api: VaultHttp, signal: AbortSignal) {
@@ -483,15 +531,24 @@ export class VaultAgent {
       }
 
       clearTimeout(timer);
-      timer = setTimeout(() => void reconcile(), delay);
+      timer = setTimeout(() => {
+        if (this.operation) {
+          schedule(1000);
+
+          return;
+        }
+
+        const reconciliation = reconcile();
+
+        this.reconciliation = reconciliation;
+        void reconciliation
+          .finally(() => {
+            this.reconciliation = undefined;
+          })
+          .catch(() => undefined);
+      }, delay);
     };
     const reconcile = async () => {
-      if (this.operation) {
-        schedule(1000);
-
-        return;
-      }
-
       const active = new AbortController();
 
       this.operation = active;

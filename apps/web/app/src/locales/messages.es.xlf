@@ -1578,6 +1578,14 @@
         <source>Summary month</source>
         <target>Mes del resumen</target>
       </trans-unit>
+      <trans-unit id="personalAccountArchived" datatype="html">
+        <source>Archived</source>
+        <target>Archivada</target>
+      </trans-unit>
+      <trans-unit id="personalMovementVoided" datatype="html">
+        <source>Void</source>
+        <target>Anulado</target>
+      </trans-unit>
       <trans-unit id="personalMovementsEmpty" datatype="html">
         <source>No movements yet.</source>
         <target>Todavía no hay movimientos.</target>

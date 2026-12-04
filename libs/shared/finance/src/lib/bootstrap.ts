@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { sha256 } from './digest';
+import { reviewLine, sha256 } from './digest';
 import {
   accountInput,
   budgetLine,
@@ -73,13 +73,6 @@ export function bootstrapDigest(plan: BootstrapPlan): Promise<string> {
 
 const count = (size: number, singular: string) => `${size} ${singular}${size === 1 ? '' : 's'}`;
 
-// Escape control and directional characters in terminal and dialog review.
-const line = (value: unknown) =>
-  JSON.stringify(value).replaceAll(
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`,
-  );
-
 export function bootstrapSummary({ accounts, transactions, budgets }: BootstrapPlan) {
   return [
     count(accounts.length, 'account'),
@@ -91,11 +84,11 @@ export function bootstrapSummary({ accounts, transactions, budgets }: BootstrapP
 export function bootstrapListing(plan: BootstrapPlan): string[] {
   return [
     'Accounts',
-    ...plan.accounts.map(line),
+    ...plan.accounts.map(reviewLine),
     'Transactions',
-    ...plan.transactions.map(line),
+    ...plan.transactions.map(reviewLine),
     'Budgets',
-    ...plan.budgets.map(line),
+    ...plan.budgets.map(reviewLine),
   ];
 }
 

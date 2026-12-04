@@ -8,8 +8,8 @@ import { promisify } from 'node:util';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
-import { expect, signup, test } from './support/fixtures';
-import { openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
+import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 
 test.use({ actionTimeout: 15_000 });
 
@@ -197,7 +197,7 @@ test('the runtime initializes its signed vault, bootstraps once, and pairs a bro
 
     await page.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
 
-    await openPersonal(page).click();
+    await completeVaultPull(page, () => openPersonal(page).click());
 
     const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
     const movements = page.getByRole('region', { name: 'Movements', exact: true });
@@ -207,6 +207,76 @@ test('the runtime initializes its signed vault, bootstraps once, and pairs a bro
     await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await waitForRequestWindow();
+
+    const listed = await execute(process.execPath, [cli, 'accounts', 'list', '--json'], { env: local.env });
+    const { data } = JSON.parse(listed.stdout) as { data: { accounts: { id: string }[] } };
+    const transactionRequestId = crypto.randomUUID();
+    const note = 'Synthetic daily transaction';
+    const args = [
+      cli,
+      'tx',
+      'add',
+      '--json',
+      '--request-id',
+      transactionRequestId,
+      '--kind',
+      'expense',
+      '--account',
+      data.accounts[0].id,
+      '--amount-minor',
+      '500',
+      '--date',
+      '2026-10-21',
+      '--note',
+      note,
+    ];
+    const added = await completeVaultPull(page, () =>
+      execute(process.execPath, args, { env: local.env, timeout: 15_000 }),
+    );
+    const receipt = JSON.parse(added.stdout) as { status: string; data: { results: { movementId: string }[] } };
+
+    expect(receipt.status).toBe('applied');
+
+    await expect(execute(process.execPath, args, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
+      stdout: added.stdout,
+    });
+
+    await expect(accounts.getByText(`${account} · MXN 70.50`, { exact: true })).toBeVisible();
+
+    const posted = movements.getByRole('listitem').filter({ hasText: note });
+
+    await expect(posted).toHaveCount(1);
+
+    const movementId = receipt.data.results[0].movementId;
+
+    await expect(
+      execute(process.execPath, [cli, 'tx', 'void', '--id', movementId, '--json'], {
+        env: local.env,
+        timeout: 15_000,
+      }),
+    ).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"terminal_required"') });
+
+    await expect(accounts.getByText(`${account} · MXN 70.50`, { exact: true })).toBeVisible();
+
+    const voided = local.command(['tx', 'void', '--id', movementId]);
+
+    try {
+      await completeVaultPull(page, async () => {
+        await voided.respond('Apply this plan? [y/N] ', 'y');
+
+        await voided.success();
+      });
+
+      expect(voided.output()).toContain('Void transaction');
+    } finally {
+      voided.child.kill();
+    }
+
+    await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
+
+    await expect(posted.getByText('Void', { exact: true })).toBeVisible();
   } finally {
     await local.stop();
   }

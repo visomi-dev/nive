@@ -6,18 +6,24 @@ import { join } from 'node:path';
 import { VaultError } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
+import { financeErrors, InvalidFinanceInput } from './finance-errors';
+import { financeReply, isFinanceCommand } from './finance-protocol';
+import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent, type Notice, type VaultCommand } from './vault-agent';
+import { VaultHttpError } from './vault-http';
 import { FileVaultStorage } from './vault-storage';
 
 const maxLine = 2_000_000;
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
   z.strictObject({ recoverySaved: z.literal(true) }),
+  z.strictObject({ approvalDigest: z.hash('sha256') }),
 ]);
 const reply = z.union([
   z.strictObject({ notice: noticeSchema }),
-  z.strictObject({ error: z.string() }),
+  z.strictObject({ error: z.string(), field: z.string().optional() }),
+  financeReply,
   z.strictObject({
     status: z.string(),
     accounts: z.number().optional(),
@@ -26,6 +32,7 @@ const reply = z.union([
   }),
 ]);
 const confirmation = z.strictObject({ saved: z.literal(true) });
+const approval = z.strictObject({ digest: z.hash('sha256') });
 const publicCodes = new Set([
   'account_mismatch',
   'busy',
@@ -48,11 +55,21 @@ const publicCodes = new Set([
 ]);
 
 function safeError(error: unknown) {
+  if (error instanceof VaultHttpError || error instanceof AccountHttpError) {
+    if (error.status === 401) {
+      return 'login_required';
+    }
+
+    if (error.status === 429) {
+      return 'rate_limited';
+    }
+  }
+
   if (error instanceof VaultError) {
     return error.code;
   }
 
-  if (error instanceof Error && publicCodes.has(error.message)) {
+  if (error instanceof Error && (publicCodes.has(error.message) || financeErrors.has(error.message))) {
     return error.message;
   }
 
@@ -136,16 +153,72 @@ export async function agentAvailable(directory: string): Promise<boolean> {
   return Boolean(socket);
 }
 
-export async function callVault(
-  directory: string,
-  command: VaultCommand,
-  signal: AbortSignal,
-  onNotice?: (value: Notice) => Promise<boolean | void>,
-) {
+type OnNotice = (value: Notice) => Promise<boolean | string | void>;
+
+async function unavailableVault(directory: string, command: VaultCommand): Promise<never> {
+  if (isFinanceCommand(command.kind)) {
+    const storage = await FileVaultStorage.open(directory);
+    const credentials = await AccountCredentials.open(directory);
+
+    if (storage.revoked) {
+      throw new Error('revoked');
+    }
+
+    const signedIn = await credentials.read();
+
+    if (!signedIn) {
+      throw new Error('login_required');
+    }
+
+    if (!storage.enrollment) {
+      throw new Error('not_enrolled');
+    }
+  }
+
+  throw new VaultError('locked');
+}
+
+function decodeReply(frame: unknown) {
+  const result = reply.parse(frame);
+
+  if ('error' in result) {
+    if (result.error === 'invalid_input' && result.field) {
+      throw new InvalidFinanceInput(result.field);
+    }
+
+    throw new Error(result.error);
+  }
+
+  return result;
+}
+
+async function answerNotice(socket: Socket, notice: Notice, onNotice?: OnNotice) {
+  const confirmed = await onNotice?.(notice);
+
+  if ('approvalDigest' in notice) {
+    if (typeof confirmed !== 'string') {
+      return false;
+    }
+
+    send(socket, { digest: confirmed });
+  }
+
+  if ('recoverySaved' in notice) {
+    if (!confirmed) {
+      throw new Error('cancelled');
+    }
+
+    send(socket, { saved: true });
+  }
+
+  return true;
+}
+
+export async function callVault(directory: string, command: VaultCommand, signal: AbortSignal, onNotice?: OnNotice) {
   const socket = await connect(directory, signal);
 
   if (!socket) {
-    throw new VaultError('locked');
+    return unavailableVault(directory, command);
   }
 
   try {
@@ -159,27 +232,17 @@ export async function callVault(
 
     for await (const frame of iterator) {
       signal.throwIfAborted();
-      const result = reply.parse(frame);
-
-      if ('error' in result) {
-        throw new Error(result.error);
-      }
+      const result = decodeReply(frame);
 
       if ('status' in result) {
         return result;
       }
 
-      const confirmed = await onNotice?.(result.notice);
+      const proceed = await answerNotice(socket, result.notice, onNotice);
 
-      if (!('recoverySaved' in result.notice)) {
-        continue;
+      if (!proceed) {
+        return { status: 'declined' };
       }
-
-      if (!confirmed) {
-        throw new Error('cancelled');
-      }
-
-      send(socket, { saved: true });
     }
 
     throw new Error('unavailable');
@@ -225,11 +288,33 @@ async function handle(socket: Socket, agent: VaultAgent) {
         }
       },
       controller.signal,
+      async (digest, signal) => {
+        const abort = () => socket.destroy();
+
+        send(socket, { notice: { approvalDigest: digest } });
+        signal.addEventListener('abort', abort, { once: true });
+
+        try {
+          signal.throwIfAborted();
+          const frame = await iterator.next();
+
+          signal.throwIfAborted();
+
+          return approval.safeParse(frame.value).data?.digest;
+        } finally {
+          signal.removeEventListener('abort', abort);
+        }
+      },
     );
 
     send(socket, result);
   } catch (error) {
-    send(socket, { error: safeError(error) });
+    const failure =
+      error instanceof InvalidFinanceInput
+        ? { error: 'invalid_input', field: error.field }
+        : { error: safeError(error) };
+
+    send(socket, failure);
   } finally {
     socket.end();
 
@@ -317,4 +402,16 @@ export async function startVaultSocket(directory: string, origin: string) {
 
     throw error;
   }
+}
+
+export function approveReviewedPlan(notice: Notice, digest: string) {
+  if ('approvalDigest' in notice) {
+    if (notice.approvalDigest !== digest) {
+      throw new Error('plan_changed');
+    }
+
+    return digest;
+  }
+
+  return undefined;
 }

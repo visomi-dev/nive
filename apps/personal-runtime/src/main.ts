@@ -21,7 +21,8 @@ import { Broker } from './broker';
 import { startLoopback } from './loopback';
 import { accountOrigin } from './account-client';
 import { AccountCredentials } from './account-credential';
-import { bootstrapInput, reviewMcpBootstrap } from './bootstrap-mcp';
+import { bootstrapInput, reviewMcpBootstrap, reviewMcpChanges } from './bootstrap-mcp';
+import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
 import { agentAvailable, startVaultSocket } from './vault-socket';
 
 const toolCapabilities = new Map([
@@ -30,6 +31,7 @@ const toolCapabilities = new Map([
   ['nive_prepare_import', 'prepare-import'],
 ]);
 const tools = [
+  ...financeToolDefinitions,
   {
     name: 'nive_bootstrap',
     description:
@@ -169,6 +171,18 @@ async function main(): Promise<void> {
       } catch {
         return toolResult({ error: 'approval_unavailable' });
       }
+    }
+
+    if (params.name === 'nive_apply_plan') {
+      const result = await reviewMcpChanges(params.arguments, server, directory, request);
+
+      return toolResult(result);
+    }
+
+    if (isFinanceTool(params.name)) {
+      const result = await runFinanceTool(params.name, params.arguments, directory, request.signal);
+
+      return toolResult(result);
     }
 
     const capability = toolCapabilities.get(params.name);

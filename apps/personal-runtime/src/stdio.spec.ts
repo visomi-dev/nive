@@ -78,10 +78,18 @@ it('uses official stdio client and permits only authorized requests against a li
     const available = await client.listTools();
 
     expect(available.tools.map((tool) => tool.name).sort()).toEqual([
+      'nive_add_account',
+      'nive_add_transaction',
+      'nive_apply_plan',
       'nive_bootstrap',
+      'nive_categorize_transaction',
+      'nive_edit_transaction',
       'nive_financial_summary',
+      'nive_list_accounts',
+      'nive_list_transactions',
       'nive_prepare_import',
       'nive_prepare_movement',
+      'nive_summary',
     ]);
 
     await expect(

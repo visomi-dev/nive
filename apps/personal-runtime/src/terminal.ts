@@ -1,9 +1,7 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 
-import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from '@nive/finance';
-
-const stdout = (value: string) => process.stdout.write(value);
+import { reviewDetails, type ReviewPlan } from '@nive/finance';
 
 export function requireTerminal(input = process.stdin) {
   if (!input.isTTY) {
@@ -11,7 +9,12 @@ export function requireTerminal(input = process.stdin) {
   }
 }
 
-export async function terminalQuestion(label: string, signal: AbortSignal, hidden = false): Promise<string> {
+export async function terminalQuestion(
+  label: string,
+  signal: AbortSignal,
+  hidden = false,
+  output: NodeJS.WriteStream = process.stdout,
+): Promise<string> {
   requireTerminal();
 
   const muted = new Writable({
@@ -21,7 +24,7 @@ export async function terminalQuestion(label: string, signal: AbortSignal, hidde
   });
   const input = createInterface({
     input: process.stdin,
-    output: hidden ? muted : process.stdout,
+    output: hidden ? muted : output,
     terminal: true,
     historySize: 0,
   });
@@ -33,7 +36,7 @@ export async function terminalQuestion(label: string, signal: AbortSignal, hidde
 
   try {
     if (hidden) {
-      stdout(label);
+      output.write(label);
     }
 
     const answer = await input.question(hidden ? '' : label, { signal: AbortSignal.any([signal, closed.signal]) });
@@ -44,13 +47,13 @@ export async function terminalQuestion(label: string, signal: AbortSignal, hidde
     input.close();
 
     if (hidden) {
-      stdout('\n');
+      output.write('\n');
     }
   }
 }
 
 export async function reviewInTerminal(
-  plan: BootstrapPlan,
+  plan: ReviewPlan,
   terminal: {
     isTTY?: boolean;
     rows?: number;
@@ -62,11 +65,10 @@ export async function reviewInTerminal(
     throw new Error('terminal_required');
   }
 
-  const digest = await bootstrapDigest(plan);
-  const lines = bootstrapListing(plan);
+  const { digest, listing: lines, summary } = await reviewDetails(plan);
   const pageSize = Math.max(5, (terminal.rows ?? 24) - 4);
 
-  terminal.write(`${bootstrapSummary(plan)}\nSHA-256 ${digest}\n`);
+  terminal.write(`${summary}\nSHA-256 ${digest}\n`);
   for (let index = 0; index < lines.length; index += pageSize) {
     terminal.write(`${lines.slice(index, index + pageSize).join('\n')}\n`);
 

@@ -182,18 +182,20 @@ it('requires an explicit y in the terminal after displaying the plan', async () 
 
   const digest = await bootstrapDigest(plan);
 
-  await expect(reviewInTerminal(plan, terminal)).resolves.toBe(digest);
+  await expect(reviewInTerminal({ kind: 'bootstrap', plan }, terminal)).resolves.toBe(digest);
 
   expect(terminal.write).toHaveBeenCalledWith(expect.stringContaining('Synthetic savings'));
   expect(terminal.question).toHaveBeenLastCalledWith('Apply this plan? [y/N] ');
 
   terminal.question.mockResolvedValue('Y');
 
-  await expect(reviewInTerminal(plan, terminal)).resolves.toBeUndefined();
+  await expect(reviewInTerminal({ kind: 'bootstrap', plan }, terminal)).resolves.toBeUndefined();
 
   terminal.question.mockClear();
 
-  await expect(reviewInTerminal(plan, { ...terminal, isTTY: false })).rejects.toThrow('terminal_required');
+  await expect(reviewInTerminal({ kind: 'bootstrap', plan }, { ...terminal, isTTY: false })).rejects.toThrow(
+    'terminal_required',
+  );
 
   expect(terminal.question).not.toHaveBeenCalled();
 });
@@ -230,7 +232,15 @@ it('only calls apply for a form elicitation accepted by the MCP client', async (
 
   const digest = await bootstrapDigest(plan);
 
-  expect(apply).toHaveBeenCalledExactlyOnceWith('/synthetic', { kind: 'bootstrap', plan, digest }, request.signal);
+  expect(apply).toHaveBeenCalledExactlyOnceWith(
+    '/synthetic',
+    { kind: 'bootstrap', plan },
+    request.signal,
+    expect.any(Function),
+  );
+
+  await expect(apply.mock.calls[0][3]({ approvalDigest: digest })).resolves.toBe(digest);
+
   expect(client.elicitInput).toHaveBeenLastCalledWith(
     expect.objectContaining({
       mode: 'form',

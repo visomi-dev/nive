@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 
 import { accountOrigin, AccountClient, AccountHttpError, type AccountSession } from './account-client';
 import { AccountCredentials } from './account-credential';
+import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault } from './vault-socket';
 
@@ -168,6 +169,17 @@ async function lockAgent(directory: string, signal: AbortSignal) {
 }
 
 async function run(cancel: AbortController): Promise<number> {
+  const args = process.argv.slice(2);
+  const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
+
+  if (financeCommands.has(args[0])) {
+    return runFinanceCommand(args, directory, cancel.signal);
+  }
+
+  return runAccountOrVault(cancel, directory);
+}
+
+async function runAccountOrVault(cancel: AbortController, directory: string): Promise<number> {
   const { positionals, values } = parseArgs({
     options: {
       email: { type: 'string' },
@@ -194,7 +206,6 @@ async function run(cancel: AbortController): Promise<number> {
 
   const { signal } = cancel;
   const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
-  const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
   const store = await AccountCredentials.open(directory);
 
   if (vault) {
@@ -229,7 +240,9 @@ async function run(cancel: AbortController): Promise<number> {
 const messages = new Map([
   [
     'usage',
-    'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
+    `Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>\n${
+      financeUsage
+    }`,
   ],
   [
     'account_mismatch',

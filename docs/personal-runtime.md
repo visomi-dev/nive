@@ -140,7 +140,124 @@ accepted this trade-off for convenience.
 
 Bootstrap writes one encrypted ledger revision through the signed sync outbox. Applying the same
 digest again returns the original outcome without duplicating entries. A different plan needs
-its own approval and an empty ledger. The daily finance commands are outside this workflow.
+its own approval and an empty ledger.
+
+## Daily finance and reviewed changes
+
+The runtime must be signed in, enrolled and unlocked. Use `nive login`, `nive init` or
+`nive join`, and `nive unlock` as needed. The socket checks membership before reading or
+writing. Successful writes go through the signed sync outbox and appear in the browser after
+vault sync. The browser labels archived accounts and void transactions. Both remain in
+history, and void transactions contribute zero to balances and spending.
+
+| Approval                              | Operations                                                                                                                                                                                               |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily, applies immediately            | Read queries, add or rename one account, add one income, expense or transfer, change a category or note, set one monthly budget line                                                                     |
+| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                        |
+| Sensitive, review and approve         | Void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or set budgets for multiple months |
+
+Each budget operation sets one limit for its target month. Basis months record the periods
+used to inform that limit. Setting limits for multiple months requires a batch.
+
+An account's opening amount and all movement and budget amounts use integer minor-unit strings.
+For example, `725` means MXN 7.25, `725` JPY, or KWD 0.725. Transfers and transaction account
+corrections stay within the original currency. Archived accounts cannot receive new transactions.
+Corrections increment the movement revision, starting at 1, and preserve the movement ID.
+
+### CLI reference
+
+Use `--json` on any finance command. A successful read returns `{"status":"ok","data":{…}}`,
+and a successful write returns `{"status":"applied","data":{"results":[…]}}` with one account
+or movement reference per operation. A declined terminal review returns `{"status":"declined"}`.
+Errors return `{"status":"error","error":"…","message":"…"}` and a nonzero exit code.
+Schema errors also return `field`. Prompts and review text go to stderr when using JSON mode.
+
+| Command                 | Arguments                                                                                                                                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive accounts [list]`  | `[--as-of YYYY-MM-DD]`. Lists accounts and balances, optionally through the given date inclusive                                                                                                                                                      |
+| `nive accounts add`     | `--name <name> --currency <code> [--opening-minor <amount>]`. Opening defaults to zero                                                                                                                                                                |
+| `nive accounts rename`  | `--account <id> --name <name>`                                                                                                                                                                                                                        |
+| `nive accounts archive` | `--account <id> [--plan-out <file.json>]`                                                                                                                                                                                                             |
+| `nive tx [list]`        | `[--account <id>] [--month YYYY-MM] [--category <name>] [--kind <kind>]`. Kinds are income, expense and transfer. Account filters match both sides of transfers                                                                                       |
+| `nive tx add`           | `--account <id> --kind <kind> --amount-minor <amount> --date YYYY-MM-DD [--note <text>] [--category <name>]`. Transfers also require `--destination <id>`                                                                                             |
+| `nive tx edit`          | `--id <movement-id>` and any of `--amount-minor`, `--date`, `--account`, `--destination`, or `--note`. Use `--plan-out <file.json>` to export                                                                                                         |
+| `nive tx void`          | `--id <movement-id> [--plan-out <file.json>]`                                                                                                                                                                                                         |
+| `nive tx categorize`    | `--id <movement-id> --category <name>` or `--id <movement-id> --clear`                                                                                                                                                                                |
+| `nive budget [list]`    | `[--month YYYY-MM]`                                                                                                                                                                                                                                   |
+| `nive budget set`       | `--account <id> --month YYYY-MM --category <name> --limit-minor <amount>`. Repeat `--month` for a reviewed batch. Supply one or more `--basis-month YYYY-MM` if applicable. The basis defaults to the target month. Supports `--plan-out <file.json>` |
+| `nive summary`          | `[--month YYYY-MM]`. Defaults to the current local month and returns all-date balances and the chosen month's income and expenses by currency                                                                                                         |
+| `nive apply`            | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                          |
+
+Writes accept `--request-id <UUID>`. The CLI generates one when omitted. For reliable automation retries,
+supply and persist a UUID before the first call, then repeat the same command and UUID. The signed
+ledger commits the result reference together with the change. Identical retries return the original
+result, and reusing the UUID for different input returns `request_conflict`.
+
+Example output from `nive accounts list --json` with synthetic data.
+
+```json
+{
+  "status": "ok",
+  "data": {
+    "accounts": [
+      {
+        "id": "10000000-0000-4000-8000-000000000001",
+        "name": "Synthetic cash",
+        "currency": "MXN",
+        "openingMinor": "10000",
+        "balanceMinor": "9275"
+      }
+    ]
+  }
+}
+```
+
+Example output from `nive tx add --json` with synthetic data.
+
+```json
+{
+  "status": "applied",
+  "data": { "results": [{ "movementId": "10000000-0000-4000-8000-000000000002" }] }
+}
+```
+
+A generic plan contains a UUID `requestId` and ordered `operations`. For example, save this
+synthetic plan and run `nive apply --plan change.json`.
+
+```json
+{
+  "requestId": "10000000-0000-4000-8000-000000000003",
+  "operations": [{ "kind": "void_transaction", "movementId": "10000000-0000-4000-8000-000000000002" }]
+}
+```
+
+The operation kinds are `add_account` with `account`, `rename_account` with `accountId` and
+`name`, `archive_account` with `accountId`, `add_transaction` with `movement` and optional
+`category`, `edit_transaction` with `movementId` and `changes`, `categorize_transaction` with
+`movementId` and nullable `category`, `void_transaction` with `movementId`, and `set_budget`
+with `budget`. A budget specifies `accountId`, `month`, `category`, `limitMinor` and
+`basisMonths`. An add operation can supply its own `accountId` or `movementId` UUID so later
+operations in the same plan can reference the new record. The agent commits the full list
+together after approval for its canonical SHA-256 digest. Export with `--plan-out` to write a private plaintext file for later review.
+
+### MCP tool reference
+
+| Tool                          | Input                                                                                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive_list_accounts`          | Optional `asOf` date                                                                                                                              |
+| `nive_add_account`            | `requestId`, and `account` containing `name`, `currency`, `openingMinor`                                                                          |
+| `nive_list_transactions`      | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
+| `nive_add_transaction`        | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
+| `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
+| `nive_categorize_transaction` | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
+| `nive_summary`                | Optional `month`                                                                                                                                  |
+| `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
+
+If a daily tool returns `approval_required`, send the same UUID and operation in a plan to
+`nive_apply_plan`. Only the MCP client's human form response can approve from MCP. Declining
+or canceling leaves the ledger untouched. If the client lacks form elicitation, the tool
+exports an owner-only plan file and returns the `nive apply --plan …` command. Use
+`exportPlan: true` to explicitly request that handoff.
 
 ## Revoke a runtime member
 

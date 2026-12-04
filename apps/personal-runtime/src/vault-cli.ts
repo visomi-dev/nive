@@ -5,13 +5,13 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
-import { bootstrapPlanSchema } from '@nive/finance';
+import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
 import { FileVaultStorage } from './vault-storage';
 import type { Notice, VaultCommand } from './vault-agent';
 import { requireTerminal, reviewInTerminal, terminalQuestion } from './terminal';
-import { agentAvailable, callVault } from './vault-socket';
+import { agentAvailable, approveReviewedPlan, callVault } from './vault-socket';
 
 const defaultIdle = 15 * 60 * 1000;
 
@@ -45,7 +45,7 @@ export async function startAgent(directory: string, origin: string, signal: Abor
   throw new Error('agent_unavailable');
 }
 
-export async function readPlan(path: string) {
+export async function readPlan(path: string): Promise<unknown> {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK).catch(() => {
     throw new Error('invalid_plan');
   });
@@ -59,7 +59,7 @@ export async function readPlan(path: string) {
 
     const contents = await file.readFile('utf8');
 
-    return bootstrapPlanSchema.parse(JSON.parse(contents));
+    return JSON.parse(contents) as unknown;
   } catch {
     throw new Error('invalid_plan');
   } finally {
@@ -75,7 +75,7 @@ type VaultTerminal = {
 };
 type Invoke = (
   value: VaultCommand,
-  notice?: (value: Notice) => Promise<boolean | void>,
+  notice?: (value: Notice) => Promise<boolean | string | void>,
 ) => ReturnType<typeof callVault>;
 
 export async function runVaultCommand(
@@ -94,7 +94,7 @@ export async function runVaultCommand(
     throw new Error('usage');
   }
 
-  const invoke = (value: VaultCommand, notice?: (value: Notice) => Promise<boolean | void>) =>
+  const invoke = (value: VaultCommand, notice?: (value: Notice) => Promise<boolean | string | void>) =>
     callVault(directory, value, signal, notice);
 
   if (command === 'lock' || command === 'vault-status') {
@@ -192,7 +192,7 @@ async function localStatus(
 
   const result = await invoke({ kind });
 
-  if (result.status === 'unlocked') {
+  if (result.status === 'unlocked' && 'accounts' in result) {
     output(
       `Vault unlocked. ${result.accounts} accounts, ${result.transactions} transactions, ${result.budgets} budgets.`,
     );
@@ -212,15 +212,15 @@ async function bootstrap(
     throw new Error('usage');
   }
 
-  const plan = await readPlan(path);
-  const digest = await reviewInTerminal(plan, {
-    isTTY: process.stdin.isTTY,
-    rows: process.stdout.rows,
-    write: (text) => {
-      process.stdout.write(text);
-    },
-    question: (label) => terminalQuestion(label, signal),
-  });
+  const input = await readPlan(path);
+  const parsed = bootstrapPlanSchema.safeParse(input);
+
+  if (!parsed.success) {
+    throw new Error('invalid_plan');
+  }
+
+  const plan = parsed.data;
+  const digest = await reviewVaultPlan({ kind: 'bootstrap', plan }, signal, process.stdout);
 
   if (!digest) {
     output('Plan declined.');
@@ -228,7 +228,7 @@ async function bootstrap(
     return 0;
   }
 
-  const result = await invoke({ kind: 'bootstrap', plan, digest });
+  const result = await invoke({ kind: 'bootstrap', plan }, async (notice) => approveReviewedPlan(notice, digest));
 
   output(result.status === 'already_applied' ? 'Plan already applied.' : 'Plan applied.');
 
@@ -287,4 +287,15 @@ export function parseDuration(value: string): number {
   }
 
   return minutes * 60_000;
+}
+
+export function reviewVaultPlan(plan: ReviewPlan, signal: AbortSignal, output: NodeJS.WriteStream) {
+  return reviewInTerminal(plan, {
+    isTTY: process.stdin.isTTY,
+    rows: output.rows,
+    write: (text) => {
+      output.write(text);
+    },
+    question: (label) => terminalQuestion(label, signal, false, output),
+  });
 }

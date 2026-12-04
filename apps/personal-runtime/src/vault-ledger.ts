@@ -1,9 +1,19 @@
 import {
+  accountBalances,
   applyBootstrap,
+  applyChangePlan,
+  changePlanDigest,
+  changePlanSummary,
+  classifyFinanceChange,
+  listMovements,
+  localCalendarDate,
+  previousFinanceWrite,
+  summarize,
   emptyLedger,
   ledgerSchema,
   personalLedgerObjectId,
   type BootstrapPlan,
+  type ChangePlan,
   type Ledger,
 } from '@nive/finance';
 import { syncReadBody, VaultError, type MembershipHead } from '@visomi-stack/shared-db';
@@ -15,6 +25,7 @@ import {
   validateVaultEnvelope,
 } from '@visomi-stack/web-frontend-db';
 
+import { financeReply, type FinanceQuery } from './finance-protocol';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import type { FileVaultStorage } from './vault-storage';
@@ -104,14 +115,7 @@ export class VaultLedger {
   }
 
   async bootstrap(head: MembershipHead, plan: BootstrapPlan, digest: string) {
-    const ledger = await this.read();
-    const saved = await this.storage.unit(this.id, personalLedgerObjectId);
-
-    if (!ledger && saved) {
-      throw new Error('ledger_missing');
-    }
-
-    const before = ledger ?? emptyLedger();
+    const before = await this.requireLedger();
     const updated = await applyBootstrap(before, plan, digest, () => crypto.randomUUID());
 
     if (updated === before) {
@@ -121,6 +125,88 @@ export class VaultLedger {
     await this.write(head, updated);
 
     return 'applied';
+  }
+
+  async query(query: FinanceQuery) {
+    const ledger = await this.requireLedger();
+
+    switch (query.query) {
+      case 'accounts': {
+        const balances = accountBalances(ledger, query.asOf);
+
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            accounts: ledger.accounts.map((account, index) => ({
+              ...account,
+              balanceMinor: balances[index].balanceMinor,
+            })),
+          },
+        });
+      }
+      case 'transactions':
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            transactions: listMovements(ledger, query.filters).map(
+              ({ proposalDigest: _digest, sources: _sources, ...record }) => record,
+            ),
+          },
+        });
+      case 'budgets':
+        return financeReply.parse({
+          status: 'ok',
+          data: { budgets: ledger.budgets.filter((budget) => !query.month || budget.month === query.month) },
+        });
+      case 'summary':
+        return financeReply.parse({
+          status: 'ok',
+          data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
+        });
+    }
+  }
+
+  async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string) {
+    const ledger = await this.requireLedger();
+    const digest = await changePlanDigest(plan);
+
+    if (approvedDigest !== undefined && digest !== approvedDigest) {
+      throw new Error('plan_changed');
+    }
+
+    const previous = previousFinanceWrite(ledger, plan.requestId, digest);
+
+    if (previous) {
+      return financeReply.parse({ status: 'applied', data: { results: previous } });
+    }
+
+    const sensitive = classifyFinanceChange(ledger, plan.operations, localCalendarDate(new Date())) === 'sensitive';
+
+    if (sensitive && !approvedDigest) {
+      return financeReply.parse({ status: 'approval_required', summary: changePlanSummary(plan) });
+    }
+
+    const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID());
+
+    await this.write(head, applied.ledger);
+
+    return financeReply.parse({ status: 'applied', data: { results: applied.results } });
+  }
+
+  private async requireLedger() {
+    const ledger = await this.read();
+
+    if (ledger) {
+      return ledger;
+    }
+
+    const saved = await this.storage.unit(this.id, personalLedgerObjectId);
+
+    if (saved) {
+      throw new Error('ledger_missing');
+    }
+
+    return emptyLedger();
   }
 
   private async reconcilePending(operationId: string) {

@@ -1,0 +1,65 @@
+import { type z } from 'zod';
+
+export const financeErrors = new Map([
+  ['locked', 'Vault locked. Run nive unlock in a terminal.'],
+  ['login_required', 'Signed out. Run nive login.'],
+  ['not_enrolled', 'Run nive init or nive join first.'],
+  ['revoked', 'This runtime device was revoked. Run nive join to enroll again.'],
+  ['ledger_missing', 'The personal ledger has been deleted from this vault.'],
+  ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
+  ['plan_changed', 'The plan changed after review. Review and approve the updated plan.'],
+  ['busy', 'The vault agent is handling another request. Retry shortly.'],
+  ['rate_limited', 'The server request limit was reached. Retry in a minute.'],
+  ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
+  ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],
+  ['account_duplicate', 'This accountId is already in use. Choose a new UUID.'],
+  ['movement_conflict', 'This movementId is already in use. Choose a new UUID.'],
+  ['account_archived', 'The account is archived. Choose an active account for a new movement.'],
+  ['account_missing', 'Invalid accountId. List accounts and use an existing account ID.'],
+  ['account_currency_mismatch', 'Invalid accountId. Choose an account with the original currency.'],
+  ['transfer_invalid', 'Invalid destinationId. Choose a different account with the source currency.'],
+  ['movement_missing', 'Invalid movementId. List transactions and use an existing movement ID.'],
+  ['movement_voided', 'The movement is void. Choose an active movement.'],
+  [
+    'request_conflict',
+    'This requestId was used for a different write. Retry with the original payload or use a new UUID.',
+  ],
+  ['terminal_required', 'Approval requires an interactive terminal.'],
+  ['invalid_plan', 'Enter a readable plan file containing valid JSON.'],
+  ['plan_export_failed', 'Could not create the plan file. Choose an unused writable path.'],
+]);
+
+export class InvalidFinanceInput extends Error {
+  constructor(readonly field: string) {
+    super('invalid_input');
+  }
+}
+
+export function financeInput<T>(schema: z.ZodType<T>, input: unknown): T {
+  const result = schema.safeParse(input);
+
+  if (!result.success) {
+    const [issue] = result.error.issues;
+    const field = issue?.path.join('.') || 'input';
+
+    throw new InvalidFinanceInput(field);
+  }
+
+  return result.data;
+}
+
+export function financeFailure(error: unknown) {
+  if (error instanceof InvalidFinanceInput) {
+    return { error: 'invalid_input', field: error.field, message: `Invalid input for ${error.field}.` };
+  }
+
+  const code = error instanceof Error ? error.message : '';
+  const message = financeErrors.get(code);
+
+  return message
+    ? { error: code, message }
+    : {
+        error: 'unavailable',
+        message: 'Nive could not complete the request. Check the connection and runtime directory.',
+      };
+}

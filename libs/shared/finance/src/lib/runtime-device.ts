@@ -26,7 +26,7 @@ export const replicaInfo = z.strictObject({
   revision: z.number().int().nonnegative(),
   capturedAt: z.iso.datetime({ precision: 3 }),
 });
-const replicaLedger = ledgerSchema.omit({ runtimeInbox: true, imports: true });
+const replicaLedger = ledgerSchema.omit({ runtimeInbox: true, imports: true, history: true });
 
 export const deviceSnapshot = replicaInfo.extend({ ledger: replicaLedger });
 export type DeviceSnapshot = z.infer<typeof deviceSnapshot>;
@@ -48,10 +48,11 @@ export function readOnlyCopy(ledger: Ledger): DeviceSnapshot['ledger'] {
     version: ledger.version,
     accounts: ledger.accounts,
     budgets: ledger.budgets,
-    movements: ledger.movements.map(({ id, movement, category }) => ({
+    movements: ledger.movements.map(({ id, movement, category, voided }) => ({
       id,
       movement: { ...movement, note: '' },
       category,
+      voided,
     })),
   });
 }
