@@ -14,6 +14,7 @@ import {
 } from '../shared/contracts';
 
 const pairingBody = z.strictObject({ requestId: identifierSchema, userCode: codeSchema });
+const approvalKind = z.enum(['browser', 'local-agent']);
 const deviceRequestSchema = z.object({ requestId: identifierSchema, userCode: z.string(), expiresAt: expirySchema });
 const deviceStatusSchema = z.object({
   requestId: identifierSchema,
@@ -31,11 +32,11 @@ export const devicesContracts = {
     tags: ['devices'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: z.strictObject({ email: emailSchema }) }),
+    request: z.object({ body: z.strictObject({ email: emailSchema, kind: approvalKind.optional() }) }),
     responses: {
       ...commonErrors,
       201: {
-        description: 'Browser-bound approval request and pairing code.',
+        description: 'Session-bound approval request and pairing code.',
         content: { 'application/json': { schema: deviceRequestSchema } },
       },
     },
@@ -53,7 +54,7 @@ export const devicesContracts = {
     responses: {
       ...commonErrors,
       200: {
-        description: 'Status visible to the requesting browser.',
+        description: 'Status visible to the requesting session.',
         content: { 'application/json': { schema: deviceStatusSchema } },
       },
     },
@@ -72,7 +73,7 @@ export const devicesContracts = {
       ...commonErrors,
       200: {
         description: 'Request reviewed by another full session.',
-        content: { 'application/json': { schema: deviceStatusSchema } },
+        content: { 'application/json': { schema: deviceStatusSchema.extend({ kind: approvalKind }) } },
       },
     },
   }),
@@ -113,7 +114,7 @@ export const devicesContracts = {
     description: mutationDescription,
     security: csrfSecurity,
     request: z.object({ body: z.strictObject({ requestId: identifierSchema }) }),
-    responses: { ...commonErrors, 204: { description: 'Request cancelled by its requesting browser.' } },
+    responses: { ...commonErrors, 204: { description: 'Request cancelled by its requesting session.' } },
   }),
   consumeApproval: defineRoute({
     validationErrors,
@@ -128,7 +129,7 @@ export const devicesContracts = {
     responses: {
       ...commonErrors,
       200: {
-        description: 'One-use approval grants restricted enrollment, not full access.',
+        description: 'One-use approval grants browser enrollment or a restricted local agent session.',
         content: { 'application/json': { schema: sessionSchema } },
       },
     },

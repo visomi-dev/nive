@@ -274,6 +274,10 @@
         <source>Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.</source>
         <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, permites que se configure otra forma de iniciar sesión en tu cuenta.</target>
       </trans-unit>
+      <trans-unit id="authReviewLocalAgentWarning" datatype="html">
+        <source>Approve only if you started this request. Approval signs in a Nive local agent with access to your vault and finance APIs.</source>
+        <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, el agente local de Nive inicia sesión con acceso a las API de tu bóveda y tus finanzas.</target>
+      </trans-unit>
       <trans-unit id="authApproveDevice" datatype="html">
         <source>Approve request</source>
         <target>Aprobar solicitud</target>
@@ -981,6 +985,10 @@
       <trans-unit id="authMethodDevice" datatype="html">
         <source>Device approval</source>
         <target>Aprobación de dispositivo</target>
+      </trans-unit>
+      <trans-unit id="authMethodLocalAgent" datatype="html">
+        <source>Nive local agent</source>
+        <target>Agente local de Nive</target>
       </trans-unit>
       <trans-unit id="themeToggle" datatype="html">
         <source>Dark theme</source>

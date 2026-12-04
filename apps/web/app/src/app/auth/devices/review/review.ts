@@ -9,7 +9,7 @@ import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
 import { codeLength, codeMessage, requiredMessage, focusInvalid } from '../../shared/form-errors';
-import { Devices, type DeviceStatus } from '../devices';
+import { Devices, type DeviceReview as Review, type DeviceStatus } from '../devices';
 
 function validRequestId(value: string | null): string | null {
   return value && /^[a-f0-9-]{36}$/.test(value) ? value : null;
@@ -33,6 +33,7 @@ export class DeviceReview {
   readonly action = inject(Action);
 
   readonly status = signal<DeviceStatus['status'] | null>(null);
+  readonly kind = signal<Review['kind'] | null>(null);
   readonly attempted = signal(false);
   readonly model = signal({ code: '' });
 
@@ -90,6 +91,7 @@ export class DeviceReview {
   private loadReview(requestId: string | null, abortSignal: AbortSignal): void {
     this.review = { requestId, signal: abortSignal };
     this.status.set(null);
+    this.kind.set(null);
     this.fields().reset({ code: '' });
     this.attempted.set(false);
     this.action.reset();
@@ -98,10 +100,14 @@ export class DeviceReview {
       void this.action.run(
         async () => {
           const review = await this.api.review(requestId, abortSignal);
+          const current = this.requestId() === requestId;
 
-          if (!abortSignal.aborted && this.requestId() === requestId) {
-            this.status.set(review.status);
+          if (abortSignal.aborted || !current) {
+            return;
           }
+
+          this.kind.set(review.kind);
+          this.status.set(review.status);
         },
         { signal: abortSignal },
       );

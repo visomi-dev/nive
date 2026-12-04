@@ -40,6 +40,38 @@ For attachment analysis and a multi-month spending plan, follow the [synthetic C
    configuration. The runtime creates the file with owner-only permissions and removes it when
    consumed or expired.
 
+## Sign in the runtime
+
+Build `personal-runtime` as shown above and set `NIVE_WEB_ORIGIN` to the Nive web origin.
+Use HTTPS for hosted Nive. HTTP is supported on loopback for local development.
+
+```sh
+export NIVE_WEB_ORIGIN=http://localhost:8080
+node dist/apps/personal-runtime/cli.mjs login
+node dist/apps/personal-runtime/cli.mjs status
+node dist/apps/personal-runtime/cli.mjs logout
+```
+
+`login` prompts for your account email in a terminal. Use `login --email you@example.com`
+when supplying it directly. Open the URL printed by the CLI in a browser signed in to that
+account, enter the displayed pairing code, and approve the request. Nive may ask you to
+confirm your identity again. The runtime listens over the existing approval WebSocket.
+It occasionally checks status for missed notifications and uses bounded backoff if the
+socket is unavailable or disconnects. The request ends when the code expires. Press
+Ctrl+C to cancel.
+
+The runtime has its own session, shown as **Nive local agent** in **Security → Sessions**.
+It can call the vault and finance APIs under their usual access rules. Account-security
+changes require a full browser session. Signing in is separate from pairing the runtime
+with a vault.
+
+The CLI stores the credential, account ID, origin and sign-in time in
+`~/.nive-runtime/account-session.json` (or under `NIVE_RUNTIME_DIR`). The directory must
+have mode `0700` and the file mode `0600`, both owned by your user. `status` checks the session
+with Nive and shows a masked email. `logout` revokes the session before removing the file.
+You can also end it from **Security → Sessions**, and the next `status` will remove the
+stale credential.
+
 ## Use the paired runtime with the tab closed
 
 1. Open **Local runtime** in Personal finances or choose **Use my agent** during onboarding.

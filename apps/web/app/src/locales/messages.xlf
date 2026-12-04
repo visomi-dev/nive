@@ -134,6 +134,9 @@
           <context context-type="linenumber">6,10</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authReviewLocalAgentWarning" datatype="html">
+        <source>Approve only if you started this request. Approval signs in a Nive local agent with access to your vault and finance APIs.</source>
+      </trans-unit>
       <trans-unit id="authApproveDevice" datatype="html">
         <source> Approve request </source>
         <context-group purpose="location">
@@ -1657,6 +1660,9 @@
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">45</context>
         </context-group>
+      </trans-unit>
+      <trans-unit id="authMethodLocalAgent" datatype="html">
+        <source>Nive local agent</source>
       </trans-unit>
       <trans-unit id="authRestrictedExpired" datatype="html">
         <source>This verification can’t continue. Sign out and start recovery again.</source>

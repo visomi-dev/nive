@@ -1,3 +1,4 @@
+import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
@@ -20,6 +21,7 @@ export function createAuthRouter(auth: AuthRuntime): Router {
 
   router.use(disableCaching);
   router.use(auth.requireInitialized);
+  router.use(restrictLocalAgent);
   router.use(rateLimit(auth.requestLimits, auth.config));
   router.use(csrf(auth.config));
   router.use(json({ limit: '32kb' }));
@@ -34,6 +36,15 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   router.use(createPasskeyRouter(auth.controllers.passkeys, auth.authenticated));
 
   return router;
+}
+
+function restrictLocalAgent(request: Request, _response: Response, next: NextFunction): void {
+  const readsSession = request.method === 'GET' && request.path === '/session';
+  const logsOut = request.method === 'POST' && request.path === '/logout';
+  const readsVaultCredentials = request.method === 'GET' && request.path === '/passkeys/vault-credentials';
+  const allowed = readsSession || logsOut || readsVaultCredentials;
+
+  next(request.user?.method === 'local-agent' && !allowed ? new AuthHttpError(403, 'permission_denied') : undefined);
 }
 
 function disableCaching(_request: Request, response: Response, next: NextFunction): void {

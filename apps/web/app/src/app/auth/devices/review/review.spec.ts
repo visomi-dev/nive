@@ -4,16 +4,16 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { Action } from '../../shared/action';
 import { Session } from '../../session/session';
-import { Devices, type DeviceStatus } from '../devices';
+import { Devices, type DeviceReview as Review } from '../devices';
 
 import { DeviceReview } from './review';
 
 const firstId = '9aef148d-8d52-4e4d-aace-18eabaeec543';
 const secondId = '6bdc2d63-7da7-4ac9-856f-4732a60ea10a';
-const reviews: { id: string; signal: AbortSignal; resolve: (status: DeviceStatus) => void }[] = [];
+const reviews: { id: string; signal: AbortSignal; resolve: (status: Review) => void }[] = [];
 const review = vi.fn(
   (id: string, signal: AbortSignal) =>
-    new Promise<DeviceStatus>((resolve) => {
+    new Promise<Review>((resolve) => {
       reviews.push({ id, signal, resolve });
     }),
 );
@@ -50,13 +50,18 @@ it('cancels stale reviews and clears pairing codes when Angular reuses the page 
   expect(page.model().code).toBe('');
   expect(page.fields().touched()).toBe(false);
   expect(page.status()).toBeNull();
-  reviews[0].resolve({ requestId: firstId, status: 'approved', expiresAt: '2099-01-01T00:00:00Z' });
+  reviews[0].resolve({ requestId: firstId, kind: 'browser', status: 'approved', expiresAt: '2099-01-01T00:00:00Z' });
 
   await harness.fixture.whenStable();
 
   expect(page.status()).toBeNull();
   expect(page.action.busy()).toBe(true);
-  reviews[1].resolve({ requestId: secondId, status: 'pending', expiresAt: '2099-01-01T00:00:00Z' });
+  reviews[1].resolve({
+    requestId: secondId,
+    kind: 'local-agent',
+    status: 'pending',
+    expiresAt: '2099-01-01T00:00:00Z',
+  });
 
   await harness.fixture.whenStable();
 
@@ -91,7 +96,7 @@ it('ignores an approval result after the review link changes and cancels on dest
   const harness = await RouterTestingHarness.create();
   const page = await harness.navigateByUrl(`/security/devices/review?requestId=${firstId}`, DeviceReview);
 
-  reviews[0].resolve({ requestId: firstId, status: 'pending', expiresAt: '2099-01-01T00:00:00Z' });
+  reviews[0].resolve({ requestId: firstId, kind: 'local-agent', status: 'pending', expiresAt: '2099-01-01T00:00:00Z' });
 
   await harness.fixture.whenStable();
 

@@ -2,9 +2,16 @@
   <header class="space-y-3">
     <h1 appUI appNavigationHeading i18n="@@authReviewDeviceTitle">Review a device request</h1>
 
-    <p appUI tone="muted" i18n="@@authReviewDeviceWarning">
-      Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.
-    </p>
+    @if (kind() === 'local-agent') {
+      <p appUI tone="muted" i18n="@@authReviewLocalAgentWarning">
+        Approve only if you started this request. Approval signs in a Nive local agent with access to your vault and
+        finance APIs.
+      </p>
+    } @else if (kind() === 'browser') {
+      <p appUI tone="muted" i18n="@@authReviewDeviceWarning">
+        Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.
+      </p>
+    }
   </header>
 
   @if (status() === 'pending') {

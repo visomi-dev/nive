@@ -20,7 +20,7 @@ export class DevicesController {
   private readonly responses = inject(SessionResponses);
 
   async requestApproval(request: Request, response: Response, input: RequestApprovalInput) {
-    const pending = await this.devices.request(request.sessionID, input.body.email);
+    const pending = await this.devices.request(request.sessionID, input.body.email, input.body.kind);
 
     response.status(201).json(pending);
   }

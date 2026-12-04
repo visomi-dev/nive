@@ -1,5 +1,5 @@
 export type Access = 'anonymous' | 'unverified' | 'full' | 'recovery' | 'enrollment';
-export type Method = 'passkey' | 'password' | 'google' | 'recovery' | 'device';
+export type Method = 'passkey' | 'password' | 'google' | 'recovery' | 'device' | 'local-agent';
 export type SessionSnapshot = {
   authenticated: boolean;
   user: { id: string; email: string | null; emailVerified: boolean } | null;
@@ -45,7 +45,7 @@ export function isSession(value: unknown): value is SessionView {
   if (
     !validSessionUser(session.user) ||
     !session.authenticated ||
-    !['passkey', 'password', 'google', 'recovery', 'device'].includes(session.method ?? '')
+    !['passkey', 'password', 'google', 'recovery', 'device', 'local-agent'].includes(session.method ?? '')
   ) {
     return false;
   }

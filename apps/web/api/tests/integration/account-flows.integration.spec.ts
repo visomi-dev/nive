@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { authSchema } from '@visomi-stack/backend-db';
 import { authenticator } from '@visomi-stack/dev-testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { generate } from 'otplib';
 import { describe, expect, it } from 'vitest';
 
@@ -245,6 +245,120 @@ describe('account access through real SMTP and PostgreSQL', () => {
     const result18 = await owner.call('GET', '/session');
 
     expect(result18.data.authenticated).toBe(false);
+  });
+
+  it('requires fresh browser approval, confines the runtime session, and revokes it by its public handle', async () => {
+    const { browser: owner, email, userId } = await f.signup();
+    const agent = await f.client();
+    const approval = await agent.call('POST', '/device-approval/request', { email, kind: 'local-agent' });
+    const { requestId, userCode } = approval.data;
+    const proof = { requestId, userCode };
+
+    expect(approval.status).toBe(201);
+    const review = await owner.call('POST', '/device-approval/review', { requestId });
+
+    expect(review.data).toMatchObject({ kind: 'local-agent', status: 'pending' });
+    const unverified = await agent.call('POST', '/device-approval/approve', proof);
+
+    expect(unverified.status).toBe(401);
+
+    const setAuthenticationTime = (authenticatedAt: number) =>
+      f.db.execute(sql`UPDATE auth_sessions
+        SET sess = jsonb_set(sess, '{passport,user,authenticatedAt}', to_jsonb(${authenticatedAt}::bigint))
+        WHERE sess->'passport'->'user'->>'id' = ${userId}`);
+
+    await setAuthenticationTime(Date.now() - f.runtime.config.freshMaxAge - 1000);
+
+    const stale = await owner.call('POST', '/device-approval/approve', proof);
+
+    expect(stale.status).toBe(401);
+    expect(stale.data.error).toBe('reauthentication_required');
+
+    await setAuthenticationTime(Date.now());
+
+    const approved = await owner.call('POST', '/device-approval/approve', proof);
+
+    expect(approved.status).toBe(204);
+
+    const anonymousCookie = agent.cookie;
+    const consumed = await agent.call('POST', '/device-approval/consume', proof);
+
+    expect(consumed.status).toBe(200);
+    expect(consumed.data).toMatchObject({ method: 'local-agent', access: 'full', user: { id: userId } });
+    expect(agent.cookie).not.toBe(anonymousCookie);
+    const agentSession = await agent.call('GET', '/session');
+
+    expect(agentSession.data.method).toBe('local-agent');
+
+    for (const [method, path] of [
+      ['POST', '/password/change'],
+      ['POST', '/passkeys/registration/options'],
+      ['DELETE', `/passkeys/${randomUUID()}`],
+      ['POST', '/totp/setup'],
+      ['POST', '/recovery-codes/regenerate'],
+      ['POST', '/email/change/request'],
+      ['POST', '/google/start'],
+      ['DELETE', `/google/${randomUUID()}`],
+      ['POST', '/sessions/revoke-others'],
+      ['DELETE', `/sessions/${'a'.repeat(64)}`],
+      ['POST', '/device-approval/review'],
+      ['POST', '/device-approval/approve'],
+    ]) {
+      const blocked = await agent.call(method, path, {});
+
+      expect(blocked.status).toBe(403);
+      expect(blocked.data.error).toBe('permission_denied');
+    }
+
+    const vault = () => fetch(`${f.origin}/vault/workspaces`, { headers: { cookie: agent.cookie } });
+
+    const authorizedVault = await vault();
+
+    expect(authorizedVault.status).toBe(200);
+    const vaultCredentials = await agent.call('GET', '/passkeys/vault-credentials');
+
+    expect(vaultCredentials.status).toBe(200);
+    const sessions = await owner.call('GET', '/sessions');
+    const listed = sessions.data.sessions.find((entry: { method: string }) => entry.method === 'local-agent');
+
+    expect(listed).toMatchObject({ current: false, createdAt: expect.any(String) });
+    const revoked = await owner.call('DELETE', `/sessions/${listed.id}`);
+
+    expect(revoked.status).toBe(204);
+    const revokedVault = await vault();
+
+    expect(revokedVault.status).toBe(401);
+    const signedOut = await agent.call('GET', '/session');
+
+    expect(signedOut.data.authenticated).toBe(false);
+    const ownerSession = await owner.call('GET', '/session');
+
+    expect(ownerSession.data.authenticated).toBe(true);
+  });
+
+  it('lets a local agent revoke its own session using logout', async () => {
+    const { browser: owner, email } = await f.signup();
+    const agent = await f.client();
+    const { data } = await agent.call('POST', '/device-approval/request', { email, kind: 'local-agent' });
+    const proof = { requestId: data.requestId, userCode: data.userCode };
+
+    const approved = await owner.call('POST', '/device-approval/approve', proof);
+
+    expect(approved.status).toBe(204);
+    const consumed = await agent.call('POST', '/device-approval/consume', proof);
+
+    expect(consumed.data.method).toBe('local-agent');
+    const credential = agent.cookie;
+
+    const logout = await agent.call('POST', '/logout', {});
+
+    expect(logout.status).toBe(204);
+    const signedOut = await agent.call('GET', '/session', undefined, { cookie: credential });
+
+    expect(signedOut.data.authenticated).toBe(false);
+    const sessions = await owner.call('GET', '/sessions');
+
+    expect(sessions.data.sessions).toHaveLength(1);
   });
 
   it('changes email and password, hides real SIDs and closes selected sessions', async () => {

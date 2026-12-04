@@ -21,7 +21,7 @@ export const sessionSchema = z.object({
   user: z.object({ id: z.string(), email: z.string().nullable(), emailVerified: z.boolean() }).nullable(),
   csrfToken: z.string(),
   access: z.enum(['anonymous', 'unverified', 'full', 'recovery', 'enrollment']),
-  method: z.enum(['passkey', 'password', 'google', 'recovery', 'device']).nullable(),
+  method: z.enum(['passkey', 'password', 'google', 'recovery', 'device', 'local-agent']).nullable(),
   nextStep: z.enum(['verify_email', 'add_email', 'enroll_method']).nullable(),
 });
 export const notifiedSessionSchema = sessionSchema.extend({ notificationSent: z.boolean() });

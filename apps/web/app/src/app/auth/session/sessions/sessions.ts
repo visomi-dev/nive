@@ -43,6 +43,8 @@ export class Sessions {
         return $localize`:@@authMethodRecovery:Recovery`;
       case 'device':
         return $localize`:@@authMethodDevice:Device approval`;
+      case 'local-agent':
+        return $localize`:@@authMethodLocalAgent:Nive local agent`;
       default:
         return this.unknownLabel;
     }

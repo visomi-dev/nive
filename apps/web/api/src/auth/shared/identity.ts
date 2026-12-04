@@ -8,7 +8,7 @@ export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
 export type User = typeof users.$inferSelect;
 export type Principal = {
   id: string;
-  method: 'passkey' | 'password' | 'google' | 'recovery' | 'device';
+  method: 'passkey' | 'password' | 'google' | 'recovery' | 'device' | 'local-agent';
   methodId?: string;
   credentialId?: string;
   authenticatedAt: number;
@@ -67,6 +67,7 @@ export function validPrincipal(value: unknown): value is Principal {
   }
 
   const user = value as Partial<Principal>;
+  const method = user.method ?? '';
 
   return (
     typeof user.id === 'string' &&
@@ -76,9 +77,9 @@ export function validPrincipal(value: unknown): value is Principal {
     typeof user.authenticatedAt === 'number' &&
     Number.isFinite(user.authenticatedAt) &&
     user.authenticatedAt <= Date.now() &&
-    ['passkey', 'password', 'google', 'recovery', 'device'].includes(user.method ?? '') &&
+    ['passkey', 'password', 'google', 'recovery', 'device', 'local-agent'].includes(method) &&
     ['unverified', 'full', 'recovery', 'enrollment'].includes(user.level ?? '') &&
-    (user.method === 'password' || typeof user.methodId === 'string')
+    (['password', 'local-agent'].includes(method) || typeof user.methodId === 'string')
   );
 }
 
@@ -92,6 +93,16 @@ export function requireFull(user?: Express.User): Principal {
   }
 
   return user;
+}
+
+export function requireFullBrowser(user?: Express.User): Principal {
+  const full = requireFull(user);
+
+  if (full.method === 'local-agent') {
+    throw new AuthHttpError(403, 'permission_denied');
+  }
+
+  return full;
 }
 
 export async function lockSession(tx: Transaction, sid: string) {

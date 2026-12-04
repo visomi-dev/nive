@@ -9,6 +9,7 @@ export type DeviceStatus = {
   status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
   expiresAt: string;
 };
+export type DeviceReview = DeviceStatus & { kind: 'browser' | 'local-agent' };
 
 @Service({ autoProvided: false })
 export class Devices {
@@ -22,7 +23,7 @@ export class Devices {
     return this.http.request('POST', '/device-approval/status', { requestId }, signal);
   }
 
-  review(requestId: string, signal?: AbortSignal): Promise<DeviceStatus> {
+  review(requestId: string, signal?: AbortSignal): Promise<DeviceReview> {
     return this.http.request('POST', '/device-approval/review', { requestId }, signal);
   }
 
