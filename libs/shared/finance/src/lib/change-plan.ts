@@ -186,7 +186,7 @@ export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: 
   return existing?.results;
 }
 
-function applyOperation(
+export function applyFinanceOperation(
   ledger: Ledger,
   operation: FinanceOperation,
   newId: () => string,
@@ -250,7 +250,7 @@ export async function applyChangePlan(ledger: Ledger, input: ChangePlan, approve
   const results: z.infer<typeof writeReference>[] = [];
 
   for (const operation of plan.operations) {
-    const applied = applyOperation(updated, operation, newId);
+    const applied = applyFinanceOperation(updated, operation, newId);
 
     updated = applied.ledger;
     results.push(applied.reference);

@@ -13,19 +13,13 @@ import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
-  accountInput,
-  addAccount,
-  currency,
   categorySpending,
   categoryMovements,
   type Ledger,
-  type ImportSource,
   formatMoney,
   localWebOrigin,
   movementInput,
   parseMoney,
-  period,
-  summarize,
   validateMovement,
   type Capability,
   type MovementInput,
@@ -38,6 +32,10 @@ import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
 import { Button, Card, Field, Heading, Input, LinkButton, PinInput, Select, Text } from '../../ui';
 
+import { Accounts } from './accounts/accounts';
+import { LedgerChanges } from './ledger-changes';
+import { movementName } from './ledger-view';
+import { Movements } from './movements/movements';
 import { ImportReview } from './import-review/import-review';
 import { Inbox } from './runtime-inbox/inbox';
 import { RuntimeInbox } from './runtime-inbox/runtime-inbox';
@@ -54,6 +52,8 @@ type DetachedReview = {
 @Component({
   selector: 'app-personal-finance',
   imports: [
+    Accounts,
+    Movements,
     ImportReview,
     LocalImport,
     RuntimeInbox,
@@ -70,7 +70,7 @@ type DetachedReview = {
     Select,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, LedgerStore, LocalAgent, Inbox],
+  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, LocalAgent, Inbox],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {
@@ -127,12 +127,6 @@ export class PersonalFinance {
 
     return this.local() && (canSetUpAgent || Boolean(enrolled)) && !this.agent.connected();
   });
-  protected readonly summary = computed(() => {
-    const ledger = this.store.ledger();
-    const month = period.safeParse(this.month());
-
-    return ledger && month.success ? summarize(ledger, month.data) : null;
-  });
   protected readonly movementProposal = computed(() => this.inbox.movementProposal() ?? this.agent.proposal());
 
   protected readonly reviewed = signal<ReturnType<LocalAgent['review']> | DetachedReview | null>(null);
@@ -155,7 +149,7 @@ export class PersonalFinance {
   protected readonly evidence = categoryMovements;
   protected readonly spending = categorySpending;
   protected readonly format = formatMoney;
-  protected readonly currencies = currency.options;
+  protected readonly movementName = movementName;
 
   protected open(event?: Event): void {
     event?.preventDefault();
@@ -202,27 +196,10 @@ export class PersonalFinance {
     return item ? `${item.name} (${item.currency})` : '';
   }
 
-  protected sourceText(source: ImportSource): string {
-    return [source.format.toUpperCase(), source.document, source.sheet, source.row, source.page, source.reference]
-      .filter(Boolean)
-      .join(' · ');
-  }
-
   protected displayAmount(accountId: string, amount: string): string {
     const account = this.store.ledger()?.accounts.find((candidate) => candidate.id === accountId);
 
     return account ? formatMoney(amount, account.currency) : '';
-  }
-
-  protected movementName(kind: MovementInput['kind']): string {
-    switch (kind) {
-      case 'income':
-        return $localize`:@@personalKindIncome:Income`;
-      case 'expense':
-        return $localize`:@@personalKindExpense:Expense`;
-      case 'transfer':
-        return $localize`:@@personalKindTransfer:Transfer`;
-    }
   }
 
   protected connect(event: Event, form: HTMLFormElement): void {
@@ -254,30 +231,6 @@ export class PersonalFinance {
 
     form.reset();
     void this.handle(() => this.agent.connect(code, requested));
-  }
-
-  protected createAccount(event: Event, form: HTMLFormElement): void {
-    event.preventDefault();
-
-    if (!event.isTrusted) {
-      return;
-    }
-
-    void this.handle(async () => {
-      const input = new FormData(form);
-      const code = currency.parse(input.get('currency'));
-      const account = accountInput.parse({
-        name: input.get('name'),
-        currency: code,
-        openingMinor: parseMoney(String(input.get('opening') ?? ''), code),
-      });
-      const id = this.document.defaultView!.crypto.randomUUID();
-
-      await this.store.update((ledger) => addAccount(ledger, id, account));
-
-      form.reset();
-      this.feedback.set('saved');
-    });
   }
 
   protected review(event: Event, form: HTMLFormElement): void {
@@ -432,9 +385,6 @@ export class PersonalFinance {
       void this.detectAgentPreview();
     }
 
-    const today = new Date();
-
-    this.month.set(`${today.getFullYear().toString()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
     this.detectVault();
   });
 

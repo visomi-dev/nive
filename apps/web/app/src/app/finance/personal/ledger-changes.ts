@@ -1,0 +1,103 @@
+import { DOCUMENT } from '@angular/common';
+import { Service, computed, inject, signal } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { applyFinanceOperation, classifyFinanceChange, type FinanceOperation, type Ledger } from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
+import { filter, firstValueFrom } from 'rxjs';
+
+import { VaultWorkspace } from '../../db/vault-workspace';
+import { vaultErrorCode } from '../../shared/vault/vault-messages';
+
+import { LedgerStore } from './ledger-store';
+import { localDate } from './ledger-view';
+
+export function ledgerChangeError(error: unknown): string {
+  if (vaultErrorCode(error) === 'revision-conflict') {
+    return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
+  }
+
+  return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
+}
+
+type WriteReference = ReturnType<typeof applyFinanceOperation>['reference'];
+
+@Service({ autoProvided: false })
+export class LedgerChanges {
+  private readonly store = inject(LedgerStore);
+  private readonly resource = inject(VaultWorkspace).privateResource;
+  private readonly document = inject(DOCUMENT);
+
+  private readonly writing = signal(false);
+
+  private readonly awaitingBackup = computed(
+    () => Boolean(this.store.ledger()) && this.resource.pending() && !this.resource.conflict(),
+  );
+
+  private readonly backupState = toObservable(this.awaitingBackup);
+
+  readonly busy = this.writing.asReadonly();
+
+  async save(
+    operation: FinanceOperation,
+    confirm?: (before: Ledger, after: Ledger) => Promise<boolean>,
+  ): Promise<WriteReference | null> {
+    if (this.busy()) {
+      return null;
+    }
+
+    const current = this.store.guardReady();
+    const ledger = this.store.ledger()!;
+    const revision = this.store.revision();
+    const updated = applyFinanceOperation(ledger, operation, () => this.document.defaultView!.crypto.randomUUID());
+
+    if (classifyFinanceChange(ledger, [operation], localDate()) === 'sensitive') {
+      const approved = await confirm?.(ledger, updated.ledger);
+
+      if (!approved) {
+        return null;
+      }
+    }
+
+    this.writing.set(true);
+
+    try {
+      await this.store.update(() => {
+        if (this.store.revision() !== revision) {
+          throw new VaultError('revision-conflict');
+        }
+
+        return updated.ledger;
+      }, current);
+
+      const adding = operation.kind === 'add_account' || operation.kind === 'add_transaction';
+
+      if (adding && this.resource.pending()) {
+        await this.waitForBackup(updated.reference, current);
+      }
+
+      return updated.reference;
+    } finally {
+      this.writing.set(false);
+    }
+  }
+
+  private async waitForBackup(reference: WriteReference, current: () => boolean): Promise<void> {
+    // Read the live signal because the observable may replay the state before the write was queued.
+    await firstValueFrom(this.backupState.pipe(filter(() => !this.awaitingBackup())));
+
+    const ledger = this.store.ledger();
+
+    if (!ledger || !current()) {
+      throw new VaultError('locked');
+    }
+
+    const saved =
+      'accountId' in reference
+        ? ledger.accounts.some(({ id }) => id === reference.accountId)
+        : ledger.movements.some(({ id }) => id === reference.movementId);
+
+    if (this.resource.conflict() || !saved) {
+      throw new VaultError('revision-conflict');
+    }
+  }
+}

@@ -61,6 +61,12 @@ export const importSource = z.strictObject({
     .optional(),
 });
 export type ImportSource = z.infer<typeof importSource>;
+const movementRevision = z.strictObject({
+  revision: z.number().int().nonnegative(),
+  movement: movementInput,
+  category: ledgerLabel.optional(),
+});
+
 export const movementRecord = z.strictObject({
   id: z.uuid(),
   movement: movementInput,
@@ -69,6 +75,7 @@ export const movementRecord = z.strictObject({
   sources: z.array(importSource).max(32).optional(),
   voided: z.boolean().optional(),
   revision: z.number().int().positive().optional(),
+  revisions: z.array(movementRevision).optional(),
 });
 
 export const budgetLine = z.strictObject({
@@ -249,6 +256,7 @@ export const movementChanges = z
     accountId: z.uuid().optional(),
     destinationId: z.uuid().optional(),
     note: movementNote.optional(),
+    category: ledgerLabel.nullable().optional(),
   })
   .refine((changes) => Object.values(changes).some((value) => value !== undefined));
 
@@ -259,15 +267,22 @@ function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typ
     throw new Error('movement_voided');
   }
 
-  const updated = movementRecord.parse({ ...current, ...changes, revision: (current.revision ?? 0) + 1 });
+  const revision = current.revision ?? 0;
+  const previous = { revision, movement: current.movement, category: current.category };
+  const updated = movementRecord.parse({
+    ...current,
+    ...changes,
+    revision: revision + 1,
+    revisions: [...(current.revisions ?? []), previous],
+  });
 
   return { ...ledger, movements: ledger.movements.map((entry) => (entry.id === id ? updated : entry)) };
 }
 
 export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {
-  const { movement } = ledgerMovement(ledger, id);
+  const { movement, category: previousCategory } = ledgerMovement(ledger, id);
   const changes = movementChanges.parse(input);
-  const { accountId, amountMinor, date, note, destinationId } = changes;
+  const { accountId, amountMinor, date, note, destinationId, category } = changes;
   const updated = {
     ...movement,
     accountId: accountId ?? movement.accountId,
@@ -288,7 +303,9 @@ export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof m
     throw new Error('account_currency_mismatch');
   }
 
-  return reviseMovement(ledger, id, { movement: next });
+  const nextCategory = category === undefined ? previousCategory : (category ?? undefined);
+
+  return reviseMovement(ledger, id, { movement: next, category: nextCategory });
 }
 
 export function voidMovement(ledger: Ledger, id: string): Ledger {

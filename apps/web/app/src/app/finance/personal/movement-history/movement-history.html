@@ -1,0 +1,23 @@
+<ol reversed class="grid gap-3 pl-3">
+  <li>
+    <p appUI class="font-medium" i18n="@@personalCurrentRevision">Current revision {{ entry().revision }}</p>
+  </li>
+
+  @for (record of revisions(); track record.revision) {
+    <li>
+      <p appUI class="font-medium" i18n="@@personalRevisionNumber">Revision {{ record.revision }}</p>
+
+      <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
+        @for (field of movementFacts(accounts(), record, locale); track field.label) {
+          <dt>{{ field.label }}</dt>
+
+          <dd>{{ field.value }}</dd>
+        }
+      </dl>
+    </li>
+  }
+</ol>
+
+@if (earlierUnavailable()) {
+  <p appUI tone="muted" i18n="@@personalEarlierHistory">Earlier revision details are unavailable.</p>
+}

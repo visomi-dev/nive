@@ -34,6 +34,7 @@ export class LedgerStore {
   });
   readonly ready = computed(() => this.workspace.vaultReady() && this.resource.object() !== null);
   readonly ledger = computed(() => (this.ready() ? (this.snapshot()?.ledger ?? null) : null));
+  readonly revision = computed(() => (this.ready() ? this.snapshot()?.revision : undefined));
 
   detect(): Promise<void> {
     return this.workspace.detectPersonal();

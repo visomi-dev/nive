@@ -86,6 +86,10 @@ describe('ledger corrections', () => {
       {
         id: movementId,
         revision: 2,
+        revisions: [
+          { revision: 0, movement: expense },
+          { revision: 1, movement: changed.movements[0].movement },
+        ],
         movement: {
           ...expense,
           accountId: savingsId,
@@ -104,6 +108,21 @@ describe('ledger corrections', () => {
     const dollars = addAccount(before, requestId, { ...checking, currency: 'USD' });
 
     expect(() => editMovement(dollars, movementId, { accountId: requestId })).toThrow('account_currency_mismatch');
+  });
+
+  it('preserves the last known values when editing a legacy revision and changing its category', () => {
+    const legacy = posted();
+    const movement = { ...legacy.movements[0], revision: 3, category: 'Books' };
+    const source = ledgerSchema.parse({ ...legacy, movements: [movement] });
+    const corrected = editMovement(source, movementId, { amountMinor: '1500', category: null });
+
+    expect(corrected.movements[0]).toMatchObject({
+      revision: 4,
+      movement: { amountMinor: '1500' },
+      revisions: [{ revision: 3, movement: expense, category: 'Books' }],
+    });
+    expect(corrected.movements[0].category).toBeUndefined();
+    expect(voidMovement(corrected, movementId).movements[0].revisions?.map(({ revision }) => revision)).toEqual([3, 4]);
   });
 
   it('categorizes, clears, and voids without losing history or counting void spending', () => {

@@ -223,65 +223,7 @@
       </section>
     }
 
-    <section
-      [hidden]="!!setup()"
-      appUI="card"
-      padding="sm"
-      layout="plain"
-      class="space-y-3"
-      aria-labelledby="personal-accounts"
-    >
-      <h2 appUI uiSize="md" tabindex="-1" id="personal-accounts" i18n="@@personalAccounts">Accounts and balances</h2>
-
-      <form #accountForm (submit)="createAccount($event, accountForm)" class="grid gap-3 sm:grid-cols-3">
-        <label class="grid min-w-0 gap-1">
-          <span i18n="@@personalAccountName">Account name</span>
-
-          <input appUI name="name" required maxlength="80" />
-        </label>
-
-        <label class="grid min-w-0 gap-1">
-          <span i18n="@@personalAccountCurrency">Currency</span>
-
-          <select appUI name="currency">
-            @for (code of currencies; track code) {
-              <option [value]="code">{{ code }}</option>
-            }
-          </select>
-        </label>
-
-        <label class="grid min-w-0 gap-1">
-          <span i18n="@@personalAccountOpening">Opening amount</span>
-
-          <input appUI name="opening" value="0" required inputmode="decimal" maxlength="23" />
-        </label>
-
-        <button
-          appUI
-          type="submit"
-          class="justify-self-start"
-          [disabled]="busy() || !workspace.canWriteObject()"
-          i18n="@@personalAccountAdd"
-        >
-          Add account
-        </button>
-      </form>
-
-      @if (summary(); as values) {
-        <ul class="space-y-2">
-          @for (account of values.accounts; track account.id) {
-            <li class="break-words">
-              {{ account.name }} · {{ account.currency }} {{ format(account.balanceMinor, account.currency) }}
-              @if (account.archived) {
-                <span i18n="@@personalAccountArchived">Archived</span>
-              }
-            </li>
-          } @empty {
-            <li i18n="@@personalAccountEmpty">Add an account to get started.</li>
-          }
-        </ul>
-      }
-    </section>
+    <app-personal-accounts [hidden]="!!setup()" [month]="month()" />
 
     @if (agent.importProposal(); as proposal) {
       <app-import-review
@@ -522,55 +464,7 @@
       </section>
     }
 
-    <section
-      appUI="card"
-      [hidden]="!!setup()"
-      padding="sm"
-      layout="plain"
-      class="space-y-3"
-      aria-labelledby="personal-movements"
-    >
-      <h2 appUI uiSize="md" tabindex="-1" id="personal-movements" i18n="@@personalMovements">Movements</h2>
-
-      <label class="grid max-w-xs gap-1">
-        <span i18n="@@personalSummaryMonth">Summary month</span>
-
-        <input appUI type="month" [value]="month()" (input)="month.set($any($event.target).value)" />
-      </label>
-
-      @if (summary(); as values) {
-        <ul class="space-y-2">
-          @for (total of values.totals; track total.currency) {
-            <li>
-              {{ total.currency }} ·
-              <span i18n="@@personalTotalIncome">Income</span>
-              {{ format(total.incomeMinor, total.currency) }} ·
-              <span i18n="@@personalTotalExpense">Expenses</span>
-              {{ format(total.expenseMinor, total.currency) }}
-            </li>
-          }
-        </ul>
-      }
-
-      <ul class="space-y-2 break-words">
-        @for (entry of ledger.movements; track entry.id) {
-          <li>
-            {{ entry.movement.date }} · {{ movementName(entry.movement.kind) }} ·
-            {{ displayAmount(entry.movement.accountId, entry.movement.amountMinor) }} · {{ entry.movement.note }} ·
-            {{ entry.category }}
-            @if (entry.voided) {
-              <span i18n="@@personalMovementVoided">Void</span>
-            }
-
-            @for (source of entry.sources; track $index) {
-              <small>{{ sourceText(source) }}</small>
-            }
-          </li>
-        } @empty {
-          <li i18n="@@personalMovementsEmpty">No movements yet.</li>
-        }
-      </ul>
-    </section>
+    <app-personal-movements [hidden]="!!setup()" [(month)]="month" />
   }
 
   @switch (feedback()) {

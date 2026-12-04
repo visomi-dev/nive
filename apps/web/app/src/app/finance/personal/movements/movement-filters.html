@@ -1,0 +1,50 @@
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+  <app-field class="min-w-0" control-id="personal-filter-account" label="Account" i18n-label="@@personalConfirmAccount">
+    <select appUI id="personal-filter-account" #account (change)="filter('accountId', account.value)">
+      <option value="" i18n="@@personalAllAccounts">All accounts</option>
+
+      @for (entry of ledger().accounts; track entry.id) {
+        <option [value]="entry.id" [selected]="entry.id === selection().accountId">
+          {{ entry.name }} ({{ entry.currency }})
+        </option>
+      }
+    </select>
+  </app-field>
+
+  <app-field class="min-w-0" control-id="personal-filter-month" label="Month" i18n-label="@@personalFilterMonth">
+    <select appUI id="personal-filter-month" #monthSelect (change)="month.set(monthSelect.value)">
+      <option value="" i18n="@@personalAllMonths">All months</option>
+
+      @for (entry of months(); track entry) {
+        <option [value]="entry" [selected]="entry === month()">{{ entry | ledgerDate: true }}</option>
+      }
+    </select>
+  </app-field>
+
+  <app-field class="min-w-0" control-id="personal-filter-category" label="Category" i18n-label="@@personalCategory">
+    <select appUI id="personal-filter-category" #category (change)="filter('category', category.value)">
+      <option value="" i18n="@@personalAllCategories">All categories</option>
+
+      @for (entry of categories(); track entry) {
+        <option [value]="entry" [selected]="entry === selection().category">{{ entry }}</option>
+      }
+    </select>
+  </app-field>
+
+  <app-field
+    class="min-w-0"
+    control-id="personal-filter-kind"
+    label="Movement type"
+    i18n-label="@@personalMovementKind"
+  >
+    <select appUI id="personal-filter-kind" #kind (change)="filter('kind', kind.value)">
+      <option value="" i18n="@@personalAllKinds">All types</option>
+
+      <option value="expense" i18n="@@personalMovementExpense">Expense</option>
+
+      <option value="income" i18n="@@personalMovementIncome">Income</option>
+
+      <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
+    </select>
+  </app-field>
+</div>

@@ -1,0 +1,195 @@
+<div class="grid min-w-0 gap-3">
+  <h3 #editorHeading appUI uiSize="sm" tabindex="-1">
+    @if (original()) {
+      <ng-container i18n="@@personalEditHeading">Edit movement</ng-container>
+    } @else {
+      <ng-container i18n="@@personalAddMovement">Add movement</ng-container>
+    }
+  </h3>
+
+  @if (latest(); as current) {
+    <p appUI role="status" class="wrap-anywhere">
+      @if (current.voided) {
+        <ng-container i18n="@@personalEditVoided">This movement was voided on another device.</ng-container>
+      } @else {
+        <ng-container i18n="@@personalEditUpdated">
+          This movement has changed. Review the latest values in the movement list before saving your draft.
+        </ng-container>
+      }
+    </p>
+  }
+
+  @if (original() || activeAccounts().length || fields.accountId().value()) {
+    <form novalidate (submit)="submit($event)">
+      <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
+        @if (original(); as movement) {
+          <p appUI class="sm:col-span-2">{{ movementName(movement.movement.kind) }}</p>
+        } @else {
+          <app-field
+            class="min-w-0"
+            [control-id]="prefix() + '-kind'"
+            label="Movement type"
+            i18n-label="@@personalMovementKind"
+          >
+            <select #kindInput appUI [id]="prefix() + '-kind'" [formField]="fields.kind">
+              <option value="expense" i18n="@@personalMovementExpense">Expense</option>
+
+              <option value="income" i18n="@@personalMovementIncome">Income</option>
+
+              <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
+            </select>
+          </app-field>
+        }
+
+        <app-field
+          class="min-w-0"
+          [control-id]="prefix() + '-account'"
+          label="Source account"
+          i18n-label="@@personalMovementAccount"
+          data-show-error
+          [manual-error]="sourceError()"
+          #sourceField="appField"
+        >
+          <select
+            appUI
+            [id]="prefix() + '-account'"
+            [formField]="fields.accountId"
+            [attr.aria-describedby]="sourceField.describedBy()"
+            [attr.aria-invalid]="sourceError() ? 'true' : null"
+            (change)="sourceError.set(''); destinationError.set('')"
+          >
+            <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+            @for (account of sources(); track account.id) {
+              <option
+                [value]="account.id"
+                [disabled]="account.archived && account.id !== original()?.movement?.accountId"
+              >
+                {{ account.name }} ({{ account.currency }})
+              </option>
+            }
+          </select>
+        </app-field>
+
+        @if (transfer()) {
+          <app-field
+            class="min-w-0"
+            [control-id]="prefix() + '-destination'"
+            label="Destination account"
+            i18n-label="@@personalDestination"
+            data-show-error
+            [manual-error]="destinationError()"
+            #destinationField="appField"
+          >
+            <select
+              appUI
+              [id]="prefix() + '-destination'"
+              [formField]="fields.destinationId"
+              [attr.aria-describedby]="destinationField.describedBy()"
+              [attr.aria-invalid]="destinationError() ? 'true' : null"
+              (change)="destinationError.set('')"
+            >
+              <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+              @for (account of destinations(); track account.id) {
+                <option [value]="account.id" [disabled]="account.archived && archivedDestination(account.id)">
+                  {{ account.name }} ({{ account.currency }})
+                </option>
+              }
+            </select>
+          </app-field>
+        }
+
+        <app-field
+          class="min-w-0"
+          [control-id]="prefix() + '-amount'"
+          label="Amount"
+          i18n-label="@@personalMovementAmount"
+          [description]="source()?.currency ?? ''"
+          data-show-error
+          [manual-error]="amountError()"
+          #amountField="appField"
+        >
+          <input
+            appUI
+            [id]="prefix() + '-amount'"
+            inputmode="decimal"
+            [formField]="fields.amount"
+            [attr.aria-describedby]="amountField.describedBy()"
+            [attr.aria-invalid]="amountError() ? 'true' : null"
+            (input)="amountError.set('')"
+          />
+        </app-field>
+
+        <app-field
+          class="min-w-0"
+          [control-id]="prefix() + '-date'"
+          label="Date"
+          i18n-label="@@personalMovementDate"
+          data-show-error
+          [manual-error]="dateError()"
+          #dateField="appField"
+        >
+          <input
+            appUI
+            [id]="prefix() + '-date'"
+            type="date"
+            [formField]="fields.date"
+            [attr.aria-describedby]="dateField.describedBy()"
+            [attr.aria-invalid]="dateError() ? 'true' : null"
+            (input)="dateError.set('')"
+          />
+        </app-field>
+
+        <app-field
+          class="min-w-0"
+          [control-id]="prefix() + '-category'"
+          label="Category"
+          i18n-label="@@personalCategory"
+          data-show-error
+          [manual-error]="categoryError()"
+          #categoryField="appField"
+        >
+          <input
+            appUI
+            [id]="prefix() + '-category'"
+            [formField]="fields.category"
+            [attr.aria-describedby]="categoryField.describedBy()"
+            [attr.aria-invalid]="categoryError() ? 'true' : null"
+            (input)="categoryError.set('')"
+          />
+        </app-field>
+
+        <app-field class="min-w-0" [control-id]="prefix() + '-note'" label="Note" i18n-label="@@personalMovementNote">
+          <input appUI [id]="prefix() + '-note'" [formField]="fields.note" />
+        </app-field>
+
+        <div class="flex flex-wrap gap-2 sm:col-span-2">
+          @if (original()) {
+            <button appUI type="submit" [disabled]="!canSubmit()" i18n="@@personalSaveMovementChanges">
+              Save changes
+            </button>
+          } @else {
+            <button appUI type="submit" [disabled]="!canSubmit()" i18n="@@personalSaveMovement">Save movement</button>
+          }
+        </div>
+      </fieldset>
+    </form>
+  } @else {
+    <p appUI tone="muted" i18n="@@personalActiveAccountNeeded">Add an active account to record a movement.</p>
+  }
+
+  @if (original()) {
+    <button
+      appUI
+      type="button"
+      variant="secondary"
+      class="justify-self-start"
+      [disabled]="!editable()"
+      (click)="cancelled.emit()"
+      i18n="@@personalCancel"
+    >
+      Cancel
+    </button>
+  }
+</div>

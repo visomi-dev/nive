@@ -8,6 +8,7 @@ import { Navigation } from '../../shared/navigation';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultMessage } from '../../shared/vault/vault-messages';
 
+import { LedgerChanges } from './ledger-changes';
 import { LedgerStore } from './ledger-store';
 import { LocalAgent, type ImportProposal } from './local-agent';
 import { PersonalFinance } from './personal';
@@ -26,6 +27,7 @@ async function setupVault(method: WrappingContext['method'] | null) {
   TestBed.overrideComponent(PersonalFinance, {
     set: {
       providers: [
+        LedgerChanges,
         {
           provide: VaultWorkspace,
           useValue: {
@@ -145,6 +147,7 @@ it('keeps the open local importer mounted when an agent batch arrives', async ()
   TestBed.overrideComponent(PersonalFinance, {
     set: {
       providers: [
+        LedgerChanges,
         {
           provide: VaultWorkspace,
           useValue: {

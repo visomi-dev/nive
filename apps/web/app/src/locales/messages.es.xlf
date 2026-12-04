@@ -2386,6 +2386,254 @@
         <source>Saved on this device. Waiting for backup.</source>
         <target>El cambio ya está guardado en este dispositivo. El respaldo está pendiente.</target>
       </trans-unit>
+      <trans-unit id="personalClosingBalances" datatype="html">
+        <source>Closing balances for <x id="INTERPOLATION" equiv-text="{{ date | ledgerDate: true }}"/></source>
+        <target>Saldos al cierre de <x id="INTERPOLATION" equiv-text="{{ date | ledgerDate: true }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalAllBalances" datatype="html">
+        <source>Balances across all dates</source>
+        <target>Saldos de todos los movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalRename" datatype="html">
+        <source>Rename</source>
+        <target>Cambiar nombre</target>
+      </trans-unit>
+      <trans-unit id="personalArchive" datatype="html">
+        <source>Archive</source>
+        <target>Archivar</target>
+      </trans-unit>
+      <trans-unit id="personalSaveName" datatype="html">
+        <source>Save name</source>
+        <target>Guardar nombre</target>
+      </trans-unit>
+      <trans-unit id="personalCancel" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+      </trans-unit>
+      <trans-unit id="personalOpeningInvalid" datatype="html">
+        <source>Enter a valid opening amount for this currency.</source>
+        <target>Ingresa un importe inicial válido para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalRenameLabel" datatype="html">
+        <source>Rename <x id="account" equiv-text="name"/></source>
+        <target>Cambiar nombre de <x id="account" equiv-text="name"/></target>
+      </trans-unit>
+      <trans-unit id="personalArchiveLabel" datatype="html">
+        <source>Archive <x id="account" equiv-text="name"/></source>
+        <target>Archivar <x id="account" equiv-text="name"/></target>
+      </trans-unit>
+      <trans-unit id="personalNameInvalid" datatype="html">
+        <source>Enter an account name.</source>
+        <target>Ingresa un nombre para la cuenta.</target>
+      </trans-unit>
+      <trans-unit id="personalArchiveTitle" datatype="html">
+        <source>Archive account?</source>
+        <target>¿Archivar cuenta?</target>
+      </trans-unit>
+      <trans-unit id="personalArchiveDescription" datatype="html">
+        <source>The account and its balance stay visible. You can’t use it for new movements.</source>
+        <target>La cuenta y su saldo seguirán visibles. Ya no podrás usarla para nuevos movimientos.</target>
+      </trans-unit>
+      <trans-unit id="personalArchiveSummary" datatype="html">
+        <source><x id="account" equiv-text="account.name"/> · <x id="balance" equiv-text="balance"/></source>
+        <target><x id="account" equiv-text="account.name"/> · <x id="balance" equiv-text="balance"/></target>
+      </trans-unit>
+      <trans-unit id="personalArchiveAction" datatype="html">
+        <source>Archive account</source>
+        <target>Archivar cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalRetryChange" datatype="html">
+        <source>The ledger changed on another device. Review the ledger and try again. Your form entries are still here.</source>
+        <target>El registro cambió en otro dispositivo. Revisa los datos y vuelve a intentarlo. Conservamos lo que ingresaste.</target>
+      </trans-unit>
+      <trans-unit id="personalSaveError" datatype="html">
+        <source>Couldn’t save the change. Check the ledger and try again.</source>
+        <target>No se pudo guardar el cambio. Revisa el registro y vuelve a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="personalRevisionHistory" datatype="html">
+        <source>Revision history</source>
+        <target>Historial de cambios</target>
+      </trans-unit>
+      <trans-unit id="personalCurrentRevision" datatype="html">
+        <source>Current revision <x id="INTERPOLATION" equiv-text="{{ entry().revision }}"/></source>
+        <target>Revisión actual <x id="INTERPOLATION" equiv-text="{{ entry().revision }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalRevisionNumber" datatype="html">
+        <source>Revision <x id="INTERPOLATION" equiv-text="{{ record.revision }}"/></source>
+        <target>Revisión <x id="INTERPOLATION" equiv-text="{{ record.revision }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalEarlierHistory" datatype="html">
+        <source>Earlier revision details are unavailable.</source>
+        <target>Los detalles de revisiones anteriores no están disponibles.</target>
+      </trans-unit>
+      <trans-unit id="personalEditHeading" datatype="html">
+        <source>Edit movement</source>
+        <target>Editar movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalAddMovement" datatype="html">
+        <source>Add movement</source>
+        <target>Agregar movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalEditVoided" datatype="html">
+        <source>This movement was voided on another device.</source>
+        <target>Este movimiento se anuló en otro dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="personalEditUpdated" datatype="html">
+        <source>This movement has changed. Review the latest values in the movement list before saving your draft.</source>
+        <target>Este movimiento cambió. Revisa los valores actuales en la lista de movimientos antes de guardar tu borrador.</target>
+      </trans-unit>
+      <trans-unit id="personalDestination" datatype="html">
+        <source>Destination account</source>
+        <target>Cuenta de destino</target>
+      </trans-unit>
+      <trans-unit id="personalCategory" datatype="html">
+        <source>Category</source>
+        <target>Categoría</target>
+      </trans-unit>
+      <trans-unit id="personalSaveMovementChanges" datatype="html">
+        <source>Save changes</source>
+        <target>Guardar cambios</target>
+      </trans-unit>
+      <trans-unit id="personalSaveMovement" datatype="html">
+        <source>Save movement</source>
+        <target>Guardar movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalActiveAccountNeeded" datatype="html">
+        <source>Add an active account to record a movement.</source>
+        <target>Agrega una cuenta activa para registrar un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="personalCategoryInvalid" datatype="html">
+        <source>Enter a category of up to 80 characters.</source>
+        <target>Ingresa una categoría de hasta 80 caracteres.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidSource" datatype="html">
+        <source>Select an active source account.</source>
+        <target>Selecciona una cuenta de origen activa.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidDestination" datatype="html">
+        <source>Select a different active account in the same currency.</source>
+        <target>Selecciona otra cuenta activa en la misma moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidAmount" datatype="html">
+        <source>Enter a positive amount for this currency.</source>
+        <target>Ingresa un importe positivo para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidDate" datatype="html">
+        <source>Enter a valid date.</source>
+        <target>Ingresa una fecha válida.</target>
+      </trans-unit>
+      <trans-unit id="personalEmptyValue" datatype="html">
+        <source>None</source>
+        <target>Sin valor</target>
+      </trans-unit>
+      <trans-unit id="personalAllAccounts" datatype="html">
+        <source>All accounts</source>
+        <target>Todas las cuentas</target>
+      </trans-unit>
+      <trans-unit id="personalFilterMonth" datatype="html">
+        <source>Month</source>
+        <target>Mes</target>
+      </trans-unit>
+      <trans-unit id="personalAllMonths" datatype="html">
+        <source>All months</source>
+        <target>Todos los meses</target>
+      </trans-unit>
+      <trans-unit id="personalAllCategories" datatype="html">
+        <source>All categories</source>
+        <target>Todas las categorías</target>
+      </trans-unit>
+      <trans-unit id="personalAllKinds" datatype="html">
+        <source>All types</source>
+        <target>Todos los tipos</target>
+      </trans-unit>
+      <trans-unit id="personalFilterMovements" datatype="html">
+        <source>Filter movements</source>
+        <target>Filtrar movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodTotals" datatype="html">
+        <source>Balance breakdown</source>
+        <target>Desglose de saldos</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodOpening" datatype="html">
+        <source>Starting balance</source>
+        <target>Saldo inicial</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodChange" datatype="html">
+        <source>Net change</source>
+        <target>Cambio neto</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodClosing" datatype="html">
+        <source>Ending balance</source>
+        <target>Saldo final</target>
+      </trans-unit>
+      <trans-unit id="personalFilteredChange" datatype="html">
+        <source>From matching movements</source>
+        <target>De los movimientos filtrados</target>
+      </trans-unit>
+      <trans-unit id="personalMovementList" datatype="html">
+        <source>Movement list</source>
+        <target>Lista de movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalTransferTo" datatype="html">
+        <source> → <x id="INTERPOLATION" equiv-text="{{ accounts().get(movement.destinationId)?.name }}"/></source>
+        <target> → <x id="INTERPOLATION" equiv-text="{{ accounts().get(movement.destinationId)?.name }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalUncategorized" datatype="html">
+        <source>Uncategorized</source>
+        <target>Sin categoría</target>
+      </trans-unit>
+      <trans-unit id="personalEdited" datatype="html">
+        <source>Edited</source>
+        <target>Editado</target>
+      </trans-unit>
+      <trans-unit id="personalEdit" datatype="html">
+        <source>Edit</source>
+        <target>Editar</target>
+      </trans-unit>
+      <trans-unit id="personalVoid" datatype="html">
+        <source>Void</source>
+        <target>Anular</target>
+      </trans-unit>
+      <trans-unit id="personalNoMatchingMovements" datatype="html">
+        <source>No movements match these filters.</source>
+        <target>No hay movimientos que coincidan con estos filtros.</target>
+      </trans-unit>
+      <trans-unit id="personalVoidTitle" datatype="html">
+        <source>Void movement?</source>
+        <target>¿Anular movimiento?</target>
+      </trans-unit>
+      <trans-unit id="personalVoidDescription" datatype="html">
+        <source>The movement stays in the ledger. Its effect on balances, totals and budgets is reversed.</source>
+        <target>El movimiento queda en el registro. Su efecto en los saldos, totales y presupuestos se revierte.</target>
+      </trans-unit>
+      <trans-unit id="personalConfirmFact" datatype="html">
+        <source><x id="label" equiv-text="label"/>: <x id="value" equiv-text="value"/></source>
+        <target><x id="label" equiv-text="label"/>: <x id="value" equiv-text="value"/></target>
+      </trans-unit>
+      <trans-unit id="personalVoidAction" datatype="html">
+        <source>Void movement</source>
+        <target>Anular movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalConfirmDifference" datatype="html">
+        <source><x id="label" equiv-text="label"/>: <x id="before" equiv-text="value"/> → <x id="after" equiv-text="edited[index].value"/></source>
+        <target><x id="label" equiv-text="label"/>: <x id="before" equiv-text="value"/> → <x id="after" equiv-text="edited[index].value"/></target>
+      </trans-unit>
+      <trans-unit id="personalConfirmEdit" datatype="html">
+        <source>Confirm movement edit</source>
+        <target>Confirma la edición del movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalConfirmEditIdentity" datatype="html">
+        <source><x id="kind" equiv-text="kind.value"/> · <x id="date" equiv-text="date.value"/> · <x id="account" equiv-text="account.value"/> · <x id="amount" equiv-text="amount.value"/></source>
+        <target><x id="kind" equiv-text="kind.value"/> · <x id="date" equiv-text="date.value"/> · <x id="account" equiv-text="account.value"/> · <x id="amount" equiv-text="amount.value"/></target>
+      </trans-unit>
+      <trans-unit id="personalAccountAdded" datatype="html">
+        <source>Account added.</source>
+        <target>Cuenta agregada.</target>
+      </trans-unit>
+      <trans-unit id="personalMovementSaved" datatype="html">
+        <source>Movement saved.</source>
+        <target>Movimiento guardado.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

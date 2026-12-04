@@ -68,7 +68,7 @@ test('applies only the reviewed local batch and keeps returning vaults out of fi
 
   await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeFocused();
 
-  const movements = page.getByRole('region', { name: 'Movements' }).locator('.break-words > li');
+  const movements = page.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
 
   await expect(movements).toHaveCount(3);
 
