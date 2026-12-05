@@ -17,7 +17,8 @@ concurrency:
 env:
   NX_DAEMON: 'false'
   ASTRO_TELEMETRY_DISABLED: '1'
-  VISOMI_TEST_COMPOSE: docker
+  TEST_COMPOSE_CLI: docker
+  DEV_PORT_BASE: legacy
   NX_TASK_COMMAND: ${{ github.event_name == 'workflow_dispatch' && 'run-many' || 'affected' }}
 
 jobs:
@@ -26,6 +27,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       e2e-projects: ${{ steps.selection.outputs.e2e-projects }}
+      auth-e2e-projects: ${{ steps.selection.outputs.auth-e2e-projects }}
       has-e2e: ${{ steps.selection.outputs.has-e2e }}
       has-auth-e2e: ${{ steps.selection.outputs.has-auth-e2e }}
       has-container: ${{ steps.selection.outputs.has-container }}
@@ -41,20 +43,26 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check E2E impact before building
+        run: |
+          test ! -e dist
+          pnpm nx run web-app-e2e:e2e-impact-check
       - name: Select affected E2E and container checks
         id: selection
         env:
           FULL_CHECK: ${{ github.event_name == 'workflow_dispatch' }}
+          E2E_MODE: ${{ github.event_name == 'pull_request' && 'affected' || 'full' }}
         run: |
           selection=()
           if [ "$FULL_CHECK" != true ]; then
             selection+=(--affected)
           fi
-          pnpm nx show projects "${selection[@]}" -t e2e --json > "$RUNNER_TEMP/e2e-projects.json"
+          pnpm exec tsx tools/e2e-impact/cli.ts ci "$E2E_MODE" > "$RUNNER_TEMP/e2e-selection.json"
           pnpm nx show projects "${selection[@]}" -t container-check --json > "$RUNNER_TEMP/container-projects.json"
-          echo "e2e-projects=$(jq -c . "$RUNNER_TEMP/e2e-projects.json")" >> "$GITHUB_OUTPUT"
-          echo "has-e2e=$(jq 'length > 0' "$RUNNER_TEMP/e2e-projects.json")" >> "$GITHUB_OUTPUT"
-          echo "has-auth-e2e=$(jq 'index("web-app-e2e") != null' "$RUNNER_TEMP/e2e-projects.json")" >> "$GITHUB_OUTPUT"
+          echo "e2e-projects=$(jq -c .e2e "$RUNNER_TEMP/e2e-selection.json")" >> "$GITHUB_OUTPUT"
+          echo "auth-e2e-projects=$(jq -c .auth "$RUNNER_TEMP/e2e-selection.json")" >> "$GITHUB_OUTPUT"
+          echo "has-e2e=$(jq '.e2e | length > 0' "$RUNNER_TEMP/e2e-selection.json")" >> "$GITHUB_OUTPUT"
+          echo "has-auth-e2e=$(jq '.auth | length > 0' "$RUNNER_TEMP/e2e-selection.json")" >> "$GITHUB_OUTPUT"
           echo "has-container=$(jq 'length > 0' "$RUNNER_TEMP/container-projects.json")" >> "$GITHUB_OUTPUT"
       - name: Check changed-file formatting
         run: pnpm nx format:check --base="$NX_BASE" --head="$NX_HEAD"
@@ -80,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: ${{ fromJSON(needs.verify.outputs.e2e-projects) }}
+        include: ${{ fromJSON(needs.verify.outputs.e2e-projects) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,19 +107,22 @@ jobs:
         if: matrix.project == 'web-app-e2e'
         # Match the frozen Playwright version. Host networking keeps the runner's loopback fixtures reachable.
         run: &start-app-browser-server |
+          port=$(pnpm --silent ports browser)
+          pnpm --silent ports --check browser
           version=$(node -p "require('@playwright/test/package.json').version")
           container=$(docker run --detach --init --network host --ipc host --user pwuser \
             --mount "type=bind,source=$GITHUB_WORKSPACE/node_modules,target=/work/node_modules,readonly" \
             "mcr.microsoft.com/playwright:v$version-noble" \
-            node /work/node_modules/@playwright/test/cli.js run-server --host 127.0.0.1 --port 9300)
+            node /work/node_modules/@playwright/test/cli.js run-server --host 127.0.0.1 --port "$port")
           echo "container=$container" >> "$GITHUB_OUTPUT"
+          echo "endpoint=ws://127.0.0.1:$port/" >> "$GITHUB_OUTPUT"
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 \
-            http://127.0.0.1:9300/ > /dev/null
+            "http://127.0.0.1:$port/" > /dev/null
       - name: Run end-to-end tests
         env:
-          E2E_PROJECT: ${{ matrix.project }}
-          PW_TEST_CONNECT_WS_ENDPOINT: ${{ matrix.project == 'web-app-e2e' && 'ws://127.0.0.1:9300/' || '' }}
-        run: pnpm nx run "$E2E_PROJECT:e2e"
+          E2E_SELECTION: ${{ toJSON(matrix) }}
+          PW_TEST_CONNECT_WS_ENDPOINT: ${{ steps.app-browsers.outputs.endpoint }}
+        run: pnpm exec tsx tools/e2e-impact/cli.ts execute "$E2E_SELECTION"
       - &stop-app-browser-server
         name: Stop the app browser server
         if: always() && steps.app-browsers.outputs.container != ''
@@ -127,7 +138,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [auth-chromium, auth-firefox, auth-webkit]
+        include: ${{ fromJSON(needs.verify.outputs.auth-e2e-projects) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,14 +154,14 @@ jobs:
         run: *start-app-browser-server
       - name: Run authentication end-to-end tests
         env:
-          PLAYWRIGHT_PROJECT: ${{ matrix.project }}
-          PW_TEST_CONNECT_WS_ENDPOINT: ws://127.0.0.1:9300/
-        run: pnpm nx run web-app-e2e:e2e --configuration=auth --args="--fail-on-flaky-tests --project=$PLAYWRIGHT_PROJECT"
+          E2E_SELECTION: ${{ toJSON(matrix) }}
+          PW_TEST_CONNECT_WS_ENDPOINT: ${{ steps.app-browsers.outputs.endpoint }}
+        run: pnpm exec tsx tools/e2e-impact/cli.ts execute "$E2E_SELECTION"
       - name: Upload Playwright failure context
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: auth-e2e-${{ matrix.project }}-failure-context
+          name: auth-e2e-${{ matrix.browser }}-failure-context
           path: |
             dist/.playwright/apps/web/app-e2e/auth-output/**/error-context.md
             dist/.playwright/apps/web/app-e2e/auth-output/**/attachments/browser-console-errors-*.txt

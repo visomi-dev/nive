@@ -4,7 +4,16 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, test, address, password, signup, logout, passwordStart } from './support/fixtures';
+import {
+  expect,
+  test,
+  address,
+  password,
+  signup,
+  logout,
+  passwordStart,
+  completeAuthRequest,
+} from './support/fixtures';
 
 async function pendingAccount(page: Page, locale: string): Promise<string> {
   const email = address();
@@ -15,7 +24,7 @@ async function pendingAccount(page: Page, locale: string): Promise<string> {
 
   await page.locator('#account-password').fill(password);
 
-  await page.locator('button[type="submit"]').click();
+  await completeAuthRequest(page, 'password/sign-up', () => page.locator('button[type="submit"]').click());
 
   await expect(page.locator('#verification-code')).toBeEnabled();
 
@@ -186,14 +195,14 @@ for (const locale of ['en', 'es']) {
         await page.emulateMedia({ colorScheme: theme, reducedMotion: theme === 'light' ? 'reduce' : 'no-preference' });
       });
 
-      for (const [path, endpoint] of [
-        ['sign-up', 'passkeys/registration/options'],
-        ['sign-up/password', 'password/sign-up'],
-        ['forgot-password', 'password/reset/request'],
-        ['recovery', 'recovery/request'],
-        ['device-approval', 'device-approval/request'],
-      ]) {
-        test(`${path} keeps progress in its initiating button`, async ({ page, browserName }) => {
+      for (const [path, endpoint, area] of [
+        ['sign-up', 'passkeys/registration/options', { tag: '@sign-up' }],
+        ['sign-up/password', 'password/sign-up', { tag: '@sign-up' }],
+        ['forgot-password', 'password/reset/request', { tag: '@pwd-reset' }],
+        ['recovery', 'recovery/request', { tag: '@recovery-codes' }],
+        ['device-approval', 'device-approval/request', { tag: '@devices' }],
+      ] as const) {
+        test(`${path} keeps progress in its initiating button`, area, async ({ page, browserName }) => {
           // eslint-disable-next-line playwright/no-skipped-test -- WebAuthn coverage uses Chromium.
           test.skip(path === 'sign-up' && browserName !== 'chromium', 'Passkey browser coverage uses Chromium.');
 
@@ -212,72 +221,76 @@ for (const locale of ['en', 'es']) {
         });
       }
 
-      test('passkey cancellation restores the initiating button', async ({ page, browserName }) => {
-        // eslint-disable-next-line playwright/no-skipped-test -- WebAuthn coverage uses Chromium.
-        test.skip(browserName !== 'chromium', 'Passkey browser coverage uses Chromium.');
+      test(
+        'passkey cancellation restores the initiating button',
+        { tag: '@sign-up' },
+        async ({ page, browserName }) => {
+          // eslint-disable-next-line playwright/no-skipped-test -- WebAuthn coverage uses Chromium.
+          test.skip(browserName !== 'chromium', 'Passkey browser coverage uses Chromium.');
 
-        await page.addInitScript(() => {
-          Object.defineProperty(navigator.credentials, 'create', {
-            configurable: true,
-            value: () =>
-              new Promise((_resolve, reject) => {
-                (window as Window & { cancelSyntheticPasskey?: () => void }).cancelSyntheticPasskey = () =>
-                  reject(new DOMException('Synthetic cancellation', 'NotAllowedError'));
-              }),
+          await page.addInitScript(() => {
+            Object.defineProperty(navigator.credentials, 'create', {
+              configurable: true,
+              value: () =>
+                new Promise((_resolve, reject) => {
+                  (window as Window & { cancelSyntheticPasskey?: () => void }).cancelSyntheticPasskey = () =>
+                    reject(new DOMException('Synthetic cancellation', 'NotAllowedError'));
+                }),
+            });
           });
-        });
 
-        await page.goto(`/app/${locale}/auth/sign-up`);
+          await page.goto(`/app/${locale}/auth/sign-up`);
 
-        await page.locator('input[type="email"]').fill(address());
+          await page.locator('input[type="email"]').fill(address());
 
-        const button = page.locator('button[type="submit"]');
+          const button = page.locator('button[type="submit"]');
 
-        await expect(button).toHaveText(
-          locale === 'es' ? 'Crear cuenta con una clave de acceso' : 'Create account with a passkey',
-        );
+          await expect(button).toHaveText(
+            locale === 'es' ? 'Crear cuenta con una clave de acceso' : 'Create account with a passkey',
+          );
 
-        const before = await button.boundingBox();
+          const before = await button.boundingBox();
 
-        await button.click();
+          await button.click();
 
-        await expect(button).toHaveAttribute('aria-busy', 'true');
+          await expect(button).toHaveAttribute('aria-busy', 'true');
 
-        await expect
-          .poll(() =>
-            page.evaluate(
-              () => typeof (window as Window & { cancelSyntheticPasskey?: () => void }).cancelSyntheticPasskey,
-            ),
-          )
-          .toBe('function');
+          await expect
+            .poll(() =>
+              page.evaluate(
+                () => typeof (window as Window & { cancelSyntheticPasskey?: () => void }).cancelSyntheticPasskey,
+              ),
+            )
+            .toBe('function');
 
-        await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
+          await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
 
-        await page.evaluate(() => {
-          (window as Window & { cancelSyntheticPasskey?: () => void }).cancelSyntheticPasskey!();
-        });
+          await page.evaluate(() => {
+            (window as Window & { cancelSyntheticPasskey?: () => void }).cancelSyntheticPasskey!();
+          });
 
-        await expect(button).toBeEnabled();
+          await expect(button).toBeEnabled();
 
-        await expect(button).toHaveAttribute('aria-busy', 'false');
+          await expect(button).toHaveAttribute('aria-busy', 'false');
 
-        await expect(page.locator('[data-action-error]')).toBeFocused();
+          await expect(page.locator('[data-action-error]')).toBeFocused();
 
-        const after = await button.boundingBox();
+          const after = await button.boundingBox();
 
-        expect(after?.width).toBe(before?.width);
-        expect(after?.height).toBe(before?.height);
+          expect(after?.width).toBe(before?.width);
+          expect(after?.height).toBe(before?.height);
 
-        await expect(page).toHaveURL(`/app/${locale}/auth/sign-up`);
-      });
+          await expect(page).toHaveURL(`/app/${locale}/auth/sign-up`);
+        },
+      );
 
-      test('email verification does not mark sign-out busy', async ({ page }) => {
+      test('email verification does not mark sign-out busy', { tag: '@otp' }, async ({ page }) => {
         await pendingAccount(page, locale);
 
         await checkAutomaticBusy(page, '001234', 'email/verify', 'verify-email-busy.png');
       });
 
-      test('resend keeps its own progress and accessible announcement', async ({ page }) => {
+      test('resend keeps its own progress and accessible announcement', { tag: '@otp' }, async ({ page }) => {
         await page.clock.install();
 
         await pendingAccount(page, locale);
@@ -288,7 +301,9 @@ for (const locale of ['en', 'es']) {
       });
 
       for (const flow of ['reset', 'recovery'] as const) {
-        test(`${flow} code form keeps progress in its submit button`, async ({ page }) => {
+        const area = flow === 'reset' ? { tag: '@pwd-reset' } : { tag: '@recovery-codes' };
+
+        test(`${flow} code form keeps progress in its submit button`, area, async ({ page }) => {
           const email = await signup(page);
 
           await logout(page);
@@ -345,7 +360,7 @@ for (const locale of ['en', 'es']) {
         });
       }
 
-      test('reauthentication marks only the password submit button', async ({ page }) => {
+      test('reauthentication marks only the password submit button', { tag: '@pwd-auth' }, async ({ page }) => {
         await signup(page);
 
         await page.goto(`/app/${locale}/auth/reauthenticate`);
@@ -355,7 +370,7 @@ for (const locale of ['en', 'es']) {
         await checkBusy(page, page.locator('button[type="submit"]'), 'reauth/password/start', 'reauth-busy.png');
       });
 
-      test('password changes keep progress in the save button', async ({ page }) => {
+      test('password changes keep progress in the save button', { tag: '@pwd-auth' }, async ({ page }) => {
         await signup(page);
 
         await page.goto(`/app/${locale}/security/password`);
@@ -365,7 +380,7 @@ for (const locale of ['en', 'es']) {
         await checkBusy(page, page.locator('button[type="submit"]'), 'password/change', 'password-change-busy.png');
       });
 
-      test('account email change keeps progress in the email form', async ({ page }) => {
+      test('account email change keeps progress in the email form', { tag: '@otp' }, async ({ page }) => {
         await signup(page);
 
         await page.goto(`/app/${locale}/account`);
@@ -375,19 +390,23 @@ for (const locale of ['en', 'es']) {
         await checkBusy(page, page.locator('app-email-entry button'), 'email/change/request', 'change-email-busy.png');
       });
 
-      test('new-device email verification announces progress without a submit button', async ({ page }) => {
-        const email = await signup(page);
+      test(
+        'new-device email verification announces progress without a submit button',
+        { tag: '@otp' },
+        async ({ page }) => {
+          const email = await signup(page);
 
-        await logout(page);
+          await logout(page);
 
-        await passwordStart(page, email);
+          await passwordStart(page, email);
 
-        await localizePasswordChallenge(page, locale, email);
+          await localizePasswordChallenge(page, locale, email);
 
-        const code = await readMailCode(email);
+          const code = await readMailCode(email);
 
-        await checkAutomaticBusy(page, code, 'password/verify', 'password-verify-busy.png');
-      });
+          await checkAutomaticBusy(page, code, 'password/verify', 'password-verify-busy.png');
+        },
+      );
     });
   }
 }

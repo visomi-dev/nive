@@ -1,9 +1,11 @@
 import { expect, test } from './support/fixtures';
 
+const area = { tag: ['@shell', '@i18n'] };
+
 // Headless Chromium hides scrollbars by default, concealing their effect on layout width.
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
 
-test.describe('navigation with classic scrollbars', () => {
+test.describe('navigation with classic scrollbars', area, () => {
   test('keeps content width stable across loading, taller pages and language changes', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
@@ -84,7 +86,7 @@ for (const { locale, passwordLink, loadingLabel } of [
   { locale: 'en', passwordLink: 'Use a password', loadingLabel: 'Loading page…' },
   { locale: 'es', passwordLink: 'Usar contraseña', loadingLabel: 'Cargando página…' },
 ]) {
-  test(`the ${locale} navigation bar stays visible while a lazy page loads`, async ({ page }, info) => {
+  test(`the ${locale} navigation bar stays visible while a lazy page loads`, area, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });

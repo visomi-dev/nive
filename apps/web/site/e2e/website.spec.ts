@@ -5,34 +5,38 @@ import { selectTheme } from './support/theme';
 
 for (const locale of ['en', 'es']) {
   for (const width of [360, 1024, 1440]) {
-    test(`the ${locale} website opens registration in the mounted app at ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
+    test(
+      `the ${locale} website opens registration in the mounted app at ${width}px`,
+      { tag: '@site-pages' },
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
 
-      await page.goto(`/${locale}/`);
+        await page.goto(`/${locale}/`);
 
-      const header = page.locator('[data-site-header]');
-      const label = locale === 'en' ? 'Get started' : 'Empezar';
-      const link = header.getByRole('link', { name: label, exact: true });
+        const header = page.locator('[data-site-header]');
+        const label = locale === 'en' ? 'Get started' : 'Empezar';
+        const link = header.getByRole('link', { name: label, exact: true });
 
-      await expect(link).toHaveAttribute('href', `/app/${locale}/auth/sign-up`);
+        await expect(link).toHaveAttribute('href', `/app/${locale}/auth/sign-up`);
 
-      if (width >= 640) {
-        const signIn = header.getByRole('link', { name: locale === 'en' ? 'Sign in' : 'Entrar', exact: true });
+        if (width >= 640) {
+          const signIn = header.getByRole('link', { name: locale === 'en' ? 'Sign in' : 'Entrar', exact: true });
 
-        await expect(signIn).toHaveAttribute('href', `/app/${locale}/auth/sign-in`);
-      }
+          await expect(signIn).toHaveAttribute('href', `/app/${locale}/auth/sign-in`);
+        }
 
-      await link.click();
+        await link.click();
 
-      await expect(page).toHaveURL(new RegExp(`/app/${locale}/auth/sign-up$`));
+        await expect(page).toHaveURL(new RegExp(`/app/${locale}/auth/sign-up$`));
 
-      await expect(page.locator('html')).toHaveAttribute('lang', locale === 'en' ? 'en-US' : 'es');
+        await expect(page.locator('html')).toHaveAttribute('lang', locale === 'en' ? 'en-US' : 'es');
 
-      await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
-    });
+        await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
+      },
+    );
   }
 
-  test(`public ${locale} pages render complete HTML through Express`, async ({ request }) => {
+  test(`public ${locale} pages render complete HTML through Express`, { tag: '@site-pages' }, async ({ request }) => {
     for (const suffix of ['', 'help/', 'architecture/', 'docs/', 'foundations/', 'ui/']) {
       const response = await request.get(`/${locale}/${suffix}`);
       const html = await response.text();
@@ -49,159 +53,171 @@ for (const locale of ['en', 'es']) {
     }
   });
 
-  test(`the ${locale} homepage keeps theme, language and error reporting scripts small`, async ({ page }) => {
-    const scripts: Promise<number>[] = [];
-    const errors: string[] = [];
+  test(
+    `the ${locale} homepage keeps theme, language and error reporting scripts small`,
+    { tag: '@site-pages' },
+    async ({ page }) => {
+      const scripts: Promise<number>[] = [];
+      const errors: string[] = [];
 
-    const recordScriptSize = (resource: Response) => {
-      if (resource.request().resourceType() === 'script') {
-        scripts.push(resource.body().then((body) => body.length));
-      }
-    };
+      const recordScriptSize = (resource: Response) => {
+        if (resource.request().resourceType() === 'script') {
+          scripts.push(resource.body().then((body) => body.length));
+        }
+      };
 
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('response', recordScriptSize);
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('response', recordScriptSize);
 
-    await page.goto(`/${locale}/`);
+      await page.goto(`/${locale}/`);
 
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    page.off('response', recordScriptSize);
+      page.off('response', recordScriptSize);
 
-    const sizes = await Promise.all(scripts);
+      const sizes = await Promise.all(scripts);
 
-    expect(sizes).toHaveLength(2);
-    expect(sizes.reduce((total, size) => total + size, 0)).toBeLessThan(initialScriptBudget);
-    expect(errors).toEqual([]);
+      expect(sizes).toHaveLength(2);
+      expect(sizes.reduce((total, size) => total + size, 0)).toBeLessThan(initialScriptBudget);
+      expect(errors).toEqual([]);
 
-    const switcher = page.getByRole('button', { name: locale === 'en' ? 'Dark theme' : 'Tema oscuro', exact: true });
+      const switcher = page.getByRole('button', { name: locale === 'en' ? 'Dark theme' : 'Tema oscuro', exact: true });
 
-    await expect(switcher).toBeEnabled();
+      await expect(switcher).toBeEnabled();
 
-    await expect(switcher).toHaveAttribute('aria-pressed', 'false');
+      await expect(switcher).toHaveAttribute('aria-pressed', 'false');
 
-    await switcher.focus();
+      await switcher.focus();
 
-    await page.keyboard.press('Space');
+      await page.keyboard.press('Space');
 
-    await expect(switcher).toHaveAttribute('aria-pressed', 'true');
+      await expect(switcher).toHaveAttribute('aria-pressed', 'true');
 
-    await expect(page.locator('html')).toHaveClass('dark');
+      await expect(page.locator('html')).toHaveClass('dark');
 
-    await page.reload();
+      await page.reload();
 
-    await expect(switcher).toHaveAttribute('aria-pressed', 'true');
+      await expect(switcher).toHaveAttribute('aria-pressed', 'true');
 
-    await switcher.focus();
+      await switcher.focus();
 
-    await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
 
-    await expect(switcher).toHaveAttribute('aria-pressed', 'false');
+      await expect(switcher).toHaveAttribute('aria-pressed', 'false');
 
-    await expect(page.locator('html')).toHaveClass('');
+      await expect(page.locator('html')).toHaveClass('');
 
-    expect(errors).toEqual([]);
-  });
+      expect(errors).toEqual([]);
+    },
+  );
 }
 
-test('mobile navigation and locale changes work without JavaScript', async ({ browser }, info) => {
-  const context = await browser.newContext({
-    javaScriptEnabled: false,
-    viewport: { width: 360, height: 800 },
-    reducedMotion: 'reduce',
-    baseURL: info.project.use.baseURL,
-  });
+test(
+  'mobile navigation and locale changes work without JavaScript',
+  { tag: '@site-pages' },
+  async ({ browser }, info) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 360, height: 800 },
+      reducedMotion: 'reduce',
+      baseURL: info.project.use.baseURL,
+    });
 
-  try {
-    const page = await context.newPage();
+    try {
+      const page = await context.newPage();
 
-    await page.goto('/es/');
+      await page.goto('/es/');
 
-    await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
 
-    await expect(page.getByRole('link', { name: 'Ir al contenido' })).toBeFocused();
+      await expect(page.getByRole('link', { name: 'Ir al contenido' })).toBeFocused();
 
-    await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
 
-    await expect(page.getByRole('main')).toBeFocused();
+      await expect(page.getByRole('main')).toBeFocused();
 
-    const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
-    const howItWorks = navigation.getByRole('link', { name: 'Cómo funciona' });
+      const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
+      const howItWorks = navigation.getByRole('link', { name: 'Cómo funciona' });
 
-    await howItWorks.focus();
+      await howItWorks.focus();
 
-    await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
 
-    await expect(page).toHaveURL(/\/es\/#how-it-works$/);
+      await expect(page).toHaveURL(/\/es\/#how-it-works$/);
 
-    const language = page.getByRole('navigation', { name: 'Idioma', exact: true });
-    const english = language.getByRole('link', { name: 'English', exact: true });
+      const language = page.getByRole('navigation', { name: 'Idioma', exact: true });
+      const english = language.getByRole('link', { name: 'English', exact: true });
 
-    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-    await expect(language.getByRole('link')).toHaveCount(1);
+      await expect(language.getByRole('link')).toHaveCount(1);
 
-    await expect(english).toHaveAttribute('hreflang', 'en');
+      await expect(english).toHaveAttribute('hreflang', 'en');
 
-    await english.focus();
+      await english.focus();
 
-    await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
 
-    await expect(page).toHaveURL(/\/en\/$/);
+      await expect(page).toHaveURL(/\/en\/$/);
 
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Language', exact: true })
-        .getByRole('link', { name: 'Español', exact: true }),
-    ).toHaveAttribute('hreflang', 'es');
+      await expect(
+        page
+          .getByRole('navigation', { name: 'Language', exact: true })
+          .getByRole('link', { name: 'Español', exact: true }),
+      ).toHaveAttribute('hreflang', 'es');
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Life moves. Your money makes sense.');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Life moves. Your money makes sense.');
 
-    await page.goto('/es/');
+      await page.goto('/es/');
 
-    const question = page.getByText('¿Nive se conecta a mi banco?', { exact: true });
+      const question = page.getByText('¿Nive se conecta a mi banco?', { exact: true });
 
-    await question.click();
+      await question.click();
 
-    await expect(question.locator('..')).toHaveAttribute('open', '');
-  } finally {
-    await context.close();
-  }
-});
+      await expect(question.locator('..')).toHaveAttribute('open', '');
+    } finally {
+      await context.close();
+    }
+  },
+);
 
-test('public navigation points to real routes and anchor targets', async ({ page, request }) => {
-  const paths = new Set<string>();
+test(
+  'public navigation points to real routes and anchor targets',
+  { tag: '@site-pages' },
+  async ({ page, request }) => {
+    const paths = new Set<string>();
 
-  for (const route of ['/es/', '/es/help/', '/es/docs/', '/es/architecture/', '/es/foundations/', '/es/ui/']) {
-    await page.goto(route);
+    for (const route of ['/es/', '/es/help/', '/es/docs/', '/es/architecture/', '/es/foundations/', '/es/ui/']) {
+      await page.goto(route);
 
-    const destinations = await page
-      .locator('a[href]')
-      .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
+      const destinations = await page
+        .locator('a[href]')
+        .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
 
-    for (const destination of destinations) {
-      if (destination.startsWith('/es/') || destination.startsWith('/en/')) {
-        paths.add(destination.split('#')[0]);
-      }
+      for (const destination of destinations) {
+        if (destination.startsWith('/es/') || destination.startsWith('/en/')) {
+          paths.add(destination.split('#')[0]);
+        }
 
-      if (destination.startsWith('#')) {
-        await expect(page.locator(`[id="${destination.slice(1)}"]`)).toHaveCount(1);
+        if (destination.startsWith('#')) {
+          await expect(page.locator(`[id="${destination.slice(1)}"]`)).toHaveCount(1);
+        }
       }
     }
-  }
 
-  for (const path of paths) {
-    const response = await request.get(path);
+    for (const path of paths) {
+      const response = await request.get(path);
 
-    expect(response.status(), path).toBe(200);
-  }
-});
+      expect(response.status(), path).toBe(200);
+    }
+  },
+);
 
 for (const width of [320, 360, 768, 1440]) {
   for (const theme of ['light', 'dark']) {
-    test(`public website at ${width}px in ${theme}`, async ({ page }, info) => {
+    test(`public website at ${width}px in ${theme}`, { tag: '@site-pages' }, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 900 });
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -233,7 +249,7 @@ for (const width of [320, 360, 768, 1440]) {
   }
 }
 
-test('the privacy section retains readable contrast in both themes', async ({ page }) => {
+test('the privacy section retains readable contrast in both themes', { tag: '@site-pages' }, async ({ page }) => {
   await page.goto('/en/');
 
   for (const theme of ['light', 'dark']) {
@@ -275,51 +291,55 @@ test('the privacy section retains readable contrast in both themes', async ({ pa
   }
 });
 
-test('the legacy English help URL and localized social cards remain available', async ({ page, request }) => {
-  const publicOrigin = 'https://nive.visomi.dev';
-  const homepage = await request.get('/', { maxRedirects: 0 });
+test(
+  'the legacy English help URL and localized social cards remain available',
+  { tag: '@site-pages' },
+  async ({ page, request }) => {
+    const publicOrigin = 'https://nive.visomi.dev';
+    const homepage = await request.get('/', { maxRedirects: 0 });
 
-  expect(homepage.status()).toBe(302);
-  expect(homepage.headers()['location']).toBe('/es/');
+    expect(homepage.status()).toBe(302);
+    expect(homepage.headers()['location']).toBe('/es/');
 
-  await page.goto('/docs/');
+    await page.goto('/docs/');
 
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('A good place to start.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('A good place to start.');
 
-  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicOrigin}/en/help/`);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicOrigin}/en/help/`);
 
-  const iconPath = await page.locator('link[rel="icon"]').first().getAttribute('href');
-  const legacyIcon = await request.get('/favicon.svg');
-  const icon = await request.get(iconPath!);
-  const legacySvg = await legacyIcon.text();
-  const sharedSvg = await icon.text();
+    const iconPath = await page.locator('link[rel="icon"]').first().getAttribute('href');
+    const legacyIcon = await request.get('/favicon.svg');
+    const icon = await request.get(iconPath!);
+    const legacySvg = await legacyIcon.text();
+    const sharedSvg = await icon.text();
 
-  expect(legacyIcon.ok()).toBe(true);
-  expect(legacyIcon.headers()['content-type']).toContain('image/svg+xml');
-  expect(sharedSvg).toMatch(/^<svg\b/);
-  expect(legacySvg).toBe(sharedSvg);
+    expect(legacyIcon.ok()).toBe(true);
+    expect(legacyIcon.headers()['content-type']).toContain('image/svg+xml');
+    expect(sharedSvg).toMatch(/^<svg\b/);
+    expect(legacySvg).toBe(sharedSvg);
 
-  for (const locale of ['en', 'es']) {
-    await page.goto(`/${locale}/`);
+    for (const locale of ['en', 'es']) {
+      await page.goto(`/${locale}/`);
 
-    const image = page.locator('meta[property="og:image"]');
-    const asset = `/images/seo/${locale}/home.png`;
+      const image = page.locator('meta[property="og:image"]');
+      const asset = `/images/seo/${locale}/home.png`;
 
-    await expect(image).toHaveAttribute('content', publicOrigin + asset);
+      await expect(image).toHaveAttribute('content', publicOrigin + asset);
 
-    const response = await request.get(asset);
+      const response = await request.get(asset);
 
-    expect(response.ok()).toBe(true);
-    expect(response.headers()['content-type']).toContain('image/png');
+      expect(response.ok()).toBe(true);
+      expect(response.headers()['content-type']).toContain('image/png');
 
-    await page.goto(`/social-image-previews/${locale}/home.html`);
+      await page.goto(`/social-image-previews/${locale}/home.html`);
 
-    await expect(page.getByRole('img')).toBeVisible();
+      await expect(page.getByRole('img')).toBeVisible();
 
-    const loaded = await page.getByRole('img').evaluate((node: HTMLImageElement) => node.naturalWidth);
+      const loaded = await page.getByRole('img').evaluate((node: HTMLImageElement) => node.naturalWidth);
 
-    expect(loaded).toBe(1200);
-  }
-});
+      expect(loaded).toBe(1200);
+    }
+  },
+);

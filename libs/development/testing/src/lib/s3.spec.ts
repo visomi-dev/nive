@@ -10,8 +10,8 @@ vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn().mockResolvedValue(u
 const fetchFixture = vi.fn<typeof fetch>();
 const owner: TestCompose = {
   provider: 'docker',
-  project: 'visomi-auth-test-owned',
-  directory: '/synthetic/visomi-auth-test-owned',
+  project: 'nive-test-owned',
+  directory: '/synthetic/nive-test-owned',
   telemetryDirectory: '/synthetic/telemetry',
   app: 'web-api',
 };
@@ -33,7 +33,7 @@ it('waits for a private test bucket under the existing fixture owner', async () 
   });
 
   expect(runTestCompose).toHaveBeenNthCalledWith(1, owner, ['up', '-d', 'vault-s3']);
-  expect(runTestCompose).toHaveBeenNthCalledWith(2, owner, ['port', 'vault-s3', '8333']);
+  expect(runTestCompose).toHaveBeenNthCalledWith(2, owner, ['port', 'vault-s3', '8333'], undefined);
   expect(fetchFixture).toHaveBeenCalledTimes(2);
   const [signed, init] = fetchFixture.mock.calls[0];
   const url = new URL(String(signed));
@@ -81,4 +81,21 @@ it('bounds retries if the private bucket is never ready', async () => {
   await expect(testBackupS3(owner)).rejects.toThrow('isolated_s3_startup_timeout');
 
   expect(fetchFixture).toHaveBeenCalledTimes(80);
+});
+
+it('cancels the signed readiness probe on fixture shutdown', async () => {
+  const controller = new AbortController();
+
+  fetchFixture.mockImplementationOnce(async (_input, init) => {
+    controller.abort();
+
+    expect(init?.signal?.aborted).toBe(true);
+
+    throw controller.signal.reason;
+  });
+
+  await expect(testBackupS3(owner, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+
+  expect(runTestCompose).toHaveBeenNthCalledWith(1, owner, ['up', '-d', 'vault-s3']);
+  expect(fetchFixture).toHaveBeenCalledTimes(1);
 });

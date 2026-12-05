@@ -15,7 +15,7 @@ const englishHelpCopy: HelpCopy = {
   title: 'A good place to start.',
   description: 'Bring your history together, make a plan and keep your personal space your own.',
   availability:
-    'You can create an account and explore the example dashboard today. The steps below describe planned features.',
+    'You can create an account and get started with Personal finances and Vault. Some features below are planned.',
   back: 'Back to Nive',
   home: 'Home',
   open: 'Open the app',

@@ -10,24 +10,22 @@ export class BrowserRealtimeSession {
   private readonly document = inject(DOCUMENT);
 
   private readonly online = signal(false);
-  private readonly cloudRevision = signal(0);
+  private readonly sessionRevision = signal(0);
   private readonly pairingRevision = signal(0);
 
   private session: Socket | undefined;
 
   readonly connected = this.online.asReadonly();
-  readonly cloudChanges = this.cloudRevision.asReadonly();
+  readonly sessionChanges = this.sessionRevision.asReadonly();
   readonly vaultPairingChanges = this.pairingRevision.asReadonly();
 
   connectSession(refresh: () => void): () => void {
-    const invalidateCloud = () => this.cloudRevision.update((revision) => revision + 1);
     const invalidatePairing = () => this.pairingRevision.update((revision) => revision + 1);
     const close = this.open('/session', (socket) => {
       this.session = socket;
       socket.on('connect', () => {
         this.online.set(true);
 
-        invalidateCloud();
         invalidatePairing();
       });
 
@@ -40,8 +38,11 @@ export class BrowserRealtimeSession {
       });
 
       socket.on('connect_error', () => this.online.set(false));
-      socket.on('session:changed', refresh);
-      socket.on('cloud:changed', invalidateCloud);
+      socket.on('session:changed', () => {
+        this.sessionRevision.update((revision) => revision + 1);
+        refresh();
+      });
+
       socket.on('vault-pairing:changed', invalidatePairing);
     });
 
@@ -82,7 +83,11 @@ export class BrowserRealtimeSession {
     );
   }
 
-  watchVault(authorize: () => Promise<unknown>, notify: (cursor: number) => void): () => void {
+  watchVault(
+    authorize: () => Promise<unknown>,
+    notify: (cursor: number) => void,
+    { checkOnFirstConnection = true } = {},
+  ): () => void {
     const view = this.document.defaultView;
 
     if (!view) {
@@ -91,6 +96,7 @@ export class BrowserRealtimeSession {
 
     let connected = false;
     let failureReported = false;
+    let firstConnection = true;
     let cursor: number | undefined;
     const watch = watchReconciliation(
       view,
@@ -106,8 +112,17 @@ export class BrowserRealtimeSession {
       cursor = cursor === 0 || hint === 0 ? 0 : Math.max(cursor ?? 0, hint);
       watch.wake();
     };
-    // A stalled handshake can report no error until well after the initial note should be readable.
-    const openingFallback = view.setTimeout(watch.wake, 500);
+    const connectionChanged = () => {
+      const check = checkOnFirstConnection || !firstConnection;
+
+      firstConnection = false;
+
+      if (check) {
+        invalidate();
+      }
+    };
+    // A stalled handshake can report no error until well after the initial vault data should be readable.
+    const openingFallback = checkOnFirstConnection ? view.setTimeout(watch.wake, 500) : undefined;
     const failed = () => {
       connected = false;
       view.clearTimeout(openingFallback);
@@ -117,7 +132,7 @@ export class BrowserRealtimeSession {
       }
 
       failureReported = true;
-      invalidate();
+      connectionChanged();
     };
     const close = this.open(
       '/vault',
@@ -133,7 +148,7 @@ export class BrowserRealtimeSession {
           connected = true;
           failureReported = false;
           view.clearTimeout(openingFallback);
-          invalidate();
+          connectionChanged();
         });
 
         socket.on('disconnect', (reason) => {

@@ -2,7 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { afterRenderEffect, Component, inject, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { ExampleWorkspace } from '../../db/example-workspace';
+import { VaultWorkspace } from '../../db/vault-workspace';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { Button, Card, Field, Heading, Link, PinInput, Text } from '../../ui';
 
@@ -16,7 +16,7 @@ export class VaultUnlock {
 
   private readonly pin = viewChild(PinInput);
 
-  readonly workspace = inject(ExampleWorkspace);
+  readonly workspace = inject(VaultWorkspace);
 
   private readonly refocusAfterUnlockError = afterRenderEffect({
     write: () => {

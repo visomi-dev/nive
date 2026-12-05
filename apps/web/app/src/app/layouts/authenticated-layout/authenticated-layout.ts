@@ -31,8 +31,7 @@ import { LanguageSwitcher } from '../../i18n/language-switcher/language-switcher
 import { BrowserPrivacy } from '../../observability/browser-privacy/browser-privacy';
 import { ConsentNotice } from '../../observability/consent-notice/consent-notice';
 import { PrivacyLink } from '../../observability/privacy-link/privacy-link';
-import { ExampleAvailability } from '../../db/example-availability';
-import { vaultReviewParams } from '../../db/example-contracts';
+import { vaultReviewParams } from '../../db/vault-contracts';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
 
 @Component({
@@ -62,7 +61,7 @@ import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notic
     AuthFeedback,
     Dialog,
   ],
-  providers: [Action, AuthHttp, Logout, DatabaseHttp, ExampleAvailability, ExampleVaultPairingNotices],
+  providers: [Action, AuthHttp, Logout, DatabaseHttp, ExampleVaultPairingNotices],
   templateUrl: './authenticated-layout.html',
   styleUrl: './authenticated-layout.css',
 })
@@ -71,7 +70,6 @@ export class AuthenticatedLayout {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
-  private readonly examples = inject(ExampleAvailability);
 
   private readonly mobileMenu = viewChild.required(Dialog);
 
@@ -97,38 +95,28 @@ export class AuthenticatedLayout {
 
     return path === 'account' || path === 'security';
   });
-  protected readonly vaultExampleActive = computed(() => {
+  protected readonly vaultPageActive = computed(() => {
     const segments = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments;
 
-    return segments?.length === 2 && segments[0]?.path === 'db-example' && segments[1]?.path === 'vault';
+    return segments?.length === 1 && segments[0]?.path === 'vault';
   });
-
-  protected readonly navbarItems = [
-    { path: '/home', label: $localize`:@@authHome:Home`, icon: 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z' },
-    {
-      path: '/db-example/vault',
-      label: $localize`:@@vaultDemoTitle:Vault example`,
-      icon: 'M4 5h16v14H4zM8 5v14m8-7h.01M12 12h.01',
-    },
-  ] as const;
-
-  protected readonly primaryItems = computed(() => [
-    this.navbarItems[0],
-    ...(this.examples.enabled()
-      ? [
-          {
-            path: '/db-example/cloud',
-            label: $localize`:@@cloudExampleTitle:Cloud example`,
-            icon: 'M6 18a4 4 0 0 1-.5-8 6.5 6.5 0 0 1 12.5 2.5 2.8 2.8 0 1 1 0 5.5Z',
-          },
-        ]
-      : []),
-    this.navbarItems[1],
-  ]);
   protected readonly canLockVault = computed(() =>
     this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),
   );
 
+  protected readonly primaryItems = [
+    { path: '/home', label: $localize`:@@authHome:Home`, icon: 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z' },
+    {
+      path: '/personal',
+      label: $localize`:@@personalFinanceTitle:Personal finances`,
+      icon: 'M3 4v16h18M7 16v-4m5 4V8m5 8V5',
+    },
+    {
+      path: '/vault',
+      label: $localize`:@@vaultDemoTitle:Vault`,
+      icon: 'M4 5h16v14H4zM8 5v14m8-7h.01M12 12h.01',
+    },
+  ] as const;
   protected readonly vaultReviewParams = vaultReviewParams;
   protected readonly signOutLabel = $localize`:@@authSignOut:Sign out`;
   protected readonly expandSidebar = $localize`:@@shellExpandSidebar:Expand sidebar`;

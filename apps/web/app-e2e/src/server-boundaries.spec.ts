@@ -1,21 +1,27 @@
 import { expect, test } from '@playwright/test';
 
-test('does not expose raw Angular HTML templates, including encoded paths and HEAD requests', async ({ request }) => {
-  for (const locale of ['en', 'es']) {
-    for (const filename of ['index.csr.html', 'index.csr%2Ehtml', '%69ndex.csr.html']) {
-      const path = `/app/${locale}/${filename}`;
-      const document = await request.get(path);
-      const html = await document.text();
-      const head = await request.head(path);
+const area = { tag: ['@gateway', '@shell'] };
 
-      expect(document.status()).toBe(404);
-      expect(head.status()).toBe(404);
-      expect(html).not.toContain('__VISOMI_CSP_NONCE__');
+test(
+  'does not expose raw Angular HTML templates, including encoded paths and HEAD requests',
+  area,
+  async ({ request }) => {
+    for (const locale of ['en', 'es']) {
+      for (const filename of ['index.csr.html', 'index.csr%2Ehtml', '%69ndex.csr.html']) {
+        const path = `/app/${locale}/${filename}`;
+        const document = await request.get(path);
+        const html = await document.text();
+        const head = await request.head(path);
+
+        expect(document.status()).toBe(404);
+        expect(head.status()).toBe(404);
+        expect(html).not.toContain('__VISOMI_CSP_NONCE__');
+      }
     }
-  }
-});
+  },
+);
 
-test('routes index.html through Angular with a fresh nonce and working hydration', async ({ page, request }) => {
+test('routes index.html through Angular with a fresh nonce and working hydration', area, async ({ page, request }) => {
   const failures: string[] = [];
 
   page.on('pageerror', (error) => failures.push(error.name));
@@ -50,16 +56,20 @@ test('routes index.html through Angular with a fresh nonce and working hydration
   }
 });
 
-test('returns a fixed 400 for malformed path encoding without reflecting private material', async ({ request }) => {
-  for (const path of ['/app/en/%zz', '/app/es/%', '/en/%E0%A4%A', '/api/%C3%28']) {
-    const response = await request.get(`${path}?private=SYNTHETIC_PRIVATE_QUERY`);
-    const body = await response.json();
+test(
+  'returns a fixed 400 for malformed path encoding without reflecting private material',
+  area,
+  async ({ request }) => {
+    for (const path of ['/app/en/%zz', '/app/es/%', '/en/%E0%A4%A', '/api/%C3%28']) {
+      const response = await request.get(`${path}?private=SYNTHETIC_PRIVATE_QUERY`);
+      const body = await response.json();
 
-    expect(response.status()).toBe(400);
-    expect(body).toEqual({ error: 'request_invalid' });
-  }
+      expect(response.status()).toBe(400);
+      expect(body).toEqual({ error: 'request_invalid' });
+    }
 
-  const validPercent = await request.get('/app/en/%25');
+    const validPercent = await request.get('/app/en/%25');
 
-  expect(validPercent.status()).toBe(404);
-});
+    expect(validPercent.status()).toBe(404);
+  },
+);

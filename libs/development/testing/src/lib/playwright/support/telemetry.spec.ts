@@ -20,7 +20,7 @@ afterEach(async () => {
 
 describe('isolated telemetry file reader', () => {
   it('requires an explicit or environment-owned destination', async () => {
-    vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', undefined);
+    vi.stubEnv('E2E_TELEMETRY_DIR', undefined);
 
     try {
       await expect(readTelemetry()).rejects.toThrow('Missing isolated telemetry directory');

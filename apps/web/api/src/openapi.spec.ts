@@ -109,10 +109,15 @@ describe('authentication contracts and injectable HTTP controllers', () => {
     app.use(json());
     app.use(createDeviceRouter(controller, access.authenticated.bind(access)));
     app.use(httpErrorHandler);
-    const result = await dispatch(app, '/device-approval/request', { email: '  Synthetic@Example.Test  ' }, 'POST');
+    const result = await dispatch(
+      app,
+      '/device-approval/request',
+      { email: '  Synthetic@Example.Test  ', kind: 'local-agent' },
+      'POST',
+    );
 
     expect(result.status).toBe(201);
-    expect(request).toHaveBeenCalledExactlyOnceWith('synthetic-browser', 'synthetic@example.test');
+    expect(request).toHaveBeenCalledExactlyOnceWith('synthetic-browser', 'synthetic@example.test', 'local-agent');
     const invalid = await dispatch(
       app,
       '/device-approval/request',

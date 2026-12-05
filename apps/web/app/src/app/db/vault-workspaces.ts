@@ -1,0 +1,285 @@
+import { DOCUMENT } from '@angular/common';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Service, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { exampleVaultWorkspacePageSchema, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import { replicaId } from '@visomi-stack/web-frontend-db';
+
+import { Session } from '../auth/session/session';
+import { ClientDatabase } from '../shared/db/database';
+import { DatabaseHttp } from '../shared/db/http';
+import { VaultSession } from '../shared/vault/vault-session';
+
+import {
+  vaultLocalKey,
+  personalLedgerObjectId,
+  vaultPrivatePath,
+  rosterSchema,
+  scopeSchema,
+  type VaultTarget,
+  type VaultWorkspacePage,
+} from './vault-contracts';
+
+/** Directory of authorized vault workspaces. */
+@Service({ autoProvided: false })
+export class VaultWorkspaces {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly document = inject(DOCUMENT);
+  private readonly session = inject(Session);
+  private readonly api = inject(DatabaseHttp);
+  private readonly database = inject(ClientDatabase);
+  private readonly vault = inject(VaultSession);
+
+  private readonly result = signal<ReturnType<typeof exampleVaultWorkspacePageSchema.parse> | null>(null);
+
+  readonly deleting = signal<VaultWorkspacePage['items'][number] | null>(null);
+
+  readonly page = this.result.asReadonly();
+
+  async deleteSelected(abortSignal: AbortSignal) {
+    const item = this.deleting();
+
+    if (!item?.owner) {
+      return;
+    }
+
+    await this.api.vault(
+      `/workspaces/${item.tenantId}/${item.scopeId}`,
+      { confirmScopeId: item.scopeId },
+      abortSignal,
+      'DELETE',
+    );
+
+    abortSignal.throwIfAborted();
+
+    // Reflect the committed deletion while local cleanup and the directory refresh finish.
+    this.result.update(
+      (page) =>
+        page && {
+          ...page,
+          items: page.items.filter(({ tenantId, scopeId }) => tenantId !== item.tenantId || scopeId !== item.scopeId),
+        },
+    );
+
+    this.deleting.set(null);
+
+    await this.forgetLocal(item, abortSignal);
+
+    await this.load(abortSignal);
+  }
+
+  reset(): void {
+    this.result.set(null);
+  }
+
+  async load(abortSignal: AbortSignal, after?: string): Promise<void> {
+    const query = new URLSearchParams({ includeDeleting: 'true' });
+
+    if (after) {
+      query.set('after', after);
+    }
+
+    const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+    const page = exampleVaultWorkspacePageSchema.parse(raw);
+
+    abortSignal.throwIfAborted();
+    this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
+  }
+
+  async personalTarget(abortSignal: AbortSignal): Promise<VaultTarget | null> {
+    const owner = this.session.user();
+
+    if (!owner) {
+      throw new VaultError('unavailable');
+    }
+
+    const cacheKey = `nive:personal-workspace:${owner.id}`;
+    const workspace = await this.findPersonalWorkspace(abortSignal).then(
+      (target) => {
+        abortSignal.throwIfAborted();
+        this.rememberWorkspace(cacheKey, target);
+
+        return target;
+      },
+      (error: unknown) => {
+        abortSignal.throwIfAborted();
+
+        if (error instanceof HttpErrorResponse && error.status === 0) {
+          const retained = this.rememberedWorkspace(cacheKey);
+
+          if (retained) {
+            return retained;
+          }
+        }
+
+        throw error;
+      },
+    );
+
+    return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
+  }
+
+  async localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
+    const ownerId = this.session.user()?.id;
+    const raw = await this.api.vault(`${vaultPrivatePath(target)}/devices`, undefined, abortSignal);
+    const { devices } = rosterSchema.parse(raw);
+
+    return devices.some(
+      ({ localAgent, ownerId: owner, revokedAt, removalRequested }) =>
+        localAgent && owner === ownerId && !revokedAt && !removalRequested,
+    );
+  }
+
+  async forgetLocal(target: VaultWorkspacePage['items'][number], abortSignal: AbortSignal) {
+    const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
+
+    if (!binding) {
+      return;
+    }
+
+    this.vault.lockContext(binding);
+
+    const storage = await this.database.vault(binding.ownerId, abortSignal);
+
+    try {
+      await storage.deleteWorkspace(binding);
+    } finally {
+      storage.close();
+    }
+  }
+
+  async createWorkspace(abortSignal: AbortSignal, current: () => void) {
+    const target = await this.startSetup(abortSignal, Boolean(this.page()?.items.length));
+
+    current();
+
+    if (!target) {
+      await this.load(abortSignal);
+
+      return;
+    }
+
+    await this.router.navigate(['/vault'], {
+      queryParams: { ...target, objectId: target.scopeId, ...this.returnParams() },
+    });
+  }
+
+  async startSetup(abortSignal: AbortSignal, additional = false) {
+    const raw = await this.api.vault('/workspaces/setup', additional ? { additional: true } : {}, abortSignal);
+
+    return scopeSchema.nullable().parse(raw);
+  }
+
+  async verifiedEnrollment(binding: WrappingContext | undefined, abortSignal: AbortSignal) {
+    // This browser may unlock offline after verified setup or pairing has pinned the server's control state.
+    const local = await (binding && this.previouslyEnrolled(binding, abortSignal));
+
+    if (binding && local) {
+      return { phase: 'enrolled', binding } as const;
+    }
+
+    return undefined;
+  }
+
+  async enrollment(target: VaultTarget, binding: WrappingContext | undefined, abortSignal: AbortSignal) {
+    const verified = await this.verifiedEnrollment(binding, abortSignal);
+
+    if (verified) {
+      return verified;
+    }
+
+    try {
+      const raw = await this.api.vault(`${vaultPrivatePath(target)}/devices`, undefined, abortSignal);
+      const registry = rosterSchema.parse(raw);
+
+      if (!registry.objectBackup) {
+        throw new VaultError('unavailable');
+      }
+
+      const enrolledHere = registry.devices.some(
+        ({ id, ownerId, revokedAt }) => id === binding?.deviceId && ownerId === binding.ownerId && !revokedAt,
+      );
+
+      return { phase: 'enrolled', binding: enrolledHere ? binding : undefined } as const;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.error?.error === 'key_scope_uninitialized') {
+        return { phase: 'empty', binding } as const;
+      }
+
+      throw error;
+    }
+  }
+
+  async openWorkspace({ tenantId, scopeId }: VaultWorkspacePage['items'][number], current: () => void) {
+    current();
+
+    await this.router.navigate(['/vault'], {
+      queryParams: { tenantId, scopeId, objectId: scopeId, ...this.returnParams() },
+    });
+  }
+
+  private async findPersonalWorkspace(abortSignal: AbortSignal) {
+    let primary: VaultWorkspacePage['items'][number] | undefined;
+    let after: string | null = null;
+
+    do {
+      const query = new URLSearchParams({ includeDeleting: 'true' });
+
+      if (after) {
+        query.set('after', after);
+      }
+
+      const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+      const page = exampleVaultWorkspacePageSchema.parse(raw);
+
+      for (const item of page.items) {
+        if (item.owner && (!primary || item.createdAt < primary.createdAt)) {
+          primary = item;
+        }
+      }
+
+      after = page.next;
+    } while (after);
+
+    if (primary?.deletingBackup) {
+      throw new VaultError('unavailable');
+    }
+
+    return primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null;
+  }
+
+  private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {
+    try {
+      this.document.defaultView?.localStorage.setItem(cacheKey, JSON.stringify(workspace));
+    } catch {
+      // The verified online directory remains usable when browser storage is blocked.
+    }
+  }
+
+  private rememberedWorkspace(cacheKey: string) {
+    try {
+      const cached = this.document.defaultView?.localStorage.getItem(cacheKey);
+
+      return cached ? scopeSchema.parse(JSON.parse(cached) as unknown) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private returnParams() {
+    return { personalSetup: this.route.snapshot.queryParamMap.get('personalSetup') };
+  }
+
+  private async previouslyEnrolled(binding: WrappingContext, abortSignal: AbortSignal) {
+    const storage = await this.database.replica(binding.ownerId, abortSignal);
+
+    try {
+      const verified = await storage.hasVerifiedControl(replicaId(binding.ownerId, binding.key, binding.key.scope));
+
+      return verified;
+    } finally {
+      storage.close();
+    }
+  }
+}

@@ -6,13 +6,11 @@ separate implemented behavior from independent acceptance and provider operation
 
 ## Composition and authority
 
-`createApp({ auth })` composes the Vault and Cloud example routers and their OpenAPI operations
-under `/example`. The gateway adds `/api`. The executable supplies auth/database resources;
-importing the module opens no pool, listener, timer or network connection.
-The application without authentication does not mount the Example routers. The separate technical harness remains development/test only.
-`syntheticHybridPolicy` is an explicitly synthetic consumer example, not Nive
-configuration or a user-controlled reader-mode switch. Recovery `none` in that
-fixture does not choose a recovery policy for a real product.
+`createApp({ auth })` mounts the Vault router and its OpenAPI operations under
+`/vault`. The gateway adds `/api`. The executable owns authentication and database
+resources. Vault preserves the existing persisted policy identifier and manifest
+to keep enrolled devices and encrypted backups usable. The isolated integration
+fixture exercises the SaaS record adapter and inline scopes.
 
 The API stores a hash of the parsed complete manifest at tenant creation. A
 different manifest for an existing tenant returns `policy_migration_required`.

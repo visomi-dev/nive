@@ -3,16 +3,19 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 import { authSchema, createDatabase, type BackupObjects } from '@visomi-stack/backend-db';
-import type { MailTransport } from '@visomi-stack/backend-shared';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 import { createOperationId, syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import express from 'express';
+import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
 import { afterAll, beforeAll, beforeEach, expect, vi } from 'vitest';
 
 import type { SessionActor } from '../../../src/access/service';
 import { authConfig, createApp, createAuthentication } from '../../../src/app';
 import { principal } from '../../../src/auth/shared/identity';
 import { createBackupObjects } from '../../../src/db/s3-backup';
+
+import { createPersistenceFixtureRouter } from './persistence-router';
 
 export let postgres: Awaited<ReturnType<typeof testPostgres>>;
 export let resource: ReturnType<typeof createDatabase>;
@@ -23,8 +26,6 @@ let decorateBackup: ((objects: BackupObjects) => BackupObjects) | undefined;
 export let backupObjects: BackupObjects | undefined;
 export const vaultNotice = vi.fn<(scopeId: string, cursor: number) => Promise<void>>();
 export const pairingNotice = vi.fn<(userId: string) => Promise<void>>();
-export const cloudNotice = vi.fn<(userId: string) => Promise<void>>();
-export const cloudMail = vi.fn<MailTransport['send']>();
 
 export let s3Endpoint: string;
 
@@ -41,8 +42,6 @@ export const policy = structuredClone(syntheticHybridPolicy);
 beforeEach(async () => {
   vaultNotice.mockReset().mockResolvedValue(undefined);
   pairingNotice.mockReset().mockResolvedValue(undefined);
-  cloudNotice.mockReset().mockResolvedValue(undefined);
-  cloudMail.mockReset().mockResolvedValue(undefined);
 
   await resource.db.delete(authSchema.rateLimits);
 });
@@ -74,8 +73,6 @@ beforeAll(async () => {
     backupObjects = decorateBackup(
       createBackupObjects({
         NODE_ENV: 'test',
-        VISOMI_PERSISTENCE_EXAMPLE: 'true',
-        VISOMI_PERSISTENCE_DEMOS: 'true',
         ...s3.environment,
       })!,
     );
@@ -96,13 +93,18 @@ beforeAll(async () => {
       notifyDeviceApproval: async () => undefined,
       notifySession: async () => undefined,
       notifyUser: async () => undefined,
-      notifyCloud: cloudNotice,
       notifyVault: vaultNotice,
       notifyVaultPairing: pairingNotice,
     },
   });
 
-  server.on('request', createApp({ auth: authRuntime, exampleHarness: true, backupObjects }));
+  const host = express();
+
+  host.use(authRuntime.middleware);
+  host.use('/vault', createPersistenceFixtureRouter(authRuntime, backupObjects));
+  host.use(createApp({ auth: authRuntime, authMode: 'inherited', backupObjects }));
+  host.use(httpErrorHandler);
+  server.on('request', host);
 }, 120_000);
 
 afterAll(async () => {
@@ -193,7 +195,7 @@ export async function client(verified = true): Promise<Client> {
   };
 }
 
-export const base = (target: Target) => `/example/vault/tenants/${target.tenantId}/scopes/${target.scopeId}`;
+export const base = (target: Target) => `/vault/tenants/${target.tenantId}/scopes/${target.scopeId}`;
 export const collection = (target: Target, domain = 'operations') => `${base(target)}/domains/${domain}/records`;
 export const mutation = (title = 'Synthetic record', audience = 'owner') => ({
   kind: 'create',
@@ -207,7 +209,7 @@ export async function fixture() {
   const owner = await client();
   const member = await client();
   const outsider = await client();
-  const created = await owner.call('/example/vault/tenants', 'POST', {});
+  const created = await owner.call('/vault/tenants', 'POST', {});
 
   expect(created.status).toBe(200);
   const tenant = created.body as Target;

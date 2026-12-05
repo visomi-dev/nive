@@ -78,16 +78,8 @@ it('preserves an exact Vault review link across sign-in', () => {
   expect(safeReturnTo(`${target}#extra`, '/app/es/')).toBeNull();
 });
 
-it('preserves the Cloud return path without putting its link secret in auth URLs', () => {
-  const workspace = '/db-example/cloud/11111111-1111-4111-8111-111111111111/22222222-2222-4222-8222-222222222222';
-
-  expect(safeReturnTo(`/app/es${workspace}`, '/app/es/')).toBe(workspace);
-  expect(safeReturnTo('/db-example/cloud/join', '/app/es/')).toBe('/db-example/cloud/join');
-  expect(safeReturnTo('/db-example/cloud', '/app/es/')).toBe('/db-example/cloud');
-});
-
 it('preserves the Vault note destination and accepts only its three opaque identifiers', () => {
-  const workspace = '/db-example/vault';
+  const workspace = '/vault';
   const query =
     'tenantId=11111111-1111-4111-8111-111111111111&scopeId=22222222-2222-4222-8222-222222222222&objectId=33333333-3333-4333-8333-333333333333';
 
@@ -173,4 +165,14 @@ it('redirects an unavailable former full session to sign-in instead of looping t
   );
 
   expect(router.serializeUrl(result as ReturnType<Router['parseUrl']>)).toBe('/auth/sign-in?returnTo=%2Fhome');
+});
+
+it('returns to the inline agent review after reauthentication with only the request ID', () => {
+  const review = '/welcome/agent?requestId=11111111-1111-4111-8111-111111111111';
+  const base = '/app/en/';
+
+  expect(safeReturnTo(review, base)).toBe(review);
+  expect(safeReturnTo('/welcome/agent?signIn=1', base)).toBe('/welcome/agent?signIn=1');
+  expect(safeReturnTo(`${review}&code=000000`, base)).toBeNull();
+  expect(safeReturnTo('/welcome/agent?requestId=invalid', base)).toBeNull();
 });

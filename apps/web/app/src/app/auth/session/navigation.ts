@@ -5,8 +5,6 @@ import { Router, type CanActivateFn } from '@angular/router';
 import { Session } from './session';
 import type { SessionSnapshot } from './models';
 
-const uuidPathSegment = '[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}';
-const cloudReturnPath = new RegExp(`^/db-example/cloud(?:/(?:join|${uuidPathSegment}/${uuidPathSegment}))?$`);
 const vaultReturnUuid =
   /^(?:[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;
 
@@ -45,14 +43,14 @@ export function safeReturnTo(value: string | null, base: string): string | null 
 
   const pathname = path.split(/[?#]/, 1)[0];
 
-  const vaultPath = '/db-example/vault';
+  const vaultPath = '/vault';
 
   if (pathname === vaultPath || pathname === '/vault/unlock') {
     return vaultReturn(path, pathname, vaultPath);
   }
 
-  if (cloudReturnPath.test(pathname)) {
-    return path === pathname ? pathname : null;
+  if (pathname === '/welcome/agent') {
+    return agentReturn(path, pathname);
   }
 
   if (
@@ -64,6 +62,18 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   return accountReturn(path, pathname);
+}
+
+function agentReturn(path: string, pathname: string): string | null {
+  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
+  const requestId = searchParams.get('requestId');
+  const signIn = searchParams.get('signIn') === '1';
+
+  if (hash || searchParams.size > 1 || (searchParams.size && !signIn && !vaultReturnUuid.test(requestId ?? ''))) {
+    return null;
+  }
+
+  return searchParams.size ? `${pathname}?${searchParams}` : pathname;
 }
 
 function vaultReturn(path: string, pathname: string, vaultPath: string): string | null {

@@ -1,0 +1,197 @@
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-movements">
+  <h2 #heading appUI uiSize="md" tabindex="-1" id="personal-movements" i18n="@@personalMovements">Movements</h2>
+
+  @if (ledger(); as ledger) {
+    <div [hidden]="editing()">
+      <app-movement-editor [save]="save" />
+    </div>
+
+    @if (editing(); as entry) {
+      <app-movement-editor
+        [original]="entry"
+        [save]="save"
+        (saved)="finishEditing($event)"
+        (cancelled)="finishEditing(entry.id)"
+      />
+    }
+
+    @if (error(); as message) {
+      <p appUI role="alert">{{ message }}</p>
+    }
+
+    <p appUI role="status" [class.sr-only]="!saved()">
+      @if (saved() === 'add_transaction') {
+        <ng-container i18n="@@personalMovementSaved">Movement saved.</ng-container>
+      } @else if (saved()) {
+        <ng-container i18n="@@personalSaved">Saved in your personal vault.</ng-container>
+      }
+    </p>
+
+    <div class="grid gap-3">
+      <h3 appUI uiSize="sm" i18n="@@personalFilterMovements">Filter movements</h3>
+
+      <app-movement-filters [ledger]="ledger" [(month)]="month" [(selection)]="selection" />
+    </div>
+
+    @if (totals().length) {
+      <details>
+        <summary class="cursor-pointer font-medium" i18n="@@personalPeriodTotals">Balance breakdown</summary>
+
+        <ul class="mt-3 grid gap-3 sm:grid-cols-2">
+          @for (total of totals(); track total.id) {
+            <li class="min-w-0 wrap-anywhere">
+              <h3 appUI uiSize="sm">{{ total.name }}</h3>
+
+              <dl class="grid gap-1">
+                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@personalPeriodOpening">Starting balance</dt>
+
+                  <dd class="ms-auto max-w-full text-end tabular-nums">
+                    {{ total.opening | ledgerMoney: total.currency }}
+                  </dd>
+                </div>
+
+                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@personalPeriodChange">Net change</dt>
+
+                  <dd class="ms-auto max-w-full text-end tabular-nums">
+                    {{ total.change | ledgerMoney: total.currency }}
+                  </dd>
+                </div>
+
+                <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                  <dt i18n="@@personalPeriodClosing">Ending balance</dt>
+
+                  <dd class="ms-auto max-w-full text-end tabular-nums">
+                    {{ total.balanceMinor | ledgerMoney: total.currency }}
+                  </dd>
+                </div>
+
+                @if (total.matched !== undefined) {
+                  <div class="flex min-w-0 flex-wrap justify-between gap-x-3">
+                    <dt i18n="@@personalFilteredChange">From matching movements</dt>
+
+                    <dd class="ms-auto max-w-full text-end tabular-nums">
+                      {{ total.matched | ledgerMoney: total.currency }}
+                    </dd>
+                  </div>
+                }
+              </dl>
+            </li>
+          }
+        </ul>
+      </details>
+    }
+
+    <ul
+      class="divide-y divide-zinc-200 wrap-anywhere dark:divide-zinc-700"
+      aria-label="Movement list"
+      i18n-aria-label="@@personalMovementList"
+    >
+      @for (entry of rowsInView(); track entry.id) {
+        <li #row [id]="entry.id" tabindex="-1" class="grid gap-2 py-3 ui-focus-ring">
+          @let movement = entry.movement;
+          @let source = accounts().get(movement.accountId);
+          <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <div>
+              <span class="font-medium">{{ movementName(movement.kind) }}</span>
+              ·
+              <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+            </div>
+
+            @if (source) {
+              <span class="font-medium tabular-nums">
+                {{ movement.amountMinor | ledgerMoney: source.currency }}
+              </span>
+            }
+          </div>
+
+          <p appUI>
+            {{ source?.name }}
+            @if (movement.kind === 'transfer') {
+              <ng-container i18n="@@personalTransferTo">
+                → {{ accounts().get(movement.destinationId)?.name }}
+              </ng-container>
+            }
+            ·
+            @if (entry.category) {
+              {{ entry.category }}
+            } @else {
+              <span tone="muted" i18n="@@personalUncategorized">Uncategorized</span>
+            }
+          </p>
+
+          @if (movement.note) {
+            <p appUI tone="muted">{{ movement.note }}</p>
+          }
+
+          @if (entry.sources?.length) {
+            <div class="flex flex-wrap gap-2">
+              @for (source of entry.sources; track $index) {
+                <small>{{ sourceText(source) }}</small>
+              }
+            </div>
+          }
+
+          @if (entry.voided || entry.revision) {
+            <p appUI class="flex flex-wrap gap-2" tone="muted">
+              @if (entry.voided) {
+                <span i18n="@@personalMovementVoided">Void</span>
+              }
+
+              @if ((entry.revision ?? 0) > +!!entry.voided) {
+                <span i18n="@@personalEdited">Edited</span>
+              }
+            </p>
+          }
+
+          @if (!entry.voided) {
+            <div class="flex flex-wrap gap-2">
+              <button
+                appUI
+                type="button"
+                size="sm"
+                variant="secondary"
+                [disabled]="!canWrite() || !!editing()"
+                (click)="edit(entry)"
+                i18n="@@personalEdit"
+              >
+                Edit
+              </button>
+
+              <button
+                appUI
+                type="button"
+                size="sm"
+                variant="secondary"
+                [disabled]="!canWrite() || !!editing()"
+                (click)="voidMovement(entry.id)"
+                i18n="@@personalVoid"
+              >
+                Void
+              </button>
+            </div>
+          }
+
+          @if (entry.revision) {
+            <details>
+              <summary class="cursor-pointer font-medium" i18n="@@personalRevisionHistory">Revision history</summary>
+
+              <app-movement-history class="block pt-2" [entry]="entry" [accounts]="ledger.accounts" />
+            </details>
+          }
+        </li>
+      } @empty {
+        <li>
+          @if (ledger.movements.length) {
+            <ng-container i18n="@@personalNoMatchingMovements">No movements match these filters.</ng-container>
+          } @else {
+            <ng-container i18n="@@personalMovementsEmpty">No movements yet.</ng-container>
+          }
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+<app-ledger-confirmation />

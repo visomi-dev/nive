@@ -12,13 +12,13 @@ vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
 vi.mock('../../postgres', () => ({ stopTestPostgres: vi.fn() }));
 
 const owner = { pid: 991001, parentPid: 991002 };
-const cluster = { directory: '/synthetic/visomi-auth-test-owned', compose: { project: 'visomi-auth-test-owned' } };
+const cluster = { directory: '/synthetic/nive-test-owned', compose: { project: 'nive-test-owned' } };
 const missing = () => Object.assign(new Error('synthetic_missing'), { code: 'ENOENT' });
 let signal: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.resetAllMocks();
-  vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', '/synthetic/telemetry');
+  vi.stubEnv('E2E_TELEMETRY_DIR', '/synthetic/telemetry');
   vi.mocked(delay).mockResolvedValue(undefined);
   vi.mocked(readFile).mockImplementation(async (file) =>
     JSON.stringify(String(file).endsWith('owner.json') ? owner : cluster),
@@ -40,7 +40,7 @@ afterEach(() => {
 
 describe('owned E2E process teardown', () => {
   it('does nothing without an isolated run directory', async () => {
-    vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', undefined);
+    vi.stubEnv('E2E_TELEMETRY_DIR', undefined);
 
     await teardown();
 

@@ -1,59 +1,68 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { appendFileSync } from 'node:fs';
+import { open, writeFile, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
 import { SMTPServer } from 'smtp-server';
-import { Pool } from 'pg';
+import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 
 const noop = () => undefined;
 
 async function serve(): Promise<void> {
-  const directory = process.env['VISOMI_E2E_TELEMETRY_DIR'];
+  const directory = process.env['E2E_TELEMETRY_DIR'];
 
   if (!directory) {
     throw new Error('isolated_auth_directory_required');
   }
 
+  const { ports } = resolvePorts();
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
+  let childClosed: Promise<void> | undefined;
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
+  let mailbox: FileHandle | undefined;
+  const controller = new AbortController();
+  const { signal } = controller;
+  let stage = 'postgres';
   let resolveStopped: () => void = noop;
   const stopped = new Promise<void>((resolve) => {
     resolveStopped = resolve;
   });
   const stop = () => {
-    child?.kill('SIGTERM');
+    controller.abort();
     resolveStopped();
   };
 
-  process.once('SIGTERM', stop);
-  process.once('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+  process.stdin.once('end', stop);
+  process.stdin.resume();
 
   try {
-    const result1 = await testPostgres(join(directory, 'postgres.json'), 'web-gateway');
+    const resource = await testPostgres(join(directory, 'postgres.json'), 'web-gateway', signal);
 
-    postgres = result1;
-    const s3 = await testBackupS3(postgres.compose);
+    postgres = resource;
+    signal.throwIfAborted();
+    stage = 's3';
+    const s3 = await testBackupS3(postgres.compose, signal);
+
+    signal.throwIfAborted();
+    stage = 'receivers';
 
     await writeFile(join(directory, 's3.json'), JSON.stringify({ endpoint: s3.endpoint }));
 
-    const pool = new Pool({ connectionString: postgres.url });
-
-    try {
-      const rls = await readFile(join(workspaceRoot, 'libs/backend/db/tools/cloud-example-rls.sql'), 'utf8');
-
-      await pool.query(rls);
-    } finally {
-      await pool.end();
-    }
-
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
+
+    const capture = await open(join(directory, 'mailbox.jsonl'), 'a');
+
+    mailbox = capture;
 
     smtp = new SMTPServer({
       logger: false,
@@ -65,17 +74,29 @@ async function serve(): Promise<void> {
           raw += String(chunk);
         });
         stream.on('end', () => {
-          void appendFile(
-            join(directory, 'mailbox.jsonl'),
-            `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`,
-          )
-            .then(() => callback())
-            .catch(() => callback(new Error('synthetic_mail_unavailable')));
+          const entry = `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`;
+
+          try {
+            // Publish the message before acknowledging SMTP. The pre-opened fixture file avoids a separate async open.
+            appendFileSync(capture.fd, entry);
+          } catch {
+            callback(new Error('synthetic_mail_unavailable'));
+
+            return;
+          }
+
+          callback();
         });
       },
     });
 
-    await new Promise<void>((resolve) => smtp!.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>((resolve, reject) => {
+      smtp!.once('error', reject);
+      smtp!.listen(0, '127.0.0.1', () => {
+        smtp!.off('error', reject);
+        resolve();
+      });
+    });
 
     const smtpPort = ((smtp as unknown as { server: Server }).server.address() as { port: number }).port;
     const authorization = `Basic ${Buffer.from('gateway:synthetic-auth-ui-receiver').toString('base64')}`;
@@ -108,8 +129,13 @@ async function serve(): Promise<void> {
       receiveTrace(request, response).catch(() => response.destroy());
     });
 
-    await new Promise<void>((resolve) => otlp!.listen(0, '127.0.0.1', resolve));
+    const listening = once(otlp, 'listening');
 
+    otlp.listen(0, '127.0.0.1');
+
+    await listening;
+
+    signal.throwIfAborted();
     const otlpPort = (otlp.address() as AddressInfo).port;
 
     const gatewayArgs = [
@@ -118,18 +144,19 @@ async function serve(): Promise<void> {
       'dist/apps/web/gateway/main.js',
     ];
 
+    stage = 'gateway';
     child = spawn(process.execPath, gatewayArgs, {
       cwd: workspaceRoot,
-      stdio: 'inherit',
+      stdio: ['ignore', 'inherit', 'inherit'],
       env: {
         ...process.env,
         NODE_OPTIONS: '',
         NODE_ENV: 'test',
         HOST: '127.0.0.1',
-        PORT: '4204',
+        PORT: String(ports.e2eAuth),
         DATABASE_URL: postgres.url,
         REALTIME_REDIS_URL: '',
-        AUTH_ORIGIN: 'http://localhost:4204',
+        AUTH_ORIGIN: `http://localhost:${ports.e2eAuth}`,
         AUTH_RP_ID: 'localhost',
         SESSION_SECRET: 'synthetic-auth-ui-session-secret-32-bytes',
         AUTH_TRUST_PROXY: '127.0.0.1',
@@ -142,8 +169,6 @@ async function serve(): Promise<void> {
         SMTP_SECURE: 'false',
         SMTP_USER: '',
         SMTP_PASSWORD: '',
-        VISOMI_PERSISTENCE_EXAMPLE: 'true',
-        VISOMI_PERSISTENCE_DEMOS: 'true',
         ...s3.environment,
         PRIVATE_S3_ENDPOINT: 'https://t3.storageapi.dev',
         API_APP_PATH: '',
@@ -157,34 +182,49 @@ async function serve(): Promise<void> {
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
       },
     });
-    child.once('exit', () => resolveStopped());
-    child.once('error', () => resolveStopped());
+    childClosed = new Promise<void>((resolve) => {
+      child!.once('error', noop);
+      child!.once('close', () => resolve());
+    });
 
-    await stopped;
+    await Promise.race([stopped, childClosed]);
+
+    if (!signal.aborted) {
+      throw new Error('isolated_auth_gateway_exited');
+    }
+  } catch {
+    if (!signal.aborted) {
+      process.stderr.write(`isolated_auth_ui_startup_failed (${stage})\n`);
+      process.exitCode = 1;
+    }
   } finally {
-    process.off('SIGTERM', stop);
-    process.off('SIGINT', stop);
+    try {
+      if (child?.pid && child.exitCode === null && child.signalCode === null) {
+        child.kill('SIGTERM');
+      }
 
-    if (child?.exitCode === null) {
-      const exited = new Promise<void>((resolve) => child!.once('exit', () => resolve()));
+      await childClosed;
 
-      child.kill('SIGTERM');
+      const cleanup = await Promise.allSettled([
+        smtp && new Promise<void>((resolve) => smtp!.close(resolve)),
+        otlp && new Promise<void>((resolve) => otlp!.close(() => resolve())),
+        postgres?.stop(),
+      ]);
+      const closed = await Promise.allSettled([mailbox?.close()]);
 
-      await exited;
+      if ([...cleanup, ...closed].some(({ status }) => status === 'rejected')) {
+        process.stderr.write('isolated_auth_ui_cleanup_failed\n');
+        process.exitCode = 1;
+      }
+    } finally {
+      process.stdin.off('end', stop);
+      process.stdin.pause();
+      process.off('SIGTERM', stop);
+      process.off('SIGINT', stop);
     }
-
-    if (smtp) {
-      await new Promise<void>((resolve) => smtp!.close(resolve));
-    }
-
-    if (otlp) {
-      await new Promise<void>((resolve) => otlp!.close(() => resolve()));
-    }
-
-    await postgres?.stop();
   }
 }
 void serve().catch(() => {
-  process.stderr.write('isolated_auth_ui_startup_failed\n');
+  process.stderr.write('isolated_auth_ui_fixture_failed\n');
   process.exitCode = 1;
 });

@@ -1,4 +1,4 @@
-import { inject } from '@visomi-stack/backend-shared';
+import { inject, REALTIME_PUBLISHER, type RealtimePublisher } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
 import { requirePrincipal } from '../shared/http';
@@ -18,9 +18,10 @@ import type {
 export class DevicesController {
   private readonly devices = inject(Devices);
   private readonly responses = inject(SessionResponses);
+  private readonly realtime = inject<RealtimePublisher>(REALTIME_PUBLISHER, { optional: true });
 
   async requestApproval(request: Request, response: Response, input: RequestApprovalInput) {
-    const pending = await this.devices.request(request.sessionID, input.body.email);
+    const pending = await this.devices.request(request.sessionID, input.body.email, input.body.kind);
 
     response.status(201).json(pending);
   }
@@ -47,6 +48,10 @@ export class DevicesController {
     const user = await this.devices.consume(request.sessionID, input.body.requestId, input.body.userCode);
 
     await this.responses.send(request, response, user);
+
+    if (user.method === 'local-agent') {
+      void this.realtime?.notifyUser(user.id).catch(() => undefined);
+    }
   }
 
   async approve(request: Request, response: Response, input: ApproveInput) {

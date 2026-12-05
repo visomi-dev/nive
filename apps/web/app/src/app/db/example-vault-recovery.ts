@@ -13,16 +13,16 @@ import {
   restoreDeviceIdentity,
   type DeviceCustody,
 } from '@visomi-stack/web-frontend-db';
+import { readRecoveryText, writeRecoveryText } from '@visomi-stack/web-frontend-db';
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { readRecoveryText, writeRecoveryText } from './example-recovery-text';
 import {
   deliverScopeHistory,
   membershipChange,
   verifiedGrants,
-  type ExampleRoster,
+  type VaultRoster,
   type VerifiedMembership,
 } from './example-membership';
 
@@ -166,7 +166,7 @@ export async function readRecovery(
 
 export function requireRecoveryGeneration(
   authority: Awaited<ReturnType<typeof readRecovery>>,
-  registry: Pick<ExampleRoster, 'key'>,
+  registry: Pick<VaultRoster, 'key'>,
 ): void {
   if (authority.recipient.key.generation > registry.key.generation) {
     throw new VaultError('recovery-required');

@@ -1,0 +1,621 @@
+@let recovery = workspace.privateResource.recovery;
+@let recoveryUrl = recovery.recoveryDownload();
+
+<h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
+
+<section
+  class="mx-auto max-w-xl space-y-8 py-6"
+  [attr.aria-busy]="workspace.busy() && !recoveryUrl && !workspace.vaultReady()"
+>
+  @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
+  @if (workspace.loading() && !workspace.canUnlockPin()) {
+    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+  } @else if (!workspace.canUnlockPin()) {
+    <p role="status" i18n="@@vaultBackupUnavailable">The Vault backup service is unavailable right now.</p>
+  } @else if (!workspace.target()) {
+    @if (workspace.workspaces(); as workspaces) {
+      @if (workspaces.items.length) {
+        <section class="grid gap-3" aria-labelledby="existing-vaults">
+          <h2 appUI id="existing-vaults" i18n="@@vaultExistingWorkspaces">Your vaults</h2>
+
+          <ul class="grid gap-3">
+            @for (item of workspaces.items; track item.scopeId) {
+              <li class="min-w-0">
+                <article appUI padding="sm">
+                  <div class="grid gap-1">
+                    <h3 appUI uiSize="sm" i18n="@@vaultWorkspaceTitle">
+                      Vault ·
+                      <time [attr.datetime]="item.createdAt">{{ item.createdAt | date: 'medium' }}</time>
+                    </h3>
+
+                    <p appUI tone="muted" class="min-w-0">
+                      <span class="block truncate" [attr.title]="item.scopeId" i18n="@@exampleWorkspaceReference">
+                        ID {{ item.scopeId }}
+                      </span>
+                    </p>
+                  </div>
+
+                  @let confirmingDelete = item.owner && workspace.deleting()?.scopeId === item.scopeId;
+                  @if (confirmingDelete) {
+                    <p appUI i18n="@@vaultDeleteWarning">
+                      Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies
+                      already saved on devices may remain.
+                    </p>
+                  }
+
+                  <div class="flex flex-wrap gap-2">
+                    <button
+                      appUI
+                      type="button"
+                      class="w-full sm:w-fit"
+                      [disabled]="workspace.busy() || item.deletingBackup"
+                      (click)="workspace.openWorkspace(item)"
+                      i18n="@@vaultOpenWorkspace"
+                    >
+                      Open vault
+                    </button>
+
+                    @if (confirmingDelete) {
+                      <button
+                        appUI
+                        variant="danger"
+                        type="button"
+                        class="w-full sm:w-fit"
+                        [disabled]="workspace.busy()"
+                        (click)="workspace.deleteSelected()"
+                        i18n="@@vaultDeleteConfirm"
+                      >
+                        Permanently delete this vault
+                      </button>
+
+                      <button
+                        appUI
+                        variant="secondary"
+                        type="button"
+                        class="w-full sm:w-fit"
+                        [disabled]="workspace.busy()"
+                        (click)="workspace.deleting.set(null)"
+                        i18n="@@vaultDeleteCancel"
+                      >
+                        Cancel
+                      </button>
+                    } @else if (item.owner) {
+                      <button
+                        appUI
+                        variant="secondary"
+                        type="button"
+                        class="w-full sm:w-fit"
+                        [disabled]="workspace.busy()"
+                        (click)="workspace.deleting.set(item)"
+                      >
+                        <span class="text-red-700 dark:text-red-300" i18n="@@vaultDelete">Delete vault</span>
+                      </button>
+                    }
+                  </div>
+                </article>
+              </li>
+            }
+          </ul>
+
+          @if (workspaces.next; as next) {
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              class="w-full sm:w-fit"
+              [disabled]="workspace.busy()"
+              (click)="workspace.discoverWorkspaces(next)"
+              i18n="@@exampleMoreWorkspaces"
+            >
+              Show more workspaces
+            </button>
+          }
+        </section>
+      }
+
+      @if (workspace.objectBackups()) {
+        <button
+          appUI
+          type="button"
+          class="w-full sm:w-fit"
+          [disabled]="workspace.busy()"
+          (click)="workspace.createWorkspace()"
+        >
+          @if (workspaces.pendingSetup) {
+            <span i18n="@@vaultResumeSetup">Continue vault setup</span>
+          } @else if (workspaces.items.length) {
+            <span i18n="@@vaultCreateAnother">Create another vault</span>
+          } @else {
+            <span i18n="@@vaultDemoSetup">Set up my vault</span>
+          }
+        </button>
+      } @else if (!workspaces.items.length) {
+        <p role="status" i18n="@@vaultBackupStorageDisabled">
+          Vault backups are unavailable right now. Try again later.
+        </p>
+      }
+    } @else if (workspace.notice()) {
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        class="w-full sm:w-fit"
+        [disabled]="workspace.busy()"
+        (click)="workspace.discoverWorkspaces()"
+        i18n="@@exampleRetryWorkspaces"
+      >
+        Retry loading workspaces
+      </button>
+    } @else {
+      <p role="status" i18n="@@exampleLoadingWorkspaces">Loading workspaces…</p>
+    }
+  } @else if (recoveryUrl) {
+    <section appUI="card" aria-labelledby="vault-recovery-heading">
+      @if (!workspace.enrolled()) {
+        <p appUI tone="muted" i18n="@@vaultSetupProgressRecovery">Step 2 of 3</p>
+      }
+
+      <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
+        Save your recovery key
+      </h2>
+
+      <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
+        Keep this key somewhere safe outside this device. You’ll need it to recover this vault if you lose access to
+        your devices.
+      </p>
+
+      @if (!prefersRecoveryCopy() || recovery.copyStatus() === 'failed') {
+        <a
+          appUI="button"
+          class="w-full sm:w-fit"
+          [variant]="prefersRecoveryCopy() ? 'secondary' : 'primary'"
+          [href]="recoveryUrl"
+          [download]="'vault-recovery-' + workspace.target()?.scopeId + '.txt'"
+          (click)="recovery.recoverySaved.set(true)"
+          i18n="@@vaultDownloadRecovery"
+        >
+          Download recovery key (.txt)
+        </a>
+      }
+
+      <button
+        appUI
+        [variant]="prefersRecoveryCopy() ? 'primary' : 'secondary'"
+        type="button"
+        class="w-full sm:w-fit"
+        aria-describedby="vault-recovery-copy-help"
+        (click)="copyRecoveryKey()"
+        i18n="@@vaultCopyRecovery"
+      >
+        Copy recovery key
+      </button>
+
+      <p appUI tone="muted" id="vault-recovery-copy-help" i18n="@@vaultCopyRecoveryHelp">
+        After copying, paste it into your password manager or notes.
+      </p>
+
+      <div class="grid gap-2">
+        <p appUI tone="muted" id="vault-recovery-confirm-help" role="status">
+          @if (recovery.copyStatus() === 'failed') {
+            <ng-container i18n="@@vaultCopyRecoveryFailed">
+              Couldn’t copy the recovery key. You can download it instead.
+            </ng-container>
+          } @else if (recovery.copyStatus() === 'copied') {
+            <ng-container i18n="@@vaultRecoveryCopied">Recovery key copied.</ng-container>
+          } @else if (recovery.recoverySaved()) {
+            <ng-container i18n="@@vaultRecoveryConfirmReady">Confirm once you’ve saved the key.</ng-container>
+          } @else if (prefersRecoveryCopy()) {
+            <ng-container i18n="@@vaultRecoveryConfirmCopyHelp">Copy the key to enable confirmation.</ng-container>
+          } @else {
+            <ng-container i18n="@@vaultRecoveryConfirmHelp">
+              Download or copy the key to enable confirmation.
+            </ng-container>
+          }
+        </p>
+
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          class="w-full sm:w-fit"
+          aria-describedby="vault-recovery-confirm-help"
+          [disabled]="!recovery.recoverySaved()"
+          (click)="confirmRecovery()"
+          i18n="@@vaultConfirmRecovery"
+        >
+          I saved my recovery key
+        </button>
+      </div>
+    </section>
+  } @else if (configuredVaultLocked) {
+    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+  } @else if (workspace.canInitialize()) {
+    <section appUI="card" aria-labelledby="vault-setup-heading">
+      <p appUI tone="muted" i18n="@@vaultSetupProgressMethod">Step 1 of 3</p>
+
+      @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();
+      <h2 appUI uiSize="sm" id="vault-setup-heading">
+        @if (enteringPin) {
+          <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultSetupMethodTitle">Choose an unlock method</ng-container>
+        }
+      </h2>
+
+      @if (workspace.showPrf() && !enteringPin) {
+        <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">
+          Use a passkey already registered to this account.
+        </p>
+
+        <button
+          appUI
+          type="button"
+          class="w-full sm:w-fit"
+          #passkeySetupButton
+          aria-describedby="vault-passkey-help"
+          [disabled]="workspace.busy()"
+          (click)="workspace.unlock(true)"
+          i18n="@@vaultPrfSetup"
+        >
+          Set up with a passkey
+        </button>
+
+        @if (!workspace.hasBinding()) {
+          <div class="flex items-center gap-3">
+            <hr appUI class="flex-1" aria-hidden="true" />
+
+            <span appUI tone="muted" i18n="@@vaultSetupOr">or</span>
+
+            <hr appUI class="flex-1" aria-hidden="true" />
+          </div>
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-full sm:w-fit"
+            [disabled]="workspace.busy()"
+            (click)="choosePinSetup()"
+          >
+            <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
+          </button>
+        }
+      } @else if (workspace.showPin()) {
+        @if (workspace.capabilities.prf() === 'unavailable') {
+          <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
+        }
+
+        <div appUI="alert" tone="warning" id="vault-pin-warning" i18n="@@vaultPinRisk">
+          Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a
+          passkey.
+        </div>
+
+        <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">
+          Setup requires a connection. After setup, you can unlock offline if you’re already signed in.
+        </p>
+
+        @if (enteringPin) {
+          <form
+            class="grid gap-4"
+            aria-describedby="vault-pin-warning"
+            (submit)="$event.preventDefault(); workspace.unlockWithPin(true)"
+          >
+            <ng-container [ngTemplateOutlet]="localPin" />
+
+            @if (!workspace.resumingPinSetup()) {
+              <ng-container [ngTemplateOutlet]="confirmPin" />
+            }
+
+            <button
+              appUI
+              type="submit"
+              class="mt-2 w-full sm:w-fit"
+              [disabled]="workspace.busy()"
+              i18n="@@vaultPinSetup"
+            >
+              Set up with PIN
+            </button>
+          </form>
+
+          @if (workspace.showPrf()) {
+            <button
+              appUI
+              type="button"
+              variant="ghost"
+              uiSize="sm"
+              class="mt-2 self-center underline sm:self-start"
+              [disabled]="workspace.busy()"
+              (click)="choosePasskeySetup()"
+              i18n="@@vaultAlternativePasskey"
+            >
+              Use a passkey instead
+            </button>
+          }
+        } @else {
+          <button
+            appUI
+            type="button"
+            class="w-full sm:w-fit"
+            aria-describedby="vault-pin-warning"
+            [disabled]="workspace.busy()"
+            (click)="choosePinSetup()"
+          >
+            <span i18n="@@vaultDemoUsePin">Use a PIN on this device</span>
+          </button>
+        }
+      }
+    </section>
+  } @else {
+    @if (workspace.vaultReady() && returnToAgent()) {
+      <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
+    } @else if (workspace.vaultReady()) {
+      <a appUI="button" routerLink="/personal" [queryParams]="{ setup: personalSetup() }" i18n="@@vaultOpenPersonal">
+        Open personal finances
+      </a>
+    } @else if (workspace.canPair() && !workspace.hasBinding()) {
+      <section appUI="card">
+        <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
+          To open the vault in this browser, link it from a device that can open your vault or use your saved recovery
+          key in Vault devices.
+        </p>
+
+        <ng-container [ngTemplateOutlet]="linkDevice" />
+      </section>
+    }
+
+    @if (workspace.vaultReady()) {
+      <section class="grid gap-3" aria-labelledby="vault-access-heading">
+        <h2 appUI uiSize="sm" id="vault-access-heading" tabindex="-1" #accessHeading i18n="@@vaultAccessHeading">
+          Vault access
+        </h2>
+
+        @let access = workspace.privateResource.membership();
+        @if (access) {
+          <ul class="grid gap-2">
+            @for (member of accessMembers(); track member.id) {
+              <li class="min-w-0">
+                <article appUI padding="sm">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0 flex-1 basis-full sm:basis-48">
+                      <p appUI>
+                        @if (member.current) {
+                          <span i18n="@@vaultThisMember">This device (this browser)</span>
+                        } @else if (member.kind === 'recovery') {
+                          <span i18n="@@vaultRecoveryMember">Recovery key</span>
+                        } @else {
+                          <span i18n="@@vaultOtherMember">Another device</span>
+                        }
+                      </p>
+
+                      <p appUI tone="muted" [id]="'vault-member-' + member.id">
+                        <span class="block truncate" [attr.title]="member.id">{{ member.id }}</span>
+                      </p>
+
+                      @if (member.approvedAt) {
+                        <p appUI tone="muted" i18n="@@vaultMemberApproved">
+                          Approved {{ member.approvedAt | date: 'mediumDate' }}
+                        </p>
+                      } @else {
+                        <p appUI tone="muted" i18n="@@vaultMemberDateUnavailable">Approval date unavailable</p>
+                      }
+                    </div>
+
+                    @if (!member.current && member.kind === 'device' && access.registry.phase === 'ready') {
+                      <button
+                        appUI
+                        variant="secondary"
+                        type="button"
+                        class="w-full sm:w-fit"
+                        aria-haspopup="dialog"
+                        aria-controls="vault-access-dialog"
+                        [attr.aria-describedby]="'vault-member-' + member.id"
+                        #accessTrigger
+                        [id]="'vault-revoke-' + member.id"
+                        (click)="reviewAccess(accessTrigger, member.id)"
+                        i18n="@@vaultRevokeMember"
+                      >
+                        Revoke device
+                      </button>
+                    }
+                  </div>
+
+                  @if (member === recoveryMember()) {
+                    <ng-container [ngTemplateOutlet]="manageRecovery" />
+                  }
+                </article>
+              </li>
+            }
+          </ul>
+
+          @if (access.registry.phase === 'rotating') {
+            <button
+              appUI
+              variant="secondary"
+              type="button"
+              class="w-full sm:w-fit"
+              aria-haspopup="dialog"
+              aria-controls="vault-access-dialog"
+              #accessTrigger
+              id="vault-finish-securing"
+              (click)="reviewAccess(accessTrigger)"
+              i18n="@@vaultFinishSecuring"
+            >
+              Finish securing this vault
+            </button>
+          }
+        }
+
+        <dialog
+          appUI
+          #accessDialog="appUIDialog"
+          id="vault-access-dialog"
+          aria-labelledby="vault-access-decision"
+          (cancel)="cancelAccess($event)"
+        >
+          @if (decision(); as review) {
+            <div class="grid gap-4">
+              <h3 appUI uiSize="sm" id="vault-access-decision" i18n="@@vaultConfirmSecuring">Secure this vault</h3>
+
+              @if (review.affected.length) {
+                <p appUI i18n="@@vaultConfirmAffected">
+                  The devices and recovery keys listed below will lose access to new data.
+                </p>
+
+                <ul class="list-disc ps-5">
+                  @for (id of review.affected; track id) {
+                    <li class="break-all">{{ id }}</li>
+                  }
+                </ul>
+              }
+
+              <p appUI i18n="@@vaultConfirmRecoveryReplacement">
+                Vault security will change. Save a new recovery file when prompted because earlier files will stop
+                working.
+              </p>
+
+              @if (accessError()) {
+                <div appUI="alert" tone="warning" role="alert" i18n="@@vaultAccessRetry">
+                  Vault access could not be updated. Close this dialog and review the current list before trying again.
+                </div>
+              }
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  appUI
+                  variant="secondary"
+                  type="button"
+                  class="w-full sm:w-fit"
+                  (click)="closeAccess(accessDialog)"
+                  [disabled]="accessSubmitting()"
+                  i18n="@@vaultAccessCancel"
+                >
+                  Cancel
+                </button>
+
+                <button
+                  appUI
+                  type="button"
+                  class="w-full sm:w-fit"
+                  [disabled]="workspace.busy() || accessError()"
+                  (click)="confirmAccess(accessDialog)"
+                  i18n="@@vaultAccessConfirm"
+                >
+                  Confirm
+                </button>
+              </div>
+            </div>
+          }
+        </dialog>
+
+        @if (!recoveryMember()) {
+          <ng-container [ngTemplateOutlet]="manageRecovery" />
+        }
+
+        @if (workspace.canPair()) {
+          <div appUI="card" padding="sm" class="items-start">
+            <p appUI tone="muted" i18n="@@vaultLinkDeviceHelp">Open this vault on another device.</p>
+
+            <ng-container [ngTemplateOutlet]="linkDevice" />
+          </div>
+        }
+      </section>
+    }
+  }
+
+  @if (workspace.notice()) {
+    <p role="status" aria-live="polite">{{ workspace.notice() }}</p>
+  }
+</section>
+
+<ng-template #localPin>
+  <app-field
+    control-id="vault-pin"
+    label="Local unlock PIN"
+    i18n-label="@@vaultPinLabel"
+    description="6 digits"
+    i18n-description="@@vaultPinLength"
+  >
+    <app-pin-input
+      #localPinControl
+      required
+      [digits]="6"
+      [disabled]="workspace.busy()"
+      [value]="workspace.pinDraft()"
+      (valueChange)="workspace.pinDraft.set($event)"
+    />
+  </app-field>
+</ng-template>
+
+<ng-template #confirmPin>
+  <app-field control-id="vault-pin-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+    <app-pin-input
+      required
+      [digits]="6"
+      [disabled]="workspace.busy()"
+      [value]="workspace.pinConfirmation()"
+      (valueChange)="workspace.pinConfirmation.set($event)"
+    />
+  </app-field>
+</ng-template>
+
+<ng-template #linkDevice>
+  <a
+    appUI="button"
+    variant="secondary"
+    class="w-full sm:w-fit"
+    routerLink="/security"
+    [queryParams]="workspace.pairingParams()"
+    i18n="@@vaultLinkDevice"
+  >
+    Link a device
+  </a>
+</ng-template>
+
+<ng-template #manageRecovery>
+  @if (canEnrollRecovery()) {
+    @if (needsRecoveryFile()) {
+      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save a new recovery file. Earlier files no longer work.</p>
+    }
+
+    <details appUI [open]="needsRecoveryFile()">
+      <summary i18n="@@vaultManageRecovery">Manage recovery key</summary>
+
+      <div class="grid gap-3">
+        <p appUI tone="muted" i18n="@@vaultAddRecoveryHelp">
+          Save a recovery key for this vault while you can open it.
+        </p>
+
+        @if (workspace.primaryPin()) {
+          <app-field control-id="recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-pin-input
+              [digits]="6"
+              [disabled]="workspace.busy()"
+              [value]="workspace.recoveryPin()"
+              (valueChange)="workspace.recoveryPin.set($event)"
+            />
+          </app-field>
+        }
+
+        <button
+          appUI
+          variant="secondary"
+          type="button"
+          class="w-full sm:w-fit"
+          [disabled]="workspace.busy()"
+          (click)="workspace.enrollRecovery()"
+          i18n="@@vaultAddRecovery"
+        >
+          Set up a recovery key
+        </button>
+      </div>
+    </details>
+  }
+</ng-template>
+
+<ng-template #pinWarning>
+  <ng-container i18n="@@vaultPinWarning">
+    If passkeys aren’t supported, you can use a 6-digit PIN. Anyone with a copy of your encrypted data can try every PIN
+    offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock offline if you’re
+    already signed in.
+  </ng-container>
+</ng-template>

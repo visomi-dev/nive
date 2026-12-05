@@ -32,11 +32,11 @@ import type { DatabaseHttp } from '../shared/db/http';
 
 import type { ExamplePairingEnrollment } from './example-pairing-enrollment';
 import type { ExamplePairingPasskey } from './example-pairing-passkey';
-import type { ExampleRoster } from './example-membership';
+import type { VaultRoster } from './example-membership';
 import { requestPairingProof, refreshPairingProof } from './example-pairing-proof';
 import { readRecovery, requireRecoveryGeneration } from './example-vault-recovery';
-import { registeredVaultMethod } from './example-vault-enrollment';
-import { exampleLocalKey, examplePrivatePath, vaultReviewParams, type ExampleTarget } from './example-contracts';
+import { registeredVaultMethod } from './vault-enrollment';
+import { vaultLocalKey, vaultPrivatePath, vaultReviewParams, type VaultTarget } from './vault-contracts';
 
 const verifiedPairingSchema = z.strictObject({
   requestId: protocolIdSchema,
@@ -47,19 +47,19 @@ const verifiedPairingSchema = z.strictObject({
 type VerifiedPairing = z.infer<typeof verifiedPairingSchema>;
 
 export class ExamplePairingDraft {
-  private preparedRequest?: { ownerId: string; roster: ExampleRoster; credentialIds?: readonly string[] };
+  private preparedRequest?: { ownerId: string; roster: VaultRoster; credentialIds?: readonly string[] };
 
   readonly dedicated = signal(false);
 
   constructor(
-    private readonly target: ExampleTarget,
+    private readonly target: VaultTarget,
     private readonly view: Window,
     private readonly router: Router,
     private readonly location: Location,
     private readonly api: DatabaseHttp,
   ) {}
 
-  prepare(ownerId: string, roster: ExampleRoster, credentialIds?: readonly string[]): void {
+  prepare(ownerId: string, roster: VaultRoster, credentialIds?: readonly string[]): void {
     this.preparedRequest = { ownerId, roster, credentialIds };
   }
 
@@ -261,7 +261,7 @@ export class ExamplePairingDraft {
 
   async publish(context: WrappingContext, proof: DeviceProof, abortSignal: AbortSignal) {
     const published = await this.api
-      .vault(`${examplePrivatePath(this.target)}/devices/pairing`, proof, abortSignal)
+      .vault(`${vaultPrivatePath(this.target)}/devices/pairing`, proof, abortSignal)
       .catch((error: unknown) => {
         if (this.retired(error)) {
           this.save(context);
@@ -309,7 +309,7 @@ export class ExamplePairingDraft {
 
   private recoveryAuthority(recovery: File | string | null, ownerId: string) {
     return recovery
-      ? readRecovery(recovery, exampleLocalKey(this.target), ownerId, this.view.location.origin)
+      ? readRecovery(recovery, vaultLocalKey(this.target), ownerId, this.view.location.origin)
       : undefined;
   }
 
@@ -318,7 +318,7 @@ export class ExamplePairingDraft {
     custody: Awaited<ReturnType<VaultSession['device']>>,
     options: {
       draft: ReturnType<ExamplePairingDraft['readDraft']>;
-      registry: ExampleRoster;
+      registry: VaultRoster;
       abortSignal: AbortSignal;
       backed: boolean;
       enrolled: boolean;
@@ -334,7 +334,7 @@ export class ExamplePairingDraft {
 
     const keys = await custody.publicKeys();
 
-    return requestPairingProof(this.api, examplePrivatePath(this.target), custody, {
+    return requestPairingProof(this.api, vaultPrivatePath(this.target), custody, {
       ownerId: context.ownerId,
       deviceId: context.deviceId,
       keys,

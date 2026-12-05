@@ -15,7 +15,7 @@ import type { ClientDatabase } from '../shared/db/database';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { exampleLocalKey, examplePrivatePath } from './example-contracts';
+import { vaultLocalKey, vaultPrivatePath } from './vault-contracts';
 import {
   membershipChange,
   readVaultMembership,
@@ -31,9 +31,9 @@ async function fixture(enrolled: boolean, method: WrappingContext['method'] = 'p
   const identity = await devices.createIdentity();
   const keys = await devices.publicKeys(identity);
   const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: crypto.randomUUID() };
-  const path = examplePrivatePath(target);
+  const path = vaultPrivatePath(target);
   const binding: WrappingContext = {
-    key: { ...exampleLocalKey(target), generation: 1 },
+    key: { ...vaultLocalKey(target), generation: 1 },
     ownerId: crypto.randomUUID(),
     deviceId: crypto.randomUUID(),
     origin: 'https://vault.example.test',

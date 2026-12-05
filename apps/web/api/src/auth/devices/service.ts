@@ -12,7 +12,7 @@ import {
   lockIdentity,
   lockSession,
   principal,
-  requireFull,
+  requireFullBrowser,
   type Principal,
   type Transaction,
 } from '../shared/identity';
@@ -55,13 +55,14 @@ export class Devices {
   private readonly proofs = inject(Flows);
   private readonly realtime = inject<RealtimePublisher>(REALTIME_PUBLISHER, { optional: true });
 
-  async request(sid: string, emailInput: string) {
+  async request(sid: string, emailInput: string, kind: (typeof deviceApprovals.$inferSelect)['kind'] = 'browser') {
     const email = normalizeEmail(emailInput);
 
     await this.proofs.limit('device-request', email, 5);
 
     const id = randomUUID();
     const userCode = pin();
+    const expiresAt = new Date(Date.now() + this.config.flowMaxAge);
 
     await this.database.transaction(async (tx) => {
       await lockSession(tx, sid);
@@ -69,13 +70,14 @@ export class Devices {
       await tx.insert(deviceApprovals).values({
         id,
         email,
+        kind,
         sessionId: sid,
         codeHash: digest(this.config.secret, `device:${id}`, userCode),
-        expiresAt: new Date(Date.now() + this.config.flowMaxAge),
+        expiresAt,
       });
     });
 
-    return { requestId: id, userCode, expiresAt: new Date(Date.now() + this.config.flowMaxAge) };
+    return { requestId: id, userCode, expiresAt };
   }
 
   async status(sid: string, id: string) {
@@ -96,7 +98,7 @@ export class Devices {
   }
 
   async review(sid: string, current: Express.User, id: string) {
-    requireFull(current);
+    requireFullBrowser(current);
 
     return this.database.transaction(async (tx) => {
       const user = await lockIdentity(tx, sid, current);
@@ -115,12 +117,12 @@ export class Devices {
         throw unavailable();
       }
 
-      return { requestId: id, status: request.status, expiresAt: request.expiresAt };
+      return { requestId: id, status: request.status, expiresAt: request.expiresAt, kind: request.kind };
     });
   }
 
   async decide(sid: string, current: Express.User, id: string, approve: boolean, code: string) {
-    const full = requireFull(current);
+    const full = requireFullBrowser(current);
 
     requireFresh(current, this.config);
 
@@ -243,6 +245,10 @@ export class Devices {
 
       if (!consumed) {
         throw unavailable();
+      }
+
+      if (consumed.kind === 'local-agent') {
+        return principal(user, 'local-agent');
       }
 
       const grantId = randomUUID();

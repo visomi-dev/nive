@@ -1,0 +1,263 @@
+import { z } from 'zod';
+
+import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
+import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
+import {
+  accountInput,
+  addAccount,
+  archiveAccount,
+  categorizeMovement,
+  editMovement,
+  ledgerLabel,
+  ledgerMovement,
+  movementChanges,
+  movementInput,
+  periodBudget,
+  postMovement,
+  renameAccount,
+  setBudget,
+  voidMovement,
+  type Ledger,
+  type writeReference,
+} from './ledger';
+
+export const financeOperations = {
+  add_account: z.strictObject({
+    kind: z.literal('add_account'),
+    account: accountInput,
+    accountId: z.uuid().optional(),
+  }),
+  rename_account: z.strictObject({ kind: z.literal('rename_account'), accountId: z.uuid(), name: ledgerLabel }),
+  archive_account: z.strictObject({ kind: z.literal('archive_account'), accountId: z.uuid() }),
+  add_transaction: z.strictObject({
+    kind: z.literal('add_transaction'),
+    movementId: z.uuid().optional(),
+    movement: movementInput,
+    category: ledgerLabel.optional(),
+  }),
+  edit_transaction: z.strictObject({
+    kind: z.literal('edit_transaction'),
+    movementId: z.uuid(),
+    changes: movementChanges,
+  }),
+  categorize_transaction: z.strictObject({
+    kind: z.literal('categorize_transaction'),
+    movementId: z.uuid(),
+    category: ledgerLabel.nullable(),
+  }),
+  void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
+  set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
+};
+
+export const financeOperation = z.discriminatedUnion('kind', [
+  financeOperations.add_account,
+  financeOperations.rename_account,
+  financeOperations.archive_account,
+  financeOperations.add_transaction,
+  financeOperations.edit_transaction,
+  financeOperations.categorize_transaction,
+  financeOperations.void_transaction,
+  financeOperations.set_budget,
+]);
+export type FinanceOperation = z.infer<typeof financeOperation>;
+
+export const changePlanSchema = z.strictObject({
+  requestId: z.uuid(),
+  operations: z.array(financeOperation).min(1).max(2300),
+});
+export type ChangePlan = z.infer<typeof changePlanSchema>;
+export type ReviewPlan = { kind: 'bootstrap'; plan: BootstrapPlan } | { kind: 'changes'; plan: ChangePlan };
+
+export function serializeChangePlan(plan: ChangePlan): string {
+  return canonicalFinanceInput(changePlanSchema.parse(plan));
+}
+
+export function changePlanDigest(plan: ChangePlan): Promise<string> {
+  return sha256(serializeChangePlan(plan));
+}
+
+const labels: Record<FinanceOperation['kind'], string> = {
+  add_account: 'Add account',
+  rename_account: 'Rename account',
+  archive_account: 'Archive account',
+  add_transaction: 'Add transaction',
+  edit_transaction: 'Edit transaction',
+  categorize_transaction: 'Categorize transaction',
+  void_transaction: 'Void transaction',
+  set_budget: 'Set budget',
+};
+
+export function changePlanSummary({ operations }: ChangePlan): string {
+  const counts = new Map<string, number>();
+
+  for (const operation of operations) {
+    const label = labels[operation.kind];
+
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+  }
+
+  return [...counts].map(([label, count]) => `${label} × ${count}`).join(', ');
+}
+
+export function changePlanListing(plan: ChangePlan): string[] {
+  return plan.operations.map(({ kind, ...details }) => `${labels[kind]} ${reviewLine(details)}`);
+}
+
+export async function reviewDetails(review: ReviewPlan) {
+  if (review.kind === 'bootstrap') {
+    const digest = await bootstrapDigest(review.plan);
+
+    return {
+      digest,
+      summary: bootstrapSummary(review.plan),
+      listing: bootstrapListing(review.plan),
+    };
+  }
+
+  const digest = await changePlanDigest(review.plan);
+
+  return {
+    digest,
+    summary: changePlanSummary(review.plan),
+    listing: changePlanListing(review.plan),
+  };
+}
+
+export function localCalendarDate(now: Date): string {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
+    .join('-');
+}
+
+function calendarMonthIndex(date: string): number {
+  const [year, month] = date.split('-').map(Number);
+
+  return year * 12 + month;
+}
+
+export function classifyFinanceChange(
+  ledger: Ledger,
+  operations: readonly FinanceOperation[],
+  today: string,
+): 'daily' | 'sensitive' {
+  if (operations.length > 1) {
+    return 'sensitive';
+  }
+
+  const [operation] = operations;
+
+  if (!operation) {
+    return 'daily';
+  }
+
+  switch (operation.kind) {
+    case 'archive_account':
+    case 'void_transaction':
+      return 'sensitive';
+    case 'edit_transaction': {
+      const { accountId, destinationId, amountMinor, date } = operation.changes;
+
+      if ([accountId, destinationId, amountMinor, date].every((value) => value === undefined)) {
+        return 'daily';
+      }
+
+      const currentMonth = calendarMonthIndex(z.iso.date().parse(today));
+      const previousMonth = currentMonth - 1;
+      const originalDate = ledgerMovement(ledger, operation.movementId).movement.date;
+      const originalMonth = calendarMonthIndex(originalDate);
+      const proposedMonth = calendarMonthIndex(date ?? originalDate);
+      const originalInWindow = originalMonth >= previousMonth && originalMonth <= currentMonth;
+      const proposedInWindow = proposedMonth >= previousMonth && proposedMonth <= currentMonth;
+
+      return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
+    }
+    default:
+      return 'daily';
+  }
+}
+
+export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: string) {
+  const existing = ledger.history?.find((entry) => entry.requestId === requestId);
+
+  if (existing && existing.digest !== digest) {
+    throw new Error('request_conflict');
+  }
+
+  return existing?.results;
+}
+
+export function applyFinanceOperation(
+  ledger: Ledger,
+  operation: FinanceOperation,
+  newId: () => string,
+): {
+  ledger: Ledger;
+  reference: z.infer<typeof writeReference>;
+} {
+  switch (operation.kind) {
+    case 'add_account': {
+      const accountId = operation.accountId ?? newId();
+
+      return { ledger: addAccount(ledger, accountId, operation.account), reference: { accountId } };
+    }
+    case 'rename_account':
+      return {
+        ledger: renameAccount(ledger, operation.accountId, operation.name),
+        reference: { accountId: operation.accountId },
+      };
+    case 'archive_account':
+      return { ledger: archiveAccount(ledger, operation.accountId), reference: { accountId: operation.accountId } };
+    case 'add_transaction': {
+      const movementId = operation.movementId ?? newId();
+
+      return {
+        ledger: postMovement(ledger, movementId, operation.movement, undefined, operation.category),
+        reference: { movementId },
+      };
+    }
+    case 'edit_transaction':
+      return {
+        ledger: editMovement(ledger, operation.movementId, operation.changes),
+        reference: { movementId: operation.movementId },
+      };
+    case 'categorize_transaction':
+      return {
+        ledger: categorizeMovement(ledger, operation.movementId, operation.category),
+        reference: { movementId: operation.movementId },
+      };
+    case 'void_transaction':
+      return { ledger: voidMovement(ledger, operation.movementId), reference: { movementId: operation.movementId } };
+    case 'set_budget':
+      return { ledger: setBudget(ledger, operation.budget), reference: { accountId: operation.budget.accountId } };
+  }
+}
+
+export async function applyChangePlan(ledger: Ledger, input: ChangePlan, approvedDigest: string, newId: () => string) {
+  const plan = changePlanSchema.parse(input);
+  const digest = await changePlanDigest(plan);
+
+  if (digest !== approvedDigest) {
+    throw new Error('plan_changed');
+  }
+
+  const previous = previousFinanceWrite(ledger, plan.requestId, digest);
+
+  if (previous) {
+    return { ledger, results: previous };
+  }
+
+  let updated = ledger;
+  const results: z.infer<typeof writeReference>[] = [];
+
+  for (const operation of plan.operations) {
+    const applied = applyFinanceOperation(updated, operation, newId);
+
+    updated = applied.ledger;
+    results.push(applied.reference);
+  }
+
+  return {
+    ledger: { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
+    results,
+  };
+}

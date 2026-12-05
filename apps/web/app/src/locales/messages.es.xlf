@@ -274,6 +274,10 @@
         <source>Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.</source>
         <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, permites que se configure otra forma de iniciar sesión en tu cuenta.</target>
       </trans-unit>
+      <trans-unit id="authReviewLocalAgentWarning" datatype="html">
+        <source>Approve only if you started this request. Approval signs in a Nive local agent with access to your vault and finance APIs.</source>
+        <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, el agente local de Nive inicia sesión con acceso a las API de tu bóveda y tus finanzas.</target>
+      </trans-unit>
       <trans-unit id="authApproveDevice" datatype="html">
         <source>Approve request</source>
         <target>Aprobar solicitud</target>
@@ -422,17 +426,9 @@
         <source>Home</source>
         <target>Inicio</target>
       </trans-unit>
-      <trans-unit id="authWelcomeDescription" datatype="html">
-        <source>Open Account to update your email or Security to change how you sign in.</source>
-        <target>Ve a Cuenta para actualizar tu correo o a Seguridad para cambiar cómo inicias sesión.</target>
-      </trans-unit>
       <trans-unit id="authManageAccount" datatype="html">
         <source>Manage account</source>
         <target>Administrar cuenta</target>
-      </trans-unit>
-      <trans-unit id="authReviewSecurity" datatype="html">
-        <source>Review security</source>
-        <target>Revisar seguridad</target>
       </trans-unit>
       <trans-unit id="authNotFound" datatype="html">
         <source>Page not found</source>
@@ -990,6 +986,10 @@
         <source>Device approval</source>
         <target>Aprobación de dispositivo</target>
       </trans-unit>
+      <trans-unit id="authMethodLocalAgent" datatype="html">
+        <source>Nive local agent</source>
+        <target>Agente local de Nive</target>
+      </trans-unit>
       <trans-unit id="themeToggle" datatype="html">
         <source>Dark theme</source>
         <target>Tema oscuro</target>
@@ -1066,82 +1066,6 @@
         <source>Use your current password</source>
         <target>Usar tu contraseña actual</target>
       </trans-unit>
-      <trans-unit id="persistenceExampleHeading" datatype="html">
-        <source>Hybrid persistence example</source>
-        <target>Ejemplo de persistencia híbrida</target>
-      </trans-unit>
-      <trans-unit id="persistenceExampleDescription" datatype="html">
-        <source>This development example uses test workspaces. The service can read account identity and operational notes. Unlock private resources separately on this device.</source>
-        <target>Este ejemplo de desarrollo usa espacios de prueba. El servicio puede leer la identidad de la cuenta y las notas operativas. Para abrir recursos privados, desbloquéalos en este dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="persistenceExampleUnavailable" datatype="html">
-        <source>Set up the development profile to use this example.</source>
-        <target>Configura el perfil de desarrollo para usar este ejemplo.</target>
-      </trans-unit>
-      <trans-unit id="persistenceCreateWorkspace" datatype="html">
-        <source>Create a test workspace</source>
-        <target>Crear un espacio de prueba</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudHeading" datatype="html">
-        <source>Operational note · service-readable</source>
-        <target>Nota operativa · legible por el servicio</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudLabel" datatype="html">
-        <source>Operational content</source>
-        <target>Contenido operativo</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudDescription" datatype="html">
-        <source>Authorized services can read and process the contents of this note.</source>
-        <target>Los servicios autorizados pueden leer y procesar el contenido de esta nota.</target>
-      </trans-unit>
-      <trans-unit id="persistenceSaveCloud" datatype="html">
-        <source>Save operational note</source>
-        <target>Guardar nota operativa</target>
-      </trans-unit>
-      <trans-unit id="vaultHeading" datatype="html">
-        <source>Private resource</source>
-        <target>Recurso privado</target>
-      </trans-unit>
-      <trans-unit id="persistencePrivateLimits" datatype="html">
-        <source> Private content is encrypted before synchronization. This synthetic profile has no recovery: losing all usable keys can permanently lose access. Password reset does not recover private content. </source>
-        <target>El contenido privado se cifra antes de sincronizarse. Este perfil sintético no tiene recuperación: perder todas las claves utilizables puede impedir el acceso de forma permanente. Restablecer la contraseña no recupera el contenido privado.</target>
-      </trans-unit>
-      <trans-unit id="vaultUnlock" datatype="html">
-        <source>Unlock with a passkey</source>
-        <target>Desbloquear con una clave de acceso</target>
-      </trans-unit>
-      <trans-unit id="persistenceInitializePrivate" datatype="html">
-        <source>Set up an empty private resource</source>
-        <target>Configurar un recurso privado vacío</target>
-      </trans-unit>
-      <trans-unit id="vaultPrivateText" datatype="html">
-        <source>Private text</source>
-        <target>Texto privado</target>
-      </trans-unit>
-      <trans-unit id="persistencePrivateDescription" datatype="html">
-        <source>Only ciphertext is stored locally and synchronized. An encrypted pending change stays on this device until synchronization succeeds.</source>
-        <target>Solo se almacena y sincroniza contenido cifrado. Un cambio cifrado pendiente permanece en este dispositivo hasta que se sincroniza correctamente.</target>
-      </trans-unit>
-      <trans-unit id="vaultSave" datatype="html">
-        <source> Save encrypted change </source>
-        <target>Guardar cambio cifrado</target>
-      </trans-unit>
-      <trans-unit id="persistenceSynchronize" datatype="html">
-        <source> Synchronize encrypted changes </source>
-        <target>Sincronizar cambios cifrados</target>
-      </trans-unit>
-      <trans-unit id="persistencePending" datatype="html">
-        <source>An encrypted change is waiting to sync. Keep the data on this device until it syncs.</source>
-        <target>Hay un cambio cifrado pendiente. Conserva los datos en este dispositivo hasta que se sincronicen.</target>
-      </trans-unit>
-      <trans-unit id="persistenceCloudSaved" datatype="html">
-        <source>Saved the note. The server can read it.</source>
-        <target>Se guardó la nota. El servidor puede leerla.</target>
-      </trans-unit>
-      <trans-unit id="vaultSaved" datatype="html">
-        <source>The encrypted change is stored on this device. Synchronization is a separate operation.</source>
-        <target>El cambio cifrado está guardado en este dispositivo. La sincronización es una operación independiente.</target>
-      </trans-unit>
       <trans-unit id="vaultLocked" datatype="html">
         <source>Private resources are locked.</source>
         <target>Los recursos privados están bloqueados.</target>
@@ -1182,18 +1106,6 @@
         <source>Private storage is unavailable on this device. The server can’t read your private data.</source>
         <target>El almacenamiento privado no está disponible en este dispositivo. El servidor no puede leer tus datos privados.</target>
       </trans-unit>
-      <trans-unit id="persistenceConflictChoice" datatype="html">
-        <source> Choose which version to keep. Keeping your pending version replaces the synchronized content after checking for new changes. Discarding removes your pending copy from this device. </source>
-        <target>Elige qué versión conservar. Conservar tu versión pendiente reemplaza el contenido sincronizado después de comprobar los cambios nuevos. Descartar elimina tu copia pendiente de este dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="persistenceKeepPending" datatype="html">
-        <source> Keep my pending version and synchronize </source>
-        <target>Conservar mi versión pendiente y sincronizar</target>
-      </trans-unit>
-      <trans-unit id="persistenceDiscardPending" datatype="html">
-        <source> Discard my pending change and use the synchronized version </source>
-        <target>Descartar mi cambio pendiente y usar la versión sincronizada</target>
-      </trans-unit>
       <trans-unit id="vaultHistoryExpired" datatype="html">
         <source>This device is older than the retained synchronization history. Keep its encrypted copy and pending changes. Recovery requires trusted client state; synchronization will not reset its checkpoint.</source>
         <target>Este dispositivo es anterior al historial de sincronización conservado. Conserva su copia cifrada y los cambios pendientes. La recuperación requiere el estado de un cliente de confianza; la sincronización no restablecerá su checkpoint.</target>
@@ -1218,65 +1130,17 @@
         <source>Confirm your new PIN</source>
         <target>Confirma tu nuevo PIN</target>
       </trans-unit>
-      <trans-unit id="vaultPinInitialize" datatype="html">
-        <source> Set up an empty private resource with PIN </source>
-        <target>Configurar un recurso privado vacío con PIN</target>
-      </trans-unit>
       <trans-unit id="vaultPinInvalid" datatype="html">
         <source>Enter a 6-digit PIN. When setting it up, enter the same PIN twice.</source>
         <target>Escribe un PIN de 6 dígitos. Al configurarlo, escribe el mismo PIN dos veces.</target>
       </trans-unit>
       <trans-unit id="vaultDemoTitle" datatype="html">
-        <source>Vault example</source>
-        <target>Ejemplo de bóveda</target>
+        <source>Vault</source>
+        <target>Bóveda</target>
       </trans-unit>
       <trans-unit id="authVerifyingCode" datatype="html">
         <source>Verifying code…</source>
         <target>Verificando el código…</target>
-      </trans-unit>
-      <trans-unit id="exampleDashboard" datatype="html">
-        <source>Example dashboard</source>
-        <target>Tablero de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleDashboardDescription" datatype="html">
-        <source> These sample checks use fixed, synthetic data. They don’t reflect your account or site activity. </source>
-        <target>Estos datos de prueba son sintéticos y fijos. No reflejan la actividad de tu cuenta ni del sitio.</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksRun" datatype="html">
-        <source>Checks run</source>
-        <target>Pruebas ejecutadas</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksPassed" datatype="html">
-        <source>Passed</source>
-        <target>Aprobadas</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksFailed" datatype="html">
-        <source>Failed</source>
-        <target>Fallidas</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksByDay" datatype="html">
-        <source>Checks by day</source>
-        <target>Pruebas por día</target>
-      </trans-unit>
-      <trans-unit id="exampleDateRange" datatype="html">
-        <source>Example date range</source>
-        <target>Periodo de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleSevenDays" datatype="html">
-        <source> 7 days </source>
-        <target>7 días</target>
-      </trans-unit>
-      <trans-unit id="exampleFourteenDays" datatype="html">
-        <source> 14 days </source>
-        <target>14 días</target>
-      </trans-unit>
-      <trans-unit id="exampleDailyTotals" datatype="html">
-        <source>Daily totals</source>
-        <target>Totales por día</target>
-      </trans-unit>
-      <trans-unit id="exampleDate" datatype="html">
-        <source>Date</source>
-        <target>Fecha</target>
       </trans-unit>
       <trans-unit id="shellWorkspace" datatype="html">
         <source>Workspace</source>
@@ -1310,21 +1174,17 @@
         <source>Use a PIN on this device</source>
         <target>Usar un PIN en este dispositivo</target>
       </trans-unit>
-      <trans-unit id="exampleChartSummary" datatype="html">
-        <source> <x id="INTERPOLATION" equiv-text="{{ total() | number }}"/> checks over <x id="INTERPOLATION_1" equiv-text="{{ period() }}"/> days. The busiest day had <x id="INTERPOLATION_2" equiv-text="{{ peak() }}"/> checks. </source>
-        <target><x id="INTERPOLATION" equiv-text="{{ total() | number }}"/> pruebas en <x id="INTERPOLATION_1" equiv-text="{{ period() }}"/> días. El día con más actividad tuvo <x id="INTERPOLATION_2" equiv-text="{{ peak() }}"/> pruebas.</target>
-      </trans-unit>
       <trans-unit id="vaultDevicesTitle" datatype="html">
         <source>Vault devices</source>
         <target>Dispositivos de la bóveda</target>
       </trans-unit>
       <trans-unit id="vaultDevicesDescription" datatype="html">
-        <source> Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the note. </source>
-        <target>Abre esta página en ambos dispositivos e inicia sesión con la misma cuenta. Aprueba el nuevo dispositivo desde el que ya puede abrir la nota.</target>
+        <source>Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the vault.</source>
+        <target>Abre esta página en ambos dispositivos e inicia sesión con la misma cuenta. Aprueba el nuevo dispositivo desde el que ya puede abrir la bóveda.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesOpen" datatype="html">
-        <source> Open vault note </source>
-        <target>Abrir nota</target>
+        <source>Open vault</source>
+        <target>Abrir bóveda</target>
       </trans-unit>
       <trans-unit id="vaultDevicesApproverFingerprint" datatype="html">
         <source>Approving device fingerprint</source>
@@ -1395,8 +1255,8 @@
         <target>Aprobar este dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultDevicesUnlockFirst" datatype="html">
-        <source> Unlock the note on this device before approving another one. </source>
-        <target>Desbloquea la nota en este dispositivo para poder aprobar el otro.</target>
+        <source>Unlock the vault on this device before approving another one.</source>
+        <target>Desbloquea la bóveda en este dispositivo para poder aprobar el otro.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesFinishInstructions" datatype="html">
         <source> Share the request and fingerprint with the approving device. Then enter the fingerprint you see directly on that device. </source>
@@ -1426,105 +1286,9 @@
         <source>The fingerprints don’t match. Check the fingerprint on the other device.</source>
         <target>Las huellas no coinciden. Revisa la huella en el otro dispositivo.</target>
       </trans-unit>
-      <trans-unit id="cloudExampleTitle" datatype="html">
-        <source>Cloud example</source>
-        <target>Ejemplo en la nube</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDescription" datatype="html">
-        <source> Write notes and choose which ones to share. Readers see shared changes automatically. </source>
-        <target>Escribe notas y elige cuáles compartir. Las personas con acceso ven los cambios automáticamente.</target>
-      </trans-unit>
-      <trans-unit id="cloudExamplePermissions" datatype="html">
-        <source> The server can read Cloud notes. Only the owner and people with permission can open them in the app. </source>
-        <target>El servidor puede leer las notas. En la aplicación, solo pueden abrirlas quien creó el espacio y las personas con permiso para verlas.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleChecking" datatype="html">
-        <source>Checking Cloud availability…</source>
-        <target>Comprobando si el ejemplo está disponible…</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleUnavailable" datatype="html">
-        <source>The Cloud example is unavailable right now.</source>
-        <target>El ejemplo en la nube no está disponible por ahora.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleInvalidLink" datatype="html">
-        <source>This test workspace link is invalid.</source>
-        <target>Este enlace al espacio de trabajo de prueba no es válido.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleEmpty" datatype="html">
-        <source>There are no notes to show yet.</source>
-        <target>Aún no hay notas para mostrar.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleScopeAudience" datatype="html">
-        <source>Shared with permitted readers</source>
-        <target>Compartida con quienes tienen acceso</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleOwnerAudience" datatype="html">
-        <source>Owner only</source>
-        <target>Solo para el propietario</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleEdit" datatype="html">
-        <source> Edit note </source>
-        <target>Editar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDelete" datatype="html">
-        <source> Delete note </source>
-        <target>Eliminar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleEditing" datatype="html">
-        <source>Edit note</source>
-        <target>Editar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleNew" datatype="html">
-        <source>New note</source>
-        <target>Nueva nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleNoteTitle" datatype="html">
-        <source>Note title</source>
-        <target>Título de la nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleNoteBody" datatype="html">
-        <source>Note text</source>
-        <target>Contenido</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleAudience" datatype="html">
-        <source>Who can read this note?</source>
-        <target>¿Quién puede leer esta nota?</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleSave" datatype="html">
-        <source>Save note</source>
-        <target>Guardar nota</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleCancelEdit" datatype="html">
-        <source> Cancel edit </source>
-        <target>Cancelar edición</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleSaved" datatype="html">
-        <source>Note saved.</source>
-        <target>Se guardó la nota.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDeleted" datatype="html">
-        <source>Note deleted.</source>
-        <target>Se eliminó la nota.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleRevoked" datatype="html">
-        <source>Access removed.</source>
-        <target>La cuenta ya no tiene acceso.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleDenied" datatype="html">
-        <source>This account doesn’t have access to the test workspace.</source>
-        <target>Esta cuenta no tiene acceso al espacio de trabajo de prueba.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleError" datatype="html">
-        <source>We couldn’t complete that action. Try again.</source>
-        <target>No pudimos completar la acción. Inténtalo de nuevo.</target>
-      </trans-unit>
       <trans-unit id="vaultBackedSampleDenied" datatype="html">
         <source>This account doesn’t have access to the backup workspace.</source>
         <target>Esta cuenta no tiene acceso al espacio de trabajo del respaldo.</target>
-      </trans-unit>
-      <trans-unit id="vaultBackedSampleExplanation" datatype="html">
-        <source> Write a note here and it backs up automatically. Your browser encrypts it before it leaves this device. You can open the same note on a linked device. </source>
-        <target>Escribe una nota y la bóveda la respaldará automáticamente. Tu navegador la cifra antes de enviarla. Puedes abrir la misma nota en otro dispositivo vinculado.</target>
       </trans-unit>
       <trans-unit id="vaultSyncInProgress" datatype="html">
         <source>Syncing Vault…</source>
@@ -1542,10 +1306,6 @@
         <source>Retry Vault sync</source>
         <target>Reintentar sincronización de la bóveda</target>
       </trans-unit>
-      <trans-unit id="vaultBackedSampleNote" datatype="html">
-        <source>Vault note</source>
-        <target>Nota de la bóveda</target>
-      </trans-unit>
       <trans-unit id="vaultBackupStorageDisabled" datatype="html">
         <source>Vault backups are unavailable right now. Try again later.</source>
         <target>Por ahora no se pueden guardar respaldos de la bóveda. Inténtalo más tarde.</target>
@@ -1557,10 +1317,6 @@
       <trans-unit id="vaultBackupUnavailable" datatype="html">
         <source>The Vault backup service is unavailable right now.</source>
         <target>El servicio de respaldo de la bóveda no está disponible en este momento.</target>
-      </trans-unit>
-      <trans-unit id="cloudExampleStorageUnavailable" datatype="html">
-        <source>Cloud storage is unavailable right now. Try again later.</source>
-        <target>Por ahora no podemos acceder al almacenamiento en la nube. Inténtalo más tarde.</target>
       </trans-unit>
       <trans-unit id="vaultLoading" datatype="html">
         <source>Loading the vault…</source>
@@ -1578,118 +1334,6 @@
         <source>Set up with PIN</source>
         <target>Configurar con PIN</target>
       </trans-unit>
-      <trans-unit id="cloudExampleShareTitle" datatype="html">
-        <source>Share workspace</source>
-        <target>Compartir espacio</target>
-      </trans-unit>
-      <trans-unit id="cloudShareLink" datatype="html">
-        <source> Share by link </source>
-        <target>Por enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareEmail" datatype="html">
-        <source> Share by email </source>
-        <target>Por correo</target>
-      </trans-unit>
-      <trans-unit id="cloudShareLinkHelp" datatype="html">
-        <source> Anyone with this link and a verified Stack account can read shared notes. The link expires after seven days. People who have already joined keep access until you remove them. </source>
-        <target>Quien tenga el enlace y una cuenta verificada de Stack puede leer las notas compartidas. El enlace vence en siete días. Puedes quitar el acceso a quienes ya se hayan unido.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareLinkLabel" datatype="html">
-        <source>Sharing link</source>
-        <target>Enlace para compartir</target>
-      </trans-unit>
-      <trans-unit id="cloudShareCopy" datatype="html">
-        <source> Copy link </source>
-        <target>Copiar enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReplaceLink" datatype="html">
-        <source>Replace link</source>
-        <target>Reemplazar enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareCreateLink" datatype="html">
-        <source>Create link</source>
-        <target>Crear enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareDisableLink" datatype="html">
-        <source> Disable link </source>
-        <target>Desactivar enlace</target>
-      </trans-unit>
-      <trans-unit id="cloudShareEmailLabel" datatype="html">
-        <source>Email address</source>
-        <target>Correo electrónico</target>
-      </trans-unit>
-      <trans-unit id="cloudShareEmailHelp" datatype="html">
-        <source>Use the email address of an existing verified Stack account.</source>
-        <target>Escribe el correo de una cuenta de Stack que ya esté verificada.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareSend" datatype="html">
-        <source> Send email </source>
-        <target>Enviar correo</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReaders" datatype="html">
-        <source>People with access</source>
-        <target>Personas con acceso</target>
-      </trans-unit>
-      <trans-unit id="cloudShareRemove" datatype="html">
-        <source> Remove access </source>
-        <target>Quitar acceso</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinTitle" datatype="html">
-        <source>Join a Cloud workspace</source>
-        <target>Abrir un espacio compartido</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinMissing" datatype="html">
-        <source>Open the original sharing link to continue.</source>
-        <target>Abre el enlace original para continuar.</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinOpen" datatype="html">
-        <source>Open workspace</source>
-        <target>Abrir espacio</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinRequirement" datatype="html">
-        <source>Sign in with a verified Stack account to open this link.</source>
-        <target>Inicia sesión con una cuenta verificada de Stack para abrir este enlace.</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinSignIn" datatype="html">
-        <source>Sign in</source>
-        <target>Iniciar sesión</target>
-      </trans-unit>
-      <trans-unit id="cloudJoinFailed" datatype="html">
-        <source>This link is unavailable or you don’t have access.</source>
-        <target>El enlace no está disponible o ya no tienes acceso.</target>
-      </trans-unit>
-      <trans-unit id="cloudLinkCopied" datatype="html">
-        <source>Link copied.</source>
-        <target>Enlace copiado.</target>
-      </trans-unit>
-      <trans-unit id="cloudLinkCopyManually" datatype="html">
-        <source>Copy the selected link.</source>
-        <target>Copia el enlace seleccionado.</target>
-      </trans-unit>
-      <trans-unit id="cloudLinkDisabled" datatype="html">
-        <source>Link disabled.</source>
-        <target>Enlace desactivado.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareSent" datatype="html">
-        <source>Email sent.</source>
-        <target>Correo enviado.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareNotSent" datatype="html">
-        <source>Access was granted, but the email couldn’t be sent. Try sending it again.</source>
-        <target>Se concedió el acceso, pero no se pudo enviar el correo. Intenta enviarlo de nuevo.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareRecipient" datatype="html">
-        <source>Use the email address of another verified Stack account.</source>
-        <target>Escribe el correo de otra cuenta verificada de Stack.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareMailUnavailable" datatype="html">
-        <source>Email is unavailable right now. You can share a link.</source>
-        <target>Por ahora no se puede enviar correo. Puedes compartir un enlace.</target>
-      </trans-unit>
-      <trans-unit id="vaultAutoHelp" datatype="html">
-        <source>Changes are saved automatically. The vault locks after five minutes of inactivity.</source>
-        <target>Los cambios se guardan automáticamente. La bóveda se bloquea después de cinco minutos sin actividad.</target>
-      </trans-unit>
       <trans-unit id="vaultSetupConfirm" datatype="html">
         <source>Use a passkey already registered to this account.</source>
         <target>Usa una clave de acceso que ya esté registrada en esta cuenta.</target>
@@ -1698,14 +1342,6 @@
         <source>Use a passkey registered to this account. You can manage your passkeys in Security.</source>
         <target>Usa una clave de acceso registrada en esta cuenta. Puedes administrar tus claves de acceso en Seguridad.</target>
       </trans-unit>
-      <trans-unit id="vaultDraftPending" datatype="html">
-        <source>Saving on this device…</source>
-        <target>Guardando en este dispositivo…</target>
-      </trans-unit>
-      <trans-unit id="vaultBackupPending" datatype="html">
-        <source>Saved on this device. Waiting for backup.</source>
-        <target>El cambio ya está guardado en este dispositivo. El respaldo está pendiente.</target>
-      </trans-unit>
       <trans-unit id="vaultPairDesktop" datatype="html">
         <source>If your passkey is on your phone, choose that option in the browser and scan the QR code. Keep Bluetooth on for both devices. If passkey unlock is unavailable, you can set a PIN on this device.</source>
         <target>Si tienes la clave de acceso en tu teléfono, elige esa opción en el navegador y escanea el código QR. Activa Bluetooth en ambos dispositivos. Si tu equipo no admite este tipo de desbloqueo, puedes configurar un PIN local.</target>
@@ -1713,10 +1349,6 @@
       <trans-unit id="vaultLockNow" datatype="html">
         <source>Lock vault now</source>
         <target>Bloquear bóveda ahora</target>
-      </trans-unit>
-      <trans-unit id="vaultYourNote" datatype="html">
-        <source>Your note</source>
-        <target>Tu nota</target>
       </trans-unit>
       <trans-unit id="vaultLockedHeading" datatype="html">
         <source>Unlock your vault</source>
@@ -1733,14 +1365,6 @@
       <trans-unit id="vaultUsePasskey" datatype="html">
         <source>Use a passkey</source>
         <target>Usar passkey</target>
-      </trans-unit>
-      <trans-unit id="vaultLocalSaveFailed" datatype="html">
-        <source>Your changes haven’t been saved on this device yet. Keep this page open and try again.</source>
-        <target>Tus cambios todavía no se han guardado en este dispositivo. Mantén abierta esta página y vuelve a intentarlo.</target>
-      </trans-unit>
-      <trans-unit id="vaultLocalRetry" datatype="html">
-        <source>Try saving again</source>
-        <target>Reintentar guardado</target>
       </trans-unit>
       <trans-unit id="vaultUnlockLinkAnotherDevice" datatype="html">
         <source>Link another device</source>
@@ -1774,46 +1398,6 @@
         <source>Loading workspaces…</source>
         <target>Cargando espacios de trabajo…</target>
       </trans-unit>
-      <trans-unit id="cloudExistingWorkspaces" datatype="html">
-        <source>Your Cloud workspaces</source>
-        <target>Tus espacios de trabajo en la nube</target>
-      </trans-unit>
-      <trans-unit id="cloudOpenWorkspace" datatype="html">
-        <source>Open workspace</source>
-        <target>Abrir espacio de trabajo</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceOwned" datatype="html">
-        <source>Owned</source>
-        <target>Propio</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceShared" datatype="html">
-        <source>Shared with you</source>
-        <target>Compartido contigo</target>
-      </trans-unit>
-      <trans-unit id="cloudNoWorkspaces" datatype="html">
-        <source>You don’t have any Cloud workspaces yet.</source>
-        <target>Aún no tienes espacios de trabajo en la nube.</target>
-      </trans-unit>
-      <trans-unit id="firstUseTitle" datatype="html">
-        <source>What would you like to organize first?</source>
-        <target>¿Qué quieres organizar primero?</target>
-      </trans-unit>
-      <trans-unit id="firstUseIntroduction" datatype="html">
-        <source>Welcome to Nive. You can get started on your own.</source>
-        <target>Te damos la bienvenida a Nive. Puedes empezar por tu cuenta.</target>
-      </trans-unit>
-      <trans-unit id="firstUseExampleTitle" datatype="html">
-        <source>Explore an example</source>
-        <target>Explora un ejemplo</target>
-      </trans-unit>
-      <trans-unit id="firstUseExampleDescription" datatype="html">
-        <source>See how the dashboard looks with sample data.</source>
-        <target>Conoce el panel con datos de ejemplo.</target>
-      </trans-unit>
-      <trans-unit id="firstUseOpenExample" datatype="html">
-        <source>Open example dashboard</source>
-        <target>Abrir panel de ejemplo</target>
-      </trans-unit>
       <trans-unit id="personalFinanceTitle" datatype="html">
         <source> Personal finances </source>
         <target>Finanzas personales</target>
@@ -1831,20 +1415,16 @@
         <target>Finanzas personales</target>
       </trans-unit>
       <trans-unit id="personalVaultPrivacy" datatype="html">
-        <source> This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey or PIN. </source>
-        <target>Este espacio está cifrado y se guarda en este navegador. Desbloquéalo por separado con la llave de acceso o el PIN de tu bóveda.</target>
+        <source>Your ledger is encrypted in your vault and syncs to linked devices.</source>
+        <target>Tus registros financieros se cifran en tu bóveda y se sincronizan con tus dispositivos vinculados.</target>
       </trans-unit>
       <trans-unit id="personalVaultHeading" datatype="html">
-        <source>Personal vault</source>
-        <target>Bóveda personal</target>
+        <source>Vault</source>
+        <target>Bóveda</target>
       </trans-unit>
       <trans-unit id="personalVaultLock" datatype="html">
         <source> Lock vault </source>
         <target>Bloquear bóveda</target>
-      </trans-unit>
-      <trans-unit id="personalVaultCreatePin" datatype="html">
-        <source> Create personal vault with a PIN </source>
-        <target>Crear bóveda personal con un PIN</target>
       </trans-unit>
       <trans-unit id="vaultPanelPinUnlock" datatype="html">
         <source> Unlock with PIN </source>
@@ -1853,10 +1433,6 @@
       <trans-unit id="personalVaultUnlock" datatype="html">
         <source>Unlock with vault passkey</source>
         <target>Desbloquear con la llave de la bóveda</target>
-      </trans-unit>
-      <trans-unit id="personalVaultCreate" datatype="html">
-        <source>Create personal vault with a passkey</source>
-        <target>Crear bóveda personal con una llave de acceso</target>
       </trans-unit>
       <trans-unit id="personalAgentHeading" datatype="html">
         <source>Local agent</source>
@@ -1993,6 +1569,14 @@
       <trans-unit id="personalSummaryMonth" datatype="html">
         <source>Summary month</source>
         <target>Mes del resumen</target>
+      </trans-unit>
+      <trans-unit id="personalAccountArchived" datatype="html">
+        <source>Archived</source>
+        <target>Archivada</target>
+      </trans-unit>
+      <trans-unit id="personalMovementVoided" datatype="html">
+        <source>Void</source>
+        <target>Anulado</target>
       </trans-unit>
       <trans-unit id="personalMovementsEmpty" datatype="html">
         <source>No movements yet.</source>
@@ -2170,33 +1754,9 @@
         <source>Import in Nive</source>
         <target>Importar en Nive</target>
       </trans-unit>
-      <trans-unit id="onboardingAgent" datatype="html">
-        <source>Use my agent</source>
-        <target>Usar mi agente</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentUnavailable" datatype="html">
-        <source>The agent connection requires the desktop local preview. You can import in Nive on this device.</source>
-        <target>La conexión con el agente requiere la vista de prueba local en una computadora. Puedes importar en Nive en este dispositivo.</target>
-      </trans-unit>
       <trans-unit id="onboardingLocalFiles" datatype="html">
         <source>Choose a CSV of transactions or a CFDI 4.0 XML file after opening your vault. Nive reads it on this device.</source>
         <target>Abre tu bóveda y elige un CSV de movimientos o un archivo XML CFDI 4.0. Nive lo lee en este dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentRuntime" datatype="html">
-        <source>Start Codex with the Nive MCP runtime configured on the same computer as this tab.</source>
-        <target>Inicia Codex con el MCP de Nive configurado en el mismo equipo que esta pestaña.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentPair" datatype="html">
-        <source>Open your vault, pair the local import inbox with the one-time code, then authorize it for 15 minutes.</source>
-        <target>Abre tu bóveda, vincula el buzón local de importación con el código de un solo uso y autorízalo por 15 minutos.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentFiles" datatype="html">
-        <source>Attach your files in your Codex chat and ask it to prepare an import in Nive. Codex and its model provider process the attachments. Review the proposed batch in Nive. The files stay in the chat.</source>
-        <target>Adjunta tus archivos al chat de Codex y pídele que prepare una importación en Nive. Codex y el proveedor de su modelo procesan los archivos. Revisa el lote propuesto en Nive. Los archivos se quedan en el chat.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentReconnect" datatype="html">
-        <source>To review after closing this tab, return and unlock your vault. If authorization expires, grant a new one to send another proposal.</source>
-        <target>Si cierras esta pestaña, vuelve y desbloquea tu bóveda para revisar. Si la autorización vence, concede otra para enviar una nueva propuesta.</target>
       </trans-unit>
       <trans-unit id="onboardingImportOptions" datatype="html">
         <source>Import options</source>
@@ -2415,8 +1975,8 @@
         <target>Configurar una clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
-        <source>To restore the note on this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
-        <target>Para recuperar la nota en este navegador, vincúlalo desde un dispositivo que pueda abrir tu bóveda o usa tu clave de recuperación guardada en Dispositivos de la bóveda.</target>
+        <source>To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
+        <target>Para abrir la bóveda en este navegador, vincúlalo desde un dispositivo que pueda abrirla o usa tu clave de recuperación guardada en Dispositivos de la bóveda.</target>
       </trans-unit>
       <trans-unit id="vaultDeletionPending" datatype="html">
         <source>Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.</source>
@@ -2443,8 +2003,8 @@
         <target>Cargando la solicitud de vinculación…</target>
       </trans-unit>
       <trans-unit id="vaultPairingStartOnNewDevice" datatype="html">
-        <source>On the new device, select this vault in Vault example, choose “Link a device,” and request pairing.</source>
-        <target>En el dispositivo nuevo, selecciona esta bóveda en Ejemplo de bóveda, elige “Vincular un dispositivo” y solicita la vinculación.</target>
+        <source> On the new device, select this vault in Vault, choose “Link a device,” and request pairing. </source>
+        <target>En el dispositivo nuevo, selecciona esta bóveda en Bóveda, elige «Vincular un dispositivo» y solicita la vinculación.</target>
       </trans-unit>
       <trans-unit id="vaultPairingEnterCodeHere" datatype="html">
         <source>When the pairing notice appears on this page, choose “Review request.” Enter the 8-digit code from the new device here.</source>
@@ -2542,58 +2102,6 @@
         <source>Device approved. The new device can finish linking.</source>
         <target>Dispositivo aprobado. El dispositivo nuevo puede terminar de vincularse.</target>
       </trans-unit>
-      <trans-unit id="cloudWorkspaceCreated" datatype="html">
-        <source>Created</source>
-        <target>Fecha de creación</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceRole" datatype="html">
-        <source>Role</source>
-        <target>Rol</target>
-      </trans-unit>
-      <trans-unit id="cloudWorkspaceEmptyHelp" datatype="html">
-        <source> Create a test workspace to try writing notes and sharing them with other Stack accounts. </source>
-        <target>Crea un espacio de trabajo de prueba para escribir notas y compartirlas con otras cuentas de Stack.</target>
-      </trans-unit>
-      <trans-unit id="cloudNotes" datatype="html">
-        <source>Notes</source>
-        <target>Notas</target>
-      </trans-unit>
-      <trans-unit id="cloudNotesEmptyOwnerHelp" datatype="html">
-        <source> Use the editor to write your first note and choose who can read it. </source>
-        <target>Usa el editor para escribir tu primera nota y elige quién puede leerla.</target>
-      </trans-unit>
-      <trans-unit id="cloudNotesEmptyReaderHelp" datatype="html">
-        <source>Notes the owner shares will appear here.</source>
-        <target>Aquí aparecerán las notas que comparta el propietario.</target>
-      </trans-unit>
-      <trans-unit id="cloudNotesLoading" datatype="html">
-        <source>Loading notes…</source>
-        <target>Cargando notas…</target>
-      </trans-unit>
-      <trans-unit id="cloudShareMethod" datatype="html">
-        <source>Sharing method</source>
-        <target>Método para compartir</target>
-      </trans-unit>
-      <trans-unit id="cloudShareYou" datatype="html">
-        <source>You</source>
-        <target>Tú</target>
-      </trans-unit>
-      <trans-unit id="cloudShareOwner" datatype="html">
-        <source>Owner</source>
-        <target>Propietario</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReadersLoading" datatype="html">
-        <source> Loading reader access… </source>
-        <target>Cargando la lista de lectores con acceso…</target>
-      </trans-unit>
-      <trans-unit id="cloudShareReadersHelp" datatype="html">
-        <source> Choose a sharing method to see which readers have access. </source>
-        <target>Elige un método para compartir y ver qué lectores tienen acceso.</target>
-      </trans-unit>
-      <trans-unit id="cloudShareNoReaders" datatype="html">
-        <source>No readers have access yet.</source>
-        <target>Aún no hay lectores con acceso.</target>
-      </trans-unit>
       <trans-unit id="vaultRecoveryConfirmReady" datatype="html">
         <source>Confirm once you’ve saved the key.</source>
         <target>Confirma después de guardar la clave.</target>
@@ -2673,118 +2181,6 @@
       <trans-unit id="vaultRotationComplete" datatype="html">
         <source>Vault secured. Save a new recovery file. Earlier recovery files no longer work.</source>
         <target>La bóveda está protegida. Guarda un archivo de recuperación nuevo. Los archivos de recuperación anteriores ya no funcionan.</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckBatches" datatype="html">
-        <source>Sample check batches</source>
-        <target>Lotes de pruebas de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckFilters" datatype="html">
-        <source>Filters</source>
-        <target>Filtros</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckType" datatype="html">
-        <source>Check type</source>
-        <target>Tipo de prueba</target>
-      </trans-unit>
-      <trans-unit id="exampleAllCheckTypes" datatype="html">
-        <source>All types</source>
-        <target>Todos los tipos</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchSearch" datatype="html">
-        <source>Search batch IDs</source>
-        <target>Buscar por ID de lote</target>
-      </trans-unit>
-      <trans-unit id="exampleOnlyFailures" datatype="html">
-        <source>Only batches with failures</source>
-        <target>Solo lotes con fallas</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckSort" datatype="html">
-        <source>Sort by date</source>
-        <target>Ordenar por fecha</target>
-      </trans-unit>
-      <trans-unit id="exampleNewestFirst" datatype="html">
-        <source>Newest first</source>
-        <target>Más recientes primero</target>
-      </trans-unit>
-      <trans-unit id="exampleOldestFirst" datatype="html">
-        <source>Oldest first</source>
-        <target>Más antiguos primero</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksEmpty" datatype="html">
-        <source> No sample batches match these filters. Widen the date range or change a filter. </source>
-        <target>Ningún lote de ejemplo coincide con estos filtros. Amplía el periodo o cambia un filtro.</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckPage" datatype="html">
-        <source> Page <x id="INTERPOLATION" equiv-text="{{ page() | number }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ pageCount() | number }}"/> · <x id="INTERPOLATION_2" equiv-text="{{ filteredBatches().length | number }}"/> total </source>
-        <target>Página <x id="INTERPOLATION" equiv-text="{{ page() | number }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ pageCount() | number }}"/> · <x id="INTERPOLATION_2" equiv-text="{{ filteredBatches().length | number }}"/> en total</target>
-      </trans-unit>
-      <trans-unit id="exampleBatch" datatype="html">
-        <source>Batch</source>
-        <target>Lote</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckStatus" datatype="html">
-        <source>Status</source>
-        <target>Estado</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchDetails" datatype="html">
-        <source>Details</source>
-        <target>Detalles</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchHasFailures" datatype="html">
-        <source>Has failures</source>
-        <target>Con fallas</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchPassed" datatype="html">
-        <source>All passed</source>
-        <target>Todas aprobadas</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchRunner" datatype="html">
-        <source>Sample runner</source>
-        <target>Ejecutor de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleBatchDemoBot" datatype="html">
-        <source>Demo Bot</source>
-        <target>Demo Bot</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckPagination" datatype="html">
-        <source>Sample batch pages</source>
-        <target>Páginas de lotes de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckPrevious" datatype="html">
-        <source> Previous page </source>
-        <target>Página anterior</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckNext" datatype="html">
-        <source> Next page </source>
-        <target>Página siguiente</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckAvailability" datatype="html">
-        <source>Availability</source>
-        <target>Disponibilidad</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckResponseTime" datatype="html">
-        <source>Response time</source>
-        <target>Tiempo de respuesta</target>
-      </trans-unit>
-      <trans-unit id="exampleCheckCertificate" datatype="html">
-        <source>Certificate</source>
-        <target>Certificado</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksLoading" datatype="html">
-        <source>Loading sample checks…</source>
-        <target>Cargando pruebas de ejemplo…</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksLoadError" datatype="html">
-        <source>The sample checks couldn’t be loaded.</source>
-        <target>No se pudieron cargar las pruebas de ejemplo.</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksRetry" datatype="html">
-        <source> Retry loading sample checks </source>
-        <target>Reintentar la carga de pruebas de ejemplo</target>
-      </trans-unit>
-      <trans-unit id="exampleChecksFailureSummary" datatype="html">
-        <source> The selected date range contains <x id="INTERPOLATION" equiv-text="{{ failed() | number }}"/> failed sample checks. </source>
-        <target>En el periodo seleccionado hubo <x id="INTERPOLATION" equiv-text="{{ failed() | number }}"/> pruebas de ejemplo fallidas.</target>
       </trans-unit>
       <trans-unit id="vaultUnlockToUpdate" datatype="html">
         <source>Unlock with your passkey to update this device.</source>
@@ -2933,6 +2329,514 @@
       <trans-unit id="vaultUnlockBothMethods" datatype="html">
         <source>Use your passkey or PIN to unlock this vault.</source>
         <target>Usa tu clave de acceso o tu PIN para desbloquear esta bóveda.</target>
+      </trans-unit>
+      <trans-unit id="homeIntroduction" datatype="html">
+        <source>Use Nive to organize your personal finances.</source>
+        <target>Usa Nive para organizar tus finanzas personales.</target>
+      </trans-unit>
+      <trans-unit id="vaultOpenPersonal" datatype="html">
+        <source>Open personal finances</source>
+        <target>Abrir finanzas personales</target>
+      </trans-unit>
+      <trans-unit id="personalOpenVault" datatype="html">
+        <source>Set up or link your vault</source>
+        <target>Configurar o vincular tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="personalVaultSyncConflict" datatype="html">
+        <source>Your pending ledger change conflicts with a newer version. Load the synchronized ledger before trying again.</source>
+        <target>Tu cambio pendiente entra en conflicto con una versión más reciente. Carga los registros sincronizados antes de volver a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="personalDiscardPending" datatype="html">
+        <source>Discard pending change and load ledger</source>
+        <target>Descartar el cambio pendiente y cargar los registros</target>
+      </trans-unit>
+      <trans-unit id="vaultBackupPending" datatype="html">
+        <source>Saved on this device. Waiting for backup.</source>
+        <target>El cambio ya está guardado en este dispositivo. El respaldo está pendiente.</target>
+      </trans-unit>
+      <trans-unit id="personalClosingBalances" datatype="html">
+        <source>Closing balances for <x id="INTERPOLATION" equiv-text="{{ date | ledgerDate: true }}"/></source>
+        <target>Saldos al cierre de <x id="INTERPOLATION" equiv-text="{{ date | ledgerDate: true }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalAllBalances" datatype="html">
+        <source>Balances across all dates</source>
+        <target>Saldos de todos los movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalRename" datatype="html">
+        <source>Rename</source>
+        <target>Cambiar nombre</target>
+      </trans-unit>
+      <trans-unit id="personalArchive" datatype="html">
+        <source>Archive</source>
+        <target>Archivar</target>
+      </trans-unit>
+      <trans-unit id="personalSaveName" datatype="html">
+        <source>Save name</source>
+        <target>Guardar nombre</target>
+      </trans-unit>
+      <trans-unit id="personalCancel" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+      </trans-unit>
+      <trans-unit id="personalOpeningInvalid" datatype="html">
+        <source>Enter a valid opening amount for this currency.</source>
+        <target>Ingresa un importe inicial válido para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalRenameLabel" datatype="html">
+        <source>Rename <x id="account" equiv-text="name"/></source>
+        <target>Cambiar nombre de <x id="account" equiv-text="name"/></target>
+      </trans-unit>
+      <trans-unit id="personalArchiveLabel" datatype="html">
+        <source>Archive <x id="account" equiv-text="name"/></source>
+        <target>Archivar <x id="account" equiv-text="name"/></target>
+      </trans-unit>
+      <trans-unit id="personalNameInvalid" datatype="html">
+        <source>Enter an account name.</source>
+        <target>Ingresa un nombre para la cuenta.</target>
+      </trans-unit>
+      <trans-unit id="personalArchiveTitle" datatype="html">
+        <source>Archive account?</source>
+        <target>¿Archivar cuenta?</target>
+      </trans-unit>
+      <trans-unit id="personalArchiveDescription" datatype="html">
+        <source>The account and its balance stay visible. You can’t use it for new movements.</source>
+        <target>La cuenta y su saldo seguirán visibles. Ya no podrás usarla para nuevos movimientos.</target>
+      </trans-unit>
+      <trans-unit id="personalArchiveSummary" datatype="html">
+        <source><x id="account" equiv-text="account.name"/> · <x id="balance" equiv-text="balance"/></source>
+        <target><x id="account" equiv-text="account.name"/> · <x id="balance" equiv-text="balance"/></target>
+      </trans-unit>
+      <trans-unit id="personalArchiveAction" datatype="html">
+        <source>Archive account</source>
+        <target>Archivar cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalRetryChange" datatype="html">
+        <source>The ledger changed on another device. Review the ledger and try again. Your form entries are still here.</source>
+        <target>El registro cambió en otro dispositivo. Revisa los datos y vuelve a intentarlo. Conservamos lo que ingresaste.</target>
+      </trans-unit>
+      <trans-unit id="personalSaveError" datatype="html">
+        <source>Couldn’t save the change. Check the ledger and try again.</source>
+        <target>No se pudo guardar el cambio. Revisa el registro y vuelve a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="personalRevisionHistory" datatype="html">
+        <source>Revision history</source>
+        <target>Historial de cambios</target>
+      </trans-unit>
+      <trans-unit id="personalCurrentRevision" datatype="html">
+        <source>Current revision <x id="INTERPOLATION" equiv-text="{{ entry().revision }}"/></source>
+        <target>Revisión actual <x id="INTERPOLATION" equiv-text="{{ entry().revision }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalRevisionNumber" datatype="html">
+        <source>Revision <x id="INTERPOLATION" equiv-text="{{ record.revision }}"/></source>
+        <target>Revisión <x id="INTERPOLATION" equiv-text="{{ record.revision }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalEarlierHistory" datatype="html">
+        <source>Earlier revision details are unavailable.</source>
+        <target>Los detalles de revisiones anteriores no están disponibles.</target>
+      </trans-unit>
+      <trans-unit id="personalEditHeading" datatype="html">
+        <source>Edit movement</source>
+        <target>Editar movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalAddMovement" datatype="html">
+        <source>Add movement</source>
+        <target>Agregar movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalEditVoided" datatype="html">
+        <source>This movement was voided on another device.</source>
+        <target>Este movimiento se anuló en otro dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="personalEditUpdated" datatype="html">
+        <source>This movement has changed. Review the latest values in the movement list before saving your draft.</source>
+        <target>Este movimiento cambió. Revisa los valores actuales en la lista de movimientos antes de guardar tu borrador.</target>
+      </trans-unit>
+      <trans-unit id="personalDestination" datatype="html">
+        <source>Destination account</source>
+        <target>Cuenta de destino</target>
+      </trans-unit>
+      <trans-unit id="personalCategory" datatype="html">
+        <source>Category</source>
+        <target>Categoría</target>
+      </trans-unit>
+      <trans-unit id="personalSaveMovementChanges" datatype="html">
+        <source>Save changes</source>
+        <target>Guardar cambios</target>
+      </trans-unit>
+      <trans-unit id="personalSaveMovement" datatype="html">
+        <source>Save movement</source>
+        <target>Guardar movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalActiveAccountNeeded" datatype="html">
+        <source>Add an active account to record a movement.</source>
+        <target>Agrega una cuenta activa para registrar un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="personalCategoryInvalid" datatype="html">
+        <source>Enter a category of up to 80 characters.</source>
+        <target>Ingresa una categoría de hasta 80 caracteres.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidSource" datatype="html">
+        <source>Select an active source account.</source>
+        <target>Selecciona una cuenta de origen activa.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidDestination" datatype="html">
+        <source>Select a different active account in the same currency.</source>
+        <target>Selecciona otra cuenta activa en la misma moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidAmount" datatype="html">
+        <source>Enter a positive amount for this currency.</source>
+        <target>Ingresa un importe positivo para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalInvalidDate" datatype="html">
+        <source>Enter a valid date.</source>
+        <target>Ingresa una fecha válida.</target>
+      </trans-unit>
+      <trans-unit id="personalEmptyValue" datatype="html">
+        <source>None</source>
+        <target>Sin valor</target>
+      </trans-unit>
+      <trans-unit id="personalAllAccounts" datatype="html">
+        <source>All accounts</source>
+        <target>Todas las cuentas</target>
+      </trans-unit>
+      <trans-unit id="personalFilterMonth" datatype="html">
+        <source>Month</source>
+        <target>Mes</target>
+      </trans-unit>
+      <trans-unit id="personalAllMonths" datatype="html">
+        <source>All months</source>
+        <target>Todos los meses</target>
+      </trans-unit>
+      <trans-unit id="personalAllCategories" datatype="html">
+        <source>All categories</source>
+        <target>Todas las categorías</target>
+      </trans-unit>
+      <trans-unit id="personalAllKinds" datatype="html">
+        <source>All types</source>
+        <target>Todos los tipos</target>
+      </trans-unit>
+      <trans-unit id="personalFilterMovements" datatype="html">
+        <source>Filter movements</source>
+        <target>Filtrar movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodTotals" datatype="html">
+        <source>Balance breakdown</source>
+        <target>Desglose de saldos</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodOpening" datatype="html">
+        <source>Starting balance</source>
+        <target>Saldo inicial</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodChange" datatype="html">
+        <source>Net change</source>
+        <target>Cambio neto</target>
+      </trans-unit>
+      <trans-unit id="personalPeriodClosing" datatype="html">
+        <source>Ending balance</source>
+        <target>Saldo final</target>
+      </trans-unit>
+      <trans-unit id="personalFilteredChange" datatype="html">
+        <source>From matching movements</source>
+        <target>De los movimientos filtrados</target>
+      </trans-unit>
+      <trans-unit id="personalMovementList" datatype="html">
+        <source>Movement list</source>
+        <target>Lista de movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalTransferTo" datatype="html">
+        <source> → <x id="INTERPOLATION" equiv-text="{{ accounts().get(movement.destinationId)?.name }}"/></source>
+        <target> → <x id="INTERPOLATION" equiv-text="{{ accounts().get(movement.destinationId)?.name }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalUncategorized" datatype="html">
+        <source>Uncategorized</source>
+        <target>Sin categoría</target>
+      </trans-unit>
+      <trans-unit id="personalEdited" datatype="html">
+        <source>Edited</source>
+        <target>Editado</target>
+      </trans-unit>
+      <trans-unit id="personalEdit" datatype="html">
+        <source>Edit</source>
+        <target>Editar</target>
+      </trans-unit>
+      <trans-unit id="personalVoid" datatype="html">
+        <source>Void</source>
+        <target>Anular</target>
+      </trans-unit>
+      <trans-unit id="personalNoMatchingMovements" datatype="html">
+        <source>No movements match these filters.</source>
+        <target>No hay movimientos que coincidan con estos filtros.</target>
+      </trans-unit>
+      <trans-unit id="personalVoidTitle" datatype="html">
+        <source>Void movement?</source>
+        <target>¿Anular movimiento?</target>
+      </trans-unit>
+      <trans-unit id="personalVoidDescription" datatype="html">
+        <source>The movement stays in the ledger. Its effect on balances, totals and budgets is reversed.</source>
+        <target>El movimiento queda en el registro. Su efecto en los saldos, totales y presupuestos se revierte.</target>
+      </trans-unit>
+      <trans-unit id="personalConfirmFact" datatype="html">
+        <source><x id="label" equiv-text="label"/>: <x id="value" equiv-text="value"/></source>
+        <target><x id="label" equiv-text="label"/>: <x id="value" equiv-text="value"/></target>
+      </trans-unit>
+      <trans-unit id="personalVoidAction" datatype="html">
+        <source>Void movement</source>
+        <target>Anular movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalConfirmDifference" datatype="html">
+        <source><x id="label" equiv-text="label"/>: <x id="before" equiv-text="value"/> → <x id="after" equiv-text="edited[index].value"/></source>
+        <target><x id="label" equiv-text="label"/>: <x id="before" equiv-text="value"/> → <x id="after" equiv-text="edited[index].value"/></target>
+      </trans-unit>
+      <trans-unit id="personalConfirmEdit" datatype="html">
+        <source>Confirm movement edit</source>
+        <target>Confirma la edición del movimiento</target>
+      </trans-unit>
+      <trans-unit id="personalConfirmEditIdentity" datatype="html">
+        <source><x id="kind" equiv-text="kind.value"/> · <x id="date" equiv-text="date.value"/> · <x id="account" equiv-text="account.value"/> · <x id="amount" equiv-text="amount.value"/></source>
+        <target><x id="kind" equiv-text="kind.value"/> · <x id="date" equiv-text="date.value"/> · <x id="account" equiv-text="account.value"/> · <x id="amount" equiv-text="amount.value"/></target>
+      </trans-unit>
+      <trans-unit id="personalAccountAdded" datatype="html">
+        <source>Account added.</source>
+        <target>Cuenta agregada.</target>
+      </trans-unit>
+      <trans-unit id="personalMovementSaved" datatype="html">
+        <source>Movement saved.</source>
+        <target>Movimiento guardado.</target>
+      </trans-unit>
+      <trans-unit id="agentLinkDevice" datatype="html">
+        <source>Link a device</source>
+        <target>Vincular un dispositivo</target>
+      </trans-unit>
+      <trans-unit id="agentPairCodeHelp" datatype="html">
+        <source>Enter this eight-digit code when the runtime asks.</source>
+        <target>Ingresa este código de ocho dígitos cuando el entorno local te lo pida.</target>
+      </trans-unit>
+      <trans-unit id="agentCopyPair" datatype="html">
+        <source>Copy browser pairing command</source>
+        <target>Copiar el comando para vincular el navegador</target>
+      </trans-unit>
+      <trans-unit id="webSetupProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ webStepNumber() }}"/> of 3</source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ webStepNumber() }}"/> de 3</target>
+      </trans-unit>
+      <trans-unit id="webSetupAccount" datatype="html">
+        <source>Add your first account</source>
+        <target>Agrega tu primera cuenta</target>
+      </trans-unit>
+      <trans-unit id="webSetupMovement" datatype="html">
+        <source>Add your first movement</source>
+        <target>Agrega tu primer movimiento</target>
+      </trans-unit>
+      <trans-unit id="webSetupVault" datatype="html">
+        <source>Set up or unlock your vault</source>
+        <target>Configura o desbloquea tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="webSetupAccountComplete" datatype="html">
+        <source>First account added.</source>
+        <target>Agregaste tu primera cuenta.</target>
+      </trans-unit>
+      <trans-unit id="webSetupVaultComplete" datatype="html">
+        <source>Vault ready.</source>
+        <target>La bóveda está lista.</target>
+      </trans-unit>
+      <trans-unit id="onboardingConnectAgent" datatype="html">
+        <source>Connect my agent</source>
+        <target>Conectar mi agente</target>
+      </trans-unit>
+      <trans-unit id="agentUnlock" datatype="html">
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of 5</source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ current }}"/> de 5</target>
+      </trans-unit>
+      <trans-unit id="agentInstallHelp" datatype="html">
+        <source> In your Nive checkout, use Node 24 and the repository’s locked dependencies. Replace the absolute paths with paths on your device. </source>
+        <target>En tu copia del repositorio de Nive, usa Node 24 y las dependencias fijadas en el repositorio. Reemplaza las rutas absolutas por las de tu dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="agentMcpTitle" datatype="html">
+        <source>Connect an MCP client</source>
+        <target>Conecta un cliente MCP</target>
+      </trans-unit>
+      <trans-unit id="agentMcpHelp" datatype="html">
+        <source> Add this example to a client that uses stdio and the mcpServers configuration format. </source>
+        <target>Agrega este ejemplo a un cliente que use stdio y el formato de configuración mcpServers.</target>
+      </trans-unit>
+      <trans-unit id="agentContinue" datatype="html">
+        <source> Continue to sign-in </source>
+        <target>Continuar al inicio de sesión</target>
+      </trans-unit>
+      <trans-unit id="agentLoginHelp" datatype="html">
+        <source> Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code from the terminal. </source>
+        <target>Ejecuta este comando en tu terminal. Pega el enlace de aprobación que muestra la CLI e ingresa el código de seis dígitos de la terminal.</target>
+      </trans-unit>
+      <trans-unit id="agentReviewLink" datatype="html">
+        <source>Approval link</source>
+        <target>Enlace de aprobación</target>
+      </trans-unit>
+      <trans-unit id="agentReviewAction" datatype="html">
+        <source>Review request</source>
+        <target>Revisar solicitud</target>
+      </trans-unit>
+      <trans-unit id="agentInstallBack" datatype="html">
+        <source>Installation instructions</source>
+        <target>Instrucciones de instalación</target>
+      </trans-unit>
+      <trans-unit id="agentInitHelp" datatype="html">
+        <source> Run this in the terminal. Set a vault PIN, save the recovery file somewhere safe, then type saved when prompted. This step advances when your vault is ready. </source>
+        <target>Ejecuta el comando en la terminal. Define un PIN para la bóveda, guarda el archivo de recuperación en un lugar seguro y escribe saved cuando se te pida. El paso avanza cuando tu bóveda está lista.</target>
+      </trans-unit>
+      <trans-unit id="agentJoinHelp" datatype="html">
+        <source> Your account already has a vault. Run this command and set a local PIN. In a browser that can open your vault, choose Link a device, then Review request. Enter the eight-digit code from the terminal. </source>
+        <target>Tu cuenta ya tiene una bóveda. Ejecuta el comando y define un PIN local. En un navegador que pueda abrir tu bóveda, elige Vincular un dispositivo y luego Revisar solicitud. Ingresa el código de ocho dígitos de la terminal.</target>
+      </trans-unit>
+      <trans-unit id="agentOpenVault" datatype="html">
+        <source>Open your vault</source>
+        <target>Abre tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentPairHelp" datatype="html">
+        <source> Request pairing here. Keep this page open while you approve the request in the runtime. </source>
+        <target>Solicita la vinculación aquí. Mantén esta página abierta mientras apruebas la solicitud en el entorno local.</target>
+      </trans-unit>
+      <trans-unit id="agentFirstPull" datatype="html">
+        <source> This browser is linked. Waiting for the first vault sync… </source>
+        <target>El navegador está vinculado. Esperando la primera sincronización de la bóveda…</target>
+      </trans-unit>
+      <trans-unit id="agentUnlockHelp" datatype="html">
+        <source>Unlock this browser’s vault to check where you left off.</source>
+        <target>Desbloquea la bóveda en este navegador para ver dónde te quedaste.</target>
+      </trans-unit>
+      <trans-unit id="agentFirstPrompt" datatype="html">
+        <source>Try asking your agent “Set up my budget with my accounts.”</source>
+        <target>Prueba decirle a tu agente «Configura mi presupuesto con mis cuentas».</target>
+      </trans-unit>
+      <trans-unit id="agentApprovalRule" datatype="html">
+        <source> Your agent shows the plan for sensitive changes, such as your initial accounts, transactions and budgets. You approve it in the terminal or MCP client before it applies. Daily operations need no approval. </source>
+        <target>Tu agente muestra el plan para cambios delicados, como tus cuentas, movimientos y presupuestos iniciales. Apruébalo en la terminal o en el cliente MCP antes de que se aplique. Las operaciones diarias se aplican sin aprobación.</target>
+      </trans-unit>
+      <trans-unit id="agentCheckError" datatype="html">
+        <source>Couldn’t check setup. Check your connection and try again.</source>
+        <target>No se pudo comprobar tu configuración. Revisa tu conexión e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="agentCheckAgain" datatype="html">
+        <source>Check again</source>
+        <target>Comprobar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="agentBackHome" datatype="html">
+        <source>Back to Home</source>
+        <target>Volver a Inicio</target>
+      </trans-unit>
+      <trans-unit id="agentChecking" datatype="html">
+        <source>Checking your setup</source>
+        <target>Comprobando tu configuración</target>
+      </trans-unit>
+      <trans-unit id="agentInstall" datatype="html">
+        <source>Install the runtime</source>
+        <target>Instala el entorno local</target>
+      </trans-unit>
+      <trans-unit id="agentSignIn" datatype="html">
+        <source>Sign in the agent</source>
+        <target>Inicia sesión con tu agente</target>
+      </trans-unit>
+      <trans-unit id="agentInit" datatype="html">
+        <source>Create the vault from the agent</source>
+        <target>Crea la bóveda desde tu agente</target>
+      </trans-unit>
+      <trans-unit id="agentJoin" datatype="html">
+        <source>Join your existing vault</source>
+        <target>Vincula el agente a tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentPair" datatype="html">
+        <source>Pair this browser</source>
+        <target>Vincula este navegador</target>
+      </trans-unit>
+      <trans-unit id="agentSync" datatype="html">
+        <source>Sync this browser</source>
+        <target>Sincroniza este navegador</target>
+      </trans-unit>
+      <trans-unit id="agentDone" datatype="html">
+        <source>Your agent and browser are connected</source>
+        <target>Tu agente y navegador están conectados</target>
+      </trans-unit>
+      <trans-unit id="agentSignInComplete" datatype="html">
+        <source>Agent signed in.</source>
+        <target>El agente inició sesión.</target>
+      </trans-unit>
+      <trans-unit id="agentVaultComplete" datatype="html">
+        <source>Agent linked to the vault.</source>
+        <target>El agente está vinculado a la bóveda.</target>
+      </trans-unit>
+      <trans-unit id="agentPairComplete" datatype="html">
+        <source>Browser linked. Syncing the vault.</source>
+        <target>Navegador vinculado. Sincronizando la bóveda.</target>
+      </trans-unit>
+      <trans-unit id="agentSyncComplete" datatype="html">
+        <source>Browser linked and vault synced.</source>
+        <target>Navegador vinculado y bóveda sincronizada.</target>
+      </trans-unit>
+      <trans-unit id="agentInvalidLink" datatype="html">
+        <source>Paste the approval link from your terminal for this Nive site.</source>
+        <target>Pega el enlace de aprobación de tu terminal para este sitio de Nive.</target>
+      </trans-unit>
+      <trans-unit id="agentCopyInstall" datatype="html">
+        <source>Copy installation commands</source>
+        <target>Copiar los comandos de instalación</target>
+      </trans-unit>
+      <trans-unit id="agentCopyConfig" datatype="html">
+        <source>Copy MCP configuration</source>
+        <target>Copiar la configuración de MCP</target>
+      </trans-unit>
+      <trans-unit id="agentCopyLogin" datatype="html">
+        <source>Copy sign-in command</source>
+        <target>Copiar el comando de inicio de sesión</target>
+      </trans-unit>
+      <trans-unit id="agentCopyInit" datatype="html">
+        <source>Copy vault creation command</source>
+        <target>Copiar el comando para crear una bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentCopyJoin" datatype="html">
+        <source>Copy vault join command</source>
+        <target>Copiar el comando para vincular el agente</target>
+      </trans-unit>
+      <trans-unit id="onboardingWelcomeTitle" datatype="html">
+        <source>Set up your personal finances</source>
+        <target>Configura tus finanzas personales</target>
+      </trans-unit>
+      <trans-unit id="onboardingWelcomeIntro" datatype="html">
+        <source> Connect an agent to organize your accounts, transactions and budgets in Nive. You can also get started in your browser. </source>
+        <target>Conecta un agente para organizar tus cuentas, movimientos y presupuestos en Nive. También puedes empezar desde tu navegador.</target>
+      </trans-unit>
+      <trans-unit id="onboardingRecommended" datatype="html">
+        <source>Recommended. Set up Nive from your local runtime.</source>
+        <target>Opción recomendada. Configura Nive desde tu entorno local.</target>
+      </trans-unit>
+      <trans-unit id="onboardingSetUpWeb" datatype="html">
+        <source> Set up on the web </source>
+        <target>Configurar en la web</target>
+      </trans-unit>
+      <trans-unit id="onboardingWebSummary" datatype="html">
+        <source>Create a vault, then add an account and a movement.</source>
+        <target>Crea una bóveda y agrega una cuenta y un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="onboardingCopy" datatype="html">
+        <source> Copy </source>
+        <target>Copiar</target>
+      </trans-unit>
+      <trans-unit id="onboardingCopied" datatype="html">
+        <source>Copied to the clipboard.</source>
+        <target>Copiado al portapapeles.</target>
+      </trans-unit>
+      <trans-unit id="onboardingCopyFailed" datatype="html">
+        <source>Select the text and copy it manually.</source>
+        <target>Selecciona el texto y cópialo manualmente.</target>
+      </trans-unit>
+      <trans-unit id="agentBackSetup" datatype="html">
+        <source>Back to setup</source>
+        <target>Volver a la configuración</target>
+      </trans-unit>
+      <trans-unit id="agentPreviouslyLinked" datatype="html">
+        <source>If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.</source>
+        <target>Si este entorno local ya está vinculado, desbloquéalo y ejecuta nive accounts list para confirmar la conexión.</target>
       </trans-unit>
     </body>
   </file>

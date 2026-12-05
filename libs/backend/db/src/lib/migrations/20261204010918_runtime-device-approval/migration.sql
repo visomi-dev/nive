@@ -1,0 +1,2 @@
+ALTER TABLE "auth_device_approvals" ADD COLUMN "kind" text DEFAULT 'browser' NOT NULL;--> statement-breakpoint
+ALTER TABLE "auth_device_approvals" ADD CONSTRAINT "auth_device_approvals_kind_check" CHECK ("kind" IN ('browser','local-agent'));

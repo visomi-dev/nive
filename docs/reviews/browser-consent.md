@@ -38,7 +38,7 @@ and offers the same two controls for changing the saved choice.
 
 ## Reference vault
 
-The existing authenticated shell places Vault example (Ejemplo de vault in
+The existing authenticated shell places Vault (Bóveda in
 Spanish) last in the desktop sidebar and mobile menu, ahead of the separate
 sign-out action. The menu link opens the localized `/app/{en,es}/vault-example`
 route. A synthetic account

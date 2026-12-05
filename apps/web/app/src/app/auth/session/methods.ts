@@ -18,8 +18,8 @@ export class Methods {
     return this.http.request('GET', '/methods');
   }
 
-  sessions(): Promise<{ sessions: SessionEntry[] }> {
-    return this.http.request('GET', '/sessions');
+  sessions(signal?: AbortSignal): Promise<{ sessions: SessionEntry[] }> {
+    return this.http.request('GET', '/sessions', undefined, signal);
   }
 
   revoke(id: string): Promise<void> {

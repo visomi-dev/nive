@@ -7,9 +7,9 @@ from `dist/apps/web/site/server/entry.mjs`. Importing that module does not liste
 Run from the workspace root:
 
 ```sh
-pnpm nx serve web-site          # Astro development, http://127.0.0.1:4200/en/
+pnpm nx serve web-site          # Astro development, /en/ on the site port
 pnpm nx build web-site
-pnpm nx serve web-gateway       # Compiled site + API, http://localhost:3000/en/
+pnpm nx serve web-gateway       # Compiled site + API, /en/ on the gateway port
 pnpm nx typecheck web-site
 pnpm nx lint web-site
 pnpm nx e2e web-site            # Chromium against the compiled Express gateway

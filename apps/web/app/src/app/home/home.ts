@@ -1,50 +1,69 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, resource, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 
+import { VaultWorkspace } from '../db/vault-workspace';
+import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
+import { LedgerStore } from '../finance/personal/ledger-store';
 import { NavigationHeading } from '../shared/navigation-heading';
-import { Alert, Badge, Button, Card, Heading, LineChart, LinkButton, Loader, Table, Text } from '../ui';
-
-import { CheckBatches } from './check-batches/check-batches';
+import { Heading, LinkButton, Text } from '../ui';
 
 @Component({
-  selector: 'app-private-home',
-  imports: [
-    NavigationHeading,
-    Alert,
-    Badge,
-    Button,
-    Card,
-    CheckBatches,
-    Heading,
-    LineChart,
-    LinkButton,
-    Loader,
-    Table,
-    Text,
-    RouterLink,
-    DatePipe,
-    DecimalPipe,
-  ],
+  selector: 'app-home',
+  imports: [Heading, LinkButton, NavigationHeading, RouterLink, Text],
+  providers: [...vaultWorkspaceProviders, LedgerStore],
   templateUrl: './home.html',
 })
 export class Home {
-  protected readonly period = signal<7 | 14>(14);
+  private readonly router = inject(Router);
+  private readonly workspace = inject(VaultWorkspace);
+  private readonly store = inject(LedgerStore);
 
-  protected readonly sample = resource({
-    id: 'example-dashboard-checks',
-    loader: async () => {
-      const { sampleDays } = await import('./sample-checks');
+  private readonly checked = signal(false);
+  private readonly rendered = signal(false);
 
-      return sampleDays;
-    },
+  private initialDetectionStarted = false;
+
+  protected readonly showSetup = computed(() => {
+    if (!this.checked() || !this.workspace.bindingLoaded()) {
+      return false;
+    }
+
+    if (!this.workspace.target()) {
+      return true;
+    }
+
+    const ledger = this.store.ledger();
+    const loaded = this.workspace.privateResource.synchronized();
+
+    return Boolean(
+      loaded &&
+      ledger &&
+      !ledger.accounts.length &&
+      !ledger.movements.length &&
+      !ledger.budgets.length &&
+      !ledger.imports.length,
+    );
   });
+  protected readonly showUnlock = computed(() => Boolean(this.workspace.target()) && !this.workspace.vaultReady());
 
-  protected readonly days = computed(() => (this.sample.hasValue() ? this.sample.value().slice(-this.period()) : []));
-  protected readonly batches = computed(() => this.days().flatMap(({ batches }) => batches));
-  protected readonly total = computed(() => this.days().reduce((sum, day) => sum + day.total, 0));
-  protected readonly passed = computed(() => this.days().reduce((sum, day) => sum + day.passed, 0));
-  protected readonly failed = computed(() => this.total() - this.passed());
-  protected readonly series = computed(() => this.days().map(({ total }) => total));
-  protected readonly peak = computed(() => Math.max(0, ...this.series()));
+  private async detect(): Promise<void> {
+    try {
+      await this.store.detect();
+
+      this.checked.set(true);
+    } catch {
+      // An unavailable directory cannot establish that the account is empty.
+    }
+  }
+
+  private readonly initialize = afterNextRender(() => this.rendered.set(true));
+
+  private readonly detectOnEntry = effect(() => {
+    if (!this.rendered() || this.initialDetectionStarted || this.router.currentNavigation()) {
+      return;
+    }
+
+    this.initialDetectionStarted = true;
+    untracked(() => void this.detect());
+  });
 }

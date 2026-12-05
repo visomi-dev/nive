@@ -15,7 +15,7 @@ export async function requireSyncDevice(
   key: KeyDomain,
   epoch: number,
   { authorization, operationId, body }: { authorization: DeviceAction; operationId: string; body: unknown },
-): Promise<void> {
+) {
   if (
     authorization.epoch !== epoch ||
     authorization.operationId !== operationId ||
@@ -26,7 +26,7 @@ export async function requireSyncDevice(
 
   input(operationIdSchema, operationId);
   const [device] = await context.tx
-    .select({ signing: keyDevices.signing })
+    .select({ signing: keyDevices.signing, localAgent: keyDevices.localAgent })
     .from(keyDevices)
     .where(
       and(
@@ -45,4 +45,25 @@ export async function requireSyncDevice(
   }
 
   verifyDeviceAction(device.signing, authorization, body);
+
+  return device;
+}
+
+// A signed pull ties the local-agent session to a registered member, including older enrollments.
+export async function recognizeRuntimeDevice(context: ScopeAccess, key: KeyDomain, deviceId: string) {
+  const [recognized] = await context.tx
+    .update(keyDevices)
+    .set({ localAgent: true })
+    .where(
+      and(
+        eq(keyDevices.tenantId, key.scope.tenantId),
+        eq(keyDevices.scopeId, scopeId(key.scope)),
+        eq(keyDevices.domain, key.domain),
+        eq(keyDevices.id, deviceId),
+        eq(keyDevices.localAgent, false),
+      ),
+    )
+    .returning({ id: keyDevices.id });
+
+  return Boolean(recognized);
 }

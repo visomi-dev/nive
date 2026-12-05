@@ -10,16 +10,16 @@ import {
 } from '@visomi-stack/shared-db';
 import { encodeBytes, membershipCrypto, WebCryptoDevices, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
-
-import type { DatabaseHttp } from '../shared/db/http';
-import type { VaultSession } from '../shared/vault/vault-session';
-
 import {
   ApproverPairingCode,
   RecipientPairingCode,
   generatePairingCode,
   pairingCodeIdentifiers,
-} from './example-pairing-code';
+} from '@visomi-stack/web-frontend-db/pairing';
+
+import type { DatabaseHttp } from '../shared/db/http';
+import type { VaultSession } from '../shared/vault/vault-session';
+
 import { membershipChange } from './example-membership';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
 import { prepareCheckpointRecovery } from './example-vault-recovery';

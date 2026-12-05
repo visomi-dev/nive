@@ -62,12 +62,12 @@ export const authContracts = [
   ...Object.values(passkeysContracts),
 ].map((contract) => ({ ...contract, path: `/auth${contract.path}` }));
 
-export function createOpenApiDocument(basePath = '/', examples: readonly RouteContract[] = []) {
+export function createOpenApiDocument(basePath = '/', vault: readonly RouteContract[] = []) {
   return createApiDocument({
     title: 'Nive API',
     version: '0.1.0',
     basePath,
-    contracts: [homeContract, documentationContract, ...authContracts, ...examples],
+    contracts: [homeContract, documentationContract, ...authContracts, ...vault],
     components: {
       securitySchemes: {
         sessionCookie: {

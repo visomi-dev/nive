@@ -48,7 +48,7 @@
       "dependsOn": ["build"],
       "executor": "nx:run-commands",
       "options": {
-        "command": "node dist/apps/web/realtime/main.js"
+        "command": "node tools/development/serve.mjs realtime node dist/apps/web/realtime/main.js"
       }
     }
   }

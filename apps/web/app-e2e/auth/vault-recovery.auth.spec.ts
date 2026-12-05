@@ -4,9 +4,12 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { completeVaultPull, expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
+  completeAuthRequest,
   expect,
   passwordStart,
+  requestPairingWithPin,
   saveRecoveryKey,
   signup,
   test,
@@ -14,7 +17,7 @@ import {
   vaultUnlockUrl,
 } from './support/fixtures';
 
-const directory = '/app/en/db-example/vault';
+const directory = '/app/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
@@ -44,22 +47,21 @@ async function beginVault(page: Page, label: string) {
 
   await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 
-  await expect(page.getByRole('button', { name: 'I saved my recovery key' })).toBeDisabled();
+  await page.getByRole('heading', { name: 'Save your recovery key', exact: true }).waitFor();
+
+  await expect(page.getByRole('button', { name: 'I saved my recovery key', exact: true })).toBeDisabled();
 }
 
-async function makeVault(page: Page, label: string, note: string) {
+async function makeVault(page: Page, label: string, account?: string) {
   await beginVault(page, label);
 
   const download = await saveRecoveryKey(page);
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
-  const [stored] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(note),
-  ]);
-
-  expect(stored.ok()).toBe(true);
+  if (account) {
+    await publishLedgerAccount(page, account);
+  }
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
@@ -71,638 +73,647 @@ async function makeVault(page: Page, label: string, note: string) {
   return { url: page.url(), file: { name: download.suggestedFilename(), mimeType: 'text/plain', buffer } };
 }
 
-test('revokes a PIN device and recovers and pairs across signed generations', async ({ page, browser }, info) => {
-  test.slow();
+test(
+  'revokes a PIN device and recovers and pairs across signed generations',
+  { tag: ['@recovery', '@pairing'] },
+  async ({ page, browser }, info) => {
+    test.slow();
 
-  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.1' });
+    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.1' });
 
-  const email = await signup(page);
-  const oldNote = 'Synthetic note from generation one';
-  const newNote = 'Synthetic note from generation two';
-  const owner = await makeVault(page, 'Set up my vault', oldNote);
-  const newNoteUrl = new URL(owner.url);
+    const email = await signup(page);
+    const oldNote = 'Synthetic note from generation one';
+    const newNote = 'Synthetic note from generation two';
+    const owner = await makeVault(page, 'Set up my vault', oldNote);
+    const newNoteUrl = new URL(owner.url);
 
-  newNoteUrl.searchParams.set('objectId', randomUUID());
-  const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-  const spawnProfile = async (address: string) => {
-    const context = await browser.newContext({
-      baseURL: info.project.use.baseURL,
-      extraHTTPHeaders: { 'x-forwarded-for': address },
-    });
+    newNoteUrl.searchParams.set('objectId', randomUUID());
+    const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
+    const spawnProfile = async (address: string) => {
+      const context = await browser.newContext({
+        baseURL: info.project.use.baseURL,
+        extraHTTPHeaders: { 'x-forwarded-for': address },
+      });
 
-    contexts.push(context);
-    const peer = await context.newPage();
+      contexts.push(context);
+      const peer = await context.newPage();
 
-    await passwordStart(peer, email);
+      await passwordStart(peer, email);
 
-    const emailCode = await readMailCode(email);
+      const emailCode = await readMailCode(email);
 
-    await peer.getByLabel('Verification code', { exact: true }).fill(emailCode);
+      await peer.getByLabel('Verification code', { exact: true }).fill(emailCode);
 
-    await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-    return peer;
-  };
-  const pair = async (peer: Page, peerPin: string) => {
-    await peer.goto(owner.url);
+      return peer;
+    };
+    const pair = async (peer: Page, peerPin: string) => {
+      await peer.goto(owner.url);
 
-    await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-    await chooseRecoveryPin(peer);
+      await chooseRecoveryPin(peer);
 
-    await localPin(peer).fill(peerPin);
+      await localPin(peer).fill(peerPin);
 
-    await confirmPin(peer).fill(peerPin);
+      await confirmPin(peer).fill(peerPin);
 
-    await peer.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+      await requestPairingWithPin(peer);
 
-    const code = peer.getByRole('status', { name: /^Pairing code, / });
+      const code = peer.getByRole('status', { name: /^Pairing code, / });
 
-    await expect(code).toHaveText(/^[0-9]{4} [0-9]{4}$/);
+      await expect(code).toHaveText(/^[0-9]{4} [0-9]{4}$/);
 
-    const link = peer.getByRole('link', { name: 'Review link for the other device', exact: true });
+      const link = peer.getByRole('link', { name: 'Review link for the other device', exact: true });
 
-    await expect(link).toHaveAttribute('href');
+      await expect(link).toHaveAttribute('href');
 
-    const review = await link.getAttribute('href');
+      const review = await link.getAttribute('href');
 
-    // Keep the original unlocked profile alive while visiting the review link.
-    await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+      // Keep the original unlocked profile alive while visiting the review link.
+      await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-    const url = new URL(review!);
+      const url = new URL(review!);
 
-    await page
-      .getByRole('link', { name: 'Review request', exact: true })
-      .and(page.locator(`[href="${url.pathname}${url.search}"]`))
-      .click();
+      await page
+        .getByRole('link', { name: 'Review request', exact: true })
+        .and(page.locator(`[href="${url.pathname}${url.search}"]`))
+        .click();
 
-    const pairingCode = await code.innerText();
+      const pairingCode = await code.innerText();
 
-    await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
+      await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
-    await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+      await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 
-    await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
+      await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
 
-    await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
+      await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-    const open = peer.getByRole('link', { name: 'Open vault note', exact: true });
+      const open = peer.getByRole('link', { name: 'Open vault', exact: true });
 
-    await expect(open).toBeVisible({ timeout: 45_000 });
+      await expect(open).toBeVisible({ timeout: 45_000 });
 
-    await open.click();
+      await open.click();
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(oldNote);
+      await expectLedgerAccount(peer, oldNote);
 
-    await page.goto(owner.url);
+      await page.goto(owner.url);
 
-    await localPin(page).fill(pin);
+      await localPin(page).fill(pin);
 
-    await expect(page.getByLabel('Your note', { exact: true })).toHaveValue(oldNote);
-  };
-  const selectRecover = async (peer: Page, file: typeof owner.file, peerPin: string) => {
-    await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles(file);
+      await expectLedgerAccount(page, oldNote);
+    };
+    const selectRecover = async (peer: Page, file: typeof owner.file, peerPin: string) => {
+      await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles(file);
 
-    await localPin(peer).fill(peerPin);
+      await localPin(peer).fill(peerPin);
 
-    await confirmPin(peer).fill(peerPin);
+      await confirmPin(peer).fill(peerPin);
 
-    await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
-  };
+      await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
+    };
 
-  try {
-    const revoked = await spawnProfile('198.19.126.2');
+    try {
+      const revoked = await spawnProfile('198.19.126.2');
 
-    await pair(revoked, '208146');
+      await pair(revoked, '208146');
 
-    const access = page.getByRole('region', { name: 'Vault access', exact: true });
-    const members = access.getByRole('listitem');
-    const memberLabels = ['This device (this browser)', 'Another device', 'Recovery key'];
+      const access = page.getByRole('region', { name: 'Vault access', exact: true });
+      const members = access.getByRole('listitem');
+      const memberLabels = ['This device (this browser)', 'Another device', 'Recovery key'];
 
-    await expect(members).toHaveCount(memberLabels.length);
+      await expect(members).toHaveCount(memberLabels.length);
 
-    for (const [index, label] of memberLabels.entries()) {
-      const member = members.nth(index);
-      const id = member.getByTitle(/^[\da-f-]{36}$/i);
+      for (const [index, label] of memberLabels.entries()) {
+        const member = members.nth(index);
+        const id = member.getByTitle(/^[\da-f-]{36}$/i);
 
-      await expect(member.getByText(label, { exact: true })).toBeVisible();
+        await expect(member.getByText(label, { exact: true })).toBeVisible();
 
-      await expect(id).toHaveCSS('white-space', 'nowrap');
+        await expect(id).toHaveCSS('white-space', 'nowrap');
 
-      await expect(id).toHaveCSS('text-overflow', 'ellipsis');
-    }
-
-    await expect(members.last().getByText('Manage recovery key', { exact: true })).toBeVisible();
-
-    const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
-    const dialog = page.getByRole('dialog', { name: 'Secure this vault', exact: true });
-
-    await revoke.focus();
-
-    await revoke.press('Enter');
-
-    await expect(dialog).toBeVisible();
-
-    await page.keyboard.press('Escape');
-
-    await expect(dialog).toBeHidden();
-
-    await expect(revoke).toBeFocused();
-
-    await revoke.press('Enter');
-
-    const oldRecoveryId = /^Recipient device: (.+)$/m.exec(owner.file.buffer.toString('utf8'))?.[1] ?? '';
-
-    expect(oldRecoveryId).toBeTruthy();
-
-    await expect(dialog.getByText(oldRecoveryId, { exact: true })).toBeVisible();
-
-    await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
-
-    await expect(dialog).toBeHidden();
-
-    await expect(page.getByRole('heading', { name: 'Vault access', exact: true })).toBeFocused();
-
-    await expect(revoke).toHaveCount(0);
-
-    await expect(page.getByRole('status').filter({ hasText: 'Earlier files no longer work' })).toBeVisible();
-
-    // Model time passing between sessions so one per-minute address limit does not span the whole lifecycle.
-    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.5' });
-
-    await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
-
-    await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
-
-    const download = await saveRecoveryKey(page);
-    const stream2 = await download.createReadStream();
-
-    const buffer = await readStream(stream2);
-    const freshFile = { name: download.suggestedFilename(), mimeType: 'text/plain', buffer };
-
-    expect(buffer.toString('utf8')).toMatch(
-      /Format: visomi.vault-recovery.v3[\s\S]*Generation: 2\nCheckpoint: [\w-]+\nEpoch: \d+/,
-    );
-
-    await expect(page.getByRole('status').filter({ hasText: 'Your recovery key is ready to use.' })).toBeVisible();
-
-    await page.goto(newNoteUrl.href);
-
-    await localPin(page).fill(pin);
-
-    const note = page.getByLabel('Your note', { exact: true });
-
-    await expect(note).toBeEditable();
-
-    const stored = page.waitForResponse((response) => response.url().endsWith('/sync/push'));
-
-    await note.fill(newNote);
-
-    const result = await stored;
-
-    expect(result.ok()).toBe(true);
-
-    await revoked.goto(newNoteUrl.href);
-
-    await localPin(revoked).fill('208146');
-
-    await expect(
-      revoked.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
-    ).toBeVisible();
-
-    await expect(revoked.getByLabel('Your note', { exact: true })).toHaveCount(0);
-
-    const recovered = await spawnProfile('198.19.126.3');
-
-    await recovered.goto(owner.url);
-
-    await recovered.getByRole('link', { name: 'Link a device', exact: true }).click();
-
-    await recovered.getByText('Recover with a saved key', { exact: true }).click();
-
-    await chooseRecoveryPin(recovered);
-
-    await selectRecover(recovered, owner.file, '371054');
-
-    // Argon2id derivation and network round trips can exceed the default timeout on CI.
-    await expect(
-      recovered.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
-    ).toBeVisible({ timeout: 30_000 });
-
-    await selectRecover(recovered, freshFile, '371054');
-
-    await recovered.getByRole('link', { name: 'Open vault note', exact: true }).click();
-
-    await expect(recovered.getByLabel('Your note', { exact: true })).toHaveValue(oldNote);
-
-    await recovered.goto(newNoteUrl.href);
-
-    await localPin(recovered).fill('371054');
-
-    await expect(recovered.getByLabel('Your note', { exact: true })).toHaveValue(newNote);
-
-    const newcomer = await spawnProfile('198.19.126.4');
-
-    await pair(newcomer, '104608');
-
-    await newcomer.goto(newNoteUrl.href);
-
-    await localPin(newcomer).fill('104608');
-
-    await expect(newcomer.getByLabel('Your note', { exact: true })).toHaveValue(newNote);
-  } finally {
-    await Promise.all(contexts.map((context) => context.close()));
-  }
-});
-
-test('recovers with the original profile gone and deletes only the selected vault', async ({ page, browser }, info) => {
-  await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.6' });
-
-  const email = await signup(page);
-  const first = await makeVault(page, 'Set up my vault', 'Synthetic first vault note');
-  const other = await makeVault(page, 'Create another vault', 'Synthetic independent note');
-  const firstId = new URL(first.url).searchParams.get('scopeId')!;
-  const otherId = new URL(other.url).searchParams.get('scopeId')!;
-
-  expect(firstId).not.toBe(otherId);
-
-  // Closing the entire original browser context drops open keys, cookies and local storage.
-  await page.context().close();
-
-  const fresh = await browser.newContext({
-    baseURL: info.project.use.baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.126.7' },
-  });
-
-  try {
-    const peer = await fresh.newPage();
-
-    const identity = /^Identity: (.+)$/m.exec(first.file.buffer.toString('utf8'))?.[1] ?? '';
-
-    expect(identity.length).toBeGreaterThan(0);
-
-    let sentPrivateMaterial = false;
-
-    peer.on('request', (request) => {
-      const body = request.postData();
-
-      if (
-        body &&
-        (body.includes(identity) ||
-          /visomi\.vault-recovery\.v[23]|"048261"|Synthetic first vault note|Synthetic independent note/.test(body))
-      ) {
-        sentPrivateMaterial = true;
+        await expect(id).toHaveCSS('text-overflow', 'ellipsis');
       }
+
+      await expect(members.last().getByText('Manage recovery key', { exact: true })).toBeVisible();
+
+      const revoke = page.getByRole('button', { name: 'Revoke device', exact: true });
+      const dialog = page.getByRole('dialog', { name: 'Secure this vault', exact: true });
+
+      await revoke.focus();
+
+      await revoke.press('Enter');
+
+      await expect(dialog).toBeVisible();
+
+      await page.keyboard.press('Escape');
+
+      await expect(dialog).toBeHidden();
+
+      await expect(revoke).toBeFocused();
+
+      await revoke.press('Enter');
+
+      const oldRecoveryId = /^Recipient device: (.+)$/m.exec(owner.file.buffer.toString('utf8'))?.[1] ?? '';
+
+      expect(oldRecoveryId).toBeTruthy();
+
+      await expect(dialog.getByText(oldRecoveryId, { exact: true })).toBeVisible();
+
+      await dialog.getByRole('button', { name: 'Confirm', exact: true }).click();
+
+      await expect(dialog).toBeHidden();
+
+      await expect(page.getByRole('heading', { name: 'Vault access', exact: true })).toBeFocused();
+
+      await expect(revoke).toHaveCount(0);
+
+      await expect(page.getByRole('status').filter({ hasText: 'Earlier files no longer work' })).toBeVisible();
+
+      // Model time passing between sessions so one per-minute address limit does not span the whole lifecycle.
+      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.5' });
+
+      await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+
+      await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+
+      const download = await saveRecoveryKey(page);
+      const stream2 = await download.createReadStream();
+
+      const buffer = await readStream(stream2);
+      const freshFile = { name: download.suggestedFilename(), mimeType: 'text/plain', buffer };
+
+      expect(buffer.toString('utf8')).toMatch(
+        /Format: visomi.vault-recovery.v3[\s\S]*Generation: 2\nCheckpoint: [\w-]+\nEpoch: \d+/,
+      );
+
+      await expect(page.getByRole('status').filter({ hasText: 'Your recovery key is ready to use.' })).toBeVisible();
+
+      await page.goto(newNoteUrl.href);
+
+      await localPin(page).fill(pin);
+
+      await publishLedgerAccount(page, newNote);
+
+      await revoked.goto(newNoteUrl.href);
+
+      await localPin(revoked).fill('208146');
+
+      await expect(
+        revoked.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
+      ).toBeVisible();
+
+      await expect(openPersonal(revoked)).toHaveCount(0);
+
+      const recovered = await spawnProfile('198.19.126.3');
+
+      await recovered.goto(owner.url);
+
+      await recovered.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await recovered.getByText('Recover with a saved key', { exact: true }).click();
+
+      await chooseRecoveryPin(recovered);
+
+      await selectRecover(recovered, owner.file, '371054');
+
+      // Argon2id derivation and network round trips can exceed the default timeout on CI.
+      await expect(
+        recovered.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
+      ).toBeVisible({ timeout: 30_000 });
+
+      await selectRecover(recovered, freshFile, '371054');
+
+      await recovered.getByRole('link', { name: 'Open vault', exact: true }).click();
+
+      await expectLedgerAccount(recovered, oldNote);
+
+      await recovered.goto(newNoteUrl.href);
+
+      await localPin(recovered).fill('371054');
+
+      await expectLedgerAccount(recovered, newNote);
+
+      const newcomer = await spawnProfile('198.19.126.4');
+
+      await pair(newcomer, '104608');
+
+      await newcomer.goto(newNoteUrl.href);
+
+      await localPin(newcomer).fill('104608');
+
+      await expectLedgerAccount(newcomer, newNote);
+    } finally {
+      await Promise.all(contexts.map((context) => context.close()));
+    }
+  },
+);
+
+test(
+  'recovers with the original profile gone and deletes only the selected vault',
+  { tag: '@recovery' },
+  async ({ page, browser }, info) => {
+    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.6' });
+
+    const email = await signup(page);
+    const first = await makeVault(page, 'Set up my vault', 'Synthetic first vault note');
+    const other = await makeVault(page, 'Create another vault');
+    const firstId = new URL(first.url).searchParams.get('scopeId')!;
+    const otherId = new URL(other.url).searchParams.get('scopeId')!;
+
+    expect(firstId).not.toBe(otherId);
+
+    // Closing the entire original browser context drops open keys, cookies and local storage.
+    await page.context().close();
+
+    const fresh = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: { 'x-forwarded-for': '198.19.126.7' },
     });
 
-    await passwordStart(peer, email);
+    try {
+      const peer = await fresh.newPage();
 
-    const code = await readMailCode(email);
+      const identity = /^Identity: (.+)$/m.exec(first.file.buffer.toString('utf8'))?.[1] ?? '';
 
-    await peer.getByLabel('Verification code', { exact: true }).fill(code);
+      expect(identity.length).toBeGreaterThan(0);
 
-    await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      let sentPrivateMaterial = false;
 
-    await peer.goto(first.url);
+      peer.on('request', (request) => {
+        const body = request.postData();
 
-    await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
+        if (
+          body &&
+          (body.includes(identity) ||
+            /visomi\.vault-recovery\.v[23]|"048261"|Synthetic first vault note|Synthetic independent note/.test(body))
+        ) {
+          sentPrivateMaterial = true;
+        }
+      });
 
-    await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await passwordStart(peer, email);
 
-    const file = peer.getByLabel('Vault recovery key file', { exact: true });
-    const recover = peer.getByRole('button', { name: 'Recover with PIN', exact: true });
+      const code = await readMailCode(email);
 
-    await file.setInputFiles({ ...first.file, buffer: Buffer.from('{"format":"visomi.vault-recovery.v1"}') });
+      await completeAuthRequest(peer, 'password/verify', () =>
+        peer.getByLabel('Verification code', { exact: true }).fill(code),
+      );
 
-    await chooseRecoveryPin(peer);
+      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-    await localPin(peer).fill(pin);
+      await peer.goto(first.url);
 
-    await confirmPin(peer).fill(pin);
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-    await recover.click();
+      await peer.getByText('Recover with a saved key', { exact: true }).click();
 
-    await expect(peer.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' })).toBeVisible({
-      timeout: 30_000,
-    });
+      const file = peer.getByLabel('Vault recovery key file', { exact: true });
+      const recover = peer.getByRole('button', { name: 'Recover with PIN', exact: true });
 
-    await file.setInputFiles(other.file);
+      await file.setInputFiles({ ...first.file, buffer: Buffer.from('{"format":"visomi.vault-recovery.v1"}') });
 
-    await localPin(peer).fill(pin);
+      await chooseRecoveryPin(peer);
 
-    await confirmPin(peer).fill(pin);
-
-    await recover.click();
-
-    await expect(peer.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' })).toBeVisible({
-      timeout: 30_000,
-    });
-
-    await file.setInputFiles(first.file);
-
-    // The server commits the approval, but the recipient never gets its reply.
-    await peer.route(
-      '**/devices/approve',
-      async (route) => {
-        const committed = await route.fetch();
-
-        expect(committed.ok()).toBe(true);
-
-        await route.abort('failed');
-      },
-      { times: 1 },
-    );
-
-    await localPin(peer).fill(pin);
-
-    await confirmPin(peer).fill(pin);
-
-    await recover.click();
-
-    await expect(peer.getByRole('status').filter({ hasText: 'Private storage is unavailable' })).toBeVisible({
-      timeout: 30_000,
-    });
-
-    await localPin(peer).fill('371054');
-
-    await confirmPin(peer).fill('371054');
-
-    await recover.click();
-
-    await expect(
-      peer.getByRole('status').filter({ hasText: /couldn’t verify|Private storage is unavailable/ }),
-    ).toBeVisible({ timeout: 30_000 });
-
-    await expect(peer.getByRole('link', { name: 'Open vault note', exact: true })).toHaveCount(0, { timeout: 30_000 });
-
-    await test.step('Retry committed recovery and open the restored note', async () => {
       await localPin(peer).fill(pin);
 
       await confirmPin(peer).fill(pin);
 
       await recover.click();
 
-      const open = peer.getByRole('link', { name: 'Open vault note', exact: true });
-
-      await expect(open).toBeVisible({ timeout: 30_000 });
-
-      await open.click({ timeout: 10_000 });
-
-      await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue('Synthetic first vault note');
-    });
-
-    await peer.reload();
-
-    await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
-
-    await localPin(peer).fill(pin);
-
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue('Synthetic first vault note');
-
-    await peer.goto(directory);
-
-    const otherRow = peer.getByRole('listitem').filter({ hasText: otherId });
-
-    await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
-
-    await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();
-
-    await expect(otherRow.getByRole('button', { name: /Open vault/ })).toBeVisible();
-
-    await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
-
-    await otherRow.getByRole('button', { name: 'Permanently delete this vault', exact: true }).click();
-
-    await expect(otherRow).toHaveCount(0);
-
-    await peer
-      .getByRole('listitem')
-      .filter({ hasText: firstId })
-      .getByRole('button', { name: /Open vault/ })
-      .click();
-
-    await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
-
-    await localPin(peer).fill(pin);
-
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue('Synthetic first vault note');
-
-    expect(sentPrivateMaterial).toBe(false);
-  } finally {
-    await fresh.close();
-  }
-});
-
-test('enrolls recovery on an existing vault and restores it with an existing passkey', async ({
-  page,
-  browser,
-  browserName,
-}, info) => {
-  // eslint-disable-next-line playwright/no-skipped-test
-  test.skip(browserName !== 'chromium', 'Requires a Chromium virtual PRF authenticator');
-
-  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
-
-  const email = await signup(page);
-
-  // Start with a signed bootstrap containing only the primary member.
-  await page.route(
-    '**/devices/bootstrap',
-    async (route) => {
-      const { primary } = route.request().postDataJSON();
-      const response = await route.fetch({ postData: { primary } });
-
-      await route.fulfill({ response });
-    },
-    { times: 1 },
-  );
-
-  const vault = await makeVault(page, 'Set up my vault', 'Synthetic legacy note');
-
-  await page.getByText('Manage recovery key', { exact: true }).click();
-
-  await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
-
-  await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
-
-  const saved = await saveRecoveryKey(page);
-
-  await expect(page.getByText('Your recovery key is ready to use.', { exact: true })).toBeVisible();
-
-  const updated = 'Synthetic edit after enrolling recovery';
-  const [publication] = await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-    page.getByLabel('Your note', { exact: true }).fill(updated),
-  ]);
-
-  expect(publication.ok()).toBe(true);
-
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
-
-  const stream = await saved.createReadStream();
-  const buffer = await readStream(stream);
-
-  await page.context().close();
-
-  const fresh = await browser.newContext({ baseURL: info.project.use.baseURL });
-
-  try {
-    const peer = await fresh.newPage();
-    const { credentialIds } = await virtualPasskey(peer);
-
-    await passwordStart(peer, email);
-
-    const code = await readMailCode(email);
-
-    await peer.getByLabel('Verification code', { exact: true }).fill(code);
-
-    await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
-
-    await peer.goto('/app/en/security/passkeys');
-
-    await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-    await expect(peer.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
-
-    const enrolled = await credentialIds();
-
-    await peer.goto(vault.url);
-
-    await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
-
-    await peer.getByText('Recover with a saved key', { exact: true }).click();
-
-    await peer
-      .getByLabel('Vault recovery key file', { exact: true })
-      .setInputFiles({ name: 'synthetic-recovery.txt', mimeType: 'text/plain', buffer });
-
-    await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
-
-    await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
-
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(updated);
-
-    const after = await credentialIds();
-
-    expect(after).toEqual(enrolled);
-  } finally {
-    await fresh.close();
-  }
-});
-
-test('recovers a competing setup using one deliberately created passkey after cancellation', async ({
-  page,
-  browser,
-  browserName,
-}, info) => {
-  // eslint-disable-next-line playwright/no-skipped-test
-  test.skip(browserName !== 'chromium', 'Uses the Chromium virtual authenticator credential inventory');
-  test.slow();
-  const email = await signup(page);
-
-  await beginVault(page, 'Set up my vault');
-
-  const other = await browser.newContext({
-    baseURL: info.project.use.baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.120.7' },
-  });
-
-  try {
-    const peer = await other.newPage();
-    const { credentialIds } = await virtualPasskey(peer);
-
-    await passwordStart(peer, email);
-
-    const code = await readMailCode(email);
-
-    await peer.getByLabel('Verification code', { exact: true }).fill(code);
-
-    await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
-
-    await beginVault(peer, 'Continue vault setup');
-
-    expect(peer.url()).toBe(page.url());
-
-    const winner = await saveRecoveryKey(page);
-
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
-
-    const note = 'Synthetic winning setup';
-
-    const [stored] = await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-      page.getByLabel('Your note', { exact: true }).fill(note),
-    ]);
-
-    expect(stored.ok()).toBe(true);
-
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
-
-    const [loser] = await Promise.all([
-      peer.waitForResponse((response) => response.url().endsWith('/devices/bootstrap')),
-      saveRecoveryKey(peer),
-    ]);
-
-    expect(loser.status()).toBe(409);
-
-    await peer.goto(page.url());
-
-    const security = await peer.getByRole('link', { name: 'Link a device', exact: true }).getAttribute('href');
-
-    await peer.route('**/example/cloud/policy', (route) => route.abort());
-
-    await peer.goto(security!);
-
-    await peer.getByText('Recover with a saved key', { exact: true }).click();
-
-    const stream = await winner.createReadStream();
-    const recoveryBytes = await readStream(stream);
-
-    await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles({
-      name: 'synthetic-recovery.txt',
-      mimeType: 'text/plain',
-      buffer: recoveryBytes,
-    });
-
-    await peer.getByText('Other passkey options', { exact: true }).click();
-
-    await peer.evaluate(() => {
-      const original = navigator.credentials.get.bind(navigator.credentials);
-
-      Object.defineProperty(navigator.credentials, 'get', {
-        configurable: true,
-        value: async () => {
-          Object.defineProperty(navigator.credentials, 'get', { configurable: true, value: original });
-
-          throw new DOMException('Synthetic cancellation', 'NotAllowedError');
-        },
+      await expect(peer.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' })).toBeVisible({
+        timeout: 30_000,
       });
+
+      await file.setInputFiles(other.file);
+
+      await localPin(peer).fill(pin);
+
+      await confirmPin(peer).fill(pin);
+
+      await recover.click();
+
+      await expect(peer.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' })).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await file.setInputFiles(first.file);
+
+      // The server commits the approval, but the recipient never gets its reply.
+      let approvalInterrupted!: () => void;
+      let interruptionFailed!: (error: unknown) => void;
+      const interrupted = new Promise<void>((resolve, reject) => {
+        approvalInterrupted = resolve;
+        interruptionFailed = reject;
+      });
+
+      await peer.route(
+        `**/scopes/${firstId}/domains/private-resources/devices/approve`,
+        async (route) => {
+          try {
+            const committed = await route.fetch();
+
+            expect(committed.ok()).toBe(true);
+
+            await route.abort('failed');
+
+            approvalInterrupted();
+          } catch (error) {
+            interruptionFailed(error);
+          }
+        },
+        { times: 1 },
+      );
+
+      await localPin(peer).fill(pin);
+
+      await confirmPin(peer).fill(pin);
+
+      await Promise.all([interrupted, recover.click()]);
+
+      await expect(peer.getByRole('status').filter({ hasText: 'Private storage is unavailable' })).toBeVisible({
+        timeout: 30_000,
+      });
+
+      await localPin(peer).fill('371054');
+
+      await confirmPin(peer).fill('371054');
+
+      await recover.click();
+
+      await expect(
+        peer.getByRole('status').filter({ hasText: /couldn’t verify|Private storage is unavailable/ }),
+      ).toBeVisible({ timeout: 30_000 });
+
+      await expect(peer.getByRole('link', { name: 'Open vault', exact: true })).toHaveCount(0, { timeout: 30_000 });
+
+      await test.step('Retry committed recovery and read the restored ledger', async () => {
+        await localPin(peer).fill(pin);
+
+        await confirmPin(peer).fill(pin);
+
+        await recover.click();
+
+        const open = peer.getByRole('link', { name: 'Open vault', exact: true });
+
+        await expect(open).toBeVisible({ timeout: 30_000 });
+
+        await open.click({ timeout: 10_000 });
+
+        await expectLedgerAccount(peer, 'Synthetic first vault note');
+      });
+
+      await peer.reload();
+
+      await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
+
+      await localPin(peer).fill(pin);
+
+      await expectLedgerAccount(peer, 'Synthetic first vault note');
+
+      await peer.goto(directory);
+
+      const otherRow = peer.getByRole('listitem').filter({ hasText: otherId });
+
+      await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
+
+      await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();
+
+      await expect(otherRow.getByRole('button', { name: /Open vault/ })).toBeVisible();
+
+      await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
+
+      const [deleted] = await Promise.all([
+        peer.waitForResponse(
+          (response) => response.request().method() === 'DELETE' && response.url().endsWith(`/${otherId}`),
+        ),
+        otherRow.getByRole('button', { name: 'Permanently delete this vault', exact: true }).click(),
+      ]);
+
+      expect(deleted.ok()).toBe(true);
+
+      await expect(otherRow).toHaveCount(0);
+
+      await peer
+        .getByRole('listitem')
+        .filter({ hasText: firstId })
+        .getByRole('button', { name: /Open vault/ })
+        .click();
+
+      await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
+
+      await localPin(peer).fill(pin);
+
+      await expectLedgerAccount(peer, 'Synthetic first vault note');
+
+      expect(sentPrivateMaterial).toBe(false);
+    } finally {
+      await fresh.close();
+    }
+  },
+);
+
+test(
+  'enrolls recovery on an existing vault and restores it with an existing passkey',
+  { tag: '@recovery' },
+  async ({ page, browser, browserName }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Requires a Chromium virtual PRF authenticator');
+
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    const email = await signup(page);
+
+    // Start with a signed bootstrap containing only the primary member.
+    await page.route(
+      '**/devices/bootstrap',
+      async (route) => {
+        const { primary } = route.request().postDataJSON();
+        const response = await route.fetch({ postData: { primary } });
+
+        await route.fulfill({ response });
+      },
+      { times: 1 },
+    );
+
+    const vault = await makeVault(page, 'Set up my vault', 'Synthetic legacy note');
+
+    await page.getByText('Manage recovery key', { exact: true }).click();
+
+    await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+
+    await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+
+    const saved = await saveRecoveryKey(page);
+
+    await expect(page.getByText('Your recovery key is ready to use.', { exact: true })).toBeVisible();
+
+    const updated = 'Synthetic edit after enrolling recovery';
+
+    await publishLedgerAccount(page, updated);
+
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+
+    const stream = await saved.createReadStream();
+    const buffer = await readStream(stream);
+
+    await page.context().close();
+
+    const fresh = await browser.newContext({ baseURL: info.project.use.baseURL });
+
+    try {
+      const peer = await fresh.newPage();
+      const { credentialIds } = await virtualPasskey(peer);
+
+      await passwordStart(peer, email);
+
+      const code = await readMailCode(email);
+
+      await peer.getByLabel('Verification code', { exact: true }).fill(code);
+
+      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+      await peer.goto('/app/en/security/passkeys');
+
+      await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+      await expect(peer.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+
+      const enrolled = await credentialIds();
+
+      await peer.goto(vault.url);
+
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await peer.getByText('Recover with a saved key', { exact: true }).click();
+
+      await peer
+        .getByLabel('Vault recovery key file', { exact: true })
+        .setInputFiles({ name: 'synthetic-recovery.txt', mimeType: 'text/plain', buffer });
+
+      await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
+
+      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+
+      await expectLedgerAccount(peer, updated);
+
+      const after = await credentialIds();
+
+      expect(after).toEqual(enrolled);
+    } finally {
+      await fresh.close();
+    }
+  },
+);
+
+test(
+  'recovers a competing setup using one deliberately created passkey after cancellation',
+  { tag: ['@vault-setup', '@recovery'] },
+  async ({ page, browser, browserName }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName !== 'chromium', 'Uses the Chromium virtual authenticator credential inventory');
+    test.slow();
+    const email = await signup(page);
+
+    await beginVault(page, 'Set up my vault');
+
+    const other = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: { 'x-forwarded-for': '198.19.120.7' },
     });
 
-    const create = peer.getByRole('button', { name: 'Create a new passkey for this device', exact: true });
+    try {
+      const peer = await other.newPage();
+      const { credentialIds } = await virtualPasskey(peer);
 
-    await create.click();
+      await passwordStart(peer, email);
 
-    await peer.getByRole('button', { name: 'Continue with your passkey', exact: true }).click();
+      const code = await readMailCode(email);
 
-    await expect(peer.getByRole('status').filter({ hasText: 'Unlock canceled' })).toBeVisible({ timeout: 30_000 });
+      await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-    const afterCreate = await credentialIds();
+      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-    expect(afterCreate).toHaveLength(1);
+      await beginVault(peer, 'Continue vault setup');
 
-    await peer.getByRole('button', { name: 'Continue with this device’s passkey', exact: true }).click();
+      expect(peer.url()).toBe(page.url());
 
-    await peer.getByRole('button', { name: 'Finish linking with a passkey', exact: true }).click();
+      const winner = await completeVaultPull(page, () => saveRecoveryKey(page));
 
-    await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
+      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
+      const note = 'Synthetic winning setup';
 
-    const afterRetry = await credentialIds();
+      await publishLedgerAccount(page, note);
 
-    expect(afterRetry).toEqual(afterCreate);
-  } finally {
-    await other.close();
-  }
-});
+      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+
+      const [loser] = await Promise.all([
+        peer.waitForResponse((response) => response.url().endsWith('/devices/bootstrap')),
+        saveRecoveryKey(peer),
+      ]);
+
+      expect(loser.status()).toBe(409);
+
+      await peer.goto(page.url());
+
+      const security = await peer.getByRole('link', { name: 'Link a device', exact: true }).getAttribute('href');
+
+      await peer.goto(security!);
+
+      await peer.getByText('Recover with a saved key', { exact: true }).click();
+
+      const stream = await winner.createReadStream();
+      const recoveryBytes = await readStream(stream);
+
+      await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles({
+        name: 'synthetic-recovery.txt',
+        mimeType: 'text/plain',
+        buffer: recoveryBytes,
+      });
+
+      await peer.getByText('Other passkey options', { exact: true }).click();
+
+      await peer.evaluate(() => {
+        const original = navigator.credentials.get.bind(navigator.credentials);
+
+        Object.defineProperty(navigator.credentials, 'get', {
+          configurable: true,
+          value: async () => {
+            Object.defineProperty(navigator.credentials, 'get', { configurable: true, value: original });
+
+            throw new DOMException('Synthetic cancellation', 'NotAllowedError');
+          },
+        });
+      });
+
+      const create = peer.getByRole('button', { name: 'Create a new passkey for this device', exact: true });
+
+      await create.click();
+
+      await peer.getByRole('button', { name: 'Continue with your passkey', exact: true }).click();
+
+      await expect(peer.getByRole('status').filter({ hasText: 'Unlock canceled' })).toBeVisible({ timeout: 30_000 });
+
+      const afterCreate = await credentialIds();
+
+      expect(afterCreate).toHaveLength(1);
+
+      await peer.getByRole('button', { name: 'Continue with this device’s passkey', exact: true }).click();
+
+      await peer.getByRole('button', { name: 'Finish linking with a passkey', exact: true }).click();
+
+      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+
+      await expectLedgerAccount(peer, note);
+
+      const afterRetry = await credentialIds();
+
+      expect(afterRetry).toEqual(afterCreate);
+    } finally {
+      await other.close();
+    }
+  },
+);

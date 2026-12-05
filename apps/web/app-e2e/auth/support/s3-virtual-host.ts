@@ -3,7 +3,7 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 
-const directory = process.env['VISOMI_E2E_TELEMETRY_DIR'];
+const directory = process.env['E2E_TELEMETRY_DIR'];
 const base = 't3.storageapi.dev';
 const bucket = 'visomi-test-vault-backups';
 

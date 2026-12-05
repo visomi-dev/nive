@@ -20,6 +20,7 @@
       "inputs": [
         "sharedGlobals",
         "{workspaceRoot}/tools/development/**/*",
+        "{workspaceRoot}/libs/development/testing/src/lib/ports.cjs",
         "{workspaceRoot}/libs/web/frontend/ui/src/lib/layout.ts",
         "{workspaceRoot}/libs/web/frontend/ui/src/lib/typography.ts",
         "{workspaceRoot}/styles.base.css",
@@ -127,6 +128,7 @@
         "signal": true
       },
       "options": {
+        "command": "node ../../../tools/development/serve.mjs gateway pnpm exec tsx watch src/main.ts",
         "env": {
           "API_APP_PATH": "../../../dist/apps/web/api/app.js",
           "SITE_APP_PATH": "../../../dist/apps/web/site/server/entry.mjs",
@@ -163,6 +165,10 @@
         {
           "env": "CI"
         },
+        {
+          "env": "DEV_PORT_BASE"
+        },
+        "{workspaceRoot}/tools/development/ports.mjs",
         "{workspaceRoot}/Dockerfile",
         "{workspaceRoot}/.dockerignore",
         "{workspaceRoot}/compose.yaml",

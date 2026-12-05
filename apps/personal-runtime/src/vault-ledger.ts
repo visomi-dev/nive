@@ -1,0 +1,287 @@
+import {
+  accountBalances,
+  applyBootstrap,
+  applyChangePlan,
+  changePlanDigest,
+  changePlanSummary,
+  classifyFinanceChange,
+  listMovements,
+  localCalendarDate,
+  previousFinanceWrite,
+  summarize,
+  emptyLedger,
+  ledgerSchema,
+  personalLedgerObjectId,
+  type BootstrapPlan,
+  type ChangePlan,
+  type Ledger,
+} from '@nive/finance';
+import { syncReadBody, VaultError, type MembershipHead } from '@visomi-stack/shared-db';
+import {
+  replicaId,
+  signSyncRequest,
+  signSyncWrite,
+  SyncReplica,
+  validateVaultEnvelope,
+} from '@visomi-stack/web-frontend-db';
+
+import { financeReply, type FinanceQuery } from './finance-protocol';
+import type { RuntimeCustody } from './vault-custody';
+import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
+import type { FileVaultStorage } from './vault-storage';
+
+export class VaultLedger {
+  private readonly replica: SyncReplica;
+  private readonly id: string;
+
+  constructor(
+    private readonly storage: FileVaultStorage,
+    private readonly custody: RuntimeCustody,
+    head: MembershipHead,
+    api: VaultHttp,
+    private readonly signal: AbortSignal,
+  ) {
+    const { key, ownerId } = head;
+    const binding = { ...custody.binding, key };
+    const path = vaultPath(key);
+    const current = () => signal.throwIfAborted();
+
+    this.id = replicaId(ownerId, key, key.scope);
+    this.replica = new SyncReplica(this.id, key, key.scope, {
+      store: storage,
+      crypto,
+      minimumEpoch: head.pin.epoch,
+      authenticate: async (envelope) => {
+        current();
+        validateVaultEnvelope(binding, envelope);
+        const bytes = await custody.vault.decrypt(envelope.context, envelope);
+
+        bytes.fill(0);
+        current();
+      },
+      transport: {
+        pull: async (position, lifetime) => {
+          const body = { protocol: 1 as const, head: position, limit: 100 };
+          const authorization = await signSyncRequest(
+            { crypto, binding, custody: custody.device },
+            head.pin.epoch,
+            syncReadBody(body, api.csrf),
+            current,
+          );
+
+          return api.request(`${path}/sync/pull`, AbortSignal.any([signal, lifetime]), { ...body, authorization });
+        },
+        push: (value, lifetime) => api.request(`${path}/sync/push`, AbortSignal.any([signal, lifetime]), value),
+      },
+    });
+  }
+
+  async read(): Promise<Ledger | undefined> {
+    this.signal.throwIfAborted();
+
+    await this.replica.pull(true);
+
+    const pending = await this.storage.pending(this.id);
+
+    if (pending) {
+      await this.reconcilePending(pending.operationId);
+    }
+
+    const envelope = await this.storage.unit(this.id, personalLedgerObjectId);
+
+    if (!envelope || envelope.context.kind === 'tombstone') {
+      return undefined;
+    }
+
+    const bytes = await this.custody.vault.decrypt(envelope.context, envelope);
+
+    try {
+      this.signal.throwIfAborted();
+
+      return ledgerSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    } finally {
+      bytes.fill(0);
+    }
+  }
+
+  async initialize(head: MembershipHead): Promise<void> {
+    await this.read();
+
+    const current = await this.storage.unit(this.id, personalLedgerObjectId);
+
+    if (!current) {
+      await this.write(head, emptyLedger());
+    }
+  }
+
+  async bootstrap(head: MembershipHead, plan: BootstrapPlan, digest: string) {
+    const before = await this.requireLedger();
+    const updated = await applyBootstrap(before, plan, digest, () => crypto.randomUUID());
+
+    if (updated === before) {
+      return 'already_applied';
+    }
+
+    await this.write(head, updated);
+
+    return 'applied';
+  }
+
+  async query(query: FinanceQuery) {
+    const ledger = await this.requireLedger();
+
+    switch (query.query) {
+      case 'accounts': {
+        const balances = accountBalances(ledger, query.asOf);
+
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            accounts: ledger.accounts.map((account, index) => ({
+              ...account,
+              balanceMinor: balances[index].balanceMinor,
+            })),
+          },
+        });
+      }
+      case 'transactions':
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            transactions: listMovements(ledger, query.filters).map(
+              ({ proposalDigest: _digest, sources: _sources, ...record }) => record,
+            ),
+          },
+        });
+      case 'budgets':
+        return financeReply.parse({
+          status: 'ok',
+          data: { budgets: ledger.budgets.filter((budget) => !query.month || budget.month === query.month) },
+        });
+      case 'summary':
+        return financeReply.parse({
+          status: 'ok',
+          data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
+        });
+    }
+  }
+
+  async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string) {
+    const ledger = await this.requireLedger();
+    const digest = await changePlanDigest(plan);
+
+    if (approvedDigest !== undefined && digest !== approvedDigest) {
+      throw new Error('plan_changed');
+    }
+
+    const previous = previousFinanceWrite(ledger, plan.requestId, digest);
+
+    if (previous) {
+      return financeReply.parse({ status: 'applied', data: { results: previous } });
+    }
+
+    const sensitive = classifyFinanceChange(ledger, plan.operations, localCalendarDate(new Date())) === 'sensitive';
+
+    if (sensitive && !approvedDigest) {
+      return financeReply.parse({ status: 'approval_required', summary: changePlanSummary(plan) });
+    }
+
+    const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID());
+
+    await this.write(head, applied.ledger);
+
+    return financeReply.parse({ status: 'applied', data: { results: applied.results } });
+  }
+
+  private async requireLedger() {
+    const ledger = await this.read();
+
+    if (ledger) {
+      return ledger;
+    }
+
+    const saved = await this.storage.unit(this.id, personalLedgerObjectId);
+
+    if (saved) {
+      throw new Error('ledger_missing');
+    }
+
+    return emptyLedger();
+  }
+
+  private async reconcilePending(operationId: string) {
+    try {
+      await this.storage.acknowledged(this.id, operationId);
+
+      return;
+    } catch (error) {
+      if (!(error instanceof VaultError) || error.code !== 'revision-conflict') {
+        throw error;
+      }
+    }
+
+    const [pending, pin] = await Promise.all([this.storage.pending(this.id), this.storage.pin(this.id)]);
+
+    if (!pending) {
+      return;
+    }
+
+    if (
+      pin.cursor !== pending.head.cursor ||
+      pin.epoch !== pending.authorization.epoch ||
+      pin.generation !== pending.envelope.context.key.generation
+    ) {
+      // The verified stream has moved beyond an uncommitted write. A new write needs a fresh review.
+      await this.replica.resolve(operationId, null);
+
+      return;
+    }
+
+    try {
+      await this.replica.flush(true);
+    } catch (error) {
+      if (!(error instanceof VaultHttpError) || error.code !== 'operation_expired') {
+        throw error;
+      }
+
+      await this.replica.resolve(operationId, null);
+    }
+  }
+
+  private async write(head: MembershipHead, ledger: Ledger) {
+    const { storage, custody, signal, id } = this;
+    const [pin, before] = await Promise.all([storage.pin(id), storage.unit(id, personalLedgerObjectId)]);
+    const binding = { ...custody.binding, key: head.key };
+    const current = () => signal.throwIfAborted();
+    const plaintext = new TextEncoder().encode(JSON.stringify(ledger));
+
+    try {
+      current();
+      const envelope = await custody.vault.encrypt(
+        {
+          key: head.key,
+          target: head.key.scope,
+          objectId: personalLedgerObjectId,
+          schemaVersion: 1,
+          revision: (before?.context.revision ?? 0) + 1,
+          kind: 'record',
+          previousCheckpoint: pin.checkpoint,
+        },
+        plaintext,
+      );
+      const value = await signSyncWrite(crypto, binding, custody.device, pin, { envelope, current });
+
+      await this.replica.enqueue(value, current);
+
+      await this.replica.flush(true);
+    } catch (error) {
+      if (error instanceof VaultHttpError && error.status === 409) {
+        throw new Error('sync_conflict', { cause: error });
+      }
+
+      throw error;
+    } finally {
+      plaintext.fill(0);
+    }
+  }
+}

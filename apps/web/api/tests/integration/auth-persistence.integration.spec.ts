@@ -599,15 +599,15 @@ describe('isolated PostgreSQL authentication persistence', () => {
       await second.close();
     }
   });
-  it('applies the explicit Drizzle Kit command to an empty dedicated database and reruns safely', async () => {
+  it('applies the production migrator to an empty dedicated database and reruns safely', async () => {
     await resource.pool.query('CREATE DATABASE visomi_auth_cli_test');
 
     const url = new URL(postgres.url);
+    const script = resolvePath(__dirname, '../../../../../libs/backend/db/tools/migrate.mjs');
 
     url.pathname = '/visomi_auth_cli_test';
     const command = () =>
-      execute('pnpm', ['nx', 'run', 'backend-db:db-migrate', '--output-style=static'], {
-        cwd: resolvePath(__dirname, '../../../../..'),
+      execute(process.execPath, [script], {
         env: { ...process.env, DATABASE_URL: url.toString() },
         timeout: 20000,
       });

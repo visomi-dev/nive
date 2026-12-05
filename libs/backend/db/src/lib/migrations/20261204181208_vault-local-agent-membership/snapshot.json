@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e8e5fea2-3241-4f80-a087-5c92873f832f",
+  "prevIds": ["e9b60aca-550d-4474-bcf9-341f8f745cdb"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "local_agent"],
+      "writes": [
+        "s|col|public.vault_key_devices.local_agent",
+        "n|col|public.vault_key_devices.local_agent",
+        "e|col|public.vault_key_devices.local_agent"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_devices",
+        "name": "local_agent",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

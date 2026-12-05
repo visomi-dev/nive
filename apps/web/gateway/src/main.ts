@@ -22,7 +22,6 @@ import {
   initializeObservability,
   proxyConfiguration,
 } from '@visomi-stack/web-backend-shared';
-import { developmentPersistenceDemos } from '@visomi-stack/shared-db';
 
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -191,14 +190,11 @@ function configureApplication({
     pages: stackVisitPages,
   });
 
-  const exampleHarness = developmentPersistenceDemos(process.env);
-
-  backupObjects = api.exampleApiVersion === 1 ? api.createBackupObjects?.(process.env) : undefined;
+  backupObjects = api.vaultApiVersion === 1 ? api.createBackupObjects?.(process.env) : undefined;
 
   return createGatewayApp({
     visits,
     localAgentOrigin: configuredLocalAgentOrigin(process.env),
-    ...(exampleHarness ? { exampleHarness } : {}),
     ...(backupObjects ? { backupObjects } : {}),
     api,
     site,

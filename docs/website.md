@@ -56,7 +56,7 @@ pnpm nx serve web-site
 pnpm nx run-many -t build lint typecheck e2e -p web-site
 ```
 
-The website dev server listens on `127.0.0.1:4200`; production browser checks use
+Find the website dev port with `pnpm --silent ports site`. Production browser checks use
 the compiled Astro middleware through Express. The setup guide's Spanish Angular
 command selects the existing `development-es` configuration explicitly.
 

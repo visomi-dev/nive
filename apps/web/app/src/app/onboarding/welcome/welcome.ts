@@ -6,7 +6,8 @@ import { Card, Heading, LinkButton, Text } from '../../ui';
 
 @Component({
   selector: 'app-welcome',
-  imports: [NavigationHeading, Card, Heading, LinkButton, RouterLink, Text],
+  imports: [Card, NavigationHeading, Heading, LinkButton, RouterLink, Text],
   templateUrl: './welcome.html',
+  styleUrl: './welcome.css',
 })
 export class Welcome {}

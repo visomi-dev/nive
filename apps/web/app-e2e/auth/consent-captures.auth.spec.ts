@@ -4,6 +4,8 @@ import { expect, signup, test } from './support/fixtures';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
+const area = { tag: ['@consent', '@i18n'] };
+
 const desktop = { width: 1366, height: 900 };
 const mobile = { width: 390, height: 844 };
 
@@ -112,7 +114,7 @@ async function verifyWorkspaceClearance(page: Page, card: Locator, desktopViewpo
 }
 
 for (const surface of surfaces) {
-  test(`places the localized consent card on ${surface.name}`, async ({ page }, info) => {
+  test(`places the localized consent card on ${surface.name}`, area, async ({ page }, info) => {
     await surface.prepare?.(page);
 
     for (const appearance of appearances) {
@@ -155,7 +157,7 @@ for (const surface of surfaces) {
   });
 }
 
-test('closes workspace rejection feedback with the keyboard and keeps the choice', async ({ page }) => {
+test('closes workspace rejection feedback with the keyboard and keeps the choice', area, async ({ page }) => {
   await signup(page);
 
   await page.setViewportSize({ ...mobile, width: 375 });
@@ -218,78 +220,80 @@ test('closes workspace rejection feedback with the keyboard and keeps the choice
   await expect(card).toBeHidden();
 });
 
-test('keeps narrow sign-in controls usable and provides a place for the card below the form', async ({
-  page,
-}, info) => {
-  await page.setViewportSize({ width: 280, height: 520 });
+test(
+  'keeps narrow sign-in controls usable and provides a place for the card below the form',
+  area,
+  async ({ page }, info) => {
+    await page.setViewportSize({ width: 280, height: 520 });
 
-  await page.emulateMedia({ colorScheme: 'dark' });
+    await page.emulateMedia({ colorScheme: 'dark' });
 
-  await page.goto('/app/es/auth/sign-in/password');
+    await page.goto('/app/es/auth/sign-in/password');
 
-  const copy = browserPrivacyCopy.es;
-  const card = page.getByRole('region', { name: copy.title });
-  const email = page.locator('#password-email');
-  const password = page.locator('#account-password');
-  const submit = page.locator('form button[type="submit"]');
+    const copy = browserPrivacyCopy.es;
+    const card = page.getByRole('region', { name: copy.title });
+    const email = page.locator('#password-email');
+    const password = page.locator('#account-password');
+    const submit = page.locator('form button[type="submit"]');
 
-  await expect(card).toHaveCSS('position', 'static');
+    await expect(card).toHaveCSS('position', 'static');
 
-  await email.focus();
+    await email.focus();
 
-  await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
 
-  await expect(password).toBeFocused();
+    await expect(password).toBeFocused();
 
-  // Emulate a shorter visible area while keeping focus in the form.
-  await page.setViewportSize({ width: 280, height: 360 });
+    // Emulate a shorter visible area while keeping focus in the form.
+    await page.setViewportSize({ width: 280, height: 360 });
 
-  await expect(password).toBeFocused();
+    await expect(password).toBeFocused();
 
-  await password.scrollIntoViewIfNeeded();
+    await password.scrollIntoViewIfNeeded();
 
-  await expect(password).toBeInViewport({ ratio: 1 });
+    await expect(password).toBeInViewport({ ratio: 1 });
 
-  await expect(card).not.toBeInViewport();
+    await expect(card).not.toBeInViewport();
 
-  await capture(page, info, 'sign-in-narrow-dark-es-focus');
+    await capture(page, info, 'sign-in-narrow-dark-es-focus');
 
-  await submit.scrollIntoViewIfNeeded();
+    await submit.scrollIntoViewIfNeeded();
 
-  await expect(submit).toBeInViewport({ ratio: 1 });
+    await expect(submit).toBeInViewport({ ratio: 1 });
 
-  await expect(card).toHaveCSS('position', 'static');
+    await expect(card).toHaveCSS('position', 'static');
 
-  const left = card.getByRole('button', { name: copy.reject, exact: true });
-  const right = card.getByRole('button', { name: copy.accept, exact: true });
+    const left = card.getByRole('button', { name: copy.reject, exact: true });
+    const right = card.getByRole('button', { name: copy.accept, exact: true });
 
-  await left.focus();
+    await left.focus();
 
-  await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
 
-  await expect(right).toBeFocused();
+    await expect(right).toBeFocused();
 
-  const [first, second] = await card
-    .getByRole('button')
-    .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
+    const [first, second] = await card
+      .getByRole('button')
+      .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().toJSON()));
 
-  expect(first.height).toBe(second.height);
-  expect(first.width).toBe(second.width);
-  expect(first.bottom).toBeLessThan(second.top);
-  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(first.height).toBe(second.height);
+    expect(first.width).toBe(second.width);
+    expect(first.bottom).toBeLessThan(second.top);
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
-  expect(scrollWidth).toBeLessThanOrEqual(280);
+    expect(scrollWidth).toBeLessThanOrEqual(280);
 
-  await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
 
-  await expect(card.getByRole('link', { name: copy.purposeLink })).toBeFocused();
+    await expect(card.getByRole('link', { name: copy.purposeLink })).toBeFocused();
 
-  await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
 
-  await expect(page.getByRole('contentinfo').getByRole('link', { name: copy.privacy })).toBeFocused();
-});
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: copy.privacy })).toBeFocused();
+  },
+);
 
-test('lets desktop keyboard focus reach the page behind the card', async ({ page }) => {
+test('lets desktop keyboard focus reach the page behind the card', area, async ({ page }) => {
   await page.setViewportSize(desktop);
 
   await page.goto('/en/');
@@ -328,120 +332,124 @@ async function openPrivacySettings(page: Page, locale: 'en' | 'es', drawer: bool
 
 for (const surface of surfaces.slice(0, 2)) {
   for (const appearance of appearances) {
-    test(`confirms a fresh share for ten seconds on ${surface.name} ${appearance.name}`, async ({ page }, info) => {
-      await surface.prepare?.(page);
+    test(
+      `confirms a fresh share for ten seconds on ${surface.name} ${appearance.name}`,
+      area,
+      async ({ page }, info) => {
+        await surface.prepare?.(page);
 
-      await page.setViewportSize(appearance.viewport);
+        await page.setViewportSize(appearance.viewport);
 
-      await page.emulateMedia({ colorScheme: appearance.colorScheme, reducedMotion: 'reduce' });
+        await page.emulateMedia({ colorScheme: appearance.colorScheme, reducedMotion: 'reduce' });
 
-      await page.clock.install();
+        await page.clock.install();
 
-      await page.goto(surface.path(appearance.locale));
+        await page.goto(surface.path(appearance.locale));
 
-      const copy = browserPrivacyCopy[appearance.locale];
-      const acknowledgment = acknowledgments[appearance.locale];
-      const choice = page.getByRole('region', { name: copy.title });
-      const share = choice.getByRole('button', { name: copy.accept, exact: true });
-      const confirmation = page.locator('[data-consent-confirmation]');
-      const seconds = confirmation.locator('[data-consent-seconds]');
-      const announcement = page.locator('[data-consent-announcement]');
+        const copy = browserPrivacyCopy[appearance.locale];
+        const acknowledgment = acknowledgments[appearance.locale];
+        const choice = page.getByRole('region', { name: copy.title });
+        const share = choice.getByRole('button', { name: copy.accept, exact: true });
+        const confirmation = page.locator('[data-consent-confirmation]');
+        const seconds = confirmation.locator('[data-consent-seconds]');
+        const announcement = page.locator('[data-consent-announcement]');
 
-      await expect(share).toBeEnabled();
+        await expect(share).toBeEnabled();
 
-      await announcement.evaluate((element: HTMLElement) => {
-        let updates = 0;
-        const observer = new MutationObserver(() => {
-          if (element.textContent?.trim()) {
-            element.dataset['announcements'] = String(++updates);
-          }
+        await announcement.evaluate((element: HTMLElement) => {
+          let updates = 0;
+          const observer = new MutationObserver(() => {
+            if (element.textContent?.trim()) {
+              element.dataset['announcements'] = String(++updates);
+            }
+          });
+
+          observer.observe(element, { childList: true, characterData: true, subtree: true });
         });
 
-        observer.observe(element, { childList: true, characterData: true, subtree: true });
-      });
+        await page.evaluate(() => document.fonts.ready);
 
-      await page.evaluate(() => document.fonts.ready);
+        const now = await page.evaluate(() => Date.now());
 
-      const now = await page.evaluate(() => Date.now());
+        await page.clock.pauseAt(new Date(now + 1_000));
 
-      await page.clock.pauseAt(new Date(now + 1_000));
+        await share.press('Enter');
 
-      await share.press('Enter');
+        await page.clock.runFor(32);
 
-      await page.clock.runFor(32);
+        await expect(choice).toBeHidden();
 
-      await expect(choice).toBeHidden();
+        await expect(confirmation.getByText(acknowledgment, { exact: true })).toBeVisible();
 
-      await expect(confirmation.getByText(acknowledgment, { exact: true })).toBeVisible();
+        await expect(confirmation.locator('button, a')).toHaveCount(0);
 
-      await expect(confirmation.locator('button, a')).toHaveCount(0);
+        await expect(announcement).toHaveText(acknowledgment);
 
-      await expect(announcement).toHaveText(acknowledgment);
+        await expect(seconds).toHaveText('10 s');
 
-      await expect(seconds).toHaveText('10 s');
+        await expect(confirmation.locator('progress')).toHaveJSProperty('value', 10);
 
-      await expect(confirmation.locator('progress')).toHaveJSProperty('value', 10);
+        await expect(page.getByRole('progressbar')).toHaveCount(0);
 
-      await expect(page.getByRole('progressbar')).toHaveCount(0);
+        await expect(confirmation.locator(':focus')).toHaveCount(0);
 
-      await expect(confirmation.locator(':focus')).toHaveCount(0);
+        await verifyPlacement(page, confirmation, appearance.viewport, surface.name === 'app');
 
-      await verifyPlacement(page, confirmation, appearance.viewport, surface.name === 'app');
+        const name = `consent-confirmation-${surface.name}-${appearance.name}`;
 
-      const name = `consent-confirmation-${surface.name}-${appearance.name}`;
+        await confirmation.scrollIntoViewIfNeeded();
 
-      await confirmation.scrollIntoViewIfNeeded();
+        await capture(page, info, name);
 
-      await capture(page, info, name);
+        await page.clock.runFor(5_000);
 
-      await page.clock.runFor(5_000);
+        await expect(seconds).toHaveText('5 s');
 
-      await expect(seconds).toHaveText('5 s');
+        await expect(confirmation.locator('progress')).toHaveJSProperty('value', 5);
 
-      await expect(confirmation.locator('progress')).toHaveJSProperty('value', 5);
+        await expect(announcement).toHaveText(acknowledgment);
 
-      await expect(announcement).toHaveText(acknowledgment);
+        await expect(announcement).toHaveAttribute('data-announcements', '1');
 
-      await expect(announcement).toHaveAttribute('data-announcements', '1');
+        await page.clock.runFor(4_967);
 
-      await page.clock.runFor(4_967);
+        await expect(confirmation).toBeVisible();
 
-      await expect(confirmation).toBeVisible();
+        await expect(seconds).toHaveText('1 s');
 
-      await expect(seconds).toHaveText('1 s');
+        await page.clock.runFor(33);
 
-      await page.clock.runFor(33);
+        await expect(confirmation).toBeHidden();
 
-      await expect(confirmation).toBeHidden();
+        await expect(announcement).toBeEmpty();
 
-      await expect(announcement).toBeEmpty();
+        await expect(choice).toBeHidden();
 
-      await expect(choice).toBeHidden();
+        await page.clock.resume();
 
-      await page.clock.resume();
+        await page.reload();
 
-      await page.reload();
+        await expect(confirmation).toBeHidden();
 
-      await expect(confirmation).toBeHidden();
+        await expect(choice).toBeHidden();
 
-      await expect(choice).toBeHidden();
+        await openPrivacySettings(page, appearance.locale, surface.name === 'app' && appearance.viewport === mobile);
 
-      await openPrivacySettings(page, appearance.locale, surface.name === 'app' && appearance.viewport === mobile);
+        await expect(page).toHaveURL(`/${appearance.locale}/privacy/`);
 
-      await expect(page).toHaveURL(`/${appearance.locale}/privacy/`);
+        await expect(choice.getByText(copy.on)).toBeVisible();
 
-      await expect(choice.getByText(copy.on)).toBeVisible();
+        await choice.getByRole('button', { name: copy.reject, exact: true }).click();
 
-      await choice.getByRole('button', { name: copy.reject, exact: true }).click();
+        await expect(choice.getByText(copy.off)).toBeVisible();
 
-      await expect(choice.getByText(copy.off)).toBeVisible();
-
-      await expect(confirmation).toBeHidden();
-    });
+        await expect(confirmation).toBeHidden();
+      },
+    );
   }
 }
 
-test('dismisses the confirmation immediately on navigation within the Angular auth layout', async ({ page }) => {
+test('dismisses the confirmation immediately on navigation within the Angular auth layout', area, async ({ page }) => {
   const copy = browserPrivacyCopy.en;
   const confirmation = page.locator('[data-consent-confirmation]');
 

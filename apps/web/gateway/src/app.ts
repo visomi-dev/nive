@@ -18,7 +18,6 @@ import { pageErrors } from './page-errors';
 type GatewayOptions = {
   api: ApiModule;
   visits?: VisitAnalytics;
-  exampleHarness?: boolean;
   backupObjects?: BackupObjects;
   site?: SiteModule;
   application?: ApplicationModule;
@@ -33,7 +32,7 @@ type GatewayOptions = {
 };
 
 export function createGatewayApp(options: GatewayOptions) {
-  const examples = options.api.exampleApiVersion === 1;
+  const supportsVault = options.api.vaultApiVersion === 1;
   const agentOrigin = localWebOrigin(options.localAgentOrigin);
   const localHost = agentOrigin ? new URL(agentOrigin).host : undefined;
   const app = express();
@@ -127,8 +126,7 @@ export function createGatewayApp(options: GatewayOptions) {
       helmetMode: 'inherited',
       auth: options.auth,
       observability: options.observability,
-      ...(examples && options.exampleHarness ? { exampleHarness: true } : {}),
-      ...(examples && options.backupObjects ? { backupObjects: options.backupObjects } : {}),
+      ...(supportsVault && options.backupObjects ? { backupObjects: options.backupObjects } : {}),
     }),
   );
 

@@ -5,6 +5,7 @@ import {
   accountInput,
   addAccount,
   budgetLine,
+  categoryMovements,
   currency,
   importSource,
   ledgerSchema,
@@ -228,13 +229,7 @@ function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGr
   for (const budget of budgets) {
     const value = periodBudget.parse({ ...budget, accountId });
     const key = JSON.stringify([value.month, value.category]);
-    const hasBasis = ledger.movements.some(
-      ({ movement, category }) =>
-        movement.accountId === accountId &&
-        movement.kind === 'expense' &&
-        category === value.category &&
-        value.basisMonths.includes(movement.date.slice(0, 7)),
-    );
+    const hasBasis = categoryMovements(ledger, accountId, value.category, value.basisMonths).length > 0;
 
     if (
       seen.has(key) ||

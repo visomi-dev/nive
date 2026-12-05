@@ -11,7 +11,7 @@ import type { DatabaseHttp } from '../shared/db/http';
 import type { ClientDatabase } from '../shared/db/database';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { rosterSchema } from './example-contracts';
+import { rosterSchema } from './vault-contracts';
 import {
   checkMembership,
   commitMembership,

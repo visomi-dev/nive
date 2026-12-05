@@ -1,0 +1,448 @@
+import { LOCALE_ID, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import {
+  accountBalances,
+  addAccount,
+  archiveAccount,
+  editMovement,
+  emptyLedger,
+  postMovement,
+  type Ledger,
+} from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
+
+import { VaultWorkspace } from '../../db/vault-workspace';
+
+import { Accounts } from './accounts/accounts';
+import { LedgerChanges } from './ledger-changes';
+import { LedgerStore } from './ledger-store';
+import { LedgerMoney, localDate } from './ledger-view';
+import { Movements } from './movements/movements';
+
+const accountId = 'e4d07e45-d196-428f-8c84-d250994923ba';
+const movementId = 'c81ca8a4-75ac-43b2-ab80-a3b37179fdf9';
+const savingsId = '445d4b18-6a6b-49fb-af5f-cf6159c3ce25';
+
+const ready = () => true;
+const guardReady = () => ready;
+
+function setup(component: typeof Accounts | typeof Movements, date: string) {
+  const initial = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic account',
+    currency: 'MXN',
+    openingMinor: '10000',
+  });
+  const ledger = signal(
+    postMovement(
+      addAccount(initial, savingsId, { name: 'Synthetic savings', currency: 'MXN', openingMinor: '0' }),
+      movementId,
+      {
+        kind: 'expense',
+        date,
+        accountId,
+        amountMinor: '1200',
+        note: 'Synthetic note',
+      },
+    ),
+  );
+  const revision = signal(1);
+  const pending = signal(false);
+  const canWriteObject = signal(true);
+  const conflict = signal(false);
+  const write = async (transform: (before: Ledger) => Ledger) => {
+    ledger.set(transform(ledger()));
+    revision.update((value) => value + 1);
+  };
+  const update = vi.fn(write);
+  const queueWrite = () => {
+    update.mockImplementationOnce(async (transform) => {
+      pending.set(true);
+
+      await write(transform);
+    });
+  };
+
+  TestBed.configureTestingModule({
+    providers: [
+      LedgerChanges,
+      { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
+      { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
+    ],
+  });
+
+  const fixture = TestBed.createComponent<Accounts | Movements>(component);
+  const host = fixture.nativeElement as HTMLElement;
+  const button = (name: string, scope: ParentNode = host) =>
+    [...scope.querySelectorAll('button')].find((element) => element.textContent?.trim() === name)!;
+  const fill = (id: string, value: string) => {
+    const control = host.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!;
+
+    control.value = value;
+    control.dispatchEvent(new Event('input', { bubbles: true }));
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const submit = (id: string) =>
+    host
+      .querySelector(`#${id}`)!
+      .closest('form')!
+      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  const dialog = () => host.querySelector<HTMLDialogElement>('dialog[open]');
+
+  fixture.detectChanges();
+
+  const modal = host.querySelector<HTMLDialogElement>('dialog')!;
+
+  modal.showModal = () => modal.setAttribute('open', '');
+  modal.close = () => {
+    modal.removeAttribute('open');
+    modal.dispatchEvent(new Event('close'));
+  };
+
+  const value = (id: string) => host.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)?.value;
+
+  return {
+    fixture,
+    host,
+    button,
+    fill,
+    submit,
+    dialog,
+    ledger,
+    revision,
+    update,
+    pending,
+    canWriteObject,
+    queueWrite,
+    value,
+  };
+}
+
+it('clears account entry fields, retains its selected currency, and announces and focuses after backup', async () => {
+  const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());
+  const status = host.querySelector('[role="status"]');
+
+  fill('personal-account-name', 'Synthetic dollars');
+  fill('personal-account-currency', 'USD');
+  fill('personal-account-opening', '24.50');
+  queueWrite();
+  submit('personal-account-name');
+
+  await fixture.whenStable();
+
+  expect(ledger().accounts.at(-1)).toMatchObject({ name: 'Synthetic dollars', currency: 'USD', openingMinor: '2450' });
+  expect(value('personal-account-name')).toBe('Synthetic dollars');
+  expect(value('personal-account-opening')).toBe('24.50');
+  expect(status?.textContent?.trim()).toBe('');
+
+  pending.set(false);
+
+  await vi.waitFor(() => expect(status?.textContent?.trim()).toBe('Account added.'));
+
+  expect(value('personal-account-name')).toBe('');
+  expect(value('personal-account-opening')).toBe('');
+  expect(value('personal-account-currency')).toBe('USD');
+  expect(host.querySelector('[role="status"]')).toBe(status);
+  expect(document.activeElement?.id).toBe('personal-account-name');
+});
+
+it.each(['locked', 'revision-conflict'] as const)('keeps the account draft after a %s write', async (code) => {
+  const { fixture, host, fill, submit, ledger, update, value } = setup(Accounts, localDate());
+
+  update.mockRejectedValueOnce(new VaultError(code));
+  fill('personal-account-name', '  Synthetic conflict  ');
+  fill('personal-account-currency', 'USD');
+  fill('personal-account-opening', ' 4.50 ');
+  submit('personal-account-name');
+
+  await fixture.whenStable();
+
+  expect(value('personal-account-name')).toBe('  Synthetic conflict  ');
+  expect(value('personal-account-opening')).toBe(' 4.50 ');
+  expect(value('personal-account-currency')).toBe('USD');
+  expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  expect(ledger().accounts).toHaveLength(2);
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    code === 'revision-conflict' ? 'ledger changed' : 'Couldn’t save',
+  );
+});
+
+it('keeps account entry when validation fails or the vault is unavailable for writing', async () => {
+  const { fixture, host, fill, submit, update, canWriteObject, value } = setup(Accounts, localDate());
+
+  fill('personal-account-name', 'Synthetic incorrect');
+  fill('personal-account-opening', ' 3.145 ');
+  submit('personal-account-name');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('#personal-account-opening-error')?.textContent).toContain('valid opening amount');
+  expect(value('personal-account-opening')).toBe(' 3.145 ');
+
+  fill('personal-account-opening', ' 3.14 ');
+  canWriteObject.set(false);
+  submit('personal-account-name');
+
+  await fixture.whenStable();
+
+  expect(value('personal-account-name')).toBe('Synthetic incorrect');
+  expect(value('personal-account-opening')).toBe(' 3.14 ');
+  expect(update).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+});
+
+it('clears movement entry fields, retains the transfer defaults, and announces and focuses after backup', async () => {
+  const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Movements, localDate());
+  const status = host.querySelector('[role="status"]');
+  const date = '2025-06-12';
+
+  fill('personal-add-kind', 'transfer');
+  fill('personal-add-account', accountId);
+
+  await fixture.whenStable();
+
+  fill('personal-add-destination', savingsId);
+  fill('personal-add-date', date);
+  fill('personal-add-amount', '18.10');
+  fill('personal-add-category', 'Transport');
+  fill('personal-add-note', 'Synthetic bus pass');
+  queueWrite();
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(value('personal-add-amount')).toBe('18.10');
+  expect(value('personal-add-category')).toBe('Transport');
+  expect(value('personal-add-note')).toBe('Synthetic bus pass');
+  expect(status?.textContent?.trim()).toBe('');
+
+  pending.set(false);
+
+  await vi.waitFor(() => expect(status?.textContent?.trim()).toBe('Movement saved.'));
+
+  expect(value('personal-add-amount')).toBe('');
+  expect(value('personal-add-category')).toBe('');
+  expect(value('personal-add-note')).toBe('');
+  expect(value('personal-add-kind')).toBe('transfer');
+  expect(value('personal-add-account')).toBe(accountId);
+  expect(value('personal-add-destination')).toBe(savingsId);
+  expect(value('personal-add-date')).toBe(date);
+  expect(host.querySelector('[role="status"]')).toBe(status);
+  expect(document.activeElement?.id).toBe('personal-add-kind');
+  expect(ledger().movements.at(-1)).toMatchObject({
+    category: 'Transport',
+    movement: { accountId, destinationId: savingsId, amountMinor: '1810', date },
+  });
+});
+
+it('uses an active movement default when the original source is archived before backup completes', async () => {
+  const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Movements, localDate());
+
+  fill('personal-add-account', accountId);
+  fill('personal-add-amount', '12.00');
+  queueWrite();
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  ledger.update((current) => archiveAccount(current, accountId));
+  pending.set(false);
+
+  await vi.waitFor(() => expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('Movement saved.'));
+
+  expect(value('personal-add-account')).toBe(savingsId);
+  expect(value('personal-add-amount')).toBe('');
+});
+
+it('keeps movement entry when validation or an unavailable vault prevents the save', async () => {
+  const { fixture, host, fill, submit, update, canWriteObject, value } = setup(Movements, localDate());
+
+  fill('personal-add-account', accountId);
+  fill('personal-add-amount', ' 0 ');
+  fill('personal-add-category', 'Transport');
+  fill('personal-add-note', '  Synthetic note  ');
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('#personal-add-amount-error')?.textContent).toContain('positive amount');
+  expect(value('personal-add-amount')).toBe(' 0 ');
+  expect(update).not.toHaveBeenCalled();
+
+  fill('personal-add-amount', ' 3.14 ');
+  canWriteObject.set(false);
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(value('personal-add-account')).toBe(accountId);
+  expect(value('personal-add-amount')).toBe(' 3.14 ');
+  expect(value('personal-add-category')).toBe('Transport');
+  expect(value('personal-add-note')).toBe('  Synthetic note  ');
+  expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+  expect(update).not.toHaveBeenCalled();
+
+  canWriteObject.set(true);
+  update.mockRejectedValueOnce(new VaultError('locked'));
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t save');
+  expect(value('personal-add-account')).toBe(accountId);
+  expect(value('personal-add-amount')).toBe(' 3.14 ');
+  expect(value('personal-add-category')).toBe('Transport');
+  expect(value('personal-add-note')).toBe('  Synthetic note  ');
+});
+
+it('renames directly and archives only after confirmation', async () => {
+  const { fixture, button, fill, submit, dialog, ledger, update } = setup(Accounts, localDate());
+
+  button('Rename').click();
+
+  await fixture.whenStable();
+
+  fill('personal-rename-name', 'New name');
+  submit('personal-rename-name');
+
+  await fixture.whenStable();
+
+  expect(dialog()).toBeNull();
+  expect(ledger().accounts[0].name).toBe('New name');
+  expect(update).toHaveBeenCalledOnce();
+
+  button('Archive').click();
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('New name');
+  button('Cancel', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(dialog()).toBeNull();
+  expect(update).toHaveBeenCalledOnce();
+
+  button('Archive').click();
+
+  await fixture.whenStable();
+
+  button('Archive account', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(accountBalances(ledger())[0]).toMatchObject({ archived: true, balanceMinor: '8800' });
+});
+
+it('edits a recent movement directly, updates the balance, and renders the prior revision', async () => {
+  const { fixture, host, button, fill, submit, dialog, ledger, update } = setup(Movements, localDate());
+
+  button('Edit').click();
+
+  await fixture.whenStable();
+
+  fill('personal-edit-amount', '15');
+  fill('personal-edit-category', 'Books');
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  expect(dialog()).toBeNull();
+  expect(update).toHaveBeenCalledOnce();
+  expect(accountBalances(ledger())[0].balanceMinor).toBe('8500');
+  expect(ledger().movements[0]).toMatchObject({
+    category: 'Books',
+    revision: 1,
+    revisions: [{ movement: { amountMinor: '1200' } }],
+  });
+
+  expect(host.querySelector('app-movement-history')?.textContent).toContain('MXN\u00a012.00');
+  expect(host.querySelector('#personal-edit-amount')).toBeNull();
+  expect(document.activeElement?.id).toBe(movementId);
+});
+
+it('keeps an old movement edit after cancel and rejects stale confirmation before retrying', async () => {
+  const { fixture, host, button, fill, submit, dialog, ledger, revision, update } = setup(Movements, '2024-01-20');
+
+  button('Edit').click();
+
+  await fixture.whenStable();
+
+  fill('personal-edit-amount', '15');
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('MXN\u00a012.00 → MXN\u00a015.00');
+  button('Cancel', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(update).not.toHaveBeenCalled();
+  expect(host.querySelector<HTMLInputElement>('#personal-edit-amount')?.value).toBe('15');
+
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  ledger.set(editMovement(ledger(), movementId, { amountMinor: '1300', note: 'Synced note' }));
+  revision.set(2);
+  button('Save changes', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('ledger changed');
+  expect(host.querySelector<HTMLInputElement>('#personal-edit-amount')?.value).toBe('15');
+  expect(ledger().movements[0].movement.amountMinor).toBe('1300');
+
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('MXN\u00a013.00 → MXN\u00a015.00');
+  button('Save changes', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().movements[0].movement).toMatchObject({ amountMinor: '1500', note: 'Synced note' });
+});
+
+it('retains a new movement draft when the vault reports a revision conflict', async () => {
+  const { fixture, host, fill, submit, ledger, update, value } = setup(Movements, localDate());
+
+  fill('personal-add-account', accountId);
+
+  await fixture.whenStable();
+
+  update.mockRejectedValueOnce(new VaultError('revision-conflict'));
+
+  fill('personal-add-amount', '8');
+  fill('personal-add-date', '2025-06-12');
+  fill('personal-add-category', 'Transport');
+  fill('personal-add-note', 'Unsaved note');
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('ledger changed');
+  expect(value('personal-add-note')).toBe('Unsaved note');
+  expect(value('personal-add-amount')).toBe('8');
+  expect(value('personal-add-account')).toBe(accountId);
+  expect(value('personal-add-category')).toBe('Transport');
+  expect(value('personal-add-date')).toBe('2025-06-12');
+  expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
+
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(ledger().movements[1].movement).toMatchObject({ amountMinor: '800', note: 'Unsaved note' });
+});
+
+it('formats exact minor units with currency and Mexican Spanish conventions', () => {
+  TestBed.configureTestingModule({ providers: [LedgerMoney, { provide: LOCALE_ID, useValue: 'es' }] });
+
+  const money = TestBed.inject(LedgerMoney);
+
+  expect(money.transform('90071992547409939', 'MXN')).toBe('MXN\u00a0900,719,925,474,099.39');
+});

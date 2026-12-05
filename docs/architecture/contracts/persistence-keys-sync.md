@@ -36,7 +36,7 @@ Backed pulls and notification subscriptions sign distinct messages bound to the
 session. Epoch and generation mismatches reject replay. The API checks current
 authority under the same tenant lock as the operation.
 
-Recipient fingerprints cover the full enrollment message. Backed Vault Example
+Recipient fingerprints cover the full enrollment message. Backed Vault
 review links use a single 8-digit code and OPAQUE. The recipient is the OPAQUE
 client and the approving device generates the OPAQUE server setup and
 registration record in memory for this attempt. Both peers derive the OPAQUE
@@ -50,7 +50,7 @@ The HTTP relay stores three public messages in order, once per pending challenge
 Socket notifications prompt a fresh HTTP read. The code and private login state
 are held in memory. A reload before the final message requires a fresh request
 and code. The recipient can resume after that message using its locally recorded
-public signer pin. The manual flow in the hybrid harness still compares both
+public signer pin. The manual protocol fixture compares both
 fingerprints.
 
 The delivery endpoint returns the signed enrollment or rotation record granting
@@ -173,7 +173,7 @@ and checkpoint `next`. The wire record carries the payload, its version,
   deliveries, along with the new member's kind.
 - `revoke` signs the device IDs and removes exactly the named
   members. The product requires confirmation of the affected identities and
-  keeps the device making the decision. The Vault Example includes every active
+  keeps the device making the decision. The Vault includes every active
   recovery identity in a device revocation.
 - `rotate` signs the deliveries. It preserves the signed member
   set after revocation and advances the generation by exactly one. A surviving

@@ -59,7 +59,7 @@ describe('API process and compiled boundaries', () => {
           'createApp',
           'createAuthentication',
           'createBackupObjects',
-          'exampleApiVersion',
+          'vaultApiVersion',
         ],
       });
       const metadataText = await readFile(join(directory, 'api/package.json'), 'utf8');

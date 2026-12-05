@@ -6,18 +6,20 @@ import { httpErrorHandler, securityHeaders } from '@visomi-stack/web-backend-sha
 import { drizzle } from 'drizzle-orm/node-postgres';
 import express from 'express';
 import { authenticator } from '@visomi-stack/dev-testing';
+import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 
 import type * as ApiApp from '../src/app';
 
 import { expect, authTest as test } from './fixtures/http';
 import { testDatabasePool } from './support/database';
 
-const { createApp, authConfig, createAuthentication } = require(
-  resolve(__dirname, '../../../../dist/apps/web/api/app'),
-) as typeof ApiApp;
-const origin = 'http://127.0.0.1:3307';
+const origin = `http://127.0.0.1:${resolvePorts().ports.e2eApi}`;
 
 async function parentHost(initialize: boolean, options: { origin?: string; trustProxy?: string[] } = {}) {
+  // Playwright discovers specs before Nx builds the application.
+  const { createApp, authConfig, createAuthentication } = require(
+    resolve(__dirname, '../../../../dist/apps/web/api/app'),
+  ) as typeof ApiApp;
   const pool = await testDatabasePool();
   const messages: { text: string }[] = [];
   const auth = createAuthentication({
@@ -79,93 +81,103 @@ async function parentHost(initialize: boolean, options: { origin?: string; trust
   };
 }
 
-test('an inherited API uses its real parent session/Passport chain and preserves route protection', async ({
-  request,
-}) => {
-  const host = await parentHost(true);
+test(
+  'an inherited API uses its real parent session/Passport chain and preserves route protection',
+  { tag: '@session' },
+  async ({ request }) => {
+    const host = await parentHost(true);
 
-  try {
-    const response = await request.get(`${host.origin}/auth/session`);
-    const state = await response.json();
-    const protectedResponse = await request.get(`${host.origin}/auth/passkeys`);
+    try {
+      const response = await request.get(`${host.origin}/auth/session`);
+      const state = await response.json();
+      const protectedResponse = await request.get(`${host.origin}/auth/passkeys`);
 
-    expect(response.status()).toBe(200);
-    expect(state.authenticated).toBe(false);
-    expect(protectedResponse.status()).toBe(401);
-    expect(response.headers()['content-security-policy']).toBe("default-src 'none'");
-    expect(protectedResponse.headers()['content-security-policy']).toBe("default-src 'none'");
-    expect(protectedResponse.headers()['x-content-type-options']).toBe('nosniff');
-    const denied = await protectedResponse.json();
+      expect(response.status()).toBe(200);
+      expect(state.authenticated).toBe(false);
+      expect(protectedResponse.status()).toBe(401);
+      expect(response.headers()['content-security-policy']).toBe("default-src 'none'");
+      expect(protectedResponse.headers()['content-security-policy']).toBe("default-src 'none'");
+      expect(protectedResponse.headers()['x-content-type-options']).toBe('nosniff');
+      const denied = await protectedResponse.json();
 
-    expect(denied).toEqual({ error: 'authentication_required' });
-    const begin = await request.post(`${host.origin}/auth/passkeys/registration/options`, {
-      headers: { origin, 'x-csrf-token': state.csrfToken },
-      data: { email: `${randomUUID()}@example.test` },
-    });
-    const pending = await begin.json();
-    const device = authenticator();
-    const verification = await request.post(`${host.origin}/auth/passkeys/registration/verify`, {
-      headers: { origin, 'x-csrf-token': state.csrfToken },
-      data: {
-        challengeId: pending.challengeId,
-        response: device.register(pending.options.challenge, origin, '127.0.0.1'),
-      },
-    });
-    const created = await verification.json();
-    const code = host.messages[0].text.match(/\b\d{6}\b/)![0];
-    const emailVerified = await request.post(`${host.origin}/auth/email/verify`, {
-      headers: { origin, 'x-csrf-token': created.csrfToken },
-      data: { flowId: created.flowId, code },
-    });
+      expect(denied).toEqual({ error: 'authentication_required' });
+      const begin = await request.post(`${host.origin}/auth/passkeys/registration/options`, {
+        headers: { origin, 'x-csrf-token': state.csrfToken },
+        data: { email: `${randomUUID()}@example.test` },
+      });
+      const pending = await begin.json();
+      const device = authenticator();
+      const verification = await request.post(`${host.origin}/auth/passkeys/registration/verify`, {
+        headers: { origin, 'x-csrf-token': state.csrfToken },
+        data: {
+          challengeId: pending.challengeId,
+          response: device.register(pending.options.challenge, origin, '127.0.0.1'),
+        },
+      });
+      const created = await verification.json();
+      const code = host.messages[0].text.match(/\b\d{6}\b/)![0];
+      const emailVerified = await request.post(`${host.origin}/auth/email/verify`, {
+        headers: { origin, 'x-csrf-token': created.csrfToken },
+        data: { flowId: created.flowId, code },
+      });
 
-    expect(emailVerified.status()).toBe(200);
-    const authorized = await request.get(`${host.origin}/auth/passkeys`);
-    const livePool = await host.pool.query('SELECT 1 AS alive');
+      expect(emailVerified.status()).toBe(200);
+      const authorized = await request.get(`${host.origin}/auth/passkeys`);
+      const livePool = await host.pool.query('SELECT 1 AS alive');
 
-    expect(verification.status()).toBe(201);
-    expect(authorized.status()).toBe(200);
-    expect(livePool.rows[0].alive).toBe(1);
-  } finally {
-    await host.close();
-  }
-});
+      expect(verification.status()).toBe(201);
+      expect(authorized.status()).toBe(200);
+      expect(livePool.rows[0].alive).toBe(1);
+    } finally {
+      await host.close();
+    }
+  },
+);
 
-test('an inherited API fails clearly when its parent did not initialize authentication', async ({ request }) => {
-  const host = await parentHost(false);
+test(
+  'an inherited API fails clearly when its parent did not initialize authentication',
+  { tag: '@session' },
+  async ({ request }) => {
+    const host = await parentHost(false);
 
-  try {
-    const response = await request.get(`${host.origin}/auth/session`);
-    const body = await response.json();
+    try {
+      const response = await request.get(`${host.origin}/auth/session`);
+      const body = await response.json();
 
-    expect(response.status()).toBe(503);
-    expect(body).toEqual({ error: 'auth_initialization_missing' });
-  } finally {
-    await host.close();
-  }
-});
+      expect(response.status()).toBe(503);
+      expect(body).toEqual({ error: 'auth_initialization_missing' });
+    } finally {
+      await host.close();
+    }
+  },
+);
 
-test('sets production cookie protections only when TLS forwarding comes from a trusted proxy', async ({ request }) => {
-  const trusted = await parentHost(true, { origin: 'https://api.example.test', trustProxy: ['127.0.0.1'] });
-  const untrusted = await parentHost(true, { origin: 'https://api.example.test' });
+test(
+  'sets production cookie protections only when TLS forwarding comes from a trusted proxy',
+  { tag: '@session' },
+  async ({ request }) => {
+    const trusted = await parentHost(true, { origin: 'https://api.example.test', trustProxy: ['127.0.0.1'] });
+    const untrusted = await parentHost(true, { origin: 'https://api.example.test' });
 
-  try {
-    const secure = await request.get(`${trusted.origin}/auth/session`, { headers: { 'x-forwarded-proto': 'https' } });
-    const ignored = await request.get(`${untrusted.origin}/auth/session`, {
-      headers: { 'x-forwarded-proto': 'https' },
-    });
-    const cookie = secure.headers()['set-cookie'];
+    try {
+      const secure = await request.get(`${trusted.origin}/auth/session`, { headers: { 'x-forwarded-proto': 'https' } });
+      const ignored = await request.get(`${untrusted.origin}/auth/session`, {
+        headers: { 'x-forwarded-proto': 'https' },
+      });
+      const cookie = secure.headers()['set-cookie'];
 
-    expect(secure.status()).toBe(200);
-    expect(cookie).toContain('__Host-visomi.sid=');
-    expect(cookie).toContain('HttpOnly');
-    expect(cookie).toContain('Secure');
-    expect(cookie).toContain('SameSite=Lax');
-    expect(cookie).toContain('Path=/');
-    expect(cookie).not.toContain('Domain=');
-    expect(ignored.headers()['set-cookie']).toBeUndefined();
-  } finally {
-    await trusted.close();
+      expect(secure.status()).toBe(200);
+      expect(cookie).toContain('__Host-visomi.sid=');
+      expect(cookie).toContain('HttpOnly');
+      expect(cookie).toContain('Secure');
+      expect(cookie).toContain('SameSite=Lax');
+      expect(cookie).toContain('Path=/');
+      expect(cookie).not.toContain('Domain=');
+      expect(ignored.headers()['set-cookie']).toBeUndefined();
+    } finally {
+      await trusted.close();
 
-    await untrusted.close();
-  }
-});
+      await untrusted.close();
+    }
+  },
+);

@@ -1,50 +1,66 @@
 <section class="min-w-0 space-y-6">
   <header class="space-y-2">
-    <h1 appUI appNavigationHeading [appHeadingFocus]="requested() === null" i18n="@@personalPageTitle">
-      Personal finances
-    </h1>
+    @if (webStep(); as step) {
+      <p appUI tone="muted" i18n="@@onboardingSetUpWeb">Set up on the web</p>
+
+      <p class="text-sm" i18n="@@webSetupProgress">Step {{ webStepNumber() }} of 3</p>
+
+      @for (active of [step]; track active) {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true">
+          @switch (active) {
+            @case ('account') {
+              <ng-container i18n="@@webSetupAccount">Add your first account</ng-container>
+            }
+            @case ('movement') {
+              <ng-container i18n="@@webSetupMovement">Add your first movement</ng-container>
+            }
+            @case ('done') {
+              <ng-container i18n="@@personalPageTitle">Personal finances</ng-container>
+            }
+            @default {
+              <ng-container i18n="@@webSetupVault">Set up or unlock your vault</ng-container>
+            }
+          }
+        </h1>
+      }
+
+      <p role="status" class="sr-only">
+        @if (step === 'movement') {
+          <ng-container i18n="@@webSetupAccountComplete">First account added.</ng-container>
+        } @else if (step === 'account') {
+          <ng-container i18n="@@webSetupVaultComplete">Vault ready.</ng-container>
+        }
+      </p>
+    } @else {
+      <h1 appUI appNavigationHeading [appHeadingFocus]="requested() === null" i18n="@@personalPageTitle">
+        Personal finances
+      </h1>
+    }
 
     <p appUI tone="muted" i18n="@@personalVaultPrivacy">
-      This workspace is encrypted and stays in this browser. Unlock it separately with your vault passkey or PIN.
+      Your ledger is encrypted in your vault and syncs to linked devices.
     </p>
   </header>
 
   @if (setup(); as step) {
-    <app-bring-movements [step]="step" [supported]="local()" />
+    <app-bring-movements [step]="step" />
   } @else if (requested() && !store.ledger()) {
     <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">Start without files</a>
-  } @else if (emptyWorkspace() && !importResult()) {
+  } @else if (!webSetup() && emptyWorkspace() && !importResult()) {
     <a appUI="button" routerLink="/personal" [queryParams]="{ setup: 'choose' }" i18n="@@onboardingBring">
       Bring my transactions
     </a>
   }
 
   <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="personal-vault">
-    <h2 appUI uiSize="md" id="personal-vault" i18n="@@personalVaultHeading">Personal vault</h2>
-
-    @let creating = store.configured() === false;
+    <h2 appUI uiSize="md" id="personal-vault" i18n="@@personalVaultHeading">Vault</h2>
 
     @if (store.ready()) {
       <button #vaultButton appUI type="button" variant="secondary" (click)="lock()" i18n="@@personalVaultLock">
         Lock vault
       </button>
     } @else if (usePin()) {
-      @if (creating) {
-        @if (capabilities.prf() === 'unavailable') {
-          <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
-        }
-
-        <div appUI="alert" tone="warning" id="personal-pin-warning" i18n="@@vaultPinRisk">
-          Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a
-          passkey.
-        </div>
-      }
-
-      <form
-        class="grid max-w-[33rem] gap-4"
-        [attr.aria-describedby]="creating ? 'personal-pin-warning' : null"
-        (submit)="open($event)"
-      >
+      <form class="grid max-w-[33rem] gap-4" (submit)="open($event)">
         <app-field
           control-id="personal-pin"
           label="Local unlock PIN"
@@ -61,53 +77,24 @@
           />
         </app-field>
 
-        @if (creating) {
-          <app-field control-id="personal-pin-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
-            <app-pin-input
-              required
-              [disabled]="busy()"
-              [value]="pinConfirmation()"
-              (valueChange)="pinConfirmation.set($event)"
-            />
-          </app-field>
-
-          <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@personalVaultCreatePin">
-            Create personal vault with a PIN
-          </button>
-        } @else {
-          <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@vaultPanelPinUnlock">
-            Unlock with PIN
-          </button>
-        }
-      </form>
-
-      @if (creating && canCreateWithPasskey()) {
-        <button
-          appUI
-          type="button"
-          variant="secondary"
-          [disabled]="busy()"
-          (click)="choosePinSetup(false)"
-          i18n="@@vaultAlternativePasskey"
-        >
-          Use a passkey instead
+        <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@vaultPanelPinUnlock">
+          Unlock with PIN
         </button>
-      }
+      </form>
     } @else if (store.configured() === true) {
       <button #vaultButton appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultUnlock">
         Unlock with vault passkey
       </button>
-    } @else if (creating && canCreateWithPasskey()) {
-      <div class="flex flex-wrap gap-3">
-        <button #vaultButton appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultCreate">
-          Create personal vault with a passkey
-        </button>
-
-        <button appUI type="button" variant="secondary" [disabled]="busy()" (click)="choosePinSetup(true)">
-          <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
-        </button>
-      </div>
-    } @else if (busy() || (creating && capabilities.prf() === 'checking')) {
+    } @else if (store.configured() === false) {
+      <a
+        appUI="button"
+        routerLink="/vault"
+        [queryParams]="{ personalSetup: setupDestination() }"
+        i18n="@@personalOpenVault"
+      >
+        Set up or link your vault
+      </a>
+    } @else if (busy()) {
       <p role="status" i18n="@@onboardingCheckingVault">Checking your vault…</p>
     } @else {
       <button appUI type="button" variant="secondary" (click)="detectVault()" i18n="@@onboardingRetryVault">
@@ -115,12 +102,31 @@
       </button>
     }
 
-    @if (vaultNotice(); as notice) {
+    @if (store.ready() && workspace.privateResource.conflict()) {
+      <p appUI role="alert" i18n="@@personalVaultSyncConflict">
+        Your pending ledger change conflicts with a newer version. Load the synchronized ledger before trying again.
+      </p>
+
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        [disabled]="workspace.busy()"
+        (click)="workspace.discardConflict()"
+        i18n="@@personalDiscardPending"
+      >
+        Discard pending change and load ledger
+      </button>
+    } @else if (store.ready() && workspace.privateResource.pending()) {
+      <p appUI role="status" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
+    }
+
+    @if (vaultNotice() || workspace.notice(); as notice) {
       <p appUI role="alert">{{ notice }}</p>
     }
   </section>
 
-  @if (agent.connected() || (local() && !requested() && store.ready() && !store.ledger()?.runtimeInbox)) {
+  @if (agent.connected() || offerPreviewPairing()) {
     <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="local-agent">
       <h2 appUI uiSize="md" id="local-agent" i18n="@@personalAgentHeading">Local agent</h2>
 
@@ -255,56 +261,7 @@
       </section>
     }
 
-    <section
-      [hidden]="!!setup()"
-      appUI="card"
-      padding="sm"
-      layout="plain"
-      class="space-y-3"
-      aria-labelledby="personal-accounts"
-    >
-      <h2 appUI uiSize="md" tabindex="-1" id="personal-accounts" i18n="@@personalAccounts">Accounts and balances</h2>
-
-      <form #accountForm (submit)="createAccount($event, accountForm)" class="grid gap-3 sm:grid-cols-3">
-        <label class="grid min-w-0 gap-1">
-          <span i18n="@@personalAccountName">Account name</span>
-
-          <input appUI name="name" required maxlength="80" />
-        </label>
-
-        <label class="grid min-w-0 gap-1">
-          <span i18n="@@personalAccountCurrency">Currency</span>
-
-          <select appUI name="currency">
-            @for (code of currencies; track code) {
-              <option [value]="code">{{ code }}</option>
-            }
-          </select>
-        </label>
-
-        <label class="grid min-w-0 gap-1">
-          <span i18n="@@personalAccountOpening">Opening amount</span>
-
-          <input appUI name="opening" value="0" required inputmode="decimal" maxlength="23" />
-        </label>
-
-        <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@personalAccountAdd">
-          Add account
-        </button>
-      </form>
-
-      @if (summary(); as values) {
-        <ul class="space-y-2">
-          @for (account of values.accounts; track account.id) {
-            <li class="break-words">
-              {{ account.name }} · {{ account.currency }} {{ format(account.balanceMinor, account.currency) }}
-            </li>
-          } @empty {
-            <li i18n="@@personalAccountEmpty">Add an account to get started.</li>
-          }
-        </ul>
-      }
-    </section>
+    <app-personal-accounts [hidden]="!!setup() || webStep() === 'movement'" [month]="month()" />
 
     @if (agent.importProposal(); as proposal) {
       <app-import-review
@@ -317,7 +274,7 @@
     }
 
     <app-local-import
-      [hidden]="setup() === 'choose' || setup() === 'agent'"
+      [hidden]="webSetup() || setup() === 'choose' || setup() === 'agent'"
       [expanded]="setup() === 'local'"
       (applied)="showImportResult($event)"
     />
@@ -545,51 +502,7 @@
       </section>
     }
 
-    <section
-      appUI="card"
-      [hidden]="!!setup()"
-      padding="sm"
-      layout="plain"
-      class="space-y-3"
-      aria-labelledby="personal-movements"
-    >
-      <h2 appUI uiSize="md" tabindex="-1" id="personal-movements" i18n="@@personalMovements">Movements</h2>
-
-      <label class="grid max-w-xs gap-1">
-        <span i18n="@@personalSummaryMonth">Summary month</span>
-
-        <input appUI type="month" [value]="month()" (input)="month.set($any($event.target).value)" />
-      </label>
-
-      @if (summary(); as values) {
-        <ul class="space-y-2">
-          @for (total of values.totals; track total.currency) {
-            <li>
-              {{ total.currency }} ·
-              <span i18n="@@personalTotalIncome">Income</span>
-              {{ format(total.incomeMinor, total.currency) }} ·
-              <span i18n="@@personalTotalExpense">Expenses</span>
-              {{ format(total.expenseMinor, total.currency) }}
-            </li>
-          }
-        </ul>
-      }
-
-      <ul class="space-y-2 break-words">
-        @for (entry of ledger.movements; track entry.id) {
-          <li>
-            {{ entry.movement.date }} · {{ movementName(entry.movement.kind) }} ·
-            {{ displayAmount(entry.movement.accountId, entry.movement.amountMinor) }} · {{ entry.movement.note }} ·
-            {{ entry.category }}
-            @for (source of entry.sources; track $index) {
-              <small>{{ sourceText(source) }}</small>
-            }
-          </li>
-        } @empty {
-          <li i18n="@@personalMovementsEmpty">No movements yet.</li>
-        }
-      </ul>
-    </section>
+    <app-personal-movements [hidden]="!!setup() || webStep() === 'account'" [(month)]="month" />
   }
 
   @switch (feedback()) {

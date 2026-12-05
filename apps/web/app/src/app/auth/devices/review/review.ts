@@ -1,4 +1,4 @@
-import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
@@ -9,7 +9,7 @@ import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
 import { codeLength, codeMessage, requiredMessage, focusInvalid } from '../../shared/form-errors';
-import { Devices, type DeviceStatus } from '../devices';
+import { Devices, type DeviceReview as Review, type DeviceStatus } from '../devices';
 
 function validRequestId(value: string | null): string | null {
   return value && /^[a-f0-9-]{36}$/.test(value) ? value : null;
@@ -32,7 +32,10 @@ export class DeviceReview {
 
   readonly action = inject(Action);
 
+  readonly inline = input(false);
+
   readonly status = signal<DeviceStatus['status'] | null>(null);
+  readonly kind = signal<Review['kind'] | null>(null);
   readonly attempted = signal(false);
   readonly model = signal({ code: '' });
 
@@ -90,6 +93,7 @@ export class DeviceReview {
   private loadReview(requestId: string | null, abortSignal: AbortSignal): void {
     this.review = { requestId, signal: abortSignal };
     this.status.set(null);
+    this.kind.set(null);
     this.fields().reset({ code: '' });
     this.attempted.set(false);
     this.action.reset();
@@ -98,10 +102,18 @@ export class DeviceReview {
       void this.action.run(
         async () => {
           const review = await this.api.review(requestId, abortSignal);
+          const current = this.requestId() === requestId;
 
-          if (!abortSignal.aborted && this.requestId() === requestId) {
-            this.status.set(review.status);
+          if (abortSignal.aborted || !current) {
+            return;
           }
+
+          if (this.inline() && review.kind !== 'local-agent') {
+            throw new Error('invalid_agent_review');
+          }
+
+          this.kind.set(review.kind);
+          this.status.set(review.status);
         },
         { signal: abortSignal },
       );

@@ -13,6 +13,8 @@ import {
   continueAfterSignup,
 } from './support/fixtures';
 
+const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
+
 type RegistrationOptions = { options: { user: { id: string; name: string; displayName: string } } };
 
 async function signInWithoutRename(page: Page) {
@@ -38,7 +40,7 @@ async function signInWithoutRename(page: Page) {
   expect(calls).toBe(0);
 }
 
-test('registers and authenticates a real virtual passkey through the browser', async ({ page }) => {
+test('registers and authenticates a real virtual passkey through the browser', area, async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
 
   await cdp.send('WebAuthn.enable');
@@ -159,7 +161,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
   await cdp.detach();
 });
 
-test('sign-in preserves an existing passkey with a historical display name', async ({ page }) => {
+test('sign-in preserves an existing passkey with a historical display name', area, async ({ page }) => {
   const { cdp, credentialIds } = await virtualPasskey(page);
   const legacyLabel = 'Historical synthetic name';
 

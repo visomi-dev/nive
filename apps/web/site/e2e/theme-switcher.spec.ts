@@ -4,7 +4,7 @@ for (const [adapter, path] of [
   ['Astro', '/en/'],
   ['Angular', '/app/en/auth/sign-in'],
 ]) {
-  test(`${adapter} page colors follow the theme icon timing`, async ({ page }) => {
+  test(`${adapter} page colors follow the theme icon timing`, { tag: '@site' }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
 
     await page.goto(path);
@@ -116,7 +116,7 @@ for (const [adapter, path] of [
     expect(animations).toBe(0);
   });
 
-  test(`${adapter} theme icons always enter from below and leave above`, async ({ page }) => {
+  test(`${adapter} theme icons always enter from below and leave above`, { tag: '@site' }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
 
     await page.goto(path);

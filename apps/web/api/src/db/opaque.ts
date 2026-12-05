@@ -21,7 +21,7 @@ import { publicHash } from './device-proof';
 import { VaultAccess } from './vault-access';
 import { requireCurrentOperation } from './operation-time';
 import { BackupPayloads, type BackupReservation } from './backup-payload';
-import { requireSyncDevice } from './sync-device';
+import { recognizeRuntimeDevice, requireSyncDevice } from './sync-device';
 
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
 
@@ -34,6 +34,7 @@ export class OpaqueSync {
     private readonly access: Access,
     objects?: BackupObjects,
     private readonly notifyVault?: RealtimePublisher['notifyVault'],
+    private readonly notifyPairing?: RealtimePublisher['notifyVaultPairing'],
   ) {
     this.vault = new VaultAccess(access);
     this.payloads = new BackupPayloads(objects);
@@ -43,9 +44,10 @@ export class OpaqueSync {
     const value = input(syncReadSchema, raw);
     const policy = this.vault.policy(domain);
 
-    return this.access.withScope(actor, target, 'read', async (context) => {
+    const { snapshot, recognized } = await this.access.withScope(actor, target, 'read', async (context) => {
       this.scope(context, policy.authorization.scope);
       const { registry, key } = await this.vault.registry(context, policy);
+      let membershipChanged = false;
 
       if (context.scope.objectBackup) {
         const proof = value.authorization;
@@ -54,7 +56,7 @@ export class OpaqueSync {
           throw new HttpError(403, 'device_approval_required');
         }
 
-        await requireSyncDevice(context, key, registry.epoch, {
+        const device = await requireSyncDevice(context, key, registry.epoch, {
           authorization: proof,
           operationId: proof.operationId,
           body: syncReadBody(value, csrf),
@@ -62,6 +64,12 @@ export class OpaqueSync {
 
         requireCurrentOperation(proof.operationId, policy);
         this.payloads.requireObjects();
+
+        if (actor.principal.method === 'local-agent' && !device.localAgent) {
+          const changed = await recognizeRuntimeDevice(context, key, proof.deviceId);
+
+          membershipChanged = changed;
+        }
       }
 
       const head = await this.head(context, domain);
@@ -96,15 +104,24 @@ export class OpaqueSync {
       const cursor = page.at(-1)?.cursor ?? value.head.cursor;
 
       return {
-        protocol: 1 as const,
-        generation: registry.generation,
-        epoch: registry.epoch,
-        phase: registry.phase,
-        head,
-        events: page,
-        more: cursor < head.cursor,
+        recognized: membershipChanged,
+        snapshot: {
+          protocol: 1 as const,
+          generation: registry.generation,
+          epoch: registry.epoch,
+          phase: registry.phase,
+          head,
+          events: page,
+          more: cursor < head.cursor,
+        },
       };
     });
+
+    if (recognized) {
+      void this.notifyPairing?.(actor.principal.id).catch(() => undefined);
+    }
+
+    return snapshot;
   }
 
   async write(actor: SessionActor, target: unknown, domain: string, raw: unknown) {

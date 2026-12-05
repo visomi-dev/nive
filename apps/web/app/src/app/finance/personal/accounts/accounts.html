@@ -1,0 +1,182 @@
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-4" aria-labelledby="personal-accounts">
+  <h2 appUI uiSize="md" tabindex="-1" id="personal-accounts" i18n="@@personalAccounts">Accounts and balances</h2>
+
+  @if (month(); as date) {
+    <p appUI tone="muted" i18n="@@personalClosingBalances">Closing balances for {{ date | ledgerDate: true }}</p>
+  } @else {
+    <p appUI tone="muted" i18n="@@personalAllBalances">Balances across all dates</p>
+  }
+
+  <ul class="divide-y divide-zinc-200 dark:divide-zinc-700">
+    @for (account of balances(); track account.id) {
+      <li #row [id]="account.id" tabindex="-1" class="grid gap-2 py-3 wrap-anywhere ui-focus-ring">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div>
+            <span class="font-medium">
+              {{ account.name }} · {{ account.balanceMinor | ledgerMoney: account.currency }}
+            </span>
+
+            @if (account.archived) {
+              <span appUI tone="muted" class="ml-2" i18n="@@personalAccountArchived">Archived</span>
+            }
+          </div>
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              size="sm"
+              [attr.aria-label]="renameLabel(account.name)"
+              [disabled]="!canWrite() || !!renaming()"
+              (click)="startRename(account)"
+              i18n="@@personalRename"
+            >
+              Rename
+            </button>
+
+            @if (!account.archived) {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                size="sm"
+                [attr.aria-label]="archiveLabel(account.name)"
+                [disabled]="!canWrite() || !!renaming()"
+                (click)="archive(account)"
+                i18n="@@personalArchive"
+              >
+                Archive
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (renaming(); as edit) {
+          @if (edit.id === account.id) {
+            <form #renameForm (submit)="rename($event, renameForm, account.id)" class="grid gap-3">
+              <app-field
+                control-id="personal-rename-name"
+                label="Account name"
+                i18n-label="@@personalAccountName"
+                data-show-error
+                [manual-error]="renameError()"
+                #renameField="appField"
+              >
+                <input
+                  #renameInput
+                  appUI
+                  id="personal-rename-name"
+                  name="name"
+                  [readOnly]="saving()"
+                  [value]="edit.name"
+                  required
+                  maxlength="80"
+                  [attr.aria-describedby]="renameField.describedBy()"
+                  [attr.aria-invalid]="renameError() ? 'true' : null"
+                  (input)="renameError.set('')"
+                />
+              </app-field>
+
+              <div class="flex flex-wrap gap-2">
+                <button appUI type="submit" [disabled]="!canWrite()" i18n="@@personalSaveName">Save name</button>
+
+                <button
+                  appUI
+                  type="button"
+                  variant="secondary"
+                  [disabled]="!canWrite()"
+                  (click)="cancelRename(account.id)"
+                  i18n="@@personalCancel"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          }
+        }
+      </li>
+    } @empty {
+      <li i18n="@@personalAccountEmpty">Add an account to get started.</li>
+    }
+  </ul>
+
+  <form novalidate (submit)="createAccount($event)">
+    <fieldset [disabled]="saving()" class="grid min-w-0 gap-3 sm:grid-cols-3">
+      <app-field
+        class="min-w-0"
+        control-id="personal-account-name"
+        label="Account name"
+        i18n-label="@@personalAccountName"
+        data-show-error
+        [manual-error]="nameError()"
+        #nameField="appField"
+      >
+        <input
+          #accountName
+          appUI
+          id="personal-account-name"
+          [formField]="fields.name"
+          [attr.aria-describedby]="nameField.describedBy()"
+          [attr.aria-invalid]="nameError() ? 'true' : null"
+          (input)="nameError.set('')"
+        />
+      </app-field>
+
+      <app-field
+        class="min-w-0"
+        control-id="personal-account-currency"
+        label="Currency"
+        i18n-label="@@personalAccountCurrency"
+      >
+        <select appUI id="personal-account-currency" [formField]="fields.currency">
+          @for (code of currencies; track code) {
+            <option [value]="code">{{ code }}</option>
+          }
+        </select>
+      </app-field>
+
+      <app-field
+        class="min-w-0"
+        control-id="personal-account-opening"
+        label="Opening amount"
+        i18n-label="@@personalAccountOpening"
+        data-show-error
+        [manual-error]="amountError()"
+        #amountField="appField"
+      >
+        <input
+          appUI
+          id="personal-account-opening"
+          [formField]="fields.opening"
+          placeholder="0"
+          inputmode="decimal"
+          [attr.aria-describedby]="amountField.describedBy()"
+          [attr.aria-invalid]="amountError() ? 'true' : null"
+          (input)="amountError.set('')"
+        />
+      </app-field>
+
+      <button appUI type="submit" class="justify-self-start" [disabled]="!canWrite()" i18n="@@personalAccountAdd">
+        Add account
+      </button>
+    </fieldset>
+  </form>
+
+  @if (saveError(); as message) {
+    <p appUI role="alert">{{ message }}</p>
+  }
+
+  <p appUI role="status" [class.sr-only]="!saved()">
+    @switch (saved()) {
+      @case ('added') {
+        <ng-container i18n="@@personalAccountAdded">Account added.</ng-container>
+      }
+      @case ('updated') {
+        <ng-container i18n="@@personalSaved">Saved in your personal vault.</ng-container>
+      }
+    }
+  </p>
+</section>
+
+<app-ledger-confirmation />

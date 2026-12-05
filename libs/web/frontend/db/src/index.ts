@@ -1,4 +1,5 @@
 export * from './lib/crypto/cipher';
+export { validateVaultEnvelope } from './lib/vault/validate-envelope';
 export { BrowserVault } from './lib/vault/browser-vault';
 export { PrfUnlock } from './lib/vault/prf';
 export { membershipCrypto, WebCryptoDevices, type DeviceIdentity } from './lib/crypto/devices';
@@ -7,6 +8,7 @@ export {
   SyncReplica,
   replicaId,
   type ReplicaPin,
+  type PendingWrite,
   type ReplicaStorage,
   type ReplicaTransport,
 } from './lib/sync/replica';
@@ -16,3 +18,5 @@ export { createPrfCredential } from './lib/vault/prf-credential';
 export { DeviceCustody, deviceCustodyContext } from './lib/vault/device-custody';
 export { PinUnlock, createPinMethodId, isVaultPin, pinMethod } from './lib/vault/pin';
 export { vaultFailureState } from './lib/vault/vault-failure';
+export * from './lib/vault/recovery-text';
+export { signSyncRequest, signSyncWrite } from './lib/sync/sign';

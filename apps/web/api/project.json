@@ -11,7 +11,6 @@
         "default",
         "^production",
         "{workspaceRoot}/libs/web/frontend/db/tests/support/protocol-client.ts",
-        "{workspaceRoot}/libs/backend/db/tools/cloud-example-rls.sql",
         {
           "fileset": "{projectRoot}/tsconfig.spec.json",
           "dependencies": true
@@ -74,6 +73,9 @@
       "dependsOn": ["^build"],
       "readyWhen": {
         "signal": true
+      },
+      "options": {
+        "command": "node ../../../tools/development/serve.mjs api pnpm exec tsx watch src/main.ts"
       }
     },
     "typecheck-tests": {
@@ -95,6 +97,10 @@
         {
           "env": "CI"
         },
+        {
+          "env": "DEV_PORT_BASE"
+        },
+        "{workspaceRoot}/tools/development/ports.mjs",
         "{workspaceRoot}/Dockerfile",
         "{workspaceRoot}/.dockerignore",
         "{workspaceRoot}/compose.yaml",

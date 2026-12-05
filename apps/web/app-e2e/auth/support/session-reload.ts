@@ -25,7 +25,7 @@ export async function expectAuthenticatedDocument(
   const policyRequests = new Set<Request>();
   let policyStatus: number | undefined;
   const traceRequest = (request: Request) => {
-    if (documentReceived && new URL(request.url()).pathname === '/api/example/vault/policy') {
+    if (documentReceived && new URL(request.url()).pathname === '/api/vault/policy') {
       policyRequests.add(request);
     }
   };

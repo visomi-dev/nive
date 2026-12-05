@@ -1,19 +1,39 @@
 # Used together with compose.yaml, always with a unique test project and synthetic env file.
+x-test-owner: &test-owner
+  dev.nive.testing.owner: '${TEST_FIXTURE_OWNER}'
+
 services:
+  postgres:
+    labels: *test-owner
+    # Disposable fixtures can acknowledge commits before the WAL is flushed to disk.
+    command: ['postgres', '-c', 'synchronous_commit=off']
   vault-s3:
     image: docker.io/chrislusf/seaweedfs:4.54@sha256:4b42c212543a0acd4c0e675215ecdcaf62a186ef98def76c7e12701871222d15
+    labels: *test-owner
     command: ['mini', '-dir=/data', '-s3.domainName=t3.storageapi.dev']
     environment:
       AWS_ACCESS_KEY_ID: visomi_s3_test
       AWS_SECRET_ACCESS_KEY: synthetic-s3-test-password
       S3_BUCKET: visomi-test-vault-backups
     ports:
-      - '127.0.0.1::8333'
+      - '127.0.0.1:${TEST_S3_HOST_PORT-}:8333'
     volumes:
       - vault-s3-data:/data
+  database-init:
+    image: 'localhost/nive-test-database-init:${TEST_IMAGE_TAG}'
+    labels: *test-owner
+    build:
+      labels:
+        dev.nive.testing.image: 'true'
+        dev.nive.testing.source: '${TEST_IMAGE_SOURCE}'
   app:
+    image: 'localhost/nive-test-app:${TEST_IMAGE_TAG}'
+    labels: *test-owner
     build:
       target: test-runtime
+      labels:
+        dev.nive.testing.image: 'true'
+        dev.nive.testing.source: '${TEST_IMAGE_SOURCE}'
     environment:
       SMTP_HOST: 127.0.0.1
       SMTP_PORT: '2525'
@@ -21,12 +41,23 @@ services:
       SMTP_ALLOW_INSECURE_LOCAL: 'true'
       NODE_ENV: test
       AUTH_TRUST_PROXY: ''
-      NODE_OPTIONS: --require /workspace/${VISOMI_TEST_APP_ROOT}/e2e/support/telemetry-preload.cjs
-      VISOMI_E2E_CONTAINER: 'true'
-      VISOMI_E2E_TELEMETRY_DIR: /workspace/tmp/container-telemetry
+      NODE_OPTIONS: --require /workspace/${TEST_APP_ROOT}/e2e/support/telemetry-preload.cjs
+      E2E_CONTAINER: 'true'
+      E2E_TELEMETRY_DIR: /workspace/tmp/container-telemetry
     volumes:
-      - '${VISOMI_TEST_TELEMETRY_DIR}:/workspace/tmp/container-telemetry:Z'
+      - '${TEST_TELEMETRY_DIR}:/workspace/tmp/container-telemetry:Z'
     stop_grace_period: 6s
 
 volumes:
+  postgres-data:
+    labels: *test-owner
+  redis-data:
+    labels: *test-owner
+  minio-data:
+    labels: *test-owner
   vault-s3-data:
+    labels: *test-owner
+
+networks:
+  default:
+    labels: *test-owner

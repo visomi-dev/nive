@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
   addAccount,
   deviceChallenge,
@@ -14,15 +15,18 @@ import {
   pairingControlKey,
   postMovement,
   readOnlyCopy,
-  runtimeUrl,
   runtimeWork,
   sealDeviceMessage,
   type DeviceOperation,
 } from '@nive/finance';
+import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 const origin = 'http://localhost:18581';
+const { testLocalAgent } = resolvePorts().ports;
+const runtimeUrl = `http://127.0.0.1:${testLocalAgent}`;
+const testEnvironment = { NODE_ENV: 'test', TEST_LOCAL_AGENT_PORT: String(testLocalAgent) };
 
 async function prepare(operation: DeviceOperation, key: string, value: unknown) {
   const offered = await post('/device/challenge', null, {});
@@ -65,7 +69,7 @@ it('uses official stdio client and permits only authorized requests against a li
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
-    env: { NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
+    env: { ...testEnvironment, NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
     stderr: 'pipe',
   });
   const args = { month: '2024-02' };
@@ -77,10 +81,29 @@ it('uses official stdio client and permits only authorized requests against a li
     const available = await client.listTools();
 
     expect(available.tools.map((tool) => tool.name).sort()).toEqual([
+      'nive_add_account',
+      'nive_add_transaction',
+      'nive_apply_plan',
+      'nive_bootstrap',
+      'nive_categorize_transaction',
+      'nive_edit_transaction',
       'nive_financial_summary',
+      'nive_list_accounts',
+      'nive_list_transactions',
       'nive_prepare_import',
       'nive_prepare_movement',
+      'nive_summary',
     ]);
+
+    await expect(
+      call('nive_bootstrap', {
+        plan: {
+          accounts: [{ name: 'Synthetic terminal approval', currency: 'MXN', openingMinor: '0' }],
+          transactions: [],
+          budgets: [],
+        },
+      }),
+    ).resolves.toMatchObject({ structuredContent: { status: 'approval_required' } });
 
     await expect(call('nive_financial_summary', args)).resolves.toMatchObject({
       structuredContent: { error: 'not_enrolled' },
@@ -222,7 +245,7 @@ it('persists an import over official stdio and restores its ciphertext after res
       new StdioClientTransport({
         command: process.execPath,
         args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
-        env: { NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
+        env: { ...testEnvironment, NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
         stderr: 'pipe',
       }),
     );
@@ -314,7 +337,7 @@ it('authenticates a local device and separates copied-ledger reads from durable 
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
-    env: { NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
+    env: { ...testEnvironment, NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
     stderr: 'pipe',
   });
   const id = randomUUID();
@@ -435,5 +458,54 @@ it('authenticates a local device and separates copied-ledger reads from durable 
     await agent.close();
 
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it('asks the MCP client to approve the exact plan before calling the vault agent', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-bootstrap-'));
+  const client = new Client(
+    { name: 'nive-bootstrap-test', version: '1.0.0' },
+    {
+      capabilities: { elicitation: { form: {} } },
+    },
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
+    env: { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: 'https://nive.example.test' },
+    stderr: 'pipe',
+  });
+  const plan = {
+    accounts: [{ name: 'Synthetic bootstrap checking', currency: 'MXN', openingMinor: '123' }],
+    transactions: [],
+    budgets: [],
+  };
+  const call = () => client.callTool({ name: 'nive_bootstrap', arguments: { plan } });
+  let action: 'accept' | 'decline' | 'cancel' = 'decline';
+
+  client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+    expect(params).toMatchObject({ mode: 'form', requestedSchema: { type: 'object', properties: {} } });
+    expect(params.message).toContain('Synthetic bootstrap checking');
+    expect(params.message).toMatch(/SHA-256 [a-f0-9]{64}/);
+
+    return { action };
+  });
+
+  try {
+    await client.connect(transport);
+
+    await expect(call()).resolves.toMatchObject({ structuredContent: { status: 'decline' } });
+
+    action = 'cancel';
+
+    await expect(call()).resolves.toMatchObject({ structuredContent: { status: 'cancel' } });
+
+    action = 'accept';
+
+    await expect(call()).resolves.toMatchObject({ structuredContent: { error: 'locked' } });
+  } finally {
+    await client.close();
+
+    await rm(directory, { recursive: true, force: true });
   }
 });

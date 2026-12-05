@@ -17,6 +17,7 @@
 - Keep reusable stack concerns separate from product-specific Nive or financial requirements. Reference projects are read-only unless the current request explicitly includes them.
 - Separate application composition from startup. The gateway consumes compiled application exports; it must not import application TypeScript source or an entrypoint that calls listen().
 - Process-wide resources are initialized and closed by the owning executable, not by importing an application module. Keep build output format and runtime package metadata consistent.
+- Use generic, descriptive environment variable names such as `DEV_PORT_BASE` and `E2E_TELEMETRY_DIR`. Reserve project prefixes for tokens that must be globally unique, such as the SSR CSP nonce placeholder `__VISOMI_CSP_NONCE__`. The host runtime CLI and MCP also retain `NIVE_WEB_ORIGIN` and `NIVE_RUNTIME_DIR` because they share the user's shell with other tools.
 
 ## Local dependency services
 

@@ -5,39 +5,39 @@ import {
   afterNextRender,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
-  accountInput,
-  addAccount,
-  currency,
   categorySpending,
   categoryMovements,
   type Ledger,
-  type ImportSource,
   formatMoney,
   localWebOrigin,
   movementInput,
   parseMoney,
-  period,
-  summarize,
   validateMovement,
   type Capability,
   type MovementInput,
 } from '@nive/finance';
-import { VaultError } from '@visomi-stack/shared-db';
 
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { canTryPrf, UnlockCapabilities } from '../../shared/vault/unlock-capabilities';
+import { VaultWorkspace } from '../../db/vault-workspace';
+import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
-import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Select, Text } from '../../ui';
+import { Button, Card, Field, Heading, Input, LinkButton, PinInput, Select, Text } from '../../ui';
 
+import { Accounts } from './accounts/accounts';
+import { LedgerChanges } from './ledger-changes';
+import { movementName } from './ledger-view';
+import { Movements } from './movements/movements';
 import { ImportReview } from './import-review/import-review';
 import { Inbox } from './runtime-inbox/inbox';
 import { RuntimeInbox } from './runtime-inbox/runtime-inbox';
@@ -54,12 +54,13 @@ type DetachedReview = {
 @Component({
   selector: 'app-personal-finance',
   imports: [
+    Accounts,
+    Movements,
     ImportReview,
     LocalImport,
     RuntimeInbox,
     BringMovements,
     NavigationHeading,
-    Alert,
     Button,
     Card,
     Field,
@@ -71,25 +72,29 @@ type DetachedReview = {
     Select,
     Text,
   ],
-  providers: [LedgerStore, LocalAgent, Inbox],
+  providers: [...vaultWorkspaceProviders, LedgerStore, LedgerChanges, LocalAgent, Inbox],
   templateUrl: './personal.html',
 })
 export class PersonalFinance {
   private readonly document = inject(DOCUMENT);
   private readonly destroy = inject(DestroyRef);
   private readonly inbox = inject(Inbox);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   private readonly pinControl = viewChild<PinInput>('localPin');
 
   private readonly vaultFocus = signal(false);
-  private readonly pinSetupSelected = signal(false);
-  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly rendered = signal(false);
   private readonly desktop = signal(false);
   private readonly previewEnabled = signal(false);
 
   private readonly vaultButton = viewChild<ElementRef<HTMLButtonElement>>('vaultButton');
 
-  protected readonly capabilities = inject(UnlockCapabilities);
+  private initialDetectionStarted = false;
+
+  protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(LedgerStore);
   protected readonly agent = inject(LocalAgent);
 
@@ -98,20 +103,44 @@ export class PersonalFinance {
   protected readonly feedback = signal<'error' | 'saved' | 'rejected' | null>(null);
   protected readonly vaultNotice = signal('');
   protected readonly pinDraft = signal('');
-  protected readonly pinConfirmation = signal('');
   protected readonly month = signal('');
 
-  protected readonly canCreateWithPasskey = computed(() => canTryPrf(this.capabilities.prf()));
-  protected readonly usePin = computed(() => {
-    const creatingWithPin = this.pinSetupSelected() || this.capabilities.prf() === 'unavailable';
-
-    return this.store.unlockMethod() === 'pin-argon2id' || (this.store.configured() === false && creatingWithPin);
-  });
+  protected readonly usePin = computed(() => this.store.unlockMethod() === 'pin-argon2id');
   protected readonly local = computed(() => this.desktop() && this.previewEnabled());
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');
 
     return value === 'choose' || value === 'local' || value === 'agent' ? value : null;
+  });
+  protected readonly webSetup = computed(() => this.params().get('setup') === 'web');
+  protected readonly setupDestination = computed(() => (this.webSetup() ? 'web' : this.requested()));
+  protected readonly webStep = computed(() => {
+    if (!this.webSetup()) {
+      return null;
+    }
+
+    const ledger = this.store.ledger();
+
+    if (!ledger) {
+      return 'vault';
+    }
+
+    if (!ledger.accounts.length) {
+      return 'account';
+    }
+
+    return ledger.movements.length ? 'done' : 'movement';
+  });
+  protected readonly webStepNumber = computed(() => {
+    switch (this.webStep()) {
+      case 'account':
+        return 2;
+      case 'movement':
+      case 'done':
+        return 3;
+      default:
+        return 1;
+    }
   });
   protected readonly emptyWorkspace = computed(() => {
     const ledger = this.store.ledger();
@@ -127,19 +156,17 @@ export class PersonalFinance {
       return null;
     }
 
-    return requested === 'agent' && !this.local() ? 'choose' : requested;
+    return requested;
   });
+  protected readonly offerPreviewPairing = computed(
+    () =>
+      !this.webSetup() && this.local() && !this.requested() && this.store.ready() && !this.store.ledger()?.runtimeInbox,
+  );
   protected readonly showRuntimeInbox = computed(() => {
-    const canSetUpAgent = !this.requested() || this.setup() === 'agent';
+    const canSetUpAgent = !this.webSetup() && (!this.requested() || this.setup() === 'agent');
     const enrolled = this.store.ledger()?.runtimeInbox;
 
     return this.local() && (canSetUpAgent || Boolean(enrolled)) && !this.agent.connected();
-  });
-  protected readonly summary = computed(() => {
-    const ledger = this.store.ledger();
-    const month = period.safeParse(this.month());
-
-    return ledger && month.success ? summarize(ledger, month.data) : null;
   });
   protected readonly movementProposal = computed(() => this.inbox.movementProposal() ?? this.agent.proposal());
 
@@ -163,44 +190,25 @@ export class PersonalFinance {
   protected readonly evidence = categoryMovements;
   protected readonly spending = categorySpending;
   protected readonly format = formatMoney;
-  protected readonly currencies = currency.options;
-
-  protected choosePinSetup(enabled: boolean): void {
-    this.pinSetupSelected.set(enabled);
-    this.pinDraft.set('');
-    this.pinConfirmation.set('');
-    this.vaultNotice.set('');
-    this.vaultFocus.set(true);
-  }
+  protected readonly movementName = movementName;
 
   protected open(event?: Event): void {
     event?.preventDefault();
 
     void this.handle(async () => {
       const usePin = this.usePin();
-      const creating = this.store.configured() === false;
       const value = this.pinDraft();
-      const confirmation = this.pinConfirmation();
       const pin = usePin ? new TextEncoder().encode(value) : undefined;
 
       this.pinDraft.set('');
-      this.pinConfirmation.set('');
       this.vaultNotice.set('');
 
       try {
-        if (usePin && creating && value !== confirmation) {
-          throw new VaultError('pin-invalid');
-        }
-
         await this.store.open(pin);
 
         this.vaultFocus.set(true);
       } catch (error) {
         const code = vaultErrorCode(error);
-
-        if (creating && !usePin && code === 'unsupported-prf') {
-          this.capabilities.unavailable();
-        }
 
         this.vaultNotice.set(vaultMessage(code));
         this.vaultFocus.set(this.usePin());
@@ -229,27 +237,10 @@ export class PersonalFinance {
     return item ? `${item.name} (${item.currency})` : '';
   }
 
-  protected sourceText(source: ImportSource): string {
-    return [source.format.toUpperCase(), source.document, source.sheet, source.row, source.page, source.reference]
-      .filter(Boolean)
-      .join(' · ');
-  }
-
   protected displayAmount(accountId: string, amount: string): string {
     const account = this.store.ledger()?.accounts.find((candidate) => candidate.id === accountId);
 
     return account ? formatMoney(amount, account.currency) : '';
-  }
-
-  protected movementName(kind: MovementInput['kind']): string {
-    switch (kind) {
-      case 'income':
-        return $localize`:@@personalKindIncome:Income`;
-      case 'expense':
-        return $localize`:@@personalKindExpense:Expense`;
-      case 'transfer':
-        return $localize`:@@personalKindTransfer:Transfer`;
-    }
   }
 
   protected connect(event: Event, form: HTMLFormElement): void {
@@ -281,30 +272,6 @@ export class PersonalFinance {
 
     form.reset();
     void this.handle(() => this.agent.connect(code, requested));
-  }
-
-  protected createAccount(event: Event, form: HTMLFormElement): void {
-    event.preventDefault();
-
-    if (!event.isTrusted) {
-      return;
-    }
-
-    void this.handle(async () => {
-      const input = new FormData(form);
-      const code = currency.parse(input.get('currency'));
-      const account = accountInput.parse({
-        name: input.get('name'),
-        currency: code,
-        openingMinor: parseMoney(String(input.get('opening') ?? ''), code),
-      });
-      const id = this.document.defaultView!.crypto.randomUUID();
-
-      await this.store.update((ledger) => addAccount(ledger, id, account));
-
-      form.reset();
-      this.feedback.set('saved');
-    });
   }
 
   protected review(event: Event, form: HTMLFormElement): void {
@@ -413,10 +380,15 @@ export class PersonalFinance {
 
     this.busy.set(true);
     this.feedback.set(null);
+    this.vaultNotice.set('');
 
     try {
       await action();
-    } catch {
+    } catch (error) {
+      if (vaultErrorCode(error) === 'revision-conflict') {
+        this.vaultNotice.set(vaultMessage('revision-conflict'));
+      }
+
       this.feedback.set('error');
     } finally {
       this.busy.set(false);
@@ -454,10 +426,22 @@ export class PersonalFinance {
       void this.detectAgentPreview();
     }
 
-    const today = new Date();
+    this.rendered.set(true);
+  });
 
-    this.month.set(`${today.getFullYear().toString()}-${String(today.getMonth() + 1).padStart(2, '0')}`);
-    this.detectVault();
+  private readonly detectOnEntry = effect(() => {
+    if (!this.rendered() || this.initialDetectionStarted || this.router.currentNavigation()) {
+      return;
+    }
+
+    this.initialDetectionStarted = true;
+    untracked(() => this.detectVault());
+  });
+
+  private readonly finishWebSetup = effect(() => {
+    if (this.webStep() === 'done' && !this.workspace.busy()) {
+      untracked(() => void this.router.navigate(['/personal'], { replaceUrl: true }));
+    }
   });
 
   private readonly focusVaultControl = afterRenderEffect({

@@ -38,6 +38,49 @@ export class VaultSyncStatus {
     }
   }
 
+  async track(
+    work: () => Promise<void>,
+    {
+      current,
+      ready,
+      synchronized,
+      conflict,
+      retry,
+    }: {
+      current: () => void;
+      ready: () => boolean;
+      synchronized: () => boolean;
+      conflict: () => boolean;
+      retry: () => void;
+    },
+  ): Promise<void> {
+    this.show('syncing');
+
+    try {
+      await work();
+
+      current();
+
+      if (ready()) {
+        this.show(synchronized() ? 'synced' : 'idle');
+      }
+    } catch (error) {
+      current();
+
+      if (!ready()) {
+        throw error;
+      }
+
+      if (conflict()) {
+        this.show('idle');
+      } else {
+        this.show('retry', retry);
+      }
+
+      throw error;
+    }
+  }
+
   setPending(pending: boolean): void {
     this.pending.set(pending);
   }

@@ -10,14 +10,14 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe('isolated SMTP mailbox reader', () => {
   it('requires an explicitly owned test directory', async () => {
-    vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', undefined);
+    vi.stubEnv('E2E_TELEMETRY_DIR', undefined);
 
     await expect(readMailCode('synthetic@example.test')).rejects.toThrow('isolated_mailbox_required');
   });
   it('reads the latest matching code without confusing another recipient or notification', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'visomi-test-mailbox-'));
 
-    vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', directory);
+    vi.stubEnv('E2E_TELEMETRY_DIR', directory);
 
     try {
       const records = [

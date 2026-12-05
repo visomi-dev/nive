@@ -66,84 +66,88 @@ for (const [label, endpoint, start, retry, finish] of [
   ['account email', '**/api/auth/email/verify', startAccount, paste, continueAfterSignup],
   ['new-device email', '**/api/auth/password/verify', startNewDevice, autofill, expectHome],
 ] as const) {
-  test(`${label} verifies a complete OTP exactly once and allows an explicit retry`, async ({ page }) => {
-    const email = await start(page);
-    const code = await readMailCode(email);
-    const incorrect = code.slice(0, 5) + ((Number(code.at(-1)) + 1) % 10);
-    const input = page.getByRole('textbox', { name: 'Verification code' });
-    const form = page.locator('app-code-entry form');
+  test(
+    `${label} verifies a complete OTP exactly once and allows an explicit retry`,
+    { tag: '@otp' },
+    async ({ page }) => {
+      const email = await start(page);
+      const code = await readMailCode(email);
+      const incorrect = code.slice(0, 5) + ((Number(code.at(-1)) + 1) % 10);
+      const input = page.getByRole('textbox', { name: 'Verification code' });
+      const form = page.locator('app-code-entry form');
 
-    let attempts = 0;
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+      let attempts = 0;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
 
-    await page.route(endpoint, async (route) => {
-      attempts++;
+      await page.route(endpoint, async (route) => {
+        attempts++;
 
-      if (attempts === 1) {
-        await held;
+        if (attempts === 1) {
+          await held;
+        }
+
+        await route.continue();
+      });
+
+      const tiles = page.locator('app-code-entry app-pin-input .slot');
+
+      await expect(tiles).toHaveCount(6);
+
+      await expect(input).toHaveAttribute('autocomplete', 'one-time-code');
+
+      await expect(input).toHaveAttribute('aria-describedby', 'verification-code-help');
+
+      await expect(page.locator('#verification-code-help')).toHaveClass(/sr-only/);
+
+      await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
+
+      await expect(input).toBeEnabled();
+
+      try {
+        await input.pressSequentially(incorrect.slice(0, 5));
+
+        await expect(input).toHaveValue(incorrect.slice(0, 5));
+
+        expect(attempts).toBe(0);
+
+        await input.press(incorrect.at(-1)!);
+
+        await expect(form).toHaveAttribute('aria-busy', 'true');
+
+        await expect(page.getByRole('status').filter({ hasText: 'Verifying code…' })).toBeVisible();
+
+        await expect(input).toBeDisabled();
+
+        await expect.poll(() => attempts).toBe(1);
+
+        await input.evaluate((element, value) => {
+          (element as HTMLInputElement).value = value;
+          element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
+        }, incorrect);
+
+        expect(attempts).toBe(1);
+      } finally {
+        release();
       }
 
-      await route.continue();
-    });
+      const error = page.getByRole('alert').filter({ hasText: 'We couldn’t verify these details.' });
 
-    const tiles = page.locator('app-code-entry app-pin-input .slot');
+      await expect(error).toBeFocused();
 
-    await expect(tiles).toHaveCount(6);
+      await expect(input).toBeEnabled();
 
-    await expect(input).toHaveAttribute('autocomplete', 'one-time-code');
-
-    await expect(input).toHaveAttribute('aria-describedby', 'verification-code-help');
-
-    await expect(page.locator('#verification-code-help')).toHaveClass(/sr-only/);
-
-    await expect(page.getByRole('button', { name: 'Verify', exact: true })).toHaveCount(0);
-
-    await expect(input).toBeEnabled();
-
-    try {
-      await input.pressSequentially(incorrect.slice(0, 5));
-
-      await expect(input).toHaveValue(incorrect.slice(0, 5));
-
-      expect(attempts).toBe(0);
-
-      await input.press(incorrect.at(-1)!);
-
-      await expect(form).toHaveAttribute('aria-busy', 'true');
-
-      await expect(page.getByRole('status').filter({ hasText: 'Verifying code…' })).toBeVisible();
-
-      await expect(input).toBeDisabled();
-
-      await expect.poll(() => attempts).toBe(1);
-
-      await input.evaluate((element, value) => {
-        (element as HTMLInputElement).value = value;
-        element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
-      }, incorrect);
+      await expect(input).toHaveValue('');
 
       expect(attempts).toBe(1);
-    } finally {
-      release();
-    }
 
-    const error = page.getByRole('alert').filter({ hasText: 'We couldn’t verify these details.' });
+      await retry(input, code);
 
-    await expect(error).toBeFocused();
+      await finish(page);
 
-    await expect(input).toBeEnabled();
-
-    await expect(input).toHaveValue('');
-
-    expect(attempts).toBe(1);
-
-    await retry(input, code);
-
-    await finish(page);
-
-    expect(attempts).toBe(2);
-  });
+      expect(attempts).toBe(2);
+    },
+  );
 }

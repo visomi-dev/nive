@@ -10,8 +10,8 @@ import {
   type SigningPin,
 } from '@visomi-stack/shared-db';
 import { WebCryptoDevices, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
+import { ApproverPairingCode, RecipientPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 
-import { ApproverPairingCode, RecipientPairingCode } from './example-pairing-code';
 import { watchVaultPairing } from './example-vault-pairing-watch';
 
 type RecipientEnd = 'unconfirmed' | 'expired' | 'cancelled';

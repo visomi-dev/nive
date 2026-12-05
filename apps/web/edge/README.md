@@ -1,6 +1,6 @@
 # Production path guard
 
-This Cloudflare Worker runs on the configured `NIVE_PUBLIC_HOST` route before the application
+This Cloudflare Worker runs on the configured `PUBLIC_HOST` route before the application
 origin. An upstream proxy can return 502 for malformed percent escapes before the
 gateway receives the request. The Worker returns a fixed, uncached 400 response
 for invalid path encoding, including invalid UTF-8.

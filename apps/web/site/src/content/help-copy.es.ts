@@ -5,7 +5,7 @@ export const spanishHelpCopy: HelpCopy = {
   description:
     'Agrega tus movimientos, crea un presupuesto y mantén tus finanzas personales separadas de las del hogar.',
   availability:
-    'Hoy puedes crear una cuenta y explorar el panel de ejemplo. Los pasos de abajo explican las funciones previstas.',
+    'Puedes crear una cuenta y empezar con Finanzas personales y Bóveda. Algunas funciones de abajo están previstas.',
   back: 'Volver a Nive',
   home: 'Inicio',
   open: 'Abrir la aplicación',

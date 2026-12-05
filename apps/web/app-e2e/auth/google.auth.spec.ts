@@ -2,6 +2,8 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test, signup } from './support/fixtures';
 
+const area = { tag: '@google' };
+
 const mockGoogle = () => {
   let callback: (result: { credential: string }) => void;
   let initialized = 0;
@@ -64,7 +66,7 @@ const installGoogle = () => {
   });
 };
 
-test('retries Google reauthentication after another tab invalidates the attempt', async ({ page, context }) => {
+test('retries Google reauthentication after another tab invalidates the attempt', area, async ({ page, context }) => {
   await signup(page);
 
   const sessionResponse = await context.request.get('/api/auth/session');
@@ -200,7 +202,7 @@ test('retries Google reauthentication after another tab invalidates the attempt'
 });
 
 for (const locale of ['en', 'es']) {
-  test.describe(`${locale} page locale`, () => {
+  test.describe(`${locale} page locale`, area, () => {
     test.use({ locale: locale === 'en' ? 'es-MX' : 'en-US' });
 
     test(`${locale} GIS presentation follows its container and theme without restarting the transaction`, async ({
@@ -394,107 +396,109 @@ for (const surface of [
   { path: 'sign-in', locale: 'en', viewport: { width: 1280, height: 900 }, colorScheme: 'light' },
   { path: 'sign-up', locale: 'es', viewport: { width: 390, height: 844 }, colorScheme: 'dark' },
 ] as const) {
-  test(`reserves the Google button slot through provider lookup and script load on ${surface.path}`, async ({
-    page,
-  }, info) => {
-    const providers = gate();
-    const script = gate();
-    let starts = 0;
+  test(
+    `reserves the Google button slot through provider lookup and script load on ${surface.path}`,
+    area,
+    async ({ page }, info) => {
+      const providers = gate();
+      const script = gate();
+      let starts = 0;
 
-    await page.route('**/api/auth/providers', async (route) => {
-      await providers.promise;
+      await page.route('**/api/auth/providers', async (route) => {
+        await providers.promise;
 
-      await route.fulfill({ json: enabledGoogle });
-    });
+        await route.fulfill({ json: enabledGoogle });
+      });
 
-    await page.route('**/api/auth/google/start', async (route) => {
-      starts++;
+      await page.route('**/api/auth/google/start', async (route) => {
+        starts++;
 
-      expect(route.request().postDataJSON()).toEqual({ intent: 'login' });
+        expect(route.request().postDataJSON()).toEqual({ intent: 'login' });
 
-      await route.fulfill({ status: 201, json: googleFlow });
-    });
+        await route.fulfill({ status: 201, json: googleFlow });
+      });
 
-    await page.route('https://accounts.google.com/gsi/client?**', async (route) => {
-      await script.promise;
+      await page.route('https://accounts.google.com/gsi/client?**', async (route) => {
+        await script.promise;
 
-      await route.fulfill({ contentType: 'application/javascript', body: `(${installGoogle.toString()})();` });
-    });
+        await route.fulfill({ contentType: 'application/javascript', body: `(${installGoogle.toString()})();` });
+      });
 
-    await page.setViewportSize(surface.viewport);
+      await page.setViewportSize(surface.viewport);
 
-    await page.emulateMedia({ colorScheme: surface.colorScheme, reducedMotion: 'reduce' });
+      await page.emulateMedia({ colorScheme: surface.colorScheme, reducedMotion: 'reduce' });
 
-    const google = page.locator('app-google-button');
-    const skeleton = google.locator('[data-google-skeleton]');
-    const button = google.getByRole('button', { name: 'Synthetic Google button' });
-    const nextLink = page.locator(`app-${surface.path} a[href$="/${surface.path}/password"]`);
-    const main = page.getByRole('main');
-    const heading = main.getByRole('heading', { level: 1 });
+      const google = page.locator('app-google-button');
+      const skeleton = google.locator('[data-google-skeleton]');
+      const button = google.getByRole('button', { name: 'Synthetic Google button' });
+      const nextLink = page.locator(`app-${surface.path} a[href$="/${surface.path}/password"]`);
+      const main = page.getByRole('main');
+      const heading = main.getByRole('heading', { level: 1 });
 
-    try {
-      await page.goto(`/app/${surface.locale}/auth/${surface.path}`, { waitUntil: 'domcontentloaded' });
+      try {
+        await page.goto(`/app/${surface.locale}/auth/${surface.path}`, { waitUntil: 'domcontentloaded' });
 
-      await expect(skeleton).toBeVisible();
+        await expect(skeleton).toBeVisible();
 
-      await expect(skeleton).toHaveAttribute('aria-hidden', 'true');
+        await expect(skeleton).toHaveAttribute('aria-hidden', 'true');
 
-      await expect(skeleton).toHaveCSS('animation-name', 'none');
+        await expect(skeleton).toHaveCSS('animation-name', 'none');
 
-      await expect(google.getByRole('button')).toHaveCount(0);
+        await expect(google.getByRole('button')).toHaveCount(0);
 
-      await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => document.fonts.ready);
 
-      const initial = await Promise.all([skeleton.boundingBox(), heading.boundingBox(), nextLink.boundingBox()]);
-      const scriptRequest = page.waitForRequest('https://accounts.google.com/gsi/client?**');
+        const initial = await Promise.all([skeleton.boundingBox(), heading.boundingBox(), nextLink.boundingBox()]);
+        const scriptRequest = page.waitForRequest('https://accounts.google.com/gsi/client?**');
 
-      expect(initial[0]?.width).toBeGreaterThan(0);
-      expect(initial[0]?.height).toBe(40);
-      expect(initial[1]).not.toBeNull();
-      expect(initial[2]).not.toBeNull();
-      expect(starts).toBe(0);
-      providers.release();
+        expect(initial[0]?.width).toBeGreaterThan(0);
+        expect(initial[0]?.height).toBe(40);
+        expect(initial[1]).not.toBeNull();
+        expect(initial[2]).not.toBeNull();
+        expect(starts).toBe(0);
+        providers.release();
 
-      await scriptRequest;
+        await scriptRequest;
 
-      await expect(skeleton).toBeVisible();
+        await expect(skeleton).toBeVisible();
 
-      const during = await Promise.all([skeleton.boundingBox(), heading.boundingBox(), nextLink.boundingBox()]);
+        const during = await Promise.all([skeleton.boundingBox(), heading.boundingBox(), nextLink.boundingBox()]);
 
-      expect(during).toEqual(initial);
+        expect(during).toEqual(initial);
 
-      await captureGoogle(page, info, `google-loading-${surface.path}.png`);
+        await captureGoogle(page, info, `google-loading-${surface.path}.png`);
 
-      script.release();
+        script.release();
 
-      await expect(button).toBeVisible();
+        await expect(button).toBeVisible();
 
-      await expect(skeleton).toHaveCount(0);
+        await expect(skeleton).toHaveCount(0);
 
-      const rendered = await button.boundingBox();
+        const rendered = await button.boundingBox();
 
-      expect(rendered?.height).toBe(initial[0]?.height);
-      expect(rendered?.x).toBe(initial[0]?.x);
-      expect(rendered?.y).toBe(initial[0]?.y);
-      expect(Math.abs(rendered!.width - initial[0]!.width)).toBeLessThanOrEqual(1);
-      const settled = await Promise.all([heading.boundingBox(), nextLink.boundingBox()]);
+        expect(rendered?.height).toBe(initial[0]?.height);
+        expect(rendered?.x).toBe(initial[0]?.x);
+        expect(rendered?.y).toBe(initial[0]?.y);
+        expect(Math.abs(rendered!.width - initial[0]!.width)).toBeLessThanOrEqual(1);
+        const settled = await Promise.all([heading.boundingBox(), nextLink.boundingBox()]);
 
-      expect(settled).toEqual(initial.slice(1));
-      expect(starts).toBe(1);
+        expect(settled).toEqual(initial.slice(1));
+        expect(starts).toBe(1);
 
-      await captureGoogle(page, info, `google-ready-${surface.path}.png`);
-    } finally {
-      providers.release();
-      script.release();
-    }
-  });
+        await captureGoogle(page, info, `google-ready-${surface.path}.png`);
+      } finally {
+        providers.release();
+        script.release();
+      }
+    },
+  );
 }
 
 for (const [state, response] of [
   ['disabled', { json: { ...enabledGoogle, google: { enabled: false, clientId: null } } }],
   ['unavailable', { status: 503, json: { error: 'synthetic_unavailable' } }],
 ] as const) {
-  test(`removes the placeholder after ${state} provider discovery`, async ({ page }) => {
+  test(`removes the placeholder after ${state} provider discovery`, area, async ({ page }) => {
     const initial = gate();
     let starts = 0;
 
@@ -528,7 +532,7 @@ for (const [state, response] of [
   });
 }
 
-test('removes the placeholder after a blocked Google script and keeps the retry action', async ({ page }) => {
+test('removes the placeholder after a blocked Google script and keeps the retry action', area, async ({ page }) => {
   await page.route('**/api/auth/providers', (route) => route.fulfill({ json: enabledGoogle }));
 
   await page.route('**/api/auth/google/start', (route) => route.fulfill({ status: 201, json: googleFlow }));

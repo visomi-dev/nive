@@ -1,0 +1,25 @@
+import type { Ledger } from '@nive/finance';
+
+import { formatLedgerDate, formatLedgerMoney, movementName } from '../ledger-view';
+
+type Snapshot = Pick<Ledger['movements'][number], 'movement' | 'category'>;
+
+export function movementFacts(accounts: Ledger['accounts'], { movement, category }: Snapshot, locale: string) {
+  const source = accounts.find(({ id }) => id === movement.accountId)!;
+  const destinationId = movement.kind === 'transfer' ? movement.destinationId : undefined;
+  const destination = accounts.find(({ id }) => id === destinationId);
+  const empty = $localize`:@@personalEmptyValue:None`;
+
+  return [
+    { label: $localize`:@@personalConfirmKind:Type`, value: movementName(movement.kind) },
+    { label: $localize`:@@personalConfirmAccount:Account`, value: source.name },
+    { label: $localize`:@@personalConfirmDestination:Destination`, value: destination?.name ?? empty },
+    {
+      label: $localize`:@@personalMovementAmount:Amount`,
+      value: formatLedgerMoney(movement.amountMinor, source.currency, locale),
+    },
+    { label: $localize`:@@personalMovementDate:Date`, value: formatLedgerDate(movement.date, locale) },
+    { label: $localize`:@@personalCategory:Category`, value: category ?? empty },
+    { label: $localize`:@@personalMovementNote:Note`, value: movement.note || empty },
+  ];
+}

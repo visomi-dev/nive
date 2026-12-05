@@ -30,7 +30,7 @@ review and adjust before using it.
 
 ## What works today
 
-The public website, account setup, first-use welcome and example dashboard are
-available. Creating and closing budgets, carrying balances forward, importing
-statements and invoices, and getting plan proposals from the agent are part of
-the product vision.
+The public website and account setup are available. In the app, onboarding leads
+to Personal finances for private accounts and transactions. Vault stores encrypted
+notes and manages linked devices.
+Budget carry-forward and agent-assisted plan proposals are part of the product vision.

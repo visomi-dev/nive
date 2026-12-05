@@ -2,97 +2,107 @@ import { test, expect } from '@playwright/test';
 
 import { browserConsentKey } from '@visomi-stack/web-shared-observability';
 
+const area = { tag: ['@telemetry', '@consent', '@gateway'] };
+
 test.beforeEach(async ({ page }) => {
   // A saved choice exercises initial document performance without collecting before opt-in.
   await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 });
 
-test('measures Angular router transitions without URLs, parameters, fragments or navigation IDs', async ({ page }) => {
-  const reports: { payload: Record<string, unknown>; status: number }[] = [];
+test(
+  'measures Angular router transitions without URLs, parameters, fragments or navigation IDs',
+  area,
+  async ({ page }) => {
+    const reports: { payload: Record<string, unknown>; status: number }[] = [];
 
-  await page.route('**/telemetry/performance', async (route) => {
-    const response = await route.fetch();
+    await page.route('**/telemetry/performance', async (route) => {
+      const response = await route.fetch();
 
-    reports.push({ payload: route.request().postDataJSON(), status: response.status() });
+      reports.push({ payload: route.request().postDataJSON(), status: response.status() });
 
-    await route.fulfill({ response });
-  });
-
-  await page.goto('/app/en/foundations');
-
-  await expect.poll(() => reports.length).toBeGreaterThan(0);
-
-  await page.evaluate(() => {
-    // Exercise the real router through its browser history listener, without a test-only application API.
-    history.pushState(null, '', '?customer=SYNTHETIC_PRIVATE_ROUTE#SYNTHETIC_PRIVATE_ROUTE');
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  });
-
-  await expect
-    .poll(
-      () =>
-        reports.filter(({ payload }) =>
-          (payload['measurements'] as { name: string }[]).some(({ name }) => name === 'route_completed'),
-        ).length,
-    )
-    .toBe(1);
-
-  const transition = reports.find(({ payload }) =>
-    (payload['measurements'] as { name: string }[]).some(({ name }) => name === 'route_completed'),
-  )!;
-
-  expect(transition.status).toBe(202);
-  expect(transition.payload).toEqual({
-    application: 'web-app',
-    screen: 'home',
-    measurements: [{ name: 'route_completed', value: expect.any(Number) }],
-  });
-  expect(JSON.stringify(reports)).not.toContain('SYNTHETIC_PRIVATE_ROUTE');
-});
-
-test('measures real page performance without exporting URLs, attribution or browser identifiers', async ({ page }) => {
-  const reports: { payload: Record<string, unknown>; status: number; headers: Record<string, string> }[] = [];
-
-  await page.route('**/telemetry/performance', async (route) => {
-    const response = await route.fetch();
-
-    reports.push({
-      payload: route.request().postDataJSON(),
-      status: response.status(),
-      headers: route.request().headers(),
+      await route.fulfill({ response });
     });
 
-    await route.fulfill({ response });
-  });
+    await page.goto('/app/en/foundations');
 
-  await page.goto('/app/en/foundations?secret=SYNTHETIC_PRIVATE_PERFORMANCE');
+    await expect.poll(() => reports.length).toBeGreaterThan(0);
 
-  await expect
-    .poll(() =>
-      reports.flatMap((report) => report.payload['measurements'] as { name: string }[]).map(({ name }) => name),
-    )
-    .toEqual(expect.arrayContaining(['load', 'ttfb', 'fcp']));
+    await page.evaluate(() => {
+      // Exercise the real router through its browser history listener, without a test-only application API.
+      history.pushState(null, '', '?customer=SYNTHETIC_PRIVATE_ROUTE#SYNTHETIC_PRIVATE_ROUTE');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
 
-  for (const report of reports) {
-    expect(report.status).toBe(202);
-    expect(Object.keys(report.payload).sort()).toEqual(['application', 'measurements', 'screen']);
-    expect(report.payload['application']).toBe('web-app');
-    expect(report.payload['screen']).toBe('home');
-    expect(report.headers).not.toHaveProperty('cookie');
-    expect(report.headers).not.toHaveProperty('referer');
-    for (const measurement of report.payload['measurements'] as { name: string; value: number }[]) {
-      expect(Object.keys(measurement).sort()).toEqual(['name', 'value']);
-      expect(['cls', 'fcp', 'inp', 'lcp', 'ttfb', 'dom_interactive', 'dom_content_loaded', 'load']).toContain(
-        measurement.name,
-      );
-      expect(Number.isFinite(measurement.value)).toBe(true);
-      expect(measurement.value).toBeGreaterThanOrEqual(0);
+    await expect
+      .poll(
+        () =>
+          reports.filter(({ payload }) =>
+            (payload['measurements'] as { name: string }[]).some(({ name }) => name === 'route_completed'),
+          ).length,
+      )
+      .toBe(1);
+
+    const transition = reports.find(({ payload }) =>
+      (payload['measurements'] as { name: string }[]).some(({ name }) => name === 'route_completed'),
+    )!;
+
+    expect(transition.status).toBe(202);
+    expect(transition.payload).toEqual({
+      application: 'web-app',
+      screen: 'home',
+      measurements: [{ name: 'route_completed', value: expect.any(Number) }],
+    });
+    expect(JSON.stringify(reports)).not.toContain('SYNTHETIC_PRIVATE_ROUTE');
+  },
+);
+
+test(
+  'measures real page performance without exporting URLs, attribution or browser identifiers',
+  area,
+  async ({ page }) => {
+    const reports: { payload: Record<string, unknown>; status: number; headers: Record<string, string> }[] = [];
+
+    await page.route('**/telemetry/performance', async (route) => {
+      const response = await route.fetch();
+
+      reports.push({
+        payload: route.request().postDataJSON(),
+        status: response.status(),
+        headers: route.request().headers(),
+      });
+
+      await route.fulfill({ response });
+    });
+
+    await page.goto('/app/en/foundations?secret=SYNTHETIC_PRIVATE_PERFORMANCE');
+
+    await expect
+      .poll(() =>
+        reports.flatMap((report) => report.payload['measurements'] as { name: string }[]).map(({ name }) => name),
+      )
+      .toEqual(expect.arrayContaining(['load', 'ttfb', 'fcp']));
+
+    for (const report of reports) {
+      expect(report.status).toBe(202);
+      expect(Object.keys(report.payload).sort()).toEqual(['application', 'measurements', 'screen']);
+      expect(report.payload['application']).toBe('web-app');
+      expect(report.payload['screen']).toBe('home');
+      expect(report.headers).not.toHaveProperty('cookie');
+      expect(report.headers).not.toHaveProperty('referer');
+      for (const measurement of report.payload['measurements'] as { name: string; value: number }[]) {
+        expect(Object.keys(measurement).sort()).toEqual(['name', 'value']);
+        expect(['cls', 'fcp', 'inp', 'lcp', 'ttfb', 'dom_interactive', 'dom_content_loaded', 'load']).toContain(
+          measurement.name,
+        );
+        expect(Number.isFinite(measurement.value)).toBe(true);
+        expect(measurement.value).toBeGreaterThanOrEqual(0);
+      }
     }
-  }
-  expect(JSON.stringify(reports.map(({ payload }) => payload))).not.toContain('SYNTHETIC_PRIVATE_PERFORMANCE');
-});
+    expect(JSON.stringify(reports.map(({ payload }) => payload))).not.toContain('SYNTHETIC_PRIVATE_PERFORMANCE');
+  },
+);
 
-test('reports browser failures without private data and keeps source maps private', async ({ page, request }) => {
+test('reports browser failures without private data and keeps source maps private', area, async ({ page, request }) => {
   const reports: { payload: Record<string, unknown>; status: number }[] = [];
 
   await page.route('**/telemetry/errors', async (route) => {
@@ -175,7 +185,7 @@ test('reports browser failures without private data and keeps source maps privat
   }
 });
 
-test('uses a fresh CSP nonce per response for SSR and hydration scripts', async ({ request }) => {
+test('uses a fresh CSP nonce per response for SSR and hydration scripts', area, async ({ request }) => {
   const first = await request.get('/app/en/foundations');
   const second = await request.get('/app/es/foundations');
   const firstHtml = await first.text();

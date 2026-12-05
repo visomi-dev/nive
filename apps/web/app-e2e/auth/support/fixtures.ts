@@ -23,8 +23,39 @@ export function address(): string {
   return `${randomUUID()}@example.test`;
 }
 
+export async function completeAuthRequest(
+  page: Page,
+  endpoint: 'password/sign-up' | 'password/sign-in' | 'password/verify' | 'email/verify',
+  perform: () => Promise<void>,
+): Promise<void> {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) => candidate.request().method() === 'POST' && candidate.url().endsWith(`/api/auth/${endpoint}`),
+    ),
+    perform(),
+  ]);
+
+  expect(response.ok(), `${endpoint} returned HTTP ${response.status()}`).toBe(true);
+
+  if (endpoint === 'password/sign-up') {
+    expect(response.status()).toBe(201);
+  }
+}
+
+export async function requestPairingWithPin(page: Page): Promise<void> {
+  const [response] = await Promise.all([
+    page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === 'POST' && /\/devices\/pairing\/[^/]+\/code$/.test(candidate.url()),
+    ),
+    page.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click(),
+  ]);
+
+  expect(response.ok(), `Pairing code exchange returned HTTP ${response.status()}`).toBe(true);
+}
+
 async function isolatedPool(): Promise<Pool> {
-  const directory = process.env['VISOMI_E2E_TELEMETRY_DIR']!;
+  const directory = process.env['E2E_TELEMETRY_DIR']!;
   const result1 = await readFile(join(directory, 'database.json'), 'utf8');
   const value = JSON.parse(result1) as { url: string };
   const url = new URL(value.url);
@@ -98,7 +129,7 @@ export async function saveRecoveryKey(page: Page) {
 export function vaultUnlockUrl(workspace: string | URL): string {
   const url = new URL(workspace);
 
-  url.pathname = url.pathname.replace(/\/db-example\/vault$/, '/vault/unlock');
+  url.pathname = url.pathname.replace(/\/vault$/, '/vault/unlock');
 
   return url.href;
 }
@@ -129,7 +160,9 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
 
   const code = await readMailCode(email);
 
-  await page.getByLabel('Verification code', { exact: true }).fill(code);
+  await completeAuthRequest(page, 'email/verify', () =>
+    page.getByLabel('Verification code', { exact: true }).fill(code),
+  );
 
   await continueAfterSignup(page);
 
@@ -189,20 +222,32 @@ async function resetLimits(): Promise<void> {
   }
 }
 
-export async function signup(page: Page, email = address()): Promise<string> {
+export async function register(page: Page, email = address()): Promise<string> {
   await page.goto('/app/en/auth/sign-up/password');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
   await page.getByLabel('Password', { exact: true }).fill(password);
 
-  await page.getByRole('button', { name: 'Create an account', exact: true }).click();
+  await completeAuthRequest(page, 'password/sign-up', () =>
+    page.getByRole('button', { name: 'Create an account', exact: true }).click(),
+  );
 
   await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
 
   const code = await readMailCode(email);
 
-  await page.getByLabel('Verification code', { exact: true }).fill(code);
+  await completeAuthRequest(page, 'email/verify', () =>
+    page.getByLabel('Verification code', { exact: true }).fill(code),
+  );
+
+  await expect(page.getByRole('heading', { name: 'Set up your personal finances', exact: true })).toBeVisible();
+
+  return email;
+}
+
+export async function signup(page: Page, email = address()): Promise<string> {
+  await register(page, email);
 
   await continueAfterSignup(page);
 
@@ -210,11 +255,10 @@ export async function signup(page: Page, email = address()): Promise<string> {
 }
 
 export async function continueAfterSignup(page: Page): Promise<void> {
-  await expect(
-    page.getByRole('heading', { name: 'What would you like to organize first?', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Set up your personal finances', exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Start without files', exact: true }).click();
+  // Reuse the running app so a second session bootstrap cannot race a subsequent fixture update.
+  await page.getByRole('link', { name: 'Nive', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 }
@@ -263,7 +307,9 @@ export async function passwordStart(page: Page, email: string, value = password)
 
   await page.getByLabel('Password', { exact: true }).fill(value);
 
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await completeAuthRequest(page, 'password/sign-in', () =>
+    page.getByRole('button', { name: 'Sign in', exact: true }).click(),
+  );
 
   await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
 }

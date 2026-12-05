@@ -5,95 +5,99 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const locale of ['en', 'es']) {
-  test(`${locale}: authentication links keep their hierarchy and destinations`, async ({ page }, testInfo) => {
-    // Reuse native client navigation so the visual matrix stays within the SSR request limit.
-    await page.goto(`/app/${locale}/auth/sign-up/password`);
+  test(
+    `${locale}: authentication links keep their hierarchy and destinations`,
+    { tag: ['@sign-in', '@sign-up', '@i18n'] },
+    async ({ page }, testInfo) => {
+      // Reuse native client navigation so the visual matrix stays within the SSR request limit.
+      await page.goto(`/app/${locale}/auth/sign-up/password`);
 
-    for (const theme of ['light', 'dark'] as const) {
-      for (const width of [375, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
+      for (const theme of ['light', 'dark'] as const) {
+        for (const width of [375, 1440]) {
+          await page.setViewportSize({ width, height: 900 });
 
-        await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 
-        const routes = [
-          ['sign-up/password', ['sign-up']],
-          ['sign-up', ['sign-in']],
-          ['sign-in', ['sign-up', 'recovery']],
-          ['recovery', ['device-approval', 'forgot-password', 'sign-in']],
-          ['forgot-password', ['sign-in/password']],
-          ['sign-in/password', ['sign-in']],
-        ] as const;
+          const routes = [
+            ['sign-up/password', ['sign-up']],
+            ['sign-up', ['sign-in']],
+            ['sign-in', ['sign-up', 'recovery']],
+            ['recovery', ['device-approval', 'forgot-password', 'sign-in']],
+            ['forgot-password', ['sign-in/password']],
+            ['sign-in/password', ['sign-in']],
+          ] as const;
 
-        await expect(page.locator('form').getByRole('link')).toHaveCount(0);
+          await expect(page.locator('form').getByRole('link')).toHaveCount(0);
 
-        for (const [routeIndex, [path, destinations]] of routes.entries()) {
-          await expect(page).toHaveURL(`/app/${locale}/auth/${path}`);
+          for (const [routeIndex, [path, destinations]] of routes.entries()) {
+            await expect(page).toHaveURL(`/app/${locale}/auth/${path}`);
 
-          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+            await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-          await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+            await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
-          await page.evaluate(() => document.fonts.ready);
+            await page.evaluate(() => document.fonts.ready);
 
-          await checkFooter(page, locale, destinations);
+            await checkFooter(page, locale, destinations);
 
-          await page.screenshot({
-            path: testInfo.outputPath(`${locale}-${theme}-${width}-${path.replace('/', '-')}.png`),
-            fullPage: true,
-          });
+            await page.screenshot({
+              path: testInfo.outputPath(`${locale}-${theme}-${width}-${path.replace('/', '-')}.png`),
+              fullPage: true,
+            });
 
-          await followNextLink(page, locale, routes[routeIndex + 1]?.[0]);
-        }
+            await followNextLink(page, locale, routes[routeIndex + 1]?.[0]);
+          }
 
-        const password = page.locator('#account-password');
-        const email = page.locator('#password-email');
-        const recovery = page.locator('form').getByRole('link');
-        const submit = page.locator('button[type="submit"]');
+          const password = page.locator('#account-password');
+          const email = page.locator('#password-email');
+          const recovery = page.locator('form').getByRole('link');
+          const submit = page.locator('button[type="submit"]');
 
-        await email.fill('synthetic@example.test');
+          await email.fill('synthetic@example.test');
 
-        await password.fill('synthetic test passphrase');
+          await password.fill('synthetic test passphrase');
 
-        await expect(recovery).toHaveCount(1);
+          await expect(recovery).toHaveCount(1);
 
-        await expect(recovery).toHaveAttribute('href', `/app/${locale}/auth/forgot-password`);
+          await expect(recovery).toHaveAttribute('href', `/app/${locale}/auth/forgot-password`);
 
-        const fieldBox = await password.boundingBox();
-        const recoveryBox = await recovery.boundingBox();
-        const submitBox = await submit.boundingBox();
+          const fieldBox = await password.boundingBox();
+          const recoveryBox = await recovery.boundingBox();
+          const submitBox = await submit.boundingBox();
 
-        expect(recoveryBox!.y - (fieldBox!.y + fieldBox!.height)).toBeGreaterThanOrEqual(0);
-        expect(recoveryBox!.y - (fieldBox!.y + fieldBox!.height)).toBeLessThanOrEqual(24);
-        expect(submitBox!.y - (recoveryBox!.y + recoveryBox!.height)).toBeGreaterThanOrEqual(12);
+          expect(recoveryBox!.y - (fieldBox!.y + fieldBox!.height)).toBeGreaterThanOrEqual(0);
+          expect(recoveryBox!.y - (fieldBox!.y + fieldBox!.height)).toBeLessThanOrEqual(24);
+          expect(submitBox!.y - (recoveryBox!.y + recoveryBox!.height)).toBeGreaterThanOrEqual(12);
 
-        await password.focus();
+          await password.focus();
 
-        await page.keyboard.press('Tab');
+          await page.keyboard.press('Tab');
 
-        await page.keyboard.press('Tab');
+          await page.keyboard.press('Tab');
 
-        await expect(recovery).toBeFocused();
+          await expect(recovery).toBeFocused();
 
-        const outlineWidth = await recovery.evaluate((element) =>
-          Number.parseFloat(getComputedStyle(element).outlineWidth),
-        );
+          const outlineWidth = await recovery.evaluate((element) =>
+            Number.parseFloat(getComputedStyle(element).outlineWidth),
+          );
 
-        expect(outlineWidth).toBeGreaterThan(0);
+          expect(outlineWidth).toBeGreaterThan(0);
 
-        await expect(email).toHaveValue('synthetic@example.test');
+          await expect(email).toHaveValue('synthetic@example.test');
 
-        await expect(password).toHaveValue('synthetic test passphrase');
+          await expect(password).toHaveValue('synthetic test passphrase');
 
-        await page.keyboard.press('Enter');
+          await page.keyboard.press('Enter');
 
-        await expect(page).toHaveURL(`/app/${locale}/auth/forgot-password`);
+          await expect(page).toHaveURL(`/app/${locale}/auth/forgot-password`);
 
-        for (const destination of ['sign-in/password', 'sign-in', 'sign-up', 'sign-up/password']) {
-          await page.locator(`section a[href="/app/${locale}/auth/${destination}"]`).click();
+          for (const destination of ['sign-in/password', 'sign-in', 'sign-up', 'sign-up/password']) {
+            await page.locator(`section a[href="/app/${locale}/auth/${destination}"]`).click();
+          }
         }
       }
-    }
-  });
+    },
+  );
 }
 
 async function checkFooter(page: Page, locale: string, destinations: readonly string[]): Promise<void> {

@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -30,12 +31,13 @@ import {
   Text,
   Textarea,
 } from '../../ui';
+import { CopyCode } from '../../shared/copy-code/copy-code';
 import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
-import { exampleLocalKey, type ExampleTarget } from '../example-contracts';
-import { withExamplePin } from '../example-vault-enrollment';
+import { vaultLocalKey, type VaultTarget } from '../vault-contracts';
+import { withVaultPin } from '../vault-enrollment';
 import { ExampleVaultPairing } from '../example-vault-pairing';
 import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
 
@@ -47,6 +49,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     Badge,
     Button,
     Card,
+    CopyCode,
     Disclosure,
     Field,
     Heading,
@@ -100,9 +103,13 @@ export class ExampleVaultDevices {
       ? vaultPrimaryMessage(binding.method)
       : '';
   });
+  protected readonly pairCommand = computed(() => {
+    const request = this.pairing.pending();
 
-  readonly target = input.required<ExampleTarget>();
+    return request ? `nive pair --request ${request.proof.requestId}` : '';
+  });
 
+  readonly target = input.required<VaultTarget>();
   protected readonly hasPendingReview = computed(() => {
     const { tenantId, scopeId } = this.target();
 
@@ -110,25 +117,21 @@ export class ExampleVaultDevices {
       this.notices?.pending().some((request) => request.tenantId === tenantId && request.scopeId === scopeId) ?? false
     );
   });
-
-  readonly backed = input(false);
-  protected readonly resourceLink = computed(() => {
-    const { tenantId, scopeId, objectId } = this.target();
-
-    return this.backed() ? ['/db-example/vault'] : ['/db-example', tenantId, scopeId, objectId];
-  });
-  protected readonly resourceParams = computed(() => (this.backed() ? this.target() : null));
   protected readonly spokenCode = computed(() => {
     const digits = this.pairing.code().replaceAll(' ', '').split('').join(' ');
 
     return $localize`:@@vaultPairingSpokenCode:Pairing code, ${digits}:digits:`;
   });
 
+  protected readonly pairCommandLabel = $localize`:@@agentCopyPair:Copy browser pairing command`;
   protected readonly codeLabel = $localize`:@@vaultPairingCodeLabel:Pairing code`;
   protected readonly fingerprintLabel = $localize`:@@vaultDevicesRecipientFingerprint:New device fingerprint`;
 
   protected manualProof = '';
 
+  readonly runtimePairing = input(false);
+  readonly linked = output<void>();
+  readonly backed = input(false);
   readonly review = input<string>();
   readonly rpId = input.required<string>();
 
@@ -180,7 +183,7 @@ export class ExampleVaultDevices {
     try {
       const enroll = (value?: Uint8Array) => this.vault.enrollAlternate(binding, this.rpId(), cancellation, value);
 
-      await (usePin ? withExamplePin(pin, confirmation, enroll) : enroll());
+      await (usePin ? withVaultPin(pin, confirmation, enroll) : enroll());
 
       const alternate = await this.vault.localAlternate(binding);
 
@@ -219,9 +222,9 @@ export class ExampleVaultDevices {
     this.pinConsent.set(false);
   }
 
-  private async readMethods(target: ExampleTarget, cancellation: AbortSignal): Promise<void> {
+  private async readMethods(target: VaultTarget, cancellation: AbortSignal): Promise<void> {
     try {
-      const binding = await this.vault.localLatestBinding(exampleLocalKey(target));
+      const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
       const alternate = await (binding && this.vault.localAlternate(binding));
 
       if (!cancellation.aborted) {
@@ -234,6 +237,12 @@ export class ExampleVaultDevices {
       }
     }
   }
+
+  private readonly notifyLinked = effect(() => {
+    if (this.runtimePairing() && this.pairing.paired()) {
+      untracked(() => this.linked.emit());
+    }
+  });
 
   private readonly initializeMethods = afterNextRender(() => this.methodsRendered.set(true));
 

@@ -1,0 +1,394 @@
+import { constants } from 'node:fs';
+import { open, rename, rm } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+
+import {
+  dataEnvelopeSchema,
+  keyDomainId,
+  membershipPinSchema,
+  membershipRecordSchema,
+  deviceProofSchema,
+  signingPinSchema,
+  serializeDataEnvelope,
+  syncHeadSchema,
+  syncWriteSchema,
+  VaultError,
+  wrappedKeySchema,
+  wrappingContextSchema,
+  type DataEnvelope,
+  type SyncEvent,
+  type VaultStorage,
+  type WrappedKey,
+} from '@visomi-stack/shared-db';
+import { replicaId, type PendingWrite, type ReplicaPin, type ReplicaStorage } from '@visomi-stack/web-frontend-db';
+import { z } from 'zod';
+
+const pinSchema = syncHeadSchema.extend({
+  generation: z.number().int().positive(),
+  epoch: z.number().int().positive(),
+});
+const enrollment = z.strictObject({
+  binding: wrappingContextSchema,
+  anchor: membershipPinSchema,
+  initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
+  joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
+});
+const snapshot = z.strictObject({
+  version: z.literal(1),
+  revoked: z.boolean(),
+  enrollment: enrollment.optional(),
+  keys: z.record(
+    z.string(),
+    z.strictObject({ envelope: wrappedKeySchema, used: z.number().int().min(0).max(1_048_576) }),
+  ),
+  units: z.record(z.string(), dataEnvelopeSchema),
+  objects: z.record(z.string(), dataEnvelopeSchema),
+  pin: pinSchema,
+  outbox: z.strictObject({ write: syncWriteSchema, seen: z.boolean() }).optional(),
+});
+
+type Snapshot = z.infer<typeof snapshot>;
+export type Enrollment = z.infer<typeof enrollment>;
+const initial = (): Snapshot => ({
+  version: 1,
+  revoked: false,
+  keys: {},
+  units: {},
+  objects: {},
+  pin: { cursor: 0, checkpoint: null, generation: 1, epoch: 1 },
+});
+
+export async function writePrivateFile(path: string, contents: Uint8Array | string): Promise<void> {
+  const file = await open(path, 'wx', 0o600);
+
+  try {
+    await file.writeFile(contents);
+
+    await file.sync();
+  } finally {
+    await file.close();
+  }
+}
+
+export async function syncDirectory(directory: string): Promise<void> {
+  const parent = await open(directory, 'r');
+
+  try {
+    await parent.sync();
+  } finally {
+    await parent.close();
+  }
+}
+
+async function readSnapshot(path: string): Promise<Snapshot> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') {
+        return undefined;
+      }
+
+      throw error;
+    },
+  );
+
+  if (!file) {
+    return initial();
+  }
+
+  try {
+    const info = await file.stat();
+
+    if (!info.isFile() || info.uid !== process.getuid?.() || (info.mode & 0o7777) !== 0o600 || info.size > 70_000_000) {
+      throw new VaultError('corrupt');
+    }
+
+    const contents = await file.readFile('utf8');
+
+    return snapshot.parse(JSON.parse(contents));
+  } catch {
+    throw new VaultError('corrupt');
+  } finally {
+    await file.close();
+  }
+}
+
+/** A single socket owner writes one atomically replaced ciphertext snapshot. */
+export class FileVaultStorage implements VaultStorage, ReplicaStorage {
+  private tail = Promise.resolve();
+
+  private constructor(
+    private readonly path: string,
+    private state: Snapshot,
+  ) {}
+
+  static async open(directory: string): Promise<FileVaultStorage> {
+    const path = join(directory, 'vault.json');
+
+    const state = await readSnapshot(path);
+
+    return new FileVaultStorage(path, state);
+  }
+
+  get revoked(): boolean {
+    return this.state.revoked;
+  }
+
+  get enrollment(): Enrollment | undefined {
+    return structuredClone(this.state.enrollment);
+  }
+
+  setEnrollment(value: Enrollment): Promise<void> {
+    return this.change((state) => {
+      state.enrollment = enrollment.parse(value);
+      state.revoked = false;
+    });
+  }
+
+  reset(revoked = false): Promise<void> {
+    return this.change((state) => {
+      Object.assign(state, initial(), { revoked, enrollment: undefined, outbox: undefined });
+    });
+  }
+
+  async getKey(id: string): Promise<WrappedKey | undefined> {
+    const row = this.state.keys[id];
+
+    if (row && keyDomainId(row.envelope.context.ownerId, row.envelope.context.key) !== id) {
+      throw new VaultError('corrupt');
+    }
+
+    return structuredClone(row?.envelope);
+  }
+
+  putKey(id: string, envelope: WrappedKey, exhausted = false): Promise<void> {
+    return this.change((state) => {
+      const parsed = wrappedKeySchema.parse(envelope);
+
+      if (state.keys[id] || keyDomainId(parsed.context.ownerId, parsed.context.key) !== id) {
+        throw new VaultError('revision-conflict');
+      }
+
+      state.keys[id] = { envelope: parsed, used: exhausted ? 1_048_576 : 0 };
+    });
+  }
+
+  reserveEncryption(id: string, limit: number): Promise<void> {
+    return this.change((state) => {
+      const row = state.keys[id];
+
+      if (!row || !Number.isInteger(limit) || limit > 1_048_576 || row.used >= limit) {
+        throw new VaultError('quota');
+      }
+
+      row.used++;
+    });
+  }
+
+  async getUnit(id: string): Promise<DataEnvelope | undefined> {
+    return structuredClone(this.state.units[id]);
+  }
+
+  putUnit(id: string, revision: number, envelope: DataEnvelope): Promise<void> {
+    return this.change((state) => storeUnit(state.units, id, envelope, revision));
+  }
+
+  deleteKey(id: string): Promise<void> {
+    return this.change((state) => {
+      delete state.keys[id];
+    });
+  }
+
+  restore(
+    key: { id: string; envelope: WrappedKey },
+    units: readonly { id: string; envelope: DataEnvelope }[],
+  ): Promise<void> {
+    return this.change((state) => {
+      if (state.keys[key.id] || units.some(({ id }) => state.units[id])) {
+        throw new VaultError('revision-conflict');
+      }
+
+      state.keys[key.id] = { envelope: wrappedKeySchema.parse(key.envelope), used: 1_048_576 };
+      for (const { id, envelope } of units) {
+        state.units[id] = dataEnvelopeSchema.parse(envelope);
+      }
+    });
+  }
+
+  async pin(id: string): Promise<ReplicaPin> {
+    this.requireReplica(id);
+
+    return { ...this.state.pin };
+  }
+
+  async unit(id: string, objectId: string): Promise<DataEnvelope | undefined> {
+    this.requireReplica(id);
+
+    return structuredClone(this.state.objects[objectId]);
+  }
+
+  async pending(id: string): Promise<PendingWrite | undefined> {
+    this.requireReplica(id);
+
+    return structuredClone(this.state.outbox?.write);
+  }
+
+  enqueue(id: string, value: PendingWrite, current?: () => void): Promise<void> {
+    this.requireReplica(id);
+
+    return this.change((state) => {
+      current?.();
+      const write = syncWriteSchema.parse(value);
+      const existing = state.outbox;
+
+      if (existing && JSON.stringify(existing.write) !== JSON.stringify(write)) {
+        throw new VaultError('revision-conflict');
+      }
+
+      requireWriteHead(state, write);
+      state.outbox = { write, seen: existing?.seen ?? false };
+    });
+  }
+
+  acknowledged(id: string, operationId: string): Promise<void> {
+    this.requireReplica(id);
+
+    return this.change((state) => {
+      if (state.outbox?.write.operationId !== operationId || !state.outbox.seen) {
+        throw new VaultError('revision-conflict');
+      }
+
+      delete state.outbox;
+    });
+  }
+
+  resolve(id: string, operationId: string, replacement: PendingWrite | null): Promise<void> {
+    this.requireReplica(id);
+
+    return this.change((state) => {
+      const pending = state.outbox?.write;
+
+      if (pending?.operationId !== operationId) {
+        throw new VaultError('revision-conflict');
+      }
+
+      if (!replacement) {
+        delete state.outbox;
+
+        return;
+      }
+
+      const write = syncWriteSchema.parse(replacement);
+
+      if (write.operationId === operationId || write.envelope.context.objectId !== pending.envelope.context.objectId) {
+        throw new VaultError('revision-conflict');
+      }
+
+      requireWriteHead(state, write);
+      state.outbox = { write, seen: false };
+    });
+  }
+
+  commit(id: string, expected: ReplicaPin, next: ReplicaPin, events: readonly SyncEvent[]): Promise<void> {
+    this.requireReplica(id);
+
+    return this.change((state) => {
+      const pin = state.pin;
+
+      if (
+        pin.cursor !== expected.cursor ||
+        pin.checkpoint !== expected.checkpoint ||
+        pin.epoch !== expected.epoch ||
+        pin.generation !== expected.generation
+      ) {
+        throw new VaultError('revision-conflict');
+      }
+
+      for (const { envelope } of events) {
+        storeUnit(state.objects, envelope.context.objectId, envelope, envelope.context.revision - 1);
+        const pending = state.outbox;
+
+        if (pending?.write && serializeDataEnvelope(pending.write.envelope) === serializeDataEnvelope(envelope)) {
+          pending.seen = true;
+        }
+      }
+
+      state.pin = pinSchema.parse(next);
+    });
+  }
+
+  close(): void {
+    // The adapter retains ciphertext only and keeps no file handles open.
+  }
+
+  private requireReplica(id: string) {
+    const binding = this.state.enrollment?.binding;
+
+    if (!binding || id !== replicaId(binding.ownerId, binding.key, binding.key.scope)) {
+      throw new VaultError('corrupt');
+    }
+  }
+
+  private change(update: (draft: Snapshot) => void): Promise<void> {
+    const result = this.tail.then(async () => {
+      const next = structuredClone(this.state);
+
+      update(next);
+      const contents = JSON.stringify(next);
+
+      if (Buffer.byteLength(contents) > 70_000_000) {
+        throw new VaultError('quota');
+      }
+
+      const directory = dirname(this.path);
+      const temp = join(directory, `.${crypto.randomUUID()}.vault`);
+
+      try {
+        await writePrivateFile(temp, contents);
+
+        await rename(temp, this.path);
+
+        this.state = next;
+
+        await syncDirectory(directory);
+      } finally {
+        await rm(temp, { force: true });
+      }
+    });
+
+    this.tail = result.catch(() => undefined);
+
+    return result;
+  }
+}
+
+function storeUnit(units: Record<string, DataEnvelope>, id: string, input: DataEnvelope, revision: number) {
+  const envelope = dataEnvelopeSchema.parse(input);
+  const old = units[id];
+
+  if (
+    (old?.context.revision ?? 0) !== revision ||
+    envelope.context.revision !== revision + 1 ||
+    (old && old.context.key.generation > envelope.context.key.generation)
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+
+  units[id] = envelope;
+}
+
+function requireWriteHead(state: Snapshot, write: PendingWrite) {
+  const { pin, objects } = state;
+  const { context } = write.envelope;
+
+  if (
+    pin.cursor !== write.head.cursor ||
+    pin.checkpoint !== write.head.checkpoint ||
+    pin.checkpoint !== context.previousCheckpoint ||
+    pin.generation !== context.key.generation ||
+    pin.epoch !== write.authorization.epoch ||
+    (objects[context.objectId]?.context.revision ?? 0) !== write.expectedRevision ||
+    context.revision !== write.expectedRevision + 1
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+}

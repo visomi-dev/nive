@@ -110,9 +110,8 @@ budget and five-second total deadline as the standalone API.
 The container runtime defaults to `web-gateway`. Its build includes the API,
 Angular application, and Astro website, and the runtime starts the gateway's
 `main.js` with all four compiled outputs. Set `APP_NAME=web-api` only when running
-the standalone API, which serves its greeting at `/`. Set `APP_PORT` to change the
-published port and align `AUTH_ORIGIN` with that public URL. Worker and realtime
-applications remain unimplemented.
+the standalone API, which serves its greeting at `/`. The local Compose launcher
+supplies the published port and matching `AUTH_ORIGIN`.
 
 ## Template formatting and editor linting
 
@@ -130,10 +129,59 @@ still reflect an older configuration. `toSignal`, `signal` and `linkedSignal` be
 to the same Angular state group, before computed properties. Configuration tests
 verify this ordering from both the workspace root and the application directory.
 
+## Checkout ports
+
+Run `pnpm ports` from this checkout to print the resolved base, service ports and
+Compose project name. Use `pnpm --silent ports <service>` to print a single port.
+For example, the integrated dev server is at
+`http://localhost:$(pnpm --silent ports dev)` and the auth E2E gateway uses
+`http://localhost:$(pnpm --silent ports e2eAuth)`.
+
+The resolver hashes the real workspace root into one of 560 blocks of 32 ports.
+Automatic bases run from 12000 through 29888. The offsets are:
+
+| Offsets | Service names in order                                                             |
+| ------- | ---------------------------------------------------------------------------------- |
+| 0–6     | `dev`, `site`, `app`, `preview`, `api`, `gateway`, `realtime`                      |
+| 7–10    | `postgres`, `redis`, `minio`, `minioConsole`                                       |
+| 11–17   | `e2eApp`, `e2eAppGateway`, `e2eAuth`, `e2eApi`, `e2eGateway`, `e2eSite`, `browser` |
+| 18      | `mailpit`                                                                          |
+| 19      | `testLocalAgent`                                                                   |
+
+If a port is occupied or two working directories hash to the same block, export
+`DEV_PORT_BASE` with the start of a free block in one checkout. Numeric bases
+from 1024 through 65504 are accepted. Keep the override in the same shell for
+the port command, server, Compose and test launches:
+
+```sh
+export DEV_PORT_BASE=31000
+pnpm ports
+pnpm nx e2e web-app-e2e --configuration=auth --skip-nx-cache
+```
+
+Hosted CI sets `DEV_PORT_BASE=legacy` explicitly. That preserves the
+existing application E2E ports (4202–4204, 3307, 3317 and 3320) and browser port 9300. Per-run fixtures such as test PostgreSQL, SeaweedFS, SMTP and OTLP use
+dynamically assigned loopback ports. In auth E2E, keep the browser origin and
+RP ID on `localhost` for passkeys.
+
+On viserver, use `pnpm dev:compose` for rootless Podman Compose. Its project
+name is derived from the checkout path independently of the base. Each checkout
+owns its network and named volumes, and published ports bind to loopback. The
+existing `nive-local` volumes are separate from the new checkout volumes.
+Disposable test projects keep their own per-run names and volumes.
+If you copied an older `.env`, remove the old fixed `APP_PORT`, `AUTH_ORIGIN` and
+`DATABASE_URL` values to use the checkout defaults. Keep any deliberate
+overrides aligned with the actual listener and database.
+
+Pass the checkout's application origin to the host runtime with
+`export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"`.
+The shipped local-agent protocol uses loopback port 43871. The runtime's stdio
+tests use the checkout's `testLocalAgent` port.
+
 ## Integrated live reload
 
 The `pnpm dev` launcher serves the same website, Angular SSR application and
-API together on `http://localhost:8080`. It uses one source-watching supervisor,
+API together on the port printed by `pnpm --silent ports dev`. It uses one source-watching supervisor,
 short-lived Nx builds with a concurrency of one, and a compiled gateway child
 process. Angular and Astro watch servers and the Nx daemon are not started by
 the supervisor. The direct launcher also avoids a long-running Nx task retaining
@@ -174,24 +222,23 @@ If a Compose application is running, stop it to release the public port. Start
 only dependencies and apply migrations when needed:
 
 ```sh
-podman compose stop app
-podman compose up -d postgres redis minio minio-init
-podman compose run --rm database-init
+pnpm dev:compose stop app
+pnpm dev:compose up -d postgres redis minio minio-init
+pnpm dev:compose run --rm database-init
 pnpm dev
 ```
 
-With PostgreSQL already available locally and its schema migrated, only the last
-command is needed; Podman is optional. `APP_PORT` (or `PORT`) changes the public
-port. Keep `AUTH_ORIGIN` aligned with that port. Stop development with Ctrl+C.
-The existing `serve` targets remain available for working on one application.
+If the checkout database is already running and migrated, run `pnpm dev` directly.
+Stop development with Ctrl+C. Use the `serve` targets and their matching service
+ports when working on one application.
 
 ### Gateway inside Podman
 
 Stop a host development process first, then use the explicit development overlay:
 
 ```sh
-podman compose -f compose.yaml -f compose.dev.yaml up -d --build app mailpit
-podman compose -f compose.yaml -f compose.dev.yaml logs -f app
+pnpm dev:compose -f compose.dev.yaml up -d --build app mailpit
+pnpm dev:compose -f compose.dev.yaml logs -f app
 ```
 
 To test email verification, add these settings to the private root `.env`
@@ -205,7 +252,7 @@ SMTP_ALLOW_INSECURE_LOCAL=true
 ```
 
 Register with a synthetic address such as `signup@example.test` and find the
-code in the Mailpit inbox at <http://localhost:18025/>. Use `MAILPIT_PORT` to
+code in the Mailpit inbox on the port shown by `pnpm ports mailpit`. Use `MAILPIT_PORT` to
 change the loopback port when running multiple checkouts.
 
 The same supervisor runs inside the development image. The checkout is
@@ -223,14 +270,14 @@ are excluded. Restart the supervisor after changing `.env`, the supervisor itsel
 or adding a new project/source subtree. After changing dependencies, run
 `pnpm install --frozen-lockfile` on the host, or update the isolated container
 dependencies with
-`podman compose -f compose.yaml -f compose.dev.yaml run --rm --no-deps app pnpm install --frozen-lockfile`
+`pnpm dev:compose -f compose.dev.yaml run --rm --no-deps app pnpm install --frozen-lockfile`
 and restart the development service. The development volumes are disposable
 build state and are separate from the PostgreSQL and MinIO data volumes.
 
 To return to the ordinary container runtime:
 
 ```sh
-podman compose up -d --build app
+pnpm dev:compose up -d --build app
 ```
 
 The source-watching setup reduces persistent compiler processes; it does not cap
@@ -249,7 +296,7 @@ or in a root `.env` file (ignored by Git). Keep that file private, for example
 with `chmod 600 .env`. Then run:
 
 ```sh
-docker compose up --build app
+pnpm dev:compose up --build app
 ```
 
 Compose starts PostgreSQL, waits for its health check, then runs the one-shot
@@ -259,32 +306,22 @@ its startup. Redis and MinIO remain available as separate services but are not
 dependencies of the current API. Use `up app` for this slice; starting every
 service also includes those legacy integrations.
 
-Use Docker Compose with support for these dependency conditions. `podman-compose`
+Use a Compose provider with support for these dependency conditions. `podman-compose`
 providers, including 1.6.0, can fail to start the application after the one-shot
 dependency exits because of their native container dependency graph. Docker Compose
 v2 can use the host's Podman API socket instead; this is a local provider limitation,
 not a reason to move initialization into the API.
 
-With that socket and Docker Compose v2 available, run:
+With the rootless Podman socket and Docker Compose v2 available, select it
+as the provider:
 
 ```sh
-DOCKER_HOST="unix://$XDG_RUNTIME_DIR/podman/podman.sock" docker-compose up --build app
+PODMAN_COMPOSE_PROVIDER="$(command -v docker-compose)" pnpm dev:compose up -d --build app
 ```
 
-Alternatively, let `podman compose` configure the connection to that socket:
-
-```sh
-PODMAN_COMPOSE_PROVIDER="$(command -v docker-compose)" podman compose up -d --build app
-```
-
-To make this provider selection persistent, set `compose_providers` under
-`[engine]` in `~/.config/containers/containers.conf` to the absolute path returned
-by `command -v docker-compose`. Check `podman compose version` as well as
-`podman-compose --version`: an explicit provider path overrides `PATH` and can
-keep selecting an older distribution package. When changing providers for an
-existing project, run `podman-compose down` with the old provider first, without
-`--volumes`, so the new provider can recreate the containers and network with its
-own labels while retaining the database and storage volumes.
+To persist the selection, set `compose_providers` under `[engine]` in
+`~/.config/containers/containers.conf`. Check `podman compose version` to verify
+the active provider.
 
 Both services use the same database URL, with container DNS `postgres:5432`.
 The default URL is composed from the same `POSTGRES_USER`, `POSTGRES_PASSWORD`
@@ -304,9 +341,9 @@ Ensure `~/.local/bin` precedes `/usr/bin` in `PATH`. This updates the Compose
 provider independently of the Podman engine; it does not upgrade the engine or
 restart unrelated containers.
 
-The API defaults to `AUTH_ORIGIN=http://localhost:8080` and `AUTH_RP_ID=localhost`
-for this local setup; override both together when needed. Compose supplies only
-the declared settings to the API and does not require an `env_file`.
+The Compose launcher defaults `AUTH_ORIGIN` to `http://localhost` with the
+resolved `dev` port and `AUTH_RP_ID` defaults to `localhost`. Compose passes the
+declared settings to the API.
 
 Migration generation stays a development action through `backend-db:db-generate`;
 the initializer only applies the versioned SQL already in the image. There are no
@@ -319,8 +356,8 @@ failure preventing application startup.
 To apply pending migrations explicitly against an existing local database:
 
 ```sh
-docker compose build database-init
-docker compose run --rm database-init
+pnpm dev:compose build database-init
+pnpm dev:compose run --rm database-init
 ```
 
 Migration history makes successful reruns safe. Restarting the API alone does not
@@ -335,16 +372,29 @@ delete volumes to rerun initialization or point test runs at developer data.
 compiled application through `compose.yaml` plus `compose.test.yaml`. Playwright
 and its optional `--ui` stay on the host. Test PostgreSQL uses the same image as
 local Compose, with an independent project, volume, credentials and random
-loopback database port for each run. Native PostgreSQL and Redis are unnecessary.
+loopback database port for each run. These disposable databases use asynchronous
+commit to avoid waiting on host disk flushes in every test transaction. Native
+PostgreSQL and Redis are unnecessary.
 The default suites skip Redis and the inherited MinIO service. The Vault object backup API and authenticated browser fixtures start a dedicated SeaweedFS service in their disposable Compose project.
 
-Docker Compose is detected first, falling back to `podman-compose`; select a
-provider with `VISOMI_TEST_COMPOSE=docker|podman-compose`. The E2E wrapper explicitly
+Tests default to `podman compose` locally. Use `PODMAN_COMPOSE_PROVIDER` to choose
+its provider. Hosted CI sets `TEST_COMPOSE_CLI=docker`. The E2E wrapper explicitly
 builds both required images, runs the one-shot initializer, checks its exit, and
 starts only the selected app. This also works with providers that mishandle
-`service_completed_successfully`. Cleanup removes only the recorded test project
-and its volumes and retains local telemetry. See the [E2E guide](../apps/web/api/e2e/README.md)
-for browser setup on Arch and fixture boundaries.
+`service_completed_successfully`. The application and initializer images reuse one
+tag per checkout and app. The wrapper reuses both images when they match the
+working-tree build inputs. Nive fixtures use `nive-test-*` project names and
+`dev.nive.testing.*` labels. Teardown removes the project's containers, network and
+volumes. The E2E wrapper prunes dangling fixture images after tearing down a run
+that attempted a build. Local telemetry is retained. SIGINT and
+SIGTERM trigger teardown when the fixture process can handle the signal.
+
+Fixture startup also sweeps abandoned projects. A locally recorded owner that has
+exited can be cleaned immediately. For older projects without a live owner, the
+default cutoff is six hours. Export a positive `TEST_STALE_HOURS` to change it. Run
+`pnpm test:prune` to remove stopped leftovers, legacy per-run images and dangling
+fixture images. Add `--force` to include running test projects with no live owner. See the
+[E2E guide](../apps/web/api/e2e/README.md) for browser setup on Arch and fixture boundaries.
 
 ## Verification
 
@@ -517,7 +567,37 @@ pnpm nx e2e web-app-e2e --configuration=auth
 ```
 
 It includes Chromium virtual passkeys and password/recovery workflows in Firefox
-and WebKit. Select the installed Compose provider through `VISOMI_TEST_COMPOSE`
+and WebKit. Select the installed Compose provider through `TEST_COMPOSE_CLI`
 when necessary. No real Google account, customer records or developer database is
 used. See the [application guide](../apps/web/app/README.md) for route, SSR and
 challenge-restart behavior and the remaining manual device/provider checks.
+
+## Affected end-to-end specs
+
+Run an E2E project's affected specs with the same Nx and area filters as pull requests.
+This compares committed changes from the merge base of `origin/main` and `HEAD`.
+Set `NX_BASE` and `NX_HEAD` to compare other revisions.
+
+```sh
+pnpm exec tsx tools/e2e-impact/cli.ts run web-app-e2e
+pnpm exec tsx tools/e2e-impact/cli.ts select
+```
+
+`run` accepts `web-app-e2e`, `web-api`, `web-gateway` or `web-site`.
+For `web-app-e2e` it includes foundations and the applicable auth browsers.
+`select` previews the area filter across all suites without running tests.
+Add paths after `select` to preview a synthetic diff.
+
+Use native Playwright area tags for the features the assertions verify. Signing
+in or opening a vault as setup is covered by the specs that verify those flows.
+Use `@pwd-auth` for password sign-up, sign-in, reauthentication, and changes. Use `@pwd-reset` for password reset.
+For files that verify several features, tag individual tests or describes. The
+selector runs whole spec files, so the guard allows up to three distinct area
+tags across a file. Record genuine cross-feature exceptions and their allowed
+tags in [the impact map](../tools/e2e-impact/map.ts).
+Map feature-specific files and directories to their own tags and shared modules
+to the features that use them.
+Shared and unclassified changes run all specs for the Nx-affected E2E projects.
+Pushes to main and manual CI runs execute the full suites.
+Run `pnpm nx run web-app-e2e:e2e-impact-check` to check the map, tags and selector without browsers.
+CI runs this check before building, so load compiled applications from test bodies or hooks.

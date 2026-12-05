@@ -8,6 +8,8 @@ import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
+import { portInUseMessage, resolvePorts } from '../../libs/development/testing/src/lib/ports.cjs';
+
 import { createLoadingPage, loadingPrefix as prefix } from './loading-page.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -113,7 +115,8 @@ export function injectClient(html) {
 }
 
 export function runtimeEnvironment(env) {
-  const port = Number(env.PORT ?? env.APP_PORT ?? 8080);
+  const { ports } = resolvePorts(root, env.DEV_PORT_BASE);
+  const port = Number(env.PORT ?? env.APP_PORT ?? ports.dev);
 
   if (!Number.isInteger(port) || port < 1 || port > 65535 || env.NODE_ENV === 'production') {
     throw new Error('development_configuration_invalid');
@@ -121,13 +124,14 @@ export function runtimeEnvironment(env) {
 
   const database = new URL('postgresql://127.0.0.1');
 
-  database.port = env.POSTGRES_PORT || '5432';
+  database.port = env.POSTGRES_PORT || String(ports.postgres);
   database.username = env.POSTGRES_USER || 'postgres';
   database.password = env.POSTGRES_PASSWORD || 'local-development-only';
   database.pathname = `/${encodeURIComponent(env.POSTGRES_DB || 'visomi')}`;
 
   return {
     ...env,
+    PORT: String(port),
     NODE_ENV: 'development',
     AUTH_ORIGIN: env.AUTH_ORIGIN || `http://localhost:${port}`,
     AUTH_RP_ID: env.AUTH_RP_ID || 'localhost',
@@ -173,7 +177,8 @@ async function stopChild(child) {
 export async function startDevelopment({ cwd = root, env = process.env } = {}) {
   const runtime = runtimeEnvironment(env);
   const loading = await createLoadingPage();
-  const port = Number(env.PORT ?? env.APP_PORT ?? 8080);
+  const port = Number(runtime.PORT);
+  const host = env.HOST || '127.0.0.1';
   const clients = new Set();
   const watchers = [];
   let revision = randomUUID();
@@ -491,17 +496,18 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
       observeProject(directory);
     }
     observe(join(cwd, 'patches'), true);
-    server.listen(port, env.HOST || '127.0.0.1');
+    server.listen(port, host);
 
     await once(server, 'listening');
 
+    console.log(`Development server listening on port ${port}.`);
     queue.request();
 
     return { close, server };
   } catch (error) {
     await close();
 
-    throw error;
+    throw error?.code === 'EADDRINUSE' ? new Error(portInUseMessage(port, host), { cause: error }) : error;
   }
 }
 
@@ -516,8 +522,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const signal of ['SIGINT', 'SIGTERM']) {
       process.once(signal, () => void development.close());
     }
-  } catch {
-    console.error('Development startup failed. Check the port, environment and build configuration.');
+  } catch (error) {
+    if (error.message.includes('DEV_PORT_BASE')) {
+      console.error(error.message);
+    } else {
+      console.error('Development startup failed. Check the port, environment and build configuration.');
+    }
+
     process.exitCode = 1;
   }
 }

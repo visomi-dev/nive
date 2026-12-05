@@ -153,7 +153,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
     return result.data.value;
   }
 
-  async enqueue(id: string, value: PendingWrite): Promise<void> {
+  async enqueue(id: string, value: PendingWrite, authorize?: () => void): Promise<void> {
     const parsed = syncWriteSchema.safeParse(value);
 
     if (!parsed.success) {
@@ -169,6 +169,18 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         (!current.success || JSON.stringify(current.data.value) !== JSON.stringify(parsed.data))
       ) {
         throw new VaultError('revision-conflict');
+      }
+
+      if (authorize) {
+        const { envelope, expectedRevision } = parsed.data;
+        const [pin, unit] = await Promise.all([this.pin(id), this.unit(id, envelope.context.objectId)]);
+
+        authorize();
+        requireWriteHead(parsed.data, pin);
+
+        if ((unit?.context.revision ?? 0) !== expectedRevision) {
+          throw new VaultError('revision-conflict');
+        }
       }
 
       await this.database.outbox.put({ value: parsed.data, seen: current.success ? current.data.seen : false }, id);
@@ -220,7 +232,7 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       const pinned = await this.database.pins.get(id);
       const pin = pinned === undefined ? initial() : pinSchema.safeParse(pinned).data;
 
-      requireReplacementHead(value, pin);
+      requireWriteHead(value, pin);
 
       const unit = await this.database.units.get(JSON.stringify([id, value.envelope.context.objectId]));
       const current = dataEnvelopeSchema.safeParse(unit);
@@ -361,7 +373,7 @@ function requireSameOperationTarget(pending: PendingWrite, value: PendingWrite, 
   }
 }
 
-function requireReplacementHead(value: PendingWrite, pin: ReplicaPin | undefined): void {
+function requireWriteHead(value: PendingWrite, pin: ReplicaPin | undefined): void {
   if (
     value.head.cursor !== pin?.cursor ||
     value.head.checkpoint !== pin.checkpoint ||

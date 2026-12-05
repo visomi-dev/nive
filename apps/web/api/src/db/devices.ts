@@ -256,6 +256,7 @@ export class KeyDevices {
           encryption: keyDevices.encryption,
           revokedAt: keyDevices.revokedAt,
           removalRequested: keyDevices.removalRequested,
+          localAgent: keyDevices.localAgent,
         })
         .from(keyDevices)
         .where(this.deviceScope(context, domain));

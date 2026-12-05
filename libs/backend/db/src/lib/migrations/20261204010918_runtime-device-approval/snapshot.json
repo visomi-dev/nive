@@ -1,0 +1,58 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e9b60aca-550d-4474-bcf9-341f8f745cdb",
+  "prevIds": ["93e9190f-2375-4121-88ff-aa2da7f9c0ee"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_device_approvals", "kind"],
+      "writes": [
+        "s|col|public.auth_device_approvals.kind",
+        "n|col|public.auth_device_approvals.kind",
+        "e|col|public.auth_device_approvals.kind"
+      ],
+      "reads": ["n|tbl|public.auth_device_approvals", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "auth_device_approvals"],
+      "writes": [
+        "s|ck|public.auth_device_approvals.auth_device_approvals_kind_check",
+        "n|ck|public.auth_device_approvals.auth_device_approvals_kind_check",
+        "e|ck|public.auth_device_approvals.auth_device_approvals_kind_check",
+        "n|con|public.auth_device_approvals.auth_device_approvals_kind_check"
+      ],
+      "reads": ["n|tbl|public.auth_device_approvals", "n|sch|public", "n|col|public.auth_device_approvals.kind"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_device_approvals",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'browser'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_device_approvals",
+        "name": "auth_device_approvals_kind_check",
+        "value": "\"kind\" IN ('browser','local-agent')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

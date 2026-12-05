@@ -1,16 +1,20 @@
 <section appUI="card" aria-labelledby="vault-devices-title" [attr.aria-busy]="backed() ? null : pairing.busy()">
   <header class="space-y-2">
-    <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@vaultDevicesTitle">Vault devices</h2>
+    @if (runtimePairing()) {
+      <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@agentLinkDevice">Link a device</h2>
+    } @else {
+      <h2 appUI uiSize="sm" id="vault-devices-title" i18n="@@vaultDevicesTitle">Vault devices</h2>
+    }
 
     @if (!backed()) {
       <p appUI tone="muted" i18n="@@vaultDevicesDescription">
         Open this page on both devices and sign in to the same account. Approve the new device from the one where you
-        can already open the note.
+        can already open the vault.
       </p>
     }
   </header>
 
-  @if (pairing.message()) {
+  @if (pairing.message() && !(runtimePairing() && pairing.paired())) {
     <div appUI="alert" role="status">{{ pairing.message() }}</div>
   }
 
@@ -83,9 +87,9 @@
         This request is no longer available. Start a new request on the other device.
       </div>
     } @else if (pairing.paired()) {
-      <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
-        Open vault note
-      </a>
+      @if (!runtimePairing()) {
+        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
+      }
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
         @if (!backed()) {
@@ -102,7 +106,7 @@
           } @else {
             <ol class="list-decimal space-y-2 pl-5 text-sm">
               <li i18n="@@vaultPairingStartOnNewDevice">
-                On the new device, select this vault in Vault example, choose “Link a device,” and request pairing.
+                On the new device, select this vault in Vault, choose “Link a device,” and request pairing.
               </li>
 
               <li i18n="@@vaultPairingEnterCodeHere">
@@ -183,12 +187,10 @@
         @if (pairingPrimaryPrompt(); as prompt) {
           <p appUI role="status">{{ prompt }}</p>
         } @else {
-          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the note on this device before approving another one.</p>
+          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the vault on this device before approving another one.</p>
         }
 
-        <a appUI [routerLink]="resourceLink()" [queryParams]="resourceParams()" i18n="@@vaultDevicesOpen">
-          Open vault note
-        </a>
+        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {
@@ -236,55 +238,67 @@
                 <span aria-hidden="true">{{ code }}</span>
               </output>
 
-              <p appUI tone="muted" i18n="@@vaultPairingLinkInstructions">
-                On a device that can already open this vault, choose “Review request” and enter this code.
-              </p>
+              @if (runtimePairing()) {
+                <p appUI tone="muted" i18n="@@agentPairCodeHelp">Enter this eight-digit code when the runtime asks.</p>
+              } @else {
+                <p appUI tone="muted" i18n="@@vaultPairingLinkInstructions">
+                  On a device that can already open this vault, choose “Review request” and enter this code.
+                </p>
+              }
             </div>
           }
 
           @if (pairing.code()) {
-            <div class="grid gap-2">
-              <p appUI tone="muted" i18n="@@vaultPairingReviewFallback">
-                If the notice doesn’t appear, copy the review link and open it on that other device.
-              </p>
+            @if (runtimePairing()) {
+              <app-copy-code [label]="pairCommandLabel" [code]="pairCommand()" />
 
-              <div class="flex flex-wrap items-center gap-2">
-                <button
-                  appUI
-                  variant="secondary"
-                  type="button"
-                  size="sm"
-                  class="w-full sm:w-fit"
-                  (click)="copyReviewLink(link)"
-                  i18n="@@vaultPairingCopyLink"
-                >
-                  Copy review link
-                </button>
+              <button appUI variant="ghost" type="button" (click)="pairing.cancelRequest()" i18n="@@vaultPairingCancel">
+                Cancel pairing
+              </button>
+            } @else {
+              <div class="grid gap-2">
+                <p appUI tone="muted" i18n="@@vaultPairingReviewFallback">
+                  If the notice doesn’t appear, copy the review link and open it on that other device.
+                </p>
 
-                <a
-                  appUI
-                  class="inline-flex min-h-11 items-center"
-                  [href]="link"
-                  target="_blank"
-                  rel="noopener"
-                  i18n="@@vaultPairingOpenLink"
-                >
-                  Review link for the other device
-                </a>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    appUI
+                    variant="secondary"
+                    type="button"
+                    size="sm"
+                    class="w-full sm:w-fit"
+                    (click)="copyReviewLink(link)"
+                    i18n="@@vaultPairingCopyLink"
+                  >
+                    Copy review link
+                  </button>
 
-                <button
-                  appUI
-                  variant="ghost"
-                  type="button"
-                  size="sm"
-                  class="w-full sm:w-fit"
-                  (click)="pairing.cancelRequest()"
-                  i18n="@@vaultPairingCancel"
-                >
-                  Cancel pairing
-                </button>
+                  <a
+                    appUI
+                    class="inline-flex min-h-11 items-center"
+                    [href]="link"
+                    target="_blank"
+                    rel="noopener"
+                    i18n="@@vaultPairingOpenLink"
+                  >
+                    Review link for the other device
+                  </a>
+
+                  <button
+                    appUI
+                    variant="ghost"
+                    type="button"
+                    size="sm"
+                    class="w-full sm:w-fit"
+                    (click)="pairing.cancelRequest()"
+                    i18n="@@vaultPairingCancel"
+                  >
+                    Cancel pairing
+                  </button>
+                </div>
               </div>
-            </div>
+            }
           }
         } @else {
           @if (!pairing.busy()) {
@@ -373,7 +387,7 @@
         <ng-container [ngTemplateOutlet]="requestActions" />
       }
 
-      @if (backed()) {
+      @if (backed() && !runtimePairing()) {
         <details appUI>
           <summary i18n="@@vaultRestoreFile">Recover with a saved key</summary>
 

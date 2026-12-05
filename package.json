@@ -4,6 +4,9 @@
   "license": "MIT",
   "scripts": {
     "dev": "node tools/development/live-reload.mjs",
+    "dev:compose": "node tools/development/compose.mjs",
+    "ports": "node tools/development/ports.mjs",
+    "test:prune": "tsx tools/development/prune-test-fixtures.mjs",
     "prepare": "husky"
   },
   "private": true,

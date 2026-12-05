@@ -2,74 +2,82 @@ import { test, expect } from '@playwright/test';
 
 import { browserConsentKey } from '@visomi-stack/web-shared-observability';
 
+const area = { tag: ['@telemetry', '@consent', '@gateway'] };
+
 test.beforeEach(async ({ page }) => {
   // A saved choice exercises initial document performance without collecting before opt-in.
   await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 });
 
-test('measures real page performance without exporting URLs, attribution or browser identifiers', async ({ page }) => {
-  const reports: { payload: Record<string, unknown>; status: number; headers: Record<string, string> }[] = [];
-  const scripts: Promise<number>[] = [];
-  const visitsRequests: string[] = [];
+test(
+  'measures real page performance without exporting URLs, attribution or browser identifiers',
+  area,
+  async ({ page }) => {
+    const reports: { payload: Record<string, unknown>; status: number; headers: Record<string, string> }[] = [];
+    const scripts: Promise<number>[] = [];
+    const visitsRequests: string[] = [];
 
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
+    page.on('request', (request) => {
+      const path = new URL(request.url()).pathname;
 
-    if (path.startsWith('/telemetry/visits') || path.startsWith('/_astro/visit-analytics.')) {
-      visitsRequests.push(path);
-    }
-  });
-
-  page.on('response', (response) => {
-    if (response.request().resourceType() === 'script') {
-      scripts.push(response.body().then((body) => body.length));
-    }
-  });
-
-  await page.route('**/telemetry/performance', async (route) => {
-    const response = await route.fetch();
-
-    reports.push({
-      payload: route.request().postDataJSON(),
-      status: response.status(),
-      headers: route.request().headers(),
+      if (path.startsWith('/telemetry/visits') || path.startsWith('/_astro/visit-analytics.')) {
+        visitsRequests.push(path);
+      }
     });
 
-    await route.fulfill({ response });
-  });
+    page.on('response', (response) => {
+      if (response.request().resourceType() === 'script') {
+        scripts.push(response.body().then((body) => body.length));
+      }
+    });
 
-  await page.goto('/en/?secret=SYNTHETIC_PRIVATE_PERFORMANCE');
+    await page.route('**/telemetry/performance', async (route) => {
+      const response = await route.fetch();
 
-  await expect
-    .poll(() => reports.flatMap((report) => report.payload.measurements as { name: string }[]).map(({ name }) => name))
-    .toEqual(expect.arrayContaining(['load', 'ttfb', 'fcp']));
+      reports.push({
+        payload: route.request().postDataJSON(),
+        status: response.status(),
+        headers: route.request().headers(),
+      });
 
-  const sizes = await Promise.all(scripts);
+      await route.fulfill({ response });
+    });
 
-  expect(sizes).toHaveLength(4);
-  expect(sizes.reduce((total, size) => total + size, 0)).toBeLessThan(65536);
-  expect(visitsRequests).toEqual(['/telemetry/visits/config']);
+    await page.goto('/en/?secret=SYNTHETIC_PRIVATE_PERFORMANCE');
 
-  for (const report of reports) {
-    expect(report.status).toBe(202);
-    expect(Object.keys(report.payload).sort()).toEqual(['application', 'measurements', 'screen']);
-    expect(report.payload.application).toBe('web-site');
-    expect(report.payload.screen).toBe('home');
-    expect(report.headers).not.toHaveProperty('cookie');
-    expect(report.headers).not.toHaveProperty('referer');
-    for (const measurement of report.payload.measurements as { name: string; value: number }[]) {
-      expect(Object.keys(measurement).sort()).toEqual(['name', 'value']);
-      expect(['cls', 'fcp', 'inp', 'lcp', 'ttfb', 'dom_interactive', 'dom_content_loaded', 'load']).toContain(
-        measurement.name,
-      );
-      expect(Number.isFinite(measurement.value)).toBe(true);
-      expect(measurement.value).toBeGreaterThanOrEqual(0);
+    await expect
+      .poll(() =>
+        reports.flatMap((report) => report.payload.measurements as { name: string }[]).map(({ name }) => name),
+      )
+      .toEqual(expect.arrayContaining(['load', 'ttfb', 'fcp']));
+
+    const sizes = await Promise.all(scripts);
+
+    expect(sizes).toHaveLength(4);
+    expect(sizes.reduce((total, size) => total + size, 0)).toBeLessThan(65536);
+    expect(visitsRequests).toEqual(['/telemetry/visits/config']);
+
+    for (const report of reports) {
+      expect(report.status).toBe(202);
+      expect(Object.keys(report.payload).sort()).toEqual(['application', 'measurements', 'screen']);
+      expect(report.payload.application).toBe('web-site');
+      expect(report.payload.screen).toBe('home');
+      expect(report.headers).not.toHaveProperty('cookie');
+      expect(report.headers).not.toHaveProperty('referer');
+      for (const measurement of report.payload.measurements as { name: string; value: number }[]) {
+        expect(Object.keys(measurement).sort()).toEqual(['name', 'value']);
+        expect(['cls', 'fcp', 'inp', 'lcp', 'ttfb', 'dom_interactive', 'dom_content_loaded', 'load']).toContain(
+          measurement.name,
+        );
+        expect(Number.isFinite(measurement.value)).toBe(true);
+        expect(measurement.value).toBeGreaterThanOrEqual(0);
+      }
     }
-  }
-  expect(JSON.stringify(reports.map(({ payload }) => payload))).not.toContain('SYNTHETIC_PRIVATE_PERFORMANCE');
-});
+    expect(JSON.stringify(reports.map(({ payload }) => payload))).not.toContain('SYNTHETIC_PRIVATE_PERFORMANCE');
+  },
+);
 
-test('reports browser failures without private data and keeps source maps private', async ({ page, request }) => {
+test('reports browser failures without private data and keeps source maps private', area, async ({ page, request }) => {
   const reports: { payload: Record<string, unknown>; status: number }[] = [];
 
   await page.route('**/telemetry/errors', async (route) => {

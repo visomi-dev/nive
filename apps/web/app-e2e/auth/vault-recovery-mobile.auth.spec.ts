@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import { expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
 
-const directory = '/app/en/db-example/vault';
+const directory = '/app/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
@@ -73,93 +74,86 @@ async function startVault(page: Page, usePasskey: boolean) {
   return email;
 }
 
-test('copies a recovery key on mobile and restores the vault by pasting it in another context', async ({
-  browser,
-  browserName,
-  page: peer,
-}, info) => {
-  // eslint-disable-next-line playwright/no-skipped-test
-  test.skip(browserName === 'firefox', 'Mobile viewport emulation requires Chromium or WebKit');
+test(
+  'copies a recovery key on mobile and restores the vault by pasting it in another context',
+  { tag: '@recovery' },
+  async ({ browser, browserName, page: peer }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(browserName === 'firefox', 'Mobile viewport emulation requires Chromium or WebKit');
 
-  const mobile = await browser.newContext({
-    baseURL: info.project.use.baseURL,
-    hasTouch: true,
-    isMobile: true,
-    viewport: { width: 390, height: 844 },
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.126.20' },
-  });
+    const mobile = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
+      extraHTTPHeaders: { 'x-forwarded-for': '198.19.126.20' },
+    });
 
-  try {
-    const page = await mobile.newPage();
-    const readClipboard = await clipboardReader(page);
-    const email = await startVault(page, browserName === 'chromium');
-    const touchOnly = await page.evaluate(() => matchMedia('(pointer: coarse) and (hover: none)').matches);
-    const recovery = page.getByRole('region', { name: 'Save your recovery key', exact: true });
-    const confirm = recovery.getByRole('button', { name: 'I saved my recovery key', exact: true });
+    try {
+      const page = await mobile.newPage();
+      const readClipboard = await clipboardReader(page);
+      const email = await startVault(page, browserName === 'chromium');
+      const touchOnly = await page.evaluate(() => matchMedia('(pointer: coarse) and (hover: none)').matches);
+      const recovery = page.getByRole('region', { name: 'Save your recovery key', exact: true });
+      const confirm = recovery.getByRole('button', { name: 'I saved my recovery key', exact: true });
 
-    expect(touchOnly).toBe(true);
+      expect(touchOnly).toBe(true);
 
-    await expect(confirm).toBeDisabled();
+      await expect(confirm).toBeDisabled();
 
-    await expect(recovery.getByRole('link', { name: 'Download recovery key (.txt)', exact: true })).toHaveCount(0);
+      await expect(recovery.getByRole('link', { name: 'Download recovery key (.txt)', exact: true })).toHaveCount(0);
 
-    await recovery.getByRole('button', { name: 'Copy recovery key', exact: true }).tap();
+      await recovery.getByRole('button', { name: 'Copy recovery key', exact: true }).tap();
 
-    await expect(recovery.getByRole('status')).toHaveText('Recovery key copied.');
+      await expect(recovery.getByRole('status')).toHaveText('Recovery key copied.');
 
-    await expect(confirm).toBeEnabled();
+      await expect(confirm).toBeEnabled();
 
-    const copied = await readClipboard();
+      const copied = await readClipboard();
 
-    expect(copied.startsWith('# Nive recovery key\n')).toBe(true);
+      expect(copied.startsWith('# Nive recovery key\n')).toBe(true);
 
-    await confirm.tap();
+      await confirm.tap();
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
 
-    const note = 'Synthetic note recovered from the clipboard';
-    const stored = page.waitForResponse((response) => response.url().endsWith('/sync/push'));
+      const note = 'Synthetic note recovered from the clipboard';
 
-    await page.getByLabel('Your note', { exact: true }).fill(note);
+      await publishLedgerAccount(page, note);
 
-    const response = await stored;
+      const workspace = page.url();
 
-    expect(response.ok()).toBe(true);
+      await mobile.close();
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+      await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    const workspace = page.url();
+      await passwordStart(peer, email);
 
-    await mobile.close();
+      const code = await readMailCode(email);
 
-    await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+      await peer.getByLabel('Verification code', { exact: true }).fill(code);
 
-    await passwordStart(peer, email);
+      await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-    const code = await readMailCode(email);
+      await peer.goto(workspace);
 
-    await peer.getByLabel('Verification code', { exact: true }).fill(code);
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-    await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+      await peer.getByText('Recover with a saved key', { exact: true }).click();
 
-    await peer.goto(workspace);
+      await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
 
-    await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
+      await localPin(peer).fill(pin);
 
-    await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await confirmPin(peer).fill(pin);
 
-    await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
+      await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
 
-    await localPin(peer).fill(pin);
+      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
 
-    await confirmPin(peer).fill(pin);
-
-    await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
-
-    await peer.getByRole('link', { name: 'Open vault note', exact: true }).click();
-
-    await expect(peer.getByLabel('Your note', { exact: true })).toHaveValue(note);
-  } finally {
-    await mobile.close();
-  }
-});
+      await expectLedgerAccount(peer, note);
+    } finally {
+      await mobile.close();
+    }
+  },
+);

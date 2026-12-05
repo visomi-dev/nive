@@ -47,10 +47,11 @@ pnpm nx serve web-gateway
 For a new template checkout used with coding agents, follow the
 [local agent tooling setup](docs/development.md#local-agent-tooling) after installing dependencies.
 
-Run one server at a time. Open <http://localhost:3000/> for the standalone API
-or <http://localhost:3000/api/> for the gateway. Stop it with Ctrl+C.
-The server reads `HOST` and `PORT` from the process environment; their defaults
-are `localhost` and `3000`. `NODE_ENV` selects a controlled telemetry environment
+Use `pnpm ports` to find the checkout's `api` and `gateway` ports. Open `/` on the
+API server or `/api/` on the gateway. Stop either server with Ctrl+C.
+If ports are occupied, export `DEV_PORT_BASE` with the start of a free block.
+See [checkout ports](docs/development.md#checkout-ports) for the accepted values.
+`NODE_ENV` selects a controlled telemetry environment
 label; logs are local JSON and no trace or metric exporter is configured by default.
 Authentication requires PostgreSQL and explicit configuration; without it, auth routes
 fail closed with 503 while the public greeting remains available. There is no Redis
@@ -58,7 +59,7 @@ dependency or `.env` loader. See the [API guide](apps/web/api/README.md) for mig
 commands, authentication endpoints and middleware ownership.
 
 For local containers, supply a high-entropy `SESSION_SECRET` of at least 32 bytes
-and run `docker compose up --build app` to start the gateway with the website at
+and run `pnpm dev:compose up --build app` to start the gateway with the website at
 `/`, Angular under `/app`, and the API under `/api`. The separate `database-init` service
 waits for healthy PostgreSQL and applies checked-in migrations before `app` can
 start. The API never migrates or seeds during startup. See
@@ -67,7 +68,7 @@ for reruns and seed ownership.
 
 For integrated live reload of the website, Angular application and API, run
 `pnpm dev` on the host,
-or `podman compose -f compose.yaml -f compose.dev.yaml up -d --build app mailpit` in containers.
+or `pnpm dev:compose -f compose.dev.yaml up -d --build app mailpit` in containers.
 Both modes use the compiled gateway and full browser reload after successful
 builds. See [integrated live reload](docs/development.md#integrated-live-reload)
 for environment settings, dependencies, port ownership and switching modes.

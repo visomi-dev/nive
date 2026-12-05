@@ -84,15 +84,29 @@
       "dependsOn": ["^build"]
     },
     "serve": {
+      "executor": "nx:run-commands",
+      "continuous": true,
+      "defaultConfiguration": "development",
+      "options": {
+        "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:development"
+      },
+      "configurations": {
+        "production": {
+          "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:production"
+        },
+        "development": {},
+        "development-es": {
+          "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:development-es"
+        }
+      }
+    },
+    "serve-angular": {
       "continuous": true,
       "readyWhen": {
         "signal": true
       },
       "executor": "@angular/build:dev-server",
       "defaultConfiguration": "development",
-      "options": {
-        "port": 4201
-      },
       "configurations": {
         "production": {
           "buildTarget": "web-app:build:production"
@@ -116,11 +130,7 @@
       "continuous": true,
       "dependsOn": ["standalone-build"],
       "options": {
-        "command": "node dist/apps/web/app/server/standalone.mjs",
-        "env": {
-          "PORT": "4201",
-          "HOST": "127.0.0.1"
-        }
+        "command": "node tools/development/serve.mjs preview node dist/apps/web/app/server/standalone.mjs"
       }
     },
     "extract-i18n": {

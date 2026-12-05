@@ -12,156 +12,164 @@ import {
   continueAfterSignup,
 } from './support/fixtures';
 
-test('registers with a password, protects unverified access and restores SSR sessions', async ({ page, context }) => {
-  const email = address();
+test(
+  'registers with a password, protects unverified access and restores SSR sessions',
+  { tag: ['@sign-up', '@pwd-auth', '@session'] },
+  async ({ page, context }) => {
+    const email = address();
 
-  await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/app/en/auth/sign-up/password');
 
-  await page.getByLabel('Email address', { exact: true }).fill(email);
+    await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByLabel('Password', { exact: true }).fill(password);
 
-  await page.getByRole('button', { name: 'Create an account', exact: true }).click();
+    await page.getByRole('button', { name: 'Create an account', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
 
-  const restricted = await context.request.get('/app/en/home');
+    const restricted = await context.request.get('/app/en/home');
 
-  expect(restricted.url()).toContain('/auth/verify-email');
-  const code = await readMailCode(email);
+    expect(restricted.url()).toContain('/auth/verify-email');
+    const code = await readMailCode(email);
 
-  await page.getByLabel('Verification code', { exact: true }).fill(code);
+    await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-  await continueAfterSignup(page);
+    await continueAfterSignup(page);
 
-  const rendered = await context.request.get('/app/en/home');
-  const result3 = await rendered.text();
+    const rendered = await context.request.get('/app/en/home');
+    const result3 = await rendered.text();
 
-  expect(result3).toMatch(/<h1\b[^>]*>\s*Home\s*<\/h1>/);
-  expect(rendered.headers()['cache-control']).toBe('no-store');
+    expect(result3).toMatch(/<h1\b[^>]*>\s*Home\s*<\/h1>/);
+    expect(rendered.headers()['cache-control']).toBe('no-store');
 
-  await page.reload();
+    await page.reload();
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-  for (const width of [360, 1023, 1024, 1440]) {
-    await page.setViewportSize({ width, height: 850 });
+    for (const width of [360, 1023, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 850 });
 
-    const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
+      const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
 
-    await expect(navigation).toHaveCount(1);
+      await expect(navigation).toHaveCount(1);
 
-    for (const name of ['Home', 'Vault example']) {
-      await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
+      for (const name of ['Home', 'Personal finances', 'Vault']) {
+        await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
+      }
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+
+      expect(overflow).toBe(false);
     }
 
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
+    const account = await openAccount(page);
 
-    expect(overflow).toBe(false);
-  }
+    await account.getByRole('link', { name: 'Security', exact: true }).click();
 
-  const account = await openAccount(page);
+    await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
 
-  await account.getByRole('link', { name: 'Security', exact: true }).click();
+    const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
 
-  await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible();
+    await expect(skip).toHaveAttribute('href', '/app/en/security#workspace-main');
 
-  const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
+    await skip.focus();
 
-  await expect(skip).toHaveAttribute('href', '/app/en/security#workspace-main');
+    await page.keyboard.press('Enter');
 
-  await skip.focus();
+    await expect(page.getByRole('main')).toBeFocused();
 
-  await page.keyboard.press('Enter');
+    await logout(page);
 
-  await expect(page.getByRole('main')).toBeFocused();
+    const blocked = await context.request.get('/app/en/security');
 
-  await logout(page);
+    expect(blocked.url()).toContain('/auth/sign-in');
+  },
+);
 
-  const blocked = await context.request.get('/app/en/security');
+test(
+  'requires a second factor and restarts a lost challenge after reload',
+  { tag: ['@pwd-auth', '@otp'] },
+  async ({ page }) => {
+    const email = await signup(page);
 
-  expect(blocked.url()).toContain('/auth/sign-in');
-});
+    await logout(page);
 
-test('requires a second factor and restarts a lost challenge after reload', async ({ page }) => {
-  const email = await signup(page);
+    await passwordStart(page, email);
 
-  await logout(page);
+    await page.reload();
 
-  await passwordStart(page, email);
+    await expect(page.getByText('We couldn’t resume verification.', { exact: false })).toBeVisible();
 
-  await page.reload();
+    await page.getByRole('link', { name: 'Start again', exact: true }).click();
 
-  await expect(page.getByText('We couldn’t resume verification.', { exact: false })).toBeVisible();
+    await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByRole('link', { name: 'Start again', exact: true }).click();
+    await page.getByLabel('Password', { exact: true }).fill(password);
 
-  await page.getByLabel('Email address', { exact: true }).fill(email);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
-  await page.getByLabel('Password', { exact: true }).fill(password);
+    await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const code = await readMailCode(email);
 
-  await expect(page.getByRole('heading', { name: 'Confirm your sign-in', exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/auth\/sign-in\/verify/);
 
-  const code = await readMailCode(email);
+    await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-  await expect(page).toHaveURL(/auth\/sign-in\/verify/);
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  },
+);
 
-  await page.getByLabel('Verification code', { exact: true }).fill(code);
+test(
+  'isolates concurrent SSR identities and hydrates each browser with its own session',
+  { tag: '@session' },
+  async ({ page, context, browser, baseURL }) => {
+    const firstEmail = await signup(page);
+    const otherContext = await browser.newContext({ baseURL });
+    const otherPage = await otherContext.newPage();
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
-});
+    try {
+      const secondEmail = await signup(otherPage);
+      const firstSessionResponse = await context.request.get('/api/auth/session');
+      const firstSession = await firstSessionResponse.json();
+      const secondSessionResponse = await otherContext.request.get('/api/auth/session');
+      const secondSession = await secondSessionResponse.json();
+      const [firstResponse, secondResponse] = await Promise.all([
+        context.request.get('/app/en/account'),
+        otherContext.request.get('/app/en/account'),
+      ]);
+      const [firstHtml, secondHtml] = await Promise.all([firstResponse.text(), secondResponse.text()]);
 
-test('isolates concurrent SSR identities and hydrates each browser with its own session', async ({
-  page,
-  context,
-  browser,
-}) => {
-  const firstEmail = await signup(page);
-  const otherContext = await browser.newContext({ baseURL: 'http://localhost:4204' });
-  const otherPage = await otherContext.newPage();
+      expect(firstResponse.headers()['cache-control']).toBe('no-store');
+      expect(secondResponse.headers()['cache-control']).toBe('no-store');
+      expect(firstHtml).toContain(firstEmail);
+      expect(firstHtml).not.toContain(secondEmail);
+      expect(firstHtml).not.toContain(firstSession.csrfToken);
+      expect(secondHtml).toContain(secondEmail);
+      expect(secondHtml).not.toContain(firstEmail);
+      expect(secondHtml).not.toContain(secondSession.csrfToken);
+      expect(firstHtml).toContain('<app-authenticated-layout');
+      expect(secondHtml).toContain('<app-authenticated-layout');
+      expect(firstHtml).not.toContain('<app-sign-in');
+      expect(secondHtml).not.toContain('<app-sign-in');
 
-  try {
-    const secondEmail = await signup(otherPage);
-    const firstSessionResponse = await context.request.get('/api/auth/session');
-    const firstSession = await firstSessionResponse.json();
-    const secondSessionResponse = await otherContext.request.get('/api/auth/session');
-    const secondSession = await secondSessionResponse.json();
-    const [firstResponse, secondResponse] = await Promise.all([
-      context.request.get('/app/en/account'),
-      otherContext.request.get('/app/en/account'),
-    ]);
-    const [firstHtml, secondHtml] = await Promise.all([firstResponse.text(), secondResponse.text()]);
+      await Promise.all([page.goto('/app/en/account'), otherPage.goto('/app/en/account')]);
 
-    expect(firstResponse.headers()['cache-control']).toBe('no-store');
-    expect(secondResponse.headers()['cache-control']).toBe('no-store');
-    expect(firstHtml).toContain(firstEmail);
-    expect(firstHtml).not.toContain(secondEmail);
-    expect(firstHtml).not.toContain(firstSession.csrfToken);
-    expect(secondHtml).toContain(secondEmail);
-    expect(secondHtml).not.toContain(firstEmail);
-    expect(secondHtml).not.toContain(secondSession.csrfToken);
-    expect(firstHtml).toContain('<app-authenticated-layout');
-    expect(secondHtml).toContain('<app-authenticated-layout');
-    expect(firstHtml).not.toContain('<app-sign-in');
-    expect(secondHtml).not.toContain('<app-sign-in');
+      await expect(page.locator('app-account p.font-medium')).toHaveText(firstEmail);
 
-    await Promise.all([page.goto('/app/en/account'), otherPage.goto('/app/en/account')]);
+      await expect(otherPage.locator('app-account p.font-medium')).toHaveText(secondEmail);
 
-    await expect(page.locator('app-account p.font-medium')).toHaveText(firstEmail);
+      await expect(page.getByRole('button', { name: 'Change email', exact: true })).toBeEnabled();
 
-    await expect(otherPage.locator('app-account p.font-medium')).toHaveText(secondEmail);
+      await expect(otherPage.getByRole('button', { name: 'Change email', exact: true })).toBeEnabled();
+    } finally {
+      await otherContext.close();
+    }
+  },
+);
 
-    await expect(page.getByRole('button', { name: 'Change email', exact: true })).toBeEnabled();
-
-    await expect(otherPage.getByRole('button', { name: 'Change email', exact: true })).toBeEnabled();
-  } finally {
-    await otherContext.close();
-  }
-});
-
-test('resets a password without signing in', async ({ page, context }) => {
+test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ page, context }) => {
   const email = await signup(page);
 
   await logout(page);
@@ -199,52 +207,56 @@ test('resets a password without signing in', async ({ page, context }) => {
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 });
 
-test('Continue and Try again can return to Home without a passkey ceremony', async ({ page, context }) => {
-  let ceremonies = 0;
+test(
+  'Continue and Try again can return to Home without a passkey ceremony',
+  { tag: ['@sign-in', '@session'] },
+  async ({ page, context }) => {
+    let ceremonies = 0;
 
-  context.on('request', (request) => {
-    if (new URL(request.url()).pathname.startsWith('/api/auth/passkeys/authentication/')) {
-      ceremonies++;
-    }
-  });
+    context.on('request', (request) => {
+      if (new URL(request.url()).pathname.startsWith('/api/auth/passkeys/authentication/')) {
+        ceremonies++;
+      }
+    });
 
-  await page.goto('/app/en/home');
+    await page.goto('/app/en/home');
 
-  await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
 
-  // Only the second tab has a deliberately unavailable session read.
-  const retryTab = await context.newPage();
+    // Only the second tab has a deliberately unavailable session read.
+    const retryTab = await context.newPage();
 
-  await retryTab.route('**/api/auth/session', (route) => route.abort('failed'));
+    await retryTab.route('**/api/auth/session', (route) => route.abort('failed'));
 
-  await retryTab.goto('/app/en/home');
+    await retryTab.goto('/app/en/home');
 
-  const retry = retryTab.getByRole('button', { name: 'Try again', exact: true });
+    const retry = retryTab.getByRole('button', { name: 'Try again', exact: true });
 
-  await expect(retry).toBeVisible();
+    await expect(retry).toBeVisible();
 
-  const account = await context.newPage();
+    const account = await context.newPage();
 
-  await signup(account);
+    await signup(account);
 
-  await page.bringToFront();
+    await page.bringToFront();
 
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-  await retryTab.unroute('**/api/auth/session');
+    await retryTab.unroute('**/api/auth/session');
 
-  const [session] = await Promise.all([
-    retryTab.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/session'),
-    retry.click(),
-  ]);
+    const [session] = await Promise.all([
+      retryTab.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/session'),
+      retry.click(),
+    ]);
 
-  expect(session.status()).toBe(200);
+    expect(session.status()).toBe(200);
 
-  await expect(retryTab.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(retryTab.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-  expect(ceremonies).toBe(0);
-});
+    expect(ceremonies).toBe(0);
+  },
+);

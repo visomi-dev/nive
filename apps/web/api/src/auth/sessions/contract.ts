@@ -17,7 +17,7 @@ const sessionEntrySchema = z.object({
   current: z.boolean(),
   createdAt: expirySchema,
   expiresAt: expirySchema,
-  method: z.enum(['passkey', 'password', 'google', 'recovery', 'device']).optional(),
+  method: z.enum(['passkey', 'password', 'google', 'recovery', 'device', 'local-agent']).optional(),
 });
 
 export const sessionsContracts = {

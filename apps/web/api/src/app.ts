@@ -13,14 +13,14 @@ import type { BackupObjects } from '@visomi-stack/backend-db';
 import { authErrorHandler, createAuthRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
 import { createOpenApiDocument, documentationContract, homeContract } from './openapi';
-import { createExampleRouter, examplePath } from './example/router';
+import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
 export type { AuthorizationContext, AuthorizationPolicy, AuthorizationRequirement } from './auth/shared/authorization';
 export { authConfig } from './auth/shared/config';
 export { createBackupObjects } from './db/s3-backup';
-export const exampleApiVersion = 1;
+export const vaultApiVersion = 1;
 
 export type AppOptions = {
   observability?: Observability;
@@ -30,16 +30,12 @@ export type AppOptions = {
   helmetMode?: 'managed' | 'inherited';
   trustProxy?: string[] | 1;
   basePath?: string;
-  exampleHarness?: boolean;
   backupObjects?: BackupObjects;
 };
 
 export function createApp(options: AppOptions = {}) {
   const app = express();
-  const examples = options.auth
-    ? createExampleRouter(options.auth, options.exampleHarness, options.backupObjects)
-    : undefined;
-  const document = createOpenApiDocument(options.basePath, examples?.contracts);
+  const document = createOpenApiDocument(options.basePath, options.auth ? vaultApiContracts : undefined);
   const observability = options.observability ?? currentObservability();
 
   app.disable('x-powered-by');
@@ -62,12 +58,9 @@ export function createApp(options: AppOptions = {}) {
     }
 
     app.use('/auth', createAuthRouter(options.auth), authErrorHandler);
+    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
-  }
-
-  if (examples) {
-    app.use(examplePath, examples.router);
   }
 
   routes.register(app, [

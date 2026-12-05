@@ -38,7 +38,7 @@ function dispatch(
 
 function apiFixture(handler: RequestHandler = (request, response) => response.json({ path: request.path })) {
   return {
-    exampleApiVersion: 1,
+    vaultApiVersion: 1,
     createApp: vi.fn(() => handler),
     authConfig: vi.fn(),
     createAuthentication: vi.fn(),
@@ -59,30 +59,25 @@ describe('gateway composition', () => {
     expect(enabled.body).toEqual({ enabled: true });
   });
 
-  it('passes Example dependencies only to supporting APIs and preserves authentication for older artifacts', async () => {
+  it('passes vault dependencies only to supporting APIs and preserves authentication for older artifacts', async () => {
     const legacy = Router();
 
     legacy.get('/auth/session', (_request, response) => response.json({ authenticated: true }));
-    const oldApi = { ...apiFixture(legacy), exampleApiVersion: undefined };
+    const oldApi = { ...apiFixture(legacy), vaultApiVersion: undefined };
 
     const backupObjects = { get: vi.fn(), put: vi.fn(), delete: vi.fn(), close: vi.fn() };
-    const existing = createGatewayApp({ api: oldApi, auth: { middleware: [] }, exampleHarness: true, backupObjects });
+    const existing = createGatewayApp({ api: oldApi, auth: { middleware: [] }, backupObjects });
 
     await expect(dispatch(existing, '/api/auth/session')).resolves.toMatchObject({ status: 200 });
 
-    for (const feature of ['vault', 'cloud']) {
-      await expect(dispatch(existing, `/api/example/${feature}/policy`)).resolves.toMatchObject({ status: 404 });
-    }
+    await expect(dispatch(existing, '/api/vault/policy')).resolves.toMatchObject({ status: 404 });
 
     expect(oldApi.createApp).toHaveBeenCalledWith(expect.not.objectContaining({ backupObjects }));
-    expect(oldApi.createApp).toHaveBeenCalledWith(expect.not.objectContaining({ exampleHarness: true }));
 
     const api = apiFixture();
 
-    createGatewayApp({ api, exampleHarness: true, backupObjects });
-    expect(api.createApp).toHaveBeenCalledWith(
-      expect.objectContaining({ basePath: '/api', exampleHarness: true, backupObjects }),
-    );
+    createGatewayApp({ api, backupObjects });
+    expect(api.createApp).toHaveBeenCalledWith(expect.objectContaining({ basePath: '/api', backupObjects }));
   });
   it('serves packaged public branding without authentication, cookies or website fallbacks', async () => {
     const authenticate = vi.fn<RequestHandler>((_request, _response, next) =>

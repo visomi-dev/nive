@@ -1,4 +1,5 @@
-import type { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, type Routes } from '@angular/router';
 
 import { anonymousGuard, enrollmentGuard, entryGuard, fullGuard, unverifiedGuard } from './auth/session/navigation';
 import { welcomeGuard } from './onboarding/welcome-entry';
@@ -11,10 +12,6 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./not-found/not-found').then((m) => m.NotFound),
   },
   { path: 'foundations', loadComponent: () => import('./foundations/foundations').then((m) => m.Foundations) },
-  {
-    path: 'db-example/cloud/join',
-    loadComponent: () => import('./db/example/cloud/join/cloud-join').then((m) => m.CloudJoin),
-  },
   {
     path: 'auth',
     loadComponent: () => import('./auth/layouts/auth-layout/auth-layout').then((m) => m.AuthLayout),
@@ -101,32 +98,17 @@ export const appRoutes: Routes = [
     loadComponent: () =>
       import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
     children: [
+      { path: 'vault', loadChildren: () => import('./vault/vault-routes').then((m) => m.vaultRoutes) },
       {
-        path: '',
-        canMatch: [
-          (_route, segments) => {
-            if (segments.length !== 2) {
-              return false;
-            }
-
-            const isVaultExample = segments[0].path === 'db-example' && segments[1].path === 'vault';
-
-            return isVaultExample || (segments[0].path === 'vault' && segments[1].path === 'unlock');
-          },
-        ],
-        loadChildren: () => import('./db/example/vault/vault-routes').then((m) => m.vaultRoutes),
+        path: 'db-example/vault',
+        pathMatch: 'full',
+        redirectTo: ({ queryParams }) => inject(Router).createUrlTree(['/vault'], { queryParams }),
       },
-      {
-        path: 'db-example/cloud',
-        loadComponent: () => import('./db/example/cloud/cloud-example').then((m) => m.CloudExample),
-      },
-      {
-        path: 'db-example/cloud/:tenantId/:scopeId',
-        loadComponent: () => import('./db/example/cloud/cloud-example').then((m) => m.CloudExample),
-      },
-      { path: 'home', loadComponent: () => import('./home/home').then((m) => m.Home) },
+      { path: 'db-example', pathMatch: 'full', redirectTo: 'vault' },
+      { path: 'home', data: { personalVault: true }, loadComponent: () => import('./home/home').then((m) => m.Home) },
       {
         path: 'personal',
+        data: { personalVault: true, backedSample: true },
         loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
       },
       {
@@ -135,12 +117,9 @@ export const appRoutes: Routes = [
         loadComponent: () => import('./onboarding/welcome/welcome').then((m) => m.Welcome),
       },
       {
-        path: 'db-example',
-        loadComponent: () => import('./db/example/example').then((m) => m.DatabaseExampleRoute),
-      },
-      {
-        path: 'db-example/:tenantId/:scopeId/:objectId',
-        loadComponent: () => import('./db/example/example').then((m) => m.DatabaseExampleRoute),
+        path: 'welcome/agent',
+        data: { personalVault: true },
+        loadComponent: () => import('./onboarding/agent/agent-setup').then((m) => m.AgentSetup),
       },
       { path: 'account', loadComponent: () => import('./auth/email/account/account').then((m) => m.Account) },
       {

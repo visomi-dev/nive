@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { stopTestPostgres } from '@visomi-stack/dev-testing/postgres';
 
 export default async function teardown(): Promise<void> {
-  const directory = process.env['VISOMI_E2E_TELEMETRY_DIR'];
+  const directory = process.env['E2E_TELEMETRY_DIR'];
 
   if (!directory) {
     return;

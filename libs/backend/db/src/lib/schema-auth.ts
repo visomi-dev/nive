@@ -254,6 +254,7 @@ export const deviceApprovals = pgTable(
       .references(() => sessions.sid),
     email: text('email').notNull(),
     codeHash: text('code_hash').notNull(),
+    kind: text('kind').$type<'browser' | 'local-agent'>().notNull().default('browser'),
     userId: uuid('user_id').references(() => users.id),
     approverSessionId: varchar('approver_session_id', { length: 128 }).references(() => sessions.sid),
     approver: jsonb('approver').$type<{
@@ -277,5 +278,6 @@ export const deviceApprovals = pgTable(
       sql`${t.status} IN ('pending','approved','denied','cancelled','consumed')`,
     ),
     check('auth_device_approvals_attempts_check', sql`${t.attempts} BETWEEN 0 AND 5`),
+    check('auth_device_approvals_kind_check', sql`${t.kind} IN ('browser','local-agent')`),
   ],
 );

@@ -1,12 +1,13 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { runTestCompose } from '../../compose';
+import { pruneTestBuildImages } from '../../cleanup';
+import { prepareTestImages, runTestCompose } from '../../compose';
 import type { TestCompose } from '../../compose';
 import { testPostgres } from '../../postgres';
 
 export async function serveTestApplication(app: TestCompose['app']) {
-  const directory = process.env.VISOMI_E2E_TELEMETRY_DIR;
+  const directory = process.env.E2E_TELEMETRY_DIR;
 
   if (!directory) {
     throw new Error('isolated_telemetry_directory_required');
@@ -14,6 +15,7 @@ export async function serveTestApplication(app: TestCompose['app']) {
 
   const controller = new AbortController();
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
+  let buildOwner: TestCompose | undefined;
   let resolveStopped: () => void;
   const stopped = new Promise<void>((resolve) => {
     resolveStopped = resolve;
@@ -36,12 +38,23 @@ export async function serveTestApplication(app: TestCompose['app']) {
 
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
 
-    await runTestCompose(postgres.compose, ['build', 'database-init', 'app'], controller.signal);
+    buildOwner = postgres.compose;
+
+    const rebuilt = await prepareTestImages(buildOwner, controller.signal);
+
+    if (!rebuilt) {
+      buildOwner = undefined;
+    }
+
+    controller.signal.throwIfAborted();
 
     // Await successful initialization explicitly; some Compose providers mishandle one-shot dependencies.
-    await runTestCompose(postgres.compose, ['run', '--rm', '--no-deps', 'database-init'], controller.signal);
+    await runTestCompose(postgres.compose, ['run', '--rm', '--no-deps', 'database-init']);
 
-    await runTestCompose(postgres.compose, ['up', '-d', '--no-deps', 'app'], controller.signal);
+    controller.signal.throwIfAborted();
+
+    // Wait for container creation to settle before running down, even if shutdown arrives during up.
+    await runTestCompose(postgres.compose, ['up', '-d', '--no-deps', 'app']);
 
     await stopped;
   } finally {
@@ -49,6 +62,12 @@ export async function serveTestApplication(app: TestCompose['app']) {
     process.off('SIGINT', stop);
     clearInterval(keepAlive);
 
-    await postgres?.stop();
+    try {
+      await postgres?.stop();
+    } finally {
+      if (buildOwner) {
+        await pruneTestBuildImages(buildOwner);
+      }
+    }
   }
 }

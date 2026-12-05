@@ -1,9 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
 import { current, flow, granted, session, storage, user } from '../../../tests/support/auth-state';
-import { activeMethod, lastMethod, lockIdentity, principal, readPrincipal } from '../shared/identity';
+import {
+  activeMethod,
+  lastMethod,
+  lockIdentity,
+  principal,
+  readPrincipal,
+  requireFull,
+  requireFullBrowser,
+} from '../shared/identity';
 
 describe('identity revocation decisions', () => {
+  it('reloads local agent sessions for verified resources and rejects browser-only authority', async () => {
+    const agent = principal(user, 'local-agent');
+    const loaded = await readPrincipal(storage([[user]]).db, agent);
+
+    expect(loaded).toEqual(agent);
+    expect(requireFull(agent)).toBe(agent);
+    expect(() => requireFullBrowser(agent)).toThrow('permission_denied');
+
+    await expect(readPrincipal(storage([[{ ...user, authVersion: 2 }]]).db, agent)).resolves.toBe(false);
+  });
+
   it('rejects absent users, stale versions, removed passwords and revoked methods', async () => {
     for (const rows of [[], [{ ...user, authVersion: 2 }], [{ ...user, passwordHash: null }]]) {
       const f = storage([rows]);

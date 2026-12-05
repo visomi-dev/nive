@@ -23,6 +23,23 @@ describe('device approval revocation and races', () => {
     expiresAt: flow.expiresAt,
   };
 
+  it('consumes an agent approval without creating an enrollment grant', async () => {
+    const agentRequest = { ...request, kind: 'local-agent' };
+    const f = storage([[agentRequest], [user], [session], [agentRequest], [session], [agentRequest]]);
+    const devices = authService(Devices, f.db, config);
+
+    const agent = await devices.consume(session.sid, flow.id, '123456');
+
+    expect(agent).toMatchObject({
+      id: user.id,
+      method: 'local-agent',
+      level: 'full',
+      methodId: undefined,
+    });
+    expect(agent.grantId).toBeUndefined();
+    expect(f.run).toHaveBeenCalledTimes(6);
+  });
+
   it('publishes after a successful write and preserves the result if delivery fails', async () => {
     const f = storage([[session], [], [session], [request]]);
     const changed = vi.fn().mockRejectedValue(new Error('synthetic_delivery_failure'));

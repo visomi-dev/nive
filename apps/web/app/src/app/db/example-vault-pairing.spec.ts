@@ -14,7 +14,7 @@ import { UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { VaultSession } from '../shared/vault/vault-session';
 
 import { ExamplePairingEnrollment } from './example-pairing-enrollment';
-import { vaultReviewParams } from './example-contracts';
+import { vaultReviewParams } from './vault-contracts';
 import { ExamplePairingDraft } from './example-pairing-draft';
 import { ExamplePairingExchange, PairingCodeReadUnavailable } from './example-pairing-exchange';
 import { ExampleVaultPairing } from './example-vault-pairing';

@@ -10,7 +10,7 @@ enableBackupObjects((objects) => objects);
 
 it('relays pairing code messages once and in order for an active challenge in the same vault and account', async () => {
   const f = await fixture();
-  const workspace = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const workspace = await f.owner.call('/vault/workspaces/setup', 'POST', {});
   const target = exampleWorkspaceTargetSchema.parse(workspace.body);
   const devices = `${vaultBase(target)}/devices`;
   const first = identity();
@@ -159,7 +159,7 @@ it('relays pairing code messages once and in order for an active challenge in th
 
 it('retires an abandoned pairing only for its owner and vault, and notifies the approver once', async () => {
   const f = await fixture();
-  const setup = await f.owner.call('/example/vault/workspaces/setup', 'POST', {});
+  const setup = await f.owner.call('/vault/workspaces/setup', 'POST', {});
   const target = exampleWorkspaceTargetSchema.parse(setup.body);
   const devices = `${vaultBase(target)}/devices`;
   const approver = identity();

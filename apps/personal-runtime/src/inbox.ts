@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { canonicalFinanceInput } from '@nive/finance';
 import {
   cipherPayload,
   controlByteLimit,
@@ -309,7 +310,7 @@ export class RuntimeInbox {
     const { requestId } = call.input;
     const capability = call.capability === 'prepare-movement' ? call.capability : undefined;
     const label = inboxLabel(state.id, requestId, capability);
-    const canonical = JSON.stringify(call.input);
+    const canonical = canonicalFinanceInput(call.input);
 
     if (state.pending?.id === requestId) {
       if (state.pending.capability !== capability) {
@@ -322,7 +323,7 @@ export class RuntimeInbox {
         return { error: 'expired' };
       }
 
-      return JSON.stringify(existing.input) === canonical
+      return canonicalFinanceInput(existing.input) === canonical
         ? { proposalId: requestId, status: state.decision?.status ?? 'pending' }
         : { error: 'conflict' };
     }

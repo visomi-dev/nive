@@ -12,7 +12,6 @@ import {
   type RealtimeTransport,
 } from '@visomi-stack/backend-shared';
 import { initializeObservability, proxyConfiguration } from '@visomi-stack/web-backend-shared';
-import { developmentPersistenceDemos } from '@visomi-stack/shared-db';
 
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -64,13 +63,10 @@ try {
     });
   }
 
-  const exampleHarness = developmentPersistenceDemos(process.env);
-
   backupObjects = createBackupObjects(process.env);
 
   application = createApp({
     observability,
-    ...(exampleHarness ? { exampleHarness } : {}),
     ...(backupObjects ? { backupObjects } : {}),
     ...(auth ? { auth } : {}),
     ...proxyConfiguration(process.env.AUTH_TRUST_PROXY),

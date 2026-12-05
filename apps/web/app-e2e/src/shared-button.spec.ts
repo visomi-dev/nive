@@ -1,82 +1,86 @@
 import { expect, test } from '@playwright/test';
 
 for (const locale of ['en', 'es']) {
-  test(`SSR includes a native button and hydration reuses it in ${locale}`, async ({ page, request }) => {
-    const path = `/app/${locale}/foundations`;
-    const response = await request.get(path);
-    const markup = await response.text();
+  test(
+    `SSR includes a native button and hydration reuses it in ${locale}`,
+    { tag: '@shell' },
+    async ({ page, request }) => {
+      const path = `/app/${locale}/foundations`;
+      const response = await request.get(path);
+      const markup = await response.text();
 
-    expect(response.status()).toBe(200);
-    expect(markup).toMatch(/<button[^>]*data-increment/);
-    expect(markup).not.toContain('ngskiphydration');
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+      expect(response.status()).toBe(200);
+      expect(markup).toMatch(/<button[^>]*data-increment/);
+      expect(markup).not.toContain('ngskiphydration');
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
 
-    await page.route('**/main-*.js', async (route) => {
-      await gate;
+      await page.route('**/main-*.js', async (route) => {
+        await gate;
 
-      await route.continue();
-    });
+        await route.continue();
+      });
 
-    const errors: string[] = [];
+      const errors: string[] = [];
 
-    page.on('pageerror', (error) => errors.push(error.message));
+      page.on('pageerror', (error) => errors.push(error.message));
 
-    try {
-      await page.goto(path, { waitUntil: 'commit' });
+      try {
+        await page.goto(path, { waitUntil: 'commit' });
 
-      await expect(page.locator('button[data-increment]')).toBeVisible();
+        await expect(page.locator('button[data-increment]')).toBeVisible();
 
-      await page.evaluate(() => {
+        await page.evaluate(() => {
+          const probe = window as typeof window & {
+            sharedButtonBeforeHydration?: Element | null;
+            shellBeforeHydration?: Element | null;
+          };
+
+          probe.sharedButtonBeforeHydration = document.querySelector('button[data-increment]');
+          probe.shellBeforeHydration = document.querySelector('main');
+        });
+      } finally {
+        release();
+      }
+
+      await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+
+      await expect(
+        page.getByRole('button', { name: locale === 'es' ? 'Sumar uno' : 'Add one', exact: true }),
+      ).toBeVisible();
+
+      await page.locator('button[data-increment]').click();
+
+      await expect(page.locator('[data-count]')).toHaveText('1');
+
+      const reused = await page.evaluate(() => {
         const probe = window as typeof window & {
           sharedButtonBeforeHydration?: Element | null;
           shellBeforeHydration?: Element | null;
         };
 
-        probe.sharedButtonBeforeHydration = document.querySelector('button[data-increment]');
-        probe.shellBeforeHydration = document.querySelector('main');
+        return (
+          probe.sharedButtonBeforeHydration === document.querySelector('button[data-increment]') &&
+          probe.shellBeforeHydration === document.querySelector('main')
+        );
       });
-    } finally {
-      release();
-    }
 
-    await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+      expect(reused).toBe(true);
 
-    await expect(
-      page.getByRole('button', { name: locale === 'es' ? 'Sumar uno' : 'Add one', exact: true }),
-    ).toBeVisible();
+      await page.locator('button[data-reset]').click();
 
-    await page.locator('button[data-increment]').click();
+      await expect(page.locator('[data-count]')).toHaveText('0');
 
-    await expect(page.locator('[data-count]')).toHaveText('1');
+      await expect(page.locator('button[data-disabled]')).toBeDisabled();
 
-    const reused = await page.evaluate(() => {
-      const probe = window as typeof window & {
-        sharedButtonBeforeHydration?: Element | null;
-        shellBeforeHydration?: Element | null;
-      };
-
-      return (
-        probe.sharedButtonBeforeHydration === document.querySelector('button[data-increment]') &&
-        probe.shellBeforeHydration === document.querySelector('main')
-      );
-    });
-
-    expect(reused).toBe(true);
-
-    await page.locator('button[data-reset]').click();
-
-    await expect(page.locator('[data-count]')).toHaveText('0');
-
-    await expect(page.locator('button[data-disabled]')).toBeDisabled();
-
-    expect(errors).toEqual([]);
-  });
+      expect(errors).toEqual([]);
+    },
+  );
 }
 
-test('the native Angular button remains available without JavaScript', async ({ browser }, info) => {
+test('the native Angular button remains available without JavaScript', { tag: '@shell' }, async ({ browser }, info) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: info.project.use.baseURL });
 
   try {

@@ -4,7 +4,7 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
-import { lockIdentity, requireFull, type Principal } from '../shared/identity';
+import { lockIdentity, requireFullBrowser, type Principal } from '../shared/identity';
 import { digest } from '../shared/secrets';
 import { requireFresh } from '../shared/security';
 
@@ -16,7 +16,7 @@ export class Sessions {
   private readonly realtime = inject<RealtimePublisher>(REALTIME_PUBLISHER, { optional: true });
 
   async listSessions(sid: string, current: Express.User) {
-    requireFull(current);
+    requireFullBrowser(current);
     const rows = await this.database
       .select({ sid: sessions.sid, sess: sessions.sess, createdAt: sessions.createdAt, expire: sessions.expire })
       .from(sessions)
@@ -38,7 +38,7 @@ export class Sessions {
   }
 
   async closeSessions(sid: string, current: Express.User, handle?: string) {
-    requireFull(current);
+    requireFullBrowser(current);
     requireFresh(current, this.config);
 
     const closed = await this.database.transaction(async (tx) => {
