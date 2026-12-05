@@ -16,6 +16,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import {
   budgetKindFor,
+  budgetLinePeriod,
   budgetPeriodContaining,
   budgetPeriodKind,
   budgetsForPeriod,
@@ -74,8 +75,9 @@ export class Budgets {
     },
     loader: ({ params }) => proposeCarryovers(params.ledger, params.date),
   });
+  private readonly initialKind = this.savedPeriodKind();
 
-  protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? 'monthly');
+  protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
   protected readonly draft = signal(emptyDraft);
   protected readonly editing = signal(false);
   protected readonly feedback = signal('');
@@ -273,6 +275,22 @@ export class Budgets {
       case 'monthly':
         return $localize`:@@budgetMonthly:Monthly`;
     }
+  }
+
+  private savedPeriodKind(): BudgetPeriod['kind'] {
+    const ledger = this.store.ledger();
+    const today = this.today();
+    const periods = ledger?.budgets.map(budgetLinePeriod) ?? [];
+
+    for (const { destination } of ledger?.carryovers ?? []) {
+      periods.push(destination);
+    }
+
+    const currentKinds = new Set(
+      periods.filter(({ start, end }) => start <= today && today <= end).map(({ kind }) => kind),
+    );
+
+    return (['monthly', 'biweekly', 'weekly'] as const).find((kind) => currentKinds.has(kind)) ?? 'monthly';
   }
 
   private clearMessages(): void {

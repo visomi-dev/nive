@@ -29,7 +29,9 @@ test(
 
     await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-    await setupPersonalVault(page, 'pin');
+    const vaultPin = '048261';
+
+    await setupPersonalVault(page, 'pin', vaultPin);
 
     await createLedgerAccount(page, 'Synthetic cash');
 
@@ -170,5 +172,58 @@ test(
     await expect(amounts).toHaveText(['MXN 30.00', 'MXN 0.00', 'MXN 60.00', 'MXN 90.00']);
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await test.step('Reopen the vault and verify the saved budgets and movement', async () => {
+      await page.reload();
+
+      const vault = page.getByRole('region', { name: 'Vault', exact: true });
+      const pin = vault.getByLabel('Local unlock PIN', { exact: true });
+
+      await expect(pin).toBeVisible();
+
+      await expect(budgets).toBeHidden();
+
+      await expect(movements).toBeHidden();
+
+      await pin.fill(vaultPin);
+
+      await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+
+      await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      const budgetLine = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem');
+
+      await expect(budgets.getByText(current, { exact: true })).toBeVisible();
+
+      await expect(budgetLine.getByRole('heading', { name: 'Books', exact: true })).toBeVisible();
+
+      await expect(budgetLine.getByText('Synthetic cash (MXN)', { exact: true })).toBeVisible();
+
+      await expect(amounts).toHaveText(['MXN 30.00', 'MXN 0.00', 'MXN 60.00', 'MXN 90.00']);
+
+      await expect(budgetLine.getByText(calculation)).toBeVisible();
+
+      const movement = movementList.getByRole('listitem');
+
+      await expect(movement).toHaveCount(1);
+
+      await expect(movement.getByText('Synthetic book expense', { exact: true })).toBeVisible();
+
+      await expect(movement.getByText('MXN 40.00', { exact: true })).toBeVisible();
+
+      await budgets.getByRole('button', { name: 'Previous period', exact: true }).click();
+
+      await expect(budgets.getByText(previous, { exact: true })).toBeVisible();
+
+      await expect(budgetLine.getByRole('heading', { name: 'Books', exact: true })).toBeVisible();
+
+      await expect(budgetLine.getByText('Synthetic cash (MXN)', { exact: true })).toBeVisible();
+
+      await expect(amounts).toHaveText(['MXN 100.00', 'MXN 40.00', 'MXN 0.00', 'MXN 60.00']);
+
+      await expect(budgetLine.getByText('Approved for the next period', { exact: true })).toBeVisible();
+
+      await expect(pending).toHaveCount(0);
+    });
   },
 );
