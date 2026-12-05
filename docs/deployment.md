@@ -5,19 +5,6 @@ contracts. Keep environment inventories, hosting-provider details, resource IDs,
 regions, private endpoints, dashboard links and access instructions in private
 operational records rather than public documentation.
 
-## Rename before the next deploy
-
-Update the shared Railway variables and edge configuration inputs before the next deploy.
-
-| Previous variable       | New variable           |
-| ----------------------- | ---------------------- |
-| `NIVE_JAEGER_HTPASSWD`  | `JAEGER_HTPASSWD_LINE` |
-| `NIVE_OTLP_AUTH_HEADER` | `OTLP_AUTH_HEADER`     |
-| `NIVE_PUBLIC_HOST`      | `PUBLIC_HOST`          |
-| `NIVE_PUBLIC_ZONE`      | `PUBLIC_ZONE`          |
-
-The Jaeger service receives `JAEGER_HTPASSWD` from the shared `JAEGER_HTPASSWD_LINE` value.
-
 ## Build and runtime
 
 The repository-root `Dockerfile` defaults to `APP_NAME=web-gateway`. Its Nx build
