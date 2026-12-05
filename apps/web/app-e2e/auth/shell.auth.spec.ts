@@ -2,6 +2,8 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, test, signup, openAccount } from './support/fixtures';
 
+const area = { tag: ['@shell', '@i18n'] };
+
 function sampleMenuTransition(element: Element) {
   const animation = element
     .getAnimations()
@@ -30,7 +32,7 @@ function sampleMenuTransition(element: Element) {
   };
 }
 
-test('animates an open mobile menu when the system theme changes', async ({ page }) => {
+test('animates an open mobile menu when the system theme changes', area, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
@@ -207,85 +209,89 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
 for (const locale of ['en', 'es']) {
   for (const width of [320, 390, 844, 1280]) {
-    test(`${locale} shell at ${width}px keeps its header visible and navigation reachable`, async ({ page }, info) => {
-      await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
+    test(
+      `${locale} shell at ${width}px keeps its header visible and navigation reachable`,
+      area,
+      async ({ page }, info) => {
+        await page.setViewportSize({ width, height: width === 844 ? 390 : 844 });
 
-      await page.emulateMedia({ colorScheme: width === 390 || width === 1280 ? 'dark' : 'light' });
+        await page.emulateMedia({ colorScheme: width === 390 || width === 1280 ? 'dark' : 'light' });
 
-      await signup(page);
+        await signup(page);
 
-      for (const route of ['home', 'account', 'security', 'home']) {
-        await page.goto(`/app/${locale}/${route}`);
+        for (const route of ['home', 'account', 'security', 'home']) {
+          await page.goto(`/app/${locale}/${route}`);
 
-        const main = page.getByRole('main');
-        const header = page.locator('header[app-topbar]');
+          const main = page.getByRole('main');
+          const header = page.locator('header[app-topbar]');
 
-        await expect(main.locator('h1')).toBeVisible();
+          await expect(main.locator('h1')).toBeVisible();
 
-        await expect(page.locator('[data-language-switcher]')).toHaveText(locale === 'en' ? 'Español' : 'English');
+          await expect(page.locator('[data-language-switcher]')).toHaveText(locale === 'en' ? 'Español' : 'English');
 
-        await expect(page.locator('app-language-switcher nav > svg[aria-hidden="true"]')).toHaveCount(1);
+          await expect(page.locator('app-language-switcher nav > svg[aria-hidden="true"]')).toHaveCount(1);
 
-        await expect(page.locator('app-language-switcher [aria-current="true"]')).toHaveText(
-          locale === 'en' ? 'English' : 'Español',
-        );
+          await expect(page.locator('app-language-switcher [aria-current="true"]')).toHaveText(
+            locale === 'en' ? 'English' : 'Español',
+          );
 
-        await checkHeaderLanguage(page);
+          await checkHeaderLanguage(page);
 
-        const initial = await header.boundingBox();
+          const initial = await header.boundingBox();
 
-        await checkMobileViewport(page, width, route);
+          await checkMobileViewport(page, width, route);
 
-        await main.evaluate((element) => {
-          const fixture = document.createElement('div');
+          await main.evaluate((element) => {
+            const fixture = document.createElement('div');
 
-          fixture.setAttribute('data-scroll-fixture', '');
-          fixture.style.minHeight = '2000px';
-          fixture.textContent = 'Synthetic long content';
-          element.append(fixture);
-        });
+            fixture.setAttribute('data-scroll-fixture', '');
+            fixture.style.minHeight = '2000px';
+            fixture.textContent = 'Synthetic long content';
+            element.append(fixture);
+          });
 
-        await main.hover();
+          await main.hover();
+
+          await page.mouse.wheel(0, 1200);
+
+          await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+          const after = await header.boundingBox();
+          const documentScroll = await page.evaluate(() => ({
+            top: document.scrollingElement!.scrollTop,
+            fits: document.documentElement.scrollWidth <= innerWidth,
+            height: document.scrollingElement!.scrollHeight <= innerHeight,
+          }));
+
+          expect(after?.y).toBe(initial?.y);
+          expect(after!.y).toBeGreaterThanOrEqual(0);
+          expect(documentScroll).toEqual({ top: 0, fits: true, height: true });
+
+          await checkMobilePosition(page, width);
+
+          await main.evaluate((element) => {
+            element.scrollTop = element.scrollHeight;
+          });
+
+          await expect(header).toBeInViewport();
+
+          await page.screenshot({ path: info.outputPath(`${route}-scrolled.png`), animations: 'disabled' });
+        }
+
+        await checkNavigation(page, locale, width, info);
+
+        await expect(page).toHaveURL(`/app/${locale}/auth/sign-in`);
+
+        await page.setViewportSize({ width, height: 390 });
+
+        await page.goto(`/app/${locale}/auth/sign-up/password`);
+
+        await page.mouse.move(width / 2, 200);
 
         await page.mouse.wheel(0, 1200);
 
-        await expect.poll(() => main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-
-        const after = await header.boundingBox();
-        const documentScroll = await page.evaluate(() => ({
-          top: document.scrollingElement!.scrollTop,
-          fits: document.documentElement.scrollWidth <= innerWidth,
-          height: document.scrollingElement!.scrollHeight <= innerHeight,
-        }));
-
-        expect(after?.y).toBe(initial?.y);
-        expect(after!.y).toBeGreaterThanOrEqual(0);
-        expect(documentScroll).toEqual({ top: 0, fits: true, height: true });
-
-        await checkMobilePosition(page, width);
-
-        await main.evaluate((element) => {
-          element.scrollTop = element.scrollHeight;
-        });
-
-        await expect(header).toBeInViewport();
-
-        await page.screenshot({ path: info.outputPath(`${route}-scrolled.png`), animations: 'disabled' });
-      }
-
-      await checkNavigation(page, locale, width, info);
-
-      await expect(page).toHaveURL(`/app/${locale}/auth/sign-in`);
-
-      await page.setViewportSize({ width, height: 390 });
-
-      await page.goto(`/app/${locale}/auth/sign-up/password`);
-
-      await page.mouse.move(width / 2, 200);
-
-      await page.mouse.wheel(0, 1200);
-
-      await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
-    });
+        await expect.poll(() => page.evaluate(() => document.scrollingElement!.scrollTop)).toBeGreaterThan(0);
+      },
+    );
   }
 }

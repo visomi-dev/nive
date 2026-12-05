@@ -84,51 +84,57 @@ for (const [locale, names, never, rename, cancel, label] of [
     'Nombre de la clave de acceso',
   ],
 ] as const) {
-  test(`${locale} passkeys use available metadata and preserve custom names`, async ({ page }, info) => {
-    await page.setViewportSize({ width: 320, height: 844 });
+  test(
+    `${locale} passkeys use available metadata and preserve custom names`,
+    { tag: '@passkeys' },
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: 320, height: 844 });
 
-    await signup(page);
+      await signup(page);
 
-    await page.route('**/api/auth/passkeys', (route) => route.fulfill({ json: { credentials } }));
+      await page.route('**/api/auth/passkeys', (route) => route.fulfill({ json: { credentials } }));
 
-    await page.goto(`/app/${locale}/security/passkeys`);
+      await page.goto(`/app/${locale}/security/passkeys`);
 
-    const cards = page.locator('app-manage-passkeys section[appUI="card"]');
+      const cards = page.locator('app-manage-passkeys section[appUI="card"]');
 
-    await expect(cards).toHaveCount(6);
+      await expect(cards).toHaveCount(6);
 
-    for (const [index, name] of names.entries()) {
-      await expect(cards.nth(index).getByRole('heading', { level: 2 })).toHaveText(name);
+      for (const [index, name] of names.entries()) {
+        await expect(cards.nth(index).getByRole('heading', { level: 2 })).toHaveText(name);
 
-      await expect(cards.nth(index).locator('time').first()).toHaveAttribute('datetime', createdAt);
-    }
+        await expect(cards.nth(index).locator('time').first()).toHaveAttribute('datetime', createdAt);
+      }
 
-    await expect(cards.first().locator('time').nth(1)).toHaveAttribute('datetime', lastUsedAt);
+      await expect(cards.first().locator('time').nth(1)).toHaveAttribute('datetime', lastUsedAt);
 
-    await expect(cards.nth(1).getByText('1Password', { exact: true })).toBeVisible();
+      await expect(cards.nth(1).getByText('1Password', { exact: true })).toBeVisible();
 
-    await expect(cards.nth(1).getByText(never, { exact: true })).toBeVisible();
+      await expect(cards.nth(1).getByText(never, { exact: true })).toBeVisible();
 
-    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-    expect(fits).toBe(true);
+      expect(fits).toBe(true);
 
-    const overflow = await cards
-      .locator('dd')
-      .evaluateAll((elements) => elements.some((element) => element.scrollWidth > element.clientWidth));
+      const overflow = await cards
+        .locator('dd')
+        .evaluateAll((elements) => elements.some((element) => element.scrollWidth > element.clientWidth));
 
-    expect(overflow).toBe(false);
+      expect(overflow).toBe(false);
 
-    await cards.first().screenshot({ path: info.outputPath(`passkey-metadata-${locale}.png`), animations: 'disabled' });
+      await cards
+        .first()
+        .screenshot({ path: info.outputPath(`passkey-metadata-${locale}.png`), animations: 'disabled' });
 
-    await cards.first().getByRole('button', { name: rename, exact: true }).click();
+      await cards.first().getByRole('button', { name: rename, exact: true }).click();
 
-    await expect(page.getByLabel(label, { exact: true })).toHaveValue('Google Password Manager');
+      await expect(page.getByLabel(label, { exact: true })).toHaveValue('Google Password Manager');
 
-    await page.getByRole('button', { name: cancel, exact: true }).click();
+      await page.getByRole('button', { name: cancel, exact: true }).click();
 
-    await cards.nth(1).getByRole('button', { name: rename, exact: true }).click();
+      await cards.nth(1).getByRole('button', { name: rename, exact: true }).click();
 
-    await expect(page.getByLabel(label, { exact: true })).toHaveValue('Travel key');
-  });
+      await expect(page.getByLabel(label, { exact: true })).toHaveValue('Travel key');
+    },
+  );
 }

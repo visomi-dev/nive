@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures/http';
 
-test('mounts the API and public site with the host Helmet policy', async ({ request }) => {
+test('mounts the API and public site with the host Helmet policy', { tag: '@gateway' }, async ({ request }) => {
   for (const [path, status] of [
     ['/api/', 200],
     ['/api/missing', 404],

@@ -20,6 +20,7 @@
       "@visomi-stack/backend-shared": ["./libs/backend/shared/src/index.ts"],
       "@visomi-stack/dev-testing": ["./libs/development/testing/src/index.ts"],
       "@visomi-stack/dev-testing/playwright": ["./libs/development/testing/src/playwright.ts"],
+      "@visomi-stack/dev-testing/ports": ["./libs/development/testing/src/ports.ts"],
       "@visomi-stack/dev-testing/postgres": ["./libs/development/testing/src/postgres.ts"],
       "@visomi-stack/dev-testing/s3": ["./libs/development/testing/src/s3.ts"],
       "@visomi-stack/dev-testing/telemetry": ["./libs/development/testing/src/telemetry.ts"],

@@ -31,6 +31,10 @@
           "env": "CI"
         },
         {
+          "env": "DEV_PORT_BASE"
+        },
+        "{workspaceRoot}/tools/development/ports.mjs",
+        {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true
         }
@@ -38,7 +42,7 @@
       "configurations": {
         "auth": {
           "env": {
-            "VISOMI_AUTH_E2E": "true"
+            "E2E_AUTH": "true"
           }
         }
       },
@@ -52,6 +56,18 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm exec tsc -p apps/web/app-e2e/tsconfig.json --noEmit"
+      }
+    },
+    "e2e-impact-check": {
+      "executor": "nx:run-commands",
+      "options": {
+        "commands": [
+          "tsx tools/e2e-impact/cli.ts guard",
+          "eslint tools/e2e-impact",
+          "tsc -p tools/e2e-impact/tsconfig.json",
+          "vitest run --root tools/e2e-impact impact.spec.ts"
+        ],
+        "parallel": false
       }
     }
   }

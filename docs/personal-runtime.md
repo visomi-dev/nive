@@ -11,16 +11,17 @@ Use Node 24 and the repository's locked dependencies.
 ```sh
 pnpm nx build personal-runtime
 alias nive='node /absolute/path/to/nive/dist/apps/personal-runtime/cli.mjs'
-export NIVE_WEB_ORIGIN=http://localhost:8080
+export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"
 ```
 
 For local development, use the [gateway Compose setup](development.md#gateway-inside-podman).
-Set `AUTH_ORIGIN` to the same origin, including the port. Use HTTPS for a hosted Nive.
+Set `AUTH_ORIGIN` to the same origin if you override the Compose default. Use HTTPS for a hosted Nive.
 
 The MCP server can run alongside the CLI. Configure your MCP client to launch the stdio entrypoint.
 Give both clients the same `NIVE_WEB_ORIGIN` and, if set, `NIVE_RUNTIME_DIR`.
 
-Use this example for clients that accept the JSON `mcpServers` format.
+Use this example for clients that accept the JSON `mcpServers` format. Substitute the
+gateway origin you exported above for the example value in either client configuration.
 
 ```json
 {
@@ -312,7 +313,7 @@ device authority on every signed sync request. To authorize the installation aga
 
 Signed vault membership replaces the browser lease for signed-in runtime profiles. The three preview
 tools below remain available in unsigned loopback preview profiles. Their grants and data copy
-belong to the legacy browser workflow. For that workflow, enable `NIVE_LOCAL_AGENT=1` in the Compose
+belong to the legacy browser workflow. For that workflow, enable `LOCAL_AGENT=1` in the Compose
 environment, launch the MCP server without a stored account session, and use its owner-only
 `pairing-code` within five minutes. Keep port 43871 local to the machine. If both workflows are
 needed, use a separate runtime directory for the preview.

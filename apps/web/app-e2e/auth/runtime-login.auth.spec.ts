@@ -12,65 +12,72 @@ import { expect, signup, test } from './support/fixtures';
 const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
 const execute = promisify(execFile);
 
-test('approves the local runtime in the browser and revokes it from Sessions', async ({ page, baseURL }) => {
-  const email = await signup(page);
-  const directory = await mkdtemp(join(tmpdir(), 'nive-auth-runtime-'));
-  const env = { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: baseURL };
-  const runtime = spawn(process.execPath, [cli, 'login', '--email', email], { env, stdio: ['ignore', 'pipe', 'pipe'] });
-  const finished = once(runtime, 'close');
-  const status = () => execute(process.execPath, [cli, 'status'], { env, timeout: 15_000 });
-  let stdout = '';
-
-  runtime.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
-
-  try {
-    await expect.poll(() => /^Approve at: .+$/m.test(stdout)).toBe(true);
-
-    const code = /^Pairing code: (\d{6})$/m.exec(stdout)?.[1];
-    const review = /^Approve at: (.+)$/m.exec(stdout)?.[1];
-
-    expect(Boolean(code && review)).toBe(true);
-
-    await page.goto(review!);
-
-    await expect(page.getByText(/Approval signs in a Nive local agent/)).toBeVisible();
-
-    await page.getByLabel('Pairing code', { exact: true }).fill(code!);
-
-    await page.getByRole('button', { name: 'Approve request', exact: true }).click();
-
-    await expect(page.getByText('This request is no longer pending.', { exact: true })).toBeVisible();
-
-    await expect(finished).resolves.toEqual([0, null]);
-
-    const signedIn = await status();
-
-    expect(signedIn.stdout).toMatch(/^Signed in as [a-f0-9]\*\*\*@example\.test since .+\.$/m);
-
-    await page.goto('/app/en/security/sessions');
-
-    const card = page.locator('section:has(> dl)').filter({
-      has: page.getByText('Nive local agent', { exact: true }),
+test(
+  'approves the local runtime in the browser and revokes it from Sessions',
+  { tag: '@runtime' },
+  async ({ page, baseURL }) => {
+    const email = await signup(page);
+    const directory = await mkdtemp(join(tmpdir(), 'nive-auth-runtime-'));
+    const env = { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: baseURL };
+    const runtime = spawn(process.execPath, [cli, 'login', '--email', email], {
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
     });
+    const finished = once(runtime, 'close');
+    const status = () => execute(process.execPath, [cli, 'status'], { env, timeout: 15_000 });
+    let stdout = '';
 
-    await expect(card).toHaveCount(1);
+    runtime.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
 
-    await card.getByRole('button', { name: 'End session', exact: true }).click();
+    try {
+      await expect.poll(() => /^Approve at: .+$/m.test(stdout)).toBe(true);
 
-    await card.getByRole('button', { name: 'Confirm', exact: true }).click();
+      const code = /^Pairing code: (\d{6})$/m.exec(stdout)?.[1];
+      const review = /^Approve at: (.+)$/m.exec(stdout)?.[1];
 
-    await expect(page.getByText('Nive local agent', { exact: true })).toHaveCount(0);
+      expect(Boolean(code && review)).toBe(true);
 
-    const signedOut = await status();
+      await page.goto(review!);
 
-    expect(signedOut.stdout).toBe('Signed out.\n');
+      await expect(page.getByText(/Approval signs in a Nive local agent/)).toBeVisible();
 
-    await expect(stat(join(directory, 'account-session.json'))).rejects.toMatchObject({ code: 'ENOENT' });
-  } finally {
-    runtime.kill('SIGTERM');
+      await page.getByLabel('Pairing code', { exact: true }).fill(code!);
 
-    await finished;
+      await page.getByRole('button', { name: 'Approve request', exact: true }).click();
 
-    await rm(directory, { recursive: true, force: true });
-  }
-});
+      await expect(page.getByText('This request is no longer pending.', { exact: true })).toBeVisible();
+
+      await expect(finished).resolves.toEqual([0, null]);
+
+      const signedIn = await status();
+
+      expect(signedIn.stdout).toMatch(/^Signed in as [a-f0-9]\*\*\*@example\.test since .+\.$/m);
+
+      await page.goto('/app/en/security/sessions');
+
+      const card = page.locator('section:has(> dl)').filter({
+        has: page.getByText('Nive local agent', { exact: true }),
+      });
+
+      await expect(card).toHaveCount(1);
+
+      await card.getByRole('button', { name: 'End session', exact: true }).click();
+
+      await card.getByRole('button', { name: 'Confirm', exact: true }).click();
+
+      await expect(page.getByText('Nive local agent', { exact: true })).toHaveCount(0);
+
+      const signedOut = await status();
+
+      expect(signedOut.stdout).toBe('Signed out.\n');
+
+      await expect(stat(join(directory, 'account-session.json'))).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      runtime.kill('SIGTERM');
+
+      await finished;
+
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);

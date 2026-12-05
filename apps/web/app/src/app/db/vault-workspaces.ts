@@ -51,9 +51,20 @@ export class VaultWorkspaces {
       'DELETE',
     );
 
-    await this.forgetLocal(item, abortSignal);
+    abortSignal.throwIfAborted();
+
+    // Reflect the committed deletion while local cleanup and the directory refresh finish.
+    this.result.update(
+      (page) =>
+        page && {
+          ...page,
+          items: page.items.filter(({ tenantId, scopeId }) => tenantId !== item.tenantId || scopeId !== item.scopeId),
+        },
+    );
 
     this.deleting.set(null);
+
+    await this.forgetLocal(item, abortSignal);
 
     await this.load(abortSignal);
   }

@@ -13,12 +13,10 @@ pnpm nx run-many -t lint typecheck typecheck-tests -p web-api web-gateway web-ba
 
 ## Compose prerequisites and application selection
 
-Install Docker with Compose v2 or Podman with `podman-compose`, and make the
-container engine available to your unprivileged user. The test helper detects
-Docker Compose first, then `podman-compose`. To choose explicitly:
+Use rootless Podman with a Compose provider for local runs. The test helper
+defaults to `podman compose`.
 
 ```sh
-export VISOMI_TEST_COMPOSE=podman-compose
 pnpm nx e2e web-api --ui
 # Or:
 pnpm nx e2e web-gateway --ui
@@ -32,13 +30,13 @@ with one-shot dependency conditions. Initialization failure prevents app startup
 For regular local containers, `APP_NAME` selects the same build and executable:
 
 ```sh
-APP_NAME=web-api docker compose up --build app
-APP_NAME=web-gateway docker compose up --build app
+APP_NAME=web-api pnpm dev:compose up --build app
+APP_NAME=web-gateway pnpm dev:compose up --build app
 ```
 
-Supply `SESSION_SECRET` as described in the development guide. Use `APP_PORT` to
-change the published application port; keep `AUTH_ORIGIN` consistent with it.
-Use separate Compose project names when running both applications concurrently.
+Supply `SESSION_SECRET` as described in the development guide. Use `pnpm ports`
+to find the checkout ports and use separate checkouts to run both Compose apps
+concurrently.
 
 ## Local UI mode on Arch Linux
 
@@ -126,8 +124,9 @@ contacted. The unit and compiled-process suites remain distinct from these E2E c
 Playwright starts a dedicated Compose project for each run using `compose.yaml`
 and `compose.test.yaml`. The wrapper selects `APP_NAME=web-api` or `web-gateway`, builds
 that application with Nx inside the image, runs the explicit database initializer,
-and starts its compiled `main.js`. API binds loopback port 3307; gateway binds
-3317 and uses `/api/` for readiness. The gateway root intentionally remains 404.
+and starts its compiled `main.js`. The applications publish the `e2eApi` and
+`e2eGateway` ports from `pnpm ports`. The gateway uses `/api/` for readiness.
+The gateway root intentionally remains 404.
 The gateway build also produces the compiled API it imports as a sibling artifact.
 There is no Nx serve watcher or native PostgreSQL server in this E2E startup.
 

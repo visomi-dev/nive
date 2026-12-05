@@ -5,34 +5,42 @@ import { workspaceRoot } from '@nx/devkit';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
 
+import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
+
+const { ports } = resolvePorts();
+const appOrigin = `http://127.0.0.1:${ports.e2eApp}`;
+const gatewayOrigin = `http://127.0.0.1:${ports.e2eAppGateway}`;
+const authOrigin = `http://localhost:${ports.e2eAuth}`;
+
 const foundations = defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
-  use: { baseURL: 'http://127.0.0.1:4202', trace: 'off' },
+  use: { baseURL: appOrigin, trace: 'off' },
   webServer: [
+    playwrightPortCheck('e2eApp', 'e2eAppGateway'),
     {
       command: 'node dist/apps/web/app/server/standalone.mjs',
-      url: 'http://127.0.0.1:4202/app/en/',
+      url: `${appOrigin}/app/en/`,
       cwd: workspaceRoot,
       env: {
         HOST: '127.0.0.1',
-        PORT: '4202',
+        PORT: String(ports.e2eApp),
         NODE_ENV: 'test',
       },
       reuseExistingServer: false,
     },
     {
       command: 'node dist/apps/web/gateway/main.js',
-      url: 'http://127.0.0.1:4203/api/',
+      url: `${gatewayOrigin}/api/`,
       cwd: workspaceRoot,
       env: {
         HOST: '127.0.0.1',
-        PORT: '4203',
+        PORT: String(ports.e2eAppGateway),
         NODE_ENV: 'test',
         DATABASE_URL: '',
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
-        AUTH_ORIGIN: 'http://127.0.0.1:4203',
+        AUTH_ORIGIN: gatewayOrigin,
       },
       reuseExistingServer: false,
     },
@@ -42,18 +50,20 @@ const foundations = defineConfig({
     {
       name: 'gateway-angular-chromium',
       metadata: { application: 'angular' },
-      use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:4203' },
+      use: { ...devices['Desktop Chrome'], baseURL: gatewayOrigin },
     },
   ],
 });
 
-const authMode = process.env['VISOMI_AUTH_E2E'] === 'true';
+const authMode = process.env['E2E_AUTH'] === 'true';
+const composeProvider = process.env['TEST_COMPOSE_CLI'];
+const composeEnvironment: Record<string, string> = composeProvider ? { TEST_COMPOSE_CLI: composeProvider } : {};
 
 if (authMode) {
   const temporaryRoot = join(workspaceRoot, 'tmp/auth-ui-e2e');
 
   mkdirSync(temporaryRoot, { recursive: true });
-  process.env['VISOMI_E2E_TELEMETRY_DIR'] ??= mkdtempSync(join(temporaryRoot, 'run-'));
+  process.env['E2E_TELEMETRY_DIR'] ??= mkdtempSync(join(temporaryRoot, 'run-'));
 }
 
 export default defineConfig(
@@ -64,20 +74,24 @@ export default defineConfig(
         outputDir: join(workspaceRoot, 'dist/.playwright/apps/web/app-e2e/auth-output'),
         workers: 1,
         timeout: 60000,
-        use: { baseURL: 'http://localhost:4204', trace: 'off' },
-        webServer: {
-          command: 'exec node --import tsx apps/web/app-e2e/auth/support/serve.ts',
-          url: 'http://localhost:4204/api/',
-          cwd: workspaceRoot,
-          timeout: 120000,
-          reuseExistingServer: false,
-          gracefulShutdown: { signal: 'SIGTERM', timeout: 60_000 },
-          env: {
-            TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
-            VISOMI_E2E_TELEMETRY_DIR: process.env['VISOMI_E2E_TELEMETRY_DIR']!,
-            ...(process.env['VISOMI_TEST_COMPOSE'] ? { VISOMI_TEST_COMPOSE: process.env['VISOMI_TEST_COMPOSE'] } : {}),
+        use: { baseURL: authOrigin, trace: 'off' },
+        globalTeardown: './auth/support/teardown.ts',
+        webServer: [
+          playwrightPortCheck('e2eAuth'),
+          {
+            command: 'exec node --import tsx apps/web/app-e2e/auth/support/serve.ts',
+            url: `${authOrigin}/api/`,
+            cwd: workspaceRoot,
+            timeout: 120000,
+            reuseExistingServer: false,
+            gracefulShutdown: { signal: 'SIGTERM', timeout: 60_000 },
+            env: {
+              TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
+              E2E_TELEMETRY_DIR: process.env['E2E_TELEMETRY_DIR']!,
+              ...composeEnvironment,
+            },
           },
-        },
+        ],
         projects: [
           { name: 'auth-chromium', use: { ...devices['Desktop Chrome'] } },
           {

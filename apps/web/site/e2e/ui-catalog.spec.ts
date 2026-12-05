@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { selectTheme } from './support/theme';
 
 for (const locale of ['en', 'es']) {
-  test(`the ${locale} catalog renders all recipes through Express SSR`, async ({ page, request }) => {
+  test(`the ${locale} catalog renders all recipes through Express SSR`, { tag: '@site' }, async ({ page, request }) => {
     const response = await request.get(`/${locale}/ui/`);
     const html = await response.text();
 
@@ -48,7 +48,7 @@ for (const locale of ['en', 'es']) {
   });
 }
 
-test('native fields and disclosures work without JavaScript', async ({ browser }, info) => {
+test('native fields and disclosures work without JavaScript', { tag: '@site' }, async ({ browser }, info) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: info.project.use.baseURL });
 
   try {
@@ -86,7 +86,7 @@ test('native fields and disclosures work without JavaScript', async ({ browser }
   }
 });
 
-test('generated CSS styles native groups, selected cards and switch states', async ({ page }) => {
+test('generated CSS styles native groups, selected cards and switch states', { tag: '@site' }, async ({ page }) => {
   await page.goto('/en/ui/');
 
   await expect(page.locator('#amount-example')).toHaveCSS('padding-left', '36px');
@@ -119,7 +119,7 @@ test('generated CSS styles native groups, selected cards and switch states', asy
   expect(thumbDisplay).toBe('none');
 });
 
-test('dialog uses native modal focus, Escape and form closing', async ({ page }) => {
+test('dialog uses native modal focus, Escape and form closing', { tag: '@site' }, async ({ page }) => {
   await page.goto('/en/ui/');
 
   const trigger = page.getByRole('button', { name: 'Open example dialog' });
@@ -154,7 +154,7 @@ test('dialog uses native modal focus, Escape and form closing', async ({ page })
   await expect(trigger).toBeFocused();
 });
 
-test('local validation associates errors without sending data', async ({ page }) => {
+test('local validation associates errors without sending data', { tag: '@site' }, async ({ page }) => {
   await page.goto('/en/ui/');
 
   const input = page.locator('#input-email');
@@ -193,7 +193,7 @@ test('local validation associates errors without sending data', async ({ page })
 
 for (const width of [360, 1280]) {
   for (const theme of ['light', 'dark']) {
-    test(`catalog layout at ${width}px in ${theme}`, async ({ page }, info) => {
+    test(`catalog layout at ${width}px in ${theme}`, { tag: '@site' }, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 850 });
 
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -272,7 +272,7 @@ for (const width of [360, 1280]) {
 }
 
 for (const theme of ['light', 'dark']) {
-  test(`shared text links keep underline and keyboard focus states in ${theme}`, async ({ page }) => {
+  test(`shared text links keep underline and keyboard focus states in ${theme}`, { tag: '@site' }, async ({ page }) => {
     await page.goto('/en/ui/');
 
     await selectTheme(page, theme);

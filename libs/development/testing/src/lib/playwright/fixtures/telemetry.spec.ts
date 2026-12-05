@@ -27,7 +27,7 @@ afterEach(async () => {
 
 describe('shared Playwright telemetry fixture', () => {
   it('fails before use when no isolated destination is configured', async () => {
-    vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', undefined);
+    vi.stubEnv('E2E_TELEMETRY_DIR', undefined);
     const use = vi.fn();
 
     await expect(fixture({}, use)).rejects.toThrow('isolated_telemetry_directory_required');
@@ -39,7 +39,7 @@ describe('shared Playwright telemetry fixture', () => {
     const temporary = await mkdtemp(join(tmpdir(), 'visomi-fixture-'));
 
     directory = temporary;
-    vi.stubEnv('VISOMI_E2E_TELEMETRY_DIR', directory);
+    vi.stubEnv('E2E_TELEMETRY_DIR', directory);
     const use = vi.fn(async (telemetry) => {
       expect(telemetry.directory).toBe(directory);
 

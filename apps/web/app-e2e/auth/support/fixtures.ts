@@ -25,7 +25,7 @@ export function address(): string {
 
 export async function completeAuthRequest(
   page: Page,
-  endpoint: 'password/sign-up' | 'password/sign-in' | 'email/verify',
+  endpoint: 'password/sign-up' | 'password/sign-in' | 'password/verify' | 'email/verify',
   perform: () => Promise<void>,
 ): Promise<void> {
   const [response] = await Promise.all([
@@ -36,6 +36,10 @@ export async function completeAuthRequest(
   ]);
 
   expect(response.ok(), `${endpoint} returned HTTP ${response.status()}`).toBe(true);
+
+  if (endpoint === 'password/sign-up') {
+    expect(response.status()).toBe(201);
+  }
 }
 
 export async function requestPairingWithPin(page: Page): Promise<void> {
@@ -51,7 +55,7 @@ export async function requestPairingWithPin(page: Page): Promise<void> {
 }
 
 async function isolatedPool(): Promise<Pool> {
-  const directory = process.env['VISOMI_E2E_TELEMETRY_DIR']!;
+  const directory = process.env['E2E_TELEMETRY_DIR']!;
   const result1 = await readFile(join(directory, 'database.json'), 'utf8');
   const value = JSON.parse(result1) as { url: string };
   const url = new URL(value.url);

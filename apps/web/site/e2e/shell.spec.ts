@@ -2,47 +2,53 @@ import { expect, test } from '@playwright/test';
 
 import { initialScriptBudget } from './support/performance';
 
+const area = { tag: ['@shell', '@i18n'] };
+
 for (const locale of ['en', 'es']) {
-  test(`the ${locale} shell renders through Express with theme and error reporting`, async ({ page, request }) => {
-    const path = `/${locale}/ui/shell/`;
-    const response = await request.get(path);
-    const html = await response.text();
+  test(
+    `the ${locale} shell renders through Express with theme and error reporting`,
+    area,
+    async ({ page, request }) => {
+      const path = `/${locale}/ui/shell/`;
+      const response = await request.get(path);
+      const html = await response.text();
 
-    expect(response.status()).toBe(200);
-    expect(html.match(/<main /g)).toHaveLength(1);
-    expect(html).toContain('id="shell-main"');
-    expect(html).toContain('aria-current="page"');
-    expect(html).not.toContain('astro-island');
-    expect(html).not.toContain('ng-version');
-    expect(response.headers()['content-security-policy']).not.toContain('unsafe-inline');
-    const scripts: Promise<number>[] = [];
-    const errors: string[] = [];
+      expect(response.status()).toBe(200);
+      expect(html.match(/<main /g)).toHaveLength(1);
+      expect(html).toContain('id="shell-main"');
+      expect(html).toContain('aria-current="page"');
+      expect(html).not.toContain('astro-island');
+      expect(html).not.toContain('ng-version');
+      expect(response.headers()['content-security-policy']).not.toContain('unsafe-inline');
+      const scripts: Promise<number>[] = [];
+      const errors: string[] = [];
 
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('response', (resource) => {
-      if (resource.request().resourceType() === 'script') {
-        scripts.push(resource.body().then((body) => body.length));
-      }
-    });
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('response', (resource) => {
+        if (resource.request().resourceType() === 'script') {
+          scripts.push(resource.body().then((body) => body.length));
+        }
+      });
 
-    await page.goto(path);
+      await page.goto(path);
 
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
-    await page.locator('[data-theme-select]').selectOption('dark');
+      await page.locator('[data-theme-select]').selectOption('dark');
 
-    await expect(page.locator('html')).toHaveClass('dark');
+      await expect(page.locator('html')).toHaveClass('dark');
 
-    const sizes = await Promise.all(scripts);
+      const sizes = await Promise.all(scripts);
 
-    expect(sizes).toHaveLength(2);
-    expect(sizes.reduce((total, size) => total + size, 0)).toBeLessThan(initialScriptBudget);
-    expect(errors).toEqual([]);
-  });
+      expect(sizes).toHaveLength(2);
+      expect(sizes.reduce((total, size) => total + size, 0)).toBeLessThan(initialScriptBudget);
+      expect(errors).toEqual([]);
+    },
+  );
 }
 
 for (const width of [360, 1023, 1024, 1440]) {
-  test(`native shell navigation at ${width}px without JavaScript`, async ({ browser }, info) => {
+  test(`native shell navigation at ${width}px without JavaScript`, area, async ({ browser }, info) => {
     const context = await browser.newContext({
       javaScriptEnabled: false,
       viewport: { width, height: 850 },

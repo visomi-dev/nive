@@ -109,7 +109,7 @@ export default defineRailway((context) => {
       // Railway mounts the Badger data volume with root ownership.
       RAILWAY_RUN_UID: '0',
       JAEGER_CONFIG: readFileSync(new URL('./jaeger.yaml', import.meta.url), 'utf8'),
-      JAEGER_HTPASSWD: context.shared.NIVE_JAEGER_HTPASSWD,
+      JAEGER_HTPASSWD: context.shared.JAEGER_HTPASSWD_LINE,
     },
   });
 
@@ -152,7 +152,7 @@ export default defineRailway((context) => {
       PRIVATE_S3_SECRET_KEY: ref(privateFiles, 'SECRET_ACCESS_KEY'),
       OTEL_EXPORTER_OTLP_ENDPOINT: 'http://${{jaeger.RAILWAY_PRIVATE_DOMAIN}}:4318',
       OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
-      OTEL_EXPORTER_OTLP_HEADERS: context.shared.NIVE_OTLP_AUTH_HEADER,
+      OTEL_EXPORTER_OTLP_HEADERS: context.shared.OTLP_AUTH_HEADER,
     },
   });
 

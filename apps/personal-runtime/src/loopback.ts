@@ -8,7 +8,7 @@ import type { RuntimeInbox } from './inbox';
 
 const host = '127.0.0.1';
 
-type Loopback = { broker: Broker; inbox: RuntimeInbox; control: DeviceControl; origin: string };
+type Loopback = { broker: Broker; inbox: RuntimeInbox; control: DeviceControl; origin: string; port: number };
 
 const routes = new Set([
   '/device/challenge',
@@ -24,7 +24,13 @@ const routes = new Set([
   '/inbox/revoke',
 ]);
 
-export async function startLoopback(broker: Broker, origin: string, code: string, openInbox: () => RuntimeInbox) {
+export async function startLoopback(
+  broker: Broker,
+  origin: string,
+  code: string,
+  openInbox: () => RuntimeInbox,
+  port = runtimePort,
+) {
   let runtime: Loopback;
   const server = createServer(
     { requestTimeout: 6000, headersTimeout: 4000, keepAliveTimeout: 1000 },
@@ -35,7 +41,7 @@ export async function startLoopback(broker: Broker, origin: string, code: string
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
-    server.listen(runtimePort, host, () => {
+    server.listen(port, host, () => {
       server.off('error', reject);
       resolve();
     });
@@ -50,7 +56,7 @@ export async function startLoopback(broker: Broker, origin: string, code: string
     // The listener owns the port before loading durable state.
     const inbox = openInbox();
 
-    runtime = { broker, inbox, control: new DeviceControl(broker, inbox, code), origin };
+    runtime = { broker, inbox, control: new DeviceControl(broker, inbox, code), origin, port };
 
     return { inbox, stop };
   } catch (error) {
@@ -61,9 +67,9 @@ export async function startLoopback(broker: Broker, origin: string, code: string
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse, runtime: Loopback): Promise<void> {
-  const { control, origin } = runtime;
+  const { control, origin, port } = runtime;
 
-  if (request.headers.host !== `${host}:${runtimePort}` || request.headers.origin !== origin) {
+  if (request.headers.host !== `${host}:${port}` || request.headers.origin !== origin) {
     send(response, 403);
 
     return;

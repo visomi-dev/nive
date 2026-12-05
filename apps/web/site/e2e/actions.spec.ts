@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 for (const locale of ['en', 'es']) {
   for (const width of [320, 390, 768, 1440]) {
-    test(`${locale} actions align at ${width}px`, async ({ page }, info) => {
+    test(`${locale} actions align at ${width}px`, { tag: '@site' }, async ({ page }, info) => {
       await page.setViewportSize({ width, height: 844 });
 
       await page.emulateMedia({ reducedMotion: 'reduce' });

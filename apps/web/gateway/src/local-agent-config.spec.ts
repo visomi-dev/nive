@@ -14,19 +14,15 @@ const emptyResponse: ReturnType<ApiModule['createApp']> = (_request, response) =
 const createApiApp: ApiModule['createApp'] = () => emptyResponse;
 
 it('permits the browser bridge only in explicitly enabled loopback development', () => {
-  expect(configuredLocalAgentOrigin({ NODE_ENV: 'development', NIVE_LOCAL_AGENT: '1', AUTH_ORIGIN: origin })).toBe(
-    origin,
-  );
+  expect(configuredLocalAgentOrigin({ NODE_ENV: 'development', LOCAL_AGENT: '1', AUTH_ORIGIN: origin })).toBe(origin);
   expect(
-    configuredLocalAgentOrigin({ NODE_ENV: 'development', NIVE_LOCAL_AGENT: '0', AUTH_ORIGIN: origin }),
+    configuredLocalAgentOrigin({ NODE_ENV: 'development', LOCAL_AGENT: '0', AUTH_ORIGIN: origin }),
   ).toBeUndefined();
-  expect(
-    configuredLocalAgentOrigin({ NODE_ENV: 'production', NIVE_LOCAL_AGENT: '1', AUTH_ORIGIN: origin }),
-  ).toBeUndefined();
+  expect(configuredLocalAgentOrigin({ NODE_ENV: 'production', LOCAL_AGENT: '1', AUTH_ORIGIN: origin })).toBeUndefined();
   expect(
     configuredLocalAgentOrigin({
       NODE_ENV: 'development',
-      NIVE_LOCAL_AGENT: '1',
+      LOCAL_AGENT: '1',
       AUTH_ORIGIN: 'https://app.example.test',
     }),
   ).toBeUndefined();

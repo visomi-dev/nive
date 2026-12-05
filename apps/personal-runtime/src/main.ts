@@ -63,6 +63,13 @@ const tools = [
 ];
 
 async function legacyPreview(directory: string, origin: string) {
+  const testPort = process.env['NODE_ENV'] === 'test' ? process.env['TEST_LOCAL_AGENT_PORT'] : undefined;
+  const port = testPort === undefined ? undefined : Number(testPort);
+
+  if (testPort !== undefined && (!/^\d+$/.test(testPort) || Number(testPort) < 1024 || Number(testPort) > 65535)) {
+    throw new Error('invalid_test_local_agent_port');
+  }
+
   const path = join(directory, 'pairing-code');
   const code = randomBytes(32).toString('hex');
   let published = false;
@@ -71,7 +78,13 @@ async function legacyPreview(directory: string, origin: string) {
       void rm(path, { force: true }).catch(() => undefined);
     }
   });
-  const { inbox, stop: stopListener } = await startLoopback(broker, origin, code, () => new RuntimeInbox(directory));
+  const { inbox, stop: stopListener } = await startLoopback(
+    broker,
+    origin,
+    code,
+    () => new RuntimeInbox(directory),
+    port,
+  );
   const temp = join(directory, randomBytes(12).toString('hex'));
 
   try {

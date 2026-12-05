@@ -2,25 +2,33 @@ import { workspaceRoot } from '@nx/devkit';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
 
+import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
+
+const { ports } = resolvePorts();
+const origin = `http://127.0.0.1:${ports.e2eSite}`;
+
 export default defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './e2e' }),
-  use: { baseURL: 'http://127.0.0.1:3320', trace: 'off' },
-  webServer: {
-    command: 'node dist/apps/web/gateway/main.js',
-    url: 'http://127.0.0.1:3320/en/',
-    cwd: workspaceRoot,
-    env: {
-      HOST: '127.0.0.1',
-      PORT: '3320',
-      NODE_ENV: 'test',
-      DATABASE_URL: '',
-      API_APP_PATH: '',
-      SITE_APP_PATH: '',
-      APPLICATION_APP_PATH: '',
-      AUTH_ORIGIN: 'http://127.0.0.1:3320',
+  use: { baseURL: origin, trace: 'off' },
+  webServer: [
+    playwrightPortCheck('e2eSite'),
+    {
+      command: 'node dist/apps/web/gateway/main.js',
+      url: `${origin}/en/`,
+      cwd: workspaceRoot,
+      env: {
+        HOST: '127.0.0.1',
+        PORT: String(ports.e2eSite),
+        NODE_ENV: 'test',
+        DATABASE_URL: '',
+        API_APP_PATH: '',
+        SITE_APP_PATH: '',
+        APPLICATION_APP_PATH: '',
+        AUTH_ORIGIN: origin,
+      },
+      reuseExistingServer: false,
     },
-    reuseExistingServer: false,
-  },
+  ],
   projects: [
     {
       name: 'astro-telemetry-chromium',

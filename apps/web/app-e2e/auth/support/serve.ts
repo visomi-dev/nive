@@ -1,29 +1,33 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { appendFile, writeFile } from 'node:fs/promises';
+import { appendFileSync } from 'node:fs';
+import { open, writeFile, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
 import { SMTPServer } from 'smtp-server';
+import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 
 const noop = () => undefined;
 
 async function serve(): Promise<void> {
-  const directory = process.env['VISOMI_E2E_TELEMETRY_DIR'];
+  const directory = process.env['E2E_TELEMETRY_DIR'];
 
   if (!directory) {
     throw new Error('isolated_auth_directory_required');
   }
 
+  const { ports } = resolvePorts();
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
   let childClosed: Promise<void> | undefined;
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
+  let mailbox: FileHandle | undefined;
   const controller = new AbortController();
   const { signal } = controller;
   let stage = 'postgres';
@@ -56,6 +60,10 @@ async function serve(): Promise<void> {
 
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
 
+    const capture = await open(join(directory, 'mailbox.jsonl'), 'a');
+
+    mailbox = capture;
+
     smtp = new SMTPServer({
       logger: false,
       disabledCommands: ['AUTH', 'STARTTLS'],
@@ -66,12 +74,18 @@ async function serve(): Promise<void> {
           raw += String(chunk);
         });
         stream.on('end', () => {
-          void appendFile(
-            join(directory, 'mailbox.jsonl'),
-            `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`,
-          )
-            .then(() => callback())
-            .catch(() => callback(new Error('synthetic_mail_unavailable')));
+          const entry = `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`;
+
+          try {
+            // Publish the message before acknowledging SMTP. The pre-opened fixture file avoids a separate async open.
+            appendFileSync(capture.fd, entry);
+          } catch {
+            callback(new Error('synthetic_mail_unavailable'));
+
+            return;
+          }
+
+          callback();
         });
       },
     });
@@ -139,10 +153,10 @@ async function serve(): Promise<void> {
         NODE_OPTIONS: '',
         NODE_ENV: 'test',
         HOST: '127.0.0.1',
-        PORT: '4204',
+        PORT: String(ports.e2eAuth),
         DATABASE_URL: postgres.url,
         REALTIME_REDIS_URL: '',
-        AUTH_ORIGIN: 'http://localhost:4204',
+        AUTH_ORIGIN: `http://localhost:${ports.e2eAuth}`,
         AUTH_RP_ID: 'localhost',
         SESSION_SECRET: 'synthetic-auth-ui-session-secret-32-bytes',
         AUTH_TRUST_PROXY: '127.0.0.1',
@@ -196,8 +210,9 @@ async function serve(): Promise<void> {
         otlp && new Promise<void>((resolve) => otlp!.close(() => resolve())),
         postgres?.stop(),
       ]);
+      const closed = await Promise.allSettled([mailbox?.close()]);
 
-      if (cleanup.some(({ status }) => status === 'rejected')) {
+      if ([...cleanup, ...closed].some(({ status }) => status === 'rejected')) {
         process.stderr.write('isolated_auth_ui_cleanup_failed\n');
         process.exitCode = 1;
       }

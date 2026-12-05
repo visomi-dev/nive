@@ -13,7 +13,13 @@
       }
     },
     "test": {
-      "dependsOn": ["build"]
+      "dependsOn": ["build"],
+      "inputs": [
+        "default",
+        "^production",
+        "{workspaceRoot}/libs/development/testing/src/lib/ports.cjs",
+        { "env": "DEV_PORT_BASE" }
+      ]
     }
   }
 }

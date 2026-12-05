@@ -52,77 +52,78 @@ async function expectImportedLedger(page: Page) {
   await expect(movements.getByRole('listitem').filter({ hasText: movement })).toContainText('24.50');
 }
 
-test('an eight-digit pairing restores a personal account and its movement on a second device', async ({
-  page,
-  browser,
-}, info) => {
-  test.slow();
+test(
+  'an eight-digit pairing restores a personal account and its movement on a second device',
+  { tag: '@pairing' },
+  async ({ page, browser }, info) => {
+    test.slow();
 
-  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-  await signup(page);
+    await signup(page);
 
-  await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-  await setupPersonalVault(page, 'pin');
+    await setupPersonalVault(page, 'pin');
 
-  await importMovement(page);
+    await importMovement(page);
 
-  await expectImportedLedger(page);
+    await expectImportedLedger(page);
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Vault synced');
 
-  await page.goBack();
+    await page.goBack();
 
-  await expect(openPersonal(page)).toBeVisible();
+    await expect(openPersonal(page)).toBeVisible();
 
-  const workspace = page.url();
+    const workspace = page.url();
 
-  await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+    await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-  const storageState = await page.context().storageState();
-  const device = await browser.newContext({
-    storageState,
-    baseURL: info.project.use.baseURL,
-  });
+    const storageState = await page.context().storageState();
+    const device = await browser.newContext({
+      storageState,
+      baseURL: info.project.use.baseURL,
+    });
 
-  try {
-    const peer = await device.newPage();
+    try {
+      const peer = await device.newPage();
 
-    await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+      await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    await peer.goto(workspace);
+      await peer.goto(workspace);
 
-    await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-    await peer.getByLabel('Local unlock PIN', { exact: true }).fill('208146');
+      await peer.getByLabel('Local unlock PIN', { exact: true }).fill('208146');
 
-    await peer.getByLabel('Confirm your new PIN', { exact: true }).fill('208146');
+      await peer.getByLabel('Confirm your new PIN', { exact: true }).fill('208146');
 
-    await requestPairingWithPin(peer);
+      await requestPairingWithPin(peer);
 
-    const code = peer.getByRole('status', { name: /^Pairing code, / });
+      const code = peer.getByRole('status', { name: /^Pairing code, / });
 
-    await expect(code).toHaveText(/^\d{4} \d{4}$/);
+      await expect(code).toHaveText(/^\d{4} \d{4}$/);
 
-    await page.getByRole('link', { name: 'Review request', exact: true }).click();
+      await page.getByRole('link', { name: 'Review request', exact: true }).click();
 
-    const pairingCode = await code.innerText();
+      const pairingCode = await code.innerText();
 
-    await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
+      await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
 
-    await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+      await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
 
-    await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
+      await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
 
-    await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
+      await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-    await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+      await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
 
-    await completeVaultPull(peer, () => openPersonal(peer).click());
+      await completeVaultPull(peer, () => openPersonal(peer).click());
 
-    await expectImportedLedger(peer);
-  } finally {
-    await device.close();
-  }
-});
+      await expectImportedLedger(peer);
+    } finally {
+      await device.close();
+    }
+  },
+);

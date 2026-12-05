@@ -29,8 +29,7 @@ complete authentication. No frontend server opens another database or SMTP pool.
 Authentication E2E uses a dedicated configuration, an isolated PostgreSQL database,
 a synthetic SMTP mailbox, the compiled gateway, and Chromium/Firefox/WebKit. Its
 resources belong to the test run and are closed on termination. It never reads a
-developer database URL. Select `VISOMI_TEST_COMPOSE=podman-compose` when Docker's
-compatibility wrapper delegates to an older Compose implementation. Use localhost
+developer database URL. Tests use rootless Podman Compose locally. Use localhost
 for browser passkey tests: a WebAuthn RP ID must be a valid domain, not a loopback
 IP address. Chromium uses a virtual authenticator; physical passkeys and actual
 Google accounts require separate manual validation.

@@ -1,5 +1,5 @@
 # Local development only. Supply a unique SESSION_SECRET through the environment.
-name: ${COMPOSE_PROJECT_NAME:-nive-local}
+name: ${COMPOSE_PROJECT_NAME:?Use pnpm dev:compose to select a checkout project}
 
 services:
   postgres:
@@ -9,7 +9,7 @@ services:
       - POSTGRES_USER=${POSTGRES_USER:-postgres}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-local-development-only}
     ports:
-      - '${HOST_BINDING-127.0.0.1:}${POSTGRES_PORT-5432}:5432'
+      - '127.0.0.1:${POSTGRES_PORT?Set the PostgreSQL host port}:5432'
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -22,7 +22,7 @@ services:
   redis:
     image: docker.io/library/redis:7-alpine
     ports:
-      - '${HOST_BINDING-127.0.0.1:}${REDIS_PORT:-6379}:6379'
+      - '127.0.0.1:${REDIS_PORT?Set the Redis host port}:6379'
     volumes:
       - redis-data:/data
     healthcheck:
@@ -39,8 +39,8 @@ services:
       - MINIO_ROOT_USER=${MINIO_ROOT_USER:-visomi_local}
       - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-visomi_local_minio_password}
     ports:
-      - '${HOST_BINDING-127.0.0.1:}${MINIO_PORT:-9000}:9000'
-      - '${HOST_BINDING-127.0.0.1:}${MINIO_CONSOLE_PORT:-9001}:9001'
+      - '127.0.0.1:${MINIO_PORT?Set the MinIO host port}:9000'
+      - '127.0.0.1:${MINIO_CONSOLE_PORT?Set the MinIO console host port}:9001'
     volumes:
       - minio-data:/data
     healthcheck:
@@ -92,7 +92,7 @@ services:
     environment:
       - HOST=0.0.0.0
       - PORT=8080
-      - AUTH_ORIGIN=${AUTH_ORIGIN:-http://localhost:8080}
+      - AUTH_ORIGIN=${AUTH_ORIGIN:?Set AUTH_ORIGIN to the published app origin}
       - AUTH_RP_ID=${AUTH_RP_ID:-localhost}
       - SESSION_SECRET=${SESSION_SECRET:?Set a high-entropy SESSION_SECRET of at least 32 bytes}
       - SMTP_HOST=${SMTP_HOST:-}
@@ -107,7 +107,7 @@ services:
       # Set APP_DATABASE_URL for URL-encoded credentials; use postgres:5432 as the host.
       - DATABASE_URL=${APP_DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-local-development-only}@postgres:5432/${POSTGRES_DB:-visomi}}
     ports:
-      - '127.0.0.1:${APP_PORT:-8080}:8080'
+      - '127.0.0.1:${APP_PORT:?Set the app host port}:8080'
     depends_on:
       database-init:
         condition: service_completed_successfully

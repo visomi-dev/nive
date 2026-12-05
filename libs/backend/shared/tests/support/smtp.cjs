@@ -5,7 +5,7 @@ const { SMTPServer } = require('smtp-server');
 
 // The isolated container's preload explicitly owns this test-only SMTP server.
 function startTestSmtp() {
-  if (process.env.VISOMI_E2E_CONTAINER !== 'true' || !process.env.VISOMI_E2E_TELEMETRY_DIR) {
+  if (process.env.E2E_CONTAINER !== 'true' || !process.env.E2E_TELEMETRY_DIR) {
     throw new Error('isolated_mailbox_required');
   }
 
@@ -20,7 +20,7 @@ function startTestSmtp() {
       });
       stream.on('end', () => {
         appendFileSync(
-          join(process.env.VISOMI_E2E_TELEMETRY_DIR, 'mailbox.jsonl'),
+          join(process.env.E2E_TELEMETRY_DIR, 'mailbox.jsonl'),
           `${JSON.stringify({ to: session.envelope.rcptTo[0].address, raw })}\n`,
         );
         callback();

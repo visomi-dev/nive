@@ -34,7 +34,7 @@ function localToday(): string {
     .join('-');
 }
 
-test('manages accounts and reconciles manual movements in a PIN vault', async ({ page }) => {
+test('manages accounts and reconciles manual movements in a PIN vault', { tag: '@personal' }, async ({ page }) => {
   await signup(page);
 
   await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();

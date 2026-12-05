@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { BrowserContext, Page, Request } from '@playwright/test';
-import { readMailCode } from '@visomi-stack/dev-testing';
 import { backupS3Client } from '@visomi-stack/dev-testing/s3';
 import { deviceProofSchema, serializeDataEnvelope, syncWriteSchema, type DataEnvelope } from '@visomi-stack/shared-db';
 import { Pool } from 'pg';
 import { io } from 'socket.io-client';
+import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
   createLedgerAccount,
@@ -71,7 +71,7 @@ async function replicaLedger(page: Page, objectId: string): Promise<{ pending?: 
 }
 
 async function objectFor(scopeId: string, objectId: string, envelope: DataEnvelope) {
-  const directory = process.env['VISOMI_E2E_TELEMETRY_DIR']!;
+  const directory = process.env['E2E_TELEMETRY_DIR']!;
   const [database, storage] = await Promise.all([
     readFile(join(directory, 'database.json'), 'utf8'),
     readFile(join(directory, 's3.json'), 'utf8'),
@@ -137,489 +137,488 @@ async function rejectLoginOnlyWatch(context: BrowserContext, origin: string) {
   }
 }
 
-test('backs up the personal ledger to private object storage and restores it only after recipient pairing', async ({
-  page,
-  context,
-  browser,
-  browserName,
-}, info) => {
-  // eslint-disable-next-line playwright/no-skipped-test
-  test.skip(
-    browserName !== 'chromium',
-    'Requires Chromium CDP and a virtual WebAuthn PRF authenticator for the recipient',
-  );
-  test.slow();
-
-  await context.setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.127.6' });
-
-  await context.addInitScript(() => {
-    Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
-  });
-
-  const note = 'SYNTHETIC_VAULT_BACKUP_SAME_NOTE';
-  const nextNote = `${note}_SECOND`;
-  const offlineNote = `${note}_WHILE_LOCKED`;
-  const pin = '048261';
-  let exposedSecret = false;
-  let uploads = 0;
-  const observe = (request: Request) => {
-    const payload = persistenceRequestBody(request);
-
-    exposedSecret ||= payload.includes(note) || /"048261"|"(?:pin|prf|methodId|secret)"\s*:/.test(payload);
-    uploads += Number(request.url().endsWith('/sync/push'));
-  };
-
-  page.on('request', observe);
-  const email = await signup(page);
-
-  await page.goto('/app/en/vault');
-
-  const panel = page.locator('app-vault-page');
-
-  await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
-
-  await panel.getByRole('button', { name: 'Set up my vault' }).click();
-
-  await panel.getByRole('button', { name: 'Use a PIN on this device' }).click();
-
-  await panel.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
-
-  await panel.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
-
-  await panel.getByRole('button', { name: 'Set up with PIN' }).click();
-
-  await saveRecoveryKey(page);
-
-  const workspace = new URL(page.url());
-  const objectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
-
-  await openPersonal(page).click();
-
-  await expect(page.getByRole('region', { name: 'Accounts and balances', exact: true })).toBeVisible();
-
-  await expect(vaultSync(page)).toHaveText('Vault synced');
-
-  await context.setOffline(true);
-
-  await createLedgerAccount(page, note);
-
-  await expect(page.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
-
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Waiting for backup');
-
-  const source = await replicaLedger(page, objectId);
-
-  expect(source.stored).toBeUndefined();
-  expect(source.pending).toBeDefined();
-  const [request] = await Promise.all([
-    page.waitForRequest((candidate) => candidate.url().endsWith('/sync/push')),
-    context.setOffline(false),
-  ]);
-  const uploaded = syncWriteSchema.parse(request.postDataJSON());
-
-  expect(uploaded.envelope).toEqual(source.pending);
-
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
-
-  const attemptsBeforePairing = uploads;
-
-  const committed = await replicaLedger(page, objectId);
-
-  expect(committed.stored).toEqual(uploaded.envelope);
-  expect(committed.pending).toBeUndefined();
-  const object = await objectFor(workspace.searchParams.get('scopeId')!, objectId, uploaded.envelope);
-
-  await page.goBack();
-
-  await panel.getByRole('link', { name: 'Link a device' }).click();
-
-  await expect(page.getByRole('status').filter({ hasText: 'Waiting for a link request…' })).toBeVisible();
-
-  const pairingUrl = page.url();
-  const recipientContext = await browser.newContext({
-    baseURL: info.project.use.baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.7' },
-  });
-  const outsiderContext = await browser.newContext({
-    baseURL: info.project.use.baseURL,
-    extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.8' },
-  });
-  const s3 = backupS3Client(object.endpoint);
-
-  try {
-    const recipient = await recipientContext.newPage();
-    const outsider = await outsiderContext.newPage();
-    const hints: unknown[] = [];
-    let vaultConnections = 0;
-
-    recipient.on('websocket', (socket) => {
-      socket.on('framereceived', ({ payload }) => {
-        if (typeof payload === 'string' && payload.startsWith('40/vault,')) {
-          vaultConnections++;
-        }
-
-        if (typeof payload === 'string' && payload.startsWith('42/vault,')) {
-          hints.push(JSON.parse(payload.slice('42/vault,'.length)));
-        }
-      });
-    });
-
-    recipient.on('request', observe);
-    const cdp = await recipientContext.newCDPSession(recipient);
-
-    await cdp.send('WebAuthn.enable');
-
-    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
-      options: {
-        protocol: 'ctap2',
-        transport: 'internal',
-        hasResidentKey: true,
-        hasUserVerification: true,
-        isUserVerified: true,
-        automaticPresenceSimulation: true,
-        hasPrf: true,
-      },
-    });
-
-    await signup(outsider);
-
-    const denied = outsider.waitForResponse((response) => response.url().endsWith('/private-resources/devices'));
-
-    await outsider.goto(workspace.href);
-
-    const deniedResponse = await denied;
-
-    expect(deniedResponse.status()).toBe(403);
-
-    await expect(outsider.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
-
-    await expect(openPersonal(outsider)).toHaveCount(0);
-
-    await outsider.goto(vaultUnlockUrl(workspace));
-
-    await expect(outsider.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
-
-    await expect(outsider.getByRole('button', { name: 'Use a passkey', exact: true })).toHaveCount(0);
-
-    await expect(openPersonal(outsider)).toHaveCount(0);
-
-    await passwordStart(recipient, email);
-
-    const code = await readMailCode(email);
-
-    await recipient.getByLabel('Verification code', { exact: true }).fill(code);
-
-    await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
-
-    await recipient.goto('/app/en/security/passkeys');
-
-    await recipient.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-    await expect(recipient.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
-
-    const ids = async () => {
-      const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-
-      return result.credentials.map((c) => c.credentialId);
-    };
-    const registered = await ids();
-
-    expect(registered).toHaveLength(1);
-
-    await recipient.goto(workspace.href);
-
-    await expect(recipient.getByText(/To open the vault in this browser/)).toBeVisible();
-
-    await expect(openPersonal(recipient)).toHaveCount(0);
-
-    await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
-
-    await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
-
-    const pullPath = new URL(request.url()).pathname.replace(/\/push$/, '/pull');
-    const loginOnlyStatus = await recipient.evaluate(async (path) => {
-      const session = await fetch('/api/auth/session');
-      const raw: unknown = await session.json();
-      const { csrfToken } = raw as { csrfToken: string };
-      const response = await fetch(path, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
-        body: JSON.stringify({ protocol: 1, head: { cursor: 0, checkpoint: null } }),
-      });
-
-      return response.status;
-    }, pullPath);
-
-    expect(loginOnlyStatus).toBe(403);
-
-    await rejectLoginOnlyWatch(recipientContext, workspace.origin);
-
-    await waitForRequestWindow();
-
-    await recipient.getByRole('link', { name: 'Link a device' }).click();
-
-    await expect(recipient).toHaveURL(pairingUrl);
-
-    await recipient.evaluate(() => {
-      const original = navigator.credentials.get.bind(navigator.credentials);
-
-      Object.defineProperty(navigator.credentials, 'get', {
-        configurable: true,
-        value: async () => {
-          Object.defineProperty(navigator.credentials, 'get', { configurable: true, value: original });
-
-          throw new DOMException('Synthetic cancellation', 'NotAllowedError');
-        },
-      });
-    });
-
-    await recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click();
-
-    await expect(recipient.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
-
-    const afterCancellation = await ids();
-
-    expect(afterCancellation).toEqual(registered);
-    const publish = () =>
-      Promise.all([
-        recipient.waitForResponse((response) => response.url().endsWith('/devices/pairing')),
-        recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click(),
-      ]);
-    const [publication] = await publish();
-
-    expect(publication.ok()).toBe(true);
-    const original = deviceProofSchema.parse(publication.request().postDataJSON());
-    const displayedCode = recipient.getByRole('status', { name: /^Pairing code, / });
-
-    await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
-
-    await recipient.reload();
-
-    const restart = recipient.getByRole('button', { name: 'Start again', exact: true });
-
-    await expect(restart).toBeVisible();
-
-    await expect(displayedCode).toHaveCount(0);
-
-    await restart.click();
-
-    const [retryPublication] = await publish();
-
-    expect(retryPublication.ok()).toBe(true);
-    const afterRestart = await ids();
-
-    expect(afterRestart).toEqual(registered);
-    const proof = deviceProofSchema.parse(retryPublication.request().postDataJSON());
-    const devicePath = new URL(retryPublication.url());
-
-    expect(proof.requestId).not.toBe(original.requestId);
-    expect(proof.deviceId).toBe(original.deviceId);
-
-    const readPairing = await outsiderContext.request.get(`${devicePath.href}/${proof.requestId}`);
-    const outsiderRequests = await outsiderContext.request.get('/api/vault/pairing-requests');
-    const outsiderPending = await outsiderRequests.json();
-
-    expect(readPairing.ok()).toBe(false);
-    expect(outsiderRequests.ok()).toBe(true);
-    expect(outsiderPending).toEqual([]);
-
-    await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
-
-    await expect(recipient.getByLabel('Pairing request', { exact: true })).toHaveCount(0);
-
-    const deniedDelivery = await recipientContext.request.get(
-      devicePath.href.replace(/\/pairing$/, `/${proof.deviceId}/delivery`),
+test(
+  'backs up the personal ledger to private object storage and restores it only after recipient pairing',
+  { tag: '@backup' },
+  async ({ page, context, browser, browserName }, info) => {
+    // eslint-disable-next-line playwright/no-skipped-test
+    test.skip(
+      browserName !== 'chromium',
+      'Requires Chromium CDP and a virtual WebAuthn PRF authenticator for the recipient',
     );
+    test.slow();
 
-    expect(deniedDelivery.status()).toBe(404);
+    await context.setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.127.6' });
 
-    await expect(recipient.getByRole('link', { name: 'Open vault' })).toHaveCount(0);
+    await context.addInitScript(() => {
+      Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
+    });
 
-    await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+    const note = 'SYNTHETIC_VAULT_BACKUP_SAME_NOTE';
+    const nextNote = `${note}_SECOND`;
+    const offlineNote = `${note}_WHILE_LOCKED`;
+    const pin = '048261';
+    let exposedSecret = false;
+    let uploads = 0;
+    const observe = (request: Request) => {
+      const payload = persistenceRequestBody(request);
 
-    await page
-      .getByRole('link', { name: 'Review request', exact: true })
-      .and(page.locator(`[href$="requestId=${proof.requestId}"]`))
-      .click();
-
-    const pairingCode = await displayedCode.innerText();
-
-    await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
-
-    await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
-
-    await page.getByRole('button', { name: 'Approve this device' }).click();
-
-    await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
-
-    await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
-
-    await expect(recipient.getByRole('link', { name: 'Open vault' })).toBeVisible({ timeout: 25_000 });
-
-    const replace = async (body: string) => {
-      const result = await s3('PUT', object.key, body);
-
-      await result.body?.cancel();
+      exposedSecret ||= payload.includes(note) || /"048261"|"(?:pin|prf|methodId|secret)"\s*:/.test(payload);
+      uploads += Number(request.url().endsWith('/sync/push'));
     };
 
-    await replace(object.wire.slice(1));
+    page.on('request', observe);
+    const email = await signup(page);
 
-    const [failed] = await Promise.all([
-      recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
-      recipient.getByRole('link', { name: 'Open vault' }).click(),
-    ]);
+    await page.goto('/app/en/vault');
 
-    await expect(recipient).toHaveURL(workspace.href);
+    const panel = page.locator('app-vault-page');
 
-    expect(failed.status()).toBe(503);
+    await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
 
-    await expect(
-      recipient.getByText('We couldn’t verify the encrypted backup. Your local data is unchanged. Try again later.'),
-    ).toBeVisible();
+    await panel.getByRole('button', { name: 'Set up my vault' }).click();
 
-    await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+    await panel.getByRole('button', { name: 'Use a PIN on this device' }).click();
 
-    await replace(object.wire);
+    await panel.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    const retry = recipient.getByRole('button', { name: 'Retry Vault sync' });
+    await panel.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
 
-    await expect(retry).toBeVisible();
+    await panel.getByRole('button', { name: 'Set up with PIN' }).click();
 
-    const [download] = await Promise.all([
-      recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
-      retry.click(),
-    ]);
+    await saveRecoveryKey(page);
 
-    expect(download.ok()).toBe(true);
-
-    await openPersonal(recipient).click();
-
-    await expect(ledgerAccount(recipient, note)).toBeVisible();
-
-    const restored = await replicaLedger(recipient, objectId);
-
-    expect(restored.stored).toEqual(uploaded.envelope);
-    expect(restored.pending).toBeUndefined();
-
-    await expect.poll(() => vaultConnections).toBeGreaterThan(0);
-
-    await page.goto(workspace.href);
-
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+    const workspace = new URL(page.url());
+    const objectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
     await openPersonal(page).click();
 
-    await expect(ledgerAccount(page, note)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Accounts and balances', exact: true })).toBeVisible();
 
-    await recipient.setViewportSize({ width: 390, height: 844 });
+    await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    const indicator = recipient.locator('app-vault-sync-indicator');
-    const indicatorStatus = indicator.getByRole('status');
-    const recipientUrl = recipient.url();
+    await context.setOffline(true);
 
-    await expect(indicatorStatus).toHaveText('Vault synced');
+    await createLedgerAccount(page, note);
 
-    const originalBox = await indicator.boundingBox();
-    let releasePull!: () => void;
-    const paused = new Promise<void>((resolve) => {
-      releasePull = resolve;
+    await expect(page.getByText('Saved on this device. Waiting for backup.')).toBeVisible();
+
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Waiting for backup');
+
+    const source = await replicaLedger(page, objectId);
+
+    expect(source.stored).toBeUndefined();
+    expect(source.pending).toBeDefined();
+    const [request] = await Promise.all([
+      page.waitForRequest((candidate) => candidate.url().endsWith('/sync/push')),
+      context.setOffline(false),
+    ]);
+    const uploaded = syncWriteSchema.parse(request.postDataJSON());
+
+    expect(uploaded.envelope).toEqual(source.pending);
+
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+
+    const attemptsBeforePairing = uploads;
+
+    const committed = await replicaLedger(page, objectId);
+
+    expect(committed.stored).toEqual(uploaded.envelope);
+    expect(committed.pending).toBeUndefined();
+    const object = await objectFor(workspace.searchParams.get('scopeId')!, objectId, uploaded.envelope);
+
+    await page.goBack();
+
+    await panel.getByRole('link', { name: 'Link a device' }).click();
+
+    await expect(page.getByRole('status').filter({ hasText: 'Waiting for a link request…' })).toBeVisible();
+
+    const pairingUrl = page.url();
+    const recipientContext = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.7' },
     });
-
-    await recipient.route('**/sync/pull', async (route) => {
-      await paused;
-
-      await route.continue();
+    const outsiderContext = await browser.newContext({
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.8' },
     });
+    const s3 = backupS3Client(object.endpoint);
 
     try {
-      await publishLedgerAccount(page, nextNote);
+      const recipient = await recipientContext.newPage();
+      const outsider = await outsiderContext.newPage();
+      const hints: unknown[] = [];
+      let vaultConnections = 0;
 
-      await expect.poll(() => hints).toEqual([['vault:changed', 2]]);
+      recipient.on('websocket', (socket) => {
+        socket.on('framereceived', ({ payload }) => {
+          if (typeof payload === 'string' && payload.startsWith('40/vault,')) {
+            vaultConnections++;
+          }
+
+          if (typeof payload === 'string' && payload.startsWith('42/vault,')) {
+            hints.push(JSON.parse(payload.slice('42/vault,'.length)));
+          }
+        });
+      });
+
+      recipient.on('request', observe);
+      const cdp = await recipientContext.newCDPSession(recipient);
+
+      await cdp.send('WebAuthn.enable');
+
+      const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+        options: {
+          protocol: 'ctap2',
+          transport: 'internal',
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+          hasPrf: true,
+        },
+      });
+
+      await signup(outsider);
+
+      const denied = outsider.waitForResponse((response) => response.url().endsWith('/private-resources/devices'));
+
+      await outsider.goto(workspace.href);
+
+      const deniedResponse = await denied;
+
+      expect(deniedResponse.status()).toBe(403);
+
+      await expect(outsider.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
+
+      await expect(openPersonal(outsider)).toHaveCount(0);
+
+      await outsider.goto(vaultUnlockUrl(workspace));
+
+      await expect(outsider.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
+
+      await expect(outsider.getByRole('button', { name: 'Use a passkey', exact: true })).toHaveCount(0);
+
+      await expect(openPersonal(outsider)).toHaveCount(0);
+
+      await passwordStart(recipient, email);
+
+      const code = await readMailCode(email);
+
+      await recipient.getByLabel('Verification code', { exact: true }).fill(code);
+
+      await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+
+      await recipient.goto('/app/en/security/passkeys');
+
+      await recipient.getByRole('button', { name: 'Add a passkey', exact: true }).click();
+
+      await expect(recipient.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+
+      const ids = async () => {
+        const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+
+        return result.credentials.map((c) => c.credentialId);
+      };
+      const registered = await ids();
+
+      expect(registered).toHaveLength(1);
+
+      await recipient.goto(workspace.href);
+
+      await expect(recipient.getByText(/To open the vault in this browser/)).toBeVisible();
+
+      await expect(openPersonal(recipient)).toHaveCount(0);
+
+      await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
+
+      await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+
+      const pullPath = new URL(request.url()).pathname.replace(/\/push$/, '/pull');
+      const loginOnlyStatus = await recipient.evaluate(async (path) => {
+        const session = await fetch('/api/auth/session');
+        const raw: unknown = await session.json();
+        const { csrfToken } = raw as { csrfToken: string };
+        const response = await fetch(path, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+          body: JSON.stringify({ protocol: 1, head: { cursor: 0, checkpoint: null } }),
+        });
+
+        return response.status;
+      }, pullPath);
+
+      expect(loginOnlyStatus).toBe(403);
+
+      await rejectLoginOnlyWatch(recipientContext, workspace.origin);
+
+      await waitForRequestWindow();
+
+      await recipient.getByRole('link', { name: 'Link a device' }).click();
+
+      await expect(recipient).toHaveURL(pairingUrl);
+
+      await recipient.evaluate(() => {
+        const original = navigator.credentials.get.bind(navigator.credentials);
+
+        Object.defineProperty(navigator.credentials, 'get', {
+          configurable: true,
+          value: async () => {
+            Object.defineProperty(navigator.credentials, 'get', { configurable: true, value: original });
+
+            throw new DOMException('Synthetic cancellation', 'NotAllowedError');
+          },
+        });
+      });
+
+      await recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click();
+
+      await expect(recipient.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
+
+      const afterCancellation = await ids();
+
+      expect(afterCancellation).toEqual(registered);
+      const publish = () =>
+        Promise.all([
+          recipient.waitForResponse((response) => response.url().endsWith('/devices/pairing')),
+          recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click(),
+        ]);
+      const [publication] = await publish();
+
+      expect(publication.ok()).toBe(true);
+      const original = deviceProofSchema.parse(publication.request().postDataJSON());
+      const displayedCode = recipient.getByRole('status', { name: /^Pairing code, / });
+
+      await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
+
+      await recipient.reload();
+
+      const restart = recipient.getByRole('button', { name: 'Start again', exact: true });
+
+      await expect(restart).toBeVisible();
+
+      await expect(displayedCode).toHaveCount(0);
+
+      await restart.click();
+
+      const [retryPublication] = await publish();
+
+      expect(retryPublication.ok()).toBe(true);
+      const afterRestart = await ids();
+
+      expect(afterRestart).toEqual(registered);
+      const proof = deviceProofSchema.parse(retryPublication.request().postDataJSON());
+      const devicePath = new URL(retryPublication.url());
+
+      expect(proof.requestId).not.toBe(original.requestId);
+      expect(proof.deviceId).toBe(original.deviceId);
+
+      const readPairing = await outsiderContext.request.get(`${devicePath.href}/${proof.requestId}`);
+      const outsiderRequests = await outsiderContext.request.get('/api/vault/pairing-requests');
+      const outsiderPending = await outsiderRequests.json();
+
+      expect(readPairing.ok()).toBe(false);
+      expect(outsiderRequests.ok()).toBe(true);
+      expect(outsiderPending).toEqual([]);
+
+      await expect(displayedCode).toHaveText(/^[0-9]{4} [0-9]{4}$/);
+
+      await expect(recipient.getByLabel('Pairing request', { exact: true })).toHaveCount(0);
+
+      const deniedDelivery = await recipientContext.request.get(
+        devicePath.href.replace(/\/pairing$/, `/${proof.deviceId}/delivery`),
+      );
+
+      expect(deniedDelivery.status()).toBe(404);
+
+      await expect(recipient.getByRole('link', { name: 'Open vault' })).toHaveCount(0);
+
+      await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+
+      await page
+        .getByRole('link', { name: 'Review request', exact: true })
+        .and(page.locator(`[href$="requestId=${proof.requestId}"]`))
+        .click();
+
+      const pairingCode = await displayedCode.innerText();
+
+      await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
+
+      await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+
+      await page.getByRole('button', { name: 'Approve this device' }).click();
+
+      await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
+
+      await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
+
+      await expect(recipient.getByRole('link', { name: 'Open vault' })).toBeVisible({ timeout: 25_000 });
+
+      const replace = async (body: string) => {
+        const result = await s3('PUT', object.key, body);
+
+        await result.body?.cancel();
+      };
+
+      await replace(object.wire.slice(1));
+
+      const [failed] = await Promise.all([
+        recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
+        recipient.getByRole('link', { name: 'Open vault' }).click(),
+      ]);
+
+      await expect(recipient).toHaveURL(workspace.href);
+
+      expect(failed.status()).toBe(503);
+
+      await expect(
+        recipient.getByText('We couldn’t verify the encrypted backup. Your local data is unchanged. Try again later.'),
+      ).toBeVisible();
+
+      await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
+
+      await replace(object.wire);
+
+      const retry = recipient.getByRole('button', { name: 'Retry Vault sync' });
+
+      await expect(retry).toBeVisible();
+
+      const [download] = await Promise.all([
+        recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
+        retry.click(),
+      ]);
+
+      expect(download.ok()).toBe(true);
+
+      await openPersonal(recipient).click();
 
       await expect(ledgerAccount(recipient, note)).toBeVisible();
 
-      await expect(ledgerAccount(recipient, nextNote)).toHaveCount(0);
+      const restored = await replicaLedger(recipient, objectId);
 
-      await expect(replicaLedger(recipient, objectId)).resolves.toEqual(restored);
+      expect(restored.stored).toEqual(uploaded.envelope);
+      expect(restored.pending).toBeUndefined();
 
-      await expect(indicatorStatus).toHaveText('Syncing Vault…');
+      await expect.poll(() => vaultConnections).toBeGreaterThan(0);
+
+      await page.goto(workspace.href);
+
+      await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+      await openPersonal(page).click();
+
+      await expect(ledgerAccount(page, note)).toBeVisible();
+
+      await recipient.setViewportSize({ width: 390, height: 844 });
+
+      const indicator = recipient.locator('app-vault-sync-indicator');
+      const indicatorStatus = indicator.getByRole('status');
+      const recipientUrl = recipient.url();
+
+      await expect(indicatorStatus).toHaveText('Vault synced');
+
+      const originalBox = await indicator.boundingBox();
+      let releasePull!: () => void;
+      const paused = new Promise<void>((resolve) => {
+        releasePull = resolve;
+      });
+
+      await recipient.route('**/sync/pull', async (route) => {
+        await paused;
+
+        await route.continue();
+      });
+
+      try {
+        await publishLedgerAccount(page, nextNote);
+
+        await expect.poll(() => hints).toEqual([['vault:changed', 2]]);
+
+        await expect(ledgerAccount(recipient, note)).toBeVisible();
+
+        await expect(ledgerAccount(recipient, nextNote)).toHaveCount(0);
+
+        await expect(replicaLedger(recipient, objectId)).resolves.toEqual(restored);
+
+        await expect(indicatorStatus).toHaveText('Syncing Vault…');
+
+        await expect(indicator.boundingBox()).resolves.toEqual(originalBox);
+      } finally {
+        releasePull();
+      }
+
+      await expect(ledgerAccount(recipient, nextNote)).toBeVisible();
+
+      await expect(indicatorStatus).toHaveText('Vault synced');
 
       await expect(indicator.boundingBox()).resolves.toEqual(originalBox);
+
+      await expect(recipient).toHaveURL(recipientUrl);
+
+      await recipient.unroute('**/sync/pull');
+
+      const prior = await replicaLedger(recipient, objectId);
+
+      expect(prior.stored?.context.revision).toBe(2);
+
+      const connectionsBeforeLock = vaultConnections;
+
+      await recipient.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+
+      await expect(recipient.getByRole('button', { name: 'Unlock with vault passkey' })).toBeVisible();
+
+      await publishLedgerAccount(page, offlineNote);
+
+      await expect(ledgerAccount(recipient, note)).toHaveCount(0);
+
+      await expect(replicaLedger(recipient, objectId)).resolves.toEqual(prior);
+
+      expect(hints).toEqual([['vault:changed', 2]]);
+
+      await recipient.getByRole('button', { name: 'Unlock with vault passkey' }).click();
+
+      await expect(ledgerAccount(recipient, offlineNote)).toBeVisible();
+
+      await expect.poll(() => vaultConnections).toBeGreaterThan(connectionsBeforeLock);
+
+      await expect(indicatorStatus).toHaveText('Vault synced');
+
+      // The localized offline reopen starts a separate visit after the accelerated linking and live-sync journey.
+      await waitForRequestWindow();
+
+      await recipient.route('**/sync/pull', (route) => route.abort());
+
+      const localized = workspace.href.replace('/app/en/', '/app/es/');
+      const localizedDocument = await recipient.goto(localized);
+
+      expect(localizedDocument?.status()).toBe(200);
+
+      await expect(recipient).toHaveURL(vaultUnlockUrl(localized));
+
+      await expect(recipient.getByRole('heading', { name: 'Abre tu bóveda', level: 1 })).toBeVisible();
+
+      await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
+
+      const locked = recipient.getByRole('region', { name: 'Abre tu bóveda', exact: true });
+
+      await expect(locked.getByText('Usa tu llave de acceso para ver tus datos.', { exact: true })).toBeVisible();
+
+      await locked.getByRole('button', { name: 'Usar passkey', exact: true }).click();
+
+      await expectLedgerAccount(recipient, offlineNote);
+
+      await expect(openPersonal(recipient)).toBeVisible();
+
+      await expect(recipient.locator('header').getByRole('button', { name: /bloquear/i })).toHaveCount(0);
+
+      const fits = await recipient.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+
+      expect(fits).toBe(true);
+
+      expect(uploads).toBe(attemptsBeforePairing + 2);
+      expect(exposedSecret).toBe(false);
     } finally {
-      releasePull();
+      await Promise.all([recipientContext.close(), outsiderContext.close()]);
     }
-
-    await expect(ledgerAccount(recipient, nextNote)).toBeVisible();
-
-    await expect(indicatorStatus).toHaveText('Vault synced');
-
-    await expect(indicator.boundingBox()).resolves.toEqual(originalBox);
-
-    await expect(recipient).toHaveURL(recipientUrl);
-
-    await recipient.unroute('**/sync/pull');
-
-    const prior = await replicaLedger(recipient, objectId);
-
-    expect(prior.stored?.context.revision).toBe(2);
-
-    const connectionsBeforeLock = vaultConnections;
-
-    await recipient.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-
-    await expect(recipient.getByRole('button', { name: 'Unlock with vault passkey' })).toBeVisible();
-
-    await publishLedgerAccount(page, offlineNote);
-
-    await expect(ledgerAccount(recipient, note)).toHaveCount(0);
-
-    await expect(replicaLedger(recipient, objectId)).resolves.toEqual(prior);
-
-    expect(hints).toEqual([['vault:changed', 2]]);
-
-    await recipient.getByRole('button', { name: 'Unlock with vault passkey' }).click();
-
-    await expect(ledgerAccount(recipient, offlineNote)).toBeVisible();
-
-    await expect.poll(() => vaultConnections).toBeGreaterThan(connectionsBeforeLock);
-
-    await expect(indicatorStatus).toHaveText('Vault synced');
-
-    // The localized offline reopen starts a separate visit after the accelerated linking and live-sync journey.
-    await waitForRequestWindow();
-
-    await recipient.route('**/sync/pull', (route) => route.abort());
-
-    const localized = workspace.href.replace('/app/en/', '/app/es/');
-    const localizedDocument = await recipient.goto(localized);
-
-    expect(localizedDocument?.status()).toBe(200);
-
-    await expect(recipient).toHaveURL(vaultUnlockUrl(localized));
-
-    await expect(recipient.getByRole('heading', { name: 'Abre tu bóveda', level: 1 })).toBeVisible();
-
-    await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
-
-    const locked = recipient.getByRole('region', { name: 'Abre tu bóveda', exact: true });
-
-    await expect(locked.getByText('Usa tu llave de acceso para ver tus datos.', { exact: true })).toBeVisible();
-
-    await locked.getByRole('button', { name: 'Usar passkey', exact: true }).click();
-
-    await expectLedgerAccount(recipient, offlineNote);
-
-    await expect(openPersonal(recipient)).toBeVisible();
-
-    await expect(recipient.locator('header').getByRole('button', { name: /bloquear/i })).toHaveCount(0);
-
-    const fits = await recipient.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-
-    expect(fits).toBe(true);
-
-    expect(uploads).toBe(attemptsBeforePairing + 2);
-    expect(exposedSecret).toBe(false);
-  } finally {
-    await Promise.all([recipientContext.close(), outsiderContext.close()]);
-  }
-});
+  },
+);

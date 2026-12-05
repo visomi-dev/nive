@@ -58,7 +58,7 @@ database operator's retention policy.
 
 ## Release transition and reversal
 
-Before upstream review, `VISOMI_VISIT_ANALYTICS` gated both the gateway collector and
+Before upstream review, a retired visit analytics toggle gated both the gateway collector and
 the Astro entrypoint. It appeared in the example environment, gateway and
 Astro runtime, browser fixtures and this contract. It was absent from Railway
 configuration and Angular. The gateway used `BROWSER_TELEMETRY_ORIGIN` for

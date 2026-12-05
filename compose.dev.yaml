@@ -1,7 +1,7 @@
 # Explicit development overlay; compiled runtime images keep their normal startup.
 services:
   app:
-    image: localhost/visomi-live-reload:local
+    image: localhost/${COMPOSE_PROJECT_NAME}-live-reload:local
     build:
       target: development
     environment:
@@ -9,9 +9,9 @@ services:
       NX_DAEMON: 'false'
       NX_ISOLATE_PLUGINS: 'false'
       HUSKY: '0'
-      NIVE_LOCAL_AGENT: ${NIVE_LOCAL_AGENT:-0}
+      LOCAL_AGENT: ${LOCAL_AGENT:-0}
     ports:
-      - '127.0.0.1:${MAILPIT_PORT:-18025}:8025'
+      - '127.0.0.1:${MAILPIT_PORT:?Use pnpm dev:compose to select a Mailpit port}:8025'
     volumes:
       # A directory mount also observes editors that save files by atomic rename.
       - .:/workspace:Z

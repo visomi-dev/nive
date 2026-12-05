@@ -1,7 +1,7 @@
 import { expect, signup, test } from './support/fixtures';
 import { firstDocument } from './support/session-reload';
 
-test('keeps the session when opening Home from another site and reloading', async ({ page }) => {
+test('keeps the session when opening Home from another site and reloading', { tag: '@session' }, async ({ page }) => {
   await signup(page);
 
   const home = new URL('/app/en/home', page.url()).href;

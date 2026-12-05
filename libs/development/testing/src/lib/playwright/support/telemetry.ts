@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-export async function readTelemetry(directory = process.env.VISOMI_E2E_TELEMETRY_DIR) {
+export async function readTelemetry(directory = process.env.E2E_TELEMETRY_DIR) {
   if (!directory) {
     throw new Error('Missing isolated telemetry directory');
   }

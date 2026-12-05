@@ -1,7 +1,7 @@
 import { defineConfig, triggers } from 'cf/config';
 
-const publicHost = process.env['NIVE_PUBLIC_HOST'] ?? 'nive.example.invalid';
-const publicZone = process.env['NIVE_PUBLIC_ZONE'] ?? 'example.invalid';
+const publicHost = process.env['PUBLIC_HOST'] ?? 'nive.example.invalid';
+const publicZone = process.env['PUBLIC_ZONE'] ?? 'example.invalid';
 
 export default defineConfig({
   worker: {

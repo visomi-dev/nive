@@ -5,6 +5,19 @@ contracts. Keep environment inventories, hosting-provider details, resource IDs,
 regions, private endpoints, dashboard links and access instructions in private
 operational records rather than public documentation.
 
+## Rename before the next deploy
+
+Update the shared Railway variables and edge configuration inputs before the next deploy.
+
+| Previous variable       | New variable           |
+| ----------------------- | ---------------------- |
+| `NIVE_JAEGER_HTPASSWD`  | `JAEGER_HTPASSWD_LINE` |
+| `NIVE_OTLP_AUTH_HEADER` | `OTLP_AUTH_HEADER`     |
+| `NIVE_PUBLIC_HOST`      | `PUBLIC_HOST`          |
+| `NIVE_PUBLIC_ZONE`      | `PUBLIC_ZONE`          |
+
+The Jaeger service receives `JAEGER_HTPASSWD` from the shared `JAEGER_HTPASSWD_LINE` value.
+
 ## Build and runtime
 
 The repository-root `Dockerfile` defaults to `APP_NAME=web-gateway`. Its Nx build
@@ -43,8 +56,9 @@ activation requirements.
    current head. The verification job uses full Git history.
 2. `nx affected` selects lint, type checks, generated-email checks, builds, unit
    tests, and isolated PostgreSQL integration tests from that shared range.
-3. The same range selects an E2E project matrix and the production-container
-   check. Each selected E2E project builds its own required artifacts.
+3. Pull requests select E2E spec files within the affected Nx projects. Pushes
+   to `main` run every E2E suite. Each selected E2E project builds its required
+   artifacts. The production-container check uses the affected Nx projects.
 4. The container task builds the complete gateway image, checks public routes
    and CSS, runs it with a read-only filesystem and temporary `/tmp`, verifies
    its unprivileged user and absence of build tools, and checks SIGTERM exit.
@@ -250,9 +264,9 @@ new random password of at least 32 bytes for the `gateway` receiver identity.
 Generate both values from that same password in a private process and save them
 as production shared variables in Railway.
 
-- `NIVE_JAEGER_HTPASSWD` contains one bcrypt htpasswd line of the form
+- `JAEGER_HTPASSWD_LINE` contains one bcrypt htpasswd line of the form
   `gateway:<bcrypt hash>`, without a trailing newline.
-- `NIVE_OTLP_AUTH_HEADER` contains `authorization=` followed by the
+- `OTLP_AUTH_HEADER` contains `authorization=` followed by the
   URI-encoded string `Basic <base64 of gateway:password>`. Encode the entire
   Basic credential value, including the space.
 
@@ -295,9 +309,9 @@ context are preserved. SSR engines are scoped to each composed application and
 rendered responses are not cached, including when a parent owns Helmet.
 
 Run the checked-in migrations as an explicit release step before enabling the
-database-backed service. Compose uses the `database-init` image. Railway uses
-the checked-in SQL and Node migrator packaged in the production image, without
-Drizzle Kit or Nx. Gateway startup does not run migrations. Email verification
+database-backed service. Compose uses the `database-init` image. Railway's gateway
+pre-deploy command runs `migrate.mjs` with the migration history bundled in the
+production image. Gateway startup does not run migrations. Email verification
 needs SMTP configuration. See the [API guide](../apps/web/api/README.md) and
 [database initialization](development.md#container-database-initialization).
 

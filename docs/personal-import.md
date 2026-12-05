@@ -10,28 +10,30 @@ source locators and replay receipts. It does not receive or retain the original 
 
 From the checkout, use the repository's Node and pnpm versions and rootless Podman Compose. The
 commands below use a unique project and allocate loopback ports for the database and test mailbox.
-Choose an available gateway port and keep this shell for cleanup. The runtime requires port 43871.
+Use the checkout's gateway port and keep this shell for cleanup. The local runtime itself uses port 43871.
 
 ```sh
 pnpm install --frozen-lockfile
 NX_DAEMON=false pnpm nx run-many -t build -p web-gateway personal-runtime
 project="nive-import-$(date +%s)-$$"
 fixture="docs/fixtures/import-test.compose.yaml"
+gateway_port=$(pnpm --silent ports dev)
+pnpm --silent ports --check dev
 podman compose -p "$project" -f "$fixture" up -d --wait
 pg_port=$(podman compose -p "$project" -f "$fixture" port postgres 5432)
 smtp_port=$(podman compose -p "$project" -f "$fixture" port mail 1025)
 podman compose -p "$project" -f "$fixture" port mail 8025
 db_url="postgresql://local_agent_fixture:synthetic-compose-only@127.0.0.1:${pg_port##*:}/local_agent_test"
 DATABASE_URL="$db_url" NX_DAEMON=false pnpm nx run backend-db:db-migrate
-env -i PATH="$PATH" NODE_ENV=development NIVE_LOCAL_AGENT=1 HOST=127.0.0.1 PORT=18184 \
-  AUTH_ORIGIN=http://localhost:18184 AUTH_RP_ID=localhost \
+env -i PATH="$PATH" NODE_ENV=development LOCAL_AGENT=1 HOST=127.0.0.1 PORT="$gateway_port" \
+  AUTH_ORIGIN="http://localhost:$gateway_port" AUTH_RP_ID=localhost \
   DATABASE_URL="$db_url" SESSION_SECRET=synthetic-import-only-session-secret-32-bytes \
   SMTP_HOST=127.0.0.1 SMTP_PORT="${smtp_port##*:}" SMTP_FROM=auth@example.test \
   SMTP_ALLOW_INSECURE_LOCAL=true node dist/apps/web/gateway/main.js
 ```
 
-Create a synthetic account at `http://localhost:18184/app/en/auth/sign-up` (or
-`/app/es/auth/sign-up`) using an `example.test` email. Retrieve its verification code from the
+Open `/app/en/auth/sign-up` (or `/app/es/auth/sign-up`) on the gateway origin and
+create a synthetic account with an `example.test` email. Retrieve its verification code from the
 loopback Mailpit port printed above. On the welcome page select **Bring my transactions**.
 Choose **Import in Nive** for CSV or CFDI files on this device, or **Use my agent** on the desktop
 local preview. **Start without files** leaves the guided steps. You can return through
@@ -41,7 +43,7 @@ locked vault before continuing.
 ## Select documents in Codex
 
 1. Configure the local `nive` MCP entry in Codex as shown in the [runtime guide](personal-runtime.md).
-   Set its `NIVE_WEB_ORIGIN` to `http://localhost:18184` and start a Codex session on the same
+   Set its `NIVE_WEB_ORIGIN` to the gateway origin and start a Codex session on the same
    computer as the Nive tab. Open your vault with its configured PIN or passkey. In **Local runtime**,
    enter the one-time code from the private runtime directory, confirm consent and pair. Select
    **Prepare import proposals** and click **Authorize for 15 minutes**. You can close the tab during this window. Keep

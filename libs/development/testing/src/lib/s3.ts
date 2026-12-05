@@ -45,7 +45,8 @@ export function backupS3Client(endpoint: string, cancellation?: AbortSignal) {
 export async function testBackupS3(compose: TestCompose, signal?: AbortSignal) {
   signal?.throwIfAborted();
 
-  await runTestCompose(compose, ['up', '-d', 'vault-s3'], signal);
+  // Let Compose finish creating the service before the owner can tear the project down.
+  await runTestCompose(compose, ['up', '-d', 'vault-s3']);
 
   const result = await runTestCompose(compose, ['port', 'vault-s3', '8333'], signal);
   const port = /^(?:127\.0\.0\.1:)?(\d+)$/.exec(result.stdout.trim())?.[1];

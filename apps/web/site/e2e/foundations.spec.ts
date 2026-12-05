@@ -4,139 +4,152 @@ function route(locale = 'en') {
   return `/${locale}/`;
 }
 
-test('shows a localized 404 with the foundations theme and a working way home on mobile', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+test(
+  'shows a localized 404 with the foundations theme and a working way home on mobile',
+  { tag: '@shell' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
 
-  await page.emulateMedia({ colorScheme: 'light' });
+    await page.emulateMedia({ colorScheme: 'light' });
 
-  const response = await page.goto('/es/missing-review-page/');
+    const response = await page.goto('/es/missing-review-page/');
 
-  expect(response?.status()).toBe(404);
+    expect(response?.status()).toBe(404);
 
-  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página no encontrada');
-
-  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-family', /Manrope/);
-
-  const theme = page.getByRole('button', { name: 'Modo oscuro' });
-
-  await expect(theme).toBeEnabled();
-
-  await theme.focus();
-
-  await page.keyboard.press('Enter');
-
-  await expect(theme).toHaveAttribute('aria-pressed', 'true');
-
-  const fitsViewport = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-
-  expect(fitsViewport).toBe(true);
-
-  await page.getByRole('link', { name: 'Ir al inicio' }).click();
-
-  await expect(page).toHaveURL(/\/es\/$/);
-});
-
-for (const locale of ['en', 'es']) {
-  test(`renders ${locale} through Express and loads assets without errors`, async ({ page, request }, info) => {
-    const path = route(locale);
-    const title = locale === 'en' ? 'Life moves. Your money makes sense.' : 'Tus finanzas, más claras. Tu vida cambia.';
-    const response = await request.get(path);
-    const markup = await response.text();
-
-    expect(response.status()).toBe(200);
-    expect(markup).toContain(`<html lang="${locale}"`);
-    expect(markup).toContain(title);
-    const errors: string[] = [];
-
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('console', (message) => {
-      if (message.type() === 'error') {
-        errors.push(message.text());
-      }
-    });
-
-    await page.goto(path);
-
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
-
-    await page.evaluate(() => document.fonts.ready);
-
-    await expect(page.locator('body')).toHaveCSS('font-family', /Manrope/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Página no encontrada');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-family', /Manrope/);
 
-    await page.reload();
+    const theme = page.getByRole('button', { name: 'Modo oscuro' });
 
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(theme).toBeEnabled();
 
-    expect(errors).toEqual([]);
-    expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
-    expect(response.headers()['content-security-policy']).not.toContain("'unsafe-inline'");
-    const missing0 = await request.get('/api/missing');
+    await theme.focus();
 
-    expect(missing0.status()).toBe(404);
-    const missing1 = await request.get('/app/es/missing');
+    await page.keyboard.press('Enter');
 
-    expect(missing1.status()).toBe(404);
-    const missing2 = await request.get('/missing/');
+    await expect(theme).toHaveAttribute('aria-pressed', 'true');
 
-    expect(missing2.status()).toBe(404);
+    const fitsViewport = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-    await page.screenshot({
-      path: info.outputPath(`foundations-${locale}-desktop.png`),
-      fullPage: true,
-      animations: 'disabled',
-    });
-  });
+    expect(fitsViewport).toBe(true);
+
+    await page.getByRole('link', { name: 'Ir al inicio' }).click();
+
+    await expect(page).toHaveURL(/\/es\/$/);
+  },
+);
+
+for (const locale of ['en', 'es']) {
+  test(
+    `renders ${locale} through Express and loads assets without errors`,
+    { tag: '@shell' },
+    async ({ page, request }, info) => {
+      const path = route(locale);
+      const title =
+        locale === 'en' ? 'Life moves. Your money makes sense.' : 'Tus finanzas, más claras. Tu vida cambia.';
+      const response = await request.get(path);
+      const markup = await response.text();
+
+      expect(response.status()).toBe(200);
+      expect(markup).toContain(`<html lang="${locale}"`);
+      expect(markup).toContain(title);
+      const errors: string[] = [];
+
+      page.on('pageerror', (error) => errors.push(error.message));
+      page.on('console', (message) => {
+        if (message.type() === 'error') {
+          errors.push(message.text());
+        }
+      });
+
+      await page.goto(path);
+
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+
+      await page.evaluate(() => document.fonts.ready);
+
+      await expect(page.locator('body')).toHaveCSS('font-family', /Manrope/);
+
+      await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-family', /Manrope/);
+
+      await page.reload();
+
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+      expect(errors).toEqual([]);
+      expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
+      expect(response.headers()['content-security-policy']).not.toContain("'unsafe-inline'");
+      const missing0 = await request.get('/api/missing');
+
+      expect(missing0.status()).toBe(404);
+      const missing1 = await request.get('/app/es/missing');
+
+      expect(missing1.status()).toBe(404);
+      const missing2 = await request.get('/missing/');
+
+      expect(missing2.status()).toBe(404);
+
+      await page.screenshot({
+        path: info.outputPath(`foundations-${locale}-desktop.png`),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    },
+  );
 }
 
-test('remembers explicit themes and follows system changes only in system mode', async ({ page }) => {
-  await page.emulateMedia({ colorScheme: 'light' });
+test(
+  'remembers explicit themes and follows system changes only in system mode',
+  { tag: '@shell' },
+  async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
 
-  await page.addInitScript(() => {
-    if (!localStorage.getItem('nive.theme')) {
-      localStorage.setItem('nive.theme', 'dark');
-    }
-  });
+    await page.addInitScript(() => {
+      if (!localStorage.getItem('nive.theme')) {
+        localStorage.setItem('nive.theme', 'dark');
+      }
+    });
 
-  await page.goto('/en/button/');
+    await page.goto('/en/button/');
 
-  const control = page.locator('[data-theme-select]');
+    const control = page.locator('[data-theme-select]');
 
-  await expect(page.locator('html')).toHaveClass('dark');
+    await expect(page.locator('html')).toHaveClass('dark');
 
-  await expect(control).toHaveValue('dark');
+    await expect(control).toHaveValue('dark');
 
-  await control.selectOption('light');
+    await control.selectOption('light');
 
-  await expect(page.locator('html')).not.toHaveClass('dark');
+    await expect(page.locator('html')).not.toHaveClass('dark');
 
-  await page.emulateMedia({ colorScheme: 'dark' });
+    await page.emulateMedia({ colorScheme: 'dark' });
 
-  await expect(page.locator('html')).not.toHaveClass('dark');
+    await expect(page.locator('html')).not.toHaveClass('dark');
 
-  await control.selectOption('system');
+    await control.selectOption('system');
 
-  await expect(page.locator('html')).toHaveClass('dark');
+    await expect(page.locator('html')).toHaveClass('dark');
 
-  await page.emulateMedia({ colorScheme: 'light' });
+    await page.emulateMedia({ colorScheme: 'light' });
 
-  await expect(page.locator('html')).not.toHaveClass('dark');
+    await expect(page.locator('html')).not.toHaveClass('dark');
 
-  await control.selectOption('dark');
+    await control.selectOption('dark');
 
-  const stored = await page.evaluate(() => localStorage.getItem('nive.theme'));
+    const stored = await page.evaluate(() => localStorage.getItem('nive.theme'));
 
-  expect(stored).toBe('dark');
+    expect(stored).toBe('dark');
 
-  await page.reload();
+    await page.reload();
 
-  await expect(control).toHaveValue('dark');
-});
+    await expect(control).toHaveValue('dark');
+  },
+);
 
-test('keeps theme controls usable when storage is blocked', async ({ page }) => {
+test('keeps theme controls usable when storage is blocked', { tag: '@shell' }, async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -156,7 +169,7 @@ test('keeps theme controls usable when storage is blocked', async ({ page }) => 
   await expect(page.locator('html')).not.toHaveClass('dark');
 });
 
-test('supports keyboard focus, reduced motion and a narrow viewport', async ({ page }, info) => {
+test('supports keyboard focus, reduced motion and a narrow viewport', { tag: '@shell' }, async ({ page }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
@@ -192,7 +205,7 @@ test('supports keyboard focus, reduced motion and a narrow viewport', async ({ p
   });
 });
 
-test('serves readable content with JavaScript disabled', async ({ browser }, info) => {
+test('serves readable content with JavaScript disabled', { tag: '@shell' }, async ({ browser }, info) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: info.project.use.baseURL });
 
   try {
@@ -206,7 +219,7 @@ test('serves readable content with JavaScript disabled', async ({ browser }, inf
   }
 });
 
-test('uses the system preference when the stored theme is invalid', async ({ page }) => {
+test('uses the system preference when the stored theme is invalid', { tag: '@shell' }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('nive.theme', 'invalid'));
 
   await page.emulateMedia({ colorScheme: 'dark' });

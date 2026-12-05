@@ -15,15 +15,18 @@ import {
   pairingControlKey,
   postMovement,
   readOnlyCopy,
-  runtimeUrl,
   runtimeWork,
   sealDeviceMessage,
   type DeviceOperation,
 } from '@nive/finance';
+import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 const origin = 'http://localhost:18581';
+const { testLocalAgent } = resolvePorts().ports;
+const runtimeUrl = `http://127.0.0.1:${testLocalAgent}`;
+const testEnvironment = { NODE_ENV: 'test', TEST_LOCAL_AGENT_PORT: String(testLocalAgent) };
 
 async function prepare(operation: DeviceOperation, key: string, value: unknown) {
   const offered = await post('/device/challenge', null, {});
@@ -66,7 +69,7 @@ it('uses official stdio client and permits only authorized requests against a li
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
-    env: { NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
+    env: { ...testEnvironment, NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
     stderr: 'pipe',
   });
   const args = { month: '2024-02' };
@@ -242,7 +245,7 @@ it('persists an import over official stdio and restores its ciphertext after res
       new StdioClientTransport({
         command: process.execPath,
         args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
-        env: { NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
+        env: { ...testEnvironment, NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
         stderr: 'pipe',
       }),
     );
@@ -334,7 +337,7 @@ it('authenticates a local device and separates copied-ledger reads from durable 
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
-    env: { NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
+    env: { ...testEnvironment, NIVE_RUNTIME_DIR: dir, NIVE_WEB_ORIGIN: origin },
     stderr: 'pipe',
   });
   const id = randomUUID();
