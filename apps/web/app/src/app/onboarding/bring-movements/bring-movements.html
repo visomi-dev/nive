@@ -6,7 +6,7 @@
       </h2>
 
       <p appUI tone="muted" i18n="@@onboardingReviewFirst">
-        Choose how to prepare a batch. You review and approve it in Nive before it is saved.
+        Choose how to prepare a batch. You review and approve it before it is saved.
       </p>
 
       <div class="flex flex-wrap gap-2">
@@ -27,19 +27,6 @@
       <p appUI tone="muted" i18n="@@onboardingLocalFiles">
         Choose a CSV of transactions or a CFDI 4.0 XML file after opening your vault. Nive reads it on this device.
       </p>
-    }
-    @case ('agent') {
-      <h2
-        appUI
-        appNavigationHeading
-        [appHeadingFocus]="true"
-        id="bring-movements-title"
-        i18n="@@onboardingConnectAgent"
-      >
-        Connect my agent
-      </h2>
-
-      <a appUI="button" routerLink="/welcome/agent" i18n="@@onboardingConnectAgent">Connect my agent</a>
     }
   }
 

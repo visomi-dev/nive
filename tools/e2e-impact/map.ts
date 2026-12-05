@@ -72,21 +72,17 @@ const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-
 export const sourceTags = {
   'apps/personal-runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
-  'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review,runtime-inbox}/**': [
-    '@personal-import',
-  ],
+  'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/src/app/finance/personal/{accounts,movements,movement-history}/**': [
     '@personal',
     '@personal-import',
     '@onboarding-agent',
     '@pairing',
   ],
-  'apps/web/app/src/app/finance/personal/local-agent*.ts': ['@personal-import', '@onboarding-agent'],
   'apps/web/app/src/app/finance/personal/{personal*,ledger-*,manual-ledger*}': personalTags,
   'apps/web/app/src/app/vault/**': vaultTags,
   'apps/web/app/src/app/home/**': ['@shell', '@welcome', ...personalTags],
   'apps/web/app/src/app/auth/session/**': authTags,
-  'apps/web/gateway/src/local-agent-config*.ts': ['@gateway', '@personal-import', '@onboarding-agent'],
   'libs/shared/finance/**': personalTags,
 
   'apps/web/app/src/app/auth/passkeys/sign-in/**': ['@sign-in'],

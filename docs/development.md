@@ -146,7 +146,6 @@ Automatic bases run from 12000 through 29888. The offsets are:
 | 7–10    | `postgres`, `redis`, `minio`, `minioConsole`                                       |
 | 11–17   | `e2eApp`, `e2eAppGateway`, `e2eAuth`, `e2eApi`, `e2eGateway`, `e2eSite`, `browser` |
 | 18      | `mailpit`                                                                          |
-| 19      | `testLocalAgent`                                                                   |
 
 If a port is occupied or two working directories hash to the same block, export
 `DEV_PORT_BASE` with the start of a free block in one checkout. Numeric bases
@@ -175,8 +174,6 @@ overrides aligned with the actual listener and database.
 
 Pass the checkout's application origin to the host runtime with
 `export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"`.
-The shipped local-agent protocol uses loopback port 43871. The runtime's stdio
-tests use the checkout's `testLocalAgent` port.
 
 ## Integrated live reload
 

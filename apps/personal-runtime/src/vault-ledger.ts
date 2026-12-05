@@ -5,15 +5,19 @@ import {
   changePlanDigest,
   changePlanSummary,
   classifyFinanceChange,
+  importPlanDigest,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
   summarize,
+  stageVaultImport,
   emptyLedger,
   ledgerSchema,
   personalLedgerObjectId,
   type BootstrapPlan,
   type ChangePlan,
+  type ImportBatch,
+  type ImportPlan,
   type Ledger,
 } from '@nive/finance';
 import { syncReadBody, VaultError, type MembershipHead } from '@visomi-stack/shared-db';
@@ -148,9 +152,7 @@ export class VaultLedger {
         return financeReply.parse({
           status: 'ok',
           data: {
-            transactions: listMovements(ledger, query.filters).map(
-              ({ proposalDigest: _digest, sources: _sources, ...record }) => record,
-            ),
+            transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
           },
         });
       case 'budgets':
@@ -191,6 +193,50 @@ export class VaultLedger {
     await this.write(head, applied.ledger);
 
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
+  }
+
+  async prepareImport(batch: ImportBatch) {
+    const staged = await this.stageImport(batch);
+
+    if (staged.status === 'prepared') {
+      return { status: staged.status, plan: staged.plan };
+    }
+
+    return staged;
+  }
+
+  async applyImport(head: MembershipHead, plan: ImportPlan, digest: string) {
+    const planDigest = await importPlanDigest(plan);
+
+    if (digest !== planDigest) {
+      throw new Error('plan_changed');
+    }
+
+    const staged = await this.stageImport(plan.batch);
+
+    if (staged.status === 'already_applied') {
+      return staged;
+    }
+
+    if (staged.status !== 'prepared') {
+      throw new Error('plan_changed');
+    }
+
+    const updatedDigest = await importPlanDigest(staged.plan);
+
+    if (digest !== updatedDigest) {
+      throw new Error('plan_changed');
+    }
+
+    await this.write(head, staged.ledger);
+
+    return { status: plan.receiptOnly ? 'already_applied' : 'applied' };
+  }
+
+  private async stageImport(batch: ImportBatch) {
+    const ledger = await this.requireLedger();
+
+    return stageVaultImport(ledger, batch, () => crypto.randomUUID());
   }
 
   private async requireLedger() {

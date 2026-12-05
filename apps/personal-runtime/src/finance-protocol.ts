@@ -1,7 +1,11 @@
 import {
   accountRecord,
+  changePlanDigest,
   changePlanSchema,
   financeOperation,
+  importInput,
+  importPlanDigest,
+  importPlanSchema,
   movementFilters,
   movementRecord,
   period,
@@ -24,9 +28,15 @@ export const writeFinanceCommand = z.strictObject({
   requestId: z.uuid(),
   operation: financeOperation,
 });
-export const applyFinanceCommand = z.strictObject({ kind: z.literal('apply-plan'), plan: changePlanSchema });
+export const prepareImportCommand = z.strictObject({ kind: z.literal('prepare-import'), batch: importInput });
+export const financePlan = z.union([changePlanSchema, importPlanSchema]);
+export const applyFinanceCommand = z.strictObject({ kind: z.literal('apply-plan'), plan: financePlan });
 
-export const publicTransaction = movementRecord.omit({ sources: true, proposalDigest: true });
+export function financePlanDigest(plan: z.infer<typeof financePlan>): Promise<string> {
+  return 'batch' in plan ? importPlanDigest(plan) : changePlanDigest(plan);
+}
+
+export const publicTransaction = movementRecord.omit({ sources: true });
 export const financeData = z.union([
   z.strictObject({
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string() })),
@@ -40,10 +50,15 @@ export const financeData = z.union([
 export const financeReply = z.union([
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string() }),
+  z.strictObject({ status: z.literal('prepared'), plan: importPlanSchema }),
+  z.strictObject({
+    status: z.literal('needs_review'),
+    unresolved: z.array(z.strictObject({ group: z.number(), account: z.boolean(), rows: z.array(z.number()) })),
+  }),
 ]);
 
 export type FinanceQuery = z.infer<typeof financeQuery>;
 
 export function isFinanceCommand(kind: string): boolean {
-  return kind === 'finance-read' || kind === 'finance-write' || kind === 'apply-plan';
+  return kind === 'finance-read' || kind === 'finance-write' || kind === 'apply-plan' || kind === 'prepare-import';
 }

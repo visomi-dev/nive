@@ -30,7 +30,6 @@ import type { ApiModule, EmbeddedAuthentication } from './api-module';
 import { createGatewayApp } from './app';
 import { loadSite } from './site-module';
 import { loadApplication } from './application-module';
-import { configuredLocalAgentOrigin } from './local-agent-config';
 import { loadRealtime } from './realtime-module';
 
 import { stackVisitPages } from '@visomi-stack/web-shared-observability';
@@ -194,7 +193,6 @@ function configureApplication({
 
   return createGatewayApp({
     visits,
-    localAgentOrigin: configuredLocalAgentOrigin(process.env),
     ...(backupObjects ? { backupObjects } : {}),
     api,
     site,

@@ -9,7 +9,6 @@ services:
       NX_DAEMON: 'false'
       NX_ISOLATE_PLUGINS: 'false'
       HUSKY: '0'
-      LOCAL_AGENT: ${LOCAL_AGENT:-0}
     ports:
       - '127.0.0.1:${MAILPIT_PORT:?Use pnpm dev:compose to select a Mailpit port}:8025'
     volumes:

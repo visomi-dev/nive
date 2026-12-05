@@ -13,7 +13,6 @@ export function securityHeaders(
     nonce?: boolean;
     google?: boolean;
     wasm?: boolean;
-    localConnectSource?: string;
   } = {},
 ): RequestHandler {
   const production = options.production ?? process.env['NODE_ENV'] === 'production';
@@ -27,16 +26,12 @@ export function securityHeaders(
           ...(options.wasm ? ["'wasm-unsafe-eval'"] : []),
           ...(options.google ? ['https://accounts.google.com/gsi/client'] : []),
         ],
-        ...(options.google || options.localConnectSource
+        ...(options.google
           ? {
-              connectSrc: [
-                "'self'",
-                ...(options.google ? ['https://accounts.google.com/gsi/'] : []),
-                ...(options.localConnectSource ? [options.localConnectSource] : []),
-              ],
+              connectSrc: ["'self'", 'https://accounts.google.com/gsi/'],
+              frameSrc: ["'self'", 'https://accounts.google.com/gsi/'],
             }
           : {}),
-        ...(options.google ? { frameSrc: ["'self'", 'https://accounts.google.com/gsi/'] } : {}),
         upgradeInsecureRequests: production ? [] : null,
       },
     },

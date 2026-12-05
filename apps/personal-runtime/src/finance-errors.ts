@@ -27,6 +27,13 @@ export const financeErrors = new Map([
   ['terminal_required', 'Approval requires an interactive terminal.'],
   ['invalid_plan', 'Enter a readable plan file containing valid JSON.'],
   ['plan_export_failed', 'Could not create the plan file. Choose an unused writable path.'],
+  [
+    'import_conflict',
+    'This requestId was used for a different import batch. Retry with the original batch or use a new UUID.',
+  ],
+  ['currency_mismatch', 'The import row currency must match its destination account.'],
+  ['account_conflict', 'Use one import group per destination account.'],
+  ['budget_basis_invalid', 'Use unique prior basis months with observed expenses in the budget category.'],
 ]);
 
 export class InvalidFinanceInput extends Error {

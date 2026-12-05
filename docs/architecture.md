@@ -228,6 +228,21 @@ should be usable without starting a server, opening a database, or importing a
 frontend framework. Shared libraries should have clear owners and public entry
 points; their names and layout can be decided when needed.
 
+## Personal finance vault
+
+The browser and personal runtime operate the same encrypted ledger as signed vault members.
+The runtime authenticates through account device approval and uses signed vault sync for ledger
+reads and writes. Its CLI and stdio MCP clients reach the unlocked agent through its private
+Unix socket. The browser can link to the vault through agent-first onboarding and review
+membership requests through the device flow.
+
+The runtime prepares an import against the synchronized ledger using the shared finance rules.
+Human approval through MCP form elicitation or a TTY covers a digest of the reviewed import plan.
+The signed write commits the imported rows, budgets and receipt together. The browser also
+supports local file import, with mapping and review on the device.
+
+See [Personal runtime](personal-runtime.md) and [Personal finance imports](personal-import.md).
+
 ## Decisions still open
 
 The topology does not select:
@@ -236,7 +251,6 @@ The topology does not select:
 - Tenant boundaries, domain database isolation, and storage beyond the implemented PostgreSQL/Drizzle authentication slice.
 - Queue and realtime libraries, delivery guarantees, or event contracts.
 - UI components and PWA behavior beyond the shared Tailwind foundations and English/Spanish localization.
-- Encryption, browser vaults, local-agent integration, or synchronization protocols.
 - Hosting, ingress, deployment composition, external telemetry exporters/providers, or release controls.
 
 PostgreSQL now backs authentication through explicit Drizzle migrations. Redis and

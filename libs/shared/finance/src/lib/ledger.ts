@@ -1,8 +1,5 @@
 import { z } from 'zod';
 
-import { sha256 } from './digest';
-import { inboxEnrollment } from './runtime-inbox';
-
 export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
 // Nive v6 represents money as canonical signed minor-unit strings.
@@ -70,7 +67,6 @@ const movementRevision = z.strictObject({
 export const movementRecord = z.strictObject({
   id: z.uuid(),
   movement: movementInput,
-  proposalDigest: z.hash('sha256').optional(),
   category: ledgerLabel.optional(),
   sources: z.array(importSource).max(32).optional(),
   voided: z.boolean().optional(),
@@ -99,7 +95,6 @@ const writeReceipt = z.strictObject({
 export const ledgerSchema = z.strictObject({
   version: z.literal(1),
   bootstrapDigest: z.hash('sha256').optional(),
-  runtimeInbox: inboxEnrollment.optional(),
   history: z.array(writeReceipt).optional(),
   accounts: z.array(accountSchema).max(100),
   movements: z.array(movementRecord).max(1000),
@@ -208,30 +203,16 @@ export function validateMovement(ledger: Ledger, input: MovementInput, previous?
   return movement;
 }
 
-export function sameMovement(left: MovementInput, right: MovementInput): boolean {
+function sameMovement(left: MovementInput, right: MovementInput): boolean {
   return JSON.stringify(movementInput.parse(left)) === JSON.stringify(movementInput.parse(right));
 }
 
-export function movementDigest(input: MovementInput): Promise<string> {
-  return sha256(JSON.stringify(movementInput.parse(input)));
-}
-
-export function postMovement(
-  ledger: Ledger,
-  id: string,
-  input: MovementInput,
-  proposalDigest?: string,
-  category?: string,
-): Ledger {
+export function postMovement(ledger: Ledger, id: string, input: MovementInput, category?: string): Ledger {
   const movement = movementInput.parse(input);
   const existing = ledger.movements.find((record) => record.id === id);
 
   if (existing) {
-    if (
-      !sameMovement(existing.movement, movement) ||
-      (proposalDigest && existing.proposalDigest !== proposalDigest) ||
-      (category !== undefined && category !== existing.category)
-    ) {
+    if (!sameMovement(existing.movement, movement) || (category !== undefined && category !== existing.category)) {
       throw new Error('movement_conflict');
     }
 
@@ -242,10 +223,7 @@ export function postMovement(
 
   return ledgerSchema.parse({
     ...ledger,
-    movements: [
-      ...ledger.movements,
-      movementRecord.parse({ id, movement, category, ...(proposalDigest ? { proposalDigest } : {}) }),
-    ],
+    movements: [...ledger.movements, movementRecord.parse({ id, movement, category })],
   });
 }
 
