@@ -51,7 +51,6 @@ export class LedgerChanges {
 
     const current = this.store.guardReady();
     const ledger = this.store.ledger()!;
-    const revision = this.store.revision();
     const today = localDate();
     const updated = await applyFinanceOperation(
       ledger,
@@ -76,7 +75,7 @@ export class LedgerChanges {
 
     try {
       await this.store.update((latest) => {
-        if (this.store.revision() !== revision) {
+        if (latest !== ledger) {
           throw new VaultError('revision-conflict');
         }
 
@@ -85,7 +84,7 @@ export class LedgerChanges {
 
       const adding = operation.kind === 'add_account' || operation.kind === 'add_transaction';
 
-      if (adding && this.resource.pending()) {
+      if (adding && this.resource.pending() && this.document.defaultView?.navigator.onLine) {
         await this.waitForBackup(updated.reference, current);
       }
 

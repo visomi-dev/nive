@@ -170,6 +170,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
       !lostBootstrapReply && objectId === envelope.context.objectId ? envelope : undefined,
     ),
     pending: vi.fn(async () => undefined),
+    pendingEntry: vi.fn(async () => undefined),
     close: vi.fn(),
   };
 

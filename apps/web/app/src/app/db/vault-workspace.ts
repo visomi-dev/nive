@@ -74,6 +74,11 @@ export class VaultWorkspace {
   });
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
 
+  readonly available = computed(
+    () => !this.navigation.active() && this.sameSession() && Boolean(this.policy.current()),
+  );
+  private readonly syncAvailable = computed(() => this.available() && this.syncStatus.networkOnline());
+
   private readonly personal = this.route.snapshot.data['personalVault'] === true;
   private readonly ownerId = this.session.user()?.id;
   private readonly version = this.session.operationVersion();
@@ -88,18 +93,15 @@ export class VaultWorkspace {
 
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly busy = computed(() => this.busyState() !== null);
-  readonly available = computed(
-    () => !this.navigation.active() && this.sameSession() && Boolean(this.policy.current()),
-  );
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
   readonly vaultReady = computed(() => this.enrolled() && this.privateResource.ready());
-  readonly canWriteObject = computed(
-    () =>
-      this.vaultReady() &&
-      !this.waitingForRotation() &&
-      !this.privateResource.pending() &&
-      (this.privateResource.synchronized() || this.privateResource.verifiedCursor() !== null),
-  );
+  readonly canWriteObject = computed(() => {
+    const resource = this.privateResource;
+    const editable = !resource.pending() || (!this.syncStatus.networkOnline() && resource.object()?.draft);
+    const verified = resource.synchronized() || resource.verifiedCursor() !== null;
+
+    return this.vaultReady() && !this.waitingForRotation() && !resource.conflict() && editable && verified;
+  });
   readonly showPrf = computed(
     () =>
       this.binding()?.method === 'passkey-prf' ||
@@ -173,27 +175,23 @@ export class VaultWorkspace {
           throw new VaultError(this.privateResource.pending() ? 'revision-conflict' : 'unavailable');
         }
 
-        const operationId = await this.privateResource.save(target, value, revision, () => {
+        const current = () => {
           this.current(abortSignal);
           authorize();
-        });
+        };
 
-        if (!this.available()) {
+        await this.privateResource.save(target, value, revision, current, !this.syncStatus.networkOnline());
+
+        if (!this.syncAvailable()) {
           return;
         }
 
         try {
           await this.trackSync(() => this.privateResource.synchronize(target), abortSignal);
         } catch (error) {
-          if (isSyncConflict(error)) {
-            await this.trackSync(() => this.privateResource.useSynchronized(target, operationId), abortSignal);
-
-            throw new VaultError('revision-conflict');
-          }
-
           // The encrypted outbox retains the write across a failed backup and retries the same operation.
           if (!(error instanceof HttpErrorResponse) || error.status !== 0) {
-            throw error;
+            throw isSyncConflict(error) ? new VaultError('revision-conflict') : error;
           }
         }
       },
@@ -523,7 +521,7 @@ export class VaultWorkspace {
   private readonly watchBackedVault = effect((onCleanup) => {
     const target = this.target();
 
-    if (!target || !this.available() || this.watchEpoch() === null || !this.vaultReady()) {
+    if (!target || !this.syncAvailable() || this.watchEpoch() === null || !this.vaultReady()) {
       return;
     }
 
@@ -573,7 +571,7 @@ export class VaultWorkspace {
 
     if (
       hint !== null &&
-      this.available() &&
+      this.syncAvailable() &&
       this.vaultReady() &&
       !onUnlockPage &&
       !syncBlocked &&

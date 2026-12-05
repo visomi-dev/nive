@@ -19,7 +19,7 @@ const pinSchema = syncHeadSchema.safeExtend({
   generation: z.number().int().min(1).max(2_147_483_647),
   epoch: z.number().int().min(1).max(2_147_483_647),
 });
-const outboxSchema = z.strictObject({ value: syncWriteSchema, seen: z.boolean() });
+const outboxSchema = z.strictObject({ value: syncWriteSchema, seen: z.boolean(), draft: z.boolean().optional() });
 const initial = (): ReplicaPin => ({ cursor: 0, checkpoint: null, generation: 1, epoch: 1 });
 const same = (left: ReplicaPin, right: ReplicaPin) =>
   left.cursor === right.cursor &&
@@ -138,6 +138,12 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
   }
 
   async pending(id: string): Promise<PendingWrite | undefined> {
+    const pending = await this.pendingEntry(id);
+
+    return pending?.value;
+  }
+
+  async pendingEntry(id: string) {
     const value = await this.read('outbox', id);
 
     if (value === undefined) {
@@ -150,10 +156,26 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       throw new VaultError('corrupt');
     }
 
-    return result.data.value;
+    return result.data;
   }
 
-  async enqueue(id: string, value: PendingWrite, authorize?: () => void): Promise<void> {
+  async claimPending(id: string): Promise<PendingWrite | undefined> {
+    let value: PendingWrite | undefined;
+
+    await this.transaction(async () => {
+      const pending = await this.pendingEntry(id);
+
+      if (pending?.draft) {
+        await this.database.outbox.put({ ...pending, draft: false }, id);
+      }
+
+      value = pending?.value;
+    });
+
+    return value;
+  }
+
+  async enqueue(id: string, value: PendingWrite, authorize?: () => void, replaceDraft?: string): Promise<void> {
     const parsed = syncWriteSchema.safeParse(value);
 
     if (!parsed.success) {
@@ -164,18 +186,20 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       const raw = await this.database.outbox.get(id);
       const current = outboxSchema.safeParse(raw);
 
-      if (
+      if (replaceDraft !== undefined) {
+        requireEditableDraft(current.data, parsed.data, replaceDraft);
+      } else if (
         raw !== undefined &&
         (!current.success || JSON.stringify(current.data.value) !== JSON.stringify(parsed.data))
       ) {
         throw new VaultError('revision-conflict');
       }
 
-      if (authorize) {
+      if (authorize || replaceDraft !== undefined) {
         const { envelope, expectedRevision } = parsed.data;
         const [pin, unit] = await Promise.all([this.pin(id), this.unit(id, envelope.context.objectId)]);
 
-        authorize();
+        authorize?.();
         requireWriteHead(parsed.data, pin);
 
         if ((unit?.context.revision ?? 0) !== expectedRevision) {
@@ -183,7 +207,10 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
         }
       }
 
-      await this.database.outbox.put({ value: parsed.data, seen: current.success ? current.data.seen : false }, id);
+      const entry =
+        current.success && replaceDraft === undefined ? current.data : { value: parsed.data, seen: false, draft: true };
+
+      await this.database.outbox.put(entry, id);
     });
   }
 
@@ -355,6 +382,24 @@ export class IndexedDbReplicaStorage implements ReplicaStorage {
       throw storageError(error);
     }
   }
+}
+
+function requireEditableDraft(
+  pending: z.infer<typeof outboxSchema> | undefined,
+  replacement: PendingWrite,
+  operationId: string,
+): void {
+  // Legacy and claimed operations may already have reached the server.
+  if (
+    !pending?.draft ||
+    pending.seen ||
+    pending.value.operationId !== operationId ||
+    pending.value.expectedRevision !== replacement.expectedRevision
+  ) {
+    throw new VaultError('revision-conflict');
+  }
+
+  requireSameOperationTarget(pending.value, replacement, operationId);
 }
 
 function requireSameOperationTarget(pending: PendingWrite, value: PendingWrite, operationId: string): void {

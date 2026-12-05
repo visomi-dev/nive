@@ -22,8 +22,10 @@ export type ReplicaStorage = {
   pin: (id: string) => Promise<ReplicaPin>;
   commit: (id: string, expected: ReplicaPin, next: ReplicaPin, events: readonly SyncEvent[]) => Promise<void>;
   unit: (id: string, objectId: string) => Promise<DataEnvelope | undefined>;
-  enqueue: (id: string, value: PendingWrite, current?: () => void) => Promise<void>;
+  enqueue: (id: string, value: PendingWrite, current?: () => void, replaceDraft?: string) => Promise<void>;
   pending: (id: string) => Promise<PendingWrite | undefined>;
+  /** Storage with editable drafts must freeze a write before returning it for transport. */
+  claimPending?: (id: string) => Promise<PendingWrite | undefined>;
   /** Delete only after commit observed the exact pending envelope in authenticated history. */
   acknowledged: (id: string, operationId: string) => Promise<void>;
   /** Explicit domain/user decision: replace or discard this exact operation. Retry logic never calls this. */
@@ -118,7 +120,7 @@ export class SyncReplica {
     return page;
   }
 
-  async enqueue(input: PendingWrite, current?: () => void): Promise<void> {
+  async enqueue(input: PendingWrite, current?: () => void, replaceDraft?: string): Promise<void> {
     const value = syncWriteSchema.safeParse(input);
 
     if (!value.success) {
@@ -135,12 +137,12 @@ export class SyncReplica {
       throw new CryptoContractError('context-mismatch');
     }
 
-    await this.store.enqueue(this.id, value.data, current);
+    await this.store.enqueue(this.id, value.data, current, replaceDraft);
   }
 
   async flush(complete = false): Promise<void> {
     const epoch = this.epoch;
-    const pending = await this.store.pending(this.id);
+    const pending = await (this.store.claimPending?.(this.id) ?? this.store.pending(this.id));
 
     this.current(epoch);
 

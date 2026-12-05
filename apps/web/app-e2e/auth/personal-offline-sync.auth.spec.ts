@@ -1,0 +1,192 @@
+import type { Page } from '@playwright/test';
+import { syncWriteSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
+
+import { expect, signup, test } from './support/fixtures';
+import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+
+const account = 'Synthetic offline cash';
+const category = 'Synthetic offline books';
+const note = 'Synthetic expense recorded offline';
+const pin = '048261';
+const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
+
+async function encryptedLedger(page: Page) {
+  return page.evaluate(async () => {
+    const rows = [];
+    const databases = await indexedDB.databases();
+
+    for (const { name } of databases) {
+      if (!name?.startsWith('visomi-')) {
+        continue;
+      }
+
+      const database = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open(name);
+
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+
+      try {
+        for (const store of [...database.objectStoreNames]) {
+          const values = await new Promise<unknown[]>((resolve, reject) => {
+            const request = database.transaction(store).objectStore(store).getAll();
+
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+
+          rows.push({ store, values });
+        }
+      } finally {
+        database.close();
+      }
+    }
+
+    return rows;
+  });
+}
+
+test(
+  'saves a budget and expense offline and restores both after backup and reload',
+  { tag: ['@personal', '@sync'] },
+  async ({ page, context }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await signup(page);
+
+    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await createLedgerAccount(page, account);
+
+    await expect(
+      page.getByRole('region', { name: 'Accounts and balances', exact: true }).getByRole('status'),
+    ).toHaveText('Account added.');
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    const budgets = page.getByRole('region', { name: 'Budget plan' });
+    const movements = page.getByRole('region', { name: 'Movements' });
+    const line = budgets
+      .getByRole('list', { name: 'Budget lines' })
+      .getByRole('listitem')
+      .filter({ hasText: category });
+    const expense = movements
+      .getByRole('list', { name: 'Movement list' })
+      .getByRole('listitem')
+      .filter({ hasText: note });
+    const pending = async () => {
+      const rows = await encryptedLedger(page);
+      const entries = rows.flatMap(({ store, values }) => (store === 'outbox' ? values : []));
+
+      expect(entries).toHaveLength(1);
+
+      const write = syncWriteSchema.parse((entries[0] as { value: unknown }).value);
+
+      expect(write.envelope.context.objectId).toBe(personalLedgerObjectId);
+      expect(write.envelope.algorithm).toBe('A256GCM');
+
+      const persisted = JSON.stringify(rows);
+      const storedKeys = rows.flatMap(({ store, values }) => (store === 'keys' ? values : []));
+
+      for (const plaintext of [note, category, '"157863"', '"87342"', '1578.63', '873.42']) {
+        expect(persisted.includes(plaintext)).toBe(false);
+      }
+
+      expect(persisted).not.toMatch(/(?:[:[,]\s*)(?:157863|87342)(?=\s*[,}\]])/);
+      expect(storedKeys.length).toBeGreaterThan(0);
+      expect(
+        storedKeys.every((key) => wrappedKeySchema.safeParse((key as { envelope: unknown }).envelope).success),
+      ).toBe(true);
+
+      return write;
+    };
+
+    await context.setOffline(true);
+
+    try {
+      await expect(vaultSync(page)).toHaveText('Vault offline');
+
+      await budgets.getByLabel('Budget account', { exact: true }).selectOption({ label: `${account} (MXN)` });
+
+      await budgets.getByLabel('Budget category', { exact: true }).fill(category);
+
+      await budgets.getByLabel('Planned amount', { exact: true }).fill('1578.63');
+
+      await budgets.getByRole('button', { name: 'Save budget', exact: true }).click();
+
+      await expect(line).toContainText('1,578.63');
+
+      await expect(vaultSync(page)).toHaveText('Waiting for backup');
+
+      const budgetOnly = await pending();
+
+      await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+
+      await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
+
+      await movements.getByLabel('Amount', { exact: true }).fill('873.42');
+
+      await movements.getByRole('textbox', { name: 'Category', exact: true }).fill(category);
+
+      await movements.getByLabel('Note', { exact: true }).fill(note);
+
+      await movements.getByRole('button', { name: 'Save movement', exact: true }).click();
+
+      await expect(movements.getByRole('status')).toHaveText('Movement saved.');
+
+      await expect(expense).toContainText('873.42');
+
+      await expect(line).toContainText('873.42');
+
+      await expect(page.getByText('Saved on this device. Waiting for backup.', { exact: true })).toBeVisible();
+
+      const combined = await pending();
+
+      expect(combined.head).toEqual(budgetOnly.head);
+      expect(combined.envelope.context.revision).toBe(budgetOnly.envelope.context.revision);
+      expect(combined.envelope.ciphertext).not.toBe(budgetOnly.envelope.ciphertext);
+      expect(combined.envelope.nonce).not.toBe(budgetOnly.envelope.nonce);
+
+      const [uploaded] = await Promise.all([
+        page.waitForRequest((request) => request.url().endsWith('/sync/push')),
+        context.setOffline(false),
+      ]);
+
+      expect(syncWriteSchema.parse(uploaded.postDataJSON())).toEqual(combined);
+
+      await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      const stored = await encryptedLedger(page);
+
+      expect(stored.find(({ store }) => store === 'outbox')?.values).toEqual([]);
+      expect(stored.flatMap(({ store, values }) => (store === 'units' ? values : []))).toContainEqual(
+        combined.envelope,
+      );
+    } finally {
+      await context.setOffline(false);
+    }
+
+    await page.reload();
+
+    await expect(movements).toBeHidden();
+
+    await expect(budgets).toBeHidden();
+
+    const vault = page.getByRole('region', { name: 'Vault', exact: true });
+
+    await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+    await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await expect(line).toContainText('1,578.63');
+
+    await expect(line).toContainText('873.42');
+
+    await expect(expense).toContainText('873.42');
+  },
+);

@@ -5,7 +5,7 @@ import type { PendingWrite, ReplicaPin } from '../sync/replica';
 
 export type StoredKey = { id: string; envelope: WrappedKey; used: number };
 export type StoredUnit = { id: string; envelope: DataEnvelope };
-type StoredOutbox = { value: PendingWrite; seen: boolean };
+type StoredOutbox = { value: PendingWrite; seen: boolean; draft?: boolean };
 
 /** Dynamic mode prevents Dexie's automatic schema patching/version fallback from changing the native v1 format. */
 export class VaultDatabase extends Dexie {

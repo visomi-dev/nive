@@ -27,6 +27,7 @@ export class VaultSyncStatus {
     return this.online() || phase === 'idle' ? phase : 'offline';
   });
 
+  readonly networkOnline = this.online.asReadonly();
   readonly lastSyncedAt = this.lastSuccess.asReadonly();
 
   show(phase: Phase, retry?: () => void): void {

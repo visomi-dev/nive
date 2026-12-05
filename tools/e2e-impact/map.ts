@@ -65,6 +65,8 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@backup', '@vault-unlock', '@sync', '@session'],
+  'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
+  'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
 };
 
 const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-agent', '@pairing'] as const;

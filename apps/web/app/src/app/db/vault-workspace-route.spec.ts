@@ -92,6 +92,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       plaintext.set('Synthetic private A');
     }),
     save: vi.fn(async () => undefined),
+    useSynchronized: vi.fn(async () => undefined),
     synchronize: vi.fn(async (_target: VaultTarget, _flush?: boolean) => undefined),
   };
   const requests: { path: string; body: unknown; signal?: AbortSignal }[] = [];
@@ -344,6 +345,39 @@ it('releases a locked vault from background reconciliation before the network se
   await harness.fixture.whenStable();
 
   expect(page.notice()).toBe('');
+});
+
+it('retains a staged ledger when its immediate backup conflicts', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  f.privateResource.verifiedCursor.set(1);
+  f.privateResource.save.mockImplementationOnce(async () => {
+    f.privateResource.pending.set(true);
+
+    return undefined;
+  });
+
+  f.privateResource.synchronize.mockImplementationOnce(async () => {
+    f.privateResource.conflict.set(true);
+
+    throw new VaultError('revision-conflict');
+  });
+
+  await expect(page.saveObject('Synthetic ledger edit', 1, () => undefined)).rejects.toMatchObject({
+    code: 'revision-conflict',
+  });
+
+  expect(f.privateResource.pending()).toBe(true);
+  expect(f.privateResource.conflict()).toBe(true);
+  expect(page.notice()).toContain('resolve the conflict');
+  expect(f.privateResource.useSynchronized).not.toHaveBeenCalled();
+  expect(page.canWriteObject()).toBe(false);
 });
 
 function workspace(harness: RouterTestingHarness) {

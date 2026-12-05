@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
+import { syncPageSchema } from '@visomi-stack/shared-db';
 
 import { expect, requestPairingWithPin, signup, test } from './support/fixtures';
 import { completeVaultPull, openPersonal, setupPersonalVault, vaultSync } from './support/ledger';
@@ -52,9 +53,22 @@ async function expectImportedLedger(page: Page) {
   await expect(movements.getByRole('listitem').filter({ hasText: movement })).toContainText('24.50');
 }
 
+async function renameAccount(page: Page, name: string) {
+  const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+  const row = accounts.getByRole('listitem').filter({ hasText: account });
+
+  await row.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+
+  await row.getByLabel('Account name', { exact: true }).fill(name);
+
+  await row.getByRole('button', { name: 'Save name', exact: true }).click();
+
+  await expect(accounts.getByText(`${name} · MXN 75.50`, { exact: true })).toBeVisible();
+}
+
 test(
-  'an eight-digit pairing restores a personal account and its movement on a second device',
-  { tag: '@pairing' },
+  'pairing restores the ledger and a conflicting offline edit survives an unverifiable backup',
+  { tag: ['@pairing', '@sync', '@backup'] },
   async ({ page, browser }, info) => {
     test.slow();
 
@@ -84,6 +98,7 @@ test(
     const device = await browser.newContext({
       storageState,
       baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: { 'x-forwarded-for': '198.19.111.2' },
     });
 
     try {
@@ -122,6 +137,102 @@ test(
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
       await expectImportedLedger(peer);
+
+      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.111.1' });
+
+      await page.goto(workspace);
+
+      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+
+      await completeVaultPull(page, () => openPersonal(page).click());
+
+      await expectImportedLedger(page);
+
+      await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      await expect(vaultSync(peer)).toHaveText('Vault synced');
+
+      const localName = 'Synthetic offline rename';
+      const remoteName = 'Synthetic synchronized rename';
+
+      await page.context().setOffline(true);
+
+      try {
+        await expect(vaultSync(page)).toHaveText('Vault offline');
+
+        await renameAccount(page, localName);
+
+        await expect(vaultSync(page)).toHaveText('Waiting for backup');
+
+        const [published] = await Promise.all([
+          peer.waitForResponse((response) => response.url().endsWith('/sync/push')),
+          renameAccount(peer, remoteName),
+        ]);
+
+        expect(published.ok()).toBe(true);
+
+        await expect(vaultSync(peer)).toHaveText('Vault synced');
+
+        const [rejected] = await Promise.all([
+          page.waitForResponse((response) => response.url().endsWith('/sync/push')),
+          page.context().setOffline(false),
+        ]);
+
+        expect(rejected.status()).toBe(409);
+      } finally {
+        await page.context().setOffline(false);
+      }
+
+      const conflict = page.getByRole('alert').filter({ hasText: 'Your pending ledger change conflicts' });
+      const discard = page.getByRole('button', { name: 'Discard pending change and load ledger', exact: true });
+      const local = page.getByText(`${localName} · MXN 75.50`, { exact: true });
+      const remote = page.getByText(`${remoteName} · MXN 75.50`, { exact: true });
+
+      await expect(conflict).toBeVisible();
+
+      await expect(local).toBeVisible();
+
+      await expect(remote).toHaveCount(0);
+
+      await expect(peer.getByText(`${remoteName} · MXN 75.50`, { exact: true })).toBeVisible();
+
+      // The replica must verify the replacement before honoring the explicit discard.
+      await page.route(
+        '**/sync/pull',
+        async (route) => {
+          const response = await route.fetch();
+          const raw = await response.json();
+          const backup = syncPageSchema.parse(raw);
+          const { envelope } = backup.events[0];
+
+          envelope.ciphertext = (envelope.ciphertext[0] === 'A' ? 'B' : 'A') + envelope.ciphertext.slice(1);
+
+          await route.fulfill({ response, json: backup });
+        },
+        { times: 1 },
+      );
+
+      await discard.click();
+
+      await expect(page.getByRole('alert').filter({ hasText: 'We couldn’t verify the encrypted data' })).toBeVisible();
+
+      await expect(conflict).toBeVisible();
+
+      await expect(local).toBeVisible();
+
+      await expect(remote).toHaveCount(0);
+
+      await discard.click();
+
+      await expect(conflict).toHaveCount(0);
+
+      await expect(local).toHaveCount(0);
+
+      await expect(remote).toBeVisible();
+
+      await expect(page.getByRole('region', { name: 'Movements' }).getByText(movement, { exact: true })).toBeVisible();
+
+      await expect(vaultSync(page)).toHaveText('Vault synced');
     } finally {
       await device.close();
     }

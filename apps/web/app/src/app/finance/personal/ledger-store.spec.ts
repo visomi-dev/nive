@@ -112,6 +112,34 @@ it('rereads and publishes the latest ledger before surfacing a revision conflict
   expect(store.ledger()?.accounts.map(({ name }) => name)).toEqual(['Concurrent account']);
 });
 
+it('rejects a stale edit when another local snapshot replaces it at the same server revision', async () => {
+  const { store, readObject, replace, syncHint } = setup();
+
+  replace('Original draft');
+
+  await store.open();
+
+  let finishRead!: () => void;
+
+  readObject.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finishRead = resolve;
+    }),
+  );
+  const saving = store.update(add);
+
+  finishRead();
+  queueMicrotask(() => {
+    replace('Concurrent draft');
+    syncHint();
+  });
+
+  await expect(saving).rejects.toMatchObject({ code: 'revision-conflict' });
+
+  expect(store.revision()).toBe(1);
+  expect(store.ledger()?.accounts.map(({ name }) => name)).toEqual(['Concurrent draft']);
+});
+
 it('keeps a rejected runtime review from enqueueing a write', async () => {
   const { store, saveObject } = setup();
 
