@@ -1,4 +1,4 @@
-# Use the Nive personal runtime with Codex
+# Nive personal runtime guide
 
 The Nive runtime can create a personal vault, become its first signed member device, and load
 the initial ledger. It can also join a vault created in the browser. Both devices read the same
@@ -20,6 +20,24 @@ Set `AUTH_ORIGIN` to the same origin, including the port. Use HTTPS for a hosted
 The MCP server can run alongside the CLI. Configure your MCP client to launch the stdio entrypoint.
 Give both clients the same `NIVE_WEB_ORIGIN` and, if set, `NIVE_RUNTIME_DIR`.
 
+Use this example for clients that accept the JSON `mcpServers` format.
+
+```json
+{
+  "mcpServers": {
+    "nive": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"],
+      "env": {
+        "NIVE_WEB_ORIGIN": "http://localhost:8080"
+      }
+    }
+  }
+}
+```
+
+Use this example for clients that accept TOML.
+
 ```toml
 [mcp_servers.nive]
 command = "/absolute/path/to/node"
@@ -28,6 +46,28 @@ args = ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
 [mcp_servers.nive.env]
 NIVE_WEB_ORIGIN = "http://localhost:8080"
 ```
+
+## Onboarding
+
+After registering, choose **Connect my agent**. Build the runtime, configure your stdio MCP
+client if you use one, and run `nive login --email you@example.com`. Paste the printed approval
+link into Nive, then enter the six-digit code from the terminal. Nive may ask you to confirm
+your identity again. When the agent signs in, setup advances.
+
+Run `nive init` and save your recovery file. If you already have a browser-created vault, run
+`nive join` and approve the runtime from an unlocked browser through **Link a device → Review request**.
+If the runtime is already linked, unlock it and run `nive accounts list` to confirm the connection.
+
+To link this browser, request pairing in setup, run `nive pair --request <requestId>` in the
+unlocked runtime, and enter the eight-digit browser code. Keep the page open while it links
+and pulls the encrypted ledger. Once setup is complete, open **Personal finances**. Try asking
+your agent “Set up my budget with my accounts.” The agent presents sensitive changes such as
+initial accounts, transactions and budgets for approval in the terminal or MCP client. Daily
+operations need no approval.
+
+Choose **Set up on the web** to create the vault in your browser and add the first account
+and movement there. **Home** links back to agent setup when the account has no ledger data.
+When the vault is locked, unlock it so Nive can check your progress.
 
 ## Sign in the runtime
 
@@ -277,14 +317,14 @@ environment, launch the MCP server without a stored account session, and use its
 `pairing-code` within five minutes. Keep port 43871 local to the machine. If both workflows are
 needed, use a separate runtime directory for the preview.
 
-1. Open **Local runtime** in Personal finances or choose **Use my agent** during onboarding.
+1. Open **Local runtime** in Personal finances.
    Unlock the Nive vault, enter the one-use code and confirm trust. An existing import-only
    enrollment can finish its drafts. To enable the new permissions, revoke that enrollment, restart
    the runtime and pair it with a fresh code.
 2. Choose the tools to authorize and click **Authorize for 15 minutes**. **Share account names,
    balances and monthly totals** captures a read-only copy of the latest saved web revision.
    **Prepare individual movement proposals** and **Prepare import proposals** are separate grants.
-   A fresh authorization replaces the previous selection. Keep the Codex session and its runtime
+   A fresh authorization replaces the previous selection. Keep the MCP client session and its runtime
    running when you close the tab.
 3. Reopen Nive and unlock the vault to see a pending proposal. **Check for proposals** retries
    if the runtime became available after unlock. Review exact values and explicitly approve
@@ -295,15 +335,15 @@ needed, use a separate runtime directory for the preview.
 ### Reproduce with a synthetic movement
 
 Create a fresh test account with an opening balance of MXN 100.00. Grant summary and movement
-preparation, leave import unchecked and close all Nive tabs. Ask Codex for
+preparation, leave import unchecked and close all Nive tabs. Ask your MCP client for
 `nive_financial_summary` for the test month. Use the account ID it returns and a new UUID to ask
 `nive_prepare_movement` for an expense of 725 minor units in that same month. The tool should
-return `pending`. Restart Codex with the same runtime directory. The summary should return
+return `pending`. Restart your MCP client with the same runtime directory. The summary should return
 `locked` until you grant access again.
 
 Reopen the same browser profile. Unlock the vault and review the draft before saving. There
 should be zero movements until approval and one afterwards. Reload, unlock, grant summary and
-movement preparation again, and ask Codex to retry the identical request and ID. It should
+movement preparation again, and ask your MCP client to retry the identical request and ID. It should
 return `applied` with a single posting in the web ledger. The new summary should return balance
 `9275` and expenses `725`. The tested recovery also drops the encrypted `finish` response after
 the runtime processes it. The browser commits the review receipt and posting together, so losing
@@ -340,7 +380,7 @@ in the shared vault immediately and discard the runtime copy and pending proposa
 If the runtime cannot be reached, the local lease may continue until its original deadline.
 Retry when it returns. A trusted local OS account and runtime directory are part of this preview.
 Software with control of the same OS account or an unlocked process may bypass that boundary.
-Revocation cannot recall summaries already given to Codex or its model provider.
+Revocation cannot recall summaries already given to the MCP client or its model provider.
 
 The separate tab-bound preview remains available for earlier setups. Its grants end on lock,
 sign-out, navigation or timeout. This preview keeps data on one computer and does not synchronize

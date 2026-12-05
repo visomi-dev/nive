@@ -105,7 +105,7 @@ export const appRoutes: Routes = [
         redirectTo: ({ queryParams }) => inject(Router).createUrlTree(['/vault'], { queryParams }),
       },
       { path: 'db-example', pathMatch: 'full', redirectTo: 'vault' },
-      { path: 'home', loadComponent: () => import('./home/home').then((m) => m.Home) },
+      { path: 'home', data: { personalVault: true }, loadComponent: () => import('./home/home').then((m) => m.Home) },
       {
         path: 'personal',
         data: { personalVault: true, backedSample: true },
@@ -115,6 +115,11 @@ export const appRoutes: Routes = [
         path: 'welcome',
         canActivate: [welcomeGuard],
         loadComponent: () => import('./onboarding/welcome/welcome').then((m) => m.Welcome),
+      },
+      {
+        path: 'welcome/agent',
+        data: { personalVault: true },
+        loadComponent: () => import('./onboarding/agent/agent-setup').then((m) => m.AgentSetup),
       },
       { path: 'account', loadComponent: () => import('./auth/email/account/account').then((m) => m.Account) },
       {

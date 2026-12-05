@@ -21,7 +21,7 @@ export function registerVaultRoutes(
   realtime?: RealtimePublisher,
 ) {
   const devices = new KeyDevices(access);
-  const sync = new OpaqueSync(access, objects, realtime?.notifyVault);
+  const sync = new OpaqueSync(access, objects, realtime?.notifyVault, realtime?.notifyVaultPairing);
   // Zero requests reconciliation of signed membership without advertising a note cursor.
   const notifyMembership = (scopeId: string) => void realtime?.notifyVault?.(scopeId, 0).catch(() => undefined);
   const notifyPairing = (ownerId: string) => void realtime?.notifyVaultPairing?.(ownerId).catch(() => undefined);

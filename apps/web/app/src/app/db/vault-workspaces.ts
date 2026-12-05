@@ -109,6 +109,17 @@ export class VaultWorkspaces {
     return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
   }
 
+  async localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
+    const ownerId = this.session.user()?.id;
+    const raw = await this.api.vault(`${vaultPrivatePath(target)}/devices`, undefined, abortSignal);
+    const { devices } = rosterSchema.parse(raw);
+
+    return devices.some(
+      ({ localAgent, ownerId: owner, revokedAt, removalRequested }) =>
+        localAgent && owner === ownerId && !revokedAt && !removalRequested,
+    );
+  }
+
   async forgetLocal(target: VaultWorkspacePage['items'][number], abortSignal: AbortSignal) {
     const binding = await this.vault.localLatestBinding(vaultLocalKey(target));
 

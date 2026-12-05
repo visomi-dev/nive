@@ -346,7 +346,9 @@
       }
     </section>
   } @else {
-    @if (workspace.vaultReady()) {
+    @if (workspace.vaultReady() && returnToAgent()) {
+      <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
+    } @else if (workspace.vaultReady()) {
       <a appUI="button" routerLink="/personal" [queryParams]="{ setup: personalSetup() }" i18n="@@vaultOpenPersonal">
         Open personal finances
       </a>

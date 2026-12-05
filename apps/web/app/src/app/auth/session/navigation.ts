@@ -49,6 +49,10 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return vaultReturn(path, pathname, vaultPath);
   }
 
+  if (pathname === '/welcome/agent') {
+    return agentReturn(path, pathname);
+  }
+
   if (
     !/^\/(?:home|personal|account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
       pathname,
@@ -58,6 +62,18 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   return accountReturn(path, pathname);
+}
+
+function agentReturn(path: string, pathname: string): string | null {
+  const { hash, searchParams } = new URL(path, 'https://internal.invalid');
+  const requestId = searchParams.get('requestId');
+  const signIn = searchParams.get('signIn') === '1';
+
+  if (hash || searchParams.size > 1 || (searchParams.size && !signIn && !vaultReturnUuid.test(requestId ?? ''))) {
+    return null;
+  }
+
+  return searchParams.size ? `${pathname}?${searchParams}` : pathname;
 }
 
 function vaultReturn(path: string, pathname: string, vaultPath: string): string | null {

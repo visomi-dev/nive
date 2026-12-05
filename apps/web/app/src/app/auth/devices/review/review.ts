@@ -1,4 +1,4 @@
-import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, afterNextRender, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
@@ -31,6 +31,8 @@ export class DeviceReview {
   private review: { requestId: string | null; signal: AbortSignal } | undefined;
 
   readonly action = inject(Action);
+
+  readonly inline = input(false);
 
   readonly status = signal<DeviceStatus['status'] | null>(null);
   readonly kind = signal<Review['kind'] | null>(null);
@@ -104,6 +106,10 @@ export class DeviceReview {
 
           if (abortSignal.aborted || !current) {
             return;
+          }
+
+          if (this.inline() && review.kind !== 'local-agent') {
+            throw new Error('invalid_agent_review');
           }
 
           this.kind.set(review.kind);

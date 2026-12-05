@@ -1,0 +1,15 @@
+.connection {
+  animation: welcome-connection 1s ease-out;
+}
+
+@keyframes welcome-connection {
+  from {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connection {
+    animation: none;
+  }
+}

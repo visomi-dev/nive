@@ -1,0 +1,188 @@
+import type { Page } from '@playwright/test';
+
+import { expect, register, test } from './support/fixtures';
+import { completeVaultPull, setupPersonalVault, vaultSync } from './support/ledger';
+import { runtime, runtimeProcess } from './support/runtime';
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
+
+test('connects the runtime in onboarding, resumes from account state and syncs the browser', async ({
+  page,
+  baseURL,
+}) => {
+  test.slow();
+  const local = await runtime(baseURL!);
+
+  try {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    const email = await register(page);
+
+    await link(page, 'Connect my agent').click();
+
+    await expect(heading(page, 'Install the runtime')).toBeFocused();
+
+    await expect(page.getByRole('region', { name: 'Copy MCP configuration' })).toContainText(baseURL!);
+
+    await link(page, 'Continue to sign-in').click();
+
+    await expect(heading(page, 'Sign in the agent')).toBeFocused();
+
+    await expect(page.getByRole('region', { name: 'Copy sign-in command' })).toContainText(email);
+
+    const login = runtimeProcess(local.env, ['login', '--email', email]);
+
+    try {
+      await expect.poll(() => /^Approve at: .+$/m.test(login.output())).toBe(true);
+
+      const request = /^Approve at: (.+)$/m.exec(login.output())![1];
+      const code = /^Pairing code: (\d{6})$/m.exec(login.output())![1];
+
+      await page.getByLabel('Approval link', { exact: true }).fill(request);
+
+      await button(page, 'Review request').click();
+
+      await expect(page).toHaveURL(/\/welcome\/agent\?requestId=/);
+
+      await page.getByLabel('Pairing code', { exact: true }).fill(code);
+
+      await button(page, 'Approve request').click();
+
+      await login.success();
+    } finally {
+      login.child.kill();
+    }
+
+    await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+
+    await page.reload();
+
+    await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+
+    await link(page, 'Back to Home').click();
+
+    await link(page, 'Connect my agent').click();
+
+    await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+
+    const init = local.command(['init', '--recovery', `${local.directory}/recovery.txt`]);
+
+    try {
+      await init.respond('New vault PIN: ', '208146');
+
+      await init.respond('Confirm new vault PIN: ', '208146');
+
+      await init.respond('Type saved once the recovery key is safe: ', 'saved');
+
+      await init.success();
+    } finally {
+      init.child.kill();
+    }
+
+    await expect(heading(page, 'Pair this browser')).toBeFocused({ timeout: 35_000 });
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+
+    await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
+
+    await button(page, 'Request pairing with PIN').click();
+
+    const code = page.getByRole('status', { name: /^Pairing code, / });
+    const command = page.getByRole('region', { name: 'Copy browser pairing command' });
+
+    await expect(code).toHaveText(/^\d{4} \d{4}$/);
+
+    await expect(command).toHaveText(/^nive pair --request [a-f0-9-]{36}$/);
+
+    const commandText = await command.innerText();
+    const requestId = commandText.trim().split(' ').at(-1)!;
+    const pair = local.command(['pair', '--request', requestId]);
+
+    try {
+      const pairingCode = await code.innerText();
+
+      await pair.respond('Browser pairing code: ', pairingCode);
+
+      await completeVaultPull(page, async () => {
+        await pair.respond('Approve browser pairing request', 'y');
+
+        await pair.success();
+      });
+    } finally {
+      pair.child.kill();
+    }
+
+    await expect(heading(page, 'Your agent and browser are connected')).toBeFocused();
+
+    await expect(page.getByText('Browser linked and vault synced.', { exact: true })).toBeAttached();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await expect(page).toHaveURL('/app/en/personal');
+
+    await expect(heading(page, 'Personal finances')).toBeVisible();
+
+    await expect(page.getByText('Add an account to get started.', { exact: true })).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+  } finally {
+    await local.stop();
+  }
+});
+
+test('sets up a PIN vault, the first account and the first movement on the web', async ({ page }) => {
+  test.slow();
+
+  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+  await register(page);
+
+  await link(page, 'Set up on the web').click();
+
+  await expect(heading(page, 'Set up or unlock your vault')).toBeFocused();
+
+  await setupPersonalVault(page, 'pin');
+
+  await expect(heading(page, 'Add your first account')).toBeFocused();
+
+  const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+
+  await accounts.getByRole('textbox', { name: 'Account name', exact: true }).fill('Synthetic checking');
+
+  await accounts.getByRole('button', { name: 'Add account', exact: true }).click();
+
+  await expect(heading(page, 'Add your first movement')).toBeFocused();
+
+  const movements = page.getByRole('region', { name: 'Movements', exact: true });
+  const editor = movements.locator('app-movement-editor');
+
+  await editor.getByLabel('Movement type', { exact: true }).selectOption('income');
+
+  await editor.getByLabel('Source account', { exact: true }).selectOption({ label: 'Synthetic checking (MXN)' });
+
+  await editor.getByLabel('Amount', { exact: true }).fill('25');
+
+  await editor.getByLabel('Note', { exact: true }).fill('Synthetic first movement');
+
+  await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
+
+  await expect(page).toHaveURL('/app/en/personal');
+
+  await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic first movement' })).toHaveCount(1);
+
+  await expect(vaultSync(page)).toHaveText('Vault synced');
+
+  await expect(accounts.getByText('Synthetic checking · MXN 25.00', { exact: true })).toBeVisible();
+
+  await completeVaultPull(page, () => page.getByRole('link', { name: 'Home', exact: true }).first().click());
+
+  await expect(heading(page, 'Home')).toBeVisible();
+
+  await expect(vaultSync(page)).toHaveText('Vault synced');
+
+  await expect(link(page, 'Connect my agent')).toHaveCount(0);
+});

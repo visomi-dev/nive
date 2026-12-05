@@ -1,0 +1,22 @@
+<div class="min-w-0 space-y-2">
+  <pre
+    tabindex="0"
+    role="region"
+    [attr.aria-label]="label()"
+    class="max-w-full overflow-x-auto rounded-lg bg-zinc-100 p-3 text-sm ui-focus-ring dark:bg-zinc-800"
+  ><code>{{ code() }}</code></pre>
+
+  <button
+    appUI
+    type="button"
+    variant="secondary"
+    class="min-h-11"
+    [attr.aria-label]="label()"
+    (click)="copy()"
+    i18n="@@onboardingCopy"
+  >
+    Copy
+  </button>
+
+  <span class="block text-sm empty:sr-only" role="status">{{ announcement() }}</span>
+</div>

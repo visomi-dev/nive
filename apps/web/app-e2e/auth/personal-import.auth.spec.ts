@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { workspaceRoot } from '@nx/devkit';
 
 import { expect, expireSession, passkeySignup, test, virtualPasskey } from './support/fixtures';
-import { setupPersonalVault } from './support/ledger';
+import { completeVaultPull, setupPersonalVault } from './support/ledger';
 
 test('applies only the reviewed local batch and keeps returning vaults out of first use', async ({ page }) => {
   await virtualPasskey(page);
@@ -54,7 +54,14 @@ test('applies only the reviewed local batch and keeps returning vaults out of fi
 
   await expect(page.getByRole('heading', { name: 'Import complete' })).toHaveCount(0);
 
-  await review.getByRole('button', { name: 'Approve and save batch' }).click();
+  const [backup] = await completeVaultPull(page, () =>
+    Promise.all([
+      page.waitForResponse((response) => response.url().endsWith('/sync/push')),
+      review.getByRole('button', { name: 'Approve and save batch' }).click(),
+    ]),
+  );
+
+  expect(backup.ok()).toBe(true);
 
   const result = page.getByRole('region', { name: 'Import complete' });
 

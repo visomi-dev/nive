@@ -218,7 +218,7 @@ async function resetLimits(): Promise<void> {
   }
 }
 
-export async function signup(page: Page, email = address()): Promise<string> {
+export async function register(page: Page, email = address()): Promise<string> {
   await page.goto('/app/en/auth/sign-up/password');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
@@ -237,17 +237,24 @@ export async function signup(page: Page, email = address()): Promise<string> {
     page.getByLabel('Verification code', { exact: true }).fill(code),
   );
 
+  await expect(page.getByRole('heading', { name: 'Set up your personal finances', exact: true })).toBeVisible();
+
+  return email;
+}
+
+export async function signup(page: Page, email = address()): Promise<string> {
+  await register(page, email);
+
   await continueAfterSignup(page);
 
   return email;
 }
 
 export async function continueAfterSignup(page: Page): Promise<void> {
-  await expect(
-    page.getByRole('heading', { name: 'What would you like to organize first?', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Set up your personal finances', exact: true })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Start without files', exact: true }).click();
+  // Reuse the running app so a second session bootstrap cannot race a subsequent fixture update.
+  await page.getByRole('link', { name: 'Nive', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 }

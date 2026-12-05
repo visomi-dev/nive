@@ -5,3 +5,9 @@
 
   <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
 </section>
+
+@if (showSetup()) {
+  <a appUI="button" variant="secondary" routerLink="/welcome/agent" i18n="@@onboardingConnectAgent">Connect my agent</a>
+} @else if (showUnlock()) {
+  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
+}

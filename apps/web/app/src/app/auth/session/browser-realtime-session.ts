@@ -10,11 +10,13 @@ export class BrowserRealtimeSession {
   private readonly document = inject(DOCUMENT);
 
   private readonly online = signal(false);
+  private readonly sessionRevision = signal(0);
   private readonly pairingRevision = signal(0);
 
   private session: Socket | undefined;
 
   readonly connected = this.online.asReadonly();
+  readonly sessionChanges = this.sessionRevision.asReadonly();
   readonly vaultPairingChanges = this.pairingRevision.asReadonly();
 
   connectSession(refresh: () => void): () => void {
@@ -36,7 +38,11 @@ export class BrowserRealtimeSession {
       });
 
       socket.on('connect_error', () => this.online.set(false));
-      socket.on('session:changed', refresh);
+      socket.on('session:changed', () => {
+        this.sessionRevision.update((revision) => revision + 1);
+        refresh();
+      });
+
       socket.on('vault-pairing:changed', invalidatePairing);
     });
 

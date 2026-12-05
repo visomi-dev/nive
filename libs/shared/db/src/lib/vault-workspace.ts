@@ -17,6 +17,7 @@ export const rosterSchema = z.object({
       ownerId: z.uuid(),
       signing: z.string(),
       encryption: z.string(),
+      localAgent: z.boolean().optional(),
       revokedAt: z.string().nullable(),
       removalRequested: z.boolean().optional(),
       approvedAt: z.iso.datetime().optional(),

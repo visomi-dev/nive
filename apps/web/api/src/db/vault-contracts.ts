@@ -149,6 +149,7 @@ export const vaultContracts = {
             encryption: z.string(),
             revokedAt: z.string().nullable(),
             removalRequested: z.boolean(),
+            localAgent: z.boolean(),
             approvedAt: z.iso.datetime().optional(),
           }),
         ),

@@ -166,3 +166,13 @@ it('redirects an unavailable former full session to sign-in instead of looping t
 
   expect(router.serializeUrl(result as ReturnType<Router['parseUrl']>)).toBe('/auth/sign-in?returnTo=%2Fhome');
 });
+
+it('returns to the inline agent review after reauthentication with only the request ID', () => {
+  const review = '/welcome/agent?requestId=11111111-1111-4111-8111-111111111111';
+  const base = '/app/en/';
+
+  expect(safeReturnTo(review, base)).toBe(review);
+  expect(safeReturnTo('/welcome/agent?signIn=1', base)).toBe('/welcome/agent?signIn=1');
+  expect(safeReturnTo(`${review}&code=000000`, base)).toBeNull();
+  expect(safeReturnTo('/welcome/agent?requestId=invalid', base)).toBeNull();
+});

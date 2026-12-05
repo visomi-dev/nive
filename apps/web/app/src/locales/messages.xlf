@@ -4114,24 +4114,6 @@
           <context context-type="linenumber">38,41</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="onboardingAgent" datatype="html">
-        <source> Use my agent </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">25,27</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">47,50</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="onboardingAgentUnavailable" datatype="html">
-        <source> The agent connection requires the desktop local preview. You can import in Nive on this device. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">32,36</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="onboardingLocalFiles" datatype="html">
         <source> Choose a CSV of transactions or a CFDI 4.0 XML file after opening your vault. Nive reads it on this device. </source>
         <context-group purpose="location">
@@ -4139,53 +4121,11 @@
           <context context-type="linenumber">42,45</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="onboardingAgentRuntime" datatype="html">
-        <source> Start Codex with the Nive MCP runtime configured on the same computer as this tab. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">52,55</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="onboardingAgentPair" datatype="html">
-        <source> Open your vault, pair the local import inbox with the one-time code, then authorize it for 15 minutes. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">56,59</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="onboardingAgentFiles" datatype="html">
-        <source> Attach your files in your Codex chat and ask it to prepare an import in Nive. Codex and its model provider process the attachments. Review the proposed batch in Nive. The files stay in the chat. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">60,63</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="onboardingAgentReconnect" datatype="html">
-        <source> To review after closing this tab, return and unlock your vault. If authorization expires, grant a new one to send another proposal. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
-          <context context-type="linenumber">66,72</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="onboardingImportOptions" datatype="html">
         <source> Import options </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
           <context context-type="linenumber">81,85</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="firstUseTitle" datatype="html">
-        <source>What would you like to organize first?</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">3,5</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="firstUseIntroduction" datatype="html">
-        <source>Welcome to Nive. You can get started on your own.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">5,8</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryExpired" datatype="html">
@@ -5083,6 +5023,443 @@
       </trans-unit>
       <trans-unit id="personalMovementSaved" datatype="html">
         <source>Movement saved.</source>
+      </trans-unit>
+      <trans-unit id="agentLinkDevice" datatype="html">
+        <source>Link a device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">4,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPairCodeHelp" datatype="html">
+        <source>Enter this eight-digit code when the runtime asks.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-devices/example-vault-devices.html</context>
+          <context context-type="linenumber">242,244</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCopyPair" datatype="html">
+        <source>Copy browser pairing command</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-devices/example-vault-devices.ts</context>
+          <context context-type="linenumber">116</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="webSetupProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ webStepNumber() }}"/> of 3</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">24,26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="webSetupAccount" datatype="html">
+        <source>Add your first account</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">30,32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="webSetupMovement" datatype="html">
+        <source>Add your first movement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">33,35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="webSetupVault" datatype="html">
+        <source>Set up or unlock your vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">36,37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="webSetupAccountComplete" datatype="html">
+        <source>First account added.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">44,45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="webSetupVaultComplete" datatype="html">
+        <source>Vault ready.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
+          <context context-type="linenumber">46,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingConnectAgent" datatype="html">
+        <source>Connect my agent</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">3,5</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
+          <context context-type="linenumber">18,21</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
+          <context context-type="linenumber">33,36</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/bring-movements/bring-movements.html</context>
+          <context context-type="linenumber">36,40</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">22,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentUnlock" datatype="html">
+        <source>Unlock your vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
+          <context context-type="linenumber">12,14</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">127,129</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of 5</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentInstallHelp" datatype="html">
+        <source> In your Nive checkout, use Node 24 and the repository’s locked dependencies. Replace the absolute paths with paths on your device. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">31,33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentMcpTitle" datatype="html">
+        <source>Connect an MCP client</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">37,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentMcpHelp" datatype="html">
+        <source> Add this example to a client that uses stdio and the mcpServers configuration format. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">40,43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentContinue" datatype="html">
+        <source> Continue to sign-in </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">46,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentLoginHelp" datatype="html">
+        <source> Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code from the terminal. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">51,53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentReviewLink" datatype="html">
+        <source>Approval link</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">60,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentReviewAction" datatype="html">
+        <source>Review request</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">77,80</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentInstallBack" datatype="html">
+        <source>Installation instructions</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">84,86</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentInitHelp" datatype="html">
+        <source> Run this in the terminal. Set a vault PIN, save the recovery file somewhere safe, then type saved when prompted. This step advances when your vault is ready. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">88,90</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentJoinHelp" datatype="html">
+        <source> Your account already has a vault. Run this command and set a local PIN. In a browser that can open your vault, choose Link a device, then Review request. Enter the eight-digit code from the terminal. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">96,98</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentOpenVault" datatype="html">
+        <source>Open your vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">103,106</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPairHelp" datatype="html">
+        <source> Request pairing here. Keep this page open while you approve the request in the runtime. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">108,111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentFirstPull" datatype="html">
+        <source> This browser is linked. Waiting for the first vault sync… </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">120,122</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentUnlockHelp" datatype="html">
+        <source>Unlock this browser’s vault to check where you left off.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">124,126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentFirstPrompt" datatype="html">
+        <source>Try asking your agent “Set up my budget with my accounts.”</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">131,133</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentApprovalRule" datatype="html">
+        <source> Your agent shows the plan for sensitive changes, such as your initial accounts, transactions and budgets. You approve it in the terminal or MCP client before it applies. Daily operations need no approval. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">134,136</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCheckError" datatype="html">
+        <source>Couldn’t check setup. Check your connection and try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">143,145</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCheckAgain" datatype="html">
+        <source>Check again</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">145,149</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentBackHome" datatype="html">
+        <source>Back to Home</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
+          <context context-type="linenumber">149,151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentChecking" datatype="html">
+        <source>Checking your setup</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentInstall" datatype="html">
+        <source>Install the runtime</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentSignIn" datatype="html">
+        <source>Sign in the agent</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentInit" datatype="html">
+        <source>Create the vault from the agent</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentJoin" datatype="html">
+        <source>Join your existing vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPair" datatype="html">
+        <source>Pair this browser</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">31</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentSync" datatype="html">
+        <source>Sync this browser</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentDone" datatype="html">
+        <source>Your agent and browser are connected</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentSignInComplete" datatype="html">
+        <source>Agent signed in.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">97</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentVaultComplete" datatype="html">
+        <source>Agent linked to the vault.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPairComplete" datatype="html">
+        <source>Browser linked. Syncing the vault.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">101</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentSyncComplete" datatype="html">
+        <source>Browser linked and vault synced.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">103</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentInvalidLink" datatype="html">
+        <source>Paste the approval link from your terminal for this Nive site.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">109</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCopyInstall" datatype="html">
+        <source>Copy installation commands</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCopyConfig" datatype="html">
+        <source>Copy MCP configuration</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCopyLogin" datatype="html">
+        <source>Copy sign-in command</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCopyInit" datatype="html">
+        <source>Copy vault creation command</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">113</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentCopyJoin" datatype="html">
+        <source>Copy vault join command</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.ts</context>
+          <context context-type="linenumber">114</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingWelcomeTitle" datatype="html">
+        <source>Set up your personal finances</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">3,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingWelcomeIntro" datatype="html">
+        <source> Connect an agent to organize your accounts, transactions and budgets in Nive. You can also get started in your browser. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">6,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingRecommended" datatype="html">
+        <source>Recommended. Set up Nive from your local runtime.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">25,28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingSetUpWeb" datatype="html">
+        <source> Set up on the web </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">44,47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingWebSummary" datatype="html">
+        <source>Create a vault, then add an account and a movement.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">47,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingCopy" datatype="html">
+        <source> Copy </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/copy-code/copy-code.html</context>
+          <context context-type="linenumber">18,21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingCopied" datatype="html">
+        <source>Copied to the clipboard.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/copy-code/copy-code.ts</context>
+          <context context-type="linenumber">26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="onboardingCopyFailed" datatype="html">
+        <source>Select the text and copy it manually.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/copy-code/copy-code.ts</context>
+          <context context-type="linenumber">30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentBackSetup" datatype="html">
+        <source>Back to setup</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">350,351</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="agentPreviouslyLinked" datatype="html">
+        <source>If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.</source>
       </trans-unit>
     </body>
   </file>

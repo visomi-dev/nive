@@ -1,0 +1,160 @@
+<section class="mx-auto w-full max-w-2xl min-w-0 space-y-5 py-4 sm:py-8" aria-labelledby="agent-step">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <p appUI tone="muted" i18n="@@onboardingConnectAgent">Connect my agent</p>
+
+    @if (number(); as current) {
+      <p class="text-sm tabular-nums" i18n="@@agentProgress">Step {{ current }} of 5</p>
+    }
+  </div>
+
+  @if (number(); as current) {
+    <ol class="grid grid-cols-5 gap-2" aria-hidden="true">
+      @for (position of [1, 2, 3, 4, 5]; track position) {
+        <li
+          class="h-1.5 rounded-full"
+          [class]="position <= current ? 'bg-zinc-800 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-700'"
+        ></li>
+      }
+    </ol>
+  }
+
+  <p class="sr-only" role="status">{{ announcement() }}</p>
+
+  <div appUI="card" layout="plain" class="min-w-0 space-y-5">
+    @for (active of [step()]; track active) {
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="agent-step">{{ title() }}</h1>
+    }
+
+    @switch (step()) {
+      @case ('checking') {
+        <p appUI tone="muted" role="status" i18n="@@onboardingCheckingVault">Checking your vault…</p>
+      }
+      @case ('install') {
+        <p appUI tone="muted" i18n="@@agentInstallHelp">
+          In your Nive checkout, use Node 24 and the repository’s locked dependencies. Replace the absolute paths with
+          paths on your device.
+        </p>
+
+        <app-copy-code [label]="installLabel" [code]="install()" />
+
+        <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">Continue to sign-in</a>
+
+        <h2 appUI uiSize="sm" i18n="@@agentMcpTitle">Connect an MCP client</h2>
+
+        <p appUI tone="muted" i18n="@@agentMcpHelp">
+          Add this example to a client that uses stdio and the mcpServers configuration format.
+        </p>
+
+        <app-copy-code [label]="configLabel" [code]="config()" />
+      }
+      @case ('sign-in') {
+        <p appUI tone="muted" i18n="@@agentLoginHelp">
+          Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code
+          from the terminal.
+        </p>
+
+        <app-copy-code [label]="loginLabel" [code]="login()" />
+
+        <form class="grid min-w-0 gap-3" (submit)="review($event, link)">
+          <app-field
+            control-id="agent-review-link"
+            label="Approval link"
+            i18n-label="@@agentReviewLink"
+            [manual-error]="invalidLink() ? invalidMessage : ''"
+            #field="appField"
+          >
+            <input
+              #link
+              appUI
+              id="agent-review-link"
+              type="url"
+              required
+              [attr.aria-describedby]="field.describedBy()"
+              [attr.aria-invalid]="invalidLink() ? 'true' : null"
+              (input)="invalidLink.set(false)"
+            />
+          </app-field>
+
+          <button appUI type="submit" class="justify-self-start" i18n="@@agentReviewAction">Review request</button>
+        </form>
+
+        @if (requestId()) {
+          <app-device-review [inline]="true" />
+        }
+
+        <a appUI routerLink="." i18n="@@agentInstallBack">Installation instructions</a>
+      }
+      @case ('init') {
+        <p appUI tone="muted" i18n="@@agentInitHelp">
+          Run this in the terminal. Set a vault PIN, save the recovery file somewhere safe, then type saved when
+          prompted. This step advances when your vault is ready.
+        </p>
+
+        <app-copy-code [label]="initLabel" code="nive init" />
+      }
+      @case ('join') {
+        <p appUI tone="muted" i18n="@@agentJoinHelp">
+          Your account already has a vault. Run this command and set a local PIN. In a browser that can open your vault,
+          choose Link a device, then Review request. Enter the eight-digit code from the terminal.
+        </p>
+
+        <app-copy-code [label]="joinLabel" code="nive join" />
+
+        <p appUI tone="muted" i18n="@@agentPreviouslyLinked">
+          If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.
+        </p>
+
+        @if (!workspace.hasBinding()) {
+          <a appUI routerLink="/vault" i18n="@@agentOpenVault">Open your vault</a>
+        }
+      }
+      @case ('pair') {
+        <p appUI tone="muted" i18n="@@agentPairHelp">
+          Request pairing here. Keep this page open while you approve the request in the runtime.
+        </p>
+
+        @if (target(); as vault) {
+          @if (rpId(); as rp) {
+            <app-example-vault-devices
+              [target]="vault"
+              [rpId]="rp"
+              [backed]="true"
+              [runtimePairing]="true"
+              (linked)="browserPaired()"
+            />
+          }
+        }
+      }
+      @case ('syncing') {
+        <p appUI tone="muted" role="status" i18n="@@agentFirstPull">
+          This browser is linked. Waiting for the first vault sync…
+        </p>
+      }
+      @case ('locked') {
+        <p appUI tone="muted" i18n="@@agentUnlockHelp">Unlock this browser’s vault to check where you left off.</p>
+
+        <a appUI="button" routerLink="/vault" [queryParams]="{ personalSetup: 'connect-agent' }" i18n="@@agentUnlock">
+          Unlock your vault
+        </a>
+      }
+      @case ('done') {
+        <p appUI tone="muted" i18n="@@agentFirstPrompt">Try asking your agent “Set up my budget with my accounts.”</p>
+
+        <p appUI tone="muted" i18n="@@agentApprovalRule">
+          Your agent shows the plan for sensitive changes, such as your initial accounts, transactions and budgets. You
+          approve it in the terminal or MCP client before it applies. Daily operations need no approval.
+        </p>
+
+        <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
+      }
+    }
+
+    @if (setupError()) {
+      <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
+
+      <button appUI variant="secondary" type="button" (click)="refresh()" i18n="@@agentCheckAgain">Check again</button>
+    }
+  </div>
+
+  <a appUI routerLink="/home" i18n="@@agentBackHome">Back to Home</a>
+</section>

@@ -65,8 +65,9 @@ export class VaultPage {
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
 
-    return step === 'choose' || step === 'local' || step === 'agent' ? step : null;
+    return step === 'choose' || step === 'local' || step === 'agent' || step === 'web' ? step : null;
   });
+  protected readonly returnToAgent = computed(() => this.params()?.get('personalSetup') === 'connect-agent');
 
   readonly workspace = inject(VaultWorkspace);
   protected readonly canEnrollRecovery = computed(

@@ -104,6 +104,7 @@ export const keyDevices = pgTable(
     ownerId: uuid('owner_id').notNull(),
     signing: text('signing').notNull(),
     encryption: text('encryption').notNull(),
+    localAgent: boolean('local_agent').notNull().default(false),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     removalRequested: boolean('removal_requested').notNull().default(false),
   },

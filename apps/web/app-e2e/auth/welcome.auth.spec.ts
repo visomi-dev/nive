@@ -5,29 +5,25 @@ import { address, completeAuthRequest, expect, password, test } from './support/
 const locales = [
   {
     locale: 'en',
-    title: 'What would you like to organize first?',
+    title: 'Set up your personal finances',
     create: 'Create an account',
     codeLabel: 'Verification code',
-    bring: 'Bring my transactions',
-    local: 'Import in Nive',
-    agent: 'Use my agent',
-    onward: 'Start without files',
-    personal: 'Personal finances',
+    agent: 'Connect my agent',
+    web: 'Set up on the web',
+    install: 'Install the runtime',
   },
   {
     locale: 'es',
-    title: '¿Qué quieres organizar primero?',
+    title: 'Configura tus finanzas personales',
     create: 'Crear una cuenta',
     codeLabel: 'Código de verificación',
-    bring: 'Traer mis movimientos',
-    local: 'Importar en Nive',
-    agent: 'Usar mi agente',
-    onward: 'Empezar sin archivos',
-    personal: 'Finanzas personales',
+    agent: 'Conectar mi agente',
+    web: 'Configurar en la web',
+    install: 'Instala el entorno local',
   },
 ];
 
-for (const { locale, title, create, codeLabel, bring, local, agent, onward, personal } of locales) {
+for (const { locale, title, create, codeLabel, agent, web, install } of locales) {
   test(`offers a keyboard-accessible first use in ${locale} only after verified registration`, async ({ page }) => {
     const email = address();
 
@@ -60,35 +56,25 @@ for (const { locale, title, create, codeLabel, bring, local, agent, onward, pers
 
     await expect(heading).toBeFocused();
 
-    await expect(page.getByRole('link', { name: agent, exact: true })).toHaveCount(0);
-
     const overflows = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
     expect(overflows).toBe(false);
 
+    const illustrations = page.locator('app-welcome svg');
+
+    await expect(illustrations).toHaveCount(2);
+
+    await expect(illustrations.locator('.connection').first()).toHaveCSS('animation-name', 'none');
+
     await page.keyboard.press('Tab');
 
-    await expect(page.getByRole('link', { name: bring, exact: true })).toBeFocused();
+    await expect(page.getByRole('link', { name: agent, exact: true })).toBeFocused();
 
-    await expect(page.getByRole('link', { name: onward, exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: web, exact: true })).toBeVisible();
 
     await page.keyboard.press('Enter');
 
-    await expect(page.getByRole('heading', { name: bring, exact: true })).toBeFocused();
-
-    await expect(page.getByRole('link', { name: agent, exact: true })).toHaveCount(0);
-
-    await page.getByRole('link', { name: local, exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: local, exact: true })).toBeFocused();
-
-    await page.reload();
-
-    await expect(page.getByRole('heading', { name: local, exact: true })).toBeVisible();
-
-    await page.getByRole('link', { name: onward, exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: personal, exact: true })).toBeFocused();
+    await expect(page.getByRole('heading', { name: install, exact: true })).toBeFocused();
 
     await page.goto(`/app/${locale}/welcome`);
 

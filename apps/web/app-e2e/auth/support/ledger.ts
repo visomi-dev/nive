@@ -105,7 +105,7 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
 
   await saveRecoveryKey(page);
 
-  await openPersonal(page).click();
+  await completeVaultPull(page, () => openPersonal(page).click());
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
 }

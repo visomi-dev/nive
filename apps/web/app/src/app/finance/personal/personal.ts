@@ -5,13 +5,15 @@ import {
   afterNextRender,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   categorySpending,
   categoryMovements,
@@ -77,15 +79,20 @@ export class PersonalFinance {
   private readonly document = inject(DOCUMENT);
   private readonly destroy = inject(DestroyRef);
   private readonly inbox = inject(Inbox);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   private readonly pinControl = viewChild<PinInput>('localPin');
 
   private readonly vaultFocus = signal(false);
-  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+  private readonly params = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
+  private readonly rendered = signal(false);
   private readonly desktop = signal(false);
   private readonly previewEnabled = signal(false);
 
   private readonly vaultButton = viewChild<ElementRef<HTMLButtonElement>>('vaultButton');
+
+  private initialDetectionStarted = false;
 
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(LedgerStore);
@@ -105,6 +112,36 @@ export class PersonalFinance {
 
     return value === 'choose' || value === 'local' || value === 'agent' ? value : null;
   });
+  protected readonly webSetup = computed(() => this.params().get('setup') === 'web');
+  protected readonly setupDestination = computed(() => (this.webSetup() ? 'web' : this.requested()));
+  protected readonly webStep = computed(() => {
+    if (!this.webSetup()) {
+      return null;
+    }
+
+    const ledger = this.store.ledger();
+
+    if (!ledger) {
+      return 'vault';
+    }
+
+    if (!ledger.accounts.length) {
+      return 'account';
+    }
+
+    return ledger.movements.length ? 'done' : 'movement';
+  });
+  protected readonly webStepNumber = computed(() => {
+    switch (this.webStep()) {
+      case 'account':
+        return 2;
+      case 'movement':
+      case 'done':
+        return 3;
+      default:
+        return 1;
+    }
+  });
   protected readonly emptyWorkspace = computed(() => {
     const ledger = this.store.ledger();
 
@@ -119,10 +156,14 @@ export class PersonalFinance {
       return null;
     }
 
-    return requested === 'agent' && !this.local() ? 'choose' : requested;
+    return requested;
   });
+  protected readonly offerPreviewPairing = computed(
+    () =>
+      !this.webSetup() && this.local() && !this.requested() && this.store.ready() && !this.store.ledger()?.runtimeInbox,
+  );
   protected readonly showRuntimeInbox = computed(() => {
-    const canSetUpAgent = !this.requested() || this.setup() === 'agent';
+    const canSetUpAgent = !this.webSetup() && (!this.requested() || this.setup() === 'agent');
     const enrolled = this.store.ledger()?.runtimeInbox;
 
     return this.local() && (canSetUpAgent || Boolean(enrolled)) && !this.agent.connected();
@@ -385,7 +426,22 @@ export class PersonalFinance {
       void this.detectAgentPreview();
     }
 
-    this.detectVault();
+    this.rendered.set(true);
+  });
+
+  private readonly detectOnEntry = effect(() => {
+    if (!this.rendered() || this.initialDetectionStarted || this.router.currentNavigation()) {
+      return;
+    }
+
+    this.initialDetectionStarted = true;
+    untracked(() => this.detectVault());
+  });
+
+  private readonly finishWebSetup = effect(() => {
+    if (this.webStep() === 'done' && !this.workspace.busy()) {
+      untracked(() => void this.router.navigate(['/personal'], { replaceUrl: true }));
+    }
   });
 
   private readonly focusVaultControl = afterRenderEffect({

@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  output,
   signal,
   untracked,
   viewChild,
@@ -30,6 +31,7 @@ import {
   Text,
   Textarea,
 } from '../../ui';
+import { CopyCode } from '../../shared/copy-code/copy-code';
 import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
@@ -47,6 +49,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     Badge,
     Button,
     Card,
+    CopyCode,
     Disclosure,
     Field,
     Heading,
@@ -100,9 +103,13 @@ export class ExampleVaultDevices {
       ? vaultPrimaryMessage(binding.method)
       : '';
   });
+  protected readonly pairCommand = computed(() => {
+    const request = this.pairing.pending();
+
+    return request ? `nive pair --request ${request.proof.requestId}` : '';
+  });
 
   readonly target = input.required<VaultTarget>();
-
   protected readonly hasPendingReview = computed(() => {
     const { tenantId, scopeId } = this.target();
 
@@ -116,11 +123,14 @@ export class ExampleVaultDevices {
     return $localize`:@@vaultPairingSpokenCode:Pairing code, ${digits}:digits:`;
   });
 
+  protected readonly pairCommandLabel = $localize`:@@agentCopyPair:Copy browser pairing command`;
   protected readonly codeLabel = $localize`:@@vaultPairingCodeLabel:Pairing code`;
   protected readonly fingerprintLabel = $localize`:@@vaultDevicesRecipientFingerprint:New device fingerprint`;
 
   protected manualProof = '';
 
+  readonly runtimePairing = input(false);
+  readonly linked = output<void>();
   readonly backed = input(false);
   readonly review = input<string>();
   readonly rpId = input.required<string>();
@@ -227,6 +237,12 @@ export class ExampleVaultDevices {
       }
     }
   }
+
+  private readonly notifyLinked = effect(() => {
+    if (this.runtimePairing() && this.pairing.paired()) {
+      untracked(() => this.linked.emit());
+    }
+  });
 
   private readonly initializeMethods = afterNextRender(() => this.methodsRendered.set(true));
 

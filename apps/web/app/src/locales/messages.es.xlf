@@ -1398,14 +1398,6 @@
         <source>Loading workspaces…</source>
         <target>Cargando espacios de trabajo…</target>
       </trans-unit>
-      <trans-unit id="firstUseTitle" datatype="html">
-        <source>What would you like to organize first?</source>
-        <target>¿Qué quieres organizar primero?</target>
-      </trans-unit>
-      <trans-unit id="firstUseIntroduction" datatype="html">
-        <source>Welcome to Nive. You can get started on your own.</source>
-        <target>Te damos la bienvenida a Nive. Puedes empezar por tu cuenta.</target>
-      </trans-unit>
       <trans-unit id="personalFinanceTitle" datatype="html">
         <source> Personal finances </source>
         <target>Finanzas personales</target>
@@ -1762,33 +1754,9 @@
         <source>Import in Nive</source>
         <target>Importar en Nive</target>
       </trans-unit>
-      <trans-unit id="onboardingAgent" datatype="html">
-        <source>Use my agent</source>
-        <target>Usar mi agente</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentUnavailable" datatype="html">
-        <source>The agent connection requires the desktop local preview. You can import in Nive on this device.</source>
-        <target>La conexión con el agente requiere la vista de prueba local en una computadora. Puedes importar en Nive en este dispositivo.</target>
-      </trans-unit>
       <trans-unit id="onboardingLocalFiles" datatype="html">
         <source>Choose a CSV of transactions or a CFDI 4.0 XML file after opening your vault. Nive reads it on this device.</source>
         <target>Abre tu bóveda y elige un CSV de movimientos o un archivo XML CFDI 4.0. Nive lo lee en este dispositivo.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentRuntime" datatype="html">
-        <source>Start Codex with the Nive MCP runtime configured on the same computer as this tab.</source>
-        <target>Inicia Codex con el MCP de Nive configurado en el mismo equipo que esta pestaña.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentPair" datatype="html">
-        <source>Open your vault, pair the local import inbox with the one-time code, then authorize it for 15 minutes.</source>
-        <target>Abre tu bóveda, vincula el buzón local de importación con el código de un solo uso y autorízalo por 15 minutos.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentFiles" datatype="html">
-        <source>Attach your files in your Codex chat and ask it to prepare an import in Nive. Codex and its model provider process the attachments. Review the proposed batch in Nive. The files stay in the chat.</source>
-        <target>Adjunta tus archivos al chat de Codex y pídele que prepare una importación en Nive. Codex y el proveedor de su modelo procesan los archivos. Revisa el lote propuesto en Nive. Los archivos se quedan en el chat.</target>
-      </trans-unit>
-      <trans-unit id="onboardingAgentReconnect" datatype="html">
-        <source>To review after closing this tab, return and unlock your vault. If authorization expires, grant a new one to send another proposal.</source>
-        <target>Si cierras esta pestaña, vuelve y desbloquea tu bóveda para revisar. Si la autorización vence, concede otra para enviar una nueva propuesta.</target>
       </trans-unit>
       <trans-unit id="onboardingImportOptions" datatype="html">
         <source>Import options</source>
@@ -2633,6 +2601,242 @@
       <trans-unit id="personalMovementSaved" datatype="html">
         <source>Movement saved.</source>
         <target>Movimiento guardado.</target>
+      </trans-unit>
+      <trans-unit id="agentLinkDevice" datatype="html">
+        <source>Link a device</source>
+        <target>Vincular un dispositivo</target>
+      </trans-unit>
+      <trans-unit id="agentPairCodeHelp" datatype="html">
+        <source>Enter this eight-digit code when the runtime asks.</source>
+        <target>Ingresa este código de ocho dígitos cuando el entorno local te lo pida.</target>
+      </trans-unit>
+      <trans-unit id="agentCopyPair" datatype="html">
+        <source>Copy browser pairing command</source>
+        <target>Copiar el comando para vincular el navegador</target>
+      </trans-unit>
+      <trans-unit id="webSetupProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ webStepNumber() }}"/> of 3</source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ webStepNumber() }}"/> de 3</target>
+      </trans-unit>
+      <trans-unit id="webSetupAccount" datatype="html">
+        <source>Add your first account</source>
+        <target>Agrega tu primera cuenta</target>
+      </trans-unit>
+      <trans-unit id="webSetupMovement" datatype="html">
+        <source>Add your first movement</source>
+        <target>Agrega tu primer movimiento</target>
+      </trans-unit>
+      <trans-unit id="webSetupVault" datatype="html">
+        <source>Set up or unlock your vault</source>
+        <target>Configura o desbloquea tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="webSetupAccountComplete" datatype="html">
+        <source>First account added.</source>
+        <target>Agregaste tu primera cuenta.</target>
+      </trans-unit>
+      <trans-unit id="webSetupVaultComplete" datatype="html">
+        <source>Vault ready.</source>
+        <target>La bóveda está lista.</target>
+      </trans-unit>
+      <trans-unit id="onboardingConnectAgent" datatype="html">
+        <source>Connect my agent</source>
+        <target>Conectar mi agente</target>
+      </trans-unit>
+      <trans-unit id="agentUnlock" datatype="html">
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of 5</source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ current }}"/> de 5</target>
+      </trans-unit>
+      <trans-unit id="agentInstallHelp" datatype="html">
+        <source> In your Nive checkout, use Node 24 and the repository’s locked dependencies. Replace the absolute paths with paths on your device. </source>
+        <target>En tu copia del repositorio de Nive, usa Node 24 y las dependencias fijadas en el repositorio. Reemplaza las rutas absolutas por las de tu dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="agentMcpTitle" datatype="html">
+        <source>Connect an MCP client</source>
+        <target>Conecta un cliente MCP</target>
+      </trans-unit>
+      <trans-unit id="agentMcpHelp" datatype="html">
+        <source> Add this example to a client that uses stdio and the mcpServers configuration format. </source>
+        <target>Agrega este ejemplo a un cliente que use stdio y el formato de configuración mcpServers.</target>
+      </trans-unit>
+      <trans-unit id="agentContinue" datatype="html">
+        <source> Continue to sign-in </source>
+        <target>Continuar al inicio de sesión</target>
+      </trans-unit>
+      <trans-unit id="agentLoginHelp" datatype="html">
+        <source> Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code from the terminal. </source>
+        <target>Ejecuta este comando en tu terminal. Pega el enlace de aprobación que muestra la CLI e ingresa el código de seis dígitos de la terminal.</target>
+      </trans-unit>
+      <trans-unit id="agentReviewLink" datatype="html">
+        <source>Approval link</source>
+        <target>Enlace de aprobación</target>
+      </trans-unit>
+      <trans-unit id="agentReviewAction" datatype="html">
+        <source>Review request</source>
+        <target>Revisar solicitud</target>
+      </trans-unit>
+      <trans-unit id="agentInstallBack" datatype="html">
+        <source>Installation instructions</source>
+        <target>Instrucciones de instalación</target>
+      </trans-unit>
+      <trans-unit id="agentInitHelp" datatype="html">
+        <source> Run this in the terminal. Set a vault PIN, save the recovery file somewhere safe, then type saved when prompted. This step advances when your vault is ready. </source>
+        <target>Ejecuta el comando en la terminal. Define un PIN para la bóveda, guarda el archivo de recuperación en un lugar seguro y escribe saved cuando se te pida. El paso avanza cuando tu bóveda está lista.</target>
+      </trans-unit>
+      <trans-unit id="agentJoinHelp" datatype="html">
+        <source> Your account already has a vault. Run this command and set a local PIN. In a browser that can open your vault, choose Link a device, then Review request. Enter the eight-digit code from the terminal. </source>
+        <target>Tu cuenta ya tiene una bóveda. Ejecuta el comando y define un PIN local. En un navegador que pueda abrir tu bóveda, elige Vincular un dispositivo y luego Revisar solicitud. Ingresa el código de ocho dígitos de la terminal.</target>
+      </trans-unit>
+      <trans-unit id="agentOpenVault" datatype="html">
+        <source>Open your vault</source>
+        <target>Abre tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentPairHelp" datatype="html">
+        <source> Request pairing here. Keep this page open while you approve the request in the runtime. </source>
+        <target>Solicita la vinculación aquí. Mantén esta página abierta mientras apruebas la solicitud en el entorno local.</target>
+      </trans-unit>
+      <trans-unit id="agentFirstPull" datatype="html">
+        <source> This browser is linked. Waiting for the first vault sync… </source>
+        <target>El navegador está vinculado. Esperando la primera sincronización de la bóveda…</target>
+      </trans-unit>
+      <trans-unit id="agentUnlockHelp" datatype="html">
+        <source>Unlock this browser’s vault to check where you left off.</source>
+        <target>Desbloquea la bóveda en este navegador para ver dónde te quedaste.</target>
+      </trans-unit>
+      <trans-unit id="agentFirstPrompt" datatype="html">
+        <source>Try asking your agent “Set up my budget with my accounts.”</source>
+        <target>Prueba decirle a tu agente «Configura mi presupuesto con mis cuentas».</target>
+      </trans-unit>
+      <trans-unit id="agentApprovalRule" datatype="html">
+        <source> Your agent shows the plan for sensitive changes, such as your initial accounts, transactions and budgets. You approve it in the terminal or MCP client before it applies. Daily operations need no approval. </source>
+        <target>Tu agente muestra el plan para cambios delicados, como tus cuentas, movimientos y presupuestos iniciales. Apruébalo en la terminal o en el cliente MCP antes de que se aplique. Las operaciones diarias se aplican sin aprobación.</target>
+      </trans-unit>
+      <trans-unit id="agentCheckError" datatype="html">
+        <source>Couldn’t check setup. Check your connection and try again.</source>
+        <target>No se pudo comprobar tu configuración. Revisa tu conexión e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="agentCheckAgain" datatype="html">
+        <source>Check again</source>
+        <target>Comprobar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="agentBackHome" datatype="html">
+        <source>Back to Home</source>
+        <target>Volver a Inicio</target>
+      </trans-unit>
+      <trans-unit id="agentChecking" datatype="html">
+        <source>Checking your setup</source>
+        <target>Comprobando tu configuración</target>
+      </trans-unit>
+      <trans-unit id="agentInstall" datatype="html">
+        <source>Install the runtime</source>
+        <target>Instala el entorno local</target>
+      </trans-unit>
+      <trans-unit id="agentSignIn" datatype="html">
+        <source>Sign in the agent</source>
+        <target>Inicia sesión con tu agente</target>
+      </trans-unit>
+      <trans-unit id="agentInit" datatype="html">
+        <source>Create the vault from the agent</source>
+        <target>Crea la bóveda desde tu agente</target>
+      </trans-unit>
+      <trans-unit id="agentJoin" datatype="html">
+        <source>Join your existing vault</source>
+        <target>Vincula el agente a tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentPair" datatype="html">
+        <source>Pair this browser</source>
+        <target>Vincula este navegador</target>
+      </trans-unit>
+      <trans-unit id="agentSync" datatype="html">
+        <source>Sync this browser</source>
+        <target>Sincroniza este navegador</target>
+      </trans-unit>
+      <trans-unit id="agentDone" datatype="html">
+        <source>Your agent and browser are connected</source>
+        <target>Tu agente y navegador están conectados</target>
+      </trans-unit>
+      <trans-unit id="agentSignInComplete" datatype="html">
+        <source>Agent signed in.</source>
+        <target>El agente inició sesión.</target>
+      </trans-unit>
+      <trans-unit id="agentVaultComplete" datatype="html">
+        <source>Agent linked to the vault.</source>
+        <target>El agente está vinculado a la bóveda.</target>
+      </trans-unit>
+      <trans-unit id="agentPairComplete" datatype="html">
+        <source>Browser linked. Syncing the vault.</source>
+        <target>Navegador vinculado. Sincronizando la bóveda.</target>
+      </trans-unit>
+      <trans-unit id="agentSyncComplete" datatype="html">
+        <source>Browser linked and vault synced.</source>
+        <target>Navegador vinculado y bóveda sincronizada.</target>
+      </trans-unit>
+      <trans-unit id="agentInvalidLink" datatype="html">
+        <source>Paste the approval link from your terminal for this Nive site.</source>
+        <target>Pega el enlace de aprobación de tu terminal para este sitio de Nive.</target>
+      </trans-unit>
+      <trans-unit id="agentCopyInstall" datatype="html">
+        <source>Copy installation commands</source>
+        <target>Copiar los comandos de instalación</target>
+      </trans-unit>
+      <trans-unit id="agentCopyConfig" datatype="html">
+        <source>Copy MCP configuration</source>
+        <target>Copiar la configuración de MCP</target>
+      </trans-unit>
+      <trans-unit id="agentCopyLogin" datatype="html">
+        <source>Copy sign-in command</source>
+        <target>Copiar el comando de inicio de sesión</target>
+      </trans-unit>
+      <trans-unit id="agentCopyInit" datatype="html">
+        <source>Copy vault creation command</source>
+        <target>Copiar el comando para crear una bóveda</target>
+      </trans-unit>
+      <trans-unit id="agentCopyJoin" datatype="html">
+        <source>Copy vault join command</source>
+        <target>Copiar el comando para vincular el agente</target>
+      </trans-unit>
+      <trans-unit id="onboardingWelcomeTitle" datatype="html">
+        <source>Set up your personal finances</source>
+        <target>Configura tus finanzas personales</target>
+      </trans-unit>
+      <trans-unit id="onboardingWelcomeIntro" datatype="html">
+        <source> Connect an agent to organize your accounts, transactions and budgets in Nive. You can also get started in your browser. </source>
+        <target>Conecta un agente para organizar tus cuentas, movimientos y presupuestos en Nive. También puedes empezar desde tu navegador.</target>
+      </trans-unit>
+      <trans-unit id="onboardingRecommended" datatype="html">
+        <source>Recommended. Set up Nive from your local runtime.</source>
+        <target>Opción recomendada. Configura Nive desde tu entorno local.</target>
+      </trans-unit>
+      <trans-unit id="onboardingSetUpWeb" datatype="html">
+        <source> Set up on the web </source>
+        <target>Configurar en la web</target>
+      </trans-unit>
+      <trans-unit id="onboardingWebSummary" datatype="html">
+        <source>Create a vault, then add an account and a movement.</source>
+        <target>Crea una bóveda y agrega una cuenta y un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="onboardingCopy" datatype="html">
+        <source> Copy </source>
+        <target>Copiar</target>
+      </trans-unit>
+      <trans-unit id="onboardingCopied" datatype="html">
+        <source>Copied to the clipboard.</source>
+        <target>Copiado al portapapeles.</target>
+      </trans-unit>
+      <trans-unit id="onboardingCopyFailed" datatype="html">
+        <source>Select the text and copy it manually.</source>
+        <target>Selecciona el texto y cópialo manualmente.</target>
+      </trans-unit>
+      <trans-unit id="agentBackSetup" datatype="html">
+        <source>Back to setup</source>
+        <target>Volver a la configuración</target>
+      </trans-unit>
+      <trans-unit id="agentPreviouslyLinked" datatype="html">
+        <source>If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.</source>
+        <target>Si este entorno local ya está vinculado, desbloquéalo y ejecuta nive accounts list para confirmar la conexión.</target>
       </trans-unit>
     </body>
   </file>

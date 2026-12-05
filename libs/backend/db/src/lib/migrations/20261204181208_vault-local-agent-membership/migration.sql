@@ -1,0 +1,1 @@
+ALTER TABLE "vault_key_devices" ADD COLUMN "local_agent" boolean DEFAULT false NOT NULL;
