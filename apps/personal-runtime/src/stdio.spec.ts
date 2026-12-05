@@ -30,8 +30,11 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_categorize_transaction',
       'nive_edit_transaction',
       'nive_list_accounts',
+      'nive_list_budgets',
       'nive_list_transactions',
       'nive_prepare_import',
+      'nive_propose_carryovers',
+      'nive_set_budget',
       'nive_summary',
     ]);
 

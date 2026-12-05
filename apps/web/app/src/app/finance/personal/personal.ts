@@ -12,7 +12,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { categorySpending, categoryMovements, type Ledger, formatMoney } from '@nive/finance';
+import { budgetLinePeriod, type BudgetPeriod, type Ledger } from '@nive/finance';
 
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
 import { NavigationHeading } from '../../shared/navigation-heading';
@@ -22,6 +22,7 @@ import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages'
 import { Button, Card, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
 
 import { Accounts } from './accounts/accounts';
+import { Budgets } from './budgets/budgets';
 import { LedgerChanges } from './ledger-changes';
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
@@ -31,6 +32,7 @@ import { LedgerStore } from './ledger-store';
   selector: 'app-personal-finance',
   imports: [
     Accounts,
+    Budgets,
     Movements,
     LocalImport,
     BringMovements,
@@ -65,6 +67,7 @@ export class PersonalFinance {
   protected readonly store = inject(LedgerStore);
 
   protected readonly importResult = signal<{ accounts: boolean; movements: boolean; budgets: boolean } | null>(null);
+  protected readonly importedPeriod = signal<BudgetPeriod | null>(null);
   protected readonly busy = signal(false);
   protected readonly feedback = signal(false);
   protected readonly vaultNotice = signal('');
@@ -124,9 +127,6 @@ export class PersonalFinance {
     return requested;
   });
 
-  protected readonly evidence = categoryMovements;
-  protected readonly spending = categorySpending;
-
   protected open(event?: Event): void {
     event?.preventDefault();
 
@@ -160,24 +160,20 @@ export class PersonalFinance {
   protected lock(): void {
     this.store.lock();
     this.importResult.set(null);
+    this.importedPeriod.set(null);
     this.feedback.set(false);
     this.vaultNotice.set('');
     this.vaultFocus.set(true);
   }
 
-  protected accountLabel(id: string): string {
-    const item = this.store.ledger()?.accounts.find((account) => account.id === id);
-
-    return item ? `${item.name} (${item.currency})` : '';
-  }
-
-  protected displayAmount(accountId: string, amount: string): string {
-    const account = this.store.ledger()?.accounts.find((candidate) => candidate.id === accountId);
-
-    return account ? formatMoney(amount, account.currency) : '';
-  }
-
   protected showImportResult({ before, after }: { before: Ledger; after: Ledger }): void {
+    const previous = new Set(before.budgets.map((line) => JSON.stringify(line)));
+    const imported = after.budgets.find((line) => !previous.has(JSON.stringify(line)));
+
+    if (imported) {
+      this.importedPeriod.set(budgetLinePeriod(imported));
+    }
+
     this.importResult.set({
       accounts: JSON.stringify(before.accounts) !== JSON.stringify(after.accounts),
       movements: JSON.stringify(before.movements) !== JSON.stringify(after.movements),

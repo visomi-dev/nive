@@ -5,12 +5,15 @@ import { join } from 'node:path';
 
 import {
   addAccount,
+  carryoverExplanation,
   changePlanDigest,
   emptyLedger,
   importDigest,
   importInput,
   importPlanDigest,
   importPlanSchema,
+  proposeCarryovers,
+  setBudget,
   stageVaultImport,
   type ChangePlan,
 } from '@nive/finance';
@@ -97,6 +100,78 @@ it('parses defaults, filters, exact amounts, exports and multi-month budgets', (
     batchPath: 'batch.json',
     planOut: 'review.json',
   });
+});
+
+it('routes period budget commands and reviews the exact carryover calculation before applying', async () => {
+  const budget = {
+    accountId,
+    periodKind: 'weekly' as const,
+    periodStart: '2026-12-07',
+    category: 'Books',
+    limitMinor: '750',
+    basisMonths: [],
+  };
+  const ledger = setBudget(
+    addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }),
+    budget,
+  );
+  const proposals = await proposeCarryovers(ledger, '2026-12-14');
+  const reviewedPlan: ChangePlan = { requestId, operations: [{ kind: 'apply_carryover', proposal: proposals[0] }] };
+  const result = {
+    status: 'ok' as const,
+    data: {
+      proposals: proposals.map((line) => ({ ...line, explanation: carryoverExplanation(line) })),
+      plan: reviewedPlan,
+    },
+  };
+  const invoke = vi.fn<typeof callVault>().mockResolvedValue(result);
+  const client = {
+    getClientCapabilities: vi.fn().mockReturnValue({ elicitation: { form: {} } }),
+    elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
+  };
+
+  expect(parse('budget', 'list', '--period-kind', 'weekly', '--date', '2026-12-07')).toMatchObject({
+    read: { query: 'budgets', periodKind: 'weekly', date: '2026-12-07' },
+  });
+  expect(
+    parse(
+      'budget',
+      'set',
+      '--account',
+      accountId,
+      '--period-kind',
+      'weekly',
+      '--period-start',
+      '2026-12-07',
+      '--category',
+      'Books',
+      '--limit-minor',
+      '750',
+    ),
+  ).toMatchObject({ plan: { operations: [{ kind: 'set_budget', budget }] } });
+  expect(parse('budget', 'carryover', '--plan-out', 'synthetic.json')).toMatchObject({
+    read: { query: 'carryovers' },
+    planOut: 'synthetic.json',
+  });
+
+  await expect(runFinanceTool('nive_propose_carryovers', {}, '/synthetic', signal, invoke)).resolves.toEqual(result);
+
+  expect(invoke).toHaveBeenCalledExactlyOnceWith(
+    '/synthetic',
+    { kind: 'finance-read', read: { query: 'carryovers' } },
+    signal,
+  );
+  const explanation = 'planned MXN 7.50 plus incoming carryover MXN 0.00 minus spent MXN 0.00 equals MXN 7.50';
+
+  expect(formatFinanceResult(result, false)).toContain(explanation);
+  invoke.mockClear();
+
+  await expect(reviewMcpChanges({ plan: reviewedPlan }, client, '/synthetic', request, invoke)).resolves.toEqual({
+    status: 'decline',
+  });
+
+  expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({ message: expect.stringContaining(explanation) });
+  expect(invoke).not.toHaveBeenCalled();
 });
 
 const importRow = {

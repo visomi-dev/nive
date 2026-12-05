@@ -73,6 +73,7 @@ export const sourceTags = {
   'apps/personal-runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
+  'apps/web/app/src/app/finance/personal/budgets/**': ['@personal'],
   'apps/web/app/src/app/finance/personal/{accounts,movements,movement-history}/**': [
     '@personal',
     '@personal-import',

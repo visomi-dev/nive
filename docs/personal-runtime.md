@@ -185,14 +185,41 @@ writing. Successful writes go through the signed sync outbox and appear in the b
 vault sync. The browser labels archived accounts and void transactions. Both remain in
 history, and void transactions contribute zero to balances and spending.
 
-| Approval                              | Operations                                                                                                                                                                                               |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Daily, applies immediately            | Read queries, add or rename one account, add one income, expense or transfer, change a category or note, set one monthly budget line                                                                     |
-| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                        |
-| Sensitive, review and approve         | Void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or set budgets for multiple months |
+| Approval                              | Operations                                                                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Daily, applies immediately            | Read queries, add or rename one account, add one income, expense or transfer, change a category or note, set one budget line                                                               |
+| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                          |
+| Sensitive, review and approve         | Void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or approve carryover |
 
-Each budget operation sets one limit for its target month. Basis months record the periods
-used to inform that limit. Setting limits for multiple months requires a batch.
+Each budget operation sets a planned amount for one period. Weekly periods run Monday
+through Sunday. Biweekly periods run from the 1st through the 15th and from the 16th through
+the last day of the month. Monthly periods follow the calendar month. An account and category
+use one period kind so their expenses belong to only one budget period. Only matching, non-void
+expenses count as spent. Planned amounts and carryover stay in the budget.
+
+Existing version-1 lines with `month` still mean monthly. New lines can use `periodKind`
+and `periodStart` (the first date of the period). Bootstrap and imports accept both forms.
+`basisMonths` records historical evidence when present. For a manually entered budget without
+historical evidence, use an empty array. Imported budgets require observed expenses in earlier
+basis months.
+
+After a period ends, Nive proposes moving its planned amount plus previously approved incoming
+carryover minus spent to the immediately following period. For example, MXN 100.00 planned plus
+MXN 20.00 incoming minus MXN 75.00 spent carries MXN 45.00 forward. Spending MXN 130.00 instead
+carries a deficit of MXN 10.00 and reduces the next period's available amount. A zero balance
+can also be approved. The destination can receive carryover even if it has no new planned amount.
+
+Active account and category chains are reviewed from oldest to newest, one period at a time.
+Approval saves the calculation and its digest with the ledger. Identical approvals have no
+additional effect. If inputs change before approval, request a fresh proposal. Historical
+edits after approval update the displayed spending or plan and leave the reviewed carryover
+calculation as recorded. Carryover review advances past the approved source period, so backdated
+budgets in earlier periods stay historical. Archived accounts retain their budget history.
+
+Run `nive budget carryover` to read the proposals. Add `--plan-out carryover.json` to export
+an owner-only plan, then run `nive apply --plan carryover.json` in a terminal to review and
+approve it. In MCP, pass the plan returned by `nive_propose_carryovers` to `nive_apply_plan`
+for human approval. Dismissing a proposal in the browser only hides it for that visit.
 
 An account's opening amount and all movement and budget amounts use integer minor-unit strings.
 For example, `725` means MXN 7.25, `725` JPY, or KWD 0.725. Transfers and transaction account
@@ -207,22 +234,23 @@ or movement reference per operation. A declined terminal review returns `{"statu
 Errors return `{"status":"error","error":"…","message":"…"}` and a nonzero exit code.
 Schema errors also return `field`. Prompts and review text go to stderr when using JSON mode.
 
-| Command                 | Arguments                                                                                                                                                                                                                                             |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nive accounts [list]`  | `[--as-of YYYY-MM-DD]`. Lists accounts and balances, optionally through the given date inclusive                                                                                                                                                      |
-| `nive accounts add`     | `--name <name> --currency <code> [--opening-minor <amount>]`. Opening defaults to zero                                                                                                                                                                |
-| `nive accounts rename`  | `--account <id> --name <name>`                                                                                                                                                                                                                        |
-| `nive accounts archive` | `--account <id> [--plan-out <file.json>]`                                                                                                                                                                                                             |
-| `nive tx [list]`        | `[--account <id>] [--month YYYY-MM] [--category <name>] [--kind <kind>]`. Kinds are income, expense and transfer. Account filters match both sides of transfers                                                                                       |
-| `nive tx add`           | `--account <id> --kind <kind> --amount-minor <amount> --date YYYY-MM-DD [--note <text>] [--category <name>]`. Transfers also require `--destination <id>`                                                                                             |
-| `nive tx edit`          | `--id <movement-id>` and any of `--amount-minor`, `--date`, `--account`, `--destination`, or `--note`. Use `--plan-out <file.json>` to export                                                                                                         |
-| `nive tx void`          | `--id <movement-id> [--plan-out <file.json>]`                                                                                                                                                                                                         |
-| `nive tx categorize`    | `--id <movement-id> --category <name>` or `--id <movement-id> --clear`                                                                                                                                                                                |
-| `nive budget [list]`    | `[--month YYYY-MM]`                                                                                                                                                                                                                                   |
-| `nive budget set`       | `--account <id> --month YYYY-MM --category <name> --limit-minor <amount>`. Repeat `--month` for a reviewed batch. Supply one or more `--basis-month YYYY-MM` if applicable. The basis defaults to the target month. Supports `--plan-out <file.json>` |
-| `nive summary`          | `[--month YYYY-MM]`. Defaults to the current local month and returns all-date balances and the chosen month's income and expenses by currency                                                                                                         |
-| `nive import`           | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                                     |
-| `nive apply`            | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                          |
+| Command                 | Arguments                                                                                                                                                                                                                                   |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nive accounts [list]`  | `[--as-of YYYY-MM-DD]`. Lists accounts and balances, optionally through the given date inclusive                                                                                                                                            |
+| `nive accounts add`     | `--name <name> --currency <code> [--opening-minor <amount>]`. Opening defaults to zero                                                                                                                                                      |
+| `nive accounts rename`  | `--account <id> --name <name>`                                                                                                                                                                                                              |
+| `nive accounts archive` | `--account <id> [--plan-out <file.json>]`                                                                                                                                                                                                   |
+| `nive tx [list]`        | `[--account <id>] [--month YYYY-MM] [--category <name>] [--kind <kind>]`. Kinds are income, expense and transfer. Account filters match both sides of transfers                                                                             |
+| `nive tx add`           | `--account <id> --kind <kind> --amount-minor <amount> --date YYYY-MM-DD [--note <text>] [--category <name>]`. Transfers also require `--destination <id>`                                                                                   |
+| `nive tx edit`          | `--id <movement-id>` and any of `--amount-minor`, `--date`, `--account`, `--destination`, or `--note`. Use `--plan-out <file.json>` to export                                                                                               |
+| `nive tx void`          | `--id <movement-id> [--plan-out <file.json>]`                                                                                                                                                                                               |
+| `nive tx categorize`    | `--id <movement-id> --category <name>` or `--id <movement-id> --clear`                                                                                                                                                                      |
+| `nive budget [list]`    | `[--period-kind weekly\|biweekly\|monthly] [--date YYYY-MM-DD]` or `[--month YYYY-MM]`. Defaults to the current local month. Returns planned, spent, approved incoming carryover and available amounts.                                     |
+| `nive budget set`       | `--account <id> --category <name> --limit-minor <amount>` with `--period-kind <kind> --period-start YYYY-MM-DD` or `--month YYYY-MM`. Repeat `--month` for a reviewed batch. Supports `--basis-month YYYY-MM` and `--plan-out <file.json>`. |
+| `nive budget carryover` | `[--plan-out <file.json>]`. Returns reviewable calculations and, in JSON mode, a plan when proposals are pending.                                                                                                                           |
+| `nive summary`          | `[--month YYYY-MM]`. Defaults to the current local month and returns all-date balances and the chosen month's income and expenses by currency                                                                                               |
+| `nive import`           | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                           |
+| `nive apply`            | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                |
 
 Daily write commands accept `--request-id <UUID>`. The CLI generates one when omitted. For reliable automation retries,
 supply and persist a UUID before the first call, then repeat the same command and UUID. The signed
@@ -270,9 +298,10 @@ synthetic plan and run `nive apply --plan change.json`.
 The operation kinds are `add_account` with `account`, `rename_account` with `accountId` and
 `name`, `archive_account` with `accountId`, `add_transaction` with `movement` and optional
 `category`, `edit_transaction` with `movementId` and `changes`, `categorize_transaction` with
-`movementId` and nullable `category`, `void_transaction` with `movementId`, and `set_budget`
-with `budget`. A budget specifies `accountId`, `month`, `category`, `limitMinor` and
-`basisMonths`. An add operation can supply its own `accountId` or `movementId` UUID so later
+`movementId` and nullable `category`, `void_transaction` with `movementId`, `set_budget`
+with `budget`, and `apply_carryover` with a returned `proposal`. A budget specifies
+`accountId`, `category`, `limitMinor`, `basisMonths` and either `month` or `periodKind` and
+`periodStart`. An add operation can supply its own `accountId` or `movementId` UUID so later
 operations in the same plan can reference the new record. The agent commits the full list
 together after approval for its canonical SHA-256 digest. Export with `--plan-out` to write a private plaintext file for later review.
 
@@ -287,6 +316,9 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
 | `nive_categorize_transaction` | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
 | `nive_summary`                | Optional `month`                                                                                                                                  |
+| `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
+| `nive_set_budget`             | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
+| `nive_propose_carryovers`     | Empty input. Returns the calculations and unapplied plan.                                                                                         |
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
 

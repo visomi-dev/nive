@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { applyPlanInput } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
+import { budgetSelection } from './finance-protocol';
 import type { VaultCommand } from './vault-agent';
 import { callVault } from './vault-socket';
 
@@ -73,6 +74,24 @@ const tools = new Map(
       true,
       ({ month }) => ({ kind: 'finance-read', read: { query: 'summary', month } }),
     ),
+    nive_list_budgets: financeTool(
+      'Read planned, spent, approved carryover and available amounts by account and category for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
+      budgetSelection,
+      true,
+      (selection) => ({ kind: 'finance-read', read: { query: 'budgets', ...selection } }),
+    ),
+    nive_set_budget: financeTool(
+      'Set one planned amount without creating a movement. Use the existing period kind for the account and category. Supply periodKind and periodStart (the first day), or month (YYYY-MM) for a monthly budget. limitMinor is an exact minor-unit string. Use [] for basisMonths when there is no historical basis. Reuse the same UUID requestId and payload on retry.',
+      financeOperations.set_budget.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, budget }) => write(requestId, { kind: 'set_budget', budget }),
+    ),
+    nive_propose_carryovers: financeTool(
+      'Review the oldest ended period awaiting carryover for each active account and category. Returns the calculation, digest and an unapplied plan. Present the calculations and pass the returned plan to nive_apply_plan for human approval.',
+      z.strictObject({}),
+      true,
+      () => ({ kind: 'finance-read', read: { query: 'carryovers' } }),
+    ),
   }),
 );
 
@@ -81,7 +100,7 @@ export const financeToolDefinitions = [
   {
     name: 'nive_apply_plan',
     description:
-      'Review and apply an ordered finance plan after human approval in the MCP client. If the client cannot display the form, exports an owner-only plan for terminal approval.',
+      'Review and apply an ordered finance plan, including carryover proposals, after human approval in the MCP client. If the client cannot display the form, exports an owner-only plan for terminal approval.',
     inputSchema: z.toJSONSchema(applyPlanInput),
     annotations: { destructiveHint: true, idempotentHint: true, openWorldHint: false },
   },

@@ -2674,6 +2674,142 @@
         <source>If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.</source>
         <target>Si este entorno local ya está vinculado, desbloquéalo y ejecuta nive accounts list para confirmar la conexión.</target>
       </trans-unit>
+      <trans-unit id="budgetKind" datatype="html">
+        <source>Period kind</source>
+        <target>Tipo de periodo</target>
+      </trans-unit>
+      <trans-unit id="budgetPrevious" datatype="html">
+        <source> Previous period </source>
+        <target>Periodo anterior</target>
+      </trans-unit>
+      <trans-unit id="budgetNext" datatype="html">
+        <source>Next period</source>
+        <target>Periodo siguiente</target>
+      </trans-unit>
+      <trans-unit id="budgetPeriodDates" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ selected.start | ledgerDate }}"/> to <x id="INTERPOLATION_1" equiv-text="{{ selected.end | ledgerDate }}"/> </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ selected.start | ledgerDate }}"/> al <x id="INTERPOLATION_1" equiv-text="{{ selected.end | ledgerDate }}"/></target>
+      </trans-unit>
+      <trans-unit id="budgetLines" datatype="html">
+        <source>Budget lines</source>
+        <target>Partidas del presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetPlanned" datatype="html">
+        <source>Planned</source>
+        <target>Planeado</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryover" datatype="html">
+        <source>Carryover</source>
+        <target>Saldo trasladado</target>
+      </trans-unit>
+      <trans-unit id="budgetAvailable" datatype="html">
+        <source>Available</source>
+        <target>Disponible</target>
+      </trans-unit>
+      <trans-unit id="budgetApprovedCarryover" datatype="html">
+        <source>Approved for the next period</source>
+        <target>Traslado aprobado para el siguiente periodo</target>
+      </trans-unit>
+      <trans-unit id="budgetEdit" datatype="html">
+        <source>Edit budget</source>
+        <target>Editar presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetEmpty" datatype="html">
+        <source>No budget lines for this period.</source>
+        <target>No hay partidas de presupuesto para este periodo.</target>
+      </trans-unit>
+      <trans-unit id="budgetSet" datatype="html">
+        <source>Set a budget</source>
+        <target>Crear un presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetAccount" datatype="html">
+        <source>Budget account</source>
+        <target>Cuenta del presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetAmount" datatype="html">
+        <source>Planned amount</source>
+        <target>Monto planeado</target>
+      </trans-unit>
+      <trans-unit id="budgetSave" datatype="html">
+        <source>Save budget</source>
+        <target>Guardar presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetPendingCarryover" datatype="html">
+        <source>Pending carryover</source>
+        <target>Traslados pendientes</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverApprove" datatype="html">
+        <source>Approve carryover</source>
+        <target>Aprobar traslado</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverDismiss" datatype="html">
+        <source>Dismiss</source>
+        <target>Descartar</target>
+      </trans-unit>
+      <trans-unit id="budgetShowDismissed" datatype="html">
+        <source>Show dismissed proposals</source>
+        <target>Mostrar propuestas descartadas</target>
+      </trans-unit>
+      <trans-unit id="budgetProposalError" datatype="html">
+        <source>Carryover proposals could not be calculated.</source>
+        <target>No se pudieron calcular las propuestas de traslado.</target>
+      </trans-unit>
+      <trans-unit id="budgetCategoryRequired" datatype="html">
+        <source>Enter a budget category.</source>
+        <target>Ingresa una categoría para el presupuesto.</target>
+      </trans-unit>
+      <trans-unit id="budgetPeriodConflict" datatype="html">
+        <source>This account and category already use a <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/> budget. Select that period kind to continue.</source>
+        <target>Esta cuenta y categoría ya tienen un presupuesto con el tipo de periodo <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/>. Selecciónalo para continuar.</target>
+      </trans-unit>
+      <trans-unit id="budgetAmountInvalid" datatype="html">
+        <source>Enter a positive planned amount for this currency.</source>
+        <target>Ingresa un monto planeado mayor que cero para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="budgetSaved" datatype="html">
+        <source>Budget saved.</source>
+        <target>Se guardó el presupuesto.</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverConfirmTitle" datatype="html">
+        <source>Approve carryover?</source>
+        <target>¿Aprobar el traslado de saldo?</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverConfirmAction" datatype="html">
+        <source>Apply carryover</source>
+        <target>Aplicar traslado</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverApplied" datatype="html">
+        <source>Carryover applied.</source>
+        <target>Se aplicó el traslado de saldo.</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverDismissed" datatype="html">
+        <source>Carryover proposal dismissed.</source>
+        <target>Se descartó la propuesta de traslado.</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverExplanation" datatype="html">
+        <source><x id="account" equiv-text="line.accountName"/> · <x id="category" equiv-text="line.category"/>. For <x id="sourceStart" equiv-text="start(line.source)"/> to <x id="sourceEnd" equiv-text="end(line.source)"/>, planned <x id="planned" equiv-text="money(line.plannedMinor)"/> plus incoming carryover <x id="incoming" equiv-text="money(line.carryoverMinor)"/> minus spent <x id="spent" equiv-text="money(line.spentMinor)"/> equals <x id="available" equiv-text="money(line.availableMinor)"/> carried to <x id="targetStart" equiv-text="start(line.destination)"/> to <x id="targetEnd" equiv-text="end(line.destination)"/>.</source>
+        <target><x id="account" equiv-text="line.accountName"/> · <x id="category" equiv-text="line.category"/>. Del <x id="sourceStart" equiv-text="start(line.source)"/> al <x id="sourceEnd" equiv-text="end(line.source)"/>, el monto planeado de <x id="planned" equiv-text="money(line.plannedMinor)"/> más el saldo trasladado de <x id="incoming" equiv-text="money(line.carryoverMinor)"/> menos el gasto de <x id="spent" equiv-text="money(line.spentMinor)"/> da un saldo de <x id="available" equiv-text="money(line.availableMinor)"/>, que se traslada del <x id="targetStart" equiv-text="start(line.destination)"/> al <x id="targetEnd" equiv-text="end(line.destination)"/>.</target>
+      </trans-unit>
+      <trans-unit id="budgetWeekly" datatype="html">
+        <source>Weekly</source>
+        <target>Semanal</target>
+      </trans-unit>
+      <trans-unit id="budgetBiweekly" datatype="html">
+        <source>Biweekly</source>
+        <target>Quincenal</target>
+      </trans-unit>
+      <trans-unit id="budgetMonthly" datatype="html">
+        <source>Monthly</source>
+        <target>Mensual</target>
+      </trans-unit>
+      <trans-unit id="budgetPeriodStart" datatype="html">
+        <source>Period start</source>
+        <target>Inicio del periodo</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverStale" datatype="html">
+        <source>Budget or spending data changed. Review the latest carryover proposal.</source>
+        <target>El presupuesto o los gastos cambiaron. Revisa la propuesta de traslado actualizada.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

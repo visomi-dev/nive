@@ -34,6 +34,8 @@ export const financeErrors = new Map([
   ['currency_mismatch', 'The import row currency must match its destination account.'],
   ['account_conflict', 'Use one import group per destination account.'],
   ['budget_basis_invalid', 'Use unique prior basis months with observed expenses in the budget category.'],
+  ['budget_period_conflict', 'Use the existing period kind for this account and category.'],
+  ['carryover_stale', 'Budget or spending data changed. Request and review a new carryover proposal.'],
 ]);
 
 export class InvalidFinanceInput extends Error {

@@ -1,6 +1,7 @@
 import { Component, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
+  budgetLinePeriod,
   currency,
   formatMoney,
   importMatches,
@@ -66,7 +67,12 @@ export class ImportAccount {
       code,
       opening:
         account?.currency && account.openingMinor !== null ? formatMoney(account.openingMinor, account.currency) : '',
-      budgets: batch.budgets.map((line) => ({ ...line, include: true, months: line.basisMonths.join(', ') })),
+      budgets: batch.budgets.map((line) => ({
+        ...line,
+        periodKind: line.periodKind ?? 'monthly',
+        include: true,
+        months: line.basisMonths.join(', '),
+      })),
       rows: batch.rows.map((original): DraftRow => ({
         id: crypto.randomUUID(),
         original,
@@ -89,6 +95,7 @@ export class ImportAccount {
   protected readonly currencies = currency.options;
   protected readonly format = formatMoney;
   protected readonly spending = categorySpending;
+  protected readonly budgetPeriod = budgetLinePeriod;
 
   readonly reviewed = output<{ before: Ledger; group: ReviewedGroup } | null>();
   readonly busy = input(false);
@@ -189,11 +196,13 @@ export class ImportAccount {
       });
       const budgets = draft.budgets
         .filter((line) => line.include)
-        .map(({ month, category, limitMinor, months }) => ({
+        .map(({ month, periodKind, periodStart, category, limitMinor, months }) => ({
           month,
+          periodKind: periodStart === undefined ? undefined : periodKind,
+          periodStart,
           category,
           limitMinor,
-          basisMonths: months.split(',').map((value) => value.trim()),
+          basisMonths: this.basis(months),
         }));
       const group = { accountId, account, rows, budgets };
       const after = reviewGroup(before, this.group(), group);
@@ -206,7 +215,7 @@ export class ImportAccount {
   }
 
   protected basis(months: string): string[] {
-    return months.split(',').map((month) => month.trim());
+    return months.trim() ? months.split(',').map((month) => month.trim()) : [];
   }
 
   protected edit(): void {

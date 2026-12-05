@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { budgetLinePeriod } from './budget-period';
 import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
 import {
   accountInput,
@@ -12,6 +13,7 @@ import {
   ledgerSchema,
   movementInput,
   periodBudget,
+  setBudget,
   positiveMinor,
   postMovement,
   type ImportSource,
@@ -373,12 +375,13 @@ function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGr
 
   for (const budget of budgets) {
     const value = periodBudget.parse({ ...budget, accountId });
-    const key = JSON.stringify([value.month, value.category]);
+    const { start } = budgetLinePeriod(value);
+    const key = JSON.stringify([start, value.category]);
     const hasBasis = categoryMovements(ledger, accountId, value.category, value.basisMonths).length > 0;
 
     if (
       seen.has(key) ||
-      value.basisMonths.some((month) => month >= value.month) ||
+      value.basisMonths.some((month) => month >= start.slice(0, 7)) ||
       new Set(value.basisMonths).size !== value.basisMonths.length ||
       !hasBasis
     ) {
@@ -386,15 +389,7 @@ function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGr
     }
 
     seen.add(key);
-    next = {
-      ...next,
-      budgets: [
-        ...next.budgets.filter(
-          (item) => item.accountId !== accountId || item.month !== value.month || item.category !== value.category,
-        ),
-        value,
-      ],
-    };
+    next = setBudget(next, value);
   }
 
   return next;

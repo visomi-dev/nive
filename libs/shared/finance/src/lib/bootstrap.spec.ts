@@ -70,4 +70,24 @@ describe('bootstrap plan', () => {
 
     await expect(applyBootstrap(applied, changed, changedDigest, newId)).rejects.toThrow('ledger_not_empty');
   });
+
+  it('loads explicit period budgets and rejects conflicting kinds for one category', async () => {
+    const weekly = {
+      account: input.accounts[0].name,
+      periodKind: 'weekly',
+      periodStart: '2026-10-05',
+      category: 'Books',
+      limitMinor: '500',
+      basisMonths: [],
+    };
+    const plan = bootstrapPlanSchema.parse({ ...input, budgets: [weekly] });
+    const digest = await bootstrapDigest(plan);
+    const ledger = await applyBootstrap(emptyLedger(), plan, digest, newId);
+
+    expect(ledger.budgets).toMatchObject([{ periodKind: 'weekly', periodStart: '2026-10-05', limitMinor: '500' }]);
+    expect(bootstrapPlanSchema.safeParse({ ...input, budgets: [...input.budgets, weekly] }).success).toBe(false);
+    expect(
+      bootstrapPlanSchema.safeParse({ ...input, budgets: [{ ...weekly, periodStart: '2026-10-06' }] }).success,
+    ).toBe(false);
+  });
 });

@@ -10,8 +10,10 @@ exact minor-unit strings, such as `"725"` for MXN 7.25. Source locators can incl
 position, sheet, row, page or transaction reference. Keep original files, paths and credentials
 out of the batch. Financial details shared with the agent may be visible to its model provider.
 
-Each group may specify monthly category limits. Use a currency that matches the destination
-account and unique earlier basis months with observed expenses in that category. Nive checks
+Each group may specify weekly, biweekly or monthly category limits. Supply the first date
+of the period as `periodStart` with `periodKind`, or use `month` for a monthly limit. Use the
+destination account's currency and unique earlier `basisMonths` with observed expenses in the
+category. Nive checks
 duplicates against saved movements and earlier rows in the same group. The review lists the
 rows it will skip and the budgets it will set. A CFDI invoice alone does not establish payment.
 The runtime skips invoice rows that match a charge and reports unmatched invoice rows for

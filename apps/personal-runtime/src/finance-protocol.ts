@@ -1,5 +1,9 @@
 import {
   accountRecord,
+  budgetPeriodKind,
+  budgetPeriodLine,
+  budgetPeriodSchema,
+  carryoverProposal,
   changePlanDigest,
   changePlanSchema,
   financeOperation,
@@ -9,16 +13,22 @@ import {
   movementFilters,
   movementRecord,
   period,
-  periodBudget,
   summarySchema,
   writeReference,
 } from '@nive/finance';
 import { z } from 'zod';
 
+export const budgetSelection = z
+  .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
+  .refine(({ month, periodKind = 'monthly', date }) => !month || (!date && periodKind === 'monthly'), {
+    path: ['month'],
+  });
+
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
-  z.strictObject({ query: z.literal('budgets'), month: period.optional() }),
+  budgetSelection.safeExtend({ query: z.literal('budgets') }),
+  z.strictObject({ query: z.literal('carryovers') }),
   z.strictObject({ query: z.literal('summary'), month: period.optional() }),
 ]);
 
@@ -42,7 +52,11 @@ export const financeData = z.union([
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string() })),
   }),
   z.strictObject({ transactions: z.array(publicTransaction) }),
-  z.strictObject({ budgets: z.array(periodBudget) }),
+  z.strictObject({ period: budgetPeriodSchema, budgets: z.array(budgetPeriodLine) }),
+  z.strictObject({
+    proposals: z.array(carryoverProposal.extend({ explanation: z.string() })),
+    plan: changePlanSchema.nullable(),
+  }),
   z.strictObject({ summary: summarySchema }),
   z.strictObject({ results: z.array(writeReference) }),
 ]);

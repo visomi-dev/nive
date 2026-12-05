@@ -16,10 +16,14 @@ export function ledgerChangeError(error: unknown): string {
     return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
   }
 
+  if (error instanceof Error && error.message === 'carryover_stale') {
+    return $localize`:@@budgetCarryoverStale:Budget or spending data changed. Review the latest carryover proposal.`;
+  }
+
   return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
 }
 
-type WriteReference = ReturnType<typeof applyFinanceOperation>['reference'];
+type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];
 
 @Service({ autoProvided: false })
 export class LedgerChanges {
@@ -48,9 +52,15 @@ export class LedgerChanges {
     const current = this.store.guardReady();
     const ledger = this.store.ledger()!;
     const revision = this.store.revision();
-    const updated = applyFinanceOperation(ledger, operation, () => this.document.defaultView!.crypto.randomUUID());
+    const today = localDate();
+    const updated = await applyFinanceOperation(
+      ledger,
+      operation,
+      () => this.document.defaultView!.crypto.randomUUID(),
+      today,
+    );
 
-    if (classifyFinanceChange(ledger, [operation], localDate()) === 'sensitive') {
+    if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
       const approved = await confirm?.(ledger, updated.ledger);
 
       if (!approved) {
@@ -58,15 +68,19 @@ export class LedgerChanges {
       }
     }
 
+    if (this.busy()) {
+      return null;
+    }
+
     this.writing.set(true);
 
     try {
-      await this.store.update(() => {
+      await this.store.update((latest) => {
         if (this.store.revision() !== revision) {
           throw new VaultError('revision-conflict');
         }
 
-        return updated.ledger;
+        return updated.ledger === ledger ? latest : updated.ledger;
       }, current);
 
       const adding = operation.kind === 'add_account' || operation.kind === 'add_transaction';

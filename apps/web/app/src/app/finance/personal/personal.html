@@ -126,7 +126,7 @@
     }
   </section>
 
-  @if (store.ledger(); as ledger) {
+  @if (store.ledger()) {
     @if (importResult(); as result) {
       <section appUI="card" layout="plain" class="space-y-3" aria-labelledby="import-result-title">
         <h2 appUI appNavigationHeading [appHeadingFocus]="true" id="import-result-title" i18n="@@onboardingImportSaved">
@@ -188,37 +188,8 @@
       (applied)="showImportResult($event)"
     />
 
-    @if (ledger.budgets.length && !setup()) {
-      <section appUI="card" padding="sm" layout="plain" class="space-y-3">
-        <h2 appUI uiSize="md" id="personal-budgets" tabindex="-1" i18n="@@importSavedBudget">Budget plan</h2>
-
-        <ul class="space-y-2">
-          @for (line of ledger.budgets; track $index) {
-            <li>
-              {{ line.month }} · {{ accountLabel(line.accountId) }} · {{ line.category }} ·
-              <span i18n="@@importBudget">Monthly spending limit</span>
-              {{ displayAmount(line.accountId, line.limitMinor) }} ·
-              <span i18n="@@importSpent">Spent</span>
-              {{ displayAmount(line.accountId, spending(ledger, line.accountId, line.category, [line.month])) }} ·
-              <span i18n="@@importObserved">Observed spending</span>
-              ({{ line.basisMonths.join(', ') }})
-              {{ displayAmount(line.accountId, spending(ledger, line.accountId, line.category, line.basisMonths)) }}
-              <details>
-                <summary i18n="@@importEvidence">Source movements</summary>
-
-                <ul>
-                  @for (entry of evidence(ledger, line.accountId, line.category, line.basisMonths); track entry.id) {
-                    <li>
-                      {{ entry.movement.date }} · {{ entry.movement.note }} ·
-                      {{ displayAmount(line.accountId, entry.movement.amountMinor) }}
-                    </li>
-                  }
-                </ul>
-              </details>
-            </li>
-          }
-        </ul>
-      </section>
+    @if (!setup() && !webSetup()) {
+      <app-personal-budgets [imported-period]="importedPeriod()" />
     }
 
     <app-personal-movements [hidden]="!!setup() || webStep() === 'account'" [(month)]="month" />

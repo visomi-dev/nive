@@ -1,0 +1,318 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  LOCALE_ID,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  resource,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import {
+  budgetKindFor,
+  budgetPeriodContaining,
+  budgetPeriodKind,
+  budgetsForPeriod,
+  categoryMovements,
+  categorySpending,
+  formatMoney,
+  ledgerLabel,
+  nextBudgetPeriod,
+  parseMoney,
+  positiveMinor,
+  previousBudgetPeriod,
+  proposeCarryovers,
+  type BudgetPeriod,
+  type CarryoverProposal,
+} from '@nive/finance';
+
+import { VaultWorkspace } from '../../../db/vault-workspace';
+import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
+import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
+import { LedgerConfirmation } from '../ledger-confirmation';
+import { LedgerStore } from '../ledger-store';
+import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, localDate } from '../ledger-view';
+
+type BudgetRow = ReturnType<typeof budgetsForPeriod>[number];
+const emptyDraft = { accountId: '', category: '', amount: '' };
+
+@Component({
+  selector: 'app-personal-budgets',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Button, Card, Field, Heading, Input, Select, Text, LedgerConfirmation, LedgerDate, LedgerMoney],
+  templateUrl: './budgets.html',
+})
+export class Budgets {
+  private readonly store = inject(LedgerStore);
+  private readonly changes = inject(LedgerChanges);
+  private readonly workspace = inject(VaultWorkspace);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly confirmation = viewChild.required(LedgerConfirmation);
+
+  private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
+  private readonly today = signal(localDate());
+
+  readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
+  private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
+
+  private readonly heading = viewChild.required<ElementRef<HTMLHeadingElement>>('heading');
+  private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
+  private readonly dismissed = signal<ReadonlySet<string>>(new Set());
+  private readonly proposals = resource({
+    params: () => {
+      const ledger = this.store.ledger();
+
+      return ledger ? { ledger, date: this.today() } : undefined;
+    },
+    loader: ({ params }) => proposeCarryovers(params.ledger, params.date),
+  });
+
+  protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? 'monthly');
+  protected readonly draft = signal(emptyDraft);
+  protected readonly editing = signal(false);
+  protected readonly feedback = signal('');
+  protected readonly error = signal('');
+  protected readonly amountError = signal('');
+  protected readonly categoryError = signal('');
+
+  protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
+  protected readonly rows = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? budgetsForPeriod(ledger, this.period()) : [];
+  });
+  protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
+  protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
+  protected readonly pending = computed(
+    () =>
+      (this.proposals.hasValue() ? this.proposals.value() : undefined)?.filter(
+        ({ digest }) => !this.dismissed().has(digest),
+      ) ?? [],
+  );
+  protected readonly hasDismissed = computed(() =>
+    (this.proposals.hasValue() ? this.proposals.value() : undefined)?.some(({ digest }) =>
+      this.dismissed().has(digest),
+    ),
+  );
+
+  protected readonly proposalError = this.proposals.error;
+  protected readonly ledger = this.store.ledger;
+  protected readonly evidence = categoryMovements;
+  protected readonly spending = categorySpending;
+
+  protected chooseKind(value: string): void {
+    this.today.set(localDate());
+    this.kind.set(budgetPeriodKind.parse(value));
+    this.resetForm();
+  }
+
+  protected move(direction: 'previous' | 'next'): void {
+    const step = direction === 'previous' ? previousBudgetPeriod : nextBudgetPeriod;
+
+    this.anchor.set(step(this.period()).start);
+    this.resetForm();
+  }
+
+  protected edit(row: BudgetRow): void {
+    this.resetForm();
+    this.editing.set(true);
+    this.draft.set({
+      accountId: row.accountId,
+      category: row.category,
+      amount: row.budget ? formatMoney(row.plannedMinor, row.currency) : '',
+    });
+
+    this.focusTarget.set('amount');
+  }
+
+  protected cancelEdit(): void {
+    this.resetForm();
+    this.focusTarget.set('heading');
+  }
+
+  protected setDraft(field: keyof typeof emptyDraft, value: string): void {
+    this.draft.update((draft) => ({ ...draft, [field]: value }));
+
+    if (field === 'amount') {
+      this.amountError.set('');
+    } else {
+      this.categoryError.set('');
+    }
+  }
+
+  protected async save(event: Event): Promise<void> {
+    event.preventDefault();
+
+    const ledger = this.store.ledger();
+    const draft = this.draft();
+    const account = this.accounts().find(({ id }) => id === draft.accountId);
+
+    if (!ledger || !account || !this.canWrite()) {
+      return;
+    }
+
+    this.clearMessages();
+    const category = ledgerLabel.safeParse(draft.category);
+    const period = this.period();
+
+    if (!category.success) {
+      this.categoryError.set($localize`:@@budgetCategoryRequired:Enter a budget category.`);
+
+      return;
+    }
+
+    const existingKind = budgetKindFor(ledger, account.id, category.data);
+
+    if (existingKind && existingKind !== period.kind) {
+      this.categoryError.set(
+        $localize`:@@budgetPeriodConflict:This account and category already use a ${this.kindLabel(existingKind)}:periodKind: budget. Select that period kind to continue.`,
+      );
+
+      return;
+    }
+
+    let limitMinor: string;
+
+    try {
+      limitMinor = positiveMinor.parse(parseMoney(draft.amount.trim(), account.currency));
+    } catch {
+      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a positive planned amount for this currency.`);
+
+      return;
+    }
+
+    const existing = this.rows().find((row) => row.accountId === account.id && row.category === category.data);
+    const wasEditing = this.editing();
+
+    try {
+      const saved = await this.changes.save({
+        kind: 'set_budget',
+        budget: {
+          accountId: account.id,
+          category: category.data,
+          periodKind: period.kind,
+          periodStart: period.start,
+          limitMinor,
+          basisMonths: existing?.budget?.basisMonths ?? [],
+        },
+      });
+
+      if (saved) {
+        this.resetForm();
+        this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
+
+        if (wasEditing) {
+          this.focusTarget.set('heading');
+        }
+      }
+    } catch (error) {
+      this.error.set(ledgerChangeError(error));
+    }
+  }
+
+  protected async approve(proposal: CarryoverProposal): Promise<void> {
+    if (!this.canWrite()) {
+      return;
+    }
+
+    this.clearMessages();
+
+    try {
+      const saved = await this.changes.save({ kind: 'apply_carryover', proposal }, () =>
+        this.confirmation().request({
+          title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
+          lines: [this.explanation(proposal)],
+          action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
+        }),
+      );
+
+      if (saved) {
+        this.feedback.set($localize`:@@budgetCarryoverApplied:Carryover applied.`);
+        this.focusTarget.set('heading');
+      }
+    } catch (error) {
+      this.error.set(ledgerChangeError(error));
+    }
+  }
+
+  protected dismiss(proposal: CarryoverProposal): void {
+    this.dismissed.update((values) => new Set([...values, proposal.digest]));
+    this.clearMessages();
+    this.feedback.set($localize`:@@budgetCarryoverDismissed:Carryover proposal dismissed.`);
+    this.focusTarget.set('heading');
+  }
+
+  protected showDismissed(): void {
+    this.dismissed.set(new Set());
+    this.clearMessages();
+    this.focusTarget.set('heading');
+  }
+
+  protected explanation(line: CarryoverProposal): string {
+    const money = (amount: string) => formatLedgerMoney(amount, line.currency, this.locale);
+    const start = (period: BudgetPeriod) => formatLedgerDate(period.start, this.locale);
+    const end = (period: BudgetPeriod) => formatLedgerDate(period.end, this.locale);
+
+    return $localize`:@@budgetCarryoverExplanation:${line.accountName}:account: · ${line.category}:category:. For ${start(line.source)}:sourceStart: to ${end(line.source)}:sourceEnd:, planned ${money(line.plannedMinor)}:planned: plus incoming carryover ${money(line.carryoverMinor)}:incoming: minus spent ${money(line.spentMinor)}:spent: equals ${money(line.availableMinor)}:available: carried to ${start(line.destination)}:targetStart: to ${end(line.destination)}:targetEnd:.`;
+  }
+
+  protected kindLabel(kind: BudgetPeriod['kind']): string {
+    switch (kind) {
+      case 'weekly':
+        return $localize`:@@budgetWeekly:Weekly`;
+      case 'biweekly':
+        return $localize`:@@budgetBiweekly:Biweekly`;
+      case 'monthly':
+        return $localize`:@@budgetMonthly:Monthly`;
+    }
+  }
+
+  private clearMessages(): void {
+    this.feedback.set('');
+    this.error.set('');
+    this.amountError.set('');
+    this.categoryError.set('');
+  }
+
+  private resetForm(): void {
+    this.editing.set(false);
+    this.draft.set(emptyDraft);
+    this.clearMessages();
+  }
+
+  private readonly trackLocalDay = afterNextRender(() => {
+    let timer: number;
+    const updateDay = () => {
+      const now = new Date();
+      const midnight = new Date(now);
+
+      this.today.set(localDate(now));
+      midnight.setHours(24, 0, 0, 0);
+      timer = window.setTimeout(updateDay, midnight.getTime() - now.getTime());
+    };
+
+    updateDay();
+    this.destroyRef.onDestroy(() => window.clearTimeout(timer));
+  });
+
+  private readonly focusControl = afterRenderEffect({
+    write: () => {
+      const target = this.focusTarget();
+
+      if (!target) {
+        return;
+      }
+
+      this.focusTarget.set(null);
+      (target === 'heading' ? this.heading() : this.amountInput())?.nativeElement.focus();
+    },
+  });
+}
