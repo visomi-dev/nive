@@ -284,7 +284,7 @@ Check the development controller with `pnpm nx run web-gateway:development-check
 ## Container database initialization
 
 The Dockerfile has separate `database-init` and `runtime` targets. The former
-includes the workspace tooling and shared database migrations; the latter runs
+includes the migration entrypoint and shared database migrations; the latter runs
 the selected compiled API or gateway with production dependencies. Neither image runs
 migrations at build time. The API entrypoint does not run migrations or seeds.
 
@@ -297,7 +297,7 @@ pnpm dev:compose up --build app
 ```
 
 Compose starts PostgreSQL, waits for its health check, then runs the one-shot
-`database-init` service. It executes `pnpm nx run backend-db:db-migrate` and
+`database-init` service. It executes `node libs/backend/db/tools/migrate.mjs` and
 exits. `app` requires `service_completed_successfully`; a failed migration blocks
 its startup. Redis and MinIO remain available as separate services but are not
 dependencies of the current API. Use `up app` for this slice; starting every
@@ -376,8 +376,9 @@ The default suites skip Redis and the inherited MinIO service. The Vault object 
 
 Tests default to `podman compose` locally. Use `PODMAN_COMPOSE_PROVIDER` to choose
 its provider. Hosted CI sets `TEST_COMPOSE_CLI=docker`. The E2E wrapper explicitly
-builds both required images, runs the one-shot initializer, checks its exit, and
-starts only the selected app. This also works with providers that mishandle
+builds both required images. The app image packages the artifacts Nx built on the
+host. The wrapper waits for the one-shot initializer to exit successfully before
+starting the app, including with providers that mishandle
 `service_completed_successfully`. The application and initializer images reuse one
 tag per checkout and app. The wrapper reuses both images when they match the
 working-tree build inputs. Nive fixtures use `nive-test-*` project names and
@@ -583,7 +584,8 @@ pnpm exec tsx tools/e2e-impact/cli.ts select
 `run` accepts `web-app-e2e`, `web-api`, `web-gateway` or `web-site`.
 For `web-app-e2e` it includes foundations and the applicable auth browsers.
 `select` previews the area filter across all suites without running tests.
-Add paths after `select` to preview a synthetic diff.
+Add paths after `select` to preview a synthetic diff against the working tree.
+Selection reasons appear on stderr. Stdout remains the JSON job list.
 
 Use native Playwright area tags for the features the assertions verify. Signing
 in or opening a vault as setup is covered by the specs that verify those flows.
@@ -594,7 +596,18 @@ tags across a file. Record genuine cross-feature exceptions and their allowed
 tags in [the impact map](../tools/e2e-impact/map.ts).
 Map feature-specific files and directories to their own tags and shared modules
 to the features that use them.
-Shared and unclassified changes run all specs for the Nx-affected E2E projects.
+Changed XLIFF units use their source locations from the compared revisions.
+Localized catalogs can inherit locations by unit ID from the canonical catalog.
+For listed shared code and Playwright helpers, the selector walks the reverse
+import graph in both revisions to find importing specs or tagged sources.
+Vitest specs and helpers select no E2E specs when the graph finds no production
+or Playwright importers in either revision. Repository documentation and the
+root `.env.example` template also select no E2E specs.
+Global inputs, unresolved dependencies on an impact path, missing translation
+locations, and unclassified changes run all specs for the Nx-affected E2E projects.
+Changes to the CI workflow run the full E2E suites through the selector without
+invalidating Nx task caches.
 Pushes to main and manual CI runs execute the full suites.
+CI shards each auth browser's selected tests with Playwright and omits empty shards.
 Run `pnpm nx run web-app-e2e:e2e-impact-check` to check the map, tags and selector without browsers.
 CI runs this check before building, so load compiled applications from test bodies or hooks.

@@ -1,6 +1,19 @@
 import { matchesGlob } from 'node:path';
 
-import { crossFeatureSpecs, runAll, sourceRoots, sourceTags, suites } from './map';
+import { type ImportGraph, isPlaywrightSpec, isTestOnlyCandidate, isTestSpec, type Snapshot } from './import-graph';
+import {
+  crossFeatureSpecs,
+  globalEntrypoints,
+  noE2e,
+  personalImportFixtures,
+  projectConfig,
+  runAll,
+  sourceRoots,
+  sourceTags,
+  type suites,
+  viaImportGraph,
+} from './map';
+import { changedTranslations, sourceCatalog, translationCatalog } from './xliff';
 
 export type Suite = (typeof suites)[number];
 
@@ -27,64 +40,273 @@ function matches(file: string, globs: readonly string[]): boolean {
   return globs.some((glob) => matchesGlob(file, glob));
 }
 
+function noE2eRule(file: string): string | undefined {
+  // Astro can publish Markdown, and the personal import journeys load fixtures from docs.
+  if ((file.startsWith('apps/web/site/src/') && file.endsWith('.md')) || matchesGlob(file, personalImportFixtures)) {
+    return undefined;
+  }
+
+  return noE2e.find((glob) => matchesGlob(file, glob));
+}
+
 function mappedTags(file: string): string[] {
   return areaEntries.flatMap(([glob, tags]) => (matchesGlob(file, glob) ? tags : []));
 }
 
-function isPlaywrightSpec(file: string): boolean {
-  return (
-    /\.(spec|test)\.[cm]?[jt]sx?$/.test(file) &&
-    suites.some(({ root, testDir }) => file.startsWith(`${root}/${testDir}/`))
-  );
-}
+type Evidence = {
+  before: Snapshot;
+  after: Snapshot;
+  graphs: () => readonly ImportGraph[];
+};
 
-export function select(changedFiles: readonly string[], inventories: readonly Inventory[], full = false): Selection[] {
-  const changedSpecs = new Set(changedFiles.filter(isPlaywrightSpec));
-  const tags = new Set<string>();
+type Plan = {
+  reasons: string[];
+  tags: Set<string>;
+  specs: Set<string>;
+  projects: Set<Suite['project']>;
+  full: boolean;
+};
 
-  for (const file of changedFiles) {
-    if (matches(file, runAll)) {
-      full = true;
-      break;
+function graphPaths(file: string, graph: ImportGraph): Map<string, string> {
+  if (graph.unreadable) {
+    throw new Error(graph.unreadable);
+  }
+
+  const paths = new Map([[file, file]]);
+
+  for (const [dependency, path] of paths) {
+    const globalRule = globalEntrypoints.find(
+      (glob) => matchesGlob(dependency, glob) && !isTestOnlyCandidate(dependency),
+    );
+    const uncertainty = graph.uncertainties.get(dependency);
+
+    if (globalRule || uncertainty) {
+      throw new Error(`${globalRule ?? uncertainty} via ${path}`);
     }
 
-    if (changedSpecs.has(file)) {
-      continue;
-    }
+    const importers = graph.importers.get(dependency) ?? [];
+    // Start public binding traversal at the edited barrel so sibling exports keep their own paths.
+    const barrelImporters = dependency === file ? (graph.barrelImporters.get(file) ?? []) : [];
 
-    const mapped = mappedTags(file);
+    for (const { importer, route } of [...importers, ...barrelImporters]) {
+      // A literal route mount loads a mapped feature. Other uses of the dependency
+      // can still reach the router or the application entry point through eager edges.
+      if (route && importer === 'apps/web/app/src/app/app.routes.ts' && mappedTags(dependency).length) {
+        continue;
+      }
 
-    if (mapped.length === 0) {
-      full = true;
-      break;
-    }
-
-    for (const tag of mapped) {
-      tags.add(tag);
+      if (!paths.has(importer)) {
+        paths.set(importer, `${path} -> ${importer}`);
+      }
     }
   }
 
+  return paths;
+}
+
+function hasGraphImporters(file: string, graph: ImportGraph): boolean {
+  return graph.importers.has(file) || graph.barrelImporters.has(file);
+}
+
+export function planSelection(changedFiles: readonly string[], full = false, evidence?: Evidence): Plan {
+  const plan: Plan = { reasons: [], tags: new Set(), specs: new Set(), projects: new Set(), full };
+
+  if (full) {
+    plan.reasons.push('runAll: full mode requested');
+
+    return plan;
+  }
+
+  function addSpec(file: string, reason: string) {
+    plan.specs.add(file);
+    plan.reasons.push(`spec ${file} via ${reason}`);
+  }
+
+  function addTags(tags: string[], reason: string) {
+    for (const tag of new Set(tags)) {
+      plan.tags.add(tag);
+      plan.reasons.push(`tag ${tag} via ${reason}`);
+    }
+  }
+
+  function addGraphPaths(file: string, reason: string, testCandidate: boolean): void {
+    const graphs = evidence?.graphs().filter((graph) => graph.files.has(file)) ?? [];
+
+    if (!graphs.length) {
+      throw new Error(`import graph has no evidence for ${reason}`);
+    }
+
+    const origin = reason.startsWith('translation unit') ? ` (${reason})` : '';
+    let testOnly = testCandidate;
+
+    for (const graph of graphs) {
+      if (testCandidate && !graph.unreadable && !hasGraphImporters(file, graph)) {
+        continue;
+      }
+
+      testOnly = false;
+      let mapped = false;
+
+      for (const [reached, path] of graphPaths(file, graph)) {
+        if (isPlaywrightSpec(reached)) {
+          addSpec(reached, `import graph ${path}${origin}`);
+          mapped = true;
+          continue;
+        }
+
+        const tags = sourceRoots.some((root) => reached.startsWith(root)) ? mappedTags(reached) : [];
+
+        if (tags.length) {
+          addTags(tags, `import graph ${path}${origin}`);
+          mapped = true;
+        }
+      }
+
+      if (!mapped) {
+        throw new Error(`import graph reaches no tagged source or spec from ${reason}`);
+      }
+    }
+
+    if (testOnly) {
+      plan.reasons.push(`no E2E: Vitest-only ${reason} has no production or Playwright importers`);
+    }
+  }
+
+  function addPath(file: string, reason: string): void {
+    if (file === projectConfig) {
+      plan.projects.add('web-app-e2e');
+      plan.reasons.push(`suite web-app-e2e via project config ${reason}`);
+
+      return;
+    }
+
+    const inactiveRule = noE2eRule(file);
+
+    if (inactiveRule) {
+      plan.reasons.push(`no E2E: rule ${inactiveRule} matched ${reason}`);
+
+      return;
+    }
+
+    const testCandidate = isTestOnlyCandidate(file);
+    const rule = runAll.find((glob) => matchesGlob(file, glob));
+
+    // A colocated unit spec can match a global source glob such as app.*.
+    if (rule && !(testCandidate && isTestSpec(file))) {
+      throw new Error(`rule ${rule} matched ${reason}`);
+    }
+
+    if (isPlaywrightSpec(file)) {
+      addSpec(file, reason);
+    } else if (testCandidate || matches(file, viaImportGraph)) {
+      addGraphPaths(file, reason, testCandidate);
+    } else {
+      const tags = mappedTags(file);
+
+      if (!tags.length) {
+        throw new Error(`no area mapping for ${reason}`);
+      }
+
+      addTags(tags, reason);
+    }
+  }
+
+  function addTranslations(file: string): void {
+    if (!evidence) {
+      throw new Error('no XLIFF snapshots');
+    }
+
+    const { before, after } = evidence;
+    const localized = file !== sourceCatalog;
+    const units = changedTranslations(
+      before.read(file),
+      after.read(file),
+      localized ? () => before.read(sourceCatalog) : undefined,
+      localized ? () => after.read(sourceCatalog) : undefined,
+    );
+
+    if (!units.length) {
+      plan.reasons.push(`no source or target changes in ${file}`);
+    }
+
+    for (const { id, files } of units) {
+      if (!files.length) {
+        throw new Error(`translation unit ${id} has no sourcefile context`);
+      }
+
+      for (const source of files) {
+        addPath(source.replace(/^\.\//, ''), `translation unit ${id} in ${file} -> ${source}`);
+      }
+    }
+  }
+
+  for (const file of [...new Set(changedFiles)].sort()) {
+    try {
+      if (!matchesGlob(file, translationCatalog)) {
+        addPath(file, `path ${file}`);
+        continue;
+      }
+
+      addTranslations(file);
+    } catch (error) {
+      plan.full = true;
+      const detail = error instanceof Error ? error.message : 'selection evidence unavailable';
+
+      plan.reasons.push(`runAll: ${file}: ${detail}`);
+      // Continue recording independent reasons for changes even after a full run is required.
+    }
+  }
+
+  plan.reasons = [...new Set(plan.reasons)];
+
+  return plan;
+}
+
+export function selectionJobs(plan: Plan, inventories: readonly Inventory[]): Selection[] {
   const jobs: Selection[] = [];
 
   for (const { suite, specs, browsers } of inventories) {
-    const affected = specs.filter((spec) => changedSpecs.has(spec.file) || spec.tags.some((tag) => tags.has(tag)));
+    const affected = specs.filter((spec) => plan.specs.has(spec.file) || spec.tags.some((tag) => plan.tags.has(tag)));
 
     // The auth suite has a CI job per browser. Other suites run together in one job per Nx project.
     for (const browser of suite.auth ? browsers : ['']) {
       const files = affected.filter((spec) => !browser || spec.browsers.includes(browser)).map((spec) => spec.file);
       const selected = files.length ? [...new Set(files)].sort() : 'none';
 
-      jobs.push({ project: suite.project, browser, specs: full ? 'all' : selected });
+      jobs.push({
+        project: suite.project,
+        browser,
+        specs: plan.full || plan.projects.has(suite.project) ? 'all' : selected,
+      });
     }
   }
 
   return jobs;
 }
 
+export function select(
+  changedFiles: readonly string[],
+  inventories: readonly Inventory[],
+  full = false,
+  evidence?: Evidence,
+): Selection[] {
+  return selectionJobs(planSelection(changedFiles, full, evidence), inventories);
+}
+
 function exceedsTagLimit(file: string, tags: ReadonlySet<string>): boolean {
   const allowed = crossFeatureSpecs[file] ?? [];
 
   return tags.size > maxTagsPerFile && [...tags].some((tag) => !allowed.includes(tag));
+}
+
+function hasSourceRule(file: string): boolean {
+  return (
+    matches(file, runAll) ||
+    matches(file, viaImportGraph) ||
+    isTestOnlyCandidate(file) ||
+    Boolean(noE2eRule(file)) ||
+    mappedTags(file).length > 0
+  );
 }
 
 export function coverageErrors(files: readonly string[], inventories: readonly Inventory[]): string[] {
@@ -122,8 +344,8 @@ export function coverageErrors(files: readonly string[], inventories: readonly I
       errors.add(`${file} is missing from Playwright discovery`);
     }
 
-    if (sourceRoots.some((root) => file.startsWith(root)) && !matches(file, runAll) && !mappedTags(file).length) {
-      errors.add(`${file} needs an area mapping or runAll rule`);
+    if (sourceRoots.some((root) => file.startsWith(root)) && !hasSourceRule(file)) {
+      errors.add(`${file} needs an area mapping or an explicit selection rule`);
     }
   }
 

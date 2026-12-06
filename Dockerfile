@@ -1,6 +1,9 @@
-FROM node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d AS node-runtime
+ARG NODE_IMAGE=node:24.15.0-bookworm-slim@sha256:4e6b70dd6cbfc88c8157ba19aa3d9f9cce6ba4703576d55459e45efcbc9c5f5d
 
-FROM node-runtime AS base
+FROM ${NODE_IMAGE} AS node-runtime
+
+# Use the pinned image directly so Podman can cache the dependency layers.
+FROM ${NODE_IMAGE} AS base
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
@@ -21,9 +24,12 @@ FROM deps AS workspace
 
 COPY . .
 
-FROM workspace AS database-init
+FROM deps AS database-init
 
-CMD ["pnpm", "nx", "run", "backend-db:db-migrate", "--output-style=static"]
+COPY libs/backend/db/tools/migrate.mjs ./libs/backend/db/tools/migrate.mjs
+COPY libs/backend/db/src/lib/migrations ./libs/backend/db/src/lib/migrations
+
+CMD ["node", "libs/backend/db/tools/migrate.mjs"]
 
 FROM workspace AS development
 
@@ -43,14 +49,19 @@ RUN case "$APP_NAME" in \
     esac \
     && pnpm nx build "$APP_NAME"
 
-# Test-only tooling supplies local exporters; the compiled executable still owns startup.
-FROM build AS test-runtime
+# The isolated test context supplies the host build and the local preload's sources.
+FROM deps AS test-runtime
 
 ARG APP_NAME=web-gateway
 
 ENV APP_NAME=${APP_NAME}
 
-CMD ["sh", "-c", "exec node \"$(cat app-entrypoint)\""]
+COPY tsconfig.base.json ./
+COPY apps ./apps
+COPY libs ./libs
+COPY prebuilt ./dist/apps/web
+
+CMD ["sh", "-c", "exec node \"dist/apps/web/${APP_NAME#web-}/main.js\""]
 
 FROM base AS production-deps
 

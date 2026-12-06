@@ -58,6 +58,7 @@ const foundations = defineConfig({
 const authMode = process.env['E2E_AUTH'] === 'true';
 const composeProvider = process.env['TEST_COMPOSE_CLI'];
 const composeEnvironment: Record<string, string> = composeProvider ? { TEST_COMPOSE_CLI: composeProvider } : {};
+const windows = process.platform === 'win32';
 
 if (authMode) {
   const temporaryRoot = join(workspaceRoot, 'tmp/auth-ui-e2e');
@@ -72,14 +73,18 @@ export default defineConfig(
         ...nxE2EPreset(import.meta.dirname, { testDir: './auth' }),
         testMatch: '**/*.auth.spec.ts',
         outputDir: join(workspaceRoot, 'dist/.playwright/apps/web/app-e2e/auth-output'),
-        workers: 1,
+        workers: 3,
+        // Keep each spec in a single shard while workers run separate files concurrently.
+        fullyParallel: false,
         timeout: 60000,
         use: { baseURL: authOrigin, trace: 'off' },
-        globalTeardown: './auth/support/teardown.ts',
+        // Playwright only supports graceful webServer signals on Unix.
+        ...(windows ? { globalTeardown: './auth/support/teardown.ts' } : {}),
         webServer: [
           playwrightPortCheck('e2eAuth'),
           {
-            command: 'exec node --import tsx apps/web/app-e2e/auth/support/serve.ts',
+            // Keep the fixture owner as the process Playwright waits for on shutdown.
+            command: `${windows ? '' : 'exec '}node --import tsx apps/web/app-e2e/auth/support/serve.ts`,
             url: `${authOrigin}/api/`,
             cwd: workspaceRoot,
             timeout: 120000,

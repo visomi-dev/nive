@@ -69,7 +69,9 @@ test(
     }
 
     const validPercent = await request.get('/app/en/%25');
+    const markup = await validPercent.text();
 
     expect(validPercent.status()).toBe(404);
+    expect(markup).toContain('Page not found</h1>');
   },
 );

@@ -27,7 +27,7 @@ pnpm nx run backend-db:typecheck-tests
 The example development database must be created separately. Tests create their
 own isolated PostgreSQL clusters; they never migrate a developer database.
 
-Compose runs the same `backend-db:db-migrate` target in a separate one-shot
+Compose runs `tools/migrate.mjs` directly in a separate one-shot
 `database-init` service after PostgreSQL is healthy. The application waits for
 successful completion. No authentication seeds are required or inserted; future
 required reference data belongs in this initialization step, not API startup.

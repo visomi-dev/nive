@@ -2,6 +2,7 @@ import type { Page, Request, Response, TestInfo } from '@playwright/test';
 
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
+  authClientHeaders,
   saveRecoveryKey,
   expect,
   expireSession,
@@ -216,7 +217,7 @@ test(
 
     expect(afterUnlock).toEqual(registered);
 
-    const anonymous = await browser.newContext();
+    const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
     try {
       const response = await anonymous.request.get(unlockUrl, { maxRedirects: 0 });
@@ -250,7 +251,7 @@ test(
     });
 
     // The preceding document and sync requests use the first synthetic address’s request budget.
-    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.124.1' });
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     const beforeSignIn = assertions.length;
     const [verified] = await Promise.all([
@@ -553,7 +554,7 @@ test(
 
     await expireSession(email);
 
-    const anonymous = await browser.newContext();
+    const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
     try {
       await observeHydration(anonymous);

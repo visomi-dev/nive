@@ -90,7 +90,6 @@
       "inputs": [
         "default",
         "^production",
-        "^{projectRoot}/tsconfig*.json",
         {
           "externalDependencies": ["@playwright/test"]
         },
@@ -101,13 +100,13 @@
           "env": "DEV_PORT_BASE"
         },
         "{workspaceRoot}/tools/development/ports.mjs",
+        {
+          "env": "TEST_COMPOSE_CLI"
+        },
         "{workspaceRoot}/Dockerfile",
         "{workspaceRoot}/.dockerignore",
         "{workspaceRoot}/compose.yaml",
         "{workspaceRoot}/compose.test.yaml",
-        "{workspaceRoot}/package.json",
-        "{workspaceRoot}/pnpm-lock.yaml",
-        "{workspaceRoot}/pnpm-workspace.yaml",
         {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true

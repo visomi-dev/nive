@@ -1,5 +1,26 @@
-export * from './lib/visits';
-export * from './lib/contract';
+export { appVisitPage, siteVisitPage, stackVisitPages, visitPeriods } from './lib/visits';
+export type { VisitCount, VisitLocale, VisitPage, VisitPeriod, VisitSummary } from './lib/visits';
+export {
+  applications,
+  browserErrorCodes,
+  browserErrorKinds,
+  browserPerformanceMetrics,
+  browserRouteMetrics,
+  screens,
+} from './lib/contract';
+export type {
+  BrowserApplication,
+  BrowserErrorCode,
+  BrowserErrorKind,
+  BrowserErrorReport,
+  BrowserLocation,
+  BrowserPerformanceMeasurement,
+  BrowserPerformanceMetric,
+  BrowserPerformanceReport,
+  BrowserRouteMetric,
+  BrowserScreen,
+  BrowserTelemetryConfig,
+} from './lib/contract';
 export { browserLocation, createBrowserReporter } from './lib/browser';
 export {
   browserErrorKind,

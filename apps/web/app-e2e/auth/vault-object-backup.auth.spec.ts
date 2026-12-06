@@ -18,7 +18,7 @@ import {
   vaultSync,
 } from './support/ledger';
 import {
-  waitForRequestWindow,
+  authClientHeaders,
   saveRecoveryKey,
   expect,
   test,
@@ -148,7 +148,7 @@ test(
     );
     test.slow();
 
-    await context.setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.127.6' });
+    await context.setExtraHTTPHeaders(authClientHeaders());
 
     await context.addInitScript(() => {
       Object.defineProperty(window, 'PublicKeyCredential', { value: undefined, configurable: true });
@@ -236,11 +236,11 @@ test(
     const pairingUrl = page.url();
     const recipientContext = await browser.newContext({
       baseURL: info.project.use.baseURL,
-      extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.7' },
+      extraHTTPHeaders: authClientHeaders(),
     });
     const outsiderContext = await browser.newContext({
       baseURL: info.project.use.baseURL,
-      extraHTTPHeaders: { 'x-forwarded-for': '198.19.127.8' },
+      extraHTTPHeaders: authClientHeaders(),
     });
     const s3 = backupS3Client(object.endpoint);
 
@@ -352,7 +352,7 @@ test(
 
       await rejectLoginOnlyWatch(recipientContext, workspace.origin);
 
-      await waitForRequestWindow();
+      await recipientContext.setExtraHTTPHeaders(authClientHeaders());
 
       await recipient.getByRole('link', { name: 'Link a device' }).click();
 
@@ -584,7 +584,7 @@ test(
       await expect(indicatorStatus).toHaveText('Vault synced');
 
       // The localized offline reopen starts a separate visit after the accelerated linking and live-sync journey.
-      await waitForRequestWindow();
+      await recipientContext.setExtraHTTPHeaders(authClientHeaders());
 
       await recipient.route('**/sync/pull', (route) => route.abort());
 

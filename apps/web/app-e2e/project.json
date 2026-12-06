@@ -33,7 +33,16 @@
         {
           "env": "DEV_PORT_BASE"
         },
+        {
+          "env": "E2E_AUTH"
+        },
         "{workspaceRoot}/tools/development/ports.mjs",
+        {
+          "env": "TEST_COMPOSE_CLI"
+        },
+        "{workspaceRoot}/compose.yaml",
+        "{workspaceRoot}/compose.test.yaml",
+        "{workspaceRoot}/docs/fixtures/personal-import/**",
         {
           "dependentTasksOutputFiles": "**/*",
           "transitive": true
@@ -65,7 +74,7 @@
           "tsx tools/e2e-impact/cli.ts guard",
           "eslint tools/e2e-impact",
           "tsc -p tools/e2e-impact/tsconfig.json",
-          "vitest run --root tools/e2e-impact impact.spec.ts"
+          "vitest run --root tools/e2e-impact"
         ],
         "parallel": false
       }

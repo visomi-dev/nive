@@ -31,7 +31,8 @@ const cases = [
   ['apps/web/app/src/app/app.ts', 'container-check', ['web-gateway']],
   ['README.md', 'e2e', []],
   ['README.md', 'test', []],
-  ['.github/workflows/ci.yml', 'e2e', ['web-api', 'web-app-e2e', 'web-gateway', 'web-site']],
+  ['.github/workflows/ci.yml', 'e2e', []],
+  ['.github/workflows/ci.yml', 'test', []],
 ];
 
 for (const [file, target, expected] of cases) {

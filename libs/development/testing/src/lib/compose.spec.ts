@@ -1,15 +1,23 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import type { Stats } from 'node:fs';
-import { lstat, readFile, readlink } from 'node:fs/promises';
+import { access, cp, lstat, readdir, readFile, readlink } from 'node:fs/promises';
 
+import { workspaceRoot } from '@nx/devkit';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createTestCompose, prepareTestImages, runTestCompose, testImageTag } from './compose';
+import { createTestCompose, prepareTestAppBuild, prepareTestImages, runTestCompose, testImageTag } from './compose';
 import type { TestCompose } from './compose';
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
-vi.mock('node:fs/promises', () => ({ lstat: vi.fn(), readFile: vi.fn(), readlink: vi.fn() }));
+vi.mock('node:fs/promises', () => ({
+  access: vi.fn(),
+  cp: vi.fn(),
+  lstat: vi.fn(),
+  readdir: vi.fn(),
+  readFile: vi.fn(),
+  readlink: vi.fn(),
+}));
 
 const owner: TestCompose = {
   provider: 'docker',
@@ -19,8 +27,13 @@ const owner: TestCompose = {
   app: 'web-api',
 };
 
-function stats(kind: 'file' | 'link' | 'directory'): Stats {
-  return { mode: 0o644, isFile: () => kind === 'file', isSymbolicLink: () => kind === 'link' } as Stats;
+function stats(kind: 'file' | 'link' | 'directory' | 'other'): Stats {
+  return {
+    mode: 0o644,
+    isFile: () => kind === 'file',
+    isDirectory: () => kind === 'directory',
+    isSymbolicLink: () => kind === 'link',
+  } as Stats;
 }
 
 beforeEach(() => {
@@ -32,7 +45,51 @@ beforeEach(() => {
   }) as never);
 });
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
+describe('test app build context', () => {
+  it.each([
+    { app: 'web-api', directory: 'api', artifacts: ['api'] },
+    { app: 'web-gateway', directory: 'gateway', artifacts: ['gateway', 'api', 'app', 'site', 'realtime'] },
+  ] as const)('stages the host artifacts and preload for $app', async ({ app, directory, artifacts }) => {
+    const context = await prepareTestAppBuild({ ...owner, app });
+    const copyOptions = { recursive: true, preserveTimestamps: true };
+    const copiedArtifacts = vi
+      .mocked(cp)
+      .mock.calls.filter(([, target]) => String(target).startsWith(`${context}/prebuilt/`));
+
+    expect(context).toBe(`${owner.directory}/app-build`);
+    expect(copiedArtifacts).toEqual(
+      artifacts.map((artifact) => [
+        `${workspaceRoot}/dist/apps/web/${artifact}`,
+        `${context}/prebuilt/${artifact}`,
+        copyOptions,
+      ]),
+    );
+    expect(cp).toHaveBeenCalledWith(`${workspaceRoot}/.dockerignore`, `${context}/.dockerignore`, copyOptions);
+    expect(cp).toHaveBeenCalledWith(
+      `${workspaceRoot}/apps/web/${directory}/e2e/support/telemetry-preload.cjs`,
+      `${context}/apps/web/${directory}/e2e/support/telemetry-preload.cjs`,
+      copyOptions,
+    );
+  });
+
+  it('reports how to build the app when its host entrypoint is missing', async () => {
+    const failure = new Error('missing entrypoint');
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    vi.mocked(access).mockRejectedValueOnce(failure);
+
+    await expect(prepareTestAppBuild(owner)).rejects.toBe(failure);
+
+    expect(access).toHaveBeenCalledExactlyOnceWith(`${workspaceRoot}/dist/apps/web/api/main.js`);
+    expect(write).toHaveBeenCalledExactlyOnceWith('Cannot read E2E build artifacts. Run pnpm nx build web-api.\n');
+    expect(cp).not.toHaveBeenCalled();
+  });
+});
 
 describe('test Compose command ownership', () => {
   it('shares tags across runs and isolates the app and checkout', () => {
@@ -43,7 +100,10 @@ describe('test Compose command ownership', () => {
     expect(testImageTag('/synthetic/checkout', 'web-gateway')).not.toBe(api);
   });
 
-  it('reuses both images when their build source matches', async () => {
+  it('reuses both images when their build inputs match', async () => {
+    vi.mocked(lstat).mockResolvedValue(stats('directory'));
+    vi.mocked(readdir).mockResolvedValue([]);
+
     const digest = createHash('sha256').digest('hex');
 
     vi.mocked(execFile).mockImplementation(((command: unknown, ...args: unknown[]) => {
@@ -54,41 +114,32 @@ describe('test Compose command ownership', () => {
 
     await expect(prepareTestImages(owner)).resolves.toBe(false);
 
-    expect(vi.mocked(execFile).mock.calls.map(([, args]) => args?.[0])).toEqual(['ls-files', 'image']);
+    expect(vi.mocked(execFile).mock.calls.map(([, args]) => args?.[0])).toEqual(['image']);
   });
 
-  it('builds missing images with a digest of current files and links', async () => {
-    const entries = ['old.ts', 'current.ts', 'alias.ts', 'current.ts', 'directory', ''];
-    const deleted = Object.assign(new Error('deleted'), { code: 'ENOENT' });
-
+  it('builds missing images with a digest of the prebuilt app and initializer inputs', async () => {
     vi.mocked(lstat)
-      .mockResolvedValueOnce(stats('link'))
-      .mockResolvedValueOnce(stats('file'))
+      .mockResolvedValue(stats('file'))
       .mockResolvedValueOnce(stats('directory'))
-      .mockRejectedValueOnce(deleted);
-    vi.mocked(readlink).mockResolvedValue('current.ts');
+      .mockResolvedValueOnce(stats('link'))
+      .mockResolvedValueOnce(stats('other'));
+    vi.mocked(readdir).mockResolvedValueOnce(['main.js', 'current.js', 'ignored'] as never);
+    vi.mocked(readlink).mockResolvedValue('main.js');
     vi.mocked(readFile).mockResolvedValue(Buffer.from('synthetic-source'));
-    vi.mocked(execFile).mockImplementation(((
+    vi.mocked(execFile).mockImplementationOnce(((
       _command: string,
-      args: string[],
+      _args: string[],
       _options: object,
-      callback: (error: Error | null, output?: object) => void,
-    ) => {
-      if (args[0] === 'image') {
-        callback(new Error('synthetic_missing_image'));
-
-        return;
-      }
-
-      callback(null, { stdout: args[0] === 'ls-files' ? entries.join('\0') : '', stderr: '' });
-    }) as never);
+      callback: (error: Error) => void,
+    ) => callback(new Error('synthetic_missing_image'))) as never);
     const { signal } = new AbortController();
 
     await expect(prepareTestImages(owner, signal)).resolves.toBe(true);
 
-    expect(lstat).toHaveBeenCalledTimes(4);
-    expect(readFile).toHaveBeenCalledWith(expect.stringMatching(/\/current\.ts$/));
-    expect(readlink).toHaveBeenCalledWith(expect.stringMatching(/\/alias\.ts$/));
+    expect(readFile).toHaveBeenCalledWith(`${owner.directory}/app-build/main.js`, { signal });
+    expect(readFile).toHaveBeenCalledWith(`${workspaceRoot}/libs/backend/db/tools/migrate.mjs`, { signal });
+    expect(readlink).toHaveBeenCalledWith(`${owner.directory}/app-build/current.js`);
+    expect(readFile).not.toHaveBeenCalledWith(`${owner.directory}/app-build/ignored`, { signal });
     expect(execFile).toHaveBeenLastCalledWith(
       'docker',
       expect.arrayContaining(['build', 'database-init', 'app']),
@@ -104,16 +155,10 @@ describe('test Compose command ownership', () => {
     const failure = Object.assign(new Error('unreadable'), { code: 'EACCES' });
 
     vi.mocked(lstat).mockRejectedValueOnce(failure);
-    vi.mocked(execFile).mockImplementation(((
-      _command: string,
-      _args: string[],
-      _options: object,
-      callback: (error: null, output: object) => void,
-    ) => callback(null, { stdout: 'unreadable.ts\0', stderr: '' })) as never);
 
     await expect(prepareTestImages(owner)).rejects.toBe(failure);
 
-    expect(execFile).toHaveBeenCalledOnce();
+    expect(execFile).not.toHaveBeenCalled();
   });
 
   it.each(['docker', 'podman', 'podman-compose'] as const)('honors the explicit %s provider', async (provider) => {
@@ -186,6 +231,7 @@ describe('test Compose command ownership', () => {
     );
     expect(options.env).toMatchObject({
       APP_NAME: app,
+      TEST_APP_BUILD_CONTEXT: `${owner.directory}/app-build`,
       TEST_IMAGE_TAG: expect.stringMatching(new RegExp(`^${app}-[0-9a-f]{20}$`)),
       TEST_APP_ROOT: app === 'web-api' ? 'apps/web/api' : 'apps/web/gateway',
       APP_PORT: app === 'web-api' ? '31014' : '31015',

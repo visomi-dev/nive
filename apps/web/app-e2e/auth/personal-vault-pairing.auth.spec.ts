@@ -4,7 +4,7 @@ import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 import { syncPageSchema } from '@visomi-stack/shared-db';
 
-import { expect, requestPairingWithPin, signup, test } from './support/fixtures';
+import { authClientHeaders, expect, requestPairingWithPin, signup, test } from './support/fixtures';
 import { completeVaultPull, openPersonal, setupPersonalVault, vaultSync } from './support/ledger';
 
 const account = 'Synthetic paired checking';
@@ -98,7 +98,7 @@ test(
     const device = await browser.newContext({
       storageState,
       baseURL: info.project.use.baseURL,
-      extraHTTPHeaders: { 'x-forwarded-for': '198.19.111.2' },
+      extraHTTPHeaders: authClientHeaders(),
     });
 
     try {
@@ -138,7 +138,7 @@ test(
 
       await expectImportedLedger(peer);
 
-      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.111.1' });
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.goto(workspace);
 

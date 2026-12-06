@@ -1,7 +1,16 @@
 import type { Page } from '@playwright/test';
 
 import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
-import { expect, openAccount, passkeySignup, saveRecoveryKey, signup, test, virtualPasskey } from './support/fixtures';
+import {
+  authClientHeaders,
+  expect,
+  openAccount,
+  passkeySignup,
+  saveRecoveryKey,
+  signup,
+  test,
+  virtualPasskey,
+} from './support/fixtures';
 
 const pin = '048261';
 const sectionTitle = 'Unlock methods on this device';
@@ -98,10 +107,7 @@ async function verifyAlternateRetry(page: Page, pinPrimary: boolean) {
   await expect(page.getByRole('button', { name: 'Use a passkey', exact: true })).toBeEnabled();
 }
 
-for (const { primary, alternateAddress, continuedAddress } of [
-  { primary: 'PIN', alternateAddress: '198.19.124.2', continuedAddress: '198.19.124.4' },
-  { primary: 'passkey', alternateAddress: '198.19.124.3', continuedAddress: '198.19.124.5' },
-]) {
+for (const primary of ['PIN', 'passkey']) {
   test(
     `adds the alternate to a ${primary} vault and syncs with either method`,
     { tag: '@unlock-methods' },
@@ -138,7 +144,7 @@ for (const { primary, alternateAddress, continuedAddress } of [
       await lockAndReload(page);
 
       // Keep each phase within the gateway's per-address budget.
-      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': alternateAddress });
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await verifyAlternateRetry(page, pinPrimary);
 
@@ -148,7 +154,7 @@ for (const { primary, alternateAddress, continuedAddress } of [
 
       await publishLedgerAccount(page, alternateEdit);
 
-      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': continuedAddress });
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.getByText('Manage recovery key', { exact: true }).click();
 
@@ -179,7 +185,7 @@ for (const { primary, alternateAddress, continuedAddress } of [
       await publishLedgerAccount(page, primaryEdit);
 
       const storageState = await page.context().storageState();
-      const peer = await browser.newContext({ storageState });
+      const peer = await browser.newContext({ extraHTTPHeaders: authClientHeaders(), storageState });
 
       try {
         const other = await peer.newPage();

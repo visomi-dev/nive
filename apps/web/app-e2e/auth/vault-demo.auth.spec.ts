@@ -3,7 +3,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
-  waitForRequestWindow,
+  authClientHeaders,
   saveRecoveryKey,
   expect,
   expireSession,
@@ -236,7 +236,8 @@ test(
 
     await expect(setup).toHaveCount(0);
 
-    await waitForRequestWindow();
+    // The next sign-in represents a new visit by this synthetic user.
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     await logout(page);
 
@@ -315,7 +316,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       await expect(open).toHaveCount(0);
 
       // Keep the deliberately repeated setup visits within the gateway's per-address budget.
-      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.128.1' });
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await resume.click();
 
@@ -375,7 +376,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       expect(afterSetup).toEqual(registered);
 
-      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.128.2' });
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.goto(directory);
 
@@ -486,7 +487,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       const workspace = new URL(page.url());
       const returnTo = workspace.pathname.replace('/app/en', '') + workspace.search;
-      const anonymous = await browser.newContext();
+      const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
       try {
         const response = await anonymous.request.get(workspace.href, { maxRedirects: 0 });

@@ -6,6 +6,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { generate } from 'otplib';
 import { expect, it, vi } from 'vitest';
 
+import { SessionStore } from '../../src/auth/sessions/store';
+
 import { authenticationFixture, password } from './support/auth';
 
 const f = authenticationFixture();
@@ -20,6 +22,54 @@ async function storedPrincipal(browser: Browser) {
 
   return result.rows[0].principal;
 }
+
+it('keeps the verified session when a read of the previous session finishes after rotation', async () => {
+  const browser = await f.client();
+  const email = `${randomUUID()}@example.test`;
+  const created = await browser.call('POST', '/password/sign-up', { email, password });
+
+  expect(created.data.access).toBe('unverified');
+
+  let markLoaded!: () => void;
+  let resume!: () => void;
+  const loaded = new Promise<void>((resolve) => {
+    markLoaded = resolve;
+  });
+  const hold = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const get = SessionStore.prototype.get;
+  const gate = vi.spyOn(SessionStore.prototype, 'get').mockImplementationOnce(function (this: SessionStore, sid, done) {
+    get.call(this, sid, (error, value) => {
+      markLoaded();
+      void hold.then(() => done(error, value));
+    });
+  });
+  const pending = browser.call('GET', '/session');
+
+  try {
+    await loaded;
+
+    const verified = await browser.call('POST', '/email/verify', {
+      flowId: created.data.flowId,
+      code: f.lastCode(email),
+    });
+
+    expect(verified.data.access).toBe('full');
+  } finally {
+    resume();
+    gate.mockRestore();
+  }
+
+  const previous = await pending;
+
+  expect(previous.data.access).toBe('anonymous');
+  expect(previous.response.headers.has('set-cookie')).toBe(false);
+
+  const current = await browser.call('GET', '/session');
+
+  expect(current.data.access).toBe('full');
+});
 
 it.each(['password', 'backups', 'remove-totp', 'replace-totp', 'email', 'passkey'])(
   'preserves authentication proof after %s management and requires reauthentication after five minutes',

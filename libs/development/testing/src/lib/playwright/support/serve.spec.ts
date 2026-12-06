@@ -1,16 +1,16 @@
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pruneTestBuildImages } from '../../cleanup';
-import { prepareTestImages, runTestCompose } from '../../compose';
+import { prepareTestAppBuild, prepareTestImages, runTestCompose } from '../../compose';
 import { testPostgres } from '../../postgres';
 
 import { serveTestApplication } from './serve';
 
-vi.mock('node:fs/promises', () => ({ writeFile: vi.fn() }));
+vi.mock('node:fs/promises', () => ({ rm: vi.fn(), writeFile: vi.fn() }));
 vi.mock('../../cleanup', () => ({ pruneTestBuildImages: vi.fn() }));
-vi.mock('../../compose', () => ({ prepareTestImages: vi.fn(), runTestCompose: vi.fn() }));
+vi.mock('../../compose', () => ({ prepareTestAppBuild: vi.fn(), prepareTestImages: vi.fn(), runTestCompose: vi.fn() }));
 vi.mock('../../postgres', () => ({ testPostgres: vi.fn() }));
 
 const stop = vi.fn();
@@ -34,6 +34,7 @@ beforeEach(() => {
   });
   stop.mockResolvedValue(undefined);
   vi.mocked(prepareTestImages).mockResolvedValue(true);
+  vi.mocked(prepareTestAppBuild).mockResolvedValue(`${compose.directory}/app-build`);
   vi.mocked(testPostgres).mockResolvedValue({
     directory: compose.directory,
     compose,
@@ -72,9 +73,12 @@ describe('Compose E2E server lifecycle', () => {
       JSON.stringify({ url: 'postgresql://synthetic-test' }),
     );
     expect(prepareTestImages).toHaveBeenCalledExactlyOnceWith(compose, expect.any(AbortSignal));
+    expect(prepareTestAppBuild).toHaveBeenCalledExactlyOnceWith(compose);
+    expect(prepareTestAppBuild).toHaveBeenCalledBefore(vi.mocked(runTestCompose));
+    expect(rm).toHaveBeenCalledExactlyOnceWith(`${compose.directory}/app-build`, { recursive: true, force: true });
     expect(vi.mocked(runTestCompose).mock.calls).toEqual([
       [compose, ['run', '--rm', '--no-deps', 'database-init']],
-      [compose, ['up', '-d', '--no-deps', 'app']],
+      [compose, ['up', '-d', '--no-deps', '--no-build', 'app']],
     ]);
     handlers.get(signal)!();
     handlers.get(signal)!();

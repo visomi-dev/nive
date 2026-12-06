@@ -23,9 +23,10 @@ pnpm nx e2e web-gateway --ui
 ```
 
 No native PostgreSQL or Redis installation is required. The first run downloads
-images/dependencies and builds the selected application. With Podman, the wrapper
-explicitly awaits the initializer before starting `app`, avoiding provider issues
-with one-shot dependency conditions. Initialization failure prevents app startup.
+images and dependencies. Nx builds the selected application on the host. Run
+`pnpm nx build web-api` or `pnpm nx build web-gateway` first if invoking Playwright
+directly. The wrapper waits for the initializer to finish successfully before
+starting `app`, avoiding Podman provider issues with one-shot dependencies.
 
 For regular local containers, `APP_NAME` selects the same build and executable:
 
@@ -122,9 +123,9 @@ Telemetry is delivered to owned local files; no collector or external service is
 contacted. The unit and compiled-process suites remain distinct from these E2E checks.
 
 Playwright starts a dedicated Compose project for each run using `compose.yaml`
-and `compose.test.yaml`. The wrapper selects `APP_NAME=web-api` or `web-gateway`, builds
-that application with Nx inside the image, runs the explicit database initializer,
-and starts its compiled `main.js`. The applications publish the `e2eApi` and
+and `compose.test.yaml`. The wrapper packages the host-built application from
+`dist/apps/web`, runs the explicit database initializer, and starts the compiled
+`main.js`. The applications publish the `e2eApi` and
 `e2eGateway` ports from `pnpm ports`. The gateway uses `/api/` for readiness.
 The gateway root intentionally remains 404.
 The gateway build also produces the compiled API it imports as a sibling artifact.

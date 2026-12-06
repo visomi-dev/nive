@@ -71,7 +71,10 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
 
 const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-agent', '@pairing'] as const;
 
+export const personalImportFixtures = 'docs/fixtures/personal-import/**';
+
 export const sourceTags = {
+  [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/personal-runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
@@ -222,16 +225,42 @@ export const sourceTags = {
   'libs/backend/db/src/lib/schema-visits*.ts': ['@telemetry'],
 } as const;
 
-export const runAll = [
+// These are loaded by the Playwright config via command strings, not by a spec import.
+const testEntrypoints = [
+  'apps/web/app-e2e/auth/support/{serve,teardown,s3-virtual-host}.ts',
+  'apps/web/{api,gateway,site}/e2e/support/{serve,teardown,telemetry-preload}.*',
+  '**/playwright.config.*',
+] as const;
+
+export const globalEntrypoints = [
   'apps/web/app/src/app/app.*',
-  'apps/web/app/src/app/{layouts,ui}/**',
   'apps/web/app/src/app/shared/navigation*.ts',
-  'apps/web/app/src/{index.html,locales/**,main*.ts,standalone.ts}',
-  'apps/web/{api,gateway}/src/{app,main}*.ts',
+  'apps/web/app/src/{index.html,main*.ts,standalone.ts,server.ts}',
+  'apps/web/{api,gateway,realtime}/src/{app,main,server}*.ts',
+  ...testEntrypoints,
+] as const;
+
+export const viaImportGraph = [
+  'apps/web/app/src/app/{layouts,ui}/**',
+  'libs/{backend/shared,development/testing,web/backend/shared,web/frontend/ui,web/shared/observability}/**',
+  'apps/web/app-e2e/{auth,src}/{fixtures,support}/**',
+  'apps/web/{api,gateway,site}/e2e/{fixtures,support}/**',
+] as const;
+
+// Only this test project's Playwright and TypeScript commands consume its tsconfig.
+export const projectConfig = 'apps/web/app-e2e/tsconfig.json';
+
+// The host and fixture commands load .env or their own compose.env, respectively.
+export const noE2e = ['docs/**', '**/*.md', '.env.example', '**/eslint.config.{js,cjs,mjs,ts,cts,mts}'] as const;
+
+export const ciWorkflow = '.github/workflows/ci.yml';
+
+export const runAll = [
+  ...globalEntrypoints,
+  'apps/web/app/src/locales/**',
   'apps/web/site/src/{layouts,styles}/**',
   'apps/web/site/src/middleware.ts',
-  'libs/{backend/shared,development/testing,web/backend/shared,web/frontend/ui,web/shared/observability}/**',
-  'libs/{shared/db,backend/db,web/frontend/db}/{README.md,project.json,eslint.config.*,tsconfig*.json,vitest.config.*}',
+  'libs/{shared/db,backend/db,web/frontend/db}/{project.json,tsconfig*.json,vitest.config.*}',
   'libs/backend/db/{drizzle.config.ts,src/index.ts,src/lib/{database*,schema.ts,migrations/**},tools/migrate.mjs}',
   'apps/web/{edge,realtime}/**',
   'assets/brand/**',
@@ -239,17 +268,15 @@ export const runAll = [
   '**/.gitkeep',
   '{package.json,tsconfig*.json,project.json}',
   'apps/**/{package.json,tsconfig*.json,project.json}',
-  '**/{playwright.config.*,astro.config.*,rolldown.config.*,standalone.config.*}',
+  '**/{astro.config.*,rolldown.config.*,standalone.config.*}',
   'pnpm-{lock,workspace}.yaml',
   'nx.json',
   '.nxignore',
   '.node-version',
   '.postcssrc.json',
   'patches/**',
-  '.github/workflows/ci.yml',
+  ciWorkflow,
   '**/{Dockerfile,Dockerfile.*,.dockerignore,compose*.yml,compose*.yaml}',
-  'apps/web/app-e2e/{auth,src}/{fixtures,support}/**',
-  'apps/web/{api,gateway,site}/e2e/{fixtures,support}/**',
   'tools/development/**',
   'tools/e2e-impact/**',
 ] as const;
@@ -259,6 +286,7 @@ export const sourceRoots = [
   'apps/web/app/src/',
   'apps/web/api/src/',
   'apps/web/gateway/src/',
+  'apps/web/realtime/src/',
   'apps/web/site/src/',
   'apps/web/site/public/',
   'libs/',
