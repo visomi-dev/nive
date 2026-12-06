@@ -96,6 +96,10 @@ export class VaultSyncStatus {
     this.retryAction?.();
   }
 
+  refreshNetworkState(): void {
+    this.online.set(this.document.defaultView?.navigator.onLine ?? true);
+  }
+
   private readonly watchNetwork = afterNextRender(() => {
     const view = this.document.defaultView;
 
@@ -103,7 +107,7 @@ export class VaultSyncStatus {
       return;
     }
 
-    const update = () => this.online.set(view.navigator.onLine);
+    const update = () => this.refreshNetworkState();
 
     update();
     view.addEventListener('online', update);

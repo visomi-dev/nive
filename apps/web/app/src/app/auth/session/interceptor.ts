@@ -9,16 +9,19 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const origin = inject(DOCUMENT).location?.origin;
   const url = new URL(request.url, origin || 'http://localhost');
 
-  if (
-    !origin ||
-    url.origin !== origin ||
-    !url.pathname.startsWith('/api/') ||
-    ['GET', 'HEAD', 'OPTIONS'].includes(request.method)
-  ) {
+  if (!origin || url.origin !== origin || !url.pathname.startsWith('/api/')) {
     return next(request);
   }
 
   const session = inject(Session);
+
+  if (session.offlineOwnerId?.() && url.pathname !== '/api/auth/session') {
+    return throwError(() => new HttpErrorResponse({ status: 0 }));
+  }
+
+  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+    return next(request);
+  }
 
   return from(session.token()).pipe(
     switchMap((token) => next(request.clone({ setHeaders: { 'X-CSRF-Token': token } }))),

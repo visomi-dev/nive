@@ -83,6 +83,15 @@ export class AuthenticatedLayout {
 
   readonly session = inject(Session);
 
+  protected readonly workspaceOwner = computed(() => {
+    if (this.session.full()) {
+      return this.session.user()?.id;
+    }
+
+    const route = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path;
+
+    return route === 'personal' ? this.session.offlineOwnerId?.() : undefined;
+  });
   protected readonly accountEmail = computed(() => this.session.user()?.email ?? '');
   protected readonly accountInitials = computed(() => {
     const mailbox = this.accountEmail().split(/[+@]/, 1)[0];

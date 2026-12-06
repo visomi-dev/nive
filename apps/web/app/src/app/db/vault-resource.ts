@@ -8,7 +8,7 @@ import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-sta
 
 import { BrowserTelemetry, activityFailure, measureFlow } from '../observability/browser-telemetry';
 import { vaultCeremony, vaultPhase, type VaultCeremony } from '../observability/vault-activity';
-import { Session } from '../auth/session/session';
+import { Session, localVaultOwner } from '../auth/session/session';
 import { AuthHttp } from '../auth/shared/http';
 import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
@@ -17,6 +17,7 @@ import { openLocalVault } from '../shared/vault/local-unlock';
 
 import { vaultLocalKey, vaultPrivatePath } from './vault-contracts';
 import type { VaultTarget } from './vault-contracts';
+import { rememberRevokedDevice } from './vault-workspaces';
 import {
   vaultReplica,
   prepareSyncWrite,
@@ -63,7 +64,7 @@ export class VaultResource {
   private readonly session = inject(Session);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly backupPage = inject(ActivatedRoute, { optional: true })?.snapshot.data['backedSample'] === true;
+  private readonly route = inject(ActivatedRoute, { optional: true });
 
   private readonly objectState = signal<VaultObject | null>(null);
   private readonly pendingState = signal(false);
@@ -73,6 +74,11 @@ export class VaultResource {
   private readonly membershipState = signal<VaultAccessView | null>(null);
   private readonly verifyingUnlock = signal(false);
   private readonly generationUpdateState = signal(false);
+
+  private readonly offlinePersonal = this.route?.snapshot.data['offlinePersonal'] === true;
+  private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
+
+  private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
 
   readonly vault = inject(VaultSession);
 
@@ -347,10 +353,11 @@ export class VaultResource {
     this.target = { ...target };
     this.version = this.session.operationVersion();
     const view = this.document.defaultView;
-    const ownerId = this.session.user()?.id;
+    const ownerId = this.vaultOwner();
+    const local = !initialize && mode === 'local';
     const ceremony = this.telemetry ? vaultCeremony(this.telemetry) : undefined;
 
-    if (!view || !ownerId || !this.session.full()) {
+    if (!view || !ownerId || !(local || this.session.full())) {
       throw new VaultError('unavailable');
     }
 
@@ -503,6 +510,11 @@ export class VaultResource {
     this.current(abortSignal);
 
     if (!access.binding) {
+      if (this.offlinePersonal) {
+        this.session.forgetOfflineEligibility?.();
+        rememberRevokedDevice(this.document.defaultView, binding);
+      }
+
       this.vault.lockContext(binding);
       this.close();
 
@@ -635,8 +647,7 @@ export class VaultResource {
       !custody ||
       !view ||
       !this.vault.ready() ||
-      !this.session.full() ||
-      this.session.user()?.id !== binding.ownerId
+      this.vaultOwner() !== binding.ownerId
     ) {
       throw new VaultError('locked');
     }
@@ -651,22 +662,17 @@ export class VaultResource {
       throw new VaultError('stale-operation');
     }
 
-    return {
-      storage,
-      replica,
-      binding,
-      custody,
-      view,
-      signal: this.controller.signal,
-      id: replicaId(binding.ownerId, binding.key, binding.key.scope),
-    };
+    const { signal: abortSignal } = this.controller;
+    const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+
+    return { storage, replica, binding, custody, view, signal: abortSignal, id };
   }
 
   private current(abortSignal: AbortSignal): void {
     if (
       abortSignal.aborted ||
       abortSignal !== this.controller.signal ||
-      !this.session.full() ||
+      !this.vaultOwner() ||
       this.session.operationVersion() !== this.version
     ) {
       throw new VaultError('stale-operation');
@@ -677,7 +683,7 @@ export class VaultResource {
     this.session.operationVersion();
     const ready = this.vault.ready();
 
-    if (!this.session.full() || (this.binding && !ready)) {
+    if (!this.vaultOwner() || (this.binding && !ready)) {
       this.close();
     }
   });

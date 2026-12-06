@@ -126,11 +126,15 @@ export const anonymousGuard: CanActivateFn = async () => {
 
   await session.load();
 
+  if (session.status() === 'offline') {
+    return router.parseUrl('/personal');
+  }
+
   return session.status() !== 'ready' || session.snapshot().access === 'anonymous'
     ? true
     : router.parseUrl(destination(session.snapshot()));
 };
-export const fullGuard: CanActivateFn = async (_route, state) => {
+export const fullGuard: CanActivateFn = async (route, state) => {
   const location = inject(Location);
   const session = inject(Session);
   const router = inject(Router);
@@ -138,6 +142,19 @@ export const fullGuard: CanActivateFn = async (_route, state) => {
   await session.load();
 
   if (session.full()) {
+    return true;
+  }
+
+  if (session.status() === 'offline') {
+    if (route.data['offlinePersonal'] !== true) {
+      return router.parseUrl('/personal');
+    }
+
+    // The shell permits WebAssembly for PIN unlock and forbids JavaScript code generation.
+    const { config } = await import('zod');
+
+    config({ jitless: true });
+
     return true;
   }
 
@@ -172,6 +189,10 @@ export const entryGuard: CanActivateFn = async () => {
   const router = inject(Router);
 
   await session.load();
+
+  if (session.status() === 'offline') {
+    return router.parseUrl('/personal');
+  }
 
   return router.parseUrl(session.status() === 'ready' ? destination(session.snapshot()) : '/auth/sign-in');
 };

@@ -14,7 +14,7 @@ const authOrigin = `http://localhost:${ports.e2eAuth}`;
 
 const foundations = defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
-  use: { baseURL: appOrigin, trace: 'off' },
+  use: { baseURL: appOrigin, trace: 'off', serviceWorkers: 'allow' },
   webServer: [
     playwrightPortCheck('e2eApp', 'e2eAppGateway'),
     {
@@ -25,6 +25,7 @@ const foundations = defineConfig({
         HOST: '127.0.0.1',
         PORT: String(ports.e2eApp),
         NODE_ENV: 'test',
+        AUTH_TRUST_PROXY: '127.0.0.1',
       },
       reuseExistingServer: false,
     },
@@ -41,6 +42,7 @@ const foundations = defineConfig({
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
         AUTH_ORIGIN: gatewayOrigin,
+        AUTH_TRUST_PROXY: '127.0.0.1',
       },
       reuseExistingServer: false,
     },
@@ -77,7 +79,8 @@ export default defineConfig(
         // Keep each spec in a single shard while workers run separate files concurrently.
         fullyParallel: false,
         timeout: 60000,
-        use: { baseURL: authOrigin, trace: 'off' },
+        // Tests using network routes need the browser's direct requests. Worker specs opt in.
+        use: { baseURL: authOrigin, trace: 'off', serviceWorkers: 'block' },
         // Playwright only supports graceful webServer signals on Unix.
         ...(windows ? { globalTeardown: './auth/support/teardown.ts' } : {}),
         webServer: [

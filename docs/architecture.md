@@ -33,6 +33,14 @@ Sessions expire 30 days after creation. The `SameSite=Lax` cookie lets SSR
 recognize an existing session on a cross-site top-level GET. API mutations
 require the configured origin and a session-bound CSRF token.
 
+After a production locale shell has been installed online, an offline reload can open Personal finances.
+The browser retains the last confirmed full session’s account ID and confirmation time for up to 30 days
+from that check. Loss of full access, sign-out, and cross-tab session changes clear this eligibility.
+The marker allows local PIN or passkey unlock of an already configured personal vault. Account settings,
+vault enrollment, and server requests still require online authorization. The encrypted ledger and draft
+remain in IndexedDB. Reconnect checks the session before uploading the draft. If access was revoked,
+the vault locks, the app returns to sign-in, and the encrypted draft stays on the device.
+
 `backend-shared` exposes the pinned `injection-js` DI surface and database/SMTP
 resource tokens. Auth composes a graph per runtime, with property-injected services
 and explicit value providers. Observability uses the same DI surface only when its

@@ -40,7 +40,7 @@ export function sessionLoss(storage: () => Storage, allowed: () => boolean, repo
       refresh();
     },
     refresh,
-    logout(): void {
+    reset(): void {
       authenticated = false;
       update(false);
     },

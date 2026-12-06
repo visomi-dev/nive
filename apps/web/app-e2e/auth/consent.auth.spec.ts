@@ -3,11 +3,15 @@ import { join } from 'node:path';
 
 import type { Page, Request } from '@playwright/test';
 
+import { ensureAppWorkerControlsPage } from '../support/app-worker';
+
 import { expect, logout, openAccount, signup, test } from './support/fixtures';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
 const area = { tag: ['@consent', '@telemetry'] };
+
+test.use({ serviceWorkers: 'allow' });
 
 const styles = (control: HTMLElement) => {
   const style = getComputedStyle(control);
@@ -86,6 +90,12 @@ async function compareChoices(page: Page, locale: 'en' | 'es' = 'en') {
   expect(yes).toEqual(no);
 }
 
+async function waitForAppWorker(page: Page, application: 'web-app' | 'web-site') {
+  if (application === 'web-app') {
+    await ensureAppWorkerControlsPage(page, 'en');
+  }
+}
+
 test(
   'keeps the card non-modal and separates manual reports from automatic consent',
   area,
@@ -100,6 +110,8 @@ test(
     await page.goto('/app/en/home');
 
     await expect(page).toHaveURL(/\/auth\/sign-in/);
+
+    await ensureAppWorkerControlsPage(page, 'en');
 
     await signup(page);
 
@@ -243,6 +255,7 @@ test(
     const visit = await dashboard;
     const visitHeaders = await visit.request().allHeaders();
 
+    expect(visit.fromServiceWorker()).toBe(false);
     expect(visit.status()).toBe(204);
     expect(visit.request().postDataJSON()).toEqual({ page: 'app-dashboard', locale: 'en' });
     expect(visitHeaders).not.toHaveProperty('cookie');
@@ -337,6 +350,8 @@ for (const [application, path] of [
 
       await page.goto(path);
 
+      await waitForAppWorker(page, application);
+
       await expect(privacy.notice).toBeVisible();
 
       expect(observed).toEqual([]);
@@ -390,6 +405,7 @@ for (const [application, path] of [
       const result = await performance;
       const headers = await result.request().allHeaders();
 
+      expect(result.fromServiceWorker()).toBe(false);
       expect(result.status()).toBe(202);
       expect(headers['origin']).toBe(new URL(result.url()).origin);
       expect(headers).not.toHaveProperty('cookie');
@@ -698,6 +714,8 @@ test('emits flow outcomes with consent and detects unexpected session loss', are
 
   await signup(page);
 
+  await ensureAppWorkerControlsPage(page, 'en');
+
   await logout(page);
 
   expect(activity()).toEqual([]);
@@ -740,5 +758,6 @@ test('emits flow outcomes with consent and detects unexpected session loss', are
   const response = await lost;
 
   expect(response.status()).toBe(202);
+  expect(response.fromServiceWorker()).toBe(false);
   expect(response.request().postDataJSON()).toEqual({ kind: 'session_lost' });
 });

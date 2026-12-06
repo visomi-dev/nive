@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../node_modules/@angular/service-worker/config/schema.json",
+  "index": "/index.csr.html",
+  "navigationRequestStrategy": "freshness",
+  "assetGroups": [
+    {
+      "name": "app-shell",
+      "installMode": "prefetch",
+      "resources": {
+        "files": ["/index.csr.html", "/*.js", "!/app-shell-worker.js", "/*.css", "/*.wasm", "/media/**", "/brand/*.svg"]
+      }
+    }
+  ]
+}

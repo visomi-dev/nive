@@ -14,7 +14,7 @@ import {
   type KeyDomain,
 } from '@visomi-stack/shared-db';
 
-import { Session } from '../../auth/session/session';
+import { Session, localVaultOwner } from '../../auth/session/session';
 import { ClientDatabase } from '../db/database';
 
 import { custodyId, latestBindings } from './vault-bindings';
@@ -66,8 +66,7 @@ export class VaultSession {
     this.revision();
 
     return selection &&
-      this.session.full() &&
-      selection.ownerId === this.session.user()?.id &&
+      selection.ownerId === localVaultOwner(this.session) &&
       selection.version === this.session.operationVersion() &&
       !this.activity?.expired()
       ? this.phase()
@@ -76,8 +75,8 @@ export class VaultSession {
   readonly ready = computed(() => this.state() === 'ready');
   readonly plaintext = computed(() => (this.ready() ? this.cleartext() : ''));
   readonly knownBindings = computed(() =>
-    this.session.full() && this.observedVersion === this.session.operationVersion()
-      ? this.catalog().filter((binding) => binding.ownerId === this.session.user()?.id)
+    this.observedVersion === this.session.operationVersion()
+      ? this.catalog().filter((binding) => binding.ownerId === localVaultOwner(this.session))
       : [],
   );
 
@@ -94,8 +93,7 @@ export class VaultSession {
     const id = keyDomainId(context.ownerId, context.key);
 
     return (
-      this.session.full() &&
-      context.ownerId === this.session.user()?.id &&
+      context.ownerId === localVaultOwner(this.session) &&
       !this.session.cancellation().aborted &&
       this.observedVersion === this.session.operationVersion() &&
       Boolean(this.bindings.get(id) && wrappingAad(this.bindings.get(id)!) === wrappingAad(context)) &&
@@ -419,7 +417,7 @@ export class VaultSession {
   }
 
   private async readLocalBinding(read: ReadVaultBinding): Promise<WrappingContext | undefined> {
-    const ownerId = this.session.user()?.id;
+    const ownerId = localVaultOwner(this.session);
 
     if (!ownerId) {
       throw new VaultError('locked');
@@ -511,7 +509,7 @@ export class VaultSession {
       this.lock(false);
     }
 
-    if (!this.session.full() || this.session.user()?.id !== ownerId || this.session.cancellation().aborted) {
+    if (localVaultOwner(this.session) !== ownerId || this.session.cancellation().aborted) {
       this.lock();
 
       throw new VaultError('locked');
@@ -561,8 +559,7 @@ export class VaultSession {
       epoch === this.epoch &&
       !this.activity?.expired() &&
       !session.signal.aborted &&
-      this.session.full() &&
-      session.ownerId === this.session.user()?.id &&
+      session.ownerId === localVaultOwner(this.session) &&
       session.version === this.session.operationVersion()
     );
   }
@@ -609,9 +606,9 @@ export class VaultSession {
 
   private readonly sessionChanged = effect(() => {
     const version = this.session.operationVersion();
-    const full = this.session.full();
+    const owner = localVaultOwner(this.session);
 
-    if (!(version !== this.observedVersion || !full)) {
+    if (version === this.observedVersion && owner) {
       return;
     }
 

@@ -307,6 +307,9 @@ describe('gateway composition', () => {
 
     expect(publicPage).toEqual({ status: 200, body: { page: 'site' } });
     expect(handler).toHaveBeenCalledTimes(2);
+    const manifest = await dispatch(app, '/app/es/ngsw.json');
+
+    expect(manifest).toEqual({ status: 200, body: { path: '/app/es/ngsw.json' } });
     handler.mockImplementation((_request, _response, next) => next(new Error('SYNTHETIC_PRIVATE_ANGULAR_FAILURE')));
     const failed = await dispatch(app, '/app/en/');
 

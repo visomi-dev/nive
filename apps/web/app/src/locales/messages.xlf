@@ -714,6 +714,13 @@
           <context context-type="linenumber">7,10</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authNoConnection" datatype="html">
+        <source> No connection. Go online to sign in. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">17,19</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="authUnavailable" datatype="html">
         <source> Sign-in is temporarily unavailable. Try again later. </source>
         <context-group purpose="location">
@@ -3711,6 +3718,13 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">193,195</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authOfflinePersonal" datatype="html">
+        <source> You’re offline. We’ll check your sign-in when you reconnect. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="linenumber">202,206</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSessionUnavailable" datatype="html">

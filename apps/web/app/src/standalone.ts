@@ -2,7 +2,12 @@ import { createServer } from 'node:http';
 
 import { clientDirectory, createApp } from './server';
 
-import { browserAssets, createBrowserTelemetry, initializeObservability } from '@visomi-stack/web-backend-shared';
+import {
+  browserAssets,
+  createBrowserTelemetry,
+  initializeObservability,
+  proxyConfiguration,
+} from '@visomi-stack/web-backend-shared';
 
 const telemetry = initializeObservability({
   service: 'web-app',
@@ -56,7 +61,11 @@ async function start(): Promise<void> {
     origin: process.env['BROWSER_TELEMETRY_ORIGIN'] ?? `http://127.0.0.1:${port}`,
   });
 
-  server.on('request', createApp({ observability: telemetry, browserTelemetry }));
+  server.on(
+    'request',
+    createApp({ observability: telemetry, browserTelemetry, ...proxyConfiguration(process.env['AUTH_TRUST_PROXY']) }),
+  );
+
   server.listen(port, process.env['HOST'] ?? '127.0.0.1');
 }
 

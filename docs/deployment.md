@@ -295,6 +295,20 @@ limits. Cookies, method/body, cancellation and request-scoped authentication
 context are preserved. SSR engines are scoped to each composed application and
 rendered responses are not cached, including when a parent owns Helmet.
 
+Deploy each locale’s `app-shell-worker.js`, `ngsw-worker.js`, `ngsw.json`,
+`index.csr.html`, and hashed assets together under `/app/en/` and `/app/es/`.
+Serve both worker scripts and the manifest with `Cache-Control: no-cache`.
+The entry script gives Angular only locale navigations and build assets. The
+browser sends API, telemetry, realtime and cross-origin requests directly with
+their original request options. The worker tries the network first for navigation,
+so online documents still use SSR, `no-store`, and a fresh nonce. If the network
+fetch fails, the worker serves that locale’s generic CSR shell. The shell has its
+own CSP for same-origin scripts and WebAssembly, a hash for Angular’s inline
+stylesheet loader, and inline styles for Angular’s runtime components. It
+contains no SSR state and uses Angular’s client-render marker to bypass hydration.
+The manifest caches only build assets and contains no API cache rules. New
+versions take effect on navigation without reloading an open editor.
+
 Run the checked-in migrations as an explicit release step before enabling the
 database-backed service. Compose uses the `database-init` image. Railway's gateway
 pre-deploy command runs `migrate.mjs` with the migration history bundled in the

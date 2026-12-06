@@ -40,7 +40,7 @@ it('clears an explicit logout and forgets activity on consent revocation', () =>
   const marker = create();
 
   marker.session(true);
-  marker.logout();
+  marker.reset();
   create().signIn();
 
   marker.session(true);

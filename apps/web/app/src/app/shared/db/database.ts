@@ -3,7 +3,7 @@ import { DOCUMENT } from '@angular/common';
 import { DestroyRef, InjectionToken, Service, inject } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
 
-import { Session } from '../../auth/session/session';
+import { Session, localVaultOwner } from '../../auth/session/session';
 
 export const VAULT_DATABASE_NAMESPACE = new InjectionToken<string>('VaultDatabaseNamespace');
 
@@ -42,8 +42,7 @@ export class ClientDatabase {
     const current = () =>
       !this.destroyRef.destroyed &&
       !signal?.aborted &&
-      this.session.full() &&
-      this.session.user()?.id === ownerId &&
+      localVaultOwner(this.session) === ownerId &&
       this.session.operationVersion() === version;
 
     if (!factory || !current()) {

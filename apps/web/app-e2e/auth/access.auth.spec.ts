@@ -227,7 +227,15 @@ test(
     // Only the second tab has a deliberately unavailable session read.
     const retryTab = await context.newPage();
 
-    await retryTab.route('**/api/auth/session', (route) => route.abort('failed'));
+    await retryTab.route('**/api/auth/session', async (route) => {
+      const retryClicked = await retryTab.evaluate(() => document.documentElement.hasAttribute('data-session-retry'));
+
+      if (retryClicked) {
+        await route.continue();
+      } else {
+        await route.fulfill({ status: 503 });
+      }
+    });
 
     await retryTab.goto('/app/en/home');
 
@@ -247,10 +255,20 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-    await retryTab.unroute('**/api/auth/session');
+    await retryTab.bringToFront();
+
+    // Keep automatic cross-tab and focus refreshes failed until the manual Retry click.
+    await retry.evaluate((button) => {
+      button.addEventListener('click', () => document.documentElement.setAttribute('data-session-retry', ''), {
+        capture: true,
+        once: true,
+      });
+    });
 
     const [session] = await Promise.all([
-      retryTab.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/session'),
+      retryTab.waitForResponse(
+        (result) => new URL(result.url()).pathname === '/api/auth/session' && result.status() !== 503,
+      ),
       retry.click(),
     ]);
 

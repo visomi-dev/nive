@@ -100,7 +100,11 @@ export function createGatewayApp(options: GatewayOptions) {
     const authentication = Router();
 
     const matchAuthenticationPath: RequestHandler = (request, _response, next) => {
-      if (/^\/app(?:\/|$)/i.test(request.path)) {
+      const appPath = /^\/app(?:\/|$)/i.test(request.path);
+      const workerAsset =
+        /^\/app\/(?:en|es)\/(?:index\.csr\.html|ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(request.path);
+
+      if (appPath && !workerAsset) {
         next();
       } else {
         next('router');

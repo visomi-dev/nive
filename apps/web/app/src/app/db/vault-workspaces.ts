@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { exampleVaultWorkspacePageSchema, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 import { replicaId } from '@visomi-stack/web-frontend-db';
 
-import { Session } from '../auth/session/session';
+import { Session, localVaultOwner } from '../auth/session/session';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
@@ -19,6 +19,18 @@ import {
   type VaultTarget,
   type VaultWorkspacePage,
 } from './vault-contracts';
+
+function revokedDeviceKey(binding: WrappingContext): string {
+  return `nive:revoked-personal-device:${binding.ownerId}`;
+}
+
+export function rememberRevokedDevice(view: Window | null, binding: WrappingContext): void {
+  try {
+    view?.localStorage.setItem(revokedDeviceKey(binding), binding.deviceId);
+  } catch {
+    // Browsers that deny storage also deny offline eligibility.
+  }
+}
 
 /** Directory of authorized vault workspaces. */
 @Service({ autoProvided: false })
@@ -87,14 +99,22 @@ export class VaultWorkspaces {
     this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
   }
 
-  async personalTarget(abortSignal: AbortSignal): Promise<VaultTarget | null> {
-    const owner = this.session.user();
+  async personalTarget(abortSignal: AbortSignal, localOnly = false): Promise<VaultTarget | null> {
+    const ownerId = localVaultOwner(this.session);
 
-    if (!owner) {
+    if (!ownerId) {
       throw new VaultError('unavailable');
     }
 
-    const cacheKey = `nive:personal-workspace:${owner.id}`;
+    const cacheKey = `nive:personal-workspace:${ownerId}`;
+
+    if (localOnly) {
+      abortSignal.throwIfAborted();
+      const workspace = this.rememberedWorkspace(cacheKey);
+
+      return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
+    }
+
     const workspace = await this.findPersonalWorkspace(abortSignal).then(
       (target) => {
         abortSignal.throwIfAborted();
@@ -172,6 +192,10 @@ export class VaultWorkspaces {
   }
 
   async verifiedEnrollment(binding: WrappingContext | undefined, abortSignal: AbortSignal) {
+    if (binding && !this.session.full() && this.revokedDevice(binding)) {
+      return undefined;
+    }
+
     // This browser may unlock offline after verified setup or pairing has pinned the server's control state.
     const local = await (binding && this.previouslyEnrolled(binding, abortSignal));
 
@@ -269,6 +293,14 @@ export class VaultWorkspaces {
 
   private returnParams() {
     return { personalSetup: this.route.snapshot.queryParamMap.get('personalSetup') };
+  }
+
+  private revokedDevice(binding: WrappingContext): boolean {
+    try {
+      return this.document.defaultView?.localStorage.getItem(revokedDeviceKey(binding)) === binding.deviceId;
+    } catch {
+      return true;
+    }
   }
 
   private async previouslyEnrolled(binding: WrappingContext, abortSignal: AbortSignal) {

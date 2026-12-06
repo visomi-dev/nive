@@ -2,11 +2,13 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ErrorHandler,
   inject,
+  isDevMode,
   mergeApplicationConfig,
   provideBrowserGlobalErrorListeners,
   provideEnvironmentInitializer,
   type ApplicationConfig,
 } from '@angular/core';
+import { provideServiceWorker } from '@angular/service-worker';
 
 import { appConfig } from './app.config';
 import { authInterceptor } from './auth/session/interceptor';
@@ -28,6 +30,11 @@ const browserConfig: ApplicationConfig = {
     BrowserRoutePerformance,
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([authInterceptor])),
+    provideServiceWorker('app-shell-worker.js', {
+      enabled: !isDevMode(),
+      registrationStrategy: 'registerImmediately',
+      updateViaCache: 'none',
+    }),
     provideEnvironmentInitializer(() => {
       inject(BrowserTelemetry);
       inject(BrowserRoutePerformance);

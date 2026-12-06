@@ -66,6 +66,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@backup', '@vault-unlock', '@sync', '@session'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
+  'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': ['@personal', '@sync', '@session', '@i18n'],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
 };
 
@@ -89,6 +90,17 @@ export const sourceTags = {
   'apps/web/app/src/app/vault/**': vaultTags,
   'apps/web/app/src/app/home/**': ['@shell', '@welcome', ...personalTags],
   'apps/web/app/src/app/auth/session/**': authTags,
+  'apps/web/app/src/app/auth/session/offline-eligibility.ts': ['@session', '@personal', '@sync'],
+  'apps/web/app/ngsw-config.json': ['@gateway', '@shell', '@personal', '@i18n', '@session', '@sync'],
+  'apps/web/app/src/app-shell-worker.js': [
+    '@gateway',
+    '@shell',
+    '@personal',
+    '@session',
+    '@telemetry',
+    '@consent',
+    '@google',
+  ],
   'libs/shared/finance/**': personalTags,
 
   'apps/web/app/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
@@ -225,9 +237,9 @@ export const sourceTags = {
   'libs/backend/db/src/lib/schema-visits*.ts': ['@telemetry'],
 } as const;
 
-// These are loaded by the Playwright config via command strings, not by a spec import.
+// These entry points can affect execution outside the reverse spec import graph.
 const testEntrypoints = [
-  'apps/web/app-e2e/auth/support/{serve,teardown,s3-virtual-host}.ts',
+  'apps/web/app-e2e/auth/support/{serve,teardown,s3-virtual-host,network-gate}.ts',
   'apps/web/{api,gateway,site}/e2e/support/{serve,teardown,telemetry-preload}.*',
   '**/playwright.config.*',
 ] as const;
@@ -244,6 +256,7 @@ export const viaImportGraph = [
   'apps/web/app/src/app/{layouts,ui}/**',
   'libs/{backend/shared,development/testing,web/backend/shared,web/frontend/ui,web/shared/observability}/**',
   'apps/web/app-e2e/{auth,src}/{fixtures,support}/**',
+  'apps/web/app-e2e/support/**',
   'apps/web/{api,gateway,site}/e2e/{fixtures,support}/**',
 ] as const;
 

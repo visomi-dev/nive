@@ -31,6 +31,7 @@
     "@angular/platform-browser": "22.2.3",
     "@angular/platform-server": "22.2.3",
     "@angular/router": "22.2.3",
+    "@angular/service-worker": "22.2.3",
     "@angular/ssr": "22.2.5",
     "@astrojs/node": "11.1.12",
     "@bradenmacdonald/s3-lite-client": "1.0.1",

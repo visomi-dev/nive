@@ -19,6 +19,11 @@
             "glob": "*.svg",
             "input": "assets/brand",
             "output": "brand"
+          },
+          {
+            "glob": "app-shell-worker.js",
+            "input": "apps/web/app/src",
+            "output": "."
           }
         ],
         "styles": ["apps/web/app/src/styles.css"],
@@ -36,6 +41,7 @@
       },
       "configurations": {
         "production": {
+          "serviceWorker": "apps/web/app/ngsw-config.json",
           "sourceMap": {
             "scripts": true,
             "styles": false,

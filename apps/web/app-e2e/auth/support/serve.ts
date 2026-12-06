@@ -141,6 +141,8 @@ async function serve(): Promise<void> {
     const gatewayArgs = [
       '--import',
       './apps/web/app-e2e/auth/support/s3-virtual-host.ts',
+      '--import',
+      './apps/web/app-e2e/auth/support/network-gate.ts',
       'dist/apps/web/gateway/main.js',
     ];
 
@@ -152,6 +154,7 @@ async function serve(): Promise<void> {
         ...process.env,
         NODE_OPTIONS: '',
         NODE_ENV: 'test',
+        E2E_OFFLINE_GATE: join(directory, 'network-offline'),
         HOST: '127.0.0.1',
         PORT: String(ports.e2eAuth),
         DATABASE_URL: postgres.url,

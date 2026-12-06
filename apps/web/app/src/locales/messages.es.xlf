@@ -418,6 +418,10 @@
         <source>Security</source>
         <target>Seguridad</target>
       </trans-unit>
+      <trans-unit id="authOfflinePersonal" datatype="html">
+        <source> You’re offline. We’ll check your sign-in when you reconnect. </source>
+        <target>No tienes conexión. Verificaremos tu sesión cuando vuelvas a conectarte.</target>
+      </trans-unit>
       <trans-unit id="authSessionUnavailable" datatype="html">
         <source>Your session changed or we couldn’t verify it. Sign in again to continue.</source>
         <target>Tu sesión cambió o no pudimos verificarla. Vuelve a iniciar sesión para continuar.</target>
@@ -485,6 +489,10 @@
       <trans-unit id="authSignInDescription" datatype="html">
         <source>A passkey can use your device’s screen lock to sign you in.</source>
         <target>Con una clave de acceso puedes iniciar sesión usando el bloqueo de pantalla de tu dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="authNoConnection" datatype="html">
+        <source> No connection. Go online to sign in. </source>
+        <target>No hay conexión. Conéctate para iniciar sesión.</target>
       </trans-unit>
       <trans-unit id="authUnavailable" datatype="html">
         <source>Sign-in is temporarily unavailable. Try again later.</source>

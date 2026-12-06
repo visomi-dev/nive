@@ -2,8 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Component, EnvironmentInjector, TransferState, createEnvironmentInjector, input, output } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
+import { BROWSER_ERROR_REPORTER, BrowserTelemetry } from '../../observability/browser-telemetry';
 import { GoogleButton } from '../google/google-button/google-button';
 import { SignIn } from '../passkeys/sign-in/sign-in';
 import { CodeEntry } from '../shared/code-entry/code-entry';
@@ -32,8 +33,10 @@ const full: SessionView = {
 };
 
 const connectSession = vi.fn<BrowserRealtimeSession['connectSession']>();
+const offlineMarker = 'nive:offline-eligibility';
 
 beforeEach(() => {
+  localStorage.removeItem(offlineMarker);
   connectSession.mockReset().mockReturnValue(noop);
   TestBed.configureTestingModule({
     providers: [
@@ -49,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   TestBed.inject(HttpTestingController).verify();
   vi.restoreAllMocks();
+  localStorage.removeItem(offlineMarker);
 });
 
 it('cleans up when the injector is destroyed before the first render', () => {
@@ -91,6 +95,7 @@ it('connects after sign-in, replaces a rotated connection and refreshes on revoc
   const beforeNotice = session.load(true);
 
   connectSession.mock.calls[1][0]();
+  expect(localStorage.getItem(offlineMarker)).toBeNull();
   http.expectOne('/api/auth/session').flush({ ...full, csrfToken: 'synthetic-next-token' });
 
   await beforeNotice;
@@ -208,6 +213,187 @@ it('shares one session request between concurrent consumers', async () => {
   expect(session.status()).toBe('ready');
 });
 
+it('persists only the owner and confirmation time of a full session', () => {
+  const session = TestBed.inject(Session);
+
+  session.accept(full);
+
+  expect(JSON.parse(localStorage.getItem(offlineMarker)!)).toEqual({
+    ownerId: full.user?.id,
+    confirmedAt: expect.any(Number),
+  });
+
+  session.accept({ ...full, access: 'recovery' });
+  expect(localStorage.getItem(offlineMarker)).toBeNull();
+
+  session.accept(full);
+  session.accept(anonymous, false);
+  expect(localStorage.getItem(offlineMarker)).toBeNull();
+
+  session.accept(full);
+  session.clear();
+  expect(localStorage.getItem(offlineMarker)).toBeNull();
+});
+
+it.each([
+  { marker: Date.now(), status: 'offline' },
+  { marker: undefined, status: 'no-connection' },
+  { marker: Date.now() - 30 * 24 * 60 * 60_000, status: 'no-connection' },
+])('handles a network error during startup with state $status', async ({ marker, status }) => {
+  if (marker !== undefined) {
+    localStorage.setItem(offlineMarker, JSON.stringify({ ownerId: full.user?.id, confirmedAt: marker }));
+  }
+
+  const session = TestBed.inject(Session);
+  const load = session.load();
+
+  TestBed.inject(HttpTestingController).expectOne('/api/auth/session').error(new ProgressEvent('error'));
+
+  await load;
+
+  expect(session.status()).toBe(status);
+  expect(session.full()).toBe(false);
+  expect(session.user()).toBeNull();
+  expect(session.offlineOwnerId?.()).toBe(status === 'offline' ? full.user?.id : undefined);
+  expect(localStorage.getItem(offlineMarker) !== null).toBe(status === 'offline');
+
+  await expect(session.token()).rejects.toThrow('authentication_unavailable');
+});
+
+it('clears a retained marker on a 401 without opening the offline session', async () => {
+  localStorage.setItem(offlineMarker, JSON.stringify({ ownerId: full.user?.id, confirmedAt: Date.now() }));
+  const session = TestBed.inject(Session);
+  const load = session.load();
+
+  TestBed.inject(HttpTestingController)
+    .expectOne('/api/auth/session')
+    .flush(null, { status: 401, statusText: 'Unauthorized' });
+
+  await load;
+
+  expect(session.status()).toBe('ready');
+  expect(session.snapshot().access).toBe('anonymous');
+  expect(session.offlineOwnerId?.()).toBeUndefined();
+  expect(localStorage.getItem(offlineMarker)).toBeNull();
+});
+
+it.each([
+  { result: full, allowed: true },
+  { result: anonymous, allowed: false },
+  { result: { ...full, access: 'recovery', nextStep: 'enroll_method' } satisfies SessionView, allowed: false },
+])('revalidates offline custody when the browser reconnects ($result.access)', async ({ result, allowed }) => {
+  const recordTiming = vi.fn();
+  const sendActivity = vi.fn();
+  const reporter = {
+    activityTimer: () => recordTiming,
+    sendActivity,
+    consent: { permit: () => 'accepted', subscribe: () => noop, stop: noop },
+    stop: noop,
+  };
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: 'auth/sign-in', component: CodeEntry }]),
+      BrowserTelemetry,
+      { provide: BROWSER_ERROR_REPORTER, useValue: reporter },
+    ],
+  });
+
+  localStorage.setItem(offlineMarker, JSON.stringify({ ownerId: full.user?.id, confirmedAt: Date.now() }));
+  const session = TestBed.inject(Session);
+  const http = TestBed.inject(HttpTestingController);
+  const fixture = TestBed.createComponent(CodeEntry);
+  const telemetry = TestBed.inject(BrowserTelemetry);
+  const onlineTimer = telemetry.timer()!;
+  const unlock = { kind: 'flow', flow: 'vault_unlock', outcome: 'success' } as const;
+
+  telemetry.sessionAuthenticated(true);
+
+  fixture.detectChanges();
+
+  await vi.waitFor(() => http.expectOne('/api/auth/session').error(new ProgressEvent('error')));
+
+  await vi.waitFor(() => expect(session.status()).toBe('offline'));
+
+  expect(telemetry.timer()).toBeUndefined();
+
+  await onlineTimer(unlock);
+
+  expect(recordTiming).not.toHaveBeenCalled();
+
+  const version = session.operationVersion();
+  const cancellation = session.cancellation();
+
+  window.dispatchEvent(new Event('online'));
+
+  expect(session.full()).toBe(false);
+  expect(session.offlineOwnerId?.()).toBe(full.user?.id);
+  http.expectOne('/api/auth/session').flush(result);
+
+  await vi.waitFor(() => expect(session.status()).toBe('ready'));
+
+  expect(session.full()).toBe(allowed);
+  expect(session.offlineOwnerId?.()).toBeUndefined();
+  expect(cancellation.aborted).toBe(!allowed);
+  expect(session.operationVersion() === version).toBe(allowed);
+  expect(localStorage.getItem(offlineMarker) !== null).toBe(allowed);
+
+  await onlineTimer(unlock);
+
+  expect(recordTiming).not.toHaveBeenCalled();
+
+  if (allowed) {
+    await telemetry.timer()!(unlock);
+
+    expect(recordTiming).toHaveBeenCalledExactlyOnceWith(unlock);
+    telemetry.explicitLogout();
+
+    return;
+  }
+
+  http.expectOne('/api/auth/providers').flush({ passkey: true });
+  expect(session.snapshot().access).toBe('anonymous');
+
+  await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
+
+  expect(sendActivity).not.toHaveBeenCalled();
+});
+
+it('drops offline custody on a broadcast session change, even before revalidation', async () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'auth/sign-in', component: CodeEntry }])] });
+  localStorage.setItem(offlineMarker, JSON.stringify({ ownerId: full.user?.id, confirmedAt: Date.now() }));
+  const session = TestBed.inject(Session);
+  const http = TestBed.inject(HttpTestingController);
+  const fixture = TestBed.createComponent(CodeEntry);
+  const otherTab = new BroadcastChannel('visomi-auth');
+
+  try {
+    fixture.detectChanges();
+
+    await vi.waitFor(() => http.expectOne('/api/auth/session').error(new ProgressEvent('error')));
+
+    await vi.waitFor(() => expect(session.status()).toBe('offline'));
+
+    const cancellation = session.cancellation();
+
+    otherTab.postMessage('session-changed');
+
+    await vi.waitFor(() => expect(session.status()).toBe('loading'));
+
+    expect(cancellation.aborted).toBe(true);
+    expect(session.offlineOwnerId?.()).toBeUndefined();
+    expect(localStorage.getItem(offlineMarker)).toBeNull();
+
+    http.expectOne('/api/auth/session').error(new ProgressEvent('error'));
+
+    await vi.waitFor(() => expect(session.status()).toBe('no-connection'));
+
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
+  } finally {
+    otherTab.close();
+  }
+});
+
 it('ignores a response started before logout', async () => {
   const session = TestBed.inject(Session);
   const http = TestBed.inject(HttpTestingController);
@@ -280,6 +466,7 @@ it('discards an in-flight read before revalidating a change from another tab', a
   const fresh = session.invalidate();
 
   expect(session.full()).toBe(false);
+  expect(localStorage.getItem(offlineMarker)).toBeNull();
   http.expectOne('/api/auth/session').flush(full);
 
   await stale;

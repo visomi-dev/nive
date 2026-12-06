@@ -5,7 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
 
-import { Session } from '../auth/session/session';
+import { Session, localVaultOwner } from '../auth/session/session';
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { Navigation } from '../shared/navigation';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
@@ -20,6 +20,7 @@ import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
 import { readVaultTarget, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
 import { isSyncConflict } from './vault-sync-conflict';
+import { watchBackedVault } from './vault-transport';
 
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
@@ -73,14 +74,17 @@ export class VaultWorkspace {
     );
   });
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
+  private readonly networkAuthorized = computed(() => this.session.full() && this.syncStatus.networkOnline());
 
   readonly available = computed(
-    () => !this.navigation.active() && this.sameSession() && Boolean(this.policy.current()),
+    () => !this.navigation.active() && this.sameSession() && this.session.full() && Boolean(this.policy.current()),
   );
-  private readonly syncAvailable = computed(() => this.available() && this.syncStatus.networkOnline());
 
+  private readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
+
+  private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
   private readonly personal = this.route.snapshot.data['personalVault'] === true;
-  private readonly ownerId = this.session.user()?.id;
+  private readonly ownerId = localVaultOwner(this.session, this.offlinePersonal);
   private readonly version = this.session.operationVersion();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
 
@@ -97,7 +101,7 @@ export class VaultWorkspace {
   readonly vaultReady = computed(() => this.enrolled() && this.privateResource.ready());
   readonly canWriteObject = computed(() => {
     const resource = this.privateResource;
-    const editable = !resource.pending() || (!this.syncStatus.networkOnline() && resource.object()?.draft);
+    const editable = !resource.pending() || (!this.networkAuthorized() && resource.object()?.draft);
     const verified = resource.synchronized() || resource.verifiedCursor() !== null;
 
     return this.vaultReady() && !this.waitingForRotation() && !resource.conflict() && editable && verified;
@@ -108,9 +112,7 @@ export class VaultWorkspace {
       this.alternate()?.method === 'passkey-prf' ||
       (this.canChooseUnlockMethod() && canTryPrf(this.capabilities.prf())),
   );
-  readonly canUnlockPin = computed(
-    () => this.available() || (this.retainedPin() && !this.navigation.active() && this.sameSession()),
-  );
+  readonly canUnlockPin = computed(() => this.available() || this.canUnlockLocally(this.retainedPin()));
   readonly canInitialize = computed(
     () => this.methodLoaded() && this.objectBackups() && this.backedScope() === 'empty',
   );
@@ -136,8 +138,9 @@ export class VaultWorkspace {
   async detectPersonal(): Promise<void> {
     await this.run(
       async (abortSignal) => {
-        const policy = this.policy.hydrate();
-        const target = await this.workspaceDirectory.personalTarget(abortSignal);
+        const localOnly = this.offlinePersonal && !this.session.full();
+        const policy = localOnly ? undefined : this.policy.hydrate();
+        const target = await this.workspaceDirectory.personalTarget(abortSignal, localOnly);
 
         await this.loadTarget(target, abortSignal, policy);
 
@@ -150,7 +153,9 @@ export class VaultWorkspace {
   async openPersonal(pin?: Uint8Array): Promise<void> {
     await this.run(
       async (abortSignal) => {
-        const supported = pin ? this.showPin() && this.canUnlockPin() : this.showPrf() && this.available();
+        const supported = pin
+          ? this.showPin() && this.canUnlockPin()
+          : this.showPrf() && (this.available() || this.canUnlockLocally(false));
 
         if (!this.enrolled() || !this.hasBinding() || !supported) {
           throw new VaultError('unavailable');
@@ -180,7 +185,7 @@ export class VaultWorkspace {
           authorize();
         };
 
-        await this.privateResource.save(target, value, revision, current, !this.syncStatus.networkOnline());
+        await this.privateResource.save(target, value, revision, current, !this.networkAuthorized());
 
         if (!this.syncAvailable()) {
           return;
@@ -278,19 +283,26 @@ export class VaultWorkspace {
     this.privateResource.close();
   }
 
+  private readonly rpId = () => (this.offlinePersonal ? this.policy.rpId() : (this.policy.current()?.rpId ?? ''));
+
+  private readonly checkBackup = () => {
+    this.syncStatus.refreshNetworkState();
+    this.watchCursor.set(this.vaultReady() ? 0 : null);
+  };
+
   private clearPinInputs(): void {
     this.pinDraft.set('');
     this.pinConfirmation.set('');
   }
 
   private async openSelectedVault(abortSignal: AbortSignal, initialize: boolean, pin?: Uint8Array) {
-    const deferServer = Boolean(pin && !initialize && !this.available());
+    const deferServer = !initialize && !this.available() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
     const target = this.requiredTarget(deferServer);
 
     await openVaultBinding({
       resource: this.privateResource,
       target,
-      rpId: this.policy.current()?.rpId ?? '',
+      rpId: this.rpId(),
       initialize,
       backed: true,
       deferServer,
@@ -304,8 +316,6 @@ export class VaultWorkspace {
       this.checkBackup();
     }
   }
-
-  private readonly checkBackup = () => this.watchCursor.set(this.vaultReady() ? 0 : null);
 
   private runSync(operation: (target: VaultTarget) => Promise<void>, background = false): Promise<void> {
     const request = this.run(
@@ -337,7 +347,7 @@ export class VaultWorkspace {
   private requiredTarget(allowLocal = false) {
     const target = this.target();
 
-    if (!target || !(allowLocal ? this.canUnlockPin() : this.available())) {
+    if (!target || !(this.available() || (allowLocal && this.canUnlockLocally(this.retainedPin())))) {
       throw new VaultError('unavailable');
     }
 
@@ -362,9 +372,16 @@ export class VaultWorkspace {
   }
 
   private sameSession(): boolean {
-    const { session, version, ownerId } = this;
+    const owner = localVaultOwner(this.session, this.offlinePersonal);
 
-    return session.full() && session.operationVersion() === version && session.user()?.id === ownerId;
+    return Boolean(owner && owner === this.ownerId && this.session.operationVersion() === this.version);
+  }
+
+  private canUnlockLocally(retainedPin: boolean): boolean {
+    const retainedPersonal =
+      this.offlinePersonal && this.hasBinding() && this.enrolled() && (!this.session.full() || !this.policy.current());
+
+    return !this.navigation.active() && this.sameSession() && (retainedPin || retainedPersonal);
   }
 
   private current(abortSignal: AbortSignal): void {
@@ -452,11 +469,7 @@ export class VaultWorkspace {
     return !abortSignal.aborted && abortSignal === this.controller.signal;
   }
 
-  private async loadTarget(
-    target: VaultTarget | null,
-    abortSignal: AbortSignal,
-    policy: Promise<unknown>,
-  ): Promise<void> {
+  private async loadTarget(target: VaultTarget | null, abortSignal: AbortSignal, policy?: Promise<unknown>) {
     this.current(abortSignal);
     this.targetState.set(target);
 
@@ -464,7 +477,7 @@ export class VaultWorkspace {
       await this.loadBinding(target, abortSignal, true);
     }
 
-    if (!this.retainedPin()) {
+    if (policy && !this.retainedPin()) {
       await policy;
 
       this.current(abortSignal);
@@ -474,7 +487,7 @@ export class VaultWorkspace {
       return;
     }
 
-    if (!this.bindingLoaded()) {
+    if (!this.bindingLoaded() && policy) {
       await this.loadBinding(target, abortSignal);
     }
 
@@ -488,7 +501,7 @@ export class VaultWorkspace {
   private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {
     const deferServer = !this.available();
 
-    await this.privateResource.resume(target, binding, this.policy.current()?.rpId ?? '', deferServer);
+    await this.privateResource.resume(target, binding, this.rpId(), deferServer);
 
     this.current(abortSignal);
 
@@ -518,6 +531,17 @@ export class VaultWorkspace {
     }
   });
 
+  private readonly resumePersonalBackup = effect(() => {
+    if (!this.offlinePersonal) {
+      return;
+    }
+
+    const offline = Boolean(this.session.offlineOwnerId?.());
+    const authorized = this.session.full() && this.sameSession();
+
+    untracked(() => this.policy.resumeBackup(offline, authorized, this.checkBackup));
+  });
+
   private readonly watchBackedVault = effect((onCleanup) => {
     const target = this.target();
 
@@ -525,29 +549,7 @@ export class VaultWorkspace {
       return;
     }
 
-    const needsSnapshot = untracked(this.privateResource.verifiedCursor) === null;
-    const close = this.realtime?.watchVault(
-      () => this.privateResource.watchProof(target),
-      (cursor) =>
-        this.watchCursor.update((pending) => (pending === 0 || cursor === 0 ? 0 : Math.max(pending ?? 0, cursor))),
-      { checkOnFirstConnection: !needsSnapshot },
-    );
-
-    let watching = true;
-
-    // A device without a verified snapshot needs a first pull even if the watcher is suspended.
-    // Give any notification received during setup a chance to request the same pull.
-    queueMicrotask(() => {
-      if (watching && (!close || this.privateResource.verifiedCursor() === null)) {
-        this.checkBackup();
-      }
-    });
-
-    onCleanup(() => {
-      watching = false;
-      close?.();
-      this.watchCursor.set(null);
-    });
+    onCleanup(watchBackedVault(this.realtime, this.privateResource, target, this.watchCursor, this.checkBackup));
   });
 
   private readonly syncOnRotationHint = effect(() => {

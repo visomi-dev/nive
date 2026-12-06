@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/fixtures';
 
 for (const width of [360, 1023, 1024, 1440]) {
   test(
@@ -9,7 +9,9 @@ for (const width of [360, 1023, 1024, 1440]) {
 
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 
-      await page.goto('/app/es/foundations');
+      const response = await page.goto('/app/es/foundations');
+
+      expect(response?.status()).toBe(200);
 
       await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 

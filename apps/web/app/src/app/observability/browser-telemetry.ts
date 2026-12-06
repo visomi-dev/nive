@@ -81,13 +81,19 @@ export class BrowserTelemetry {
 
   private readonly router = this.reporter && inject(Router);
   private readonly pendingFlows = new Map<keyof typeof verificationPaths, ActivityTimer>();
+
+  private activityScope = new AbortController();
   private readonly loss =
     this.reporter &&
     this.browser &&
     sessionLoss(
       () => this.browser!.sessionStorage,
       () => Boolean(this.reporter?.consent.permit()),
-      () => void this.reporter?.sendActivity({ kind: 'session_lost' }),
+      () => {
+        if (!this.activityScope.signal.aborted && this.browser?.navigator.onLine) {
+          void this.reporter?.sendActivity({ kind: 'session_lost' });
+        }
+      },
     );
   private readonly consentChange = this.reporter?.consent.subscribe(() => {
     this.loss?.refresh();
@@ -130,16 +136,30 @@ export class BrowserTelemetry {
     this.reporter?.consent.stop();
   });
 
-  timer() {
-    return this.reporter?.activityTimer();
+  timer(): ActivityTimer | undefined {
+    const { signal } = this.activityScope;
+    const available = () => !signal.aborted && this.browser?.navigator.onLine === true;
+    const timer = available() && this.reporter?.activityTimer();
+
+    return timer ? (activity) => (available() ? timer(activity) : undefined) : undefined;
   }
 
   sessionAuthenticated(active: boolean): void {
+    if (this.activityScope.signal.aborted) {
+      this.activityScope = new AbortController();
+    }
+
     this.loss?.session(active);
   }
 
+  suspendSessionActivity(): void {
+    this.activityScope.abort();
+    this.pendingFlows.clear();
+    this.loss?.reset();
+  }
+
   explicitLogout(): void {
-    this.loss?.logout();
+    this.loss?.reset();
   }
 
   async measureFlow<T>(flow: BrowserFlow, work: () => Promise<T>, pending?: (value: T) => boolean): Promise<T> {

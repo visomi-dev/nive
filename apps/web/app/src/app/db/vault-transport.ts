@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { type WritableSignal, untracked } from '@angular/core';
 import {
   syncReadBody,
   syncWatchBody,
@@ -19,10 +20,12 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 import { firstValueFrom, fromEvent, takeUntil, timer } from 'rxjs';
 
 import type { Session } from '../auth/session/session';
+import type { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
 
-import { validateVaultEnvelope } from './vault-contracts';
+import { type VaultTarget, validateVaultEnvelope } from './vault-contracts';
+import type { VaultResource } from './vault-resource';
 import type { VaultRoster } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
 
@@ -35,6 +38,36 @@ type TransportOptions = {
   binding: WrappingContext;
   registry: () => VaultRoster | undefined;
 };
+
+export function watchBackedVault(
+  realtime: BrowserRealtimeSession | null,
+  resource: VaultResource,
+  target: VaultTarget,
+  hints: WritableSignal<number | null>,
+  checkBackup: () => void,
+): () => void {
+  const needsSnapshot = untracked(resource.verifiedCursor) === null;
+  const close = realtime?.watchVault(
+    () => resource.watchProof(target),
+    (cursor) => hints.update((pending) => (pending === 0 || cursor === 0 ? 0 : Math.max(pending ?? 0, cursor))),
+    { checkOnFirstConnection: !needsSnapshot },
+  );
+
+  let watching = true;
+
+  // A device without a verified snapshot needs a first pull even if the watcher is suspended.
+  queueMicrotask(() => {
+    if (watching && (!close || resource.verifiedCursor() === null)) {
+      checkBackup();
+    }
+  });
+
+  return () => {
+    watching = false;
+    close?.();
+    hints.set(null);
+  };
+}
 
 export async function watchBackup(
   session: Session,
