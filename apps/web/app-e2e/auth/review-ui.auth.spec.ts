@@ -249,8 +249,14 @@ test(
 
     await expect(summary).toHaveCSS('list-style-type', 'none');
 
-    for (const colorScheme of ['light', 'dark'] as const) {
+    for (const { colorScheme, theme } of [
+      { colorScheme: 'light', theme: 'app-root:not(.dark)' },
+      { colorScheme: 'dark', theme: 'app-root.dark' },
+    ] as const) {
       await page.emulateMedia({ colorScheme });
+
+      // Media emulation can finish before the app applies the new theme.
+      await expect(page.locator(theme)).toHaveCount(1);
 
       await expect(accountLink).toBeHidden();
 
@@ -258,11 +264,25 @@ test(
 
       await expect(disclosure).toHaveCSS('box-shadow', 'none');
 
+      await expect
+        .poll(() =>
+          drawer
+            .or(disclosure)
+            .evaluateAll((elements) =>
+              elements
+                .flatMap((element) => element.getAnimations())
+                .some(
+                  (animation) =>
+                    animation instanceof CSSTransition && animation.transitionProperty === 'background-color',
+                ),
+            ),
+        )
+        .toBe(false);
+
       const background = await drawer.evaluate((element) => getComputedStyle(element).backgroundColor);
-
-      await expect(disclosure).not.toHaveCSS('background-color', background);
-
       const disclosureBackground = await disclosure.evaluate((element) => getComputedStyle(element).backgroundColor);
+
+      expect(disclosureBackground).not.toBe(background);
 
       backgrounds.add(disclosureBackground);
 
