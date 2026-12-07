@@ -29,7 +29,7 @@ async function runtime(signal: AbortSignal) {
     user: { id: accountId, email: null },
   });
   const credentials = {
-    read: async () => ({ credential: { credential: 'visomi.sid=s%3Asynthetic', origin, accountId } }),
+    read: async () => ({ credential: { credential: 'synthetic-credential', origin, accountId } }),
   } as AccountCredentials;
 
   return VaultHttp.open(credentials, origin, signal);
