@@ -153,7 +153,7 @@ it.each(['retired', 'expired'] as const)('ends the approver wait when an unconfi
       send,
       () => false,
       (error) => error === retired,
-      vi.fn(),
+      { cancelRequest: vi.fn() },
     );
     const approval = exchange.authenticateRecipient(
       pendingProof,
@@ -217,7 +217,7 @@ it.each([0, 503])('retries a transient read (%i) and confirms a committed A1 aft
       send,
       () => false,
       () => false,
-      vi.fn(),
+      { cancelRequest: vi.fn() },
     );
     const code = new ApproverPairingCode(recipient.code);
     const authenticate = () => exchange.authenticateRecipient(proof, signer, code, controller.signal);
@@ -415,7 +415,7 @@ it.each([new Error('Synthetic lost response'), new HttpErrorResponse({ status: 4
       send,
       () => false,
       () => false,
-      cancel,
+      { cancelRequest: cancel },
     );
     const checkpoint = vi.fn<(signer?: SigningPin) => void>();
 
@@ -446,7 +446,7 @@ it.each([new Error('Synthetic lost response'), new HttpErrorResponse({ status: 4
       },
       () => false,
       (error) => error === retired,
-      cancel,
+      { cancelRequest: cancel },
     );
     const approved = vi.fn();
     const controller = new AbortController();
@@ -485,7 +485,7 @@ it('asks the relay to retire the request when the recipient cannot confirm the c
     send,
     () => false,
     () => false,
-    cancel,
+    { cancelRequest: cancel },
   );
   const checkpoint = vi.fn();
 
@@ -522,7 +522,7 @@ it.each(['cancel', 'discard'] as const)('retires a live request once on %s', asy
     vi.fn(),
     () => false,
     () => false,
-    cancel,
+    { cancelRequest: cancel },
   );
 
   await exchange.startRecipient(proof, controller.signal);
@@ -547,7 +547,7 @@ it('keeps an expired draft ended when the relay already retired it', () => {
     vi.fn(),
     () => false,
     () => false,
-    cancel,
+    { cancelRequest: cancel },
   );
 
   const expired = { ...proof, expiresAt: '2000-01-01T00:00:00.000Z' };

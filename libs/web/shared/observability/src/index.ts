@@ -31,3 +31,13 @@ export {
 export { browserConsentKey, createBrowserConsent, type BrowserConsent } from './lib/consent';
 export { connectConsentNotice, consentConfirmationSeconds, type ConsentNoticeView } from './lib/consent-notice';
 export { browserPrivacyCopy } from './lib/privacy-copy';
+export { isBrowserActivity } from './lib/activity';
+export type {
+  BrowserActivity,
+  BrowserActivityTiming,
+  BrowserFlow,
+  BrowserOutcome,
+  PrfOutputs,
+  VaultPhase,
+  VaultTemperature,
+} from './lib/activity';

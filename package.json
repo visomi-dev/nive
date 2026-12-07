@@ -6,6 +6,7 @@
     "dev": "node tools/development/live-reload.mjs",
     "dev:compose": "node tools/development/compose.mjs",
     "ports": "node tools/development/ports.mjs",
+    "telemetry:report": "node --import tsx tools/deployment/telemetry-report.mjs",
     "test:prune": "tsx tools/development/prune-test-fixtures.mjs",
     "prepare": "husky"
   },

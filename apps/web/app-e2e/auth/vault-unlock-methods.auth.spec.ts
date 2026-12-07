@@ -158,7 +158,11 @@ for (const primary of ['PIN', 'passkey']) {
 
       await page.getByText('Manage recovery key', { exact: true }).click();
 
-      await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+      const recoverySetup = page.getByRole('button', { name: 'Set up a recovery key', exact: true });
+
+      await expect(recoverySetup).toBeEnabled();
+
+      await recoverySetup.press('Enter');
 
       const prompt = `Lock the vault and unlock with your primary ${primary} to continue.`;
 

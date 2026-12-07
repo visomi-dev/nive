@@ -329,7 +329,7 @@ it('keeps the primary binding and gates sensitive work after both alternate wrap
     close: vi.fn(),
   } as unknown as IndexedDbVaultStorage);
 
-  await f.vault.openAlternate(binding, alternate, 'synthetic.example.test', cancellation, new Uint8Array(6));
+  await f.vault.openAlternate(binding, alternate, 'synthetic.example.test', cancellation, { pin: new Uint8Array(6) });
 
   expect(f.vault.ready()).toBe(false);
   expect(f.vault.canResume(binding)).toBe(false);

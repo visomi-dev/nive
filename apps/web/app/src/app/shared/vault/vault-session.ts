@@ -178,11 +178,11 @@ export class VaultSession {
     }
   }
 
-  deviceUnlock(binding: WrappingContext, rpId: string, abortSignal: AbortSignal) {
+  deviceUnlock(binding: WrappingContext, rpId: string, abortSignal: AbortSignal, credentials?: CredentialsContainer) {
     const session = this.identity(binding.ownerId);
     const cancellation = AbortSignal.any([session.signal, abortSignal, this.locked.signal]);
 
-    return devicePrfUnlock(this.document.defaultView, binding, rpId, cancellation);
+    return devicePrfUnlock(this.document.defaultView, binding, rpId, cancellation, credentials);
   }
 
   connect(
@@ -205,13 +205,13 @@ export class VaultSession {
     binding: WrappingContext,
     rpId: string,
     abortSignal: AbortSignal,
-    pin?: Uint8Array,
+    options: { pin?: Uint8Array; credentials?: CredentialsContainer } = {},
   ): Promise<DeviceCustody> {
     return openAlternateDevice(this, {
       primary,
       binding,
       rpId,
-      pin,
+      ...options,
       signal: AbortSignal.any([abortSignal, this.locked.signal, this.session.cancellation()]),
     });
   }

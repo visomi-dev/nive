@@ -391,3 +391,59 @@ describe('private browser error intake', () => {
     ).toBeUndefined();
   });
 });
+
+it('accepts only the activity allowlist and creates independent spans', async () => {
+  const f = await fixture(true, true);
+  const flow = { kind: 'flow', flow: 'vault_unlock', outcome: 'success', durationMs: 21 };
+  const phase = {
+    kind: 'vault_phase',
+    phase: 'webauthn_result',
+    outcome: 'cancelled',
+    durationMs: 13,
+    temperature: 'cold',
+    prfOutputs: 'none',
+  };
+
+  for (const body of [flow, phase, { kind: 'session_lost' }]) {
+    const response = await f.send(body, {}, '/activity');
+
+    expect(response.status).toBe(202);
+  }
+  for (const body of [
+    { ...flow, flow: marker },
+    { ...flow, outcome: 'rejected' },
+    { ...flow, durationMs: -1 },
+    { ...flow, durationMs: 3_600_001 },
+    { ...phase, phase: marker },
+    { ...phase, temperature: marker },
+    { ...phase, prfOutputs: [1, 2] },
+    { ...phase, phase: 'code_exchange' },
+    { ...flow, email: marker, rawError: marker },
+    { kind: 'session_lost', sessionId: marker },
+  ]) {
+    const response = await f.send(body, {}, '/activity');
+
+    expect(response.status).toBe(400);
+  }
+  const denied = await f.send(flow, { 'x-browser-telemetry': marker }, '/activity');
+
+  expect(denied.status).toBe(403);
+  const spans = f.spans.getFinishedSpans().filter(({ name }) => name !== 'http.request');
+
+  expect(spans.map(({ name, attributes }) => [name, attributes])).toEqual([
+    ['frontend.flow', { flow: 'vault_unlock', outcome: 'success', duration_ms: 21 }],
+    [
+      'frontend.vault.phase',
+      {
+        phase: 'webauthn_result',
+        outcome: 'cancelled',
+        duration_ms: 13,
+        temperature: 'cold',
+        prf_outputs: 'none',
+      },
+    ],
+    ['auth.session.lost', {}],
+  ]);
+  expect(spans.every((span) => !span.parentSpanContext && !span.events.length && !span.links.length)).toBe(true);
+  expect(f.lines.join('')).not.toContain(marker);
+});

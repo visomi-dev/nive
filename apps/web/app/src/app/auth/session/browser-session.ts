@@ -4,6 +4,8 @@ import { DestroyRef, Service, TransferState, afterNextRender, computed, effect, 
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 
+import { BrowserTelemetry } from '../../observability/browser-telemetry';
+
 import { isSession } from './models';
 import type { SessionSnapshot, SessionStatus, SessionView, Providers } from './models';
 import { BrowserRealtimeSession } from './browser-realtime-session';
@@ -15,6 +17,7 @@ export class BrowserSession implements Session {
   private readonly transfer = inject(TransferState);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly realtime = inject(BrowserRealtimeSession);
 
   private readonly value = signal<SessionSnapshot>(anonymousSession);
@@ -155,6 +158,7 @@ export class BrowserSession implements Session {
 
     this.value.set({ authenticated, user, access, method, nextStep });
     this.state.set('ready');
+    this.telemetry?.sessionAuthenticated(authenticated);
 
     if (this.rendered() && previous.access !== 'anonymous' && access === 'anonymous') {
       void this.loadProviders();
@@ -166,12 +170,13 @@ export class BrowserSession implements Session {
   }
 
   clear(): void {
+    this.telemetry?.explicitLogout();
     this.cancelOperations();
     this.revision++;
     this.csrfToken = null;
     this.value.set(anonymousSession);
     this.state.set('ready');
-    this.channel?.postMessage('session-changed');
+    this.channel?.postMessage('session-logged-out');
 
     if (this.rendered()) {
       void this.loadProviders();
@@ -231,6 +236,7 @@ export class BrowserSession implements Session {
     }
 
     this.value.set(initial.session ?? anonymousSession);
+    this.telemetry?.sessionAuthenticated(initial.session?.authenticated === true);
     this.state.set(initial.available ? 'ready' : 'unavailable');
     this.transfer.remove(initialSessionState);
 
@@ -279,7 +285,11 @@ export class BrowserSession implements Session {
       try {
         this.channel = new BroadcastChannel('visomi-auth');
         this.channel.onmessage = (event: MessageEvent<unknown>) => {
-          if (event.data === 'session-changed') {
+          if (event.data === 'session-logged-out') {
+            this.telemetry?.explicitLogout();
+          }
+
+          if (event.data === 'session-changed' || event.data === 'session-logged-out') {
             void this.invalidate();
           }
         };

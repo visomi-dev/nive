@@ -7,7 +7,13 @@ export { httpErrorHandler as operationalErrorHandler } from '../../http/http-err
 const ownershipKey = Symbol.for('visomi-stack.http-observability.v1');
 
 type Ownership = ReturnType<Observability['beginHttp']>;
-type InstrumentedResponse = Response & { [ownershipKey]?: Ownership };
+const operationKey = Symbol.for('visomi-stack.http-operation.v1');
+
+type InstrumentedResponse = Response & { [ownershipKey]?: Ownership; [operationKey]?: string };
+
+export function setHttpOperation(response: InstrumentedResponse, operation: string): void {
+  response[operationKey] = operation;
+}
 
 export function httpObservability(observability: Observability): RequestHandler {
   return (_request, response: InstrumentedResponse, next) => {
@@ -43,7 +49,7 @@ export function httpObservability(observability: Observability): RequestHandler 
           outcome = 'client_error';
         }
 
-        request.finish(outcome, status);
+        request.finish(outcome, status, response[operationKey]);
       };
 
       response.once('finish', complete);

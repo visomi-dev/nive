@@ -8,6 +8,7 @@ import {
   expect,
   expireSession,
   logout,
+  observeBrowserActivities,
   passkeySignup,
   password,
   signup,
@@ -677,6 +678,8 @@ test.describe('Vault passkey setup in Chromium', () => {
         prfSent ||= /"prf"\s*:/.test(request.postData() ?? '');
       });
 
+      const activities = await observeBrowserActivities(page);
+
       await passkeySignup(page);
 
       const registered = await credentialIds();
@@ -769,6 +772,20 @@ test.describe('Vault passkey setup in Chromium', () => {
       const afterUnlock = await credentialIds();
 
       expect(afterUnlock).toEqual(registered);
+
+      const durationMs = expect.any(Number);
+      const phase = { kind: 'vault_phase', outcome: 'success', temperature: 'cold', durationMs };
+
+      await expect
+        .poll(() => activities)
+        .toEqual(
+          expect.arrayContaining([
+            { kind: 'flow', flow: 'vault_unlock', outcome: 'success', durationMs },
+            { ...phase, phase: 'click_to_webauthn' },
+            { ...phase, phase: 'webauthn_result', prfOutputs: 'both' },
+          ]),
+        );
+
       expect(prfSent).toBe(false);
     },
   );

@@ -368,3 +368,46 @@ describe('observability runtime', () => {
 });
 
 const noop = () => undefined;
+
+it('exports reviewed HTTP operations and a controlled completion outcome', () => {
+  const f = fixture();
+
+  f.telemetry.beginHttp().finish('success', 204, 'auth.email.verify');
+  f.telemetry.beginHttp().finish('client_error', 401, 'vault.devices.request');
+  f.telemetry.beginHttp().finish('server_error', 503, 'vault.sync.push');
+  f.telemetry.beginHttp().finish('client_error', 404, marker);
+
+  expect(f.spans.getFinishedSpans().map(({ name, attributes }) => ({ name, attributes }))).toEqual([
+    {
+      name: 'http.request',
+      attributes: { operation: 'auth.email.verify', outcome: 'success', 'http.response.status_code': 204 },
+    },
+    {
+      name: 'http.request',
+      attributes: { operation: 'vault.devices.request', outcome: 'rejected', 'http.response.status_code': 401 },
+    },
+    {
+      name: 'http.request',
+      attributes: { operation: 'vault.sync.push', outcome: 'error', 'http.response.status_code': 503 },
+    },
+    {
+      name: 'http.request',
+      attributes: { operation: 'http.request', outcome: 'client_error', 'http.response.status_code': 404 },
+    },
+  ]);
+  expect(JSON.stringify(f.lines)).not.toContain(marker);
+});
+
+it('ignores invalid and stopped activity and exports browser errors with only allowed attributes', async () => {
+  const f = fixture();
+
+  f.telemetry.frontendActivity({ kind: 'flow', flow: 'recovery', outcome: 'error', durationMs: -1 });
+  f.telemetry.frontendActivity({ kind: 'vault_phase', phase: 'code_exchange', outcome: 'error', durationMs: 100 });
+  expect(f.spans.getFinishedSpans().map(({ attributes }) => attributes)).toEqual([
+    { phase: 'code_exchange', outcome: 'error', duration_ms: 100 },
+  ]);
+
+  await f.telemetry.shutdown();
+
+  f.telemetry.frontendActivity({ kind: 'session_lost' });
+});

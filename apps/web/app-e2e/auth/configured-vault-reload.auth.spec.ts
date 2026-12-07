@@ -358,7 +358,8 @@ test(
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto(unlockUrl);
+    // Finish the initial session and policy reads before reloading the unlock document.
+    await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
 
     await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.reload());
 

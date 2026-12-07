@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The resource owns open, replica, and telemetry cleanup together. */
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
@@ -5,6 +6,8 @@ import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/
 import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 
+import { BrowserTelemetry, activityFailure, measureFlow } from '../observability/browser-telemetry';
+import { vaultCeremony, vaultPhase, type VaultCeremony } from '../observability/vault-activity';
 import { Session } from '../auth/session/session';
 import { AuthHttp } from '../auth/shared/http';
 import { DatabaseHttp } from '../shared/db/http';
@@ -40,15 +43,20 @@ import {
   type VaultAccessView,
 } from './example-membership';
 
+import type { BrowserOutcome, VaultTemperature } from '@visomi-stack/web-shared-observability';
+
 export type { VaultTarget } from './vault-contracts';
 
 type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
   abortSignal: AbortSignal;
+  ceremony?: VaultCeremony;
 };
+type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method'] };
 
 /** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })
 export class VaultResource {
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly api = inject(DatabaseHttp);
   private readonly auth = inject(AuthHttp);
   private readonly database = inject(ClientDatabase);
@@ -81,6 +89,8 @@ export class VaultResource {
   private target: VaultTarget | undefined;
   private version = 0;
   private openingRegistry: VaultRoster | undefined;
+  private firstSync?: ReturnType<typeof vaultPhase>;
+  private temperature?: VaultTemperature;
 
   readonly ready = computed(() => this.vault.ready() && !this.generationUpdateState() && !this.verifyingUnlock());
   readonly object = computed(() => (this.ready() ? this.objectState() : null));
@@ -109,90 +119,8 @@ export class VaultResource {
     return registry && watchBackup(this.session, this.active(target), registry);
   }
 
-  async unlock(
-    target: VaultTarget,
-    rpId: string,
-    initialize: boolean,
-    pin?: Uint8Array,
-    { mode = 'sync', method }: { mode?: OpenMode; method?: WrappingContext['method'] } = {},
-  ) {
-    const updateRequired = this.generationUpdateState();
-
-    this.close();
-    this.generationUpdateState.set(updateRequired);
-    this.vault.release();
-    const abortSignal = this.controller.signal;
-
-    this.target = { ...target };
-    this.version = this.session.operationVersion();
-    const view = this.document.defaultView;
-    const ownerId = this.session.user()?.id;
-
-    if (!view || !ownerId || !this.session.full()) {
-      throw new VaultError('unavailable');
-    }
-
-    if (!initialize) {
-      this.verifyingUnlock.set(Boolean(method));
-
-      try {
-        await this.restoreLocal(target, rpId, {
-          pin,
-          ownerId,
-          abortSignal,
-          allowPasskey: mode === 'verify' || !pin,
-          method,
-        });
-
-        await finishLocalOpen(mode, pin, {
-          sync: () => this.synchronize(target, false, true),
-          verify: () => this.refreshOnOpen(target, Boolean(pin), !pin),
-        });
-      } finally {
-        if (!abortSignal.aborted) {
-          this.verifyingUnlock.set(false);
-        }
-      }
-
-      return;
-    }
-
-    const { binding, custody, registry, anchor } = await initializeVault({
-      path: vaultPrivatePath(target),
-      target,
-      view,
-      ownerId,
-      rpId,
-      pin,
-      api: this.api,
-      auth: this.auth,
-      vault: this.vault,
-      backedSample: this.backupPage,
-      recovery: this.recovery,
-      signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
-      current: () => this.current(abortSignal),
-    });
-    const { storage, verified } = await pinInitializedVault({
-      database: this.database,
-      vault: this.vault,
-      ownerId,
-      target,
-      binding,
-      custody,
-      registry,
-      anchor,
-      abortSignal,
-      current: () => this.current(abortSignal),
-    });
-
-    this.selectReplica(vaultPrivatePath(target), binding, custody, storage, registry.epoch);
-    this.membershipState.set({ registry, verified, deviceId: binding.deviceId });
-    this.openingRegistry = registry;
-    this.objectState.set({ text: null, revision: 0 });
-
-    if (!this.backupPage) {
-      await this.synchronize(target, false);
-    }
+  unlock(target: VaultTarget, rpId: string, initialize: boolean, pin?: Uint8Array, options?: UnlockOptions) {
+    return measureFlow(this.telemetry, 'vault_unlock', () => this.open(target, rpId, initialize, pin, options));
   }
 
   async readObject(target: VaultTarget): Promise<void> {
@@ -309,9 +237,12 @@ export class VaultResource {
     this.pendingState.set(false);
     this.synchronizedState.set(true);
     this.conflictState.set(null);
+    this.finishFirstSync('success');
   }
 
   close(): void {
+    this.finishFirstSync('cancelled');
+    this.temperature = undefined;
     this.objectState.set(null);
     this.conflictState.set(null);
     this.controller.abort();
@@ -344,15 +275,25 @@ export class VaultResource {
       return;
     }
 
+    const firstSync = vaultPhase(this.telemetry, 'first_verified_sync');
+
+    this.firstSync = firstSync;
+    this.temperature = 'warm';
     this.target = { ...target };
 
-    await this.restoreLocal(target, rpId, {
-      pin: undefined,
-      ownerId: binding.ownerId,
-      abortSignal: this.controller.signal,
-    });
+    try {
+      await this.restoreLocal(target, rpId, { ownerId: binding.ownerId, abortSignal });
 
-    return deferServer ? undefined : this.refreshOnOpen(target);
+      if (!deferServer) {
+        await this.refreshOnOpen(target);
+      }
+    } catch (error) {
+      if (this.firstSync === firstSync) {
+        this.finishFirstSync(activityFailure(error, abortSignal));
+      }
+
+      throw error;
+    }
   }
 
   async changeAccess(target: VaultTarget, decision: AccessDecision): Promise<void> {
@@ -366,6 +307,124 @@ export class VaultResource {
     const registry = await updateVaultMembership(this.api, path, context, decision, refresh);
 
     this.openingRegistry = this.ready() ? registry : undefined;
+  }
+
+  private async open(
+    target: VaultTarget,
+    rpId: string,
+    initialize: boolean,
+    pin?: Uint8Array,
+    options?: UnlockOptions,
+  ) {
+    const updateRequired = this.generationUpdateState();
+
+    this.close();
+    this.generationUpdateState.set(updateRequired);
+    this.vault.release();
+    const abortSignal = this.controller.signal;
+    const firstSync = vaultPhase(this.telemetry, 'first_verified_sync');
+
+    this.firstSync = firstSync;
+
+    try {
+      await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
+    } catch (error) {
+      if (this.firstSync === firstSync) {
+        this.finishFirstSync(activityFailure(error, abortSignal));
+      }
+
+      throw error;
+    }
+  }
+
+  private async openResource(
+    target: VaultTarget,
+    rpId: string,
+    initialize: boolean,
+    pin: Uint8Array | undefined,
+    { mode = 'sync', method, abortSignal }: UnlockOptions & { abortSignal: AbortSignal },
+  ) {
+    this.target = { ...target };
+    this.version = this.session.operationVersion();
+    const view = this.document.defaultView;
+    const ownerId = this.session.user()?.id;
+    const ceremony = this.telemetry ? vaultCeremony(this.telemetry) : undefined;
+
+    if (!view || !ownerId || !this.session.full()) {
+      throw new VaultError('unavailable');
+    }
+
+    if (!initialize) {
+      this.verifyingUnlock.set(Boolean(method));
+
+      try {
+        await this.restoreLocal(target, rpId, {
+          pin,
+          ownerId,
+          abortSignal,
+          allowPasskey: mode === 'verify' || !pin,
+          method,
+          ceremony,
+        });
+
+        await finishLocalOpen(mode, pin, {
+          sync: () => this.synchronize(target, false, true),
+          verify: () => this.refreshOnOpen(target, Boolean(pin), !pin),
+        });
+      } finally {
+        if (!abortSignal.aborted) {
+          this.verifyingUnlock.set(false);
+        }
+      }
+
+      return;
+    }
+
+    const { binding, custody, registry, anchor } = await initializeVault({
+      path: vaultPrivatePath(target),
+      target,
+      view,
+      ownerId,
+      rpId,
+      pin,
+      api: this.api,
+      auth: this.auth,
+      vault: this.vault,
+      backedSample: this.backupPage,
+      recovery: this.recovery,
+      ceremony,
+      signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
+      current: () => this.current(abortSignal),
+    });
+    const { storage, verified } = await pinInitializedVault({
+      database: this.database,
+      vault: this.vault,
+      ownerId,
+      target,
+      binding,
+      custody,
+      registry,
+      anchor,
+      abortSignal,
+      current: () => this.current(abortSignal),
+    });
+
+    this.temperature = 'cold';
+    this.selectReplica(vaultPrivatePath(target), binding, custody, storage, registry.epoch);
+    this.membershipState.set({ registry, verified, deviceId: binding.deviceId });
+    this.openingRegistry = registry;
+    this.objectState.set({ text: null, revision: 0 });
+
+    if (!this.backupPage) {
+      await this.synchronize(target, false);
+    }
+  }
+
+  private finishFirstSync(outcome: BrowserOutcome): void {
+    const firstSync = this.firstSync;
+
+    this.firstSync = undefined;
+    firstSync?.(outcome, this.temperature);
   }
 
   private observePending(binding: WrappingContext, flush: boolean, envelope?: DataEnvelope): void {
@@ -481,11 +540,13 @@ export class VaultResource {
       custody,
       storage,
       pinned,
+      temperature,
     } = await openLocalVault({
       vault: this.vault,
       database: this.database,
       key: vaultLocalKey(target),
       rpId,
+      view: this.document.defaultView,
       ...options,
       signal: abortSignal,
       current: () => this.current(abortSignal),
@@ -493,6 +554,7 @@ export class VaultResource {
 
     const id = replicaId(local.ownerId, local.key, local.key.scope);
 
+    this.temperature = temperature;
     this.selectReplica(vaultPrivatePath(target), local, custody, storage, pinned.epoch);
 
     const { envelope, pending, draft } = await readLocalObject(storage, id, target.objectId);

@@ -3,16 +3,19 @@ import {
   HttpError,
   httpErrorHandler,
   httpObservability,
+  httpOperationFor,
   routes,
   securityHeaders,
+  setHttpOperation,
   type Observability,
+  type RouteContract,
 } from '@visomi-stack/web-backend-shared';
-import express from 'express';
+import express, { Router } from 'express';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 
 import { authErrorHandler, createAuthRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
-import { createOpenApiDocument, documentationContract, homeContract } from './openapi';
+import { authContracts, createOpenApiDocument, documentationContract, homeContract } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
 
 export { createAuthentication } from './auth/runtime';
@@ -35,7 +38,8 @@ export type AppOptions = {
 
 export function createApp(options: AppOptions = {}) {
   const app = express();
-  const document = createOpenApiDocument(options.basePath, options.auth ? vaultApiContracts : undefined);
+  const vaultContracts = options.auth ? vaultApiContracts : [];
+  const document = createOpenApiDocument(options.basePath, vaultContracts);
   const observability = options.observability ?? currentObservability();
 
   app.disable('x-powered-by');
@@ -45,7 +49,7 @@ export function createApp(options: AppOptions = {}) {
   }
 
   if (observability) {
-    app.use(httpObservability(observability));
+    app.use(httpObservability(observability), operationRoutes([...authContracts, ...vaultContracts]));
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
@@ -76,4 +80,34 @@ export function createApp(options: AppOptions = {}) {
   }
 
   return app;
+}
+
+// Match static API templates before authentication and request validation can reject them.
+function operationRoutes(contracts: readonly RouteContract[]) {
+  const router = Router();
+
+  for (const { method, path, operationId } of contracts) {
+    const operation = httpOperationFor(operationId);
+
+    if (!operation) {
+      continue;
+    }
+
+    const expected = method.toUpperCase();
+
+    router.all(path, (request, response, next) => {
+      const isHeadRequest = expected === 'GET' && request.method === 'HEAD';
+
+      if (request.method !== expected && !isHeadRequest) {
+        next('route');
+
+        return;
+      }
+
+      setHttpOperation(response, operation);
+      next('router');
+    });
+  }
+
+  return router;
 }

@@ -111,8 +111,12 @@ export async function observeHydration(context: BrowserContext) {
 
       if (!observed && url.origin === location.origin && url.pathname === '/api/auth/session') {
         observed = true;
+        let status = 0;
+
         void result
           .then(async (response) => {
+            status = response.status;
+
             if (!response.ok) {
               view.firstSessionRead = { status: response.status, access: 'unavailable' };
 
@@ -131,7 +135,8 @@ export async function observeHydration(context: BrowserContext) {
             view.firstSessionRead = { status: response.status, access };
           })
           .catch(() => {
-            view.firstSessionRead = { status: 0, access: 'unavailable' };
+            // Keep the HTTP status if the fetch succeeded and the cloned body failed to read.
+            view.firstSessionRead = { status, access: 'unavailable' };
           });
       }
 

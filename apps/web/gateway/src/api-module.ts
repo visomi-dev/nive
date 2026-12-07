@@ -26,7 +26,7 @@ export type ApiModule = {
     observability?: Observability;
     basePath?: string;
     auth?: EmbeddedAuthentication;
-    authMode: 'inherited';
+    authMode: 'managed';
     errorMode: 'inherited';
     helmetMode: 'inherited';
     backupObjects?: BackupObjects;

@@ -14,6 +14,8 @@ import {
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
+
 export { expect } from '@playwright/test';
 
 export const password = 'Synthetic private password 42!';
@@ -121,11 +123,14 @@ export async function expireAuthentication(email: string): Promise<void> {
 }
 
 export async function saveRecoveryKey(page: Page) {
-  const download = page.waitForEvent('download');
+  const link = page
+    .getByRole('link', { name: 'Download recovery key (.txt)', exact: true })
+    .and(page.locator('a[href^="blob:"][download]'));
 
-  await page.getByRole('link', { name: 'Download recovery key (.txt)', exact: true }).click();
+  // Use the existing test deadline while vault key derivation creates the download.
+  await link.waitFor({ state: 'visible' });
 
-  const file = await download;
+  const [file] = await Promise.all([page.waitForEvent('download'), link.press('Enter')]);
 
   expect(file.suggestedFilename()).toMatch(/^vault-recovery-[a-f0-9-]+\.txt$/);
 
@@ -409,3 +414,17 @@ export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void 
     { auto: true },
   ],
 });
+
+export async function observeBrowserActivities(page: Page): Promise<BrowserActivity[]> {
+  const activities: BrowserActivity[] = [];
+
+  await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
+
+  page.on('response', (response) => {
+    if (response.url().endsWith('/telemetry/activity') && response.status() === 202) {
+      activities.push(response.request().postDataJSON());
+    }
+  });
+
+  return activities;
+}

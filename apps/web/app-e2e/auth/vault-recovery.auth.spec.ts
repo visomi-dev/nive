@@ -238,7 +238,12 @@ test(
 
       await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 
-      await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+      const recoverySetup = access.getByRole('button', { name: 'Set up a recovery key', exact: true });
+
+      await expect(recoverySetup).toBeEnabled();
+
+      // Firefox can deliver pointerup without activating the button.
+      await recoverySetup.press('Enter');
 
       const download = await saveRecoveryKey(page);
       const stream2 = await download.createReadStream();
@@ -545,7 +550,11 @@ test(
 
     await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 
-    await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+    const recoverySetup = page.getByRole('button', { name: 'Set up a recovery key', exact: true });
+
+    await expect(recoverySetup).toBeEnabled();
+
+    await recoverySetup.press('Enter');
 
     const saved = await saveRecoveryKey(page);
 
