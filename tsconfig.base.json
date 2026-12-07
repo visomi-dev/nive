@@ -17,6 +17,7 @@
     "paths": {
       "@nive/finance": ["./libs/shared/finance/src/index.ts"],
       "@nive/household": ["./libs/shared/household/src/index.ts"],
+      "@nive/household/access": ["./libs/shared/household/src/lib/household-access.ts"],
       "@visomi-stack/web-backend-shared": ["./libs/web/backend/shared/src/index.ts"],
       "@visomi-stack/backend-shared": ["./libs/backend/shared/src/index.ts"],
       "@visomi-stack/dev-testing": ["./libs/development/testing/src/index.ts"],

@@ -1,0 +1,498 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b2219c74-e27c-43c6-90d4-488d1b42fde8",
+  "prevIds": ["2bffbb5c-fe99-4559-ac8a-557218d42c5b"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "vault_household_invites"],
+      "writes": [
+        "s|tbl|public.vault_household_invites",
+        "n|tbl|public.vault_household_invites",
+        "e|tbl|public.vault_household_invites",
+        "n|rel|public.vault_household_invites",
+        "n|type|public.vault_household_invites",
+        "n|rel|public.vault_household_invites_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "persistence_memberships", "household_role"],
+      "writes": [
+        "s|col|public.persistence_memberships.household_role",
+        "n|col|public.persistence_memberships.household_role",
+        "e|col|public.persistence_memberships.household_role"
+      ],
+      "reads": ["n|tbl|public.persistence_memberships", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "persistence_memberships", "household_id"],
+      "writes": [
+        "s|col|public.persistence_memberships.household_id",
+        "n|col|public.persistence_memberships.household_id",
+        "e|col|public.persistence_memberships.household_id"
+      ],
+      "reads": ["n|tbl|public.persistence_memberships", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "persistence_memberships", "household_label"],
+      "writes": [
+        "s|col|public.persistence_memberships.household_label",
+        "n|col|public.persistence_memberships.household_label",
+        "e|col|public.persistence_memberships.household_label"
+      ],
+      "reads": ["n|tbl|public.persistence_memberships", "n|sch|public"]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": ["table", "public", "persistence_memberships"],
+      "writes": [
+        "s|uq|public.persistence_memberships.persistence_household_member_id",
+        "n|uq|public.persistence_memberships.persistence_household_member_id",
+        "e|uq|public.persistence_memberships.persistence_household_member_id",
+        "n|con|public.persistence_memberships.persistence_household_member_id",
+        "n|rel|public.persistence_household_member_id"
+      ],
+      "reads": [
+        "n|tbl|public.persistence_memberships",
+        "n|sch|public",
+        "n|col|public.persistence_memberships.tenant_id",
+        "n|col|public.persistence_memberships.household_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "persistence_memberships", "persistence_household_co_admin"],
+      "writes": [
+        "s|idx|public.persistence_household_co_admin",
+        "n|idx|public.persistence_household_co_admin",
+        "e|idx|public.persistence_household_co_admin",
+        "n|rel|public.persistence_household_co_admin"
+      ],
+      "reads": [
+        "n|tbl|public.persistence_memberships",
+        "n|sch|public",
+        "n|col|public.persistence_memberships.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "vault_household_invites", "vault_household_invite_scope"],
+      "writes": [
+        "s|idx|public.vault_household_invite_scope",
+        "n|idx|public.vault_household_invite_scope",
+        "e|idx|public.vault_household_invite_scope",
+        "n|rel|public.vault_household_invite_scope"
+      ],
+      "reads": ["n|tbl|public.vault_household_invites", "n|sch|public", "n|col|public.vault_household_invites.scope_id"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "vault_household_invites"],
+      "writes": [
+        "s|fk|public.vault_household_invites.vault_household_invites_PFAlCbZMX86w_fkey",
+        "n|fk|public.vault_household_invites.vault_household_invites_PFAlCbZMX86w_fkey",
+        "e|fk|public.vault_household_invites.vault_household_invites_PFAlCbZMX86w_fkey",
+        "n|con|public.vault_household_invites.vault_household_invites_PFAlCbZMX86w_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.vault_household_invites",
+        "n|sch|public",
+        "n|tbl|public.persistence_scopes",
+        "n|sch|public",
+        "n|col|public.vault_household_invites.tenant_id",
+        "n|col|public.vault_household_invites.scope_id",
+        "n|col|public.persistence_scopes.tenant_id",
+        "n|col|public.persistence_scopes.id",
+        "e|uniqueness|public.persistence_scopes.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "persistence_memberships"],
+      "writes": [
+        "s|ck|public.persistence_memberships.persistence_household_role",
+        "n|ck|public.persistence_memberships.persistence_household_role",
+        "e|ck|public.persistence_memberships.persistence_household_role",
+        "n|con|public.persistence_memberships.persistence_household_role"
+      ],
+      "reads": [
+        "n|tbl|public.persistence_memberships",
+        "n|sch|public",
+        "n|col|public.persistence_memberships.household_role",
+        "n|col|public.persistence_memberships.household_id",
+        "n|col|public.persistence_memberships.household_label",
+        "n|col|public.persistence_memberships.owner"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "vault_household_invites",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_memberships",
+        "name": "household_role",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_memberships",
+        "name": "household_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_memberships",
+        "name": "household_label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "scope_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "digest",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "email",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "label",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "expires_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "invitee_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "challenge",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "proof",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "pairing_r1",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "pairing_a1",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "pairing_r2",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_memberships",
+        "name": "persistence_household_co_admin",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tenant_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"household_role\" = 'co-admin' AND \"revoked_at\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "vault_household_invite_scope",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "scope_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "vault_household_invites_PFAlCbZMX86w_fkey",
+        "nameExplicit": false,
+        "columns": ["tenant_id", "scope_id"],
+        "schemaTo": "public",
+        "tableTo": "persistence_scopes",
+        "columnsTo": ["tenant_id", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "vault_household_invites_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_memberships",
+        "name": "persistence_household_member_id",
+        "nameExplicit": true,
+        "columns": ["tenant_id", "household_id"],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_memberships",
+        "name": "persistence_household_role",
+        "value": "\n      (\"household_role\" IS NULL AND \"household_id\" IS NULL AND \"household_label\" IS NULL)\n      OR (\"household_id\" IS NOT NULL AND \"household_role\" IS NOT NULL AND (\n        (\"owner\" AND \"household_role\" = 'owner')\n        OR (NOT \"owner\" AND \"household_role\" IN ('co-admin', 'member') AND \"household_label\" IS NOT NULL)\n      ))\n    ",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

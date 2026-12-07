@@ -59,7 +59,8 @@ export const deviceDeliverySchema = z.strictObject({
 export type DeliveryBinding = z.infer<typeof deliveryBindingSchema>;
 export type DeviceDelivery = z.infer<typeof deviceDeliverySchema>;
 /** Explicit recipient grants for earlier generations; never an implicit server key archive. */
-export const deviceHistorySchema = z.array(deviceDeliverySchema).min(1).max(64);
+export const deviceHistoryLimit = 64;
+export const deviceHistorySchema = z.array(deviceDeliverySchema).min(1).max(deviceHistoryLimit);
 
 export const deviceActionSchema = z.strictObject({
   key: keyDomainSchema,

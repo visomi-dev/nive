@@ -1,0 +1,297 @@
+<section appUI="card" class="grid gap-4" aria-labelledby="household-members-heading">
+  <h2 #membersHeading appUI uiSize="sm" id="household-members-heading" tabindex="-1" i18n="@@householdMembers">
+    Household members
+  </h2>
+
+  @if (roster.directory(); as directory) {
+    <ul class="grid gap-2">
+      @for (member of directory.members; track member.id) {
+        <li class="flex flex-wrap items-center gap-3">
+          <span>{{ name(member) }} · {{ roleName(member.role) }}</span>
+
+          @if (directory.role === 'owner' && member.role !== 'owner') {
+            @if (member.role === 'member') {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                [disabled]="busy()"
+                (click)="changeRole(member, 'co-admin')"
+                i18n="@@householdAppointCoAdmin"
+              >
+                Appoint co-admin
+              </button>
+            } @else {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                [disabled]="busy()"
+                (click)="changeRole(member, 'member')"
+                i18n="@@householdDemoteCoAdmin"
+              >
+                Remove co-admin role
+              </button>
+            }
+          }
+
+          @if (canRemove(directory.role, member)) {
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="busy() || workspace.busy()"
+              (click)="confirmRemoval(member)"
+              i18n="@@householdRemoveMember"
+            >
+              Remove member
+            </button>
+          }
+        </li>
+      }
+    </ul>
+
+    @if (directory.role === 'owner') {
+      <a appUI="button" variant="secondary" routerLink="/vault" class="w-fit" i18n="@@householdManageDeletion">
+        Manage vault deletion
+      </a>
+    }
+  } @else if (!roster.failure()) {
+    <p role="status" i18n="@@householdMembersLoading">Loading household members…</p>
+  }
+
+  @if (roster.failure()) {
+    <p role="alert" i18n="@@householdMembersUnavailable">Household members couldn’t be loaded.</p>
+  }
+
+  @if (phase() === 'rotating') {
+    <p role="status" i18n="@@householdRotationPending">Household writes are paused until key rotation finishes.</p>
+
+    @if (roster.canManage()) {
+      <button appUI type="button" [disabled]="workspace.busy()" (click)="rotate()" i18n="@@householdFinishRotation">
+        Finish securing this household
+      </button>
+    }
+  } @else if (needsRecovery()) {
+    <section class="grid gap-2" aria-labelledby="household-recovery-heading">
+      <h3 appUI uiSize="sm" id="household-recovery-heading" i18n="@@householdFreshRecovery">
+        Save your household recovery file
+      </h3>
+
+      <p i18n="@@householdFreshRecoveryHelp">
+        Each owner and co-admin needs their own file. Save a fresh file after the household key changes.
+      </p>
+
+      @if (primaryPin()) {
+        <app-field control-id="household-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+          <app-pin-input [value]="workspace.recoveryPin()" (valueChange)="workspace.recoveryPin.set($event)" />
+        </app-field>
+      }
+
+      <button
+        appUI
+        type="button"
+        class="w-fit"
+        [disabled]="workspace.busy()"
+        (click)="workspace.enrollRecovery()"
+        i18n="@@householdRecoverySetup"
+      >
+        Set up household recovery
+      </button>
+    </section>
+  }
+
+  @if (removal(); as member) {
+    <section class="grid gap-2" aria-labelledby="household-remove-heading">
+      <h3
+        #confirmationHeading
+        appUI
+        uiSize="sm"
+        id="household-remove-heading"
+        tabindex="-1"
+        i18n="@@householdRemoveConfirm"
+      >
+        Remove {{ name(member) }} from this household?
+      </h3>
+
+      <p i18n="@@householdRemovalDisclosure">
+        The household will rotate its key. This member will lose access to new changes. They may still have copies of
+        data or keys they already received.
+      </p>
+
+      <div class="flex flex-wrap gap-2">
+        <button appUI type="button" variant="secondary" (click)="cancelRemoval()" i18n="@@householdCancel">
+          Cancel
+        </button>
+
+        <button
+          appUI
+          type="button"
+          [disabled]="busy() || workspace.busy()"
+          (click)="remove()"
+          i18n="@@householdConfirmRemoval"
+        >
+          Remove member and rotate key
+        </button>
+      </div>
+    </section>
+  }
+
+  @if (ledgerReady() && roster.canManage()) {
+    <section class="grid gap-3" aria-labelledby="household-invitations-heading">
+      <h3 appUI uiSize="sm" id="household-invitations-heading" i18n="@@householdInvitations">Invitations</h3>
+
+      @if (newLink(); as link) {
+        <p i18n="@@householdInviteCopyOnce">Copy this link now. You can’t retrieve it again after closing it.</p>
+
+        <app-field control-id="household-invite-link" label="Invitation link" i18n-label="@@householdInviteLink">
+          <input appUI id="household-invite-link" readonly [value]="link" />
+        </app-field>
+
+        <div class="flex flex-wrap gap-2">
+          <button #copyButton appUI type="button" (click)="copy()" i18n="@@householdCopyInvite">
+            Copy invitation link
+          </button>
+
+          <button appUI type="button" variant="secondary" (click)="clearLink()" i18n="@@householdCloseInvite">
+            Close invitation link
+          </button>
+        </div>
+      } @else if (phase() === 'ready') {
+        <form #inviteForm class="grid gap-3" (submit)="invite($event, inviteForm)">
+          <app-field
+            control-id="household-invite-email"
+            label="Invitee email address"
+            i18n-label="@@householdInviteEmail"
+          >
+            <input appUI id="household-invite-email" name="email" type="email" maxlength="254" required />
+          </app-field>
+
+          <app-field
+            control-id="household-invite-label"
+            label="Invitee display name"
+            i18n-label="@@householdInviteLabel"
+          >
+            <input appUI id="household-invite-label" name="label" maxlength="80" required />
+          </app-field>
+
+          <button appUI type="submit" class="w-fit" [disabled]="busy()" i18n="@@householdCreateInvite">
+            Create invitation
+          </button>
+        </form>
+      }
+
+      @if (roster.directory()?.invites; as invites) {
+        <ul class="grid gap-2">
+          @for (invite of invites; track invite.id) {
+            <li class="flex flex-wrap items-center gap-2">
+              <span>{{ invite.label }}</span>
+
+              @if (invite.enrollmentReady && phase() === 'ready') {
+                <button
+                  appUI
+                  type="button"
+                  variant="secondary"
+                  [disabled]="busy()"
+                  (click)="loadReview(invite)"
+                  i18n="@@householdReviewEnrollment"
+                >
+                  Review enrollment
+                </button>
+              } @else if (!invite.enrollmentReady) {
+                <span i18n="@@householdAwaitingInvitee">Waiting for invitee</span>
+              }
+
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                [disabled]="busy()"
+                (click)="revokeInvite(invite.id)"
+                i18n="@@householdRevokeInvite"
+              >
+                Revoke invitation
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+
+  @if (review(); as selected) {
+    <section class="grid gap-3" aria-labelledby="household-review-heading">
+      <h3
+        #reviewHeading
+        appUI
+        uiSize="sm"
+        id="household-review-heading"
+        tabindex="-1"
+        i18n="@@householdApprovalHeading"
+      >
+        Approve {{ selected.label }}’s device
+      </h3>
+
+      <p i18n="@@householdApprovalInstruction">
+        Enter the code shown on the invited device. Approval grants access to the full household history.
+      </p>
+
+      <form #reviewForm class="grid gap-3" (submit)="approve($event, reviewForm)">
+        <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">
+          <input appUI id="household-pairing-code" name="code" inputmode="numeric" pattern="[0-9 ]{8,9}" required />
+        </app-field>
+
+        @if (primaryPin()) {
+          <app-field control-id="household-approval-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
+          </app-field>
+        }
+
+        <div class="flex flex-wrap gap-2">
+          <button appUI type="submit" [disabled]="busy()" i18n="@@householdApproveDevice">Approve device</button>
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="busy()"
+            (click)="closeReview()"
+            i18n="@@householdCancel"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+
+      @if (passkeyAction()) {
+        <button appUI type="button" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
+          Continue with passkey
+        </button>
+      }
+
+      @if (busy()) {
+        <p role="status" i18n="@@householdCheckingEnrollment">Checking the invited device…</p>
+      }
+    </section>
+  }
+
+  <button
+    appUI
+    type="button"
+    variant="secondary"
+    class="w-fit"
+    [disabled]="busy()"
+    (click)="roster.refresh()"
+    i18n="@@householdRefreshMembers"
+  >
+    Refresh members and invitations
+  </button>
+
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+
+  @if (status()) {
+    <p role="status">{{ status() }}</p>
+  }
+</section>

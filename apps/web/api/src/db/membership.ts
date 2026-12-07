@@ -14,7 +14,7 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Access, ScopeAccess } from '../access/service';
 
 import { membershipCrypto } from './device-proof';
-import { requireHistory } from './device-history';
+import { requireHistory, requireHouseholdHistoryCapacity } from './device-history';
 import { keyPredicate } from './vault-access';
 
 const { keyDevices, keyMembership, keyScopes } = vaultSchema;
@@ -235,6 +235,10 @@ async function applyMembershipChange(
       break;
     case 'approve':
       requireRecoveryApproval(context, change);
+
+      if (context.tenant.vaultKind === 'family') {
+        await requireHouseholdHistoryCapacity(context, key);
+      }
 
       await access.requireRecipient(context, change.proof.ownerId);
 

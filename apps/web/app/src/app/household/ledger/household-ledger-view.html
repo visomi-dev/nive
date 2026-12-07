@@ -67,7 +67,7 @@
           <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
         </div>
       </form>
-    } @else {
+    } @else if (store.canRenameOwner()) {
       <button
         appUI
         type="button"
@@ -169,7 +169,7 @@
           [label]="editor.kind === 'expense' ? payerLabel : contributorLabel"
         >
           <select appUI id="household-participant" name="member" required>
-            @for (member of ledger().members; track member.id) {
+            @for (member of participants(editor.entry); track member.id) {
               <option [value]="member.id" [selected]="member.id === participant(editor.entry)">
                 {{ member.name }}
               </option>

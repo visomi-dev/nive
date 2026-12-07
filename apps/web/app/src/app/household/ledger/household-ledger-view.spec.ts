@@ -17,7 +17,12 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   TestBed.configureTestingModule({
     imports: [HouseholdLedgerView],
-    providers: [{ provide: HouseholdStore, useValue: { canWrite: () => true, save } }],
+    providers: [
+      {
+        provide: HouseholdStore,
+        useValue: { canWrite: () => true, canRenameOwner: () => true, activeMembers: () => ledger.members, save },
+      },
+    ],
   });
 
   const fixture = TestBed.createComponent(HouseholdLedgerView);

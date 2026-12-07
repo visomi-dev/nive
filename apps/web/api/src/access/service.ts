@@ -14,6 +14,7 @@ import type { z } from 'zod';
 
 import { lockIdentity, requireFull, type Principal, type Transaction } from '../auth/shared/identity';
 import { vaultHasBootstrap } from '../db/vault-access';
+import { householdOwner } from '../household/scope';
 
 import { grantInputSchema, memberInputSchema, scopeInputSchema, targetSchema, type AccessTarget } from './contracts';
 
@@ -454,7 +455,7 @@ export class Access {
 
     await tx.insert(scopes).values({ id, tenantId: id, kind: 'tenant' });
 
-    await tx.insert(memberships).values({ tenantId: id, userId, owner: true });
+    await tx.insert(memberships).values({ tenantId: id, userId, owner: true, ...householdOwner(vaultKind) });
 
     return { tenantId: id, scopeId: id };
   }

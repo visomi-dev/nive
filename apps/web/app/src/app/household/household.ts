@@ -13,8 +13,11 @@ import { Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '.
 import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
 
+import { HouseholdApi } from './household-api';
 import { HouseholdStore } from './household-store';
+import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
+import { HouseholdMembers } from './members/household-members';
 
 @Component({
   selector: 'app-household',
@@ -30,10 +33,11 @@ import { HouseholdLedgerView } from './ledger/household-ledger-view';
     Select,
     Text,
     HouseholdLedgerView,
+    HouseholdMembers,
     VaultCeremony,
     VaultUnlock,
   ],
-  providers: [...vaultWorkspaceProviders, HouseholdStore],
+  providers: [...vaultWorkspaceProviders, HouseholdStore, HouseholdDirectoryState, HouseholdApi],
   templateUrl: './household.html',
 })
 export class Household {
@@ -51,6 +55,7 @@ export class Household {
   protected readonly profileError = signal(false);
 
   protected readonly currencies = currency.options;
+  protected readonly defaultOwner = $localize`:@@householdRoleOwner:Owner`;
 
   protected async saveProfile(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();

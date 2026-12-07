@@ -4,9 +4,12 @@ import { householdLedgerObjectId, householdLedgerSchema, type HouseholdLedger } 
 
 import { VaultWorkspace } from '../db/vault-workspace';
 
+import { HouseholdDirectoryState } from './household-directory';
+
 @Service({ autoProvided: false })
 export class HouseholdStore {
   private readonly workspace = inject(VaultWorkspace);
+  private readonly directory = inject(HouseholdDirectoryState, { optional: true });
 
   private readonly resource = this.workspace.privateResource;
 
@@ -26,13 +29,43 @@ export class HouseholdStore {
     }
 
     try {
-      return householdLedgerSchema.parse(JSON.parse(text) as unknown);
+      const stored = householdLedgerSchema.parse(JSON.parse(text) as unknown);
+      const directory = this.directory?.directory();
+
+      if (!directory) {
+        return stored;
+      }
+
+      const active = directory.members.flatMap(({ role, id, label }) =>
+        role !== 'owner' && label ? [{ id, name: label }] : [],
+      );
+      const known = new Set([stored.members[0].id, ...active.map(({ id }) => id)]);
+      const used = new Set([
+        ...stored.expenses.map(({ payerId }) => payerId),
+        ...stored.contributions.map(({ memberId }) => memberId),
+      ]);
+      const former = stored.members.filter(({ id }) => !known.has(id) && used.has(id));
+
+      return { ...stored, members: [stored.members[0], ...active, ...former] };
     } catch {
       return null;
     }
   });
   readonly needsProfile = computed(() => this.object()?.text === null);
   readonly unreadable = computed(() => Boolean(this.object() && !this.ledger() && !this.needsProfile()));
+  readonly canRenameOwner = computed(() => !this.directory || this.directory.directory()?.role === 'owner');
+  readonly activeMembers = computed(() => {
+    const ledger = this.ledger();
+    const directory = this.directory?.directory();
+
+    if (!ledger || !directory) {
+      return ledger?.members ?? [];
+    }
+
+    const active = new Set([ledger.members[0].id, ...directory.members.map(({ id }) => id)]);
+
+    return ledger.members.filter(({ id }) => active.has(id));
+  });
   readonly canWrite = computed(() =>
     Boolean(this.object() && this.workspace.canWriteObject() && !this.workspace.busy()),
   );

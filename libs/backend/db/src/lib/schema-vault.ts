@@ -146,6 +146,29 @@ export const keyChallenges = pgTable(
   ],
 );
 
+export const householdInvites = pgTable(
+  'vault_household_invites',
+  {
+    id: uuid('id').primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    digest: text('digest').notNull(),
+    email: text('email').notNull(),
+    label: text('label').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    inviteeId: uuid('invitee_id'),
+    challenge: jsonb('challenge').$type<DeviceChallenge>(),
+    proof: jsonb('proof').$type<DeviceProof>(),
+    pairingR1: text('pairing_r1'),
+    pairingA1: jsonb('pairing_a1').$type<NonNullable<PairingCodeExchange['a1']>>(),
+    pairingR2: text('pairing_r2'),
+  },
+  (t) => [
+    foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }).onDelete('cascade'),
+    index('vault_household_invite_scope').on(t.scopeId),
+  ],
+);
+
 export const opaqueUnits = pgTable(
   'vault_opaque_units',
   {

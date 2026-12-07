@@ -316,6 +316,9 @@ export class ExamplePairingExchange {
     } catch (error) {
       if (
         error instanceof PairingCodeReadUnavailable ||
+        (error instanceof Error && 'code' in error && error.code === 'household_history_limit') ||
+        (error instanceof HttpErrorResponse &&
+          ['household_history_limit', 'household_history_unshareable'].includes(error.error?.error)) ||
         (error instanceof VaultError && error.code === 'primary-required')
       ) {
         throw error;

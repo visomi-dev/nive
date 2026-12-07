@@ -1,5 +1,3 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-
 import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   deviceProofSchema,
@@ -16,10 +14,10 @@ import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
 
-import { verifyDeviceProof } from './device-proof';
+import { enrollmentChallenge, verifyDeviceProof } from './device-proof';
 import { keyPredicate, VaultAccess } from './vault-access';
-import { requiredHistoryGenerations } from './device-history';
-import { appendMembership, membershipRows } from './membership';
+import { requireHouseholdHistoryCapacity, requiredHistoryGenerations } from './device-history';
+import { appendMembership, committedMembership, membershipRows } from './membership';
 import { bootstrapSchema, enrollmentRequestSchema } from './device-schemas';
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
@@ -121,6 +119,10 @@ export class KeyDevices {
         throw new HttpError(409, 'rotation_required');
       }
 
+      if (registry && context.tenant.vaultKind === 'family') {
+        await requireHouseholdHistoryCapacity(context, { ...initial, generation: registry.generation });
+      }
+
       const pending = await context.tx
         .select({ id: keyChallenges.id })
         .from(keyChallenges)
@@ -138,18 +140,11 @@ export class KeyDevices {
         throw new HttpError(429, 'enrollment_quota');
       }
 
-      const expiresAt = new Date(Date.now() + 300_000);
-      const challenge = {
-        format: 'visomi.device-enrollment' as const,
-        version: 1 as const,
-        key: { ...initial, generation: registry?.generation ?? 1 },
-        ownerId: actor.principal.id,
-        deviceId: value.deviceId,
-        requestId: randomUUID(),
-        challenge: randomBytes(32).toString('base64url'),
-        expiresAt: expiresAt.toISOString(),
-        keys: value.keys,
-      };
+      const challenge = enrollmentChallenge(
+        { ...initial, generation: registry?.generation ?? 1 },
+        actor.principal.id,
+        value,
+      );
 
       await context.tx.insert(keyChallenges).values({
         tenantId: initial.scope.tenantId,
@@ -158,7 +153,7 @@ export class KeyDevices {
         id: challenge.requestId,
         ownerId: actor.principal.id,
         value: challenge,
-        expiresAt,
+        expiresAt: new Date(challenge.expiresAt),
       });
 
       return challenge;
@@ -234,6 +229,10 @@ export class KeyDevices {
     verifyDeviceProof(proof);
 
     const approval = await this.access.withScope(actor, target, 'share', async (context) => {
+      if (context.tenant.vaultKind === 'family' && proof.ownerId !== actor.principal.id) {
+        throw new HttpError(403, 'scope_access_denied');
+      }
+
       const { key, registry } = await this.vault.registry(context, this.vault.policy(domain), true);
       const final = await appendMembership(this.access, context, key, record, registry);
 
@@ -287,6 +286,7 @@ export class KeyDevices {
           approvedAt: approvedAt.get(device.id),
         })),
         ...(context.scope.objectBackup ? { objectBackup: true } : {}),
+        ...(context.tenant.vaultKind === 'family' ? { household: true as const } : {}),
       };
     });
   }
@@ -353,6 +353,22 @@ export class KeyDevices {
 
     return this.access.withScope(actor, target, 'share', async (context) => {
       const { key, registry } = await this.vault.registry(context, this.vault.policy(domain), true);
+      const { change } = record.payload;
+
+      if (context.tenant.vaultKind === 'family' && change.kind === 'revoke') {
+        const rows = await membershipRows(context, domain);
+        const head = committedMembership(rows);
+        const signer = head?.members.get(record.payload.signer);
+        const permitted = (id: string) => {
+          const member = head?.members.get(id);
+
+          return member && (member.challenge.ownerId === actor.principal.id || member.memberKind === 'recovery');
+        };
+
+        if (signer?.memberKind !== 'device' || !change.deviceIds.every(permitted)) {
+          throw new HttpError(403, 'scope_access_denied');
+        }
+      }
 
       const final = await appendMembership(this.access, context, key, record, registry);
       const state = { generation: final.generation, epoch: final.epoch, phase: final.phase };

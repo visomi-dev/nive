@@ -13,6 +13,10 @@ export const appRoutes: Routes = [
   },
   { path: 'foundations', loadComponent: () => import('./foundations/foundations').then((m) => m.Foundations) },
   {
+    path: 'household/invite',
+    loadComponent: () => import('./household/join/household-join').then((m) => m.HouseholdJoin),
+  },
+  {
     path: 'auth',
     loadComponent: () => import('./auth/layouts/auth-layout/auth-layout').then((m) => m.AuthLayout),
     children: [

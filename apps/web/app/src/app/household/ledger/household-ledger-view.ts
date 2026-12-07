@@ -113,6 +113,13 @@ export class HouseholdLedgerView {
     return 'payerId' in entry ? entry.payerId : entry.memberId;
   }
 
+  protected participants(entry: Entry | undefined) {
+    const current = this.participant(entry);
+    const active = new Set(this.store.activeMembers().map(({ id }) => id));
+
+    return this.ledger().members.filter(({ id }) => id === current || active.has(id));
+  }
+
   protected description(entry: Entry | undefined): string {
     if (!entry) {
       return '';

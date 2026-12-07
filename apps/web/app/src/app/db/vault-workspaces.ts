@@ -26,6 +26,27 @@ import {
   type VaultWorkspacePage,
 } from './vault-contracts';
 
+function preferWorkspace(
+  item: VaultWorkspacePage['items'][number],
+  current: VaultWorkspacePage['items'][number] | undefined,
+  kind: VaultWorkspaceKind,
+  selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
+): boolean {
+  if ((item.kind ?? 'personal') !== kind || (kind === 'personal' && !item.owner)) {
+    return false;
+  }
+
+  if (selected) {
+    return item.tenantId === selected.tenantId && item.scopeId === selected.scopeId;
+  }
+
+  if (!current) {
+    return true;
+  }
+
+  return item.owner === current.owner ? item.createdAt < current.createdAt : item.owner;
+}
+
 function revokedDeviceKey(binding: WrappingContext): string {
   return `nive:revoked-personal-device:${binding.ownerId}`;
 }
@@ -121,7 +142,7 @@ export class VaultWorkspaces {
       return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
     }
 
-    const workspace = await this.findOwnedWorkspace('personal', abortSignal).then(
+    const workspace = await this.findWorkspace('personal', abortSignal).then(
       (target) => {
         abortSignal.throwIfAborted();
         this.rememberWorkspace(cacheKey, target);
@@ -146,9 +167,17 @@ export class VaultWorkspaces {
     return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
   }
 
-  async householdTarget(abortSignal: AbortSignal, setup = false): Promise<VaultTarget | null> {
+  async householdTarget(
+    abortSignal: AbortSignal,
+    setup = false,
+    selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
+  ): Promise<VaultTarget | null> {
     const reservation = await (setup ? this.startSetup(abortSignal, false, 'family') : null);
-    const workspace = await (reservation ?? this.findOwnedWorkspace('family', abortSignal));
+    const workspace = await (reservation ?? this.findWorkspace('family', abortSignal, selected));
+
+    if (selected && !workspace) {
+      throw Object.assign(new Error('scope_access_denied'), { code: 'scope_access_denied' });
+    }
 
     return workspace ? { ...workspace, objectId: householdLedgerObjectId } : null;
   }
@@ -256,7 +285,7 @@ export class VaultWorkspaces {
     current();
 
     if (kind === 'family') {
-      await this.router.navigate(['/household']);
+      await this.router.navigate(['/household'], { queryParams: { tenantId, scopeId } });
 
       return;
     }
@@ -266,7 +295,11 @@ export class VaultWorkspaces {
     });
   }
 
-  private async findOwnedWorkspace(kind: VaultWorkspaceKind, abortSignal: AbortSignal) {
+  private async findWorkspace(
+    kind: VaultWorkspaceKind,
+    abortSignal: AbortSignal,
+    selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
+  ) {
     let primary: VaultWorkspacePage['items'][number] | undefined;
     let after: string | null = null;
 
@@ -281,7 +314,7 @@ export class VaultWorkspaces {
       const page = exampleVaultWorkspacePageSchema.parse(raw);
 
       for (const item of page.items) {
-        if (item.owner && (item.kind ?? 'personal') === kind && (!primary || item.createdAt < primary.createdAt)) {
+        if (preferWorkspace(item, primary, kind, selected)) {
           primary = item;
         }
       }

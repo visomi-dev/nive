@@ -26,8 +26,12 @@ export function readVaultTarget(params: Pick<URLSearchParams, 'get' | 'has'>): V
     : null;
 }
 
-export function vaultPrivatePath(target: VaultTarget): string {
+export function vaultPrivatePath(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
   return `/tenants/${target.tenantId}/scopes/${target.scopeId}/domains/private-resources`;
+}
+
+export function vaultHouseholdPath(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
+  return `${vaultPrivatePath(target)}/devices/household`;
 }
 
 export function vaultReviewParams({

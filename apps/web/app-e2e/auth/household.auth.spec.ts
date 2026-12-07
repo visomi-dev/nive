@@ -1,4 +1,4 @@
-import { expect, saveRecoveryKey, signup, test } from './support/fixtures';
+import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
@@ -7,6 +7,7 @@ test(
   'creates Household first and keeps both encrypted ledgers in their own vaults',
   { tag: ['@household', '@personal'] },
   async ({ page }) => {
+    test.setTimeout(120_000);
     const expense = 'Synthetic shared groceries';
     const contribution = 'Synthetic household transfer';
     const account = 'Synthetic personal cash';
@@ -147,6 +148,8 @@ test(
 
       await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
     } finally {
+      await waitForRequestWindow();
+
       await page.context().setOffline(false);
     }
 

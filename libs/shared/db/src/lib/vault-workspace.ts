@@ -9,6 +9,7 @@ export const rosterSchema = z.object({
   epoch: z.number().int().positive(),
   phase: z.enum(['ready', 'rotating']),
   objectBackup: z.literal(true).optional(),
+  household: z.literal(true).optional(),
   membership: membershipLogSchema,
   history: z.array(z.number().int().positive()).max(66).optional(),
   devices: z.array(

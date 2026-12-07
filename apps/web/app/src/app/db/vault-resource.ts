@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- The resource owns open, replica, and telemetry cleanup together. */
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
@@ -545,6 +546,12 @@ export class VaultResource {
       this.current(abortSignal);
 
       const code = error instanceof VaultError ? error.code : undefined;
+
+      if (this.onlineHousehold && error instanceof HttpErrorResponse && error.status === 403) {
+        this.lockScope();
+
+        throw error;
+      }
 
       this.rejectAlternate(error, abortSignal);
       const unlockRequired = code === 'unlock-to-update';

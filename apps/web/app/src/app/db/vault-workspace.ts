@@ -19,7 +19,7 @@ import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
-import { readVaultTarget, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
+import { readVaultTarget, scopeSchema, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
 import { isSyncConflict } from './vault-sync-conflict';
 import { watchBackedVault } from './vault-transport';
 
@@ -510,7 +510,11 @@ export class VaultWorkspace {
     }
 
     const policy = this.policy.hydrate();
-    const target = await this.workspaceDirectory.householdTarget(abortSignal, setup);
+    const params = this.params();
+    const selected = params.has('tenantId')
+      ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
+      : undefined;
+    const target = await this.workspaceDirectory.householdTarget(abortSignal, setup, selected);
 
     await this.loadTarget(target, abortSignal, policy);
 

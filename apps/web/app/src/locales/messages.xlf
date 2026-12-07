@@ -6186,6 +6186,476 @@
           <context context-type="linenumber">206</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdRoleOwner" datatype="html">
+        <source>Owner</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/household.ts</context>
+          <context context-type="linenumber">57</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdJoinHeading" datatype="html">
+        <source>Join a household</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">2,3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdLoadingInvitation" datatype="html">
+        <source>Loading your invitation…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdVerifyInviteEmail" datatype="html">
+        <source>Verify the invited email address, then reopen the invitation.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">8,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdVerifyEmailAction" datatype="html">
+        <source>Verify email</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">9,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteSignIn" datatype="html">
+        <source>Sign in with the verified email address that received this invitation.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">11,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteSignInAction" datatype="html">
+        <source>Sign in</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">12,14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdJoinApproved" datatype="html">
+        <source>Your device is approved</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">16,18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdFinishJoining" datatype="html">
+        <source> Finish joining </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">23,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdJoinAttemptEnded" datatype="html">
+        <source>The pairing attempt ended</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">26,27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRestartJoin" datatype="html">
+        <source> Start again </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">28,30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdAwaitingApproval" datatype="html">
+        <source>Waiting for an administrator to approve your device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">31,32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecipientCodeHelp" datatype="html">
+        <source>Give this code to the household owner or co-admin. Keep this page open until they approve.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">33,34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCheckingApproval" datatype="html">
+        <source>Checking household approval…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">36,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInvitedAs" datatype="html">
+        <source>You’re invited to join as <x id="INTERPOLATION" equiv-text="{{ invite.label }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">41,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdJoinDisclosure" datatype="html">
+        <source> When an administrator approves your device, you’ll be able to see all household history, including entries from before you joined. Personal vaults stay private. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">43,45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdAcceptInvitation" datatype="html">
+        <source>Accept invitation</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">46,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSetupDevice" datatype="html">
+        <source>Protect this device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">48,49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdLocalPin" datatype="html">
+        <source>Local PIN</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRequestWithPin" datatype="html">
+        <source> Set PIN and request approval </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">57,59</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdUsePasskey" datatype="html">
+        <source> Set up with your passkey </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">61,63</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdUsePin" datatype="html">
+        <source>Use a local PIN</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">64,67</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdContinuePasskey" datatype="html">
+        <source>Continue with passkey</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">70,72</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">142,145</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdPreparingDevice" datatype="html">
+        <source>Preparing your device…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
+          <context context-type="linenumber">73,76</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdMembers" datatype="html">
+        <source> Household members </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">3,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdAppointCoAdmin" datatype="html">
+        <source>Appoint co-admin</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">14,16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdDemoteCoAdmin" datatype="html">
+        <source>Remove co-admin role</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">17,20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRemoveMember" datatype="html">
+        <source>Remove member</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">22,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdManageDeletion" datatype="html">
+        <source>Manage vault deletion</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">28,30</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdMembersLoading" datatype="html">
+        <source>Loading household members…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">31,35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdMembersUnavailable" datatype="html">
+        <source>Household members couldn’t be loaded.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">35,38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRotationPending" datatype="html">
+        <source>Household writes are paused until key rotation finishes.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">39,41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdFinishRotation" datatype="html">
+        <source> Finish securing this household </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">42,45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdFreshRecovery" datatype="html">
+        <source>Save your household recovery file</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">47,48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdFreshRecoveryHelp" datatype="html">
+        <source>Each owner and co-admin needs their own file. Save a fresh file after the household key changes.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">48,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecoverySetup" datatype="html">
+        <source>Set up household recovery</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">56,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRemoveConfirm" datatype="html">
+        <source> Remove <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/> from this household? </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">63,65</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRemovalDisclosure" datatype="html">
+        <source> The household will rotate its key. This member will lose access to new changes. They may still have copies of data or keys they already received. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">66,68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdConfirmRemoval" datatype="html">
+        <source> Remove member and rotate key </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInvitations" datatype="html">
+        <source>Invitations</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">79,80</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteCopyOnce" datatype="html">
+        <source>Copy this link now. You can’t retrieve it again after closing it.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">81,82</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteLink" datatype="html">
+        <source>Invitation link</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">82</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyInvite" datatype="html">
+        <source>Copy invitation link</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">86,87</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCloseInvite" datatype="html">
+        <source>Close invitation link</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">87,89</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteEmail" datatype="html">
+        <source>Invitee email address</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteLabel" datatype="html">
+        <source>Invitee display name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">94</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCreateInvite" datatype="html">
+        <source>Create invitation</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">97,101</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdReviewEnrollment" datatype="html">
+        <source>Review enrollment</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">108,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdAwaitingInvitee" datatype="html">
+        <source>Waiting for invitee</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">110,112</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRevokeInvite" datatype="html">
+        <source>Revoke invitation</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">113,115</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdApprovalHeading" datatype="html">
+        <source> Approve <x id="INTERPOLATION" equiv-text="{{ selected.label }}"/>’s device </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">124,126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdApprovalInstruction" datatype="html">
+        <source>Enter the code shown on the invited device. Approval grants access to the full household history.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">126,127</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdPairingCode" datatype="html">
+        <source>Pairing code</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">128</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdApproveDevice" datatype="html">
+        <source>Approve device</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">137,138</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCheckingEnrollment" datatype="html">
+        <source>Checking the invited device…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">145,150</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRefreshMembers" datatype="html">
+        <source>Refresh members and invitations</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
+          <context context-type="linenumber">151,153</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRoleCoAdmin" datatype="html">
+        <source>Co-admin</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRoleMember" datatype="html">
+        <source>Member</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteCopied" datatype="html">
+        <source>Invitation link copied.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">107</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteCopyError" datatype="html">
+        <source>Select and copy the invitation link manually.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdMemberApproved" datatype="html">
+        <source>Membership approved. The invited device can finish joining.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">194</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRotated" datatype="html">
+        <source>Household secured. Owners and co-admins need fresh recovery files.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
+          <context context-type="linenumber">252</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdHistoryLimit" datatype="html">
+        <source>This household has rotated its keys too many times to add members or devices for now.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">44</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdHistoryUnshareable" datatype="html">
+        <source>This household’s encrypted history contains other data. Invitations are unavailable.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">48</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdInviteUnavailable" datatype="html">
+        <source>This invitation is unavailable. Check that you’re signed in with the invited email address, or ask for a new link.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCoAdminExists" datatype="html">
+        <source>Remove the current co-admin role before appointing someone else.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/vault/vault-messages.ts</context>
+          <context context-type="linenumber">56</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

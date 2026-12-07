@@ -53,6 +53,10 @@ export function safeReturnTo(value: string | null, base: string): string | null 
     return agentReturn(path, pathname);
   }
 
+  if (pathname === '/household/invite') {
+    return path === pathname ? pathname : null;
+  }
+
   if (
     !/^\/(?:home|personal|account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
       pathname,

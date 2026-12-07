@@ -107,6 +107,7 @@ export const sourceTags = {
   'libs/shared/finance/**': personalTags,
   'libs/shared/household/**': ['@household'],
   'apps/web/app/src/app/household/**': ['@household'],
+  'apps/web/api/src/household/**': ['@household'],
 
   'apps/web/app/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
   'apps/web/app/src/app/auth/passkeys/sign-up/**': ['@sign-up'],
@@ -188,10 +189,16 @@ export const sourceTags = {
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
-  'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery'],
+  'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,vault-access*,vault-contracts,vault-router}.ts':
     vaultTags,
-  'apps/web/api/src/db/{opaque,sync-device,vault-watch}.ts': ['@sync', '@backup', '@pairing', '@recovery'],
+  'apps/web/api/src/db/{opaque,sync-device,vault-watch}.ts': [
+    '@sync',
+    '@backup',
+    '@pairing',
+    '@recovery',
+    '@household',
+  ],
   'apps/web/api/src/db/{records,operation-time}.ts': ['@sync', '@pairing', '@recovery', '@backup'],
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
   'apps/web/gateway/src/*': ['@gateway'],

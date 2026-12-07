@@ -12,6 +12,7 @@ import {
   timestamp,
   unique,
   uuid,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
 import { users } from './schema-auth';
@@ -43,8 +44,28 @@ export const memberships = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     owner: boolean('owner').notNull().default(false),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    householdRole: text('household_role').$type<'owner' | 'co-admin' | 'member'>(),
+    householdId: uuid('household_id'),
+    householdLabel: text('household_label'),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.userId] }), index('persistence_membership_user').on(t.userId)],
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.userId] }),
+    index('persistence_membership_user').on(t.userId),
+    unique('persistence_household_member_id').on(t.tenantId, t.householdId),
+    uniqueIndex('persistence_household_co_admin')
+      .on(t.tenantId)
+      .where(sql`${t.householdRole} = 'co-admin' AND ${t.revokedAt} IS NULL`),
+    check(
+      'persistence_household_role',
+      sql`
+      (${t.householdRole} IS NULL AND ${t.householdId} IS NULL AND ${t.householdLabel} IS NULL)
+      OR (${t.householdId} IS NOT NULL AND ${t.householdRole} IS NOT NULL AND (
+        (${t.owner} AND ${t.householdRole} = 'owner')
+        OR (NOT ${t.owner} AND ${t.householdRole} IN ('co-admin', 'member') AND ${t.householdLabel} IS NOT NULL)
+      ))
+    `,
+    ),
+  ],
 );
 
 export const scopes = pgTable(

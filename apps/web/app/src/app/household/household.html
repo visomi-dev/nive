@@ -43,7 +43,7 @@
 
     @if (store.ledger(); as ledger) {
       <app-household-ledger-view [ledger]="ledger" />
-    } @else if (store.needsProfile()) {
+    } @else if (store.needsProfile() && store.canRenameOwner()) {
       <section appUI="card" class="max-w-xl" aria-labelledby="household-profile">
         <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up the household ledger</h2>
 
@@ -97,6 +97,11 @@
     } @else {
       <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
     }
+
+    <app-household-members
+      [ledgerReady]="!!store.ledger()"
+      [ownerLabel]="store.ledger()?.members?.[0]?.name ?? defaultOwner"
+    />
   } @else if (workspace.enrolled() && workspace.hasBinding()) {
     <app-vault-unlock [embedded]="true" />
   } @else if (workspace.enrolled()) {

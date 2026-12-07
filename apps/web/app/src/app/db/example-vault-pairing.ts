@@ -122,7 +122,7 @@ export class ExampleVaultPairing {
 
   async initialize(target: VaultTarget, rpId: string, backed: boolean): Promise<void> {
     this.target = target;
-    this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, this.api);
+    this.drafts = new ExamplePairingDraft(target, this.view, this.router, this.location, { api: this.api });
     this.rpId = rpId;
     this.backed = backed;
     this.enrollment = new ExamplePairingEnrollment({

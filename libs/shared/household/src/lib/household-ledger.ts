@@ -1,8 +1,6 @@
 import { currency, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
-export const householdLedgerObjectId = '7fbff843-c5bc-41bd-9800-74f8659ed99e';
-
 const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 const entrySchema = z.strictObject({
   id: z.uuid(),
@@ -23,7 +21,8 @@ export const householdLedgerSchema = z
   .strictObject({
     version: z.literal(1),
     currency,
-    members: z.array(memberSchema).min(1).max(100).refine(uniqueIds),
+    // Up to 800 distinct historical payers/contributors plus the currently enrolled household.
+    members: z.array(memberSchema).min(1).max(865).refine(uniqueIds),
     expenses: z.array(expense).max(400).refine(uniqueIds),
     contributions: z.array(contribution).max(400).refine(uniqueIds),
   })

@@ -8,6 +8,8 @@ import { Access } from '../access/service';
 import type { AuthRuntime } from '../auth/runtime';
 import { requireFull } from '../auth/shared/identity';
 import { csrf, rateLimit } from '../auth/shared/security';
+import { householdContracts } from '../household/contracts';
+import { registerHouseholdRoutes } from '../household/router';
 
 import {
   vaultDeleteContract,
@@ -61,6 +63,7 @@ export const vaultApiContracts = [
   vaultSetupContract,
   vaultDeleteContract,
   ...Object.values(vaultContracts),
+  ...Object.values(householdContracts),
 ].map((contract) => ({ ...contract, path: `${vaultPath}${contract.path}` }));
 
 export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {
@@ -131,6 +134,7 @@ export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {
     },
   ]);
   registerVaultRoutes(router, access, objects, auth.realtimePublisher);
+  registerHouseholdRoutes(router, access, auth.realtimePublisher);
 
   router.use(errors);
 
