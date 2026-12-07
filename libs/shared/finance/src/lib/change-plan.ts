@@ -300,10 +300,7 @@ export async function applyChangePlan(
   }
 
   return {
-    ledger:
-      updated === ledger
-        ? ledger
-        : { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
+    ledger: { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
     results,
   };
 }

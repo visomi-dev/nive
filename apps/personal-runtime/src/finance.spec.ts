@@ -12,18 +12,25 @@ import {
   importInput,
   importPlanDigest,
   importPlanSchema,
+  postMovement,
   proposeCarryovers,
   setBudget,
   stageVaultImport,
   type ChangePlan,
+  type Ledger,
 } from '@nive/finance';
+import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
 import { reviewMcpChanges, reviewMcpImport } from './bootstrap-mcp';
 import { formatFinanceResult, parseFinanceArgs } from './finance-cli';
 import { financeFailure } from './finance-errors';
 import { runFinanceTool } from './finance-mcp';
+import type { RuntimeCustody } from './vault-custody';
+import type { VaultHttp } from './vault-http';
+import { VaultLedger } from './vault-ledger';
 import { approveReviewedPlan, type callVault } from './vault-socket';
+import type { FileVaultStorage } from './vault-storage';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
 const movementId = '10000000-0000-4000-8000-000000000002';
@@ -33,6 +40,47 @@ const signal = new AbortController().signal;
 const request = { requestId: 4, signal };
 const changes = { amountMinor: '1200' };
 const plan: ChangePlan = { requestId, operations: [{ kind: 'edit_transaction', movementId, changes }] };
+
+it('writes a no-op plan receipt once and rejects a different plan with the same request ID', async () => {
+  const head: MembershipHead = {
+    ownerId: accountId,
+    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
+    members: new Map(),
+    previouslyEnrolled: new Set(),
+    rotating: false,
+  };
+  const custody = { binding: { key: head.key } } as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, head, {} as VaultHttp, signal);
+  const account = { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' };
+  const movement = { kind: 'expense' as const, accountId, amountMinor: '100', date: '2026-12-01', note: 'Synthetic' };
+  let stored = postMovement(addAccount(emptyLedger(), accountId, account), movementId, movement);
+
+  vi.spyOn(vault, 'read').mockImplementation(async () => stored);
+  const write = vi.spyOn(
+    vault as unknown as { write: (head: MembershipHead, ledger: Ledger) => Promise<void> },
+    'write',
+  );
+
+  write.mockImplementation(async (_head, ledger) => {
+    stored = ledger;
+  });
+
+  const noOp: ChangePlan = { requestId, operations: [{ kind: 'add_transaction', movementId, movement }] };
+  const digest = await changePlanDigest(noOp);
+  const result = { status: 'applied', data: { results: [{ movementId }] } };
+
+  await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
+
+  expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
+  expect(stored.movements).toHaveLength(1);
+
+  await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
+
+  await expect(vault.change(head, plan)).rejects.toThrow('request_conflict');
+
+  expect(write).toHaveBeenCalledOnce();
+});
 
 it('parses defaults, filters, exact amounts, exports and multi-month budgets', () => {
   expect(parse('accounts')).toMatchObject({ json: false, read: { query: 'accounts' } });

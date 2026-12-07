@@ -213,9 +213,7 @@ export class VaultLedger {
 
     const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);
 
-    if (applied.ledger !== ledger) {
-      await this.write(head, applied.ledger);
-    }
+    await this.write(head, applied.ledger);
 
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
