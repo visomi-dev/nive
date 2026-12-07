@@ -48,6 +48,12 @@ import type { BrowserOutcome, VaultTemperature } from '@visomi-stack/web-shared-
 
 export type { VaultTarget } from './vault-contracts';
 
+export class PendingUploadError extends Error {
+  constructor() {
+    super('pending_upload');
+  }
+}
+
 type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
   abortSignal: AbortSignal;
   ceremony?: VaultCeremony;
@@ -154,9 +160,24 @@ export class VaultResource {
     const access = this.active(target);
     const { storage, replica, id, signal: abortSignal } = access;
     const replaceDraft = editDraft ? this.objectState()?.draft : undefined;
-    const pending = await storage.pending(id);
+    const readPending = async () => {
+      const pending = await storage.pendingEntry(id);
 
-    this.current(abortSignal);
+      this.current(abortSignal);
+
+      if (
+        pending &&
+        (!pending.draft ||
+          pending.seen ||
+          pending.value.operationId !== replaceDraft ||
+          pending.value.envelope.context.objectId !== target.objectId)
+      ) {
+        throw new PendingUploadError();
+      }
+
+      return pending?.value;
+    };
+    const pending = await readPending();
 
     if (pending?.operationId !== replaceDraft) {
       throw new VaultError('revision-conflict');
@@ -174,7 +195,16 @@ export class VaultResource {
 
     authorize?.();
 
-    await replica.enqueue(prepared, authorize, replaceDraft);
+    try {
+      await replica.enqueue(prepared, authorize, replaceDraft);
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'revision-conflict') {
+        // Sync may have claimed the draft while the replacement was being prepared.
+        await readPending();
+      }
+
+      throw error;
+    }
 
     this.current(abortSignal);
 

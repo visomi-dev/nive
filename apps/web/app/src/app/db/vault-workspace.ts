@@ -13,7 +13,7 @@ import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messag
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 
-import { VaultResource } from './vault-resource';
+import { PendingUploadError, VaultResource } from './vault-resource';
 import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
@@ -177,7 +177,11 @@ export class VaultWorkspace {
         const target = this.requiredTarget(true);
 
         if (!this.canWriteObject()) {
-          throw new VaultError(this.privateResource.pending() ? 'revision-conflict' : 'unavailable');
+          if (this.privateResource.pending() && !this.privateResource.conflict()) {
+            throw new PendingUploadError();
+          }
+
+          throw new VaultError(this.privateResource.conflict() ? 'revision-conflict' : 'unavailable');
         }
 
         const current = () => {
@@ -451,7 +455,7 @@ export class VaultWorkspace {
 
       await work(abortSignal);
     } catch (error) {
-      if (this.activeOperation(abortSignal)) {
+      if (this.activeOperation(abortSignal) && !(error instanceof PendingUploadError)) {
         this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
       }
 

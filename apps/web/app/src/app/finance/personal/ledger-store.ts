@@ -10,17 +10,19 @@ export class LedgerStore {
 
   private readonly resource = this.workspace.privateResource;
 
-  private readonly snapshot = computed(() => {
-    const object = this.resource.object();
+  private readonly versionedObject = computed(this.resource.object, {
+    // Claiming an upload changes draft metadata without changing the reviewed data.
+    equal: (before, after) => before?.text === after?.text && before?.revision === after?.revision,
+  });
+  private readonly parsedLedger = computed(() => {
+    const object = this.versionedObject();
 
     if (!object) {
       return null;
     }
 
     try {
-      const ledger = object.text === null ? emptyLedger() : ledgerSchema.parse(JSON.parse(object.text) as unknown);
-
-      return { ledger, revision: object.revision, object };
+      return object.text === null ? emptyLedger() : ledgerSchema.parse(JSON.parse(object.text) as unknown);
     } catch {
       return null;
     }
@@ -33,8 +35,8 @@ export class LedgerStore {
     return method === undefined ? null : method !== null;
   });
   readonly ready = computed(() => this.workspace.vaultReady() && this.resource.object() !== null);
-  readonly ledger = computed(() => (this.ready() ? (this.snapshot()?.ledger ?? null) : null));
-  readonly revision = computed(() => (this.ready() ? this.snapshot()?.revision : undefined));
+  readonly ledger = computed(() => (this.ready() ? this.parsedLedger() : null));
+  readonly revision = computed(() => (this.ledger() ? this.versionedObject()?.revision : undefined));
 
   detect(): Promise<void> {
     return this.workspace.detectPersonal();
@@ -135,12 +137,13 @@ export class LedgerStore {
   }
 
   private readSnapshot() {
-    const snapshot = this.snapshot();
+    const object = this.resource.object();
+    const ledger = this.parsedLedger();
 
-    if (!snapshot) {
+    if (!object || !ledger) {
       throw new VaultError('corrupt');
     }
 
-    return snapshot;
+    return { ledger, revision: object.revision, object };
   }
 }

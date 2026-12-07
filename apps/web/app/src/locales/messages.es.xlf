@@ -2258,6 +2258,14 @@
         <source>The ledger changed on another device. Review the ledger and try again. Your form entries are still here.</source>
         <target>El registro cambió en otro dispositivo. Revisa los datos y vuelve a intentarlo. Conservamos lo que ingresaste.</target>
       </trans-unit>
+      <trans-unit id="personalPendingUpload" datatype="html">
+        <source>A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.</source>
+        <target>Un cambio anterior sigue sincronizándose. Vuelve a conectarte para terminar y luego inténtalo de nuevo. Conservamos lo que ingresaste.</target>
+      </trans-unit>
+      <trans-unit id="personalLedgerBusy" datatype="html">
+        <source>Another change is still saving. Try again in a moment.</source>
+        <target>Hay otro cambio que aún se está guardando. Inténtalo de nuevo en un momento.</target>
+      </trans-unit>
       <trans-unit id="personalSaveError" datatype="html">
         <source>Couldn’t save the change. Check the ledger and try again.</source>
         <target>No se pudo guardar el cambio. Revisa el registro y vuelve a intentarlo.</target>

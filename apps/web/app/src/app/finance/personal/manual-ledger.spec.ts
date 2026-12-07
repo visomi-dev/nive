@@ -11,6 +11,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import { PendingUploadError } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
 
 import { Accounts } from './accounts/accounts';
@@ -145,10 +146,14 @@ it('clears account entry fields, retains its selected currency, and announces an
   expect(document.activeElement?.id).toBe('personal-account-name');
 });
 
-it.each(['locked', 'revision-conflict'] as const)('keeps the account draft after a %s write', async (code) => {
+it.each([
+  { error: new VaultError('locked'), message: 'Couldn’t save' },
+  { error: new VaultError('revision-conflict'), message: 'The ledger changed on another device' },
+  { error: new PendingUploadError(), message: 'A previous change is still syncing' },
+])('keeps the account draft and shows "$message" when a write is blocked', async ({ error, message }) => {
   const { fixture, host, fill, submit, ledger, update, value } = setup(Accounts, localDate());
 
-  update.mockRejectedValueOnce(new VaultError(code));
+  update.mockRejectedValueOnce(error);
   fill('personal-account-name', '  Synthetic conflict  ');
   fill('personal-account-currency', 'USD');
   fill('personal-account-opening', ' 4.50 ');
@@ -161,9 +166,7 @@ it.each(['locked', 'revision-conflict'] as const)('keeps the account draft after
   expect(value('personal-account-currency')).toBe('USD');
   expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
   expect(ledger().accounts).toHaveLength(2);
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-    code === 'revision-conflict' ? 'ledger changed' : 'Couldn’t save',
-  );
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(message);
 });
 
 it('keeps account entry when validation fails or the vault is unavailable for writing', async () => {
@@ -405,6 +408,51 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
   await fixture.whenStable();
 
   expect(ledger().movements[0].movement).toMatchObject({ amountMinor: '1500', note: 'Synced note' });
+});
+
+it('keeps an approved movement edit and shows an error when another save is still running', async () => {
+  const { fixture, host, button, fill, submit, dialog, update, value } = setup(Movements, '2024-01-20');
+  const changes = TestBed.inject(LedgerChanges);
+
+  button('Edit').click();
+
+  await fixture.whenStable();
+
+  fill('personal-edit-amount', '15');
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  let releaseSave!: () => void;
+  const saving = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+
+  update.mockReturnValueOnce(saving);
+  const inFlight = changes.save({ kind: 'rename_account', accountId, name: 'Synthetic renamed account' });
+
+  try {
+    await vi.waitFor(() => expect(changes.busy()).toBe(true));
+
+    const confirm = vi.fn(async () => true);
+
+    await expect(changes.save({ kind: 'void_transaction', movementId }, confirm)).resolves.toBeNull();
+
+    expect(confirm).not.toHaveBeenCalled();
+
+    button('Save changes', dialog()!).click();
+
+    await vi.waitFor(() =>
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Another change is still saving'),
+    );
+
+    expect(value('personal-edit-amount')).toBe('15');
+    expect(update).toHaveBeenCalledOnce();
+  } finally {
+    releaseSave();
+
+    await inFlight;
+  }
 });
 
 it('retains a new movement draft when the vault reports a revision conflict', async () => {

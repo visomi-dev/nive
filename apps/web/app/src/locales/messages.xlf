@@ -4614,6 +4614,20 @@
       <trans-unit id="personalRetryChange" datatype="html">
         <source>The ledger changed on another device. Review the ledger and try again. Your form entries are still here.</source>
       </trans-unit>
+      <trans-unit id="personalPendingUpload" datatype="html">
+        <source>A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalLedgerBusy" datatype="html">
+        <source>Another change is still saving. Try again in a moment.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/ledger-changes.ts</context>
+          <context context-type="linenumber">25</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="personalSaveError" datatype="html">
         <source>Couldn’t save the change. Check the ledger and try again.</source>
       </trans-unit>

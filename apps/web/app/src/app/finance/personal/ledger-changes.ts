@@ -5,6 +5,7 @@ import { applyFinanceOperation, classifyFinanceChange, type FinanceOperation, ty
 import { VaultError } from '@visomi-stack/shared-db';
 import { filter, firstValueFrom } from 'rxjs';
 
+import { PendingUploadError } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultErrorCode } from '../../shared/vault/vault-messages';
 
@@ -14,6 +15,14 @@ import { localDate } from './ledger-view';
 export function ledgerChangeError(error: unknown): string {
   if (vaultErrorCode(error) === 'revision-conflict') {
     return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
+  }
+
+  if (error instanceof PendingUploadError) {
+    return $localize`:@@personalPendingUpload:A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.`;
+  }
+
+  if (error instanceof Error && error.message === 'ledger_busy') {
+    return $localize`:@@personalLedgerBusy:Another change is still saving. Try again in a moment.`;
   }
 
   if (error instanceof Error && error.message === 'carryover_stale') {
@@ -68,7 +77,7 @@ export class LedgerChanges {
     }
 
     if (this.busy()) {
-      return null;
+      throw new Error('ledger_busy');
     }
 
     this.writing.set(true);
