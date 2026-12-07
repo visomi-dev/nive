@@ -1,42 +1,31 @@
+import { randomBytes } from 'node:crypto';
 import { unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
 
-import { devices, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { ensureAppWorkerControlsPage } from '../support/app-worker';
 
 import { expect, logout, signup, test as authTest } from './support/fixtures';
 import { createLedgerAccount, ledgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
-import { offlineReloadUserAgentSuffix } from './support/network-gate';
+import { offlineBrowserCookie, offlineGatePath } from './support/network-gate';
 
 const account = 'Synthetic cash for offline reload';
 const category = 'Synthetic books after offline reload';
 const note = 'Synthetic expense saved after an offline reload';
 const pin = '048261';
-const offlineFirefoxUserAgent = `${devices['Desktop Firefox'].userAgent}${offlineReloadUserAgentSuffix}`;
 
 const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }>({
-  launchOptions: async ({ browserName, launchOptions }, use) => {
-    // Firefox worker requests use the browser preference instead of the context override.
-    await use(
-      browserName === 'firefox'
-        ? {
-            ...launchOptions,
-            firefoxUserPrefs: {
-              ...launchOptions.firefoxUserPrefs,
-              'general.useragent.override': offlineFirefoxUserAgent,
-            },
-          }
-        : launchOptions,
-    );
-  },
-  userAgent: async ({ browserName, userAgent }, use) => {
-    await use(browserName === 'firefox' ? offlineFirefoxUserAgent : userAgent);
-  },
-  setOffline: async ({ browserName, context }, use) => {
+  setOffline: async ({ baseURL, browserName, context, request }, use) => {
     // Firefox can leave worker-owned network requests online during context emulation.
-    const gate = browserName === 'firefox' ? join(process.env['E2E_TELEMETRY_DIR']!, 'network-offline') : undefined;
+    const marker = browserName === 'firefox' ? randomBytes(16).toString('hex') : undefined;
+    const gate = marker ? offlineGatePath(process.env['E2E_TELEMETRY_DIR']!, marker) : undefined;
     let closed = false;
+
+    if (marker) {
+      await context.addCookies([
+        { name: offlineBrowserCookie, value: marker, url: new URL('/', baseURL).href, httpOnly: true },
+      ]);
+    }
 
     try {
       await use(async (offline) => {
@@ -47,6 +36,17 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
         }
 
         await context.setOffline(offline);
+
+        if (!gate || !offline) {
+          return;
+        }
+
+        // The context's API client shares its cookies and bypasses browser offline emulation.
+        await expect(context.request.get('/api/')).rejects.toThrow(/socket hang up|ECONNRESET/);
+
+        const online = await request.get('/api/');
+
+        expect(online.ok()).toBe(true);
       });
     } finally {
       if (gate && closed) {
