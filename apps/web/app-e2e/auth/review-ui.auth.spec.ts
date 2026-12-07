@@ -43,7 +43,7 @@ test(
 
     await expect(brand).toHaveAttribute('href', '/app/en/home');
 
-    await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Vault']);
+    await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
 
     await expect(navigation.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
