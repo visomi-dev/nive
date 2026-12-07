@@ -6,6 +6,7 @@ import {
   carryoverProposal,
   changePlanDigest,
   changePlanSchema,
+  dailySummarySchema,
   financeOperation,
   importInput,
   importPlanDigest,
@@ -30,6 +31,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
   z.strictObject({ query: z.literal('carryovers') }),
   z.strictObject({ query: z.literal('summary'), month: period.optional() }),
+  z.strictObject({ query: z.literal('daily-summary') }),
 ]);
 
 export const readFinanceCommand = z.strictObject({ kind: z.literal('finance-read'), read: financeQuery });
@@ -58,6 +60,7 @@ export const financeData = z.union([
     plan: changePlanSchema.nullable(),
   }),
   z.strictObject({ summary: summarySchema }),
+  z.strictObject({ dailySummary: dailySummarySchema }),
   z.strictObject({ results: z.array(writeReference) }),
 ]);
 

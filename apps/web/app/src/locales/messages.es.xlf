@@ -2826,6 +2826,58 @@
         <source>Budget or spending data changed. Review the latest carryover proposal.</source>
         <target>El presupuesto o los gastos cambiaron. Revisa la propuesta de traslado actualizada.</target>
       </trans-unit>
+      <trans-unit id="personalToday" datatype="html">
+        <source>Today</source>
+        <target>Hoy</target>
+      </trans-unit>
+      <trans-unit id="todayAccounts" datatype="html">
+        <source>In your accounts</source>
+        <target>En tus cuentas</target>
+      </trans-unit>
+      <trans-unit id="todayAvailable" datatype="html">
+        <source>Available to spend</source>
+        <target>Disponible para gastar</target>
+      </trans-unit>
+      <trans-unit id="todayOverBudget" datatype="html">
+        <source> Over budget by <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;whitespace-nowrap tabular-nums&quot;&gt;"/> <x id="INTERPOLATION" equiv-text="{{ line.overspentMinor | ledgerMoney: line.currency }}"/> <x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
+        <target>Te pasaste por <x id="START_TAG_SPAN"/><x id="INTERPOLATION"/><x id="CLOSE_TAG_SPAN"/></target>
+      </trans-unit>
+      <trans-unit id="todayPeriodRange" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ period.start | ledgerDate }}"/> to <x id="INTERPOLATION_1" equiv-text="{{ period.end | ledgerDate }}"/> </source>
+        <target><x id="INTERPOLATION"/> al <x id="INTERPOLATION_1"/></target>
+      </trans-unit>
+      <trans-unit id="todayNoBudget" datatype="html">
+        <source>No budget for today’s period.</source>
+        <target>No hay presupuesto para el periodo de hoy.</target>
+      </trans-unit>
+      <trans-unit id="todayPending" datatype="html">
+        <source>Pending</source>
+        <target>Pendiente</target>
+      </trans-unit>
+      <trans-unit id="todayCarryovers" datatype="html">
+        <source> <x id="ICU" equiv-text="{data.pending, plural, =1 {1 carryover to review} other {{{ data.pending }} carryovers to review}}" xid="5481951692693622825"/> </source>
+        <target><x id="ICU"/></target>
+      </trans-unit>
+      <trans-unit id="6063928530871688887" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 carryover to review} other {<x id="INTERPOLATION"/> carryovers to review}}</source>
+        <target>{VAR_PLURAL, plural, =1 {1 traslado de saldo por revisar} other {<x id="INTERPOLATION"/> traslados de saldo por revisar}}</target>
+      </trans-unit>
+      <trans-unit id="todayBackupPending" datatype="html">
+        <source>Saved on this device, waiting for backup.</source>
+        <target>Se guardó en este dispositivo y está pendiente de respaldarse.</target>
+      </trans-unit>
+      <trans-unit id="todayRecent" datatype="html">
+        <source>Recent movements</source>
+        <target>Movimientos recientes</target>
+      </trans-unit>
+      <trans-unit id="todayAllMovements" datatype="html">
+        <source> All movements </source>
+        <target>Todos los movimientos</target>
+      </trans-unit>
+      <trans-unit id="todaySummaryError" datatype="html">
+        <source>Couldn’t load today’s summary.</source>
+        <target>No se pudo cargar el resumen de hoy.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

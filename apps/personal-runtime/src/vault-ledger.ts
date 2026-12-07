@@ -8,6 +8,7 @@ import {
   changePlanDigest,
   changePlanSummary,
   classifyFinanceChange,
+  dailySummary,
   importPlanDigest,
   listMovements,
   localCalendarDate,
@@ -187,6 +188,14 @@ export class VaultLedger {
           status: 'ok',
           data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
         });
+      case 'daily-summary': {
+        const summary = await dailySummary(ledger, localCalendarDate(new Date()));
+
+        return financeReply.parse({
+          status: 'ok',
+          data: { dailySummary: summary },
+        });
+      }
     }
   }
 

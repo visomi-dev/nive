@@ -127,6 +127,10 @@
   </section>
 
   @if (store.ledger()) {
+    @if (!setup() && !webSetup()) {
+      <app-today-summary />
+    }
+
     @if (importResult(); as result) {
       <section appUI="card" layout="plain" class="space-y-3" aria-labelledby="import-result-title">
         <h2 appUI appNavigationHeading [appHeadingFocus]="true" id="import-result-title" i18n="@@onboardingImportSaved">

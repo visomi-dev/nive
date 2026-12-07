@@ -249,6 +249,7 @@ Schema errors also return `field`. Prompts and review text go to stderr when usi
 | `nive budget set`       | `--account <id> --category <name> --limit-minor <amount>` with `--period-kind <kind> --period-start YYYY-MM-DD` or `--month YYYY-MM`. Repeat `--month` for a reviewed batch. Supports `--basis-month YYYY-MM` and `--plan-out <file.json>`. |
 | `nive budget carryover` | `[--plan-out <file.json>]`. Returns reviewable calculations and, in JSON mode, a plan when proposals are pending.                                                                                                                           |
 | `nive summary`          | `[--month YYYY-MM]`. Defaults to the current local month and returns all-date balances and the chosen month's income and expenses by currency                                                                                               |
+| `nive summary --today`  | Active account balances and current budget amounts by currency, pending carryover count, and up to five recent movements.                                                                                                                   |
 | `nive import`           | `--batch <file.json>` with optional `--plan-out <file.json>`. See [Personal finance imports](personal-import.md).                                                                                                                           |
 | `nive apply`            | `--plan <file.json>`. Displays the ordered changes and digest, then asks `[y/N]` on the TTY. Redirected stdin cannot approve                                                                                                                |
 
@@ -316,6 +317,7 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |
 | `nive_categorize_transaction` | `requestId`, `movementId`, and `category` (use `null` to clear)                                                                                   |
 | `nive_summary`                | Optional `month`                                                                                                                                  |
+| `nive_daily_summary`          | Empty input. Returns the same view as `nive summary --today`.                                                                                     |
 | `nive_list_budgets`           | Optional `periodKind` and `date`, or legacy monthly selector `month`.                                                                             |
 | `nive_set_budget`             | `requestId` and a `budget` with account, category, period, exact limit and basis.                                                                 |
 | `nive_propose_carryovers`     | Empty input. Returns the calculations and unapplied plan.                                                                                         |

@@ -74,6 +74,12 @@ const tools = new Map(
       true,
       ({ month }) => ({ kind: 'finance-read', read: { query: 'summary', month } }),
     ),
+    nive_daily_summary: financeTool(
+      'Read today’s active account balances, available or overspent amounts and budget periods by currency, count of carryovers awaiting review, and up to five recent non-void movements. Uses the local date. Amounts are exact minor-unit strings.',
+      z.strictObject({}),
+      true,
+      () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),
+    ),
     nive_list_budgets: financeTool(
       'Read planned, spent, approved carryover and available amounts by account and category for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
       budgetSelection,

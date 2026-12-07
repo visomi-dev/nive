@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 import {
   addAccount,
+  budgetPeriodContaining,
   carryoverExplanation,
   changePlanDigest,
   emptyLedger,
@@ -12,6 +13,7 @@ import {
   importInput,
   importPlanDigest,
   importPlanSchema,
+  localCalendarDate,
   postMovement,
   proposeCarryovers,
   setBudget,
@@ -220,6 +222,59 @@ it('routes period budget commands and reviews the exact carryover calculation be
 
   expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({ message: expect.stringContaining(explanation) });
   expect(invoke).not.toHaveBeenCalled();
+});
+
+it('reads the same Today summary in the vault, CLI output and MCP without an approval callback', async () => {
+  const head: MembershipHead = {
+    ownerId: accountId,
+    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
+    members: new Map(),
+    previouslyEnrolled: new Set(),
+    rotating: false,
+  };
+  const custody = { binding: { key: head.key } } as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, head, {} as VaultHttp, signal);
+  const date = localCalendarDate(new Date());
+  const period = budgetPeriodContaining('monthly', date);
+  const account = { name: 'Synthetic cash', currency: 'MXN' as const, openingMinor: '1000' };
+  const ledger = setBudget(
+    postMovement(
+      addAccount(emptyLedger(), accountId, account),
+      movementId,
+      { kind: 'expense', accountId, amountMinor: '250', date, note: 'Synthetic books' },
+      'Books',
+    ),
+    { accountId, month: date.slice(0, 7), category: 'Books', limitMinor: '200', basisMonths: [] },
+  );
+
+  vi.spyOn(vault, 'read').mockResolvedValue(ledger);
+
+  const query = { query: 'daily-summary' } as const;
+  const reply = await vault.query(query);
+  const invoke = vi.fn<typeof callVault>().mockResolvedValue(reply);
+
+  expect(parse('summary', '--today', '--json')).toEqual({ json: true, read: query });
+  expect(parse('summary', '--month', '2026-02')).toMatchObject({ read: { query: 'summary', month: '2026-02' } });
+  expect(() => parse('summary', '--today', '--month', '2026-02')).toThrow(expect.objectContaining({ field: 'month' }));
+  expect(reply).toMatchObject({
+    status: 'ok',
+    data: {
+      dailySummary: {
+        balances: [{ currency: 'MXN', balanceMinor: '750' }],
+        available: [{ periods: [period], availableMinor: '0', overspentMinor: '50' }],
+        pending: 0,
+        recent: [{ id: movementId, note: 'Synthetic books' }],
+      },
+    },
+  });
+  expect(formatFinanceResult(reply, false)).toContain('Over budget by MXN 0.50');
+  expect(formatFinanceResult(reply, false)).toContain('expense · Synthetic books · MXN 2.50 · Synthetic cash · Books');
+  expect(JSON.parse(formatFinanceResult(reply, true))).toEqual(reply);
+
+  await expect(runFinanceTool('nive_daily_summary', {}, '/synthetic', signal, invoke)).resolves.toEqual(reply);
+
+  expect(invoke).toHaveBeenCalledExactlyOnceWith('/synthetic', { kind: 'finance-read', read: query }, signal);
 });
 
 const importRow = {

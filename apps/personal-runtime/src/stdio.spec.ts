@@ -28,6 +28,7 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_apply_plan',
       'nive_bootstrap',
       'nive_categorize_transaction',
+      'nive_daily_summary',
       'nive_edit_transaction',
       'nive_list_accounts',
       'nive_list_budgets',
