@@ -194,6 +194,8 @@
 
     @if (!setup() && !webSetup()) {
       <app-personal-budgets [imported-period]="importedPeriod()" />
+
+      <app-personal-shopping />
     }
 
     <app-personal-movements [hidden]="!!setup() || webStep() === 'account'" [(month)]="month" />

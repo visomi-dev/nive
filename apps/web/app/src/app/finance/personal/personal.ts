@@ -27,6 +27,7 @@ import { LedgerChanges } from './ledger-changes';
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
 import { LedgerStore } from './ledger-store';
+import { Shopping } from './shopping/shopping';
 import { TodaySummary } from './today/today-summary';
 
 @Component({
@@ -35,6 +36,7 @@ import { TodaySummary } from './today/today-summary';
     TodaySummary,
     Accounts,
     Budgets,
+    Shopping,
     Movements,
     LocalImport,
     BringMovements,

@@ -1,3 +1,4 @@
+import { maxShoppingItems, maxShoppingLists } from '@nive/finance';
 import { type z } from 'zod';
 
 export const financeErrors = new Map([
@@ -36,6 +37,14 @@ export const financeErrors = new Map([
   ['budget_basis_invalid', 'Use unique prior basis months with observed expenses in the budget category.'],
   ['budget_period_conflict', 'Use the existing period kind for this account and category.'],
   ['carryover_stale', 'Budget or spending data changed. Request and review a new carryover proposal.'],
+  ['shopping_list_duplicate', 'This listId is already in use. Choose a new UUID.'],
+  ['shopping_list_missing', 'Invalid listId. List shopping lists and use an existing list ID.'],
+  ['shopping_list_archived', 'The shopping list is archived. Choose an active list.'],
+  ['shopping_list_limit', `The vault can hold up to ${maxShoppingLists} shopping lists, including archived lists.`],
+  ['shopping_item_duplicate', 'This itemId is already in use in the list. Choose a new UUID.'],
+  ['shopping_item_limit', `A shopping list can hold up to ${maxShoppingItems} items, including purchased items.`],
+  ['shopping_item_missing', 'Invalid itemId. Use an item from the selected shopping list.'],
+  ['shopping_item_purchased', 'The item already belongs to a recorded purchase. Select pending items.'],
 ]);
 
 export class InvalidFinanceInput extends Error {

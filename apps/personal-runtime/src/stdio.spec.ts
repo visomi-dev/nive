@@ -28,15 +28,19 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_apply_plan',
       'nive_bootstrap',
       'nive_categorize_transaction',
+      'nive_create_shopping_list',
       'nive_daily_summary',
       'nive_edit_transaction',
       'nive_list_accounts',
       'nive_list_budgets',
+      'nive_list_shopping',
       'nive_list_transactions',
       'nive_prepare_import',
       'nive_propose_carryovers',
+      'nive_record_purchase',
       'nive_set_budget',
       'nive_summary',
+      'nive_update_shopping_list',
     ]);
 
     await expect(client.callTool({ name: 'nive_prepare_import', arguments: { groups: [] } })).resolves.toMatchObject({

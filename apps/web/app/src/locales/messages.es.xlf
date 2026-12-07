@@ -2878,6 +2878,142 @@
         <source>Couldn’t load today’s summary.</source>
         <target>No se pudo cargar el resumen de hoy.</target>
       </trans-unit>
+      <trans-unit id="shoppingListLimit" datatype="html">
+        <source>The vault can hold up to <x id="limit" equiv-text="maxShoppingLists"/> shopping lists, including archived lists.</source>
+        <target>La bóveda admite hasta <x id="limit" equiv-text="maxShoppingLists"/> listas de compras, incluidas las archivadas.</target>
+      </trans-unit>
+      <trans-unit id="shoppingItemLimit" datatype="html">
+        <source>A shopping list can hold up to <x id="limit" equiv-text="maxShoppingItems"/> items, including purchased items.</source>
+        <target>Cada lista admite hasta <x id="limit" equiv-text="maxShoppingItems"/> artículos, incluidos los comprados.</target>
+      </trans-unit>
+      <trans-unit id="shoppingHeading" datatype="html">
+        <source>Shopping lists</source>
+        <target>Listas de compras</target>
+      </trans-unit>
+      <trans-unit id="shoppingCreateList" datatype="html">
+        <source>Create list</source>
+        <target>Crear lista</target>
+      </trans-unit>
+      <trans-unit id="shoppingListName" datatype="html">
+        <source>List name</source>
+        <target>Nombre de la lista</target>
+      </trans-unit>
+      <trans-unit id="shoppingAccount" datatype="html">
+        <source>Shopping account</source>
+        <target>Cuenta para la compra</target>
+      </trans-unit>
+      <trans-unit id="shoppingChooseAccount" datatype="html">
+        <source>Choose an account</source>
+        <target>Elige una cuenta</target>
+      </trans-unit>
+      <trans-unit id="shoppingAccountArchived" datatype="html">
+        <source>Account archived</source>
+        <target>Cuenta archivada</target>
+      </trans-unit>
+      <trans-unit id="shoppingEstimated" datatype="html">
+        <source>Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></source>
+        <target>Estimado <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingAvailable" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}"/> available in this budget </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}"/> disponibles en este presupuesto</target>
+      </trans-unit>
+      <trans-unit id="shoppingOver" datatype="html">
+        <source>Estimate over by <x id="INTERPOLATION" equiv-text="{{ over | ledgerMoney: list.currency }}"/></source>
+        <target>El estimado excede lo disponible por <x id="INTERPOLATION" equiv-text="{{ over | ledgerMoney: list.currency }}"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingNoBudget" datatype="html">
+        <source>No budget for this period</source>
+        <target>No hay presupuesto para este periodo</target>
+      </trans-unit>
+      <trans-unit id="shoppingPending" datatype="html">
+        <source>Pending items</source>
+        <target>Artículos pendientes</target>
+      </trans-unit>
+      <trans-unit id="shoppingRemove" datatype="html">
+        <source>Remove</source>
+        <target>Quitar</target>
+      </trans-unit>
+      <trans-unit id="shoppingNoPending" datatype="html">
+        <source>No pending items.</source>
+        <target>No hay artículos pendientes.</target>
+      </trans-unit>
+      <trans-unit id="shoppingRecordPurchase" datatype="html">
+        <source>Record purchase</source>
+        <target>Registrar compra</target>
+      </trans-unit>
+      <trans-unit id="shoppingAddItem" datatype="html">
+        <source> Add item </source>
+        <target>Agregar artículo</target>
+      </trans-unit>
+      <trans-unit id="shoppingRenameList" datatype="html">
+        <source> Rename list </source>
+        <target>Cambiar nombre de la lista</target>
+      </trans-unit>
+      <trans-unit id="shoppingArchiveList" datatype="html">
+        <source> Archive list </source>
+        <target>Archivar lista</target>
+      </trans-unit>
+      <trans-unit id="shoppingItemName" datatype="html">
+        <source>Item name</source>
+        <target>Nombre del artículo</target>
+      </trans-unit>
+      <trans-unit id="shoppingItemEstimate" datatype="html">
+        <source>Estimated amount (optional)</source>
+        <target>Monto estimado (opcional)</target>
+      </trans-unit>
+      <trans-unit id="shoppingPurchaseItems" datatype="html">
+        <source>Items in this purchase</source>
+        <target>Artículos de esta compra</target>
+      </trans-unit>
+      <trans-unit id="shoppingActualTotal" datatype="html">
+        <source>Actual total</source>
+        <target>Total pagado</target>
+      </trans-unit>
+      <trans-unit id="shoppingOptionalNote" datatype="html">
+        <source>Note (optional)</source>
+        <target>Nota (opcional)</target>
+      </trans-unit>
+      <trans-unit id="shoppingPurchases" datatype="html">
+        <source>Purchases</source>
+        <target>Compras</target>
+      </trans-unit>
+      <trans-unit id="shoppingViewMovements" datatype="html">
+        <source> View movements </source>
+        <target>Ver movimientos</target>
+      </trans-unit>
+      <trans-unit id="shoppingEmpty" datatype="html">
+        <source>No shopping lists yet.</source>
+        <target>Todavía no hay listas de compras.</target>
+      </trans-unit>
+      <trans-unit id="shoppingListInvalid" datatype="html">
+        <source>Enter a list name, an account and a category.</source>
+        <target>Escribe un nombre para la lista y una categoría, y elige una cuenta.</target>
+      </trans-unit>
+      <trans-unit id="shoppingListCreated" datatype="html">
+        <source>Shopping list created.</source>
+        <target>Se creó la lista de compras.</target>
+      </trans-unit>
+      <trans-unit id="shoppingNameInvalid" datatype="html">
+        <source>Enter a name of up to 80 characters.</source>
+        <target>Escribe un nombre de hasta 80 caracteres.</target>
+      </trans-unit>
+      <trans-unit id="shoppingListSaved" datatype="html">
+        <source>Shopping list updated.</source>
+        <target>Se actualizó la lista de compras.</target>
+      </trans-unit>
+      <trans-unit id="shoppingPurchaseInvalid" datatype="html">
+        <source>Select pending items and enter a valid purchase date.</source>
+        <target>Selecciona los artículos pendientes e ingresa una fecha de compra válida.</target>
+      </trans-unit>
+      <trans-unit id="shoppingPurchaseSaved" datatype="html">
+        <source>Purchase recorded.</source>
+        <target>Se registró la compra.</target>
+      </trans-unit>
+      <trans-unit id="shoppingAmountInvalid" datatype="html">
+        <source>Enter a positive amount for this currency.</source>
+        <target>Ingresa un monto positivo en esta moneda.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

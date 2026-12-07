@@ -208,6 +208,14 @@ it('routes the Today summary through the authenticated finance CLI', async () =>
   });
 });
 
+it('routes shopping reads through the authenticated CLI', async () => {
+  await expect(run('shopping', 'list', '--prefix', 'Note', '--json')).rejects.toMatchObject({
+    code: 1,
+    stdout: expect.stringContaining('"error":"login_required"'),
+    stderr: '',
+  });
+});
+
 it('uses the WebSocket notification to reconcile approval', async () => {
   approvalStatus = 'pending';
   realtime = new Server(server, { transports: ['websocket'] });

@@ -1,0 +1,156 @@
+import { randomUUID } from 'node:crypto';
+
+import { addAccount, emptyLedger, type Ledger } from '@nive/finance';
+import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
+import { expect, it, vi } from 'vitest';
+
+import { formatFinanceResult, parseFinanceArgs } from './finance-cli';
+import { financeFailure } from './finance-errors';
+import { runFinanceTool } from './finance-mcp';
+import type { RuntimeCustody } from './vault-custody';
+import type { VaultHttp } from './vault-http';
+import { VaultLedger } from './vault-ledger';
+import type { callVault } from './vault-socket';
+import type { FileVaultStorage } from './vault-storage';
+
+const accountId = '10000000-0000-4000-8000-000000000001';
+const movementId = '10000000-0000-4000-8000-000000000002';
+const requestId = '10000000-0000-4000-8000-000000000003';
+const parse = (...args: string[]) => parseFinanceArgs(args, () => requestId);
+const signal = new AbortController().signal;
+
+it('routes shopping through CLI and MCP and writes one backdated expense on retry', async () => {
+  const head: MembershipHead = {
+    ownerId: accountId,
+    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
+    members: new Map(),
+    previouslyEnrolled: new Set(),
+    rotating: false,
+  };
+  const custody = { binding: { key: head.key } } as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, head, {} as VaultHttp, signal);
+  const listId = randomUUID();
+  const itemId = randomUUID();
+  const date = '2024-01-05';
+  let ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+
+  vi.spyOn(vault, 'read').mockImplementation(async () => ledger);
+  const write = vi
+    .spyOn(vault as unknown as { write: (head: MembershipHead, ledger: Ledger) => Promise<void> }, 'write')
+    .mockImplementation(async (_head, updated) => {
+      ledger = updated;
+    });
+  const invoke = vi.fn<typeof callVault>().mockImplementation(async (_directory, command) => {
+    if (command.kind === 'finance-read') {
+      return vault.query(command.read);
+    }
+
+    if (command.kind === 'finance-write') {
+      return vault.change(head, { requestId: command.requestId, operations: [command.operation] });
+    }
+
+    throw new Error('unexpected_command');
+  });
+  const list = { name: 'Synthetic shopping', accountId, category: 'Books' };
+  const change = { action: 'add_item', itemId, item: { name: 'Notebook', estimateMinor: '700' } };
+  const purchase = { listId, itemIds: [itemId], amountMinor: '675', date, movementId };
+  const query = { query: 'shopping', prefix: 'Note' } as const;
+  const call = (name: string, input: unknown) => runFinanceTool(name, input, '/synthetic', signal, invoke);
+
+  expect(parse('shopping', 'list', '--prefix', 'Note', '--json')).toEqual({ json: true, read: query });
+  expect(parse('shopping', 'create', '--name', list.name, '--account', accountId, '--category', 'Books')).toMatchObject(
+    {
+      plan: { requestId, operations: [{ kind: 'create_shopping_list', list }] },
+    },
+  );
+  expect(
+    parse(
+      'shopping',
+      'edit',
+      '--id',
+      listId,
+      '--action',
+      'add-item',
+      '--item',
+      itemId,
+      '--name',
+      'Notebook',
+      '--estimate-minor',
+      '700',
+    ),
+  ).toMatchObject({ plan: { operations: [{ kind: 'update_shopping_list', listId, change }] } });
+  expect(
+    parse(
+      'shopping',
+      'purchase',
+      '--id',
+      listId,
+      '--item',
+      itemId,
+      '--item',
+      movementId,
+      '--amount-minor',
+      '675',
+      '--date',
+      date,
+      '--plan-out',
+      'review.json',
+    ),
+  ).toMatchObject({
+    planOut: 'review.json',
+    plan: {
+      operations: [{ kind: 'record_purchase', listId, itemIds: [itemId, movementId], amountMinor: '675', date }],
+    },
+  });
+  expect(() => parse('shopping', 'purchase', '--id', listId, '--amount-minor', '675', '--date', date)).toThrow(
+    'invalid_input',
+  );
+
+  await expect(call('nive_create_shopping_list', { requestId: randomUUID(), listId, list })).resolves.toEqual({
+    status: 'applied',
+    data: { results: [{ listId }] },
+  });
+
+  await expect(call('nive_update_shopping_list', { requestId: randomUUID(), listId, change })).resolves.toEqual({
+    status: 'applied',
+    data: { results: [{ listId }] },
+  });
+
+  const pending = await call('nive_list_shopping', { prefix: 'Note' });
+
+  expect(pending).toMatchObject({
+    status: 'ok',
+    data: { shoppingLists: [{ id: listId, pendingItems: [{ id: itemId }], estimateMinor: '700' }], suggestions: [] },
+  });
+
+  const receipt = { status: 'applied', data: { results: [{ movementId }] } };
+
+  await expect(call('nive_record_purchase', { requestId, ...purchase })).resolves.toEqual(receipt);
+
+  await expect(call('nive_record_purchase', { requestId, ...purchase })).resolves.toEqual(receipt);
+
+  expect(write).toHaveBeenCalledTimes(3);
+  expect(ledger.movements).toHaveLength(1);
+
+  const result = await vault.query(query);
+
+  expect(result).toMatchObject({
+    status: 'ok',
+    data: {
+      shoppingLists: [{ id: listId, pendingItems: [], purchases: [{ movement: { id: movementId } }] }],
+      suggestions: [{ name: 'Notebook', currency: 'MXN', estimateMinor: '675' }],
+    },
+  });
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(result);
+
+  expect(formatFinanceResult(result, false)).toContain('Purchase · 2024-01-05 · MXN 6.75');
+});
+
+it.each([
+  ['shopping_list_limit', 'The vault can hold up to 100 shopping lists, including archived lists.'],
+  ['shopping_item_limit', 'A shopping list can hold up to 200 items, including purchased items.'],
+])('exposes %s as a finance error', (error, message) => {
+  expect(financeFailure(new Error(error))).toEqual({ error, message });
+});

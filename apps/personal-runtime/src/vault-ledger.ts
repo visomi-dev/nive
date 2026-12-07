@@ -14,6 +14,8 @@ import {
   localCalendarDate,
   previousFinanceWrite,
   proposeCarryovers,
+  shoppingListsView,
+  shoppingSuggestions,
   summarize,
   stageVaultImport,
   emptyLedger,
@@ -196,6 +198,14 @@ export class VaultLedger {
           data: { dailySummary: summary },
         });
       }
+      case 'shopping':
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            shoppingLists: shoppingListsView(ledger, localCalendarDate(new Date())),
+            suggestions: shoppingSuggestions(ledger, query.prefix),
+          },
+        });
     }
   }
 
