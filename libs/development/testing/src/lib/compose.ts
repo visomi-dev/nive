@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, readFile, readlink } from 'node:fs/promises';
+import { access, cp, lstat, readdir, readFile, readlink } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
@@ -57,34 +57,39 @@ export function testImageTag(root: string, app: TestCompose['app']) {
   return `${app}-${checkout}`;
 }
 
-async function buildSource(signal?: AbortSignal) {
-  const { stdout } = await execute('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-    cwd: workspaceRoot,
-    maxBuffer: 10 * 1024 * 1024,
-    signal,
-  });
-  const files = [...new Set(stdout.split('\0').filter(Boolean))].sort();
+async function buildSource(owner: TestCompose, signal?: AbortSignal) {
   const hash = createHash('sha256');
 
-  for (const file of files) {
+  async function addInput(root: string, file: string) {
     signal?.throwIfAborted();
-    const path = join(workspaceRoot, file);
-    const info = await lstat(path).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') {
-        throw error;
+    const path = join(root, file);
+    const info = await lstat(path);
+
+    if (info.isDirectory()) {
+      const children = await readdir(path);
+
+      for (const child of children.sort()) {
+        await addInput(root, join(file, child));
       }
-
-      // Deleted tracked files are still present in the index listing.
-      return undefined;
-    });
-
-    if (info?.isFile() || info?.isSymbolicLink()) {
-      const read = info.isSymbolicLink() ? readlink(path) : readFile(path);
-      const contents = await read;
+    } else if (info.isFile() || info.isSymbolicLink()) {
+      const input = info.isSymbolicLink() ? readlink(path) : readFile(path, { signal });
+      const contents = await input;
 
       hash.update(JSON.stringify([file, info.mode]));
       hash.update(createHash('sha256').update(contents).digest());
     }
+  }
+
+  await addInput(testAppBuildContext(owner), '.');
+
+  // The initializer still takes its migration files from the workspace context.
+  for (const file of [
+    'compose.yaml',
+    'compose.test.yaml',
+    'libs/backend/db/tools/migrate.mjs',
+    'libs/backend/db/src/lib/migrations',
+  ]) {
+    await addInput(workspaceRoot, file);
   }
 
   return hash.digest('hex');
@@ -92,7 +97,7 @@ async function buildSource(signal?: AbortSignal) {
 
 export async function prepareTestImages(owner: TestCompose, signal?: AbortSignal) {
   validateTestCompose(owner);
-  const source = await buildSource(signal);
+  const source = await buildSource(owner, signal);
   const tag = testImageTag(workspaceRoot, owner.app);
   const images = [`localhost/nive-test-database-init:${tag}`, `localhost/nive-test-app:${tag}`];
   const cached = await execute(
@@ -121,6 +126,60 @@ export function validateTestCompose(owner: TestCompose) {
   ) {
     throw new Error('isolated_compose_owner_invalid');
   }
+}
+
+function testAppBuildContext(owner: TestCompose) {
+  return join(owner.directory, 'app-build');
+}
+
+export async function prepareTestAppBuild(owner: TestCompose) {
+  validateTestCompose(owner);
+  const context = testAppBuildContext(owner);
+  const appRoot = owner.app === 'web-api' ? 'apps/web/api' : 'apps/web/gateway';
+  const copyOptions = { recursive: true, preserveTimestamps: true };
+  const entrypoints =
+    owner.app === 'web-api'
+      ? ['api/main.js']
+      : ['gateway/main.js', 'api/app.js', 'app/server/server.mjs', 'site/server/entry.mjs', 'realtime/app.js'];
+
+  for (const entrypoint of entrypoints) {
+    try {
+      await access(join(workspaceRoot, 'dist/apps/web', entrypoint));
+    } catch (error) {
+      process.stderr.write(`Cannot read E2E build artifacts. Run pnpm nx build ${owner.app}.\n`);
+
+      throw error;
+    }
+
+    const [app] = entrypoint.split('/');
+
+    await cp(join(workspaceRoot, 'dist/apps/web', app), join(context, 'prebuilt', app), copyOptions);
+  }
+
+  // Keep just the package inputs and the sources loaded by the test-only telemetry preload.
+  for (const file of [
+    '.dockerignore',
+    'Dockerfile',
+    'package.json',
+    'pnpm-lock.yaml',
+    'pnpm-workspace.yaml',
+    'patches',
+    'tsconfig.base.json',
+    `${appRoot}/tsconfig.json`,
+    `${appRoot}/tsconfig.spec.json`,
+    `${appRoot}/e2e/support/telemetry-preload.cjs`,
+    'libs/backend/shared/src',
+    'libs/backend/shared/tests/support/smtp.cjs',
+    'libs/development/testing/src/telemetry.ts',
+    'libs/development/testing/src/lib/playwright/support/telemetry.ts',
+    'libs/development/testing/src/lib/playwright/support/telemetry-exporters.ts',
+    'libs/web/backend/shared/src',
+    'libs/web/shared/observability/src',
+  ]) {
+    await cp(join(workspaceRoot, file), join(context, file), copyOptions);
+  }
+
+  return context;
 }
 
 export function runTestCompose(
@@ -159,6 +218,7 @@ export function runTestCompose(
         // Override ambient development settings; Compose must only reach this owned test database.
         COMPOSE_PROJECT_NAME: owner.project,
         APP_NAME: owner.app,
+        TEST_APP_BUILD_CONTEXT: testAppBuildContext(owner),
         TEST_IMAGE_TAG: testImageTag(workspaceRoot, owner.app),
         TEST_IMAGE_SOURCE: imageSource,
         TEST_FIXTURE_OWNER: JSON.stringify([hostname(), process.pid, owner.directory]),

@@ -54,6 +54,22 @@ function fixture() {
 }
 
 describe('reviewed import plans', () => {
+  it('imports both halves of a month as distinct budgets with historical evidence', async () => {
+    const { batch, review } = fixture();
+    const { month: _month, ...legacy } = review.budgets[0];
+    const budgets = ['2026-11-01', '2026-11-16'].map((periodStart) => ({
+      ...legacy,
+      periodKind: 'biweekly' as const,
+      periodStart,
+    }));
+    const updated = importInput.parse({ ...batch, groups: [{ ...batch.groups[0], budgets }] });
+    const digest = await importDigest(updated);
+    const saved = reviewImport(emptyLedger(), updated, digest, [{ ...review, budgets }]);
+
+    expect(saved.budgets.map(({ periodStart }) => periodStart)).toEqual(['2026-11-01', '2026-11-16']);
+    expect(saved.movements).toHaveLength(1);
+  });
+
   it('links an earlier invoice to its charge, retains evidence and budgets against settled spending', async () => {
     const { batch, review, bank } = fixture();
     const before = emptyLedger();

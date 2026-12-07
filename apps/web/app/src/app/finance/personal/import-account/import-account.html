@@ -16,11 +16,15 @@
     @for (line of draft().budgets; track $index) {
       @if (line.include) {
         <p>
-          <span i18n="@@importBudget">Monthly spending limit</span>
-          · {{ line.month }} · {{ line.category }} · {{ displayMinor(line.limitMinor) }} ·
-          <span i18n="@@importObserved">Observed spending</span>
-          ({{ line.months }}) ·
-          {{ displayMinor(spending(review.after, review.accountId, line.category, basis(line.months))) }}
+          <span i18n="@@budgetPlanned">Planned</span>
+          · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·
+          {{ displayMinor(line.limitMinor) }}
+          @if (line.months.trim()) {
+            ·
+            <span i18n="@@importObserved">Observed spending</span>
+            ({{ line.months }}) ·
+            {{ displayMinor(spending(review.after, review.accountId, line.category, basis(line.months))) }}
+          }
         </p>
       }
     }
@@ -113,7 +117,7 @@
 
       @for (line of data.budgets; track $index) {
         <fieldset class="grid gap-2 sm:grid-cols-3">
-          <legend i18n="@@importBudget">Monthly spending limit</legend>
+          <legend i18n="@@importSavedBudget">Budget plan</legend>
 
           <label>
             <input type="checkbox" [(ngModel)]="line.include" />
@@ -128,11 +132,19 @@
               <input appUI [(ngModel)]="line.category" required />
             </label>
 
-            <label>
-              <span i18n="@@personalSummaryMonth">Summary month</span>
+            @if (line.periodStart !== undefined) {
+              <label>
+                <span i18n="@@budgetPeriodStart">Period start</span>
 
-              <input appUI type="month" [(ngModel)]="line.month" required />
-            </label>
+                <input appUI type="date" [(ngModel)]="line.periodStart" required />
+              </label>
+            } @else {
+              <label>
+                <span i18n="@@personalSummaryMonth">Summary month</span>
+
+                <input appUI type="month" [(ngModel)]="line.month" required />
+              </label>
+            }
 
             <label>
               <span i18n="@@importLimitMinor">Period limit in minor units (replaces the current limit)</span>

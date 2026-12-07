@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { Card, Heading, LinkButton, Text } from '../../ui';
 
-export type ImportStep = 'choose' | 'local' | 'agent';
+export type ImportStep = 'choose' | 'local';
 
 @Component({
   selector: 'app-bring-movements',

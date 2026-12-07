@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -10,10 +12,10 @@ import { fileURLToPath } from 'node:url';
 import { bcrypt } from 'hash-wasm';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const engine = process.env.CONTAINER_ENGINE || 'docker';
+const engine = process.env.CONTAINER_ENGINE || (process.env.CI ? 'docker' : 'podman');
 const image = 'jaegertracing/jaeger:2.22.0@sha256:4d9387a02389204ef9a256cf291a36cfbae91983010e403b4d300202d07eff2a';
 const name = `visomi-jaeger-check-${randomUUID()}`;
-const volume = `${name}-data`;
+
 const configuration = await readFile(new URL('../../.railway/jaeger.yaml', import.meta.url), 'utf8');
 const marker = 'SYNTHETIC_PRIVATE_JAEGER_71d3';
 const password = 'synthetic-receiver-password';
@@ -25,11 +27,16 @@ const passwordHash = await bcrypt({
   outputType: 'encoded',
 });
 const htpasswd = `gateway:${passwordHash}`;
-const container = (...args) =>
-  execFileSync(engine, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const directory = await mkdtemp(join(tmpdir(), 'visomi-jaeger-'));
+const fixture = join(directory, 'compose.json');
+const compose = (...args) =>
+  execFileSync(engine, ['compose', '--project-name', name, '--file', fixture, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, JAEGER_CONFIG: configuration, JAEGER_HTPASSWD: htpasswd },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
 let child;
-let volumeCreated = false;
-let containerCreated = false;
+let fixtureWritten = false;
 
 async function eventually(work) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -86,6 +93,7 @@ async function startGateway(endpoint) {
         PORT: String(port),
         NODE_ENV: 'test',
         DATABASE_URL: '',
+        REALTIME_REDIS_URL: '',
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
@@ -141,32 +149,28 @@ async function startGateway(endpoint) {
 
 try {
   assert.match(configuration, /spans: 48h/);
-  container('volume', 'create', volume);
-  volumeCreated = true;
-  container(
-    'run',
-    '--detach',
-    '--name',
-    name,
-    '--user',
-    '0',
-    '--publish',
-    '127.0.0.1::4318',
-    '--publish',
-    '127.0.0.1::16686',
-    '--volume',
-    `${volume}:/badger`,
-    '--env',
-    `JAEGER_CONFIG=${configuration}`,
-    '--env',
-    `JAEGER_HTPASSWD=${htpasswd}`,
-    image,
-    '--config',
-    'env:JAEGER_CONFIG',
+
+  await writeFile(
+    fixture,
+    JSON.stringify({
+      services: {
+        jaeger: {
+          image,
+          command: ['--config', 'env:JAEGER_CONFIG'],
+          user: '0',
+          ports: ['127.0.0.1::4318', '127.0.0.1::16686'],
+          volumes: ['data:/badger'],
+          environment: ['JAEGER_CONFIG', 'JAEGER_HTPASSWD'],
+        },
+      },
+      volumes: { data: {} },
+    }),
   );
-  containerCreated = true;
-  const receiver = `http://${container('port', name, '4318/tcp')}`;
-  let query = `http://${container('port', name, '16686/tcp')}`;
+
+  fixtureWritten = true;
+  compose('up', '--detach');
+  const receiver = `http://${compose('port', 'jaeger', '4318')}`;
+  let query = `http://${compose('port', 'jaeger', '16686')}`;
 
   await eventually(async () => {
     const response = await fetch(`${query}/api/v3/services`);
@@ -271,6 +275,31 @@ try {
 
     assert.equal(performanceReport.status, 202);
   }
+  for (const activity of [
+    { kind: 'flow', flow: 'vault_unlock', outcome: 'success', durationMs: 10 },
+    {
+      kind: 'vault_phase',
+      phase: 'webauthn_result',
+      outcome: 'success',
+      temperature: 'cold',
+      prfOutputs: 'both',
+      durationMs: 5,
+    },
+    { kind: 'session_lost' },
+  ]) {
+    const response = await fetch(`${gateway.origin}/telemetry/activity`, {
+      method: 'POST',
+      headers: {
+        origin: gateway.origin,
+        'content-type': 'application/json',
+        'x-browser-telemetry': browserConfiguration.token,
+      },
+      body: JSON.stringify(activity),
+    });
+
+    assert.equal(response.status, 202);
+  }
+
   const logs = await gateway.stop();
   const verifiedApplications = new Set();
   const performanceApplications = new Set();
@@ -298,10 +327,21 @@ try {
     ]);
     verifyOperationalScopes(trace.scopeSpans, verifiedApplications, performanceApplications);
   }
+  const report = execFileSync(process.execPath, ['--import', 'tsx', 'tools/deployment/telemetry-report.mjs'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { JAEGER_QUERY_URL: query },
+  });
+
+  assert.match(report, /flow vault_unlock \| 1 \| 0.0% \| 0 \| 10.0 \| 10.0/);
+  assert.match(report, /phase webauthn_result \| 1/);
+  assert.match(report, /signal auth.session.lost \| 1/);
+  assert.match(report, /operation auth.session.read \| 1 \| 100.0%/);
+  assert.ok(!report.includes(marker));
   assert.deepEqual([...verifiedApplications].sort(), ['web-app', 'web-site']);
   assert.deepEqual([...performanceApplications].sort(), ['web-app', 'web-site']);
   assert.ok(logs.some((log) => log.event === 'job.execute' && log.outcome === 'job_failed'));
-  container('stop', '--time', '10', name);
+  compose('stop', '--timeout', '10', 'jaeger');
   const unavailable = await startGateway(receiver);
 
   const availableResponse = await fetch(`${unavailable.origin}/api/`);
@@ -310,10 +350,10 @@ try {
 
   await unavailable.stop(false);
 
-  container('start', name);
+  compose('start', 'jaeger');
 
-  // Docker may assign a new ephemeral host port when the same container starts again.
-  query = `http://${container('port', name, '16686/tcp')}`;
+  // Compose may assign a new ephemeral host port after a restart.
+  query = `http://${compose('port', 'jaeger', '16686')}`;
 
   await eventually(() => readTrace(logs[0].traceId));
 
@@ -324,13 +364,11 @@ try {
   child?.kill('SIGKILL');
 
   try {
-    if (containerCreated) {
-      container('rm', '--force', name);
+    if (fixtureWritten) {
+      compose('down', '--volumes');
     }
   } finally {
-    if (volumeCreated) {
-      container('volume', 'rm', volume);
-    }
+    await rm(directory, { recursive: true, force: true });
   }
 }
 

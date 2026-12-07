@@ -9,7 +9,7 @@ const id = 'a'.repeat(64);
 const assets = [{ path: '/_astro/synthetic.js', id }];
 const config = { token: 'synthetic-report-token', assets };
 
-function fixture(configuration: unknown = config, automatic = true) {
+function fixture(configuration: unknown = config, automatic = true, application: 'web-site' | 'web-app' = 'web-site') {
   const host = new EventTarget();
   const transport = vi.fn<typeof fetch>().mockResolvedValue(new Response(undefined, { status: 202 }));
 
@@ -24,7 +24,7 @@ function fixture(configuration: unknown = config, automatic = true) {
     decide: () => undefined,
     stop: () => undefined,
   } satisfies BrowserConsent;
-  const reporter = createBrowserReporter('web-site', browser as unknown as Window, consent);
+  const reporter = createBrowserReporter(application, browser as unknown as Window, consent);
 
   return {
     browser,
@@ -334,3 +334,50 @@ describe('browser error capture policy', () => {
 });
 
 const noop = () => undefined;
+
+it('only starts and sends activities under the same consent grant', async () => {
+  const f = fixture(config, false, 'web-app');
+  const activity = { kind: 'flow', flow: 'vault_unlock', outcome: 'success' } as const;
+
+  expect(f.reporter.activityTimer()).toBeUndefined();
+
+  await f.reporter.sendActivity({ kind: 'session_lost' });
+
+  expect(f.transport).not.toHaveBeenCalled();
+
+  f.grant('grant');
+  const abandoned = f.reporter.activityTimer()!;
+
+  const measure = vi.fn(() => activity);
+
+  f.grant('new-grant');
+
+  await abandoned(measure);
+
+  expect(measure).not.toHaveBeenCalled();
+
+  await f.reporter.sendActivity({ ...activity, durationMs: 0, email: marker } as typeof activity & {
+    durationMs: number;
+  });
+
+  expect(f.transport).not.toHaveBeenCalled();
+
+  const pending = f.reporter.activityTimer()!(activity);
+
+  f.grant();
+
+  await pending;
+
+  expect(f.transport).toHaveBeenCalledExactlyOnceWith('/telemetry/config', expect.anything());
+
+  f.grant('another-grant');
+
+  await f.reporter.activityTimer()!(activity);
+
+  expect(f.transport).toHaveBeenCalledTimes(2);
+  const [url, request] = f.transport.mock.calls[1];
+
+  expect(url).toBe('https://frontend.example.test/telemetry/activity');
+  expect(request).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
+  expect(JSON.parse(String(request?.body))).toEqual({ ...activity, durationMs: expect.any(Number) });
+});

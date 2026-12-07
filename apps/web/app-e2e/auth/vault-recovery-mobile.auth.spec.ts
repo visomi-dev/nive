@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
-import { expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
+import { authClientHeaders, expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
 
 const directory = '/app/en/vault';
 const pin = '048261';
@@ -86,7 +86,7 @@ test(
       hasTouch: true,
       isMobile: true,
       viewport: { width: 390, height: 844 },
-      extraHTTPHeaders: { 'x-forwarded-for': '198.19.126.20' },
+      extraHTTPHeaders: authClientHeaders(),
     });
 
     try {

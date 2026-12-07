@@ -218,6 +218,60 @@ test(
       await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
 
       await expect(posted.getByText('Void', { exact: true })).toBeVisible();
+
+      const batch = join(local.directory, 'import-batch.json');
+      const exportPath = join(local.directory, 'import-review.json');
+      const importedNote = 'Synthetic imported books';
+      const row = {
+        source: { format: 'csv', row: 2, reference: 'synthetic-books' },
+        kind: 'expense',
+        date: '2026-10-22',
+        currency: 'MXN',
+        amountMinor: '725',
+        note: importedNote,
+        category: 'Books',
+        needsReview: false,
+      };
+
+      await writeFile(
+        batch,
+        JSON.stringify({
+          requestId: crypto.randomUUID(),
+          groups: [{ account: { id: data.accounts[0].id }, rows: [row, row], budgets: [] }],
+        }),
+        { mode: 0o600 },
+      );
+
+      const prepare = [cli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
+
+      await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
+        stdout: expect.stringContaining('"status":"exported"'),
+      });
+
+      await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(0);
+
+      const apply = local.command(['apply', '--plan', exportPath]);
+
+      try {
+        await completeVaultPull(page, async () => {
+          await apply.respond('Apply this plan? [y/N] ', 'y');
+
+          await apply.success();
+        });
+
+        expect(apply.output()).toContain('Skip duplicate');
+        expect(apply.output()).toContain('Import applied.');
+      } finally {
+        apply.child.kill();
+      }
+
+      await expect(accounts.getByText(`${account} · MXN 68.25`, { exact: true })).toBeVisible();
+
+      await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
+
+      await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
+        stdout: '{"status":"already_applied"}\n',
+      });
     } finally {
       await local.stop();
     }

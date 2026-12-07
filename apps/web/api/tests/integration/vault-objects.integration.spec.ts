@@ -250,10 +250,10 @@ it('stores ciphertext privately and publishes only verified references for the c
 
   const path = `${vaultBase(scoped.target)}/sync`;
   const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
-  const signRead = (signer = device, op = createOperationId(globalThis.crypto)) => ({
+  const signRead = (signer = device, op = createOperationId(globalThis.crypto), csrf = f.owner.browserAuth.csrf) => ({
     ...read,
     authorization: authorize(signer, proof.key, 1, 'sync', {
-      body: syncReadBody(read, f.owner.browserAuth.csrf),
+      body: syncReadBody(read, csrf),
       operationId: op,
     }),
   });
@@ -286,7 +286,10 @@ it('stores ciphertext privately and publishes only verified references for the c
 
   const { keyDevices, keyScopes } = vaultSchema;
   const scopeRegistry = eq(keyScopes.scopeId, scoped.target.scopeId);
-  const value = push(device, proof);
+  const value = push(device, proof, {
+    id: '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1',
+    plaintext: Buffer.from(JSON.stringify({ version: 1, accounts: [], movements: [], budgets: [], imports: [] })),
+  });
 
   await resource.db.update(keyScopes).set({ phase: 'rotating' }).where(scopeRegistry);
 
@@ -412,6 +415,10 @@ it('stores ciphertext privately and publishes only verified references for the c
     const pulled = await f.owner.call(`${path}/pull`, 'POST', good);
 
     expect(syncPageSchema.parse(pulled.body).events[0].envelope).toEqual(value.envelope);
+
+    await expect(
+      f.outsider.call(`${path}/pull`, 'POST', signRead(device, undefined, f.outsider.browserAuth.csrf)),
+    ).resolves.toMatchObject({ status: 403, body: { error: 'scope_access_denied' } });
 
     const next = push(device, proof, { head, epoch: 1, revision: 2, id: unit.id });
     const { backupStaging } = vaultSchema;

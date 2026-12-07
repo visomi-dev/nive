@@ -30,6 +30,7 @@ services:
     image: 'localhost/nive-test-app:${TEST_IMAGE_TAG}'
     labels: *test-owner
     build:
+      context: '${TEST_APP_BUILD_CONTEXT}'
       target: test-runtime
       labels:
         dev.nive.testing.image: 'true'

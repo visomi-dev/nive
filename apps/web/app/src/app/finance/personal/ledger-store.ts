@@ -20,7 +20,7 @@ export class LedgerStore {
     try {
       const ledger = object.text === null ? emptyLedger() : ledgerSchema.parse(JSON.parse(object.text) as unknown);
 
-      return { ledger, revision: object.revision };
+      return { ledger, revision: object.revision, object };
     } catch {
       return null;
     }
@@ -73,13 +73,9 @@ export class LedgerStore {
   }
 
   async runtimeSnapshot(): Promise<{ ledger: Ledger; revision: number }> {
-    const target = this.target();
+    const { ledger, revision } = await this.refreshSnapshot();
 
-    await this.resource.readObject(target);
-
-    this.target();
-
-    return this.readSnapshot();
+    return { ledger, revision };
   }
 
   async update(transform: (ledger: Ledger) => Ledger, authorized = () => true): Promise<void> {
@@ -91,7 +87,7 @@ export class LedgerStore {
       }
     };
 
-    const { ledger, revision } = await this.runtimeSnapshot();
+    const { ledger, revision, object } = await this.refreshSnapshot();
 
     allowed();
 
@@ -102,7 +98,13 @@ export class LedgerStore {
     }
 
     try {
-      await this.workspace.saveObject(JSON.stringify(ledgerSchema.parse(updated)), revision, allowed);
+      await this.workspace.saveObject(JSON.stringify(ledgerSchema.parse(updated)), revision, () => {
+        allowed();
+
+        if (this.resource.object() !== object) {
+          throw new VaultError('revision-conflict');
+        }
+      });
     } catch (error) {
       if (error instanceof VaultError && error.code === 'revision-conflict' && current()) {
         await this.resource.readObject(target);
@@ -122,7 +124,17 @@ export class LedgerStore {
     return target;
   }
 
-  private readSnapshot(): { ledger: Ledger; revision: number } {
+  private async refreshSnapshot() {
+    const target = this.target();
+
+    await this.resource.readObject(target);
+
+    this.target();
+
+    return this.readSnapshot();
+  }
+
+  private readSnapshot() {
     const snapshot = this.snapshot();
 
     if (!snapshot) {

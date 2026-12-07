@@ -1,11 +1,14 @@
 import { z } from 'zod';
 
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
-import { canonicalFinanceInput, reviewLine, sha256 } from './digest';
+import { applyCarryover, carryoverExplanation } from './budgets';
+import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
+import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
   accountInput,
   addAccount,
   archiveAccount,
+  carryoverProposal,
   categorizeMovement,
   editMovement,
   ledgerLabel,
@@ -47,6 +50,7 @@ export const financeOperations = {
   }),
   void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
+  apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
 };
 
 export const financeOperation = z.discriminatedUnion('kind', [
@@ -58,6 +62,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.categorize_transaction,
   financeOperations.void_transaction,
   financeOperations.set_budget,
+  financeOperations.apply_carryover,
 ]);
 export type FinanceOperation = z.infer<typeof financeOperation>;
 
@@ -66,7 +71,10 @@ export const changePlanSchema = z.strictObject({
   operations: z.array(financeOperation).min(1).max(2300),
 });
 export type ChangePlan = z.infer<typeof changePlanSchema>;
-export type ReviewPlan = { kind: 'bootstrap'; plan: BootstrapPlan } | { kind: 'changes'; plan: ChangePlan };
+export type ReviewPlan =
+  | { kind: 'bootstrap'; plan: BootstrapPlan }
+  | { kind: 'changes'; plan: ChangePlan }
+  | { kind: 'import'; plan: ImportPlan };
 
 export function serializeChangePlan(plan: ChangePlan): string {
   return canonicalFinanceInput(changePlanSchema.parse(plan));
@@ -85,6 +93,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   categorize_transaction: 'Categorize transaction',
   void_transaction: 'Void transaction',
   set_budget: 'Set budget',
+  apply_carryover: 'Apply carryover',
 };
 
 export function changePlanSummary({ operations }: ChangePlan): string {
@@ -100,7 +109,15 @@ export function changePlanSummary({ operations }: ChangePlan): string {
 }
 
 export function changePlanListing(plan: ChangePlan): string[] {
-  return plan.operations.map(({ kind, ...details }) => `${labels[kind]} ${reviewLine(details)}`);
+  return plan.operations.map((operation) => {
+    if (operation.kind === 'apply_carryover') {
+      return safeTerminalText(carryoverExplanation(operation.proposal));
+    }
+
+    const { kind, ...details } = operation;
+
+    return `${labels[kind]} ${reviewLine(details)}`;
+  });
 }
 
 export async function reviewDetails(review: ReviewPlan) {
@@ -111,6 +128,16 @@ export async function reviewDetails(review: ReviewPlan) {
       digest,
       summary: bootstrapSummary(review.plan),
       listing: bootstrapListing(review.plan),
+    };
+  }
+
+  if (review.kind === 'import') {
+    const digest = await importPlanDigest(review.plan);
+
+    return {
+      digest,
+      summary: importPlanSummary(review.plan),
+      listing: importPlanListing(review.plan),
     };
   }
 
@@ -153,6 +180,7 @@ export function classifyFinanceChange(
   switch (operation.kind) {
     case 'archive_account':
     case 'void_transaction':
+    case 'apply_carryover':
       return 'sensitive';
     case 'edit_transaction': {
       const { accountId, destinationId, amountMinor, date } = operation.changes;
@@ -186,14 +214,15 @@ export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: 
   return existing?.results;
 }
 
-export function applyFinanceOperation(
+export async function applyFinanceOperation(
   ledger: Ledger,
   operation: FinanceOperation,
   newId: () => string,
-): {
+  today = localCalendarDate(new Date()),
+): Promise<{
   ledger: Ledger;
   reference: z.infer<typeof writeReference>;
-} {
+}> {
   switch (operation.kind) {
     case 'add_account': {
       const accountId = operation.accountId ?? newId();
@@ -211,7 +240,7 @@ export function applyFinanceOperation(
       const movementId = operation.movementId ?? newId();
 
       return {
-        ledger: postMovement(ledger, movementId, operation.movement, undefined, operation.category),
+        ledger: postMovement(ledger, movementId, operation.movement, operation.category),
         reference: { movementId },
       };
     }
@@ -229,10 +258,24 @@ export function applyFinanceOperation(
       return { ledger: voidMovement(ledger, operation.movementId), reference: { movementId: operation.movementId } };
     case 'set_budget':
       return { ledger: setBudget(ledger, operation.budget), reference: { accountId: operation.budget.accountId } };
+    case 'apply_carryover': {
+      const applied = await applyCarryover(ledger, operation.proposal, today);
+
+      return {
+        ledger: applied,
+        reference: { accountId: operation.proposal.accountId },
+      };
+    }
   }
 }
 
-export async function applyChangePlan(ledger: Ledger, input: ChangePlan, approvedDigest: string, newId: () => string) {
+export async function applyChangePlan(
+  ledger: Ledger,
+  input: ChangePlan,
+  approvedDigest: string,
+  newId: () => string,
+  today = localCalendarDate(new Date()),
+) {
   const plan = changePlanSchema.parse(input);
   const digest = await changePlanDigest(plan);
 
@@ -250,14 +293,17 @@ export async function applyChangePlan(ledger: Ledger, input: ChangePlan, approve
   const results: z.infer<typeof writeReference>[] = [];
 
   for (const operation of plan.operations) {
-    const applied = applyFinanceOperation(updated, operation, newId);
+    const applied = await applyFinanceOperation(updated, operation, newId, today);
 
     updated = applied.ledger;
     results.push(applied.reference);
   }
 
   return {
-    ledger: { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
+    ledger:
+      updated === ledger
+        ? ledger
+        : { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
     results,
   };
 }

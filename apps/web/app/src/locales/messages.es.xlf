@@ -418,6 +418,10 @@
         <source>Security</source>
         <target>Seguridad</target>
       </trans-unit>
+      <trans-unit id="authOfflinePersonal" datatype="html">
+        <source> You’re offline. We’ll check your sign-in when you reconnect. </source>
+        <target>No tienes conexión. Verificaremos tu sesión cuando vuelvas a conectarte.</target>
+      </trans-unit>
       <trans-unit id="authSessionUnavailable" datatype="html">
         <source>Your session changed or we couldn’t verify it. Sign in again to continue.</source>
         <target>Tu sesión cambió o no pudimos verificarla. Vuelve a iniciar sesión para continuar.</target>
@@ -485,6 +489,10 @@
       <trans-unit id="authSignInDescription" datatype="html">
         <source>A passkey can use your device’s screen lock to sign you in.</source>
         <target>Con una clave de acceso puedes iniciar sesión usando el bloqueo de pantalla de tu dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="authNoConnection" datatype="html">
+        <source> No connection. Go online to sign in. </source>
+        <target>No hay conexión. Conéctate para iniciar sesión.</target>
       </trans-unit>
       <trans-unit id="authUnavailable" datatype="html">
         <source>Sign-in is temporarily unavailable. Try again later.</source>
@@ -1402,14 +1410,6 @@
         <source> Personal finances </source>
         <target>Finanzas personales</target>
       </trans-unit>
-      <trans-unit id="personalTotalIncome" datatype="html">
-        <source>Income</source>
-        <target>Ingresos</target>
-      </trans-unit>
-      <trans-unit id="personalTotalExpense" datatype="html">
-        <source>Expenses</source>
-        <target>Gastos</target>
-      </trans-unit>
       <trans-unit id="personalPageTitle" datatype="html">
         <source>Personal finances</source>
         <target>Finanzas personales</target>
@@ -1433,38 +1433,6 @@
       <trans-unit id="personalVaultUnlock" datatype="html">
         <source>Unlock with vault passkey</source>
         <target>Desbloquear con la llave de la bóveda</target>
-      </trans-unit>
-      <trans-unit id="personalAgentHeading" datatype="html">
-        <source>Local agent</source>
-        <target>Agente local</target>
-      </trans-unit>
-      <trans-unit id="personalAgentConnected" datatype="html">
-        <source>Connected for this tab. The connection expires after 15 minutes.</source>
-        <target>Conectado en esta pestaña. La conexión caduca después de 15 minutos.</target>
-      </trans-unit>
-      <trans-unit id="personalAgentRevoke" datatype="html">
-        <source>Revoke agent connection</source>
-        <target>Revocar la conexión del agente</target>
-      </trans-unit>
-      <trans-unit id="personalAgentCode" datatype="html">
-        <source>Local runtime pairing code</source>
-        <target>Código de vinculación del runtime local</target>
-      </trans-unit>
-      <trans-unit id="personalAgentRead" datatype="html">
-        <source>Share account names, balances and monthly income and expense totals.</source>
-        <target>Compartir nombres de cuentas, saldos y totales mensuales de ingresos y gastos.</target>
-      </trans-unit>
-      <trans-unit id="personalAgentPrepare" datatype="html">
-        <source>Let the agent prepare movements for my review.</source>
-        <target>Permitir que el agente prepare movimientos para mi revisión.</target>
-      </trans-unit>
-      <trans-unit id="personalAgentConsent" datatype="html">
-        <source>I understand my agent and its model provider may receive the financial data I allow it to read.</source>
-        <target>Entiendo que mi agente y su proveedor del modelo podrían recibir los datos financieros que le permita consultar.</target>
-      </trans-unit>
-      <trans-unit id="personalAgentAuthorize" datatype="html">
-        <source>Authorize local agent</source>
-        <target>Autorizar agente local</target>
       </trans-unit>
       <trans-unit id="personalAccounts" datatype="html">
         <source>Accounts and balances</source>
@@ -1490,14 +1458,6 @@
         <source>Add an account to get started.</source>
         <target>Agrega una cuenta para empezar.</target>
       </trans-unit>
-      <trans-unit id="personalReviewHeading" datatype="html">
-        <source>Review a proposed movement</source>
-        <target>Revisar un movimiento propuesto</target>
-      </trans-unit>
-      <trans-unit id="personalReviewDescription" datatype="html">
-        <source>Edit the proposal, then review the exact values before approving.</source>
-        <target>Edita la propuesta y revisa los valores exactos antes de aprobarla.</target>
-      </trans-unit>
       <trans-unit id="personalMovementKind" datatype="html">
         <source>Movement type</source>
         <target>Tipo de movimiento</target>
@@ -1517,10 +1477,6 @@
       <trans-unit id="personalMovementAccount" datatype="html">
         <source>Source account</source>
         <target>Cuenta de origen</target>
-      </trans-unit>
-      <trans-unit id="personalTransferAccount" datatype="html">
-        <source>Destination account for transfers</source>
-        <target>Cuenta de destino para transferencias</target>
       </trans-unit>
       <trans-unit id="personalSelectAccount" datatype="html">
         <source>Select an account</source>
@@ -1554,10 +1510,6 @@
         <source>Destination</source>
         <target>Destino</target>
       </trans-unit>
-      <trans-unit id="personalApprove" datatype="html">
-        <source> Approve and save movement </source>
-        <target>Aprobar y guardar movimiento</target>
-      </trans-unit>
       <trans-unit id="personalReject" datatype="html">
         <source> Reject proposal </source>
         <target>Rechazar propuesta</target>
@@ -1590,10 +1542,6 @@
         <source>Saved in your personal vault.</source>
         <target>Guardado en tu bóveda personal.</target>
       </trans-unit>
-      <trans-unit id="personalRejected" datatype="html">
-        <source>Proposal rejected.</source>
-        <target>Propuesta rechazada.</target>
-      </trans-unit>
       <trans-unit id="personalKindIncome" datatype="html">
         <source>Income</source>
         <target>Ingreso</target>
@@ -1605,14 +1553,6 @@
       <trans-unit id="personalKindTransfer" datatype="html">
         <source>Transfer</source>
         <target>Transferencia</target>
-      </trans-unit>
-      <trans-unit id="personalAgentGrantedRead" datatype="html">
-        <source>Can read accounts and monthly totals.</source>
-        <target>Puede consultar las cuentas y los totales mensuales.</target>
-      </trans-unit>
-      <trans-unit id="personalAgentGrantedPrepare" datatype="html">
-        <source>Can prepare movements for review.</source>
-        <target>Puede preparar movimientos para revisión.</target>
       </trans-unit>
       <trans-unit id="importApprove" datatype="html">
         <source>Approve and save batch</source>
@@ -1641,14 +1581,6 @@
       <trans-unit id="importFile" datatype="html">
         <source>Local CSV or CFDI 4.0 XML</source>
         <target>Archivo CSV o XML CFDI 4.0 local</target>
-      </trans-unit>
-      <trans-unit id="importGrant" datatype="html">
-        <source>Let the agent propose account, movement and budget imports for review.</source>
-        <target>Permitir que el agente proponga cuentas, movimientos y presupuestos para mi revisión.</target>
-      </trans-unit>
-      <trans-unit id="importGranted" datatype="html">
-        <source>Can propose import and budget plans for review.</source>
-        <target>Puede proponer importaciones y presupuestos para revisión.</target>
       </trans-unit>
       <trans-unit id="importHeading" datatype="html">
         <source>Review import and budget plan</source>
@@ -1702,10 +1634,6 @@
         <source>Add movement</source>
         <target>Agregar movimiento</target>
       </trans-unit>
-      <trans-unit id="importPrivacy" datatype="html">
-        <source>Attaching a document in Codex shares it with its provider. Nive receives the proposed values. It neither forwards nor stores the original file.</source>
-        <target>Al adjuntar un documento en Codex, lo compartes con su proveedor. Nive recibe los valores propuestos. No reenvía ni guarda el archivo original.</target>
-      </trans-unit>
       <trans-unit id="importRowLabel" datatype="html">
         <source>Row</source>
         <target>Fila</target>
@@ -1747,8 +1675,8 @@
         <target>Traer mis movimientos</target>
       </trans-unit>
       <trans-unit id="onboardingReviewFirst" datatype="html">
-        <source>Choose how to prepare a batch. You review and approve it in Nive before it is saved.</source>
-        <target>Elige cómo preparar un lote. Tú lo revisas y apruebas en Nive antes de guardarlo.</target>
+        <source> Choose how to prepare a batch. You review and approve it before it is saved. </source>
+        <target> Elige cómo preparar un lote. Lo revisarás y aprobarás antes de guardarlo. </target>
       </trans-unit>
       <trans-unit id="onboardingLocal" datatype="html">
         <source>Import in Nive</source>
@@ -1774,10 +1702,6 @@
         <source>Check vault again</source>
         <target>Volver a comprobar la bóveda</target>
       </trans-unit>
-      <trans-unit id="onboardingAgentUnlock" datatype="html">
-        <source>Open your personal vault to grant import permission.</source>
-        <target>Abre tu bóveda personal para conceder permiso de importación.</target>
-      </trans-unit>
       <trans-unit id="onboardingImportSaved" datatype="html">
         <source>Import complete</source>
         <target>Importación lista</target>
@@ -1797,86 +1721,6 @@
       <trans-unit id="onboardingReference" datatype="html">
         <source>Reference</source>
         <target>Referencia</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxTitle" datatype="html">
-        <source>Local runtime</source>
-        <target>Runtime local</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxScope" datatype="html">
-        <source>Pair the runtime on this computer and choose what it can do for 15 minutes, including when this tab is closed. Review and approve proposals in Nive.</source>
-        <target>Vincula el runtime en este equipo y elige qué puede hacer durante 15 minutos, incluso con esta pestaña cerrada. Revisa y aprueba las propuestas en Nive.</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxDevice" datatype="html">
-        <source>Installation <x id="INTERPOLATION" equiv-text="{{ enrollment.id }}"/></source>
-        <target>Instalación <x id="INTERPOLATION" equiv-text="{{ enrollment.id }}"/></target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxRevokePending" datatype="html">
-        <source>Revoked in this vault. If the runtime was offline, retry revocation when it is available.</source>
-        <target>Revocaste el acceso en esta bóveda. Si el runtime estaba desconectado, vuelve a intentar revocarlo cuando esté disponible.</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxAuthorized" datatype="html">
-        <source>The latest authorization ends at <x id="INTERPOLATION" equiv-text="{{ deadline | date: 'shortTime' }}"/>. You can close the tab and return to review the proposal.</source>
-        <target>La última autorización vence a las <x id="INTERPOLATION" equiv-text="{{ deadline | date: 'shortTime' }}"/>. Puedes cerrar la pestaña y volver para revisar la propuesta.</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxLocked" datatype="html">
-        <source>The runtime needs a new authorization to use the selected tools.</source>
-        <target>El runtime necesita una nueva autorización para usar las herramientas seleccionadas.</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxAuthorize" datatype="html">
-        <source>Authorize for 15 minutes</source>
-        <target>Autorizar por 15 minutos</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxRefresh" datatype="html">
-        <source>Check for proposals</source>
-        <target>Buscar propuestas</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxRevoke" datatype="html">
-        <source>Revoke this installation</source>
-        <target>Revocar esta instalación</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxCode" datatype="html">
-        <source>Runtime pairing code</source>
-        <target>Código de vinculación del runtime</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxConsent" datatype="html">
-        <source>I trust this installation. Codex and its provider process the files I select in the chat and receive any summaries I request.</source>
-        <target>Confío en esta instalación. Codex y su proveedor procesan los archivos que selecciono en el chat y reciben los resúmenes que solicite.</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxPair" datatype="html">
-        <source>Pair local runtime</source>
-        <target>Vincular el runtime local</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxReconnect" datatype="html">
-        <source>Check paired installation</source>
-        <target>Comprobar la instalación vinculada</target>
-      </trans-unit>
-      <trans-unit id="runtimeInboxError" datatype="html">
-        <source>Check the runtime, pairing code, and open vault. Your saved state is kept for retry.</source>
-        <target>Comprueba el runtime, el código de vinculación y que la bóveda esté abierta. Puedes volver a intentar con tu estado guardado.</target>
-      </trans-unit>
-      <trans-unit id="runtimeGrantOptions" datatype="html">
-        <source>Tools to authorize</source>
-        <target>Herramientas que puedes autorizar</target>
-      </trans-unit>
-      <trans-unit id="runtimeGrantImport" datatype="html">
-        <source>Prepare import proposals</source>
-        <target>Preparar propuestas de importación</target>
-      </trans-unit>
-      <trans-unit id="runtimeGrantMovement" datatype="html">
-        <source>Prepare individual movement proposals</source>
-        <target>Preparar propuestas de movimientos individuales</target>
-      </trans-unit>
-      <trans-unit id="runtimeGrantSummary" datatype="html">
-        <source>Share account names, balances and monthly totals with Codex from a read-only copy captured now</source>
-        <target>Compartir con Codex nombres de cuentas, saldos y totales mensuales desde una copia de solo lectura creada en este momento</target>
-      </trans-unit>
-      <trans-unit id="runtimeGrantLegacy" datatype="html">
-        <source>This installation can receive imports. To authorize summaries or individual movements, revoke it and pair again with a fresh code.</source>
-        <target>Esta instalación puede recibir importaciones. Para autorizar resúmenes o movimientos individuales, revócala y vuelve a vincularla con un código nuevo.</target>
-      </trans-unit>
-      <trans-unit id="runtimeMovementAccountRequired" datatype="html">
-        <source>Add a source account before reviewing this movement.</source>
-        <target>Agrega una cuenta de origen antes de revisar este movimiento.</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryEnabled" datatype="html">
         <source>Your recovery key is ready to use.</source>
@@ -2837,6 +2681,142 @@
       <trans-unit id="agentPreviouslyLinked" datatype="html">
         <source>If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.</source>
         <target>Si este entorno local ya está vinculado, desbloquéalo y ejecuta nive accounts list para confirmar la conexión.</target>
+      </trans-unit>
+      <trans-unit id="budgetKind" datatype="html">
+        <source>Period kind</source>
+        <target>Tipo de periodo</target>
+      </trans-unit>
+      <trans-unit id="budgetPrevious" datatype="html">
+        <source> Previous period </source>
+        <target>Periodo anterior</target>
+      </trans-unit>
+      <trans-unit id="budgetNext" datatype="html">
+        <source>Next period</source>
+        <target>Periodo siguiente</target>
+      </trans-unit>
+      <trans-unit id="budgetPeriodDates" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ selected.start | ledgerDate }}"/> to <x id="INTERPOLATION_1" equiv-text="{{ selected.end | ledgerDate }}"/> </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ selected.start | ledgerDate }}"/> al <x id="INTERPOLATION_1" equiv-text="{{ selected.end | ledgerDate }}"/></target>
+      </trans-unit>
+      <trans-unit id="budgetLines" datatype="html">
+        <source>Budget lines</source>
+        <target>Partidas del presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetPlanned" datatype="html">
+        <source>Planned</source>
+        <target>Planeado</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryover" datatype="html">
+        <source>Carryover</source>
+        <target>Saldo trasladado</target>
+      </trans-unit>
+      <trans-unit id="budgetAvailable" datatype="html">
+        <source>Available</source>
+        <target>Disponible</target>
+      </trans-unit>
+      <trans-unit id="budgetApprovedCarryover" datatype="html">
+        <source>Approved for the next period</source>
+        <target>Traslado aprobado para el siguiente periodo</target>
+      </trans-unit>
+      <trans-unit id="budgetEdit" datatype="html">
+        <source>Edit budget</source>
+        <target>Editar presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetEmpty" datatype="html">
+        <source>No budget lines for this period.</source>
+        <target>No hay partidas de presupuesto para este periodo.</target>
+      </trans-unit>
+      <trans-unit id="budgetSet" datatype="html">
+        <source>Set a budget</source>
+        <target>Crear un presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetAccount" datatype="html">
+        <source>Budget account</source>
+        <target>Cuenta del presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetAmount" datatype="html">
+        <source>Planned amount</source>
+        <target>Monto planeado</target>
+      </trans-unit>
+      <trans-unit id="budgetSave" datatype="html">
+        <source>Save budget</source>
+        <target>Guardar presupuesto</target>
+      </trans-unit>
+      <trans-unit id="budgetPendingCarryover" datatype="html">
+        <source>Pending carryover</source>
+        <target>Traslados pendientes</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverApprove" datatype="html">
+        <source>Approve carryover</source>
+        <target>Aprobar traslado</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverDismiss" datatype="html">
+        <source>Dismiss</source>
+        <target>Descartar</target>
+      </trans-unit>
+      <trans-unit id="budgetShowDismissed" datatype="html">
+        <source>Show dismissed proposals</source>
+        <target>Mostrar propuestas descartadas</target>
+      </trans-unit>
+      <trans-unit id="budgetProposalError" datatype="html">
+        <source>Carryover proposals could not be calculated.</source>
+        <target>No se pudieron calcular las propuestas de traslado.</target>
+      </trans-unit>
+      <trans-unit id="budgetCategoryRequired" datatype="html">
+        <source>Enter a budget category.</source>
+        <target>Ingresa una categoría para el presupuesto.</target>
+      </trans-unit>
+      <trans-unit id="budgetPeriodConflict" datatype="html">
+        <source>This account and category already use a <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/> budget. Select that period kind to continue.</source>
+        <target>Esta cuenta y categoría ya tienen un presupuesto con el tipo de periodo <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/>. Selecciónalo para continuar.</target>
+      </trans-unit>
+      <trans-unit id="budgetAmountInvalid" datatype="html">
+        <source>Enter a positive planned amount for this currency.</source>
+        <target>Ingresa un monto planeado mayor que cero para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="budgetSaved" datatype="html">
+        <source>Budget saved.</source>
+        <target>Se guardó el presupuesto.</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverConfirmTitle" datatype="html">
+        <source>Approve carryover?</source>
+        <target>¿Aprobar el traslado de saldo?</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverConfirmAction" datatype="html">
+        <source>Apply carryover</source>
+        <target>Aplicar traslado</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverApplied" datatype="html">
+        <source>Carryover applied.</source>
+        <target>Se aplicó el traslado de saldo.</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverDismissed" datatype="html">
+        <source>Carryover proposal dismissed.</source>
+        <target>Se descartó la propuesta de traslado.</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverExplanation" datatype="html">
+        <source><x id="account" equiv-text="line.accountName"/> · <x id="category" equiv-text="line.category"/>. For <x id="sourceStart" equiv-text="start(line.source)"/> to <x id="sourceEnd" equiv-text="end(line.source)"/>, planned <x id="planned" equiv-text="money(line.plannedMinor)"/> plus incoming carryover <x id="incoming" equiv-text="money(line.carryoverMinor)"/> minus spent <x id="spent" equiv-text="money(line.spentMinor)"/> equals <x id="available" equiv-text="money(line.availableMinor)"/> carried to <x id="targetStart" equiv-text="start(line.destination)"/> to <x id="targetEnd" equiv-text="end(line.destination)"/>.</source>
+        <target><x id="account" equiv-text="line.accountName"/> · <x id="category" equiv-text="line.category"/>. Del <x id="sourceStart" equiv-text="start(line.source)"/> al <x id="sourceEnd" equiv-text="end(line.source)"/>, el monto planeado de <x id="planned" equiv-text="money(line.plannedMinor)"/> más el saldo trasladado de <x id="incoming" equiv-text="money(line.carryoverMinor)"/> menos el gasto de <x id="spent" equiv-text="money(line.spentMinor)"/> da un saldo de <x id="available" equiv-text="money(line.availableMinor)"/>, que se traslada del <x id="targetStart" equiv-text="start(line.destination)"/> al <x id="targetEnd" equiv-text="end(line.destination)"/>.</target>
+      </trans-unit>
+      <trans-unit id="budgetWeekly" datatype="html">
+        <source>Weekly</source>
+        <target>Semanal</target>
+      </trans-unit>
+      <trans-unit id="budgetBiweekly" datatype="html">
+        <source>Biweekly</source>
+        <target>Quincenal</target>
+      </trans-unit>
+      <trans-unit id="budgetMonthly" datatype="html">
+        <source>Monthly</source>
+        <target>Mensual</target>
+      </trans-unit>
+      <trans-unit id="budgetPeriodStart" datatype="html">
+        <source>Period start</source>
+        <target>Inicio del periodo</target>
+      </trans-unit>
+      <trans-unit id="budgetCarryoverStale" datatype="html">
+        <source>Budget or spending data changed. Review the latest carryover proposal.</source>
+        <target>El presupuesto o los gastos cambiaron. Revisa la propuesta de traslado actualizada.</target>
       </trans-unit>
     </body>
   </file>

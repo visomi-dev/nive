@@ -39,7 +39,7 @@ function dispatch(
 function apiFixture(handler: RequestHandler = (request, response) => response.json({ path: request.path })) {
   return {
     vaultApiVersion: 1,
-    createApp: vi.fn(() => handler),
+    createApp: vi.fn<ApiModule['createApp']>(() => handler),
     authConfig: vi.fn(),
     createAuthentication: vi.fn(),
   } satisfies ApiModule;
@@ -307,6 +307,9 @@ describe('gateway composition', () => {
 
     expect(publicPage).toEqual({ status: 200, body: { page: 'site' } });
     expect(handler).toHaveBeenCalledTimes(2);
+    const manifest = await dispatch(app, '/app/es/ngsw.json');
+
+    expect(manifest).toEqual({ status: 200, body: { path: '/app/es/ngsw.json' } });
     handler.mockImplementation((_request, _response, next) => next(new Error('SYNTHETIC_PRIVATE_ANGULAR_FAILURE')));
     const failed = await dispatch(app, '/app/en/');
 
@@ -366,22 +369,17 @@ describe('gateway composition', () => {
     }
   });
   it('mounts the injected API under /api without listening or installing authentication twice', async () => {
-    const api = apiFixture((request, response) =>
-      response.json({ path: request.path, initialized: response.locals.initialized }),
-    );
-    const authenticate = vi.fn((_request: Request, response: Response, next: () => void) => {
-      response.locals.initialized = true;
-      next();
-    });
+    const api = apiFixture();
+    const authenticate = vi.fn<RequestHandler>();
     const auth = { middleware: [authenticate] };
     const app = createGatewayApp({ api, auth });
     const result = await dispatch(app, '/api/auth/session');
 
-    expect(result).toEqual({ status: 200, body: { path: '/auth/session', initialized: true } });
-    expect(authenticate).toHaveBeenCalledOnce();
+    expect(result).toEqual({ status: 200, body: { path: '/auth/session' } });
+    expect(authenticate).not.toHaveBeenCalled();
     expect(api.createApp).toHaveBeenCalledExactlyOnceWith({
       basePath: '/api',
-      authMode: 'inherited',
+      authMode: 'managed',
       errorMode: 'inherited',
       helmetMode: 'inherited',
       auth,
@@ -399,7 +397,7 @@ describe('gateway composition', () => {
 
     expect(missing).toEqual({ status: 404, body: { error: 'not_found' } });
     expect(mounted).toEqual({ status: 200, body: { path: '/' } });
-    expect(api.createApp).toHaveBeenCalledWith(expect.objectContaining({ auth: undefined, authMode: 'inherited' }));
+    expect(api.createApp).toHaveBeenCalledWith(expect.objectContaining({ auth: undefined, authMode: 'managed' }));
   });
 
   it('sets proxy trust only from explicit configuration', () => {
@@ -456,11 +454,11 @@ describe('gateway composition', () => {
     });
   });
 
-  it('handles errors raised before the API in the host authentication chain', async () => {
+  it('handles errors raised in the host authentication chain for app pages', async () => {
     const error = new AuthHttpError(403, 'access_denied');
     const auth = { middleware: [(_request, _response, next) => next(error)] } as EmbeddedAuthentication;
     const api = apiFixture();
-    const result = await dispatch(createGatewayApp({ api, auth }), '/api/');
+    const result = await dispatch(createGatewayApp({ api, auth }), '/app/');
 
     expect(result).toEqual({ status: 403, body: { error: 'access_denied' } });
   });

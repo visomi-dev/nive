@@ -155,7 +155,11 @@ it('opens both alternate wrappers while retaining the primary for replica select
 
   const opened = await openLocalVault({ ...f.options, method: alternate.method, pin: undefined, allowPasskey: true });
 
-  expect(f.vault.openAlternate).toHaveBeenCalledWith(binding, alternate, f.options.rpId, f.options.signal, undefined);
+  expect(f.vault.openAlternate).toHaveBeenCalledWith(binding, alternate, f.options.rpId, f.options.signal, {
+    pin: undefined,
+    credentials: undefined,
+  });
+
   expect(f.vault.completeAlternate).toHaveBeenCalledWith(binding);
   expect(f.vault.connect).not.toHaveBeenCalled();
   expect(opened.binding).toBe(binding);

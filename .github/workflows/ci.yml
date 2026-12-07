@@ -131,6 +131,7 @@ jobs:
         run: docker rm --force "$BROWSER_CONTAINER"
 
   auth-e2e:
+    name: Auth E2E (${{ matrix.browser }}, ${{ matrix.shard }})
     needs: verify
     if: needs.verify.outputs.has-auth-e2e == 'true'
     runs-on: ubuntu-latest
@@ -161,7 +162,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: auth-e2e-${{ matrix.browser }}-failure-context
+          name: auth-e2e-${{ matrix.browser }}-${{ strategy.job-index }}-failure-context
           path: |
             dist/.playwright/apps/web/app-e2e/auth-output/**/error-context.md
             dist/.playwright/apps/web/app-e2e/auth-output/**/attachments/browser-console-errors-*.txt

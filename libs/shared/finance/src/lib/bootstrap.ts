@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { budgetChainKey, budgetLinePeriod, validBudgetPeriod, type BudgetPeriodKind } from './budget-period';
 import { reviewLine, sha256 } from './digest';
 import {
   accountInput,
@@ -22,7 +23,7 @@ const transaction = z.discriminatedUnion('kind', [
   z.strictObject({ ...fields, kind: z.enum(['income', 'expense']) }),
   z.strictObject({ ...fields, kind: z.literal('transfer'), destination: ledgerLabel }),
 ]);
-const budget = budgetLine.extend({ account: ledgerLabel });
+const budget = budgetLine.safeExtend({ account: ledgerLabel });
 
 export const bootstrapPlanSchema = z
   .strictObject({
@@ -49,15 +50,27 @@ export const bootstrapPlanSchema = z
     }
 
     const budgetKeys = new Set<string>();
+    const kinds = new Map<string, BudgetPeriodKind>();
 
     for (const [index, entry] of budgets.entries()) {
-      const key = JSON.stringify([entry.account, entry.month, entry.category]);
+      if (!validBudgetPeriod(entry)) {
+        continue;
+      }
 
-      if (!currencies.has(entry.account) || budgetKeys.has(key)) {
-        context.addIssue({ code: 'custom', path: ['budgets', index], message: 'Invalid account or duplicate budget.' });
+      const chain = budgetChainKey(entry.account, entry.category);
+      const { kind, start } = budgetLinePeriod(entry);
+      const key = JSON.stringify([chain, start]);
+
+      if (!currencies.has(entry.account) || budgetKeys.has(key) || (kinds.has(chain) && kinds.get(chain) !== kind)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['budgets', index],
+          message: 'Invalid account or conflicting budget.',
+        });
       }
 
       budgetKeys.add(key);
+      kinds.set(chain, kind);
     }
   });
 

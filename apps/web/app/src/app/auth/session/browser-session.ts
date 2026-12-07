@@ -1,12 +1,17 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, TransferState, afterNextRender, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+
+import { BrowserTelemetry } from '../../observability/browser-telemetry';
+import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
 
 import { isSession } from './models';
 import type { SessionSnapshot, SessionStatus, SessionView, Providers } from './models';
 import { BrowserRealtimeSession } from './browser-realtime-session';
+import { OfflineEligibility, offlineEligibilityKey } from './offline-eligibility';
 import { type Session, anonymousSession, initialSessionState, isFullSession } from './session';
 
 @Service({ autoProvided: false })
@@ -15,10 +20,13 @@ export class BrowserSession implements Session {
   private readonly transfer = inject(TransferState);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly realtime = inject(BrowserRealtimeSession);
+  private readonly router = inject(Router, { optional: true });
 
   private readonly value = signal<SessionSnapshot>(anonymousSession);
   private readonly state = signal<SessionStatus>('loading');
+  private readonly offlineOwner = signal<string | undefined>(undefined);
   private readonly capabilities = signal<Providers | null>(null);
   private readonly providerLoading = signal(true);
   private readonly cancellationScope = signal(new AbortController());
@@ -27,10 +35,12 @@ export class BrowserSession implements Session {
   private readonly rendered = signal(false);
 
   readonly full = computed(() => isFullSession(this.state(), this.value()));
+
   private readonly realtimeSession = computed(() =>
     this.rendered() && this.full() ? this.realtimeGeneration() : null,
   );
 
+  private readonly eligibility = new OfflineEligibility(this.document.defaultView);
   private readonly available = this.restoreInitialSession();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.dispose());
 
@@ -39,6 +49,7 @@ export class BrowserSession implements Session {
   private pending: Promise<void> | null = null;
   private providerRequest: Promise<void> | null = null;
   private channel: BroadcastChannel | null = null;
+  private expiryTimer: number | undefined;
   private destroyed = false;
 
   readonly user = computed(() => this.value().user);
@@ -46,6 +57,7 @@ export class BrowserSession implements Session {
   readonly providersLoading = computed(() => this.available && this.providerLoading());
 
   readonly snapshot = this.value.asReadonly();
+  readonly offlineOwnerId = this.offlineOwner.asReadonly();
   readonly status = this.state.asReadonly();
   readonly providers = this.capabilities.asReadonly();
   readonly operationVersion = this.transition.asReadonly();
@@ -59,7 +71,7 @@ export class BrowserSession implements Session {
       return this.pending;
     }
 
-    if (!force && this.state() === 'ready') {
+    if (!force && ['ready', 'offline', 'no-connection'].includes(this.state())) {
       return;
     }
 
@@ -78,9 +90,9 @@ export class BrowserSession implements Session {
           this.accept(result, false);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (this.revision === revision && !this.destroyed) {
-          this.state.set('unavailable');
+          this.loadFailed(error);
         }
       })
       .finally(() => {
@@ -95,7 +107,7 @@ export class BrowserSession implements Session {
   }
 
   async loadProviders(): Promise<void> {
-    if (!this.available || this.destroyed || this.capabilities()) {
+    if (!this.available || this.destroyed || this.capabilities() || this.offlineOwner()) {
       return;
     }
 
@@ -124,12 +136,16 @@ export class BrowserSession implements Session {
   }
 
   async token(): Promise<string> {
+    if (this.state() === 'offline' || this.state() === 'no-connection') {
+      throw new Error('authentication_unavailable');
+    }
+
     if (!this.csrfToken || this.state() !== 'ready') {
       await this.load(true);
     }
 
     // A read already in flight may have been invalidated by logout or another tab.
-    if (!this.csrfToken && this.state() !== 'unavailable') {
+    if (!this.csrfToken && this.state() === 'ready') {
       await this.load(true);
     }
 
@@ -145,18 +161,27 @@ export class BrowserSession implements Session {
       return;
     }
 
-    const previous = this.value();
+    const offlineOwner = this.offlineOwner();
+    const { authenticated, user, access, method, nextStep } = result;
+    const fullOwner = isFullSession('ready', result) ? user?.id : undefined;
+    const leavingOfflineVault = offlineOwner !== undefined && fullOwner !== offlineOwner;
 
-    this.acceptTransition(previous, result, broadcast);
+    this.acceptTransition(result, broadcast, fullOwner);
 
     this.revision++;
     this.csrfToken = result.csrfToken;
-    const { authenticated, user, access, method, nextStep } = result;
 
-    this.value.set({ authenticated, user, access, method, nextStep });
+    this.eligibility.update(fullOwner);
+    this.stopOffline();
+    this.value.set(offlineOwner && !fullOwner ? anonymousSession : { authenticated, user, access, method, nextStep });
     this.state.set('ready');
+    this.telemetry?.sessionAuthenticated(authenticated && !leavingOfflineVault);
 
-    if (this.rendered() && previous.access !== 'anonymous' && access === 'anonymous') {
+    if (leavingOfflineVault) {
+      this.leavePersonal();
+    }
+
+    if (this.rendered() && this.value().access === 'anonymous') {
       void this.loadProviders();
     }
 
@@ -166,26 +191,28 @@ export class BrowserSession implements Session {
   }
 
   clear(): void {
-    this.cancelOperations();
-    this.revision++;
-    this.csrfToken = null;
-    this.value.set(anonymousSession);
-    this.state.set('ready');
-    this.channel?.postMessage('session-changed');
-
-    if (this.rendered()) {
-      void this.loadProviders();
-    }
+    this.telemetry?.explicitLogout();
+    this.clearSession();
+    this.channel?.postMessage('session-logged-out');
   }
 
   invalidateToken(): void {
     this.csrfToken = null;
   }
 
+  forgetOfflineEligibility(): void {
+    this.eligibility.update();
+    this.revision++;
+  }
+
   async invalidate(): Promise<void> {
+    const offlineOwner = this.offlineOwner();
+
     this.cancelOperations();
     this.revision++;
     this.csrfToken = null;
+    this.eligibility.update();
+    this.stopOffline();
     this.state.set('loading');
 
     if (this.pending) {
@@ -193,6 +220,13 @@ export class BrowserSession implements Session {
     }
 
     await this.load(true);
+
+    if (!offlineOwner || this.full()) {
+      return;
+    }
+
+    this.value.set(anonymousSession);
+    this.leavePersonal();
   }
 
   cancelOperations(): void {
@@ -208,7 +242,32 @@ export class BrowserSession implements Session {
     previous.abort();
   }
 
-  private acceptTransition(previous: SessionSnapshot, result: SessionView, broadcast: boolean): void {
+  private clearSession(): void {
+    this.cancelOperations();
+    this.revision++;
+    this.csrfToken = null;
+    this.eligibility.update();
+    this.stopOffline();
+    this.value.set(anonymousSession);
+    this.state.set('ready');
+
+    if (this.rendered()) {
+      void this.loadProviders();
+    }
+  }
+
+  private acceptTransition(result: SessionView, broadcast: boolean, fullOwner: string | undefined): void {
+    const offlineOwner = this.offlineOwner();
+
+    if (offlineOwner) {
+      if (offlineOwner !== fullOwner) {
+        this.cancelOperations();
+      }
+
+      return;
+    }
+
+    const previous = this.value();
     const changedUser = previous.user?.id !== result.user?.id;
     const rotated = this.csrfToken !== null && this.csrfToken !== result.csrfToken;
 
@@ -231,8 +290,13 @@ export class BrowserSession implements Session {
     }
 
     this.value.set(initial.session ?? anonymousSession);
+    this.telemetry?.sessionAuthenticated(initial.session?.authenticated === true);
     this.state.set(initial.available ? 'ready' : 'unavailable');
     this.transfer.remove(initialSessionState);
+
+    if (initial.available) {
+      this.eligibility.update(this.full() ? this.value().user?.id : undefined);
+    }
 
     return initial.available;
   }
@@ -240,10 +304,13 @@ export class BrowserSession implements Session {
   private dispose(): void {
     this.destroyed = true;
     this.cancelOperations();
+    this.stopOffline();
     this.channel?.close();
   }
 
   private async refreshRealtime(): Promise<void> {
+    this.forgetOfflineEligibility();
+
     // A read already in progress may have observed the state before the notice.
     if (this.pending) {
       await this.pending;
@@ -252,10 +319,126 @@ export class BrowserSession implements Session {
     await this.load(true);
   }
 
+  private async revalidateOnReconnect(): Promise<void> {
+    if (this.pending) {
+      await this.pending;
+
+      if (this.full()) {
+        return;
+      }
+    }
+
+    await this.load(true);
+  }
+
+  private loadFailed(error: unknown): void {
+    if (error instanceof HttpErrorResponse && error.status === 0) {
+      this.enterOffline();
+
+      return;
+    }
+
+    if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) {
+      const offline = this.offlineOwner();
+      const wasEligible = Boolean(this.eligibility.read());
+
+      this.clearSession();
+
+      if (offline) {
+        this.leavePersonal();
+      } else {
+        this.telemetry?.sessionAuthenticated(false);
+      }
+
+      if (wasEligible) {
+        this.channel?.postMessage('session-changed');
+      }
+
+      return;
+    }
+
+    this.endLocalAccess('unavailable');
+  }
+
+  private enterOffline(): void {
+    this.telemetry?.suspendSessionActivity();
+
+    const ownerId = this.offlineOwner() ?? this.value().user?.id;
+    const marker = this.eligibility.read();
+
+    if (!marker || (ownerId && marker.ownerId !== ownerId)) {
+      this.endLocalAccess('no-connection');
+
+      return;
+    }
+
+    this.csrfToken = null;
+    this.value.set(anonymousSession);
+    this.offlineOwner.set(marker.ownerId);
+    this.state.set('offline');
+    this.scheduleExpiry(marker.expiresAt);
+  }
+
+  private scheduleExpiry(expiresAt: number): void {
+    const view = this.document.defaultView;
+
+    view?.clearTimeout(this.expiryTimer);
+    this.expiryTimer = view?.setTimeout(
+      () => this.enterOffline(),
+      Math.min(2_147_483_647, Math.max(0, expiresAt - Date.now())),
+    );
+  }
+
+  private stopOffline(): void {
+    this.document.defaultView?.clearTimeout(this.expiryTimer);
+    this.offlineOwner.set(undefined);
+  }
+
+  private endLocalAccess(status: 'no-connection' | 'unavailable'): void {
+    const offline = this.offlineOwner();
+
+    this.csrfToken = null;
+
+    if (offline || status === 'no-connection') {
+      this.value.set(anonymousSession);
+    }
+
+    this.stopOffline();
+    this.state.set(status);
+
+    if (!offline) {
+      return;
+    }
+
+    this.cancelOperations();
+    this.leavePersonal();
+  }
+
+  private leavePersonal(): void {
+    void this.router?.navigate(['/auth/sign-in']);
+  }
+
   private readonly syncRealtime = effect((onCleanup) => {
     if (this.realtimeSession() !== null) {
       onCleanup(this.realtime.connectSession(() => void this.refreshRealtime()));
     }
+  });
+
+  private readonly recheckOfflineSession = effect((onCleanup) => {
+    const view = this.document.defaultView;
+
+    if (!view || !this.offlineOwner()) {
+      return;
+    }
+
+    // The origin can become reachable without a browser online event.
+    const watch = watchReconciliation(
+      view,
+      () => this.revalidateOnReconnect(),
+      () => false,
+    );
+
+    onCleanup(watch.stop);
   });
 
   private readonly initialize = afterNextRender(() => {
@@ -268,18 +451,44 @@ export class BrowserSession implements Session {
     this.rendered.set(true);
 
     const refresh = () => {
-      if (this.document.visibilityState !== 'hidden') {
+      if (this.document.visibilityState !== 'hidden' && view.navigator.onLine) {
         void this.load(true);
       }
     };
 
+    const online = () => void this.revalidateOnReconnect();
+    const offline = () => {
+      const route = this.router?.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path;
+
+      if (!this.full() || route !== 'personal') {
+        return;
+      }
+
+      // Suspend server access immediately while keeping this account's open local custody.
+      this.revision++;
+      this.pending = null;
+      this.enterOffline();
+    };
+    const storage = (event: StorageEvent) => {
+      if (this.offlineOwner() && (event.key === offlineEligibilityKey || event.key === null)) {
+        this.enterOffline();
+      }
+    };
+
     view.addEventListener('focus', refresh);
+    view.addEventListener('online', online);
+    view.addEventListener('offline', offline);
+    view.addEventListener('storage', storage);
 
     if ('BroadcastChannel' in view) {
       try {
         this.channel = new BroadcastChannel('visomi-auth');
         this.channel.onmessage = (event: MessageEvent<unknown>) => {
-          if (event.data === 'session-changed') {
+          if (event.data === 'session-logged-out') {
+            this.telemetry?.explicitLogout();
+          }
+
+          if (event.data === 'session-changed' || event.data === 'session-logged-out') {
             void this.invalidate();
           }
         };
@@ -289,10 +498,16 @@ export class BrowserSession implements Session {
       }
     }
 
-    this.destroyRef.onDestroy(() => view.removeEventListener('focus', refresh));
+    this.destroyRef.onDestroy(() => {
+      view.removeEventListener('focus', refresh);
+      view.removeEventListener('online', online);
+      view.removeEventListener('offline', offline);
+      view.removeEventListener('storage', storage);
+    });
+
     void this.load(true).then(() => {
       // Signed-in settings load provider options on demand.
-      if (!this.full()) {
+      if (this.state() === 'ready' && !this.full()) {
         void this.loadProviders();
       }
     });

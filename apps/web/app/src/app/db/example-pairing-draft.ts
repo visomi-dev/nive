@@ -25,6 +25,7 @@ import { signal } from '@angular/core';
 import type { Router } from '@angular/router';
 import { z } from 'zod';
 
+import type { VaultCeremony } from '../observability/vault-activity';
 import { browserPrfUnlock } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import type { AuthHttp } from '../auth/shared/http';
@@ -77,6 +78,7 @@ export class ExamplePairingDraft {
     recovery: File | string | null;
     signal: AbortSignal;
     preparing: () => void;
+    ceremony?: VaultCeremony;
   }) {
     const { enrollment, passkey, ownerId, backed, usePin, recovery, signal: abortSignal } = options;
     const authority = await this.recoveryAuthority(recovery, ownerId);
@@ -88,7 +90,8 @@ export class ExamplePairingDraft {
     }
 
     const draft = backed ? this.readDraft(ownerId, registry.key) : undefined;
-    const gesture = backed && !usePin ? passkey.gesture('continue') : undefined;
+    const gesture = backed && !usePin ? passkey.gesture('continue', false, options.ceremony) : undefined;
+    const credentials = pairingCredentials(options.ceremony, this.view, Boolean(cached));
     const { context, custody, prepared } = await openPairingDevice({
       ...options,
       view: this.view,
@@ -100,8 +103,10 @@ export class ExamplePairingDraft {
         browserPrfUnlock(this.view, options.rpId, {
           cancellation: abortSignal,
           beforeAssertion: gesture,
+          ...(credentials && { credentials }),
         }),
       beforeCreate: gesture,
+      credentials,
       credentialIds: cached?.credentialIds,
       confirmBinding:
         cached &&
@@ -345,6 +350,10 @@ export class ExamplePairingDraft {
   }
 }
 
+function pairingCredentials(ceremony: VaultCeremony | undefined, view: Window, prepared: boolean) {
+  return ceremony?.credentials(view, prepared ? 'warm' : 'cold');
+}
+
 type PairingDeviceOptions = {
   auth: AuthHttp;
   view: Window;
@@ -360,6 +369,7 @@ type PairingDeviceOptions = {
   supplied?: Uint8Array;
   signal: AbortSignal;
   prf?: PrfUnlock;
+  credentials?: CredentialsContainer;
   credentialIds?: readonly string[];
   beforeCreate?: (signal: AbortSignal) => void | Promise<void>;
   confirmBinding?: () => Promise<void>;
@@ -380,7 +390,8 @@ async function selectPairingBinding(options: PairingDeviceOptions, base: Omit<Wr
     let prepared: PreparedKeyWrap | undefined;
 
     try {
-      const prf = options.prf ?? browserPrfUnlock(view, rpId);
+      const prf =
+        options.prf ?? browserPrfUnlock(view, rpId, options.credentials && { credentials: options.credentials });
       const selected = await registeredVaultMethod(prf, base, auth, abortSignal, {
         credentialIds: options.credentialIds,
         consumeResource: async (binding, secret) => {
@@ -405,7 +416,7 @@ async function selectPairingBinding(options: PairingDeviceOptions, base: Omit<Wr
   }
 
   const methodId = await createPrfCredential(
-    { origin: base.origin, rpId, credentials: view.navigator.credentials, crypto: view.crypto },
+    { origin: base.origin, rpId, credentials: options.credentials ?? view.navigator.credentials, crypto: view.crypto },
     abortSignal,
   );
 
@@ -445,7 +456,10 @@ export async function openPairingDevice(options: PairingDeviceOptions) {
     }
 
     const previous = await vault.localBinding(deviceCustodyContext(context).key);
-    const custody = await vault.device(context, rpId, previous ? 'resume' : true, supplied, unlock ?? options.prf);
+    const prf =
+      options.prf ??
+      (!usePin && options.credentials ? browserPrfUnlock(view, rpId, { credentials: options.credentials }) : undefined);
+    const custody = await vault.device(context, rpId, previous ? 'resume' : true, supplied, unlock ?? prf);
 
     abortSignal.throwIfAborted();
 

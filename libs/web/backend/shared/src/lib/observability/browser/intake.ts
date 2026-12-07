@@ -1,7 +1,7 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { Router, json } from 'express';
-import type { RequestHandler, ErrorRequestHandler } from 'express';
+import type { RequestHandler, ErrorRequestHandler, Response } from 'express';
 import { z } from 'zod';
 import { rateLimit, MemoryStore } from 'express-rate-limit';
 
@@ -15,6 +15,7 @@ import {
   browserErrorCodes,
   browserErrorKinds,
   browserPerformanceMetrics,
+  isBrowserActivity,
   screens,
 } from '@visomi-stack/web-shared-observability';
 import type { BrowserErrorReport } from '@visomi-stack/web-shared-observability';
@@ -139,7 +140,11 @@ export function createBrowserTelemetry(options: {
       limit: 120,
       store,
       // Fixed buckets keep performance traffic out of the existing error/config budget, without retaining identifiers.
-      keyGenerator: (request) => (request.path === '/performance' ? 'performance' : 'global'),
+      keyGenerator: (request) => {
+        const path = request.path.toLowerCase().replace(/\/$/, '');
+
+        return path === '/performance' || path === '/activity' ? path : 'global';
+      },
       standardHeaders: false,
       legacyHeaders: false,
       message: { error: 'telemetry_limited' },
@@ -150,9 +155,51 @@ export function createBrowserTelemetry(options: {
       [...assets].flatMap(([id, asset]) => asset.paths.map((path) => ({ id, path }))),
     );
 
+  function acceptPerformance(body: unknown, response: Response): void {
+    const parsed = performanceSchema.safeParse(body);
+
+    if (!parsed.success || !options.assets[parsed.data.application]) {
+      response.status(400).json({ error: 'telemetry_invalid' });
+
+      return;
+    }
+
+    if (
+      parsed.data.application !== 'web-app' &&
+      parsed.data.measurements.some(({ name }) => name.startsWith('route_'))
+    ) {
+      response.status(400).json({ error: 'telemetry_invalid' });
+
+      return;
+    }
+
+    const { application, screen, measurements } = parsed.data;
+
+    options.observability.frontendPerformance({
+      application,
+      screen,
+      measurements: measurements.map(({ name, value }) => ({
+        name,
+        value: Number(value.toFixed(name === 'cls' ? 4 : 2)),
+      })),
+    });
+    response.sendStatus(202);
+  }
+
+  function acceptActivity(body: unknown, response: Response): void {
+    if (!options.assets['web-app'] || !isBrowserActivity(body)) {
+      response.status(400).json({ error: 'telemetry_invalid' });
+
+      return;
+    }
+
+    options.observability.frontendActivity(body);
+    response.sendStatus(202);
+  }
+
   router.get('/config', (_request, response) => response.json({ token: sign('report'), assets: listedAssets() }));
   router.post(
-    ['/errors', '/performance'],
+    ['/errors', '/performance', '/activity'],
     (request, response, next) => {
       if (
         request.get('origin') !== origin ||
@@ -168,35 +215,16 @@ export function createBrowserTelemetry(options: {
     },
     json({ limit: '2kb', strict: true, inflate: false }),
     (request, response) => {
-      if (request.path === '/performance') {
-        const parsed = performanceSchema.safeParse(request.body);
+      const path = request.path.toLowerCase().replace(/\/$/, '');
 
-        if (!parsed.success || !options.assets[parsed.data.application]) {
-          response.status(400).json({ error: 'telemetry_invalid' });
+      if (path === '/activity') {
+        acceptActivity(request.body, response);
 
-          return;
-        }
+        return;
+      }
 
-        if (
-          parsed.data.application !== 'web-app' &&
-          parsed.data.measurements.some(({ name }) => name.startsWith('route_'))
-        ) {
-          response.status(400).json({ error: 'telemetry_invalid' });
-
-          return;
-        }
-
-        const { application, screen, measurements } = parsed.data;
-
-        options.observability.frontendPerformance({
-          application,
-          screen,
-          measurements: measurements.map(({ name, value }) => ({
-            name,
-            value: Number(value.toFixed(name === 'cls' ? 4 : 2)),
-          })),
-        });
-        response.sendStatus(202);
+      if (path === '/performance') {
+        acceptPerformance(request.body, response);
 
         return;
       }

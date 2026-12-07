@@ -117,12 +117,6 @@ export function createAuthentication(options: {
       grantId: user.grantId,
     }),
   );
-  passport.deserializeUser<Express.User>((serialized, done) => {
-    readPrincipal(database, serialized)
-      .then((user) => done(null, user))
-      .catch(() => done(new Error('authentication_unavailable')));
-  });
-
   const readSession = session({
     store,
     secret: config.secret,
@@ -135,8 +129,19 @@ export function createAuthentication(options: {
   const middleware: RequestHandler[] = [
     readSession,
     passport.initialize(),
-    passport.session(),
-    (request: InitializedRequest, _response, next) => {
+    async (request: InitializedRequest, _response, next) => {
+      try {
+        // Keep restoration read-only. Passport deletes a rejected principal from the session,
+        // which can make a delayed response reissue the cookie for a session that just rotated.
+        const user = await readPrincipal(database, request.session.passport?.user);
+
+        request.user = user || undefined;
+      } catch {
+        next(new Error('authentication_unavailable'));
+
+        return;
+      }
+
       request[initialized] = owner;
       next();
     },

@@ -93,7 +93,6 @@ export const appRoutes: Routes = [
   },
   {
     path: '',
-    canActivate: [fullGuard],
     canActivateChild: [fullGuard],
     loadComponent: () =>
       import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
@@ -108,7 +107,7 @@ export const appRoutes: Routes = [
       { path: 'home', data: { personalVault: true }, loadComponent: () => import('./home/home').then((m) => m.Home) },
       {
         path: 'personal',
-        data: { personalVault: true, backedSample: true },
+        data: { personalVault: true, offlinePersonal: true, backedSample: true },
         loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
       },
       {

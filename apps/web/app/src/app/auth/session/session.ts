@@ -15,10 +15,19 @@ export function isFullSession(status: SessionStatus, snapshot: SessionSnapshot):
   return status === 'ready' && snapshot.access === 'full' && snapshot.user?.emailVerified === true;
 }
 
+export function localVaultOwner(session: Session, allowOffline = true): string | undefined {
+  if (session.full()) {
+    return session.user()?.id;
+  }
+
+  return allowOffline ? session.offlineOwnerId?.() : undefined;
+}
+
 export abstract class Session {
   abstract readonly snapshot: Signal<SessionSnapshot>;
   abstract readonly status: Signal<SessionStatus>;
   abstract readonly full: Signal<boolean>;
+  abstract readonly offlineOwnerId?: Signal<string | undefined>;
   abstract readonly user: Signal<SessionSnapshot['user']>;
   abstract readonly providers: Signal<Providers | null>;
   abstract readonly providersLoading: Signal<boolean>;
@@ -36,6 +45,8 @@ export abstract class Session {
   abstract clear(): void;
 
   abstract invalidateToken(): void;
+
+  forgetOfflineEligibility?(): void;
 
   abstract invalidate(): Promise<void>;
 

@@ -3,7 +3,7 @@ export const browserPrivacyCopy = {
     title: 'Privacy settings',
     privacy: 'Privacy',
     reportsTitle: 'Error reports',
-    invitation: 'You can share visit counts, performance data, and errors to improve Nive.',
+    invitation: 'You can share visit counts, performance data, sign-in and vault outcomes, and errors to improve Nive.',
     manualHeading: 'Send one error report',
     manualDetail:
       'When automatic sharing is off, this page can keep a short description of an unexpected error in memory for up to five minutes. You can review it, send it yourself, or discard it. Sending a report does not turn on automatic sharing.',
@@ -15,10 +15,10 @@ export const browserPrivacyCopy = {
     reject: 'No thanks',
     thanks: 'Thanks for sharing.',
     purposeLink: 'How we use this data',
-    purpose: 'How we use analytics, performance data, and error reports',
+    purpose: 'How we use the data you share',
     analytics: 'We count visits by page category and language to see which parts of the site and app people use.',
     telemetry:
-      'We use timings and predefined error categories to find slow pages and unexpected errors. We don’t send URLs, IDs for people or resources, account or vault data, or original error messages or stack traces.',
+      'We use timings, sign-in and vault outcomes, and predefined error categories to find slow pages and failed operations. We don’t send URLs, IDs for people or resources, account or vault data, or original error messages or stack traces.',
     revoke:
       'Choose No thanks here to stop automatic sharing in this browser. You can return using the Privacy link. Your choice doesn’t affect account access or server diagnostics.',
     pending: 'Error report available',
@@ -46,7 +46,8 @@ export const browserPrivacyCopy = {
     title: 'Configuración de privacidad',
     privacy: 'Privacidad',
     reportsTitle: 'Reportes de error',
-    invitation: 'Puedes compartir datos de visitas, rendimiento y errores para mejorar Nive.',
+    invitation:
+      'Puedes compartir datos de visitas, rendimiento, resultados del inicio de sesión y del vault, y errores para mejorar Nive.',
     manualHeading: 'Enviar un reporte de error',
     manualDetail:
       'Si el envío automático está desactivado, esta página puede guardar en memoria una descripción breve de un error inesperado por hasta cinco minutos. Puedes revisarla y decidir si quieres enviar el reporte o descartarlo. Enviarlo no activa el envío automático.',
@@ -58,10 +59,10 @@ export const browserPrivacyCopy = {
     reject: 'No compartir',
     thanks: 'Gracias',
     purposeLink: 'Cómo usamos estos datos',
-    purpose: 'Cómo usamos los datos de visitas, rendimiento y errores',
+    purpose: 'Cómo usamos los datos que compartes',
     analytics: 'Contamos las visitas por tipo de página e idioma para saber qué partes del sitio y de la app se usan.',
     telemetry:
-      'Usamos mediciones de tiempo y categorías de error predefinidas para detectar páginas lentas y errores inesperados. No enviamos direcciones web, identificadores de personas o recursos, datos de tu cuenta o del vault, ni mensajes originales o trazas de error.',
+      'Usamos mediciones de tiempo, resultados del inicio de sesión y del vault, y categorías de error predefinidas para detectar páginas lentas y operaciones fallidas. No enviamos direcciones web, identificadores de personas o recursos, datos de tu cuenta o del vault, ni mensajes originales o trazas de error.',
     revoke:
       'Elige No compartir aquí para detener el envío automático en este navegador. Puedes volver desde el enlace Privacidad. Tu decisión no afecta el acceso a tu cuenta ni los diagnósticos del servidor.',
     pending: 'Reporte de error disponible',

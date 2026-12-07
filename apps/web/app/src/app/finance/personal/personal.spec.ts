@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { emptyLedger } from '@nive/finance';
+import { budgetPeriodContaining, emptyLedger, type Ledger } from '@nive/finance';
 import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 
 import { Navigation } from '../../shared/navigation';
@@ -10,11 +10,10 @@ import { vaultMessage } from '../../shared/vault/vault-messages';
 
 import { LedgerChanges } from './ledger-changes';
 import { LedgerStore } from './ledger-store';
-import { LocalAgent, type ImportProposal } from './local-agent';
+import { localDate } from './ledger-view';
 import { PersonalFinance } from './personal';
-import { Inbox } from './runtime-inbox/inbox';
 
-async function setupVault(method: WrappingContext['method'] | null) {
+async function setupVault(method: WrappingContext['method'] | null, ledger: Ledger = emptyLedger()) {
   const ready = signal(false);
   const canWriteObject = signal(false);
   let submittedPin: string | undefined;
@@ -36,8 +35,6 @@ async function setupVault(method: WrappingContext['method'] | null) {
             privateResource: { conflict: () => false, pending: () => false },
           },
         },
-        { provide: Inbox, useValue: { movementProposal: () => null } },
-        { provide: LocalAgent, useValue: { importProposal: () => null, proposal: () => null, connected: () => false } },
         { provide: Navigation, useValue: { headingFocus: () => null } },
         {
           provide: LedgerStore,
@@ -46,7 +43,7 @@ async function setupVault(method: WrappingContext['method'] | null) {
             ready,
             detect: vi.fn(),
             lock: () => ready.set(false),
-            ledger: () => (ready() ? emptyLedger() : null),
+            ledger: () => (ready() ? ledger : null),
             configured: () => method !== null,
             unlockMethod: () => method,
           },
@@ -121,6 +118,26 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   expect(button('Lock vault')).toBeDefined();
 });
 
+it('shows the saved half-month budget when the vault opens', async () => {
+  const accountId = 'c4ddc0eb-097c-428d-b480-9a3bbf945718';
+  const { start } = budgetPeriodContaining('biweekly', localDate());
+  const { fixture, host, button, fill } = await setupVault('pin-argon2id', {
+    ...emptyLedger(),
+    accounts: [{ id: accountId, name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }],
+    budgets: [
+      { accountId, category: 'Books', periodKind: 'biweekly', periodStart: start, limitMinor: '3000', basisMonths: [] },
+    ],
+  });
+
+  fill('personal-pin', '048261');
+  button('Unlock with PIN')?.click();
+
+  await fixture.whenStable();
+
+  expect(host.querySelector<HTMLSelectElement>('#budget-kind')?.value).toBe('biweekly');
+  expect(host.querySelector('[aria-label="Budget lines"] h3')?.textContent).toBe('Books');
+});
+
 it('reopens an existing passkey vault with its passkey', async () => {
   const { fixture, host, button, open, canWriteObject } = await setupVault('passkey-prf');
 
@@ -138,80 +155,4 @@ it('reopens an existing passkey vault with its passkey', async () => {
   await fixture.whenStable();
 
   expect(button('Add account')?.disabled).toBe(false);
-});
-
-it('keeps the open local importer mounted when an agent batch arrives', async () => {
-  const proposal = signal<ImportProposal | null>(null);
-
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
-  TestBed.overrideComponent(PersonalFinance, {
-    set: {
-      providers: [
-        LedgerChanges,
-        {
-          provide: VaultWorkspace,
-          useValue: {
-            canWriteObject: () => true,
-            notice: () => '',
-            privateResource: { conflict: () => false, pending: () => false },
-          },
-        },
-        { provide: Inbox, useValue: { movementProposal: () => null } },
-        { provide: LocalAgent, useValue: { importProposal: proposal, proposal: () => null, connected: () => false } },
-        {
-          provide: LedgerStore,
-          useValue: {
-            ledger: emptyLedger,
-            ready: () => true,
-            detect: vi.fn(),
-            configured: () => true,
-            unlockMethod: () => 'passkey-prf',
-          },
-        },
-        { provide: Navigation, useValue: { headingFocus: () => null } },
-      ],
-    },
-  });
-  const fixture = TestBed.createComponent(PersonalFinance);
-
-  await fixture.whenStable();
-
-  const host = fixture.nativeElement as HTMLElement;
-  const importer = host.querySelector('app-local-import details') as HTMLDetailsElement;
-
-  importer.open = true;
-  const id = crypto.randomUUID();
-
-  proposal.set({
-    id,
-    digest: 'd'.repeat(64),
-    expiresAt: Date.now() + 60_000,
-    batch: {
-      requestId: id,
-      groups: [
-        {
-          account: null,
-          budgets: [],
-          rows: [
-            {
-              source: { format: 'csv', row: 2 },
-              kind: null,
-              date: null,
-              currency: null,
-              amountMinor: null,
-              note: '',
-              category: null,
-              needsReview: true,
-            },
-          ],
-        },
-      ],
-    },
-  });
-
-  await fixture.whenStable();
-
-  expect(host.querySelector('app-import-review')).not.toBeNull();
-  expect(host.querySelector('app-local-import details')).toBe(importer);
-  expect(importer.open).toBe(true);
 });

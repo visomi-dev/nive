@@ -25,7 +25,6 @@ import {
   summarize,
   voidMovement,
 } from './ledger';
-import { readOnlyCopy } from './runtime-device';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
 const savingsId = '10000000-0000-4000-8000-000000000002';
@@ -147,7 +146,6 @@ describe('ledger corrections', () => {
       accounts: [{ balanceMinor: '10000' }, { balanceMinor: '2500' }],
       totals: [{ currency: 'MXN', incomeMinor: '0', expenseMinor: '0' }],
     });
-    expect(summarize({ ...readOnlyCopy(voided), imports: [] }, '2026-12').totals[0].expenseMinor).toBe('0');
     expect(() => editMovement(voided, movementId, { note: 'No' })).toThrow('movement_voided');
   });
 

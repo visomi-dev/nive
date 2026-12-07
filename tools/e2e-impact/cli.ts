@@ -1,9 +1,20 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 
-import { coverageErrors, type Inventory, select, type Selection, type Spec, type Suite } from './impact';
-import { suites } from './map';
+import { type CiSelection, e2eNxArgs, specFilters } from './execution';
+import { gitSnapshot } from './git-snapshot';
+import { buildImportGraph, type ImportGraph, type Snapshot } from './import-graph';
+import {
+  coverageErrors,
+  type Inventory,
+  planSelection,
+  type Selection,
+  selectionJobs,
+  type Spec,
+  type Suite,
+} from './impact';
+import { ciWorkflow, suites } from './map';
 
 const cwd = resolve(import.meta.dirname, '../..');
 const base = process.env['NX_BASE'] ?? 'origin/main';
@@ -35,7 +46,7 @@ function git(...args: string[]): string {
   });
 }
 
-function changedFiles(): string[] {
+function revisions(): { ancestor: string; headCommit: string } {
   const baseCommit = git('rev-parse', '--verify', '--end-of-options', `${base}^{commit}`).trim();
   const headCommit = git('rev-parse', '--verify', '--end-of-options', `${head}^{commit}`).trim();
   let ancestor = baseCommit;
@@ -51,9 +62,61 @@ function changedFiles(): string[] {
     }
   }
 
-  return git('diff', '--name-only', '--no-renames', '--relative', '-z', ancestor, headCommit, '.')
+  return { ancestor, headCommit };
+}
+
+function workspaceFiles(): string[] {
+  return git('ls-files', '-z', '--cached', '--others', '--exclude-standard')
     .split('\0')
-    .filter(Boolean);
+    .filter((file) => file && existsSync(join(cwd, file)));
+}
+
+async function plannedSelection(full: boolean, explicitFiles: string[] = []) {
+  if (full) {
+    return { plan: planSelection([], true), workflowChanged: false };
+  }
+
+  const { ancestor, headCommit } = revisions();
+  const files = explicitFiles.length
+    ? explicitFiles
+    : git('diff', '--name-only', '--no-renames', '--relative', '-z', ancestor, headCommit, '.')
+        .split('\0')
+        .filter(Boolean);
+  const before = gitSnapshot(cwd, ancestor);
+  let after: Snapshot;
+
+  if (explicitFiles.length) {
+    const worktree = workspaceFiles();
+    const tracked = new Set(worktree);
+
+    after = {
+      files: worktree,
+      read: (file) => (tracked.has(file) ? readFileSync(join(cwd, file), 'utf8') : undefined),
+    };
+  } else {
+    after = gitSnapshot(cwd, headCommit);
+  }
+
+  const { parseTemplate } = await import('astro-eslint-parser');
+  let graphs: ImportGraph[] | undefined;
+
+  const plan = planSelection(files, false, {
+    before,
+    after,
+    graphs: () =>
+      (graphs ??= [buildImportGraph(cwd, before, parseTemplate), buildImportGraph(cwd, after, parseTemplate)]),
+  });
+
+  return { plan, workflowChanged: files.includes(ciWorkflow) };
+}
+
+function explain(plan: ReturnType<typeof planSelection>): void {
+  const reasons = plan.full ? plan.reasons.filter((reason) => reason.startsWith('runAll:')) : plan.reasons;
+
+  for (const reason of reasons) {
+    // Quote values so a path or XLIFF id cannot inject a CI workflow command.
+    console.error(`E2E impact: ${JSON.stringify(reason)}`);
+  }
 }
 
 function discoveredSpecs(tree: ReportSuite[], root: string): Spec[] {
@@ -68,20 +131,28 @@ function discoveredSpecs(tree: ReportSuite[], root: string): Spec[] {
   ]);
 }
 
-function inventory(suite: Suite): Inventory {
-  const report: PlaywrightReport = JSON.parse(
-    execFileSync('pnpm', ['exec', 'playwright', 'test', '--config', suite.root, '--list', '--reporter=json'], {
-      cwd,
-      env: {
-        ...process.env,
-        E2E_AUTH: String(suite.auth),
-        E2E_TELEMETRY_DIR: join(cwd, 'tmp/e2e-impact-list'),
+function listTests(suite: Suite, filters: string[] = []): PlaywrightReport {
+  return JSON.parse(
+    execFileSync(
+      'pnpm',
+      ['exec', 'playwright', 'test', '--config', suite.root, '--list', '--reporter=json', ...filters],
+      {
+        cwd,
+        env: {
+          ...process.env,
+          E2E_AUTH: String(suite.auth),
+          E2E_TELEMETRY_DIR: join(cwd, 'tmp/e2e-impact-list'),
+        },
+        encoding: 'utf8',
+        timeout: 45000,
+        maxBuffer,
       },
-      encoding: 'utf8',
-      timeout: 45000,
-      maxBuffer,
-    }),
+    ),
   );
+}
+
+function inventory(suite: Suite): Inventory {
+  const report = listTests(suite);
 
   return {
     suite,
@@ -110,100 +181,97 @@ function nxProjects(full: boolean): string[] {
   return projects;
 }
 
-function gatedSelection(full: boolean, project?: string): Selection[] {
-  const projects = nxProjects(full);
+async function gatedSelection(full: boolean, project?: string): Promise<Selection[]> {
+  const { plan, workflowChanged } = await plannedSelection(full);
+  // Exercise the workflow's full E2E wiring when it changes without invalidating Nx tasks.
+  const projects = nxProjects(full || workflowChanged);
   const eligible = suites.filter(
     (suite) => projects.includes(suite.project) && (!project || suite.project === project),
   );
 
-  if (!eligible.length) {
-    return [];
-  }
+  explain(plan);
 
-  return select(full ? [] : changedFiles(), eligible.map(inventory), full).filter(({ specs }) => specs !== 'none');
+  return selectionJobs(plan, eligible.map(inventory)).filter(({ specs }) => specs !== 'none');
 }
 
-function run({ project, browser, specs }: Selection): void {
-  if (specs === 'none') {
+function authCiShards(jobs: Selection[]): CiSelection[] {
+  const suite = suites.find(({ auth }) => auth)!;
+
+  return jobs.flatMap((job) =>
+    ['1/2', '2/2'].flatMap((shard) => {
+      const report = listTests(suite, [`--project=${job.browser}`, `--shard=${shard}`, ...specFilters(job.specs)]);
+
+      return report.suites.length ? [{ ...job, shard }] : [];
+    }),
+  );
+}
+
+function run(selection: CiSelection): void {
+  if (selection.specs === 'none') {
     return;
   }
 
-  const nxArgs = ['nx', 'run', `${project}:e2e`];
-  const playwrightArgs: string[] = [];
-
-  if (browser) {
-    nxArgs.push('--configuration=auth');
-    playwrightArgs.push('--fail-on-flaky-tests', `--project=${browser}`);
-  }
-
-  if (specs !== 'all') {
-    // The site's telemetry project normally runs as a dependency to get a fresh intake budget.
-    // Keep that ordering whenever telemetry is selected and suppress the dependency otherwise.
-    if (project === 'web-site' && !specs.includes('apps/web/site/e2e/telemetry.spec.ts')) {
-      playwrightArgs.push('--no-deps');
-    }
-
-    // Nx run-commands passes --args to a shell. Escape both the regex and its shell argument.
-    playwrightArgs.push(...specs.map((file) => `'/${RegExp.escape(file)}$'`));
-  }
-
-  if (playwrightArgs.length) {
-    nxArgs.push(`--args=${playwrightArgs.join(' ')}`);
-  }
-
-  execFileSync('pnpm', nxArgs, { cwd, stdio: 'inherit', timeout: 30 * 60 * 1000 });
+  execFileSync('pnpm', e2eNxArgs(selection), { cwd, stdio: 'inherit', timeout: 30 * 60 * 1000 });
 }
 
-const [command, ...args] = process.argv.slice(2);
+async function main(): Promise<void> {
+  const [command, ...args] = process.argv.slice(2);
 
-switch (command) {
-  case 'guard': {
-    const files = git('ls-files', '-z', '--cached', '--others', '--exclude-standard')
-      .split('\0')
-      .filter((file) => file && existsSync(join(cwd, file)));
-    const errors = coverageErrors(files, suites.map(inventory));
+  switch (command) {
+    case 'guard': {
+      const errors = coverageErrors(workspaceFiles(), suites.map(inventory));
 
-    if (errors.length) {
-      console.error(errors.join('\n'));
-      process.exitCode = 1;
-    } else {
-      console.log('E2E tags and source mappings cover the current workspace.');
+      if (errors.length) {
+        console.error(errors.join('\n'));
+        process.exitCode = 1;
+      } else {
+        console.log('E2E tags and source mappings cover the current workspace.');
+      }
+
+      break;
     }
+    case 'select': {
+      const { plan } = await plannedSelection(false, args);
 
-    break;
+      explain(plan);
+      console.log(JSON.stringify(selectionJobs(plan, suites.map(inventory)), null, 2));
+      break;
+    }
+    case 'ci': {
+      const jobs = await gatedSelection(args[0] === 'full');
+
+      console.log(
+        JSON.stringify({
+          e2e: jobs.filter(({ browser }) => !browser),
+          auth: authCiShards(jobs.filter(({ browser }) => browser)),
+        }),
+      );
+      break;
+    }
+    case 'execute':
+      run(JSON.parse(args[0] ?? ''));
+      break;
+    case 'run': {
+      const [project] = args;
+
+      if (suites.every((suite) => !(suite.project === project))) {
+        throw new Error(`Unknown E2E project: ${project ?? ''}`);
+      }
+
+      const jobs = await gatedSelection(false, project);
+
+      if (!jobs.length) {
+        console.log(`No affected E2E specs for ${project}.`);
+      }
+
+      for (const job of jobs) {
+        run(job);
+      }
+      break;
+    }
+    default:
+      throw new Error('Expected guard, select [files...], ci [full], execute <selection>, or run <project>.');
   }
-  case 'select':
-    console.log(JSON.stringify(select(args.length ? args : changedFiles(), suites.map(inventory)), null, 2));
-    break;
-  case 'ci': {
-    const jobs = gatedSelection(args[0] === 'full');
-
-    console.log(
-      JSON.stringify({ e2e: jobs.filter(({ browser }) => !browser), auth: jobs.filter(({ browser }) => browser) }),
-    );
-    break;
-  }
-  case 'execute':
-    run(JSON.parse(args[0] ?? ''));
-    break;
-  case 'run': {
-    const [project] = args;
-
-    if (suites.every((suite) => !(suite.project === project))) {
-      throw new Error(`Unknown E2E project: ${project ?? ''}`);
-    }
-
-    const jobs = gatedSelection(false, project);
-
-    if (!jobs.length) {
-      console.log(`No affected E2E specs for ${project}.`);
-    }
-
-    for (const job of jobs) {
-      run(job);
-    }
-    break;
-  }
-  default:
-    throw new Error('Expected guard, select [files...], ci [full], execute <selection>, or run <project>.');
 }
+
+void main();

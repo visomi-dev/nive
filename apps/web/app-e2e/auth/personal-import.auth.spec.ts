@@ -1,17 +1,45 @@
 import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
+import type { Page } from '@playwright/test';
 
-import { expect, expireSession, passkeySignup, test, virtualPasskey } from './support/fixtures';
+import { expect, expireSession, passkeySignup, signup, test, virtualPasskey } from './support/fixtures';
 import { completeVaultPull, setupPersonalVault } from './support/ledger';
+
+const pin = '048261';
+const importUnlockMethod = (browser: string) => (browser === 'chromium' ? 'passkey' : 'pin');
+
+async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
+  if (method === 'passkey') {
+    await virtualPasskey(page);
+
+    return passkeySignup(page);
+  }
+
+  return signup(page);
+}
+
+const unlockButton = (page: Page, method: 'passkey' | 'pin') =>
+  page.getByRole('button', {
+    name: method === 'passkey' ? 'Unlock with vault passkey' : 'Unlock with PIN',
+    exact: true,
+  });
+
+async function unlock(page: Page, method: 'passkey' | 'pin') {
+  if (method === 'pin') {
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+  }
+
+  await unlockButton(page, method).click();
+}
 
 test(
   'applies only the reviewed local batch and keeps returning vaults out of first use',
   { tag: '@personal-import' },
-  async ({ page }) => {
-    await virtualPasskey(page);
+  async ({ page, browserName }) => {
+    const method = importUnlockMethod(browserName);
 
-    await passkeySignup(page);
+    await signUpForImport(page, method);
 
     await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
@@ -19,7 +47,7 @@ test(
 
     await page.getByRole('link', { name: 'Import in Nive', exact: true }).click();
 
-    await setupPersonalVault(page, 'passkey');
+    await setupPersonalVault(page, method, pin);
 
     await expect(page.getByRole('heading', { name: 'Import in Nive' })).toBeVisible();
 
@@ -96,11 +124,11 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Import in Nive', exact: true })).toHaveCount(0);
 
-    await expect(page.getByRole('button', { name: 'Unlock with vault passkey' })).toBeVisible();
+    await expect(unlockButton(page, method)).toBeVisible();
 
     await page.reload();
 
-    await page.getByRole('button', { name: 'Unlock with vault passkey' }).click();
+    await unlock(page, method);
 
     await expect(movements).toHaveCount(3);
 
@@ -111,15 +139,15 @@ test(
 test(
   'checks the vault deadline on return from a hidden tab and keeps account expiry separate',
   { tag: '@personal-import' },
-  async ({ page }) => {
-    await virtualPasskey(page);
+  async ({ page, browserName }) => {
+    const method = importUnlockMethod(browserName);
 
-    const email = await passkeySignup(page);
+    const email = await signUpForImport(page, method);
 
     await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
     const create = page.getByRole('link', { name: 'Set up or link your vault', exact: true });
-    const locked = page.getByRole('button', { name: 'Unlock with vault passkey', exact: true });
+    const locked = unlockButton(page, method);
     const open = page.getByRole('button', { name: 'Lock vault', exact: true });
 
     await expect(create).toBeVisible();
@@ -130,7 +158,7 @@ test(
 
     await page.clock.install({ time: now });
 
-    await setupPersonalVault(page, 'passkey');
+    await setupPersonalVault(page, method, pin);
 
     await expect(open).toBeVisible();
 
@@ -159,7 +187,7 @@ test(
 
     await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
 
-    await locked.click();
+    await unlock(page, method);
 
     await expect(open).toBeVisible();
 

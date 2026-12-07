@@ -1,6 +1,14 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, test, signup, logout } from './support/fixtures';
+import {
+  authClientHeaders,
+  expect,
+  test,
+  signup,
+  logout,
+  requestRecoveryCode,
+  submitEmailEntry,
+} from './support/fixtures';
 
 test(
   'restarts replacement-password preparation without losing recovery access',
@@ -10,11 +18,7 @@ test(
 
     await logout(page);
 
-    await page.goto('/app/en/auth/recovery');
-
-    await page.getByLabel('Email address', { exact: true }).fill(email);
-
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await requestRecoveryCode(page, email, 'recovery');
 
     await expect(page.getByRole('heading', { name: 'Verify recovery', exact: true })).toBeVisible();
 
@@ -122,9 +126,7 @@ test(
     try {
       await page.goto('/app/en/auth/device-approval');
 
-      await page.getByLabel('Email address', { exact: true }).fill('demo@example.test');
-
-      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await submitEmailEntry(page, 'demo@example.test');
 
       await expect.poll(() => polled.length).toBe(1);
 
@@ -134,9 +136,7 @@ test(
 
       await page.getByRole('button', { name: 'Start again', exact: true }).click();
 
-      await page.getByLabel('Email address', { exact: true }).fill('demo@example.test');
-
-      await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      await submitEmailEntry(page, 'demo@example.test');
 
       await expect(page.getByRole('button', { name: 'Continue recovery', exact: true })).toBeVisible();
 
@@ -167,7 +167,10 @@ test(
 
     await expect.poll(() => authenticatedSocket).toBe(true);
 
-    const requesterContext = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+    const requesterContext = await browser.newContext({
+      extraHTTPHeaders: authClientHeaders(),
+      baseURL: test.info().project.use.baseURL,
+    });
     const requester = await requesterContext.newPage();
     let subscribed = false;
     let notified = false;
@@ -188,9 +191,7 @@ test(
     try {
       await requester.goto('/app/en/auth/device-approval');
 
-      await requester.getByLabel('Email address', { exact: true }).fill(email);
-
-      await requester.getByRole('button', { name: 'Continue', exact: true }).click();
+      await submitEmailEntry(requester, email);
 
       await expect(
         requester.getByText('Waiting for you to approve on your other device.', { exact: true }),
@@ -230,15 +231,16 @@ test(
 
 test('cancels and denies device requests without granting access', { tag: '@devices' }, async ({ page, browser }) => {
   const email = await signup(page);
-  const context = await browser.newContext({ baseURL: test.info().project.use.baseURL });
+  const context = await browser.newContext({
+    extraHTTPHeaders: authClientHeaders(),
+    baseURL: test.info().project.use.baseURL,
+  });
   const requester = await context.newPage();
 
   try {
     await requester.goto('/app/en/auth/device-approval');
 
-    await requester.getByLabel('Email address', { exact: true }).fill(email);
-
-    await requester.getByRole('button', { name: 'Continue', exact: true }).click();
+    await submitEmailEntry(requester, email);
 
     await expect(
       requester.getByText('Waiting for you to approve on your other device.', { exact: true }),
@@ -250,9 +252,7 @@ test('cancels and denies device requests without granting access', { tag: '@devi
 
     await requester.getByRole('button', { name: 'Start again', exact: true }).click();
 
-    await requester.getByLabel('Email address', { exact: true }).fill(email);
-
-    await requester.getByRole('button', { name: 'Continue', exact: true }).click();
+    await submitEmailEntry(requester, email);
 
     await expect(
       requester.getByText('Waiting for you to approve on your other device.', { exact: true }),

@@ -1,7 +1,10 @@
 import { signal } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import type { VaultCeremony } from '../observability/vault-activity';
 import { browserPrfUnlock } from '../shared/vault/local-unlock';
+
+import type { VaultTemperature } from '@visomi-stack/web-shared-observability';
 
 type PasskeyAction = 'continue' | 'approve' | 'finish';
 
@@ -20,14 +23,28 @@ export class ExamplePairingPasskey {
     this.resume?.();
   }
 
-  unlock(rpId: string, cancellation: AbortSignal, action: PasskeyAction, requireClick = false) {
+  unlock(
+    rpId: string,
+    cancellation: AbortSignal,
+    action: PasskeyAction,
+    {
+      requireClick = false,
+      ceremony,
+      temperature = 'cold',
+    }: {
+      requireClick?: boolean;
+      ceremony?: VaultCeremony;
+      temperature?: VaultTemperature;
+    } = {},
+  ) {
     return browserPrfUnlock(this.view, rpId, {
       cancellation,
-      beforeAssertion: this.gesture(action, requireClick),
+      beforeAssertion: this.gesture(action, requireClick, ceremony),
+      ...(ceremony && { credentials: ceremony.credentials(this.view, temperature) }),
     });
   }
 
-  gesture(action: PasskeyAction, requireClick = false) {
+  gesture(action: PasskeyAction, requireClick = false, ceremony?: VaultCeremony) {
     let prompted = requireClick;
 
     return (cancellation: AbortSignal, continuation = false): void | Promise<void> => {
@@ -58,6 +75,7 @@ export class ExamplePairingPasskey {
 
         cancellation.addEventListener('abort', abort, { once: true });
         this.resume = () => {
+          ceremony?.click();
           clear();
           this.waiting(true);
           resolve();

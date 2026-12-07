@@ -33,6 +33,14 @@ Sessions expire 30 days after creation. The `SameSite=Lax` cookie lets SSR
 recognize an existing session on a cross-site top-level GET. API mutations
 require the configured origin and a session-bound CSRF token.
 
+After a production locale shell has been installed online, an offline reload can open Personal finances.
+The browser retains the last confirmed full session’s account ID and confirmation time for up to 30 days
+from that check. Loss of full access, sign-out, and cross-tab session changes clear this eligibility.
+The marker allows local PIN or passkey unlock of an already configured personal vault. Account settings,
+vault enrollment, and server requests still require online authorization. The encrypted ledger and draft
+remain in IndexedDB. Reconnect checks the session before uploading the draft. If access was revoked,
+the vault locks, the app returns to sign-in, and the encrypted draft stays on the device.
+
 `backend-shared` exposes the pinned `injection-js` DI surface and database/SMTP
 resource tokens. Auth composes a graph per runtime, with property-injected services
 and explicit value providers. Observability uses the same DI surface only when its
@@ -228,6 +236,21 @@ should be usable without starting a server, opening a database, or importing a
 frontend framework. Shared libraries should have clear owners and public entry
 points; their names and layout can be decided when needed.
 
+## Personal finance vault
+
+The browser and personal runtime operate the same encrypted ledger as signed vault members.
+The runtime authenticates through account device approval and uses signed vault sync for ledger
+reads and writes. Its CLI and stdio MCP clients reach the unlocked agent through its private
+Unix socket. The browser can link to the vault through agent-first onboarding and review
+membership requests through the device flow.
+
+The runtime prepares an import against the synchronized ledger using the shared finance rules.
+Human approval through MCP form elicitation or a TTY covers a digest of the reviewed import plan.
+The signed write commits the imported rows, budgets and receipt together. The browser also
+supports local file import, with mapping and review on the device.
+
+See [Personal runtime](personal-runtime.md) and [Personal finance imports](personal-import.md).
+
 ## Decisions still open
 
 The topology does not select:
@@ -236,7 +259,6 @@ The topology does not select:
 - Tenant boundaries, domain database isolation, and storage beyond the implemented PostgreSQL/Drizzle authentication slice.
 - Queue and realtime libraries, delivery guarantees, or event contracts.
 - UI components and PWA behavior beyond the shared Tailwind foundations and English/Spanish localization.
-- Encryption, browser vaults, local-agent integration, or synchronization protocols.
 - Hosting, ingress, deployment composition, external telemetry exporters/providers, or release controls.
 
 PostgreSQL now backs authentication through explicit Drizzle migrations. Redis and

@@ -295,6 +295,20 @@ limits. Cookies, method/body, cancellation and request-scoped authentication
 context are preserved. SSR engines are scoped to each composed application and
 rendered responses are not cached, including when a parent owns Helmet.
 
+Deploy each locale’s `app-shell-worker.js`, `ngsw-worker.js`, `ngsw.json`,
+`index.csr.html`, and hashed assets together under `/app/en/` and `/app/es/`.
+Serve both worker scripts and the manifest with `Cache-Control: no-cache`.
+The entry script gives Angular only locale navigations and build assets. The
+browser sends API, telemetry, realtime and cross-origin requests directly with
+their original request options. The worker tries the network first for navigation,
+so online documents still use SSR, `no-store`, and a fresh nonce. If the network
+fetch fails, the worker serves that locale’s generic CSR shell. The shell has its
+own CSP for same-origin scripts and WebAssembly, a hash for Angular’s inline
+stylesheet loader, and inline styles for Angular’s runtime components. It
+contains no SSR state and uses Angular’s client-render marker to bypass hydration.
+The manifest caches only build assets and contains no API cache rules. New
+versions take effect on navigation without reloading an open editor.
+
 Run the checked-in migrations as an explicit release step before enabling the
 database-backed service. Compose uses the `database-init` image. Railway's gateway
 pre-deploy command runs `migrate.mjs` with the migration history bundled in the
@@ -352,7 +366,12 @@ the separate explicit allowlist under [Browser error reporting](#browser-error-r
 - Span names `http.request` and `job.execute`, random trace/span IDs, timing,
   kind and status code; no status messages, events, links or baggage.
 - Attributes `operation`, controlled `outcome`, and validated numeric
-  `http.response.status_code` for HTTP completions.
+  `http.response.status_code` for HTTP completions. Auth and vault operations use
+  [the reviewed operation table](../libs/web/backend/shared/src/lib/observability/lib/http-operations.ts),
+  matched through static Express route contracts before auth and request validation.
+  These spans use `success` below HTTP 400, `rejected` for 4xx and `error` for
+  5xx or aborted responses. The span name remains `http.request`. Other routes
+  retain the existing HTTP outcome vocabulary.
 - Resource fields from the existing service, version and environment allowlists,
   and the fixed `visomi-stack.operational` instrumentation scope.
 
@@ -378,11 +397,77 @@ pnpm nx run web-backend-shared:test
 
 On viserver, use a rootless Podman Compose fixture with the pinned image,
 `jaeger.yaml`, a private network and a dedicated Badger volume. The
-`jaeger-check` target launches a standalone fixture in hosted CI.
+`jaeger-check` target uses Podman Compose locally and Docker Compose in hosted CI.
 
 Use the approved private access path from an authorized workstation to inspect
 stored spans. Use application-generated trace IDs from allowlisted operational
 logs. Do not publish collector access details, raw captures or credentials.
+
+### Auth and vault health report
+
+The Angular app sends these events through the same-origin browser telemetry
+intake with automatic reporting consent. A timing starts and ends under the same
+grant. GPC or DNT disables capture. Intake uses the existing signed report token,
+origin, payload-size and rate checks and rejects extra fields or unapproved values.
+Each accepted event starts a fresh trace. Browser measurements use `duration_ms`
+in whole milliseconds, capped at one hour.
+
+| Span                   | Allowed attributes                                                                                                                                                                                               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `frontend.flow`        | `flow` is `signup`, `email_verify`, `signin_passkey`, `signin_password`, `signin_google`, `recovery`, `vault_pairing` or `vault_unlock`. `outcome` is `success`, `cancelled` or `error`. Includes `duration_ms`. |
+| `frontend.vault.phase` | `phase`, `outcome` and `duration_ms`. Optional `temperature` is `warm` or `cold` where prepared state is known. Optional `prf_outputs` is `none`, `first` or `both`, only for `webauthn_result`.                 |
+| `auth.session.lost`    | No custom span attributes. A consent-gated boolean in tab storage remembers authenticated state across reloads. Sign-in arrival consumes it, and explicit logout clears it.                                      |
+
+Signup succeeds when account creation returns. Email verification is a separate
+flow. Password and Google sign-in include a verification challenge when required.
+Google timing starts when its SDK returns a credential. Passkey autofill timing
+starts after selection. Recovery completes when full access is restored or a
+password reset is committed. Vault pairing succeeds on the recipient after key
+installation. Vault unlock completes after the selected local open and its
+required checks. Browser delivery is best effort during page exits and browser
+dialogs that close without an SDK callback produce no event.
+
+Vault phase names are `click_to_webauthn`, `webauthn_result`, `code_exchange`,
+`approval_to_install` and `first_verified_sync`. The first two time the click
+that releases the WebAuthn prompt and the subsequent browser call. Code exchange
+times the authenticated pairing-code relay. Approval timing starts when the device
+observes approval and ends after verified key installation. The sync timer runs
+from a vault open or warm resume until its first verified replica sync, including personal ledger sync. Warm describes
+reusable preparation or open custody at the measured stage. PRF output labels
+describe presence only. The browser never sends credential or PRF material.
+
+From an authorized workstation, create an OpenSSH alias for the private Jaeger
+service and keep a loopback-only tunnel running. The Railway CLI supports alias
+generation and OpenSSH supports forwarding to the service's loopback listener.
+[Railway SSH forwarding documentation](https://docs.railway.com/cli/ssh#forward-a-port-with-ssh--l)
+
+```sh
+railway ssh config --service jaeger --environment production --alias visomi-jaeger
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:16686:127.0.0.1:16686 visomi-jaeger
+```
+
+In a second terminal, run the report from the repository:
+
+```sh
+JAEGER_QUERY_URL=http://127.0.0.1:16686 pnpm telemetry:report --since 24h
+```
+
+The checked-in query listener relies on private network access. The collector's
+htpasswd applies to OTLP ingestion. If the query URL goes through a Basic-auth
+proxy, supply its settings in `JAEGER_QUERY_USERNAME` and
+`JAEGER_QUERY_PASSWORD` using the operator's environment. A scheduled command
+can use the same report with an authorized tunnel or a private in-network query
+URL. The local smoke check verifies the query API with synthetic traces.
+
+The report queries the Jaeger v3 HTTP API and counts stored gateway spans
+within the requested window, up to the 48-hour retention. It lists counts, failure rates, cancellations, nearest-rank
+p50/p95 durations and failed trace IDs. Server rejections and errors and browser
+errors count as failures. Cancellations appear separately and remain in the
+denominator. Session loss is an error signal without a duration. Missing rows
+mean no matching stored events in the window. For an individual trace, open the
+Jaeger UI through the same tunnel and search `http.request`, `frontend.flow`,
+`frontend.vault.phase`, or `auth.session.lost` under `web-gateway`. Filter using
+`operation`, `flow` or `phase` as applicable.
 
 ### Disable export and plan future workers
 

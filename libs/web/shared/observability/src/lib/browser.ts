@@ -1,3 +1,9 @@
+import {
+  isBrowserActivity,
+  maximumActivityDurationMs,
+  type BrowserActivity,
+  type BrowserActivityTiming,
+} from './activity';
 import type { createBrowserPerformance } from './performance';
 import type { BrowserConsent } from './consent';
 import type {
@@ -225,6 +231,53 @@ export function createBrowserReporter(
     }
   }
 
+  async function sendActivity(activity: BrowserActivity, permit = consent.permit()): Promise<void> {
+    if (
+      application !== 'web-app' ||
+      stopped ||
+      !permit ||
+      permit !== consent.permit() ||
+      !isBrowserActivity(activity)
+    ) {
+      return;
+    }
+
+    const body = JSON.stringify(activity);
+    const config = await currentConfiguration();
+
+    if (stopped || !config || consent.permit() !== permit) {
+      return;
+    }
+
+    await transport(`${browser.location.origin}/telemetry/activity`, {
+      ...telemetryPost,
+      headers: { 'content-type': 'application/json', 'x-browser-telemetry': config.token },
+      body,
+      signal: AbortSignal.timeout(3000),
+    }).catch(() => undefined);
+  }
+
+  function activityTimer() {
+    const permit = consent.permit();
+
+    if (stopped || !permit || application !== 'web-app') {
+      return;
+    }
+
+    const started = performance.now();
+
+    return (activity: BrowserActivityTiming | (() => BrowserActivityTiming)) => {
+      if (stopped || consent.permit() !== permit) {
+        return;
+      }
+
+      const durationMs = Math.min(maximumActivityDurationMs, Math.max(0, Math.round(performance.now() - started)));
+      const fields = typeof activity === 'function' ? activity() : activity;
+
+      return sendActivity({ ...fields, durationMs }, permit);
+    };
+  }
+
   function report(
     code: UnhandledErrorCode,
     error?: unknown,
@@ -284,6 +337,8 @@ export function createBrowserReporter(
   return {
     consent,
     report,
+    sendActivity,
+    activityTimer,
     performanceReady,
     performanceAllowed,
     pending: pending.items,

@@ -1,7 +1,7 @@
-import { setTimeout as delay } from 'node:timers/promises';
 import { randomUUID } from 'node:crypto';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   expect,
@@ -14,10 +14,20 @@ import {
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
+import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
+
 export { expect } from '@playwright/test';
 
 export const password = 'Synthetic private password 42!';
 let clientSequence = 0;
+
+// Give each synthetic client its own /56 because the SSR limiter groups IPv6 addresses.
+export function authClientHeaders(): Record<string, string> {
+  const worker = (test.info().workerIndex * 256).toString(16);
+  const client = (++clientSequence).toString(16);
+
+  return { 'x-forwarded-for': `2001:db8:${client}:${worker}::1` };
+}
 
 export function address(): string {
   return `${randomUUID()}@example.test`;
@@ -113,11 +123,14 @@ export async function expireAuthentication(email: string): Promise<void> {
 }
 
 export async function saveRecoveryKey(page: Page) {
-  const download = page.waitForEvent('download');
+  const link = page
+    .getByRole('link', { name: 'Download recovery key (.txt)', exact: true })
+    .and(page.locator('a[href^="blob:"][download]'));
 
-  await page.getByRole('link', { name: 'Download recovery key (.txt)', exact: true }).click();
+  // Use the existing test deadline while vault key derivation creates the download.
+  await link.waitFor({ state: 'visible' });
 
-  const file = await download;
+  const [file] = await Promise.all([page.waitForEvent('download'), link.press('Enter')]);
 
   expect(file.suggestedFilename()).toMatch(/^vault-recovery-[a-f0-9-]+\.txt$/);
 
@@ -212,16 +225,6 @@ export async function waitForRequestWindow(): Promise<void> {
   }
 }
 
-async function resetLimits(): Promise<void> {
-  const pool = await isolatedPool();
-
-  try {
-    await pool.query('DELETE FROM auth_rate_limits');
-  } finally {
-    await pool.end();
-  }
-}
-
 export async function register(page: Page, email = address()): Promise<string> {
   await page.goto('/app/en/auth/sign-up/password');
 
@@ -300,6 +303,37 @@ export async function logout(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
 }
 
+export async function requestRecoveryCode(
+  page: Page,
+  email: string,
+  flow: 'reset' | 'recovery',
+  locale = 'en',
+): Promise<void> {
+  const reset = flow === 'reset';
+  const endpoint = `/api/auth/${reset ? 'password/reset/request' : 'recovery/request'}`;
+
+  await page.goto(`/app/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`);
+
+  const [response] = await Promise.all([
+    page.waitForResponse((result) => result.url().endsWith(endpoint) && result.request().method() === 'POST'),
+    submitEmailEntry(page, email),
+  ]);
+
+  expect(response.status()).toBe(202);
+}
+
+export async function submitEmailEntry(page: Page, email: string): Promise<void> {
+  const form = page.locator('app-email-entry');
+  const submit = form.getByRole('button');
+
+  await expect(submit).toBeEnabled();
+
+  await form.getByRole('textbox').fill(email);
+
+  // Firefox can deliver pointerup without a click on this form, including after it is already hydrated.
+  await submit.press('Enter');
+}
+
 export async function passwordStart(page: Page, email: string, value = password): Promise<void> {
   await page.goto('/app/en/auth/sign-in/password');
 
@@ -362,16 +396,35 @@ export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void 
     { auto: true },
   ],
   rateLimitIsolation: [
-    async ({ consoleErrors: _consoleErrors, context }, use, info) => {
-      // Separate journeys share a test gateway but represent distinct clients.
-      const clientAddress = `198.18.${info.workerIndex}.${++clientSequence}`;
+    async ({ consoleErrors: _consoleErrors, context }, use) => {
+      await context.setExtraHTTPHeaders(authClientHeaders());
 
-      await context.setExtraHTTPHeaders({ 'x-forwarded-for': clientAddress });
+      // Independent journeys share the fixture's service-wide auth budget.
+      // Renew only that bucket in the isolated database and retain all client limits.
+      const pool = await isolatedPool();
 
-      await resetLimits();
+      try {
+        await pool.query("DELETE FROM auth_rate_limits WHERE key = 'global'");
+      } finally {
+        await pool.end();
+      }
 
       await use();
     },
     { auto: true },
   ],
 });
+
+export async function observeBrowserActivities(page: Page): Promise<BrowserActivity[]> {
+  const activities: BrowserActivity[] = [];
+
+  await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
+
+  page.on('response', (response) => {
+    if (response.url().endsWith('/telemetry/activity') && response.status() === 202) {
+      activities.push(response.request().postDataJSON());
+    }
+  });
+
+  return activities;
+}

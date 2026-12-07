@@ -16,27 +16,38 @@ import {
   type VaultUnlock,
 } from '@visomi-stack/shared-db';
 
+import type { VaultCeremony } from '../../observability/vault-activity';
 import type { ClientDatabase } from '../db/database';
 
 import { vaultLockChannel } from './vault-auto-lock';
 import type { VaultSession } from './vault-session';
 
+import type { VaultTemperature } from '@visomi-stack/web-shared-observability';
+
 export function browserPrfUnlock(
   view: Window,
   rpId: string,
-  options?: Pick<ConstructorParameters<typeof PrfUnlock>[0], 'cancellation' | 'beforeAssertion'>,
+  options?: Partial<
+    Pick<ConstructorParameters<typeof PrfUnlock>[0], 'cancellation' | 'beforeAssertion' | 'credentials'>
+  >,
 ): PrfUnlock {
   const { location, navigator, crypto } = view;
 
   return new PrfUnlock({ origin: location.origin, rpId, credentials: navigator.credentials, crypto, ...options });
 }
 
-export function devicePrfUnlock(view: Window | null, binding: WrappingContext, rpId: string, signal: AbortSignal) {
+export function devicePrfUnlock(
+  view: Window | null,
+  binding: WrappingContext,
+  rpId: string,
+  signal: AbortSignal,
+  credentials?: CredentialsContainer,
+) {
   if (!view?.isSecureContext || view.location.origin !== binding.origin) {
     throw new VaultError('origin-mismatch');
   }
 
-  return browserPrfUnlock(view, rpId).forDevice(binding, signal);
+  return browserPrfUnlock(view, rpId, credentials && { credentials }).forDevice(binding, signal);
 }
 
 function vaultBindingUnlock(view: Window, rpId: string, pin?: Uint8Array) {
@@ -80,6 +91,8 @@ export async function openVaultDevice(
     pin?: Uint8Array;
     combinePrf?: boolean;
     evaluated?: VaultUnlock;
+    credentials?: CredentialsContainer;
+    prf?: PrfUnlock;
     signal: AbortSignal;
     current: () => void;
   },
@@ -89,17 +102,21 @@ export async function openVaultDevice(
   const provision = options.provision ?? false;
 
   if (!evaluated && (!options.combinePrf || pin || vault.openedWithPrimary(binding))) {
-    await vault.connect(binding, rpId, initialize, { pin, initialKey: options.initialKey });
+    await vault.connect(binding, rpId, initialize, {
+      pin,
+      initialKey: options.initialKey,
+      ...(options.prf && { unlock: options.prf }),
+    });
 
     current();
 
-    return vault.device(binding, rpId, provision, pin);
+    return vault.device(binding, rpId, provision, pin, options.prf);
   }
 
   let unlock = evaluated;
 
   if (!unlock) {
-    const requested = await vault.deviceUnlock(binding, rpId, signal);
+    const requested = await vault.deviceUnlock(binding, rpId, signal, options.credentials);
 
     unlock = requested;
   }
@@ -135,6 +152,8 @@ export async function openLocalVault(options: {
   pin?: Uint8Array;
   /** Use only on an explicit unlock action. Passive resume requires already-open custody. */
   allowPasskey?: boolean;
+  ceremony?: VaultCeremony;
+  view?: Window | null;
   method?: WrappingContext['method'];
   ownerId: string;
   signal: AbortSignal;
@@ -157,8 +176,11 @@ export async function openLocalVault(options: {
   let storage: Awaited<ReturnType<ClientDatabase['replica']>> | undefined;
 
   try {
+    const temperature: VaultTemperature = vault.canResume(binding) ? 'warm' : 'cold';
+    const credentials = options.view && options.ceremony?.credentials(options.view, temperature);
     const identity = await openLocalDevice(vault, binding, rpId, {
       alternate,
+      credentials: credentials ?? undefined,
       explicit: requested !== undefined,
       pin,
       allowPasskey,
@@ -185,7 +207,7 @@ export async function openLocalVault(options: {
       await completeLocalAlternate(vault, binding, alternate, current);
     }
 
-    return { binding, custody: identity, storage, pinned };
+    return { binding, custody: identity, storage, pinned, temperature };
   } catch (error) {
     storage?.close();
 
@@ -220,6 +242,7 @@ async function openLocalDevice(
   rpId: string,
   {
     alternate,
+    credentials,
     explicit,
     pin,
     allowPasskey,
@@ -227,6 +250,7 @@ async function openLocalDevice(
     current,
   }: {
     alternate?: WrappingContext;
+    credentials?: CredentialsContainer;
     explicit: boolean;
     pin?: Uint8Array;
     allowPasskey?: boolean;
@@ -235,7 +259,7 @@ async function openLocalDevice(
   },
 ) {
   if (alternate) {
-    return vault.openAlternate(binding, alternate, rpId, signal, pin);
+    return vault.openAlternate(binding, alternate, rpId, signal, { pin, credentials });
   }
 
   if (!explicit && !allowPasskey && vault.canResume(binding)) {
@@ -248,7 +272,7 @@ async function openLocalDevice(
     throw new VaultError('recovery-required');
   }
 
-  return openVaultDevice(vault, binding, rpId, { pin, combinePrf: allowPasskey, signal, current });
+  return openVaultDevice(vault, binding, rpId, { pin, combinePrf: allowPasskey, signal, current, credentials });
 }
 
 async function requestedAlternate(

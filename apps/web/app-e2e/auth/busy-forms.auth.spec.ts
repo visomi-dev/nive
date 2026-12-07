@@ -13,6 +13,7 @@ import {
   logout,
   passwordStart,
   completeAuthRequest,
+  requestRecoveryCode,
 } from './support/fixtures';
 
 async function pendingAccount(page: Page, locale: string): Promise<string> {
@@ -308,11 +309,7 @@ for (const locale of ['en', 'es']) {
 
           await logout(page);
 
-          await page.goto(`/app/${locale}/auth/${flow === 'reset' ? 'forgot-password' : 'recovery'}`);
-
-          await page.locator('input[type="email"]').fill(email);
-
-          await page.locator('button[type="submit"]').click();
+          await requestRecoveryCode(page, email, flow, locale);
 
           const input = page.locator(flow === 'reset' ? '#reset-code' : '#recovery-email-code');
 

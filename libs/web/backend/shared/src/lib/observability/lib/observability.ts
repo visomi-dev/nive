@@ -25,9 +25,11 @@ import {
 } from './policy';
 import type { Correlation, Environment, ErrorCode, Operation, Outcome, RuntimeEvent, Service } from './policy';
 import { otlpSpanProcessors } from './otlp';
+import { isHttpOperation } from './http-operations';
 
-import { browserPerformanceMetrics } from '@visomi-stack/web-shared-observability';
+import { browserPerformanceMetrics, isBrowserActivity } from '@visomi-stack/web-shared-observability';
 import type {
+  BrowserActivity,
   BrowserErrorReport,
   BrowserPerformanceMetric,
   BrowserPerformanceReport,
@@ -44,6 +46,13 @@ export type ObservabilityOptions = {
 
 const registryKey = Symbol.for('visomi-stack.observability.v1');
 const requestKey = createContextKey('visomi-stack.request');
+const httpOutcome = {
+  success: 'success',
+  client_error: 'rejected',
+  server_error: 'error',
+  aborted: 'error',
+  job_failed: 'error',
+} satisfies Record<Outcome, string>;
 
 type Registry = { runtime?: Observability; shuttingDown?: boolean };
 
@@ -148,6 +157,7 @@ class ObservabilityRuntime implements Observability {
     this.runJob = this.runJob.bind(this);
     this.frontendError = this.frontendError.bind(this);
     this.frontendPerformance = this.frontendPerformance.bind(this);
+    this.frontendActivity = this.frontendActivity.bind(this);
     this.shutdown = this.shutdown.bind(this);
   }
 
@@ -219,6 +229,44 @@ class ObservabilityRuntime implements Observability {
       isolate(() => this.frontendMeasurements.get(name)!.record(value, attributes, ROOT_CONTEXT));
     }
     operation.finish('success');
+  }
+
+  frontendActivity(report: BrowserActivity): void {
+    if (this.stopped || !isBrowserActivity(report)) {
+      return;
+    }
+
+    isolate(() => {
+      if (report.kind === 'session_lost') {
+        this.tracer.startSpan('auth.session.lost', {}, ROOT_CONTEXT).end();
+
+        return;
+      }
+
+      const span = this.tracer.startSpan(
+        report.kind === 'flow' ? 'frontend.flow' : 'frontend.vault.phase',
+        {
+          attributes: {
+            outcome: report.outcome,
+            duration_ms: report.durationMs,
+            ...(report.kind === 'flow'
+              ? { flow: report.flow }
+              : {
+                  phase: report.phase,
+                  ...(report.temperature && { temperature: report.temperature }),
+                  ...(report.prfOutputs && { prf_outputs: report.prfOutputs }),
+                }),
+          },
+        },
+        ROOT_CONTEXT,
+      );
+
+      if (report.outcome !== 'cancelled') {
+        span.setStatus({ code: report.outcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
+      }
+
+      span.end();
+    });
   }
 
   async runJob<T>(carrier: unknown, work: () => Promise<T>): Promise<T> {
@@ -325,17 +373,19 @@ class ObservabilityRuntime implements Observability {
     const ctx = (span ? trace.setSpan(parent, span) : parent).setValue(requestKey, requestId);
     const started = performance.now();
     let completed = false;
-    const finish = (result: Outcome, rawStatus?: number): void => {
+    const finish = (result: Outcome, rawStatus?: number, label?: string): void => {
       if (completed || this.stopped) {
         return;
       }
 
       completed = true;
-      const outcome = approvedOutcome(result);
+      const labeled = operation === 'http.request' && isHttpOperation(label);
+      const safeOutcome = approvedOutcome(result);
+      const outcome = labeled ? httpOutcome[safeOutcome] : safeOutcome;
       const status = statusCode(rawStatus);
       const duration = Math.max(0, (performance.now() - started) / 1000);
       const attributes = {
-        operation,
+        operation: labeled ? label : operation,
         outcome,
         ...(status === undefined ? {} : { 'http.response.status_code': status }),
       };
@@ -376,11 +426,15 @@ class ObservabilityRuntime implements Observability {
 }
 
 export type Observability = {
+  frontendActivity: (report: BrowserActivity) => void;
   frontendPerformance: (report: BrowserPerformanceReport) => void;
   frontendError: (report: Omit<BrowserErrorReport, 'correlation'> & { release: string }, parent?: Correlation) => void;
   event: (name: RuntimeEvent, code?: ErrorCode) => void;
   correlation: () => Correlation | undefined;
-  beginHttp: () => { run: <T>(work: () => T) => T; finish: (outcome: Outcome, status?: number) => void };
+  beginHttp: () => {
+    run: <T>(work: () => T) => T;
+    finish: (outcome: Outcome, status?: number, label?: string) => void;
+  };
   captureJobContext: () => (Correlation & { readonly version: 1 }) | undefined;
   runJob: <T>(carrier: unknown, work: () => Promise<T>) => Promise<T>;
   shutdown: (timeoutMs?: number) => Promise<boolean>;

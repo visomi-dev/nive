@@ -9,6 +9,7 @@ import {
   type PublicKeyCredentialCreationOptionsJSON,
 } from '@simplewebauthn/browser';
 
+import { BrowserTelemetry, measureFlow } from '../../observability/browser-telemetry';
 import { AuthHttp } from '../shared/http';
 import { Session } from '../session/session';
 import type { Pending, SessionView } from '../session/models';
@@ -30,6 +31,7 @@ export function listVaultPasskeyIds(http: AuthHttp, signal: AbortSignal): Promis
 
 @Service({ autoProvided: false })
 export class Passkeys {
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly http = inject(AuthHttp);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(Session);
@@ -74,7 +76,27 @@ export class Passkeys {
     );
   }
 
-  async authenticate(conditional = false): Promise<SessionView> {
+  async authenticate(conditional = false, signIn = false): Promise<SessionView> {
+    if (signIn && !conditional) {
+      return measureFlow(this.telemetry, 'signin_passkey', () => this.authenticate());
+    }
+
+    return this.authenticateWithPasskey(conditional);
+  }
+
+  list(): Promise<{ credentials: Passkey[] }> {
+    return this.http.request('GET', '/passkeys');
+  }
+
+  rename(id: string, label: string): Promise<void> {
+    return this.http.request('PATCH', `/passkeys/${encodeURIComponent(id)}`, { label });
+  }
+
+  revoke(id: string): Promise<void> {
+    return this.http.request('DELETE', `/passkeys/${encodeURIComponent(id)}`);
+  }
+
+  private async authenticateWithPasskey(conditional: boolean): Promise<SessionView> {
     const signal = this.begin();
 
     if (!browserSupportsWebAuthn()) {
@@ -108,28 +130,19 @@ export class Passkeys {
 
     signal.throwIfAborted();
 
-    const result = await this.http.request<SessionView>(
-      'POST',
-      '/passkeys/authentication/verify',
-      { challengeId: options.challengeId, response },
-      signal,
-    );
+    const verify = () =>
+      this.http.request<SessionView>(
+        'POST',
+        '/passkeys/authentication/verify',
+        { challengeId: options.challengeId, response },
+        signal,
+      );
+    // A passive autofill prompt becomes an attempt once a credential is selected.
+    const result = await (conditional ? measureFlow(this.telemetry, 'signin_passkey', verify) : verify());
 
     signal.throwIfAborted();
 
     return result;
-  }
-
-  list(): Promise<{ credentials: Passkey[] }> {
-    return this.http.request('GET', '/passkeys');
-  }
-
-  rename(id: string, label: string): Promise<void> {
-    return this.http.request('PATCH', `/passkeys/${encodeURIComponent(id)}`, { label });
-  }
-
-  revoke(id: string): Promise<void> {
-    return this.http.request('DELETE', `/passkeys/${encodeURIComponent(id)}`);
   }
 
   private begin(): AbortSignal {

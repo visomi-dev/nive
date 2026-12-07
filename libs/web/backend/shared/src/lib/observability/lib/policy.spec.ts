@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { httpOperationFor } from './http-operations';
 import {
   environment,
   errorCode,
@@ -100,4 +101,9 @@ describe('operational capture policy', () => {
     expect(() => isolate(work)).not.toThrow();
     expect(work).toHaveBeenCalledOnce();
   });
+});
+
+it('resolves reviewed operations only from own contract IDs', () => {
+  expect(httpOperationFor('sessions_getSession')).toBe('auth.session.read');
+  expect(httpOperationFor('constructor')).toBeUndefined();
 });

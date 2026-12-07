@@ -435,7 +435,23 @@ describe('actual Chromium ciphertext replicas', () => {
             },
           });
 
-          await replica.enqueue(pending);
+          const draftId = contracts.createOperationId(crypto);
+          const draftEnvelope = await cipher.seal(key, context, new TextEncoder().encode('Synthetic earlier draft'));
+          const draft: PendingWrite = {
+            ...pending,
+            operationId: draftId,
+            envelope: draftEnvelope,
+            authorization: { ...pending.authorization, operationId: draftId },
+          };
+
+          await replica.enqueue(draft);
+
+          await replica.enqueue(pending, undefined, draftId);
+
+          const superseded = await replica.enqueue(draft, undefined, draftId).then(
+            () => '',
+            (error: { code: string }) => error.code,
+          );
 
           try {
             await replica.flush();
@@ -443,6 +459,10 @@ describe('actual Chromium ciphertext replicas', () => {
             /* Synthetic network outage. */
           }
           const offlinePending = await storage.pending('queue');
+          const frozen = await replica.enqueue(draft, undefined, pending.operationId).then(
+            () => '',
+            (error: { code: string }) => error.code,
+          );
 
           offline = false;
           let unobserved = '';
@@ -465,6 +485,8 @@ describe('actual Chromium ciphertext replicas', () => {
 
           return {
             offlinePresent: Boolean(offlinePending),
+            frozen,
+            superseded,
             unobserved,
             unobservedPresent: Boolean(unobservedPending),
             cleared: empty === undefined,
@@ -477,6 +499,8 @@ describe('actual Chromium ciphertext replicas', () => {
 
       expect(result).toMatchObject({
         offlinePresent: true,
+        frozen: 'revision-conflict',
+        superseded: 'revision-conflict',
         unobserved: 'corrupt',
         unobservedPresent: true,
         cleared: true,

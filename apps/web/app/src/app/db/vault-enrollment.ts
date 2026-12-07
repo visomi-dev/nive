@@ -16,6 +16,7 @@ import {
 } from '@visomi-stack/shared-db';
 
 import type { ClientDatabase } from '../shared/db/database';
+import type { VaultCeremony } from '../observability/vault-activity';
 import { listVaultPasskeyIds } from '../auth/passkeys/passkeys';
 import type { AuthHttp } from '../auth/shared/http';
 import { browserPrfUnlock, openVaultDevice } from '../shared/vault/local-unlock';
@@ -43,14 +44,16 @@ export async function openWorkspaceDevice(options: {
   auth: AuthHttp;
   vault: VaultSession;
   current: () => void;
+  ceremony?: VaultCeremony;
 }) {
   const { rpId, signal, existing, pin, enrolled, backedSample, vault, current } = options;
   let binding = existing;
   let evaluated: VaultUnlock | undefined;
+  const { credentials, prf } = workspaceCredentials(options);
 
   try {
     if (!binding) {
-      const selected = await createVaultBinding(options);
+      const selected = await createVaultBinding(options, credentials);
 
       binding = selected.binding;
       evaluated = selected.evaluated;
@@ -79,6 +82,8 @@ export async function openWorkspaceDevice(options: {
       pin,
       combinePrf: backedSample,
       evaluated,
+      credentials,
+      prf,
       signal,
       current,
     });
@@ -95,16 +100,24 @@ export async function openWorkspaceDevice(options: {
   }
 }
 
-async function createVaultBinding({
+function workspaceCredentials({
+  ceremony,
   view,
-  key,
-  ownerId,
-  rpId,
-  signal,
+  existing,
+  vault,
   pin,
-  backedSample,
-  auth,
-}: Parameters<typeof openWorkspaceDevice>[0]): Promise<{ binding: WrappingContext; evaluated?: VaultUnlock }> {
+  rpId,
+}: Parameters<typeof openWorkspaceDevice>[0]) {
+  const credentials = ceremony?.credentials(view, existing && vault.canResume(existing) ? 'warm' : 'cold');
+  const prf = credentials && !pin ? browserPrfUnlock(view, rpId, { credentials }) : undefined;
+
+  return { credentials, prf };
+}
+
+async function createVaultBinding(
+  { view, key, ownerId, rpId, signal, pin, backedSample, auth }: Parameters<typeof openWorkspaceDevice>[0],
+  credentials?: CredentialsContainer,
+): Promise<{ binding: WrappingContext; evaluated?: VaultUnlock }> {
   const context = {
     key,
     ownerId,
@@ -114,7 +127,8 @@ async function createVaultBinding({
   } satisfies Omit<WrappingContext, 'methodId'>;
 
   if (backedSample && !pin) {
-    const selected = await registeredVaultMethod(browserPrfUnlock(view, rpId), context, auth, signal);
+    const prf = browserPrfUnlock(view, rpId, credentials && { credentials });
+    const selected = await registeredVaultMethod(prf, context, auth, signal);
 
     return { binding: selected.binding, evaluated: selected.unlock };
   }
@@ -124,7 +138,7 @@ async function createVaultBinding({
   }
 
   const methodId = await createPrfCredential(
-    { origin: view.location.origin, rpId, credentials: view.navigator.credentials, crypto: view.crypto },
+    { origin: view.location.origin, rpId, credentials: credentials ?? view.navigator.credentials, crypto: view.crypto },
     signal,
   );
 
@@ -235,6 +249,7 @@ export async function initializeVault(options: {
   vault: VaultSession;
   backedSample: boolean;
   recovery: ExampleRecoverySetup;
+  ceremony?: VaultCeremony;
   signal: AbortSignal;
   current: () => void;
 }) {

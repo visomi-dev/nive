@@ -1,7 +1,12 @@
 import { z } from 'zod';
 
-import { sha256 } from './digest';
-import { inboxEnrollment } from './runtime-inbox';
+import {
+  budgetLinePeriod,
+  budgetPeriodKind,
+  budgetPeriodSchema,
+  validBudgetPeriod,
+  type BudgetPeriodKind,
+} from './budget-period';
 
 export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
@@ -70,7 +75,6 @@ const movementRevision = z.strictObject({
 export const movementRecord = z.strictObject({
   id: z.uuid(),
   movement: movementInput,
-  proposalDigest: z.hash('sha256').optional(),
   category: ledgerLabel.optional(),
   sources: z.array(importSource).max(32).optional(),
   voided: z.boolean().optional(),
@@ -78,13 +82,45 @@ export const movementRecord = z.strictObject({
   revisions: z.array(movementRevision).optional(),
 });
 
-export const budgetLine = z.strictObject({
-  month: period,
+export const budgetLine = z
+  .strictObject({
+    month: period.optional(),
+    periodKind: budgetPeriodKind.optional(),
+    periodStart: z.iso.date().optional(),
+    category: ledgerLabel,
+    limitMinor: positiveMinor,
+    basisMonths: z.array(period).max(12),
+  })
+  .refine(validBudgetPeriod, { path: ['periodStart'], message: 'Use the first date of the budget period.' });
+export const periodBudget = budgetLine.safeExtend({ accountId: z.uuid() });
+export type BudgetLine = z.infer<typeof periodBudget>;
+
+const total = z.string().regex(/^(0|-?[1-9][0-9]{0,22})$/);
+const budgetAmounts = z.strictObject({
+  accountId: z.uuid(),
+  accountName: ledgerLabel,
+  currency,
   category: ledgerLabel,
-  limitMinor: positiveMinor,
-  basisMonths: z.array(period).min(1).max(12),
+  plannedMinor: total,
+  spentMinor: total,
+  carryoverMinor: total,
+  availableMinor: total,
 });
-export const periodBudget = budgetLine.extend({ accountId: z.uuid() });
+
+export const carryoverProposal = budgetAmounts.extend({
+  source: budgetPeriodSchema,
+  destination: budgetPeriodSchema,
+  digest: z.hash('sha256'),
+});
+export type CarryoverProposal = z.infer<typeof carryoverProposal>;
+
+export const budgetPeriodLine = budgetAmounts.extend({
+  period: budgetPeriodSchema,
+  archived: z.boolean(),
+  budget: periodBudget.optional(),
+  incoming: carryoverProposal.optional(),
+  outgoing: carryoverProposal.optional(),
+});
 
 export const writeReference = z.union([
   z.strictObject({ accountId: z.uuid() }),
@@ -99,11 +135,11 @@ const writeReceipt = z.strictObject({
 export const ledgerSchema = z.strictObject({
   version: z.literal(1),
   bootstrapDigest: z.hash('sha256').optional(),
-  runtimeInbox: inboxEnrollment.optional(),
   history: z.array(writeReceipt).optional(),
   accounts: z.array(accountSchema).max(100),
   movements: z.array(movementRecord).max(1000),
   budgets: z.array(periodBudget).max(1200).default([]),
+  carryovers: z.array(carryoverProposal).optional(),
   imports: z
     .array(z.strictObject({ id: z.uuid(), digest: z.hash('sha256') }))
     .max(1000)
@@ -208,30 +244,16 @@ export function validateMovement(ledger: Ledger, input: MovementInput, previous?
   return movement;
 }
 
-export function sameMovement(left: MovementInput, right: MovementInput): boolean {
+function sameMovement(left: MovementInput, right: MovementInput): boolean {
   return JSON.stringify(movementInput.parse(left)) === JSON.stringify(movementInput.parse(right));
 }
 
-export function movementDigest(input: MovementInput): Promise<string> {
-  return sha256(JSON.stringify(movementInput.parse(input)));
-}
-
-export function postMovement(
-  ledger: Ledger,
-  id: string,
-  input: MovementInput,
-  proposalDigest?: string,
-  category?: string,
-): Ledger {
+export function postMovement(ledger: Ledger, id: string, input: MovementInput, category?: string): Ledger {
   const movement = movementInput.parse(input);
   const existing = ledger.movements.find((record) => record.id === id);
 
   if (existing) {
-    if (
-      !sameMovement(existing.movement, movement) ||
-      (proposalDigest && existing.proposalDigest !== proposalDigest) ||
-      (category !== undefined && category !== existing.category)
-    ) {
+    if (!sameMovement(existing.movement, movement) || (category !== undefined && category !== existing.category)) {
       throw new Error('movement_conflict');
     }
 
@@ -242,10 +264,7 @@ export function postMovement(
 
   return ledgerSchema.parse({
     ...ledger,
-    movements: [
-      ...ledger.movements,
-      movementRecord.parse({ id, movement, category, ...(proposalDigest ? { proposalDigest } : {}) }),
-    ],
+    movements: [...ledger.movements, movementRecord.parse({ id, movement, category })],
   });
 }
 
@@ -342,19 +361,34 @@ export function listMovements(ledger: Ledger, input: z.infer<typeof movementFilt
   });
 }
 
-export function setBudget(ledger: Ledger, input: z.infer<typeof periodBudget>): Ledger {
+export function budgetKindFor(ledger: Ledger, accountId: string, category: string): BudgetPeriodKind | undefined {
+  const line = ledger.budgets.find((budget) => budget.accountId === accountId && budget.category === category);
+
+  return line && (line.periodKind ?? 'monthly');
+}
+
+export function setBudget(ledger: Ledger, input: BudgetLine): Ledger {
   const budget = periodBudget.parse(input);
 
   requireActiveAccount(ledgerAccount(ledger, budget.accountId));
 
+  const { kind, start } = budgetLinePeriod(budget);
+  const previousKind = budgetKindFor(ledger, budget.accountId, budget.category);
+
+  if (previousKind && previousKind !== kind) {
+    throw new Error('budget_period_conflict');
+  }
+
   const budgets = ledger.budgets.filter(
-    (line) => line.accountId !== budget.accountId || line.month !== budget.month || line.category !== budget.category,
+    (line) =>
+      line.accountId !== budget.accountId ||
+      line.category !== budget.category ||
+      budgetLinePeriod(line).start !== start,
   );
 
   return ledgerSchema.parse({ ...ledger, budgets: [...budgets, budget] });
 }
 
-const total = z.string().regex(/^(0|-?[1-9][0-9]{0,22})$/);
 const balance = accountSchema.omit({ openingMinor: true }).extend({ balanceMinor: total });
 
 export const summarySchema = z.strictObject({

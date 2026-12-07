@@ -1,20 +1,34 @@
 import {
   accountRecord,
+  budgetPeriodKind,
+  budgetPeriodLine,
+  budgetPeriodSchema,
+  carryoverProposal,
+  changePlanDigest,
   changePlanSchema,
   financeOperation,
+  importInput,
+  importPlanDigest,
+  importPlanSchema,
   movementFilters,
   movementRecord,
   period,
-  periodBudget,
   summarySchema,
   writeReference,
 } from '@nive/finance';
 import { z } from 'zod';
 
+export const budgetSelection = z
+  .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
+  .refine(({ month, periodKind = 'monthly', date }) => !month || (!date && periodKind === 'monthly'), {
+    path: ['month'],
+  });
+
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
-  z.strictObject({ query: z.literal('budgets'), month: period.optional() }),
+  budgetSelection.safeExtend({ query: z.literal('budgets') }),
+  z.strictObject({ query: z.literal('carryovers') }),
   z.strictObject({ query: z.literal('summary'), month: period.optional() }),
 ]);
 
@@ -24,15 +38,25 @@ export const writeFinanceCommand = z.strictObject({
   requestId: z.uuid(),
   operation: financeOperation,
 });
-export const applyFinanceCommand = z.strictObject({ kind: z.literal('apply-plan'), plan: changePlanSchema });
+export const prepareImportCommand = z.strictObject({ kind: z.literal('prepare-import'), batch: importInput });
+export const financePlan = z.union([changePlanSchema, importPlanSchema]);
+export const applyFinanceCommand = z.strictObject({ kind: z.literal('apply-plan'), plan: financePlan });
 
-export const publicTransaction = movementRecord.omit({ sources: true, proposalDigest: true });
+export function financePlanDigest(plan: z.infer<typeof financePlan>): Promise<string> {
+  return 'batch' in plan ? importPlanDigest(plan) : changePlanDigest(plan);
+}
+
+export const publicTransaction = movementRecord.omit({ sources: true });
 export const financeData = z.union([
   z.strictObject({
     accounts: z.array(accountRecord.extend({ balanceMinor: z.string() })),
   }),
   z.strictObject({ transactions: z.array(publicTransaction) }),
-  z.strictObject({ budgets: z.array(periodBudget) }),
+  z.strictObject({ period: budgetPeriodSchema, budgets: z.array(budgetPeriodLine) }),
+  z.strictObject({
+    proposals: z.array(carryoverProposal.extend({ explanation: z.string() })),
+    plan: changePlanSchema.nullable(),
+  }),
   z.strictObject({ summary: summarySchema }),
   z.strictObject({ results: z.array(writeReference) }),
 ]);
@@ -40,10 +64,15 @@ export const financeData = z.union([
 export const financeReply = z.union([
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string() }),
+  z.strictObject({ status: z.literal('prepared'), plan: importPlanSchema }),
+  z.strictObject({
+    status: z.literal('needs_review'),
+    unresolved: z.array(z.strictObject({ group: z.number(), account: z.boolean(), rows: z.array(z.number()) })),
+  }),
 ]);
 
 export type FinanceQuery = z.infer<typeof financeQuery>;
 
 export function isFinanceCommand(kind: string): boolean {
-  return kind === 'finance-read' || kind === 'finance-write' || kind === 'apply-plan';
+  return kind === 'finance-read' || kind === 'finance-write' || kind === 'apply-plan' || kind === 'prepare-import';
 }

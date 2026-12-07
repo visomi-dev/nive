@@ -1,4 +1,5 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { AngularNodeAppEngine, createNodeRequestHandler, writeResponseToNodeResponse } from '@angular/ssr/node';
@@ -20,6 +21,27 @@ import {
 } from '@visomi-stack/web-backend-shared';
 
 export const clientDirectory = resolve(import.meta.dirname, '../browser');
+
+function shellPolicy(shell: string): string {
+  // Authorize Angular CLI's inline stylesheet loader by content, without authorizing the SSR placeholder.
+  const scripts = [...shell.matchAll(/<script\b[^>]*>([^]*?)<\/script>/gi)]
+    .map((match) => match[1])
+    .filter(Boolean)
+    .map((script) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`);
+
+  return [
+    "default-src 'none'",
+    "base-uri 'self'",
+    "connect-src 'self'",
+    "font-src 'self'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+    "img-src 'self' data:",
+    ["script-src 'self' 'wasm-unsafe-eval'", ...scripts].join(' '),
+    "style-src 'self' 'unsafe-inline'",
+    "worker-src 'self'",
+  ].join('; ');
+}
 
 export function createApp(
   options: {
@@ -79,7 +101,40 @@ export function createApp(
   });
 
   app.get(['/app', '/app/'], (_request, response) => response.redirect(302, '/app/en/'));
-  const serveAssets = serveStatic(clientDirectory, { index: false, redirect: false });
+
+  app.get(/^\/app\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
+    if (request.get('sec-fetch-dest') !== 'empty') {
+      return next();
+    }
+
+    const shell = await readFile(resolve(clientDirectory, request.params[0], 'index.csr.html'), 'utf8').catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') {
+          throw error;
+        }
+      },
+    );
+
+    if (shell === undefined) {
+      return response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
+    }
+
+    return response
+      .type('html')
+      .set('cache-control', 'no-cache')
+      .set('content-security-policy', shellPolicy(shell))
+      .send(shell);
+  });
+
+  const serveAssets = serveStatic(clientDirectory, {
+    index: false,
+    redirect: false,
+    setHeaders: (response, path) => {
+      if (/\/(?:ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(path)) {
+        response.setHeader('cache-control', 'no-cache');
+      }
+    },
+  });
 
   app.use('/app', (request, response, next) => {
     // The preceding guard validates encoding; HTML must pass through Angular and nonce substitution.
@@ -117,8 +172,18 @@ export function createApp(
     }
 
     const destination = request.get('sec-fetch-dest');
+    const mode = request.get('sec-fetch-mode');
+    // Service workers forward documents with an empty destination. Firefox also rewrites the mode.
+    const documentMode = mode === 'navigate' || mode === 'same-origin';
+    const forwardedNavigation = destination === 'empty' && documentMode && request.get('accept')?.includes('text/html');
 
-    if ((destination && !['document', 'frame', 'iframe'].includes(destination)) || !request.accepts('html')) {
+    if (destination && !forwardedNavigation && !['document', 'frame', 'iframe'].includes(destination)) {
+      next('router');
+
+      return;
+    }
+
+    if (!request.accepts('html')) {
       next('router');
 
       return;

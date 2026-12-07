@@ -5,9 +5,12 @@ import {
   bootstrapSummary,
   changePlanSchema,
   changePlanSummary,
+  importInput,
+  importPlanSummary,
   reviewDetails,
   serializeBootstrap,
   serializeChangePlan,
+  serializeImportPlan,
   type ReviewPlan,
 } from '@nive/finance';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -19,6 +22,7 @@ import { approveReviewedPlan, callVault } from './vault-socket';
 
 export const bootstrapInput = z.strictObject({ plan: bootstrapPlanSchema, exportPlan: z.boolean().optional() });
 export const applyPlanInput = z.strictObject({ plan: changePlanSchema, exportPlan: z.boolean().optional() });
+export const prepareImportInput = importInput.safeExtend({ exportPlan: z.boolean().optional() });
 
 type ApprovalClient = Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
 export type McpRequest = { requestId: string | number; signal: AbortSignal };
@@ -62,6 +66,34 @@ export async function reviewMcpChanges(
   }
 }
 
+export async function reviewMcpImport(
+  input: unknown,
+  client: ApprovalClient,
+  directory: string,
+  request: McpRequest,
+  apply: typeof callVault = callVault,
+) {
+  try {
+    const { exportPlan, ...batch } = financeInput(prepareImportInput, input);
+    const prepared = await apply(directory, { kind: 'prepare-import', batch }, request.signal);
+
+    if ('plan' in prepared) {
+      const result = await reviewMcpPlan({ kind: 'import', plan: prepared.plan }, exportPlan, {
+        client,
+        directory,
+        request,
+        apply,
+      });
+
+      return result;
+    }
+
+    return prepared;
+  } catch (error) {
+    return financeFailure(error);
+  }
+}
+
 type ReviewContext = {
   client: ApprovalClient;
   directory: string;
@@ -73,14 +105,12 @@ async function reviewMcpPlan(review: ReviewPlan, exportPlan: boolean | undefined
   const { client, directory, request } = context;
   const bootstrap = review.kind === 'bootstrap';
   const form = client.getClientCapabilities()?.elicitation?.form;
-  const description = bootstrap ? 'bootstrap' : 'change';
   const command = bootstrap ? 'nive bootstrap --plan' : 'nive apply --plan';
-  const summary = bootstrap ? bootstrapSummary(review.plan) : changePlanSummary(review.plan);
+  const { description, summary, contents } = planExport(review);
 
   if (exportPlan || (!form && !bootstrap)) {
     // The generated path is inside the owner's private runtime directory.
     const path = join(directory, `${description}-${crypto.randomUUID()}.json`);
-    const contents = bootstrap ? serializeBootstrap(review.plan) : serializeChangePlan(review.plan);
 
     request.signal.throwIfAborted();
 
@@ -100,6 +130,29 @@ async function reviewMcpPlan(review: ReviewPlan, exportPlan: boolean | undefined
   }
 
   return elicitPlan(review, description, context);
+}
+
+function planExport(review: ReviewPlan) {
+  switch (review.kind) {
+    case 'bootstrap':
+      return {
+        description: 'bootstrap',
+        summary: bootstrapSummary(review.plan),
+        contents: serializeBootstrap(review.plan),
+      };
+    case 'import':
+      return {
+        description: 'import',
+        summary: importPlanSummary(review.plan),
+        contents: serializeImportPlan(review.plan),
+      };
+    case 'changes':
+      return {
+        description: 'change',
+        summary: changePlanSummary(review.plan),
+        contents: serializeChangePlan(review.plan),
+      };
+  }
 }
 
 async function elicitPlan(

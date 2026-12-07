@@ -3,7 +3,14 @@ import { Socket } from 'node:net';
 
 import type * as BackendWeb from '@visomi-stack/web-backend-shared';
 import type { Observability } from '@visomi-stack/web-backend-shared';
-import { currentObservability, HttpError, httpErrorHandler, httpObservability } from '@visomi-stack/web-backend-shared';
+import {
+  currentObservability,
+  HttpError,
+  httpErrorHandler,
+  httpObservability,
+  httpOperationFor,
+  setHttpOperation,
+} from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 import express, { Router } from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +26,8 @@ vi.mock('@visomi-stack/web-backend-shared', async (importOriginal) => {
   return {
     ...actual,
     currentObservability: vi.fn(),
+    httpOperationFor: vi.fn(actual.httpOperationFor),
+    setHttpOperation: vi.fn(actual.setHttpOperation),
     httpObservability: vi.fn(() => (_request: unknown, _response: unknown, next: () => void) => next()),
   };
 });
@@ -33,11 +42,12 @@ function dispatch(
   app: ReturnType<typeof createApp>,
   url: string,
   inspectHeaders?: (headers: ReturnType<ServerResponse['getHeaders']>) => void,
+  method = 'GET',
 ) {
   const request = new IncomingMessage(new Socket());
   const response = new ServerResponse(request);
 
-  request.method = 'GET';
+  request.method = method;
   request.url = url;
 
   return new Promise<{ status: number; body: unknown; poweredBy: unknown }>((resolve, reject) => {
@@ -45,7 +55,7 @@ function dispatch(
       inspectHeaders?.(response.getHeaders());
       resolve({
         status: response.statusCode,
-        body: JSON.parse(String(chunk)),
+        body: chunk ? JSON.parse(String(chunk)) : undefined,
         poweredBy: response.getHeader('x-powered-by'),
       });
 
@@ -172,4 +182,42 @@ describe('API composition', () => {
       }
     },
   );
+});
+
+it('sets reviewed operations for matched methods and templates before authentication', async () => {
+  const marker = 'SYNTHETIC_PRIVATE_PATH';
+  const auth = {
+    middleware: [(_req: Request, res: Response) => res.status(401).json({ error: 'authentication_required' })],
+    config: {},
+    database: {},
+    requireInitialized: vi.fn(),
+    requireVerifiedSession: vi.fn(),
+  } as unknown as AuthRuntime;
+  const app = createApp({ auth, observability: {} as Observability });
+
+  for (const [method, path, operation] of [
+    ['HEAD', '/auth/session', 'auth.session.read'],
+    ['PATCH', `/auth/passkeys/${marker}?value=${marker}`, 'auth.passkeys.rename'],
+    ['POST', `/vault/tenants/${marker}/scopes/${marker}/domains/${marker}/sync/push`, 'vault.sync.push'],
+  ]) {
+    const result = await dispatch(app, path, undefined, method);
+
+    expect(result.status).toBe(401);
+    expect(setHttpOperation).toHaveBeenLastCalledWith(expect.anything(), operation);
+  }
+
+  const unmatched = await dispatch(app, '/auth/session', undefined, 'POST');
+
+  expect(unmatched.status).toBe(401);
+  expect(setHttpOperation).toHaveBeenCalledTimes(3);
+});
+
+it('leaves contracts with no reviewed label unclassified', async () => {
+  vi.mocked(httpOperationFor).mockReturnValueOnce(undefined);
+  const app = createApp({ observability: {} as Observability });
+
+  const result = await dispatch(app, '/auth/password/sign-up', undefined, 'POST');
+
+  expect(result.status).toBe(503);
+  expect(setHttpOperation).not.toHaveBeenCalled();
 });

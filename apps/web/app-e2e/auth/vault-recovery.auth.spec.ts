@@ -7,6 +7,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 import { completeVaultPull, expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
   completeAuthRequest,
+  authClientHeaders,
   expect,
   passwordStart,
   requestPairingWithPin,
@@ -79,7 +80,7 @@ test(
   async ({ page, browser }, info) => {
     test.slow();
 
-    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.1' });
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     const email = await signup(page);
     const oldNote = 'Synthetic note from generation one';
@@ -89,10 +90,10 @@ test(
 
     newNoteUrl.searchParams.set('objectId', randomUUID());
     const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = [];
-    const spawnProfile = async (address: string) => {
+    const spawnProfile = async () => {
       const context = await browser.newContext({
         baseURL: info.project.use.baseURL,
-        extraHTTPHeaders: { 'x-forwarded-for': address },
+        extraHTTPHeaders: authClientHeaders(),
       });
 
       contexts.push(context);
@@ -176,7 +177,7 @@ test(
     };
 
     try {
-      const revoked = await spawnProfile('198.19.126.2');
+      const revoked = await spawnProfile();
 
       await pair(revoked, '208146');
 
@@ -233,11 +234,16 @@ test(
       await expect(page.getByRole('status').filter({ hasText: 'Earlier files no longer work' })).toBeVisible();
 
       // Model time passing between sessions so one per-minute address limit does not span the whole lifecycle.
-      await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.5' });
+      await page.context().setExtraHTTPHeaders(authClientHeaders());
 
       await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 
-      await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+      const recoverySetup = access.getByRole('button', { name: 'Set up a recovery key', exact: true });
+
+      await expect(recoverySetup).toBeEnabled();
+
+      // Firefox can deliver pointerup without activating the button.
+      await recoverySetup.press('Enter');
 
       const download = await saveRecoveryKey(page);
       const stream2 = await download.createReadStream();
@@ -267,7 +273,7 @@ test(
 
       await expect(openPersonal(revoked)).toHaveCount(0);
 
-      const recovered = await spawnProfile('198.19.126.3');
+      const recovered = await spawnProfile();
 
       await recovered.goto(owner.url);
 
@@ -296,7 +302,7 @@ test(
 
       await expectLedgerAccount(recovered, newNote);
 
-      const newcomer = await spawnProfile('198.19.126.4');
+      const newcomer = await spawnProfile();
 
       await pair(newcomer, '104608');
 
@@ -315,7 +321,7 @@ test(
   'recovers with the original profile gone and deletes only the selected vault',
   { tag: '@recovery' },
   async ({ page, browser }, info) => {
-    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.126.6' });
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     const email = await signup(page);
     const first = await makeVault(page, 'Set up my vault', 'Synthetic first vault note');
@@ -330,7 +336,7 @@ test(
 
     const fresh = await browser.newContext({
       baseURL: info.project.use.baseURL,
-      extraHTTPHeaders: { 'x-forwarded-for': '198.19.126.7' },
+      extraHTTPHeaders: authClientHeaders(),
     });
 
     try {
@@ -544,7 +550,11 @@ test(
 
     await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
 
-    await page.getByRole('button', { name: 'Set up a recovery key', exact: true }).click();
+    const recoverySetup = page.getByRole('button', { name: 'Set up a recovery key', exact: true });
+
+    await expect(recoverySetup).toBeEnabled();
+
+    await recoverySetup.press('Enter');
 
     const saved = await saveRecoveryKey(page);
 
@@ -561,7 +571,10 @@ test(
 
     await page.context().close();
 
-    const fresh = await browser.newContext({ baseURL: info.project.use.baseURL });
+    const fresh = await browser.newContext({
+      extraHTTPHeaders: authClientHeaders(),
+      baseURL: info.project.use.baseURL,
+    });
 
     try {
       const peer = await fresh.newPage();
@@ -621,7 +634,7 @@ test(
 
     const other = await browser.newContext({
       baseURL: info.project.use.baseURL,
-      extraHTTPHeaders: { 'x-forwarded-for': '198.19.120.7' },
+      extraHTTPHeaders: authClientHeaders(),
     });
 
     try {

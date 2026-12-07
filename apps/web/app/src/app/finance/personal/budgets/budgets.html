@@ -1,0 +1,253 @@
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-budgets">
+  <h2 #heading appUI uiSize="md" id="personal-budgets" tabindex="-1" i18n="@@importSavedBudget">Budget plan</h2>
+
+  <div class="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
+    <app-field control-id="budget-kind" label="Period kind" i18n-label="@@budgetKind">
+      <select #periodKind appUI id="budget-kind" [value]="kind()" (change)="chooseKind(periodKind.value)">
+        <option value="weekly">{{ kindLabel('weekly') }}</option>
+
+        <option value="biweekly">{{ kindLabel('biweekly') }}</option>
+
+        <option value="monthly">{{ kindLabel('monthly') }}</option>
+      </select>
+    </app-field>
+
+    <div class="flex flex-wrap gap-2">
+      <button appUI type="button" variant="secondary" (click)="move('previous')" i18n="@@budgetPrevious">
+        Previous period
+      </button>
+
+      <button appUI type="button" variant="secondary" (click)="move('next')" i18n="@@budgetNext">Next period</button>
+    </div>
+  </div>
+
+  @let selected = period();
+  <p appUI aria-live="polite" aria-atomic="true" i18n="@@budgetPeriodDates">
+    {{ selected.start | ledgerDate }} to {{ selected.end | ledgerDate }}
+  </p>
+
+  @if (ledger(); as ledger) {
+    @if (rows().length) {
+      <ul class="grid gap-3 sm:grid-cols-2" aria-label="Budget lines" i18n-aria-label="@@budgetLines">
+        @for (row of rows(); track row.accountId + ':' + row.category) {
+          <li appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-2 wrap-anywhere">
+            <h3 appUI uiSize="sm">{{ row.category }}</h3>
+
+            <p appUI tone="muted">
+              {{ row.accountName }} ({{ row.currency }})
+              @if (row.archived) {
+                ·
+                <span i18n="@@personalAccountArchived">Archived</span>
+              }
+            </p>
+
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+              <dt i18n="@@budgetPlanned">Planned</dt>
+
+              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt i18n="@@importSpent">Spent</dt>
+
+              <dd class="text-end">{{ row.spentMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt i18n="@@budgetCarryover">Carryover</dt>
+
+              <dd class="text-end">{{ row.carryoverMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt class="font-medium" i18n="@@budgetAvailable">Available</dt>
+
+              <dd class="text-end font-medium">{{ row.availableMinor | ledgerMoney: row.currency }}</dd>
+            </dl>
+
+            @if (row.incoming; as incoming) {
+              <p appUI tone="muted">{{ explanation(incoming) }}</p>
+            }
+
+            @if (row.outgoing; as outgoing) {
+              <details>
+                <summary class="cursor-pointer" i18n="@@budgetApprovedCarryover">Approved for the next period</summary>
+
+                <p appUI>{{ explanation(outgoing) }}</p>
+              </details>
+            }
+
+            @if (row.budget?.basisMonths?.length) {
+              @let basis = row.budget!.basisMonths;
+              <details>
+                <summary class="cursor-pointer" i18n="@@importEvidence">Source movements</summary>
+
+                <p appUI>
+                  <span i18n="@@importObserved">Observed spending</span>
+                  ({{ basis.join(', ') }}) ·
+                  {{ spending(ledger, row.accountId, row.category, basis) | ledgerMoney: row.currency }}
+                </p>
+
+                <ul>
+                  @for (entry of evidence(ledger, row.accountId, row.category, basis); track entry.id) {
+                    <li>
+                      {{ entry.movement.date | ledgerDate }} · {{ entry.movement.note }} ·
+                      {{ entry.movement.amountMinor | ledgerMoney: row.currency }}
+                    </li>
+                  }
+                </ul>
+              </details>
+            }
+
+            @if (!row.archived) {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                [disabled]="!canWrite()"
+                (click)="edit(row)"
+                i18n="@@budgetEdit"
+              >
+                Edit budget
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p appUI tone="muted" i18n="@@budgetEmpty">No budget lines for this period.</p>
+    }
+  }
+
+  @if (accounts().length) {
+    <form class="grid gap-3" (submit)="save($event)" aria-labelledby="budget-form-title">
+      <h3 appUI uiSize="sm" id="budget-form-title">
+        @if (editing()) {
+          <ng-container i18n="@@budgetEdit">Edit budget</ng-container>
+        } @else {
+          <ng-container i18n="@@budgetSet">Set a budget</ng-container>
+        }
+      </h3>
+
+      <div class="grid items-start gap-3 sm:grid-cols-3">
+        <app-field control-id="budget-account" label="Budget account" i18n-label="@@budgetAccount">
+          <select
+            #accountInput
+            appUI
+            id="budget-account"
+            required
+            [disabled]="editing()"
+            [value]="draft().accountId"
+            (change)="setDraft('accountId', accountInput.value)"
+          >
+            <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+            @for (account of accounts(); track account.id) {
+              <option [value]="account.id">{{ account.name }} ({{ account.currency }})</option>
+            }
+          </select>
+        </app-field>
+
+        <app-field
+          control-id="budget-category"
+          label="Budget category"
+          i18n-label="@@importCategory"
+          #categoryField="appField"
+          data-show-error
+          [manual-error]="categoryError()"
+        >
+          <input
+            #categoryInput
+            appUI
+            id="budget-category"
+            required
+            maxlength="80"
+            [attr.aria-describedby]="categoryField.describedBy()"
+            [attr.aria-invalid]="categoryError() ? 'true' : null"
+            [readOnly]="editing()"
+            [value]="draft().category"
+            (input)="setDraft('category', categoryInput.value)"
+          />
+        </app-field>
+
+        <app-field
+          control-id="budget-amount"
+          label="Planned amount"
+          i18n-label="@@budgetAmount"
+          #amountField="appField"
+          data-show-error
+          [manual-error]="amountError()"
+        >
+          <input
+            #amountInput
+            appUI
+            id="budget-amount"
+            required
+            [attr.aria-describedby]="amountField.describedBy()"
+            [attr.aria-invalid]="amountError() ? 'true' : null"
+            inputmode="decimal"
+            maxlength="23"
+            [value]="draft().amount"
+            (input)="setDraft('amount', amountInput.value)"
+          />
+        </app-field>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <button appUI type="submit" [disabled]="!canWrite()" i18n="@@budgetSave">Save budget</button>
+
+        @if (editing()) {
+          <button appUI type="button" variant="secondary" (click)="cancelEdit()" i18n="@@personalCancel">Cancel</button>
+        }
+      </div>
+    </form>
+  }
+
+  @if (pending().length || hasDismissed()) {
+    <section class="space-y-3" aria-labelledby="budget-carryover-title">
+      <h3 appUI uiSize="sm" id="budget-carryover-title" i18n="@@budgetPendingCarryover">Pending carryover</h3>
+
+      <ul class="grid gap-3">
+        @for (proposal of pending(); track proposal.digest) {
+          <li class="grid min-w-0 gap-2 wrap-anywhere">
+            <p appUI>{{ explanation(proposal) }}</p>
+
+            <div class="flex flex-wrap gap-2">
+              <button
+                appUI
+                type="button"
+                [disabled]="!canWrite()"
+                (click)="approve(proposal)"
+                i18n="@@budgetCarryoverApprove"
+              >
+                Approve carryover
+              </button>
+
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                (click)="dismiss(proposal)"
+                i18n="@@budgetCarryoverDismiss"
+              >
+                Dismiss
+              </button>
+            </div>
+          </li>
+        }
+      </ul>
+
+      @if (hasDismissed()) {
+        <button appUI type="button" variant="secondary" (click)="showDismissed()" i18n="@@budgetShowDismissed">
+          Show dismissed proposals
+        </button>
+      }
+    </section>
+  }
+
+  @if (proposalError()) {
+    <p appUI role="alert" i18n="@@budgetProposalError">Carryover proposals could not be calculated.</p>
+  }
+
+  @if (error(); as message) {
+    <p appUI role="alert">{{ message }}</p>
+  }
+
+  <p appUI role="status" [class.sr-only]="!feedback()">{{ feedback() }}</p>
+</section>
+
+<app-ledger-confirmation />

@@ -1,4 +1,4 @@
-import { VaultError, type WrappingContext, type VaultUnlock } from '@visomi-stack/shared-db';
+import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 import {
   type BrowserVault,
   createPinMethodId,
@@ -134,16 +134,20 @@ export async function openAlternateDevice(
     binding,
     rpId,
     pin,
+    credentials,
     signal,
   }: {
     primary: WrappingContext;
     binding: WrappingContext;
     rpId: string;
     pin?: Uint8Array;
+    credentials?: CredentialsContainer;
     signal: AbortSignal;
   },
 ) {
-  const unlock = await alternateUnlock(vault, binding, rpId, signal, pin);
+  const unlock = await (pin
+    ? new PinUnlock(async () => Uint8Array.from(pin))
+    : vault.deviceUnlock(binding, rpId, signal, credentials));
   const cancel = () => unlock.cancel();
 
   signal.addEventListener('abort', cancel, { once: true });
@@ -170,16 +174,6 @@ export async function openAlternateDevice(
     cancel();
     signal.removeEventListener('abort', cancel);
   }
-}
-
-function alternateUnlock(
-  vault: VaultSession,
-  binding: WrappingContext,
-  rpId: string,
-  signal: AbortSignal,
-  pin?: Uint8Array,
-): VaultUnlock | Promise<VaultUnlock> {
-  return pin ? new PinUnlock(async () => Uint8Array.from(pin)) : vault.deviceUnlock(binding, rpId, signal);
 }
 
 function assertEnrollmentCurrent(current: () => boolean): void {

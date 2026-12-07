@@ -2,6 +2,7 @@ import type { Page, Request, Response, TestInfo } from '@playwright/test';
 
 import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
 import {
+  authClientHeaders,
   saveRecoveryKey,
   expect,
   expireSession,
@@ -216,7 +217,7 @@ test(
 
     expect(afterUnlock).toEqual(registered);
 
-    const anonymous = await browser.newContext();
+    const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
     try {
       const response = await anonymous.request.get(unlockUrl, { maxRedirects: 0 });
@@ -250,7 +251,7 @@ test(
     });
 
     // The preceding document and sync requests use the first synthetic address’s request budget.
-    await page.context().setExtraHTTPHeaders({ 'x-forwarded-for': '198.19.124.1' });
+    await page.context().setExtraHTTPHeaders(authClientHeaders());
 
     const beforeSignIn = assertions.length;
     const [verified] = await Promise.all([
@@ -357,7 +358,8 @@ test(
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto(unlockUrl);
+    // Finish the initial session and policy reads before reloading the unlock document.
+    await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
 
     await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.reload());
 
@@ -468,11 +470,12 @@ test(
     await setupPinVault(page);
 
     const url = page.url().replace('/app/en/', '/app/es/');
+    const unlockUrl = vaultUnlockUrl(url);
     const target = new URL(url).searchParams;
 
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto(vaultUnlockUrl(url));
+    await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
 
     await expect(page.getByRole('heading', { name: 'Abre tu bóveda', exact: true })).toBeVisible();
 
@@ -544,6 +547,7 @@ test(
   },
 );
 
+// Some engines expose only the final navigation response when a worker forwards a redirect.
 test(
   'Home reload redirects expired and anonymous sessions to sign-in with the Home return path',
   { tag: '@session' },
@@ -553,7 +557,7 @@ test(
 
     await expireSession(email);
 
-    const anonymous = await browser.newContext();
+    const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
     try {
       await observeHydration(anonymous);

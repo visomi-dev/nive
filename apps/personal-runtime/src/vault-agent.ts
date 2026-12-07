@@ -1,13 +1,20 @@
 import { isAbsolute } from 'node:path';
 
-import { bootstrapDigest, bootstrapPlanSchema, changePlanDigest } from '@nive/finance';
+import { bootstrapDigest, bootstrapPlanSchema } from '@nive/finance';
 import { keyDomainId, vaultLocalKey, VaultError, syncWatchBody } from '@visomi-stack/shared-db';
 import { isVaultPin, signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
-import { applyFinanceCommand, isFinanceCommand, readFinanceCommand, writeFinanceCommand } from './finance-protocol';
+import {
+  applyFinanceCommand,
+  financePlanDigest,
+  isFinanceCommand,
+  prepareImportCommand,
+  readFinanceCommand,
+  writeFinanceCommand,
+} from './finance-protocol';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { VaultHttp, VaultHttpError, vaultPath } from './vault-http';
 import { VaultLedger } from './vault-ledger';
@@ -42,6 +49,7 @@ const command = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
   readFinanceCommand,
   writeFinanceCommand,
+  prepareImportCommand,
   applyFinanceCommand,
 ]);
 
@@ -206,6 +214,10 @@ export class VaultAgent {
       return ledger.change(head, { requestId: value.requestId, operations: [value.operation] });
     }
 
+    if (value.kind === 'prepare-import') {
+      return ledger.prepareImport(value.batch);
+    }
+
     const saved = await ledger.read();
 
     return {
@@ -221,7 +233,7 @@ export class VaultAgent {
     { api, custody, signal }: { api: VaultHttp; custody: RuntimeCustody; signal: AbortSignal },
     approve?: Approve,
   ) {
-    const digest = await (value.kind === 'bootstrap' ? bootstrapDigest(value.plan) : changePlanDigest(value.plan));
+    const digest = await (value.kind === 'bootstrap' ? bootstrapDigest(value.plan) : financePlanDigest(value.plan));
     const approved = await approve?.(digest, signal);
 
     signal.throwIfAborted();
@@ -243,6 +255,10 @@ export class VaultAgent {
       const status = await ledger.bootstrap(head, value.plan, approved);
 
       return { status };
+    }
+
+    if ('batch' in value.plan) {
+      return ledger.applyImport(head, value.plan, approved);
     }
 
     return ledger.change(head, value.plan, approved);

@@ -17,8 +17,7 @@ type PortService =
   | 'e2eGateway'
   | 'e2eSite'
   | 'browser'
-  | 'mailpit'
-  | 'testLocalAgent';
+  | 'mailpit';
 
 export const checkoutRoot: string;
 export function resolvePorts(

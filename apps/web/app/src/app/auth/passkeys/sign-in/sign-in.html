@@ -11,10 +11,16 @@
     <app-google-progress [active]="googlePending" />
 
     <div class="flex min-w-0 flex-col gap-6" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
-      @if (!googlePending && session.status() === 'unavailable') {
-        <div appUI="alert" tone="warning" role="status" i18n="@@authUnavailable">
-          Sign-in is temporarily unavailable. Try again later.
-        </div>
+      @if (!googlePending && (session.status() === 'unavailable' || session.status() === 'no-connection')) {
+        @if (session.status() === 'no-connection') {
+          <div appUI="alert" tone="warning" role="status" i18n="@@authNoConnection">
+            No connection. Go online to sign in.
+          </div>
+        } @else {
+          <div appUI="alert" tone="warning" role="status" i18n="@@authUnavailable">
+            Sign-in is temporarily unavailable. Try again later.
+          </div>
+        }
 
         <button
           appUI

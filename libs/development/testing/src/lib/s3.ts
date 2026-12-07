@@ -9,7 +9,7 @@ const secretKey = 'synthetic-s3-test-password';
 
 export const backupBucket = 'visomi-test-vault-backups';
 
-export function backupS3Client(endpoint: string, cancellation?: AbortSignal) {
+export function backupS3Client(endpoint: string, signal?: AbortSignal) {
   const url = new URL(endpoint);
 
   if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1' || url.href !== `${url.origin}/`) {
@@ -27,9 +27,13 @@ export function backupS3Client(endpoint: string, cancellation?: AbortSignal) {
 
   return async (method: 'GET' | 'PUT', key: string, body?: string, timeout = 4_000) => {
     const deadline = AbortSignal.timeout(timeout);
-    const signal = cancellation ? AbortSignal.any([deadline, cancellation]) : deadline;
     const signed = await client.getPresignedUrl(method, key, { expirySeconds: 15 });
-    const response = await fetch(signed, { method, body, redirect: 'error', signal });
+    const response = await fetch(signed, {
+      method,
+      body,
+      redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+    });
 
     if (response.status !== 200) {
       await response.body?.cancel();
@@ -48,6 +52,7 @@ export async function testBackupS3(compose: TestCompose, signal?: AbortSignal) {
   // Let Compose finish creating the service before the owner can tear the project down.
   await runTestCompose(compose, ['up', '-d', 'vault-s3']);
 
+  signal?.throwIfAborted();
   const result = await runTestCompose(compose, ['port', 'vault-s3', '8333'], signal);
   const port = /^(?:127\.0\.0\.1:)?(\d+)$/.exec(result.stdout.trim())?.[1];
 

@@ -26,7 +26,6 @@ const legacyPorts = {
   e2eSite: 3320,
   browser: 9300,
   mailpit: 18025,
-  testLocalAgent: 43871,
 };
 
 const services = Object.keys(legacyPorts);

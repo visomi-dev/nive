@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 
-import { expect, test, address, signup } from './support/fixtures';
+import { expect, test, address, signup, submitEmailEntry } from './support/fixtures';
 import { expectCenteredDigits } from './support/pin-layout';
 
 async function expectPinLayout(widget: Locator): Promise<void> {
@@ -57,9 +57,7 @@ for (const locale of ['en', 'es']) {
 
       await page.goto(`/app/${locale}/account`);
 
-      await page.locator('app-email-entry input[type="email"]').fill(address());
-
-      await page.locator('app-email-entry button[type="submit"]').click();
+      await submitEmailEntry(page, address());
 
       const code = page.getByRole('textbox', { name: spanish ? 'Código de verificación' : 'Verification code' });
       const verify = page.getByRole('button', { name: spanish ? 'Verificar' : 'Verify', exact: true });

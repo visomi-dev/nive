@@ -194,8 +194,16 @@
           </a>
         </div>
       }
+    }
 
-      @for (user of [session.user()]; track user?.id) {
+    @if (session.status() === 'offline') {
+      <div appUI="alert" tone="warning" role="status" i18n="@@authOfflinePersonal">
+        You’re offline. We’ll check your sign-in when you reconnect.
+      </div>
+    }
+
+    @if (workspaceOwner(); as ownerId) {
+      @for (owner of [ownerId]; track owner) {
         <router-outlet class="hidden" />
       }
     } @else {

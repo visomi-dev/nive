@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './support/fixtures';
 
 const area = { tag: ['@gateway', '@shell'] };
 
@@ -46,13 +46,76 @@ test('routes index.html through Angular with a fresh nonce and working hydration
     expect(html).toContain(`/app/${locale}/media/nive-loader-smil-`);
     expect(html).not.toContain('url("/media/');
 
-    await page.goto(path);
+    for (const mode of ['navigate', 'same-origin']) {
+      const forwarded = await request.get(path, {
+        headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-mode': mode, accept: 'text/html' },
+      });
+
+      expect(forwarded.status()).toBe(200);
+      expect(forwarded.headers()['cache-control']).toBe('no-store');
+      expect(forwarded.headers()['content-security-policy']).not.toContain(`'nonce-${nonce}'`);
+    }
+
+    const subresource = await request.get(path, {
+      headers: { 'sec-fetch-dest': 'empty', 'sec-fetch-mode': 'same-origin', accept: 'application/json' },
+    });
+    const subresourceBody = await subresource.text();
+
+    expect(subresource.status()).toBe(404);
+    expect(subresourceBody).not.toContain('ngcspnonce');
+
+    const navigation = await page.goto(path);
+    const navigatedHtml = await navigation?.text();
+    const navigationNonce = navigatedHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
+
+    expect(navigation?.status()).toBe(200);
+    expect(navigation?.headers()['cache-control']).toBe('no-store');
+    expect(navigationNonce).toBeTruthy();
+    expect(navigationNonce).not.toBe(nonce);
+    expect(navigation?.headers()['content-security-policy']).toContain(`'nonce-${navigationNonce}'`);
 
     await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
     await expect(page.locator('body')).toHaveCSS('font-family', /Manrope/);
 
     expect(failures).toEqual([]);
+  }
+});
+
+test('serves locale-scoped worker files and the CSR shell with its own CSP', area, async ({ request }) => {
+  for (const locale of ['en', 'es']) {
+    const root = `/app/${locale}/`;
+    const manifest = await request.get(`${root}ngsw.json`);
+    const worker = await request.get(`${root}ngsw-worker.js`);
+    const entry = await request.get(`${root}app-shell-worker.js`);
+    const shell = await request.get(`${root}index.csr.html`, { headers: { 'sec-fetch-dest': 'empty' } });
+
+    for (const asset of [manifest, worker, entry, shell]) {
+      expect(asset.ok()).toBe(true);
+      expect(asset.headers()['cache-control']).toBe('no-cache');
+      expect(asset.headers()['set-cookie']).toBeUndefined();
+    }
+
+    expect(manifest.headers()['content-type']).toContain('application/json');
+    expect(worker.headers()['content-type']).toMatch(/javascript/);
+    expect(entry.headers()['content-type']).toMatch(/javascript/);
+    expect(shell.headers()['content-type']).toContain('text/html');
+    expect(shell.headers()['content-security-policy']).toContain("script-src 'self' 'wasm-unsafe-eval' 'sha256-");
+    expect(shell.headers()['content-security-policy']).not.toContain("'nonce-");
+
+    const config = await manifest.json();
+    const html = await shell.text();
+
+    expect(config.index).toBe(`${root}index.csr.html`);
+    expect(config.navigationRequestStrategy).toBe('freshness');
+    expect(config.dataGroups).toEqual([]);
+    const cachedAssets = Object.keys(config.hashTable);
+
+    expect(cachedAssets.every((path) => path.startsWith(root))).toBe(true);
+    expect(cachedAssets).not.toContain(`${root}app-shell-worker.js`);
+    expect(html).toContain(`<base href="${root}">`);
+    expect(html).toMatch(/<body[^>]*\bngcm/);
+    expect(html).not.toContain('auth-initial-session');
   }
 });
 
@@ -69,7 +132,9 @@ test(
     }
 
     const validPercent = await request.get('/app/en/%25');
+    const markup = await validPercent.text();
 
     expect(validPercent.status()).toBe(404);
+    expect(markup).toContain('Page not found</h1>');
   },
 );

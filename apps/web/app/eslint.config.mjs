@@ -70,6 +70,7 @@ export default [
   {
     files: [
       '**/auth/shared/code-entry/code-entry.ts',
+      '**/finance/personal/budgets/budgets.ts',
       '**/ui/data/line-chart/line-chart.ts',
       '**/ui/forms/field/field.ts',
       '**/ui/forms/pin-input/pin-input.ts',
@@ -100,6 +101,7 @@ export default [
             'sidebar-compact',
             'rp-id',
             'allow-initialize',
+            'imported-period',
           ],
         },
       ],

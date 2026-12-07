@@ -1,4 +1,3 @@
-import { localWebOrigin, runtimeUrl } from '@nive/finance';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 import {
   type VisitAnalytics,
@@ -28,19 +27,16 @@ type GatewayOptions = {
   helmetMode?: 'managed' | 'inherited';
   errorMode?: 'managed' | 'inherited';
   staticDirectory?: string;
-  localAgentOrigin?: string;
 };
 
 export function createGatewayApp(options: GatewayOptions) {
   const supportsVault = options.api.vaultApiVersion === 1;
-  const agentOrigin = localWebOrigin(options.localAgentOrigin);
-  const localHost = agentOrigin ? new URL(agentOrigin).host : undefined;
   const app = express();
   const errors = pageErrors(options.site?.clientDirectory);
 
   app.disable('x-powered-by');
 
-  registerSecurity(app, options, localHost);
+  registerSecurity(app, options);
 
   // This namespace never falls through to authentication or website rendering.
   const publicFiles = Router();
@@ -104,7 +100,11 @@ export function createGatewayApp(options: GatewayOptions) {
     const authentication = Router();
 
     const matchAuthenticationPath: RequestHandler = (request, _response, next) => {
-      if (/^\/(?:api|app)(?:\/|$)/i.test(request.path)) {
+      const appPath = /^\/app(?:\/|$)/i.test(request.path);
+      const workerAsset =
+        /^\/app\/(?:en|es)\/(?:index\.csr\.html|ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(request.path);
+
+      if (appPath && !workerAsset) {
         next();
       } else {
         next('router');
@@ -115,13 +115,11 @@ export function createGatewayApp(options: GatewayOptions) {
     app.use(authentication);
   }
 
-  registerLocalAgent(app, localHost, options.helmetMode);
-
   app.use(
     '/api',
     options.api.createApp({
       basePath: '/api',
-      authMode: 'inherited',
+      authMode: 'managed',
       errorMode: 'inherited',
       helmetMode: 'inherited',
       auth: options.auth,
@@ -175,15 +173,7 @@ export function createGatewayApp(options: GatewayOptions) {
   return app;
 }
 
-function registerLocalAgent(app: Express, localHost: string | undefined, mode: GatewayOptions['helmetMode']): void {
-  if (localHost && (mode ?? 'managed') === 'managed') {
-    app.get('/api/personal/local-agent', (request, response) =>
-      response.set('cache-control', 'no-store').json({ enabled: request.get('host') === localHost }),
-    );
-  }
-}
-
-function registerSecurity(app: Express, options: GatewayOptions, localHost: string | undefined): void {
+function registerSecurity(app: Express, options: GatewayOptions): void {
   if (options.trustProxy) {
     app.set('trust proxy', options.trustProxy);
   }
@@ -203,15 +193,10 @@ function registerSecurity(app: Express, options: GatewayOptions, localHost: stri
     google: options.auth?.googleEnabled === true,
   };
   const applicationHeaders = securityHeaders(applicationPolicy);
-  const localHeaders = localHost
-    ? securityHeaders({ ...applicationPolicy, localConnectSource: runtimeUrl })
-    : applicationHeaders;
 
   app.use((request, response, next) => {
     if (request.path === '/app' || request.path.startsWith('/app/')) {
-      const selectedHeaders = localHost && request.get('host') === localHost ? localHeaders : applicationHeaders;
-
-      return selectedHeaders(request, response, next);
+      return applicationHeaders(request, response, next);
     }
 
     return headers(request, response, next);
