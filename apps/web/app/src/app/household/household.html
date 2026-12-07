@@ -1,0 +1,148 @@
+<div class="mx-auto grid w-full max-w-4xl gap-6 py-6">
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <h1 appUI appNavigationHeading #heading i18n="@@householdTitle">Household</h1>
+
+    @if (workspace.vaultReady()) {
+      <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@householdLock">
+        Lock household vault
+      </button>
+    }
+  </header>
+
+  @let recovery = workspace.privateResource.recovery.recoveryDownload();
+  @if (!sync.networkOnline()) {
+    <p role="status" i18n="@@householdOnline">Connect to the internet to open your household vault.</p>
+  } @else if (recovery || workspace.canInitialize()) {
+    <app-vault-ceremony class="block max-w-xl" />
+  } @else if (workspace.vaultReady()) {
+    @if (workspace.privateResource.conflict()) {
+      <section appUI="card" aria-labelledby="household-conflict">
+        <h2 appUI uiSize="sm" id="household-conflict" i18n="@@householdConflict">The household ledger changed</h2>
+
+        <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
+
+        <button
+          appUI
+          type="button"
+          [disabled]="workspace.busy()"
+          (click)="workspace.discardConflict()"
+          i18n="@@householdUseSynced"
+        >
+          Use synced version
+        </button>
+      </section>
+    } @else if (workspace.privateResource.pending()) {
+      <p role="status" i18n="@@householdPending">Waiting for the household backup.</p>
+
+      @if (sync.phase() === 'retry') {
+        <button appUI type="button" variant="secondary" (click)="sync.retry()" i18n="@@householdRetryBackup">
+          Retry backup
+        </button>
+      }
+    }
+
+    @if (store.ledger(); as ledger) {
+      <app-household-ledger-view [ledger]="ledger" />
+    } @else if (store.needsProfile()) {
+      <section appUI="card" class="max-w-xl" aria-labelledby="household-profile">
+        <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up the household ledger</h2>
+
+        <form #profileForm class="grid gap-4" (submit)="saveProfile($event, profileForm)">
+          <app-field control-id="household-name" label="Your display name" i18n-label="@@householdName">
+            <input #profileName appUI id="household-name" name="name" maxlength="80" required />
+          </app-field>
+
+          <app-field
+            control-id="household-currency"
+            label="Household currency"
+            i18n-label="@@householdCurrency"
+            description="All household entries will use this currency."
+            i18n-description="@@householdCurrencyHelp"
+            #currencyField="appField"
+          >
+            <select
+              appUI
+              id="household-currency"
+              name="currency"
+              required
+              [attr.aria-describedby]="currencyField.describedBy()"
+            >
+              <option value="" i18n="@@householdChooseCurrency">Choose a currency</option>
+
+              @for (code of currencies; track code) {
+                <option [value]="code">{{ code }}</option>
+              }
+            </select>
+          </app-field>
+
+          @if (profileError()) {
+            <p role="alert" i18n="@@householdProfileError">
+              Couldn’t save the ledger. Check the name and currency and try again.
+            </p>
+          }
+
+          <button
+            appUI
+            class="w-full sm:w-fit"
+            type="submit"
+            [disabled]="!store.canWrite()"
+            i18n="@@householdStartLedger"
+          >
+            Start household ledger
+          </button>
+        </form>
+      </section>
+    } @else if (store.unreadable()) {
+      <p role="alert" i18n="@@householdUnreadable">The household ledger couldn’t be read.</p>
+    } @else {
+      <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+    }
+  } @else if (workspace.enrolled() && workspace.hasBinding()) {
+    <app-vault-unlock [embedded]="true" />
+  } @else if (workspace.enrolled()) {
+    <section appUI="card" class="max-w-xl">
+      <p appUI i18n="@@vaultDeviceRestoreOptions">
+        To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key
+        in Vault devices.
+      </p>
+
+      <a appUI="button" routerLink="/security" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">
+        Link a device
+      </a>
+    </section>
+  } @else if (workspace.loading()) {
+    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+  } @else if (workspace.bindingLoaded() && !workspace.target() && workspace.objectBackups()) {
+    <section appUI="card" class="max-w-xl">
+      <p appUI i18n="@@householdSeparate">
+        Record shared expenses and contributions in a separate vault with its own keys. Your personal finances stay in
+        your personal vault.
+      </p>
+
+      <button
+        appUI
+        class="w-full sm:w-fit"
+        type="button"
+        (click)="workspace.detectHousehold(true)"
+        i18n="@@householdCreate"
+      >
+        Create household vault
+      </button>
+    </section>
+  } @else {
+    <button
+      appUI
+      class="w-full sm:w-fit"
+      type="button"
+      variant="secondary"
+      (click)="workspace.detectHousehold()"
+      i18n="@@householdRetry"
+    >
+      Retry loading household vault
+    </button>
+  }
+
+  @if (workspace.notice() && (!workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery)) {
+    <p role="status">{{ workspace.notice() }}</p>
+  }
+</div>

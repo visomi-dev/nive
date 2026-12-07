@@ -1,0 +1,224 @@
+@let recovery = workspace.privateResource.recovery;
+
+@if (recovery.recoveryDownload(); as recoveryUrl) {
+  <section appUI="card" aria-labelledby="vault-recovery-heading">
+    @if (!workspace.enrolled()) {
+      <p appUI tone="muted" i18n="@@vaultSetupProgressRecovery">Step 2 of 3</p>
+    }
+
+    <h2 appUI uiSize="sm" id="vault-recovery-heading" tabindex="-1" #recoveryHeading i18n="@@vaultSaveRecoveryTitle">
+      Save your recovery key
+    </h2>
+
+    <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
+      Keep this key somewhere safe outside this device. You’ll need it to recover this vault if you lose access to your
+      devices.
+    </p>
+
+    @if (!prefersRecoveryCopy() || recovery.copyStatus() === 'failed') {
+      <a
+        appUI="button"
+        class="w-full sm:w-fit"
+        [variant]="prefersRecoveryCopy() ? 'secondary' : 'primary'"
+        [href]="recoveryUrl"
+        [download]="'vault-recovery-' + workspace.target()?.scopeId + '.txt'"
+        (click)="recovery.recoverySaved.set(true)"
+        i18n="@@vaultDownloadRecovery"
+      >
+        Download recovery key (.txt)
+      </a>
+    }
+
+    <button
+      appUI
+      [variant]="prefersRecoveryCopy() ? 'primary' : 'secondary'"
+      type="button"
+      class="w-full sm:w-fit"
+      aria-describedby="vault-recovery-copy-help"
+      (click)="copyRecoveryKey()"
+      i18n="@@vaultCopyRecovery"
+    >
+      Copy recovery key
+    </button>
+
+    <p appUI tone="muted" id="vault-recovery-copy-help" i18n="@@vaultCopyRecoveryHelp">
+      After copying, paste it into your password manager or notes.
+    </p>
+
+    <div class="grid gap-2">
+      <p appUI tone="muted" id="vault-recovery-confirm-help" role="status">
+        @if (recovery.copyStatus() === 'failed') {
+          <ng-container i18n="@@vaultCopyRecoveryFailed">
+            Couldn’t copy the recovery key. You can download it instead.
+          </ng-container>
+        } @else if (recovery.copyStatus() === 'copied') {
+          <ng-container i18n="@@vaultRecoveryCopied">Recovery key copied.</ng-container>
+        } @else if (recovery.recoverySaved()) {
+          <ng-container i18n="@@vaultRecoveryConfirmReady">Confirm once you’ve saved the key.</ng-container>
+        } @else if (prefersRecoveryCopy()) {
+          <ng-container i18n="@@vaultRecoveryConfirmCopyHelp">Copy the key to enable confirmation.</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultRecoveryConfirmHelp">
+            Download or copy the key to enable confirmation.
+          </ng-container>
+        }
+      </p>
+
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        class="w-full sm:w-fit"
+        aria-describedby="vault-recovery-confirm-help"
+        [disabled]="!recovery.recoverySaved()"
+        (click)="confirmRecovery()"
+        i18n="@@vaultConfirmRecovery"
+      >
+        I saved my recovery key
+      </button>
+    </div>
+  </section>
+} @else if (workspace.canInitialize()) {
+  <section appUI="card" aria-labelledby="vault-setup-heading">
+    <p appUI tone="muted" i18n="@@vaultSetupProgressMethod">Step 1 of 3</p>
+
+    @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();
+    <h2 appUI uiSize="sm" id="vault-setup-heading">
+      @if (enteringPin) {
+        <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
+      } @else {
+        <ng-container i18n="@@vaultSetupMethodTitle">Choose an unlock method</ng-container>
+      }
+    </h2>
+
+    @if (workspace.showPrf() && !enteringPin) {
+      <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">
+        Use a passkey already registered to this account.
+      </p>
+
+      <button
+        appUI
+        type="button"
+        class="w-full sm:w-fit"
+        #passkeySetupButton
+        aria-describedby="vault-passkey-help"
+        [disabled]="workspace.busy()"
+        (click)="workspace.unlock(true)"
+        i18n="@@vaultPrfSetup"
+      >
+        Set up with a passkey
+      </button>
+
+      @if (!workspace.hasBinding()) {
+        <div class="flex items-center gap-3">
+          <hr appUI class="flex-1" aria-hidden="true" />
+
+          <span appUI tone="muted" i18n="@@vaultSetupOr">or</span>
+
+          <hr appUI class="flex-1" aria-hidden="true" />
+        </div>
+
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          class="w-full sm:w-fit"
+          [disabled]="workspace.busy()"
+          (click)="choosePinSetup()"
+        >
+          <span i18n="@@vaultAlternativePin">Use a PIN instead</span>
+        </button>
+      }
+    } @else if (workspace.showPin()) {
+      @if (workspace.capabilities.prf() === 'unavailable') {
+        <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
+      }
+
+      <div appUI="alert" tone="warning" id="vault-pin-warning" i18n="@@vaultPinRisk">
+        Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a
+        passkey.
+      </div>
+
+      @if (!workspace.household) {
+        <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">
+          Setup requires a connection. After setup, you can unlock offline if you’re already signed in.
+        </p>
+      }
+
+      @if (enteringPin) {
+        <form
+          class="grid gap-4"
+          aria-describedby="vault-pin-warning"
+          (submit)="$event.preventDefault(); workspace.unlockWithPin(true)"
+        >
+          <ng-container [ngTemplateOutlet]="localPin" />
+
+          @if (!workspace.resumingPinSetup()) {
+            <ng-container [ngTemplateOutlet]="confirmPin" />
+          }
+
+          <button appUI type="submit" class="mt-2 w-full sm:w-fit" [disabled]="workspace.busy()" i18n="@@vaultPinSetup">
+            Set up with PIN
+          </button>
+        </form>
+
+        @if (workspace.showPrf()) {
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            uiSize="sm"
+            class="mt-2 self-center underline sm:self-start"
+            [disabled]="workspace.busy()"
+            (click)="choosePasskeySetup()"
+            i18n="@@vaultAlternativePasskey"
+          >
+            Use a passkey instead
+          </button>
+        }
+      } @else {
+        <button
+          appUI
+          type="button"
+          class="w-full sm:w-fit"
+          aria-describedby="vault-pin-warning"
+          [disabled]="workspace.busy()"
+          (click)="choosePinSetup()"
+        >
+          <span i18n="@@vaultDemoUsePin">Use a PIN on this device</span>
+        </button>
+      }
+    }
+  </section>
+}
+
+<ng-template #localPin>
+  <app-field
+    control-id="vault-pin"
+    label="Local unlock PIN"
+    i18n-label="@@vaultPinLabel"
+    description="6 digits"
+    i18n-description="@@vaultPinLength"
+  >
+    <app-pin-input
+      #localPinControl
+      required
+      [digits]="6"
+      [disabled]="workspace.busy()"
+      [value]="workspace.pinDraft()"
+      (valueChange)="workspace.pinDraft.set($event)"
+    />
+  </app-field>
+</ng-template>
+
+<ng-template #confirmPin>
+  <app-field control-id="vault-pin-confirm" label="Confirm your new PIN" i18n-label="@@vaultPinConfirm">
+    <app-pin-input
+      required
+      [digits]="6"
+      [disabled]="workspace.busy()"
+      [value]="workspace.pinConfirmation()"
+      (valueChange)="workspace.pinConfirmation.set($event)"
+    />
+  </app-field>
+</ng-template>

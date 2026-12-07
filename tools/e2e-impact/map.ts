@@ -28,6 +28,7 @@ const vaultTags = [
   '@sync',
   '@backup',
   '@unlock-methods',
+  '@household',
   '@personal',
   '@personal-import',
   '@runtime',
@@ -80,6 +81,8 @@ export const sourceTags = {
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/src/app/finance/personal/budgets/**': ['@personal'],
+  'apps/web/app/src/app/finance/personal/shopping/**': ['@personal'],
+  'apps/web/app/src/app/finance/personal/today/**': ['@personal'],
   'apps/web/app/src/app/finance/personal/{accounts,movements,movement-history}/**': [
     '@personal',
     '@personal-import',
@@ -102,6 +105,8 @@ export const sourceTags = {
     '@google',
   ],
   'libs/shared/finance/**': personalTags,
+  'libs/shared/household/**': ['@household'],
+  'apps/web/app/src/app/household/**': ['@household'],
 
   'apps/web/app/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
   'apps/web/app/src/app/auth/passkeys/sign-up/**': ['@sign-up'],

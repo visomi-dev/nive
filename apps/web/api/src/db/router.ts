@@ -124,7 +124,7 @@ export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {
           throw new HttpError(503, 'vault_backup_unavailable');
         }
 
-        const result = await access.startVault(actor(req), value.body.additional);
+        const result = await access.startVault(actor(req), value.body);
 
         return res.json(result);
       },

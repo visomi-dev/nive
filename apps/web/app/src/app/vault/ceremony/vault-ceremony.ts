@@ -1,0 +1,76 @@
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { Component, afterNextRender, afterRenderEffect, inject, output, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+
+import { VaultWorkspace } from '../../db/vault-workspace';
+import { Alert, Button, Card, Divider, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
+
+@Component({
+  selector: 'app-vault-ceremony',
+  imports: [Alert, Button, Card, Divider, Field, Heading, LinkButton, PinInput, Text, NgTemplateOutlet],
+  templateUrl: './vault-ceremony.html',
+})
+export class VaultCeremony {
+  private readonly document = inject(DOCUMENT);
+
+  private readonly localPinControl = viewChild<PinInput>('localPinControl');
+
+  private readonly setupFocus = signal<'pin' | 'passkey' | null>(null);
+
+  private readonly passkeySetupButton = viewChild<ElementRef<HTMLButtonElement>>('passkeySetupButton');
+  private readonly recoveryHeading = viewChild<ElementRef<HTMLHeadingElement>>('recoveryHeading');
+
+  protected readonly workspace = inject(VaultWorkspace);
+
+  protected readonly prefersRecoveryCopy = signal(false);
+
+  readonly recoveryConfirmed = output();
+
+  protected copyRecoveryKey(): void {
+    void this.workspace.privateResource.recovery.copyRecoveryKey(this.document.defaultView?.navigator.clipboard);
+  }
+
+  protected confirmRecovery(): void {
+    this.recoveryConfirmed.emit();
+    this.workspace.privateResource.recovery.confirmRecovery();
+  }
+
+  protected choosePinSetup(): void {
+    this.workspace.selectPinSetup();
+    this.setupFocus.set('pin');
+  }
+
+  protected choosePasskeySetup(): void {
+    this.workspace.selectPinSetup(false);
+    this.workspace.pinDraft.set('');
+    this.workspace.pinConfirmation.set('');
+    this.setupFocus.set('passkey');
+  }
+
+  private readonly detectRecoveryCopyPreference = afterNextRender(() => {
+    this.prefersRecoveryCopy.set(
+      this.document.defaultView?.matchMedia?.('(pointer: coarse) and (hover: none)').matches ?? false,
+    );
+  });
+
+  private readonly focusActiveStep = afterRenderEffect({
+    write: () => {
+      const setupFocus = this.setupFocus();
+      const pin = this.localPinControl();
+      const passkey = this.passkeySetupButton()?.nativeElement;
+      const recovery = this.recoveryHeading()?.nativeElement;
+      const busy = this.workspace.busy();
+
+      if (setupFocus && !busy) {
+        this.setupFocus.set(null);
+        (setupFocus === 'pin' ? pin : passkey)?.focus();
+      } else if (this.document.activeElement === this.document.body) {
+        if (recovery) {
+          recovery.focus();
+        } else if (pin && !busy && (this.workspace.pinSetupSelected() || this.workspace.resumingPinSetup())) {
+          pin.focus();
+        }
+      }
+    },
+  });
+}

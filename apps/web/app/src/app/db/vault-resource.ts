@@ -84,6 +84,7 @@ export class VaultResource {
   private readonly offlinePersonal = this.route?.snapshot.data['offlinePersonal'] === true;
   private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
 
+  private readonly onlineHousehold = this.route?.snapshot.data['householdVault'] === true;
   private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
 
   readonly vault = inject(VaultSession);
@@ -276,6 +277,18 @@ export class VaultResource {
     this.finishFirstSync('success');
   }
 
+  lockScope(): void {
+    const binding = this.binding;
+
+    this.close();
+
+    if (binding) {
+      this.vault.lockContext(binding);
+    } else {
+      this.vault.release();
+    }
+  }
+
   close(): void {
     this.finishFirstSync('cancelled');
     this.temperature = undefined;
@@ -324,8 +337,13 @@ export class VaultResource {
         await this.refreshOnOpen(target);
       }
     } catch (error) {
-      if (this.firstSync === firstSync) {
+      if (!abortSignal.aborted && this.firstSync === firstSync) {
         this.finishFirstSync(activityFailure(error, abortSignal));
+
+        if (this.onlineHousehold) {
+          this.close();
+          this.vault.release();
+        }
       }
 
       throw error;
@@ -365,8 +383,13 @@ export class VaultResource {
     try {
       await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
     } catch (error) {
-      if (this.firstSync === firstSync) {
+      if (!abortSignal.aborted && this.firstSync === firstSync) {
         this.finishFirstSync(activityFailure(error, abortSignal));
+
+        if (this.onlineHousehold) {
+          this.close();
+          this.vault.release();
+        }
       }
 
       throw error;
@@ -490,6 +513,14 @@ export class VaultResource {
   }
 
   private async refreshOnOpen(target: VaultTarget, pin = false, allowPasskey = false) {
+    if (this.onlineHousehold) {
+      const { registry } = await this.refreshMembership(target, undefined, allowPasskey);
+
+      this.openingRegistry = registry;
+
+      return;
+    }
+
     const { id, storage } = this.active(target);
     const retained = await (this.backupPage && pin && storage.hasVerifiedControl(id));
 

@@ -1,0 +1,261 @@
+import { formatDate } from '@angular/common';
+import { Component, LOCALE_ID, afterRenderEffect, computed, inject, input, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { formatMoney, parseMoney } from '@nive/finance';
+import {
+  changeHouseholdLedger,
+  householdMonth,
+  type HouseholdChange,
+  type HouseholdContribution,
+  type HouseholdExpense,
+  type HouseholdLedger,
+} from '@nive/household';
+
+import { Button, Card, Field, Heading, Input, Select, Text } from '../../ui';
+import { HouseholdStore } from '../household-store';
+
+type EntryKind = 'expense' | 'contribution';
+type Entry = HouseholdExpense | HouseholdContribution;
+type ListedEntry = { kind: EntryKind; entry: Entry; memberId: string; text: string };
+type Edit = { kind: EntryKind; entry?: Entry };
+
+@Component({
+  selector: 'app-household-ledger-view',
+  imports: [Button, Card, Field, Heading, Input, Select, Text],
+  templateUrl: './household-ledger-view.html',
+})
+export class HouseholdLedgerView {
+  private readonly locale = inject(LOCALE_ID);
+
+  private readonly focus = signal<'heading' | 'entry' | 'rename' | 'void' | null>(null);
+  private readonly confirmingVoid = signal<ListedEntry | null>(null);
+
+  readonly ledger = input.required<HouseholdLedger>();
+  private readonly moneyFormatter = computed(
+    () =>
+      new Intl.NumberFormat(this.locale === 'es' ? 'es-MX' : this.locale, {
+        style: 'currency',
+        currency: this.ledger().currency,
+        currencyDisplay: 'code',
+      }),
+  );
+
+  private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('ledgerHeading');
+  private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
+  private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+
+  protected readonly store = inject(HouseholdStore);
+
+  protected readonly today = formatDate(new Date(), 'yyyy-MM-dd', 'en-US');
+  protected readonly month = signal(this.today.slice(0, 7));
+  protected readonly edit = signal<Edit | null>(null);
+  protected readonly renaming = signal(false);
+  protected readonly message = signal('');
+  protected readonly error = signal('');
+
+  protected readonly editing = computed(
+    () => this.edit() !== null || this.renaming() || this.confirmingVoid() !== null,
+  );
+  protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
+  protected readonly owner = computed(() => this.ledger().members[0]);
+  protected readonly names = computed(() => new Map(this.ledger().members.map(({ id, name }) => [id, name])));
+  protected readonly rows = computed(() => {
+    const { expenses, contributions } = this.ledger();
+    const rows: ListedEntry[] = [
+      ...expenses.map((entry) => ({
+        kind: 'expense' as const,
+        entry,
+        memberId: entry.payerId,
+        text: entry.description,
+      })),
+      ...contributions.map((entry) => ({
+        kind: 'contribution' as const,
+        entry,
+        memberId: entry.memberId,
+        text: entry.note ?? '',
+      })),
+    ];
+
+    return rows.sort((a, b) => b.entry.date.localeCompare(a.entry.date));
+  });
+
+  protected readonly payerLabel = $localize`:@@householdPayer:Paid by`;
+  protected readonly contributorLabel = $localize`:@@householdContributor:Contributed by`;
+  protected readonly descriptionLabel = $localize`:@@householdDescription:Description`;
+  protected readonly cancelLabel = $localize`:@@householdCancel:Cancel`;
+  protected readonly noteLabel = $localize`:@@householdNote:Note (optional)`;
+
+  focusHeading(): void {
+    this.heading()?.nativeElement.focus();
+  }
+
+  protected setMonth(value: string): void {
+    if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)) {
+      this.month.set(value);
+    }
+  }
+
+  protected amount(value: string): string {
+    return formatMoney(value, this.ledger().currency);
+  }
+
+  protected money(value: string): string {
+    // Intl accepts a decimal string without rounding large balances through a Number.
+    return this.moneyFormatter().format(this.amount(value) as unknown as number);
+  }
+
+  protected participant(entry: Entry | undefined): string {
+    if (!entry) {
+      return this.owner().id;
+    }
+
+    return 'payerId' in entry ? entry.payerId : entry.memberId;
+  }
+
+  protected description(entry: Entry | undefined): string {
+    if (!entry) {
+      return '';
+    }
+
+    return 'description' in entry ? entry.description : (entry.note ?? '');
+  }
+
+  protected startEntry(kind: EntryKind, entry?: Entry): void {
+    this.clearEditor();
+    this.edit.set({ kind, entry });
+    this.focus.set('entry');
+  }
+
+  protected startRename(): void {
+    this.clearEditor();
+    this.renaming.set(true);
+    this.focus.set('rename');
+  }
+
+  protected reviewVoid(row: ListedEntry): void {
+    this.clearEditor();
+    this.confirmingVoid.set(row);
+    this.focus.set('void');
+  }
+
+  protected voiding(row: ListedEntry) {
+    const pending = this.confirmingVoid();
+
+    return pending?.kind === row.kind && pending.entry.id === row.entry.id ? pending : null;
+  }
+
+  protected cancel(): void {
+    this.clearEditor();
+    this.focus.set('heading');
+  }
+
+  protected async submitEntry(event: Event, form: HTMLFormElement, edit: Edit): Promise<void> {
+    event.preventDefault();
+
+    await this.apply(() => {
+      const fields = new FormData(form);
+      const memberId = String(fields.get('member') ?? '');
+      const text = String(fields.get('description') ?? '');
+      const common = {
+        id: edit.entry?.id ?? crypto.randomUUID(),
+        date: String(fields.get('date') ?? ''),
+        amountMinor: parseMoney(
+          String(fields.get('amount') ?? '')
+            .trim()
+            .replace(',', '.'),
+          this.ledger().currency,
+        ),
+      };
+
+      if (edit.kind === 'expense') {
+        return {
+          kind: edit.entry ? 'edit-expense' : 'add-expense',
+          value: { ...common, payerId: memberId, description: text },
+        };
+      }
+
+      return {
+        kind: edit.entry ? 'edit-contribution' : 'add-contribution',
+        value: { ...common, memberId, note: text || undefined },
+      };
+    }, edit);
+  }
+
+  protected async rename(event: Event, form: HTMLFormElement): Promise<void> {
+    event.preventDefault();
+    const name = String(new FormData(form).get('name') ?? '');
+
+    await this.apply(() => ({ kind: 'rename-member', id: this.owner().id, name }));
+  }
+
+  protected confirmVoid(row: ListedEntry): Promise<void> {
+    return this.apply(
+      () => ({ kind: row.kind === 'expense' ? 'void-expense' : 'void-contribution', id: row.entry.id }),
+      row,
+    );
+  }
+
+  private clearEditor(): void {
+    this.edit.set(null);
+    this.renaming.set(false);
+    this.confirmingVoid.set(null);
+    this.error.set('');
+    this.message.set('');
+  }
+
+  private async apply(change: () => HouseholdChange, original?: Edit): Promise<void> {
+    if (!this.store.canWrite()) {
+      return;
+    }
+
+    this.error.set('');
+    this.message.set('');
+
+    try {
+      await this.store.save((ledger) => {
+        if (!ledger || !this.entryMatches(ledger, original)) {
+          throw new Error('household_ledger_changed');
+        }
+
+        return changeHouseholdLedger(ledger, change());
+      });
+
+      this.cancel();
+      this.message.set($localize`:@@householdSaved:Household ledger updated.`);
+    } catch {
+      this.error.set($localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`);
+    }
+  }
+
+  private entryMatches(ledger: HouseholdLedger, original?: Edit): boolean {
+    const entry = original?.entry;
+
+    if (!original || !entry) {
+      return true;
+    }
+
+    const entries = original.kind === 'expense' ? ledger.expenses : ledger.contributions;
+    const current = entries.find(({ id }) => id === entry.id);
+
+    return JSON.stringify(current) === JSON.stringify(entry);
+  }
+
+  private readonly focusEditor = afterRenderEffect({
+    write: () => {
+      const focus = this.focus();
+
+      if (focus === 'heading') {
+        this.focusHeading();
+      } else if (focus === 'entry') {
+        this.dateInput()?.nativeElement.focus();
+      } else if (focus === 'rename') {
+        this.renameInput()?.nativeElement.focus();
+      } else if (focus === 'void') {
+        this.confirmButton()?.nativeElement.focus();
+      }
+
+      this.focus.set(null);
+    },
+  });
+}

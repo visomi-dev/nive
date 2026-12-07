@@ -111,6 +111,11 @@ export const appRoutes: Routes = [
         loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
       },
       {
+        path: 'household',
+        data: { householdVault: true, backedSample: true },
+        loadComponent: () => import('./household/household').then((m) => m.Household),
+      },
+      {
         path: 'welcome',
         canActivate: [welcomeGuard],
         loadComponent: () => import('./onboarding/welcome/welcome').then((m) => m.Welcome),

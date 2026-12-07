@@ -17,7 +17,11 @@
           <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
         </svg>
 
-        <h1 appUI appNavigationHeading id="locked-vault-heading" i18n="@@vaultLockedHeading">Unlock your vault</h1>
+        @if (embedded()) {
+          <h2 appUI uiSize="sm" id="locked-vault-heading" i18n="@@vaultLockedHeading">Unlock your vault</h2>
+        } @else {
+          <h1 appUI appNavigationHeading id="locked-vault-heading" i18n="@@vaultLockedHeading">Unlock your vault</h1>
+        }
 
         @if (workspace.hasAlternate()) {
           <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to unlock this vault.</p>

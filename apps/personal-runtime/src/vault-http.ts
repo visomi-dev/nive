@@ -107,7 +107,7 @@ export class VaultHttp {
       const page = exampleVaultWorkspacePageSchema.parse(response);
 
       for (const item of page.items) {
-        if (item.owner && (!primary || item.createdAt < primary.createdAt)) {
+        if (item.owner && item.kind !== 'family' && (!primary || item.createdAt < primary.createdAt)) {
           primary = item;
         }
       }

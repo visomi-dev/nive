@@ -1,0 +1,2 @@
+ALTER TABLE "persistence_tenants" ADD COLUMN "vault_kind" text DEFAULT 'personal' NOT NULL;--> statement-breakpoint
+ALTER TABLE "persistence_tenants" ADD CONSTRAINT "persistence_tenant_vault_kind" CHECK ("vault_kind" IN ('personal', 'family'));

@@ -3014,6 +3014,210 @@
         <source>Enter a positive amount for this currency.</source>
         <target>Ingresa un monto positivo en esta moneda.</target>
       </trans-unit>
+      <trans-unit id="householdTitle" datatype="html">
+        <source>Household</source>
+        <target>Hogar</target>
+      </trans-unit>
+      <trans-unit id="householdLock" datatype="html">
+        <source> Lock household vault </source>
+        <target>Bloquear la bóveda del hogar</target>
+      </trans-unit>
+      <trans-unit id="householdOnline" datatype="html">
+        <source>Connect to the internet to open your household vault.</source>
+        <target>Conéctate a internet para abrir la bóveda de tu hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdConflict" datatype="html">
+        <source>The household ledger changed</source>
+        <target>El registro del hogar cambió</target>
+      </trans-unit>
+      <trans-unit id="householdConflictHelp" datatype="html">
+        <source>Load the synced version before editing again.</source>
+        <target>Carga la versión sincronizada antes de volver a editar.</target>
+      </trans-unit>
+      <trans-unit id="householdUseSynced" datatype="html">
+        <source> Use synced version </source>
+        <target>Usar la versión sincronizada</target>
+      </trans-unit>
+      <trans-unit id="householdPending" datatype="html">
+        <source>Waiting for the household backup.</source>
+        <target>Esperando el respaldo del hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdRetryBackup" datatype="html">
+        <source> Retry backup </source>
+        <target>Reintentar respaldo</target>
+      </trans-unit>
+      <trans-unit id="householdProfile" datatype="html">
+        <source>Set up the household ledger</source>
+        <target>Configura el registro del hogar</target>
+      </trans-unit>
+      <trans-unit id="householdName" datatype="html">
+        <source>Your display name</source>
+        <target>Tu nombre para mostrar</target>
+      </trans-unit>
+      <trans-unit id="householdCurrency" datatype="html">
+        <source>Household currency</source>
+        <target>Moneda del hogar</target>
+      </trans-unit>
+      <trans-unit id="householdCurrencyHelp" datatype="html">
+        <source>All household entries will use this currency.</source>
+        <target>Todos los registros del hogar usarán esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="householdChooseCurrency" datatype="html">
+        <source>Choose a currency</source>
+        <target>Elige una moneda</target>
+      </trans-unit>
+      <trans-unit id="householdProfileError" datatype="html">
+        <source>Couldn’t save the ledger. Check the name and currency and try again.</source>
+        <target>No se pudo guardar el registro. Revisa el nombre y la moneda e inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="householdStartLedger" datatype="html">
+        <source> Start household ledger </source>
+        <target>Iniciar el registro del hogar</target>
+      </trans-unit>
+      <trans-unit id="householdUnreadable" datatype="html">
+        <source>The household ledger couldn’t be read.</source>
+        <target>No se pudo leer el registro del hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdSeparate" datatype="html">
+        <source> Record shared expenses and contributions in a separate vault with its own keys. Your personal finances stay in your personal vault. </source>
+        <target>Registra gastos y aportaciones compartidas en una bóveda separada con sus propias llaves. Tus finanzas personales permanecen en tu bóveda personal.</target>
+      </trans-unit>
+      <trans-unit id="householdCreate" datatype="html">
+        <source> Create household vault </source>
+        <target>Crear la bóveda del hogar</target>
+      </trans-unit>
+      <trans-unit id="householdRetry" datatype="html">
+        <source> Retry loading household vault </source>
+        <target>Reintentar la carga de la bóveda del hogar</target>
+      </trans-unit>
+      <trans-unit id="householdTotals" datatype="html">
+        <source> Monthly totals </source>
+        <target>Totales del mes</target>
+      </trans-unit>
+      <trans-unit id="householdMonth" datatype="html">
+        <source>Month</source>
+        <target>Mes</target>
+      </trans-unit>
+      <trans-unit id="householdSpent" datatype="html">
+        <source>Spent</source>
+        <target>Gastado</target>
+      </trans-unit>
+      <trans-unit id="householdContributed" datatype="html">
+        <source>Contributed</source>
+        <target>Aportado</target>
+      </trans-unit>
+      <trans-unit id="householdPaid" datatype="html">
+        <source>Paid</source>
+        <target>Pagado</target>
+      </trans-unit>
+      <trans-unit id="householdSaveName" datatype="html">
+        <source>Save name</source>
+        <target>Guardar nombre</target>
+      </trans-unit>
+      <trans-unit id="householdCancel" datatype="html">
+        <source>Cancel</source>
+        <target>Cancelar</target>
+      </trans-unit>
+      <trans-unit id="householdRename" datatype="html">
+        <source> Rename yourself </source>
+        <target>Cambiar tu nombre</target>
+      </trans-unit>
+      <trans-unit id="householdActivity" datatype="html">
+        <source>Expenses and contributions</source>
+        <target>Gastos y aportaciones</target>
+      </trans-unit>
+      <trans-unit id="householdAddExpense" datatype="html">
+        <source> Add expense </source>
+        <target>Agregar gasto</target>
+      </trans-unit>
+      <trans-unit id="householdAddContribution" datatype="html">
+        <source> Add contribution </source>
+        <target>Agregar aportación</target>
+      </trans-unit>
+      <trans-unit id="householdEditExpense" datatype="html">
+        <source>Edit expense</source>
+        <target>Editar gasto</target>
+      </trans-unit>
+      <trans-unit id="householdNewExpense" datatype="html">
+        <source>New expense</source>
+        <target>Nuevo gasto</target>
+      </trans-unit>
+      <trans-unit id="householdEditContribution" datatype="html">
+        <source>Edit contribution</source>
+        <target>Editar aportación</target>
+      </trans-unit>
+      <trans-unit id="householdNewContribution" datatype="html">
+        <source>New contribution</source>
+        <target>Nueva aportación</target>
+      </trans-unit>
+      <trans-unit id="householdDate" datatype="html">
+        <source>Date</source>
+        <target>Fecha</target>
+      </trans-unit>
+      <trans-unit id="householdAmount" datatype="html">
+        <source>Amount</source>
+        <target>Monto</target>
+      </trans-unit>
+      <trans-unit id="householdSaveEntry" datatype="html">
+        <source>Save entry</source>
+        <target>Guardar registro</target>
+      </trans-unit>
+      <trans-unit id="householdExpense" datatype="html">
+        <source>Expense</source>
+        <target>Gasto</target>
+      </trans-unit>
+      <trans-unit id="householdContribution" datatype="html">
+        <source>Contribution</source>
+        <target>Aportación</target>
+      </trans-unit>
+      <trans-unit id="householdVoidHelp" datatype="html">
+        <source>Void this entry? It will stay in the list and be removed from totals.</source>
+        <target>¿Anular este registro? Seguirá en la lista y se excluirá de los totales.</target>
+      </trans-unit>
+      <trans-unit id="householdConfirmVoid" datatype="html">
+        <source> Confirm void </source>
+        <target>Confirmar anulación</target>
+      </trans-unit>
+      <trans-unit id="householdVoided" datatype="html">
+        <source>Voided</source>
+        <target>Anulado</target>
+      </trans-unit>
+      <trans-unit id="householdEdit" datatype="html">
+        <source> Edit </source>
+        <target>Editar</target>
+      </trans-unit>
+      <trans-unit id="householdVoid" datatype="html">
+        <source> Void </source>
+        <target>Anular</target>
+      </trans-unit>
+      <trans-unit id="householdEmpty" datatype="html">
+        <source>No household entries yet.</source>
+        <target>Todavía no hay registros del hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdPayer" datatype="html">
+        <source>Paid by</source>
+        <target>Pagó</target>
+      </trans-unit>
+      <trans-unit id="householdContributor" datatype="html">
+        <source>Contributed by</source>
+        <target>Aportó</target>
+      </trans-unit>
+      <trans-unit id="householdDescription" datatype="html">
+        <source>Description</source>
+        <target>Descripción</target>
+      </trans-unit>
+      <trans-unit id="householdNote" datatype="html">
+        <source>Note (optional)</source>
+        <target>Nota (opcional)</target>
+      </trans-unit>
+      <trans-unit id="householdSaved" datatype="html">
+        <source>Household ledger updated.</source>
+        <target>Se actualizó el registro del hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdSaveError" datatype="html">
+        <source>Couldn’t save the change. Check the details and try again.</source>
+        <target>No se pudo guardar el cambio. Revisa los datos e inténtalo de nuevo.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

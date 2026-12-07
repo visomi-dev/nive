@@ -1,7 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
 
 import { authSchema, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
-import { parseProductPolicy, type PersistenceAction, type ProductPolicy } from '@visomi-stack/shared-db';
+import {
+  parseProductPolicy,
+  type PersistenceAction,
+  type ProductPolicy,
+  type VaultWorkspaceKind,
+} from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, desc, eq, exists, gt, inArray, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -105,24 +110,29 @@ export class Access {
     });
   }
 
-  async startVault(actor: SessionActor, additional = false) {
+  async startVault(
+    actor: SessionActor,
+    { additional = false, kind = 'personal' }: { additional?: boolean; kind?: VaultWorkspaceKind },
+  ) {
     return this.database.transaction(async (tx) => {
       // The account row lock is shared by setup and bootstrap, including requests from other sessions.
       await this.identity(tx, actor);
 
-      const [pending] = await this.pendingVault(tx, actor.principal.id);
+      const [pending] = await this.pendingVault(tx, actor.principal.id, kind);
 
       if (pending) {
         return pending;
       }
 
-      const [enrolled] = await this.vaultWorkspaces(tx, actor.principal.id).limit(1);
+      const [enrolled] = await this.vaultWorkspaces(tx, actor.principal.id, undefined, kind === 'family', kind).limit(
+        1,
+      );
 
-      if (enrolled && !additional) {
+      if (enrolled && (!additional || kind === 'family')) {
         return null;
       }
 
-      const { tenantId } = await this.insertTenant(tx, actor.principal.id);
+      const { tenantId } = await this.insertTenant(tx, actor.principal.id, kind);
       const scopeId = randomUUID();
 
       await tx
@@ -144,7 +154,7 @@ export class Access {
         limit + 1,
       );
       const page = rows.slice(0, limit);
-      const pending = await this.pendingVault(tx, actor.principal.id);
+      const pending = await this.pendingVault(tx, actor.principal.id, 'personal');
 
       return {
         items: page.map((item) => ({ ...item, createdAt: item.createdAt.toISOString() })),
@@ -437,10 +447,10 @@ export class Access {
     });
   }
 
-  private async insertTenant(tx: Transaction, userId: string) {
+  private async insertTenant(tx: Transaction, userId: string, vaultKind: VaultWorkspaceKind = 'personal') {
     const id = randomUUID();
 
-    await tx.insert(tenants).values({ id, product: this.manifest.product, policyHash: this.policyHash });
+    await tx.insert(tenants).values({ id, product: this.manifest.product, policyHash: this.policyHash, vaultKind });
 
     await tx.insert(scopes).values({ id, tenantId: id, kind: 'tenant' });
 
@@ -449,7 +459,7 @@ export class Access {
     return { tenantId: id, scopeId: id };
   }
 
-  private pendingVault(tx: Transaction, userId: string) {
+  private pendingVault(tx: Transaction, userId: string, kind: VaultWorkspaceKind) {
     return tx
       .select({ tenantId: tenants.id, scopeId: scopes.id })
       .from(memberships)
@@ -465,6 +475,7 @@ export class Access {
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, true),
           eq(scopes.deletingBackup, false),
+          eq(tenants.vaultKind, kind),
           notExists(vaultRegistry(tx)),
         ),
       )
@@ -472,7 +483,13 @@ export class Access {
       .limit(1);
   }
 
-  private vaultWorkspaces(tx: Transaction, userId: string, after?: string, includeDeleting = false) {
+  private vaultWorkspaces(
+    tx: Transaction,
+    userId: string,
+    after?: string,
+    includeDeleting = false,
+    kind?: VaultWorkspaceKind,
+  ) {
     const directGrant = alias(grants, 'workspace_grant');
     const rootGrant = alias(grants, 'workspace_root_grant');
     const objectId = sql<string | null>`(
@@ -495,6 +512,7 @@ export class Access {
         scopeId: sql<string>`${scopes.id}`.as('workspace_scope_id'),
         createdAt: tenants.createdAt,
         owner: memberships.owner,
+        kind: tenants.vaultKind,
         objectId,
         ...(includeDeleting ? { deletingBackup: scopes.deletingBackup } : {}),
       })
@@ -526,6 +544,8 @@ export class Access {
           eq(scopes.kind, 'resource'),
           eq(scopes.objectBackup, true),
           or(eq(memberships.owner, true), inArray(sql`coalesce(${directGrant.role}, ${rootGrant.role})`, readable)),
+          kind ? eq(tenants.vaultKind, kind) : undefined,
+          kind === 'family' ? eq(memberships.owner, true) : undefined,
           exists(vaultRegistry(tx, true)),
           includeDeleting ? undefined : eq(scopes.deletingBackup, false),
           after ? gt(scopes.id, after) : undefined,

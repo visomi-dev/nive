@@ -2,6 +2,8 @@ export * from './lib/policy';
 export {
   syntheticHybridPolicy,
   exampleWorkspaceTargetSchema,
+  vaultWorkspaceKindSchema,
+  type VaultWorkspaceKind,
   exampleVaultTargetSchema,
   exampleVaultPairingLinkSchema,
   exampleVaultPairingListSchema,

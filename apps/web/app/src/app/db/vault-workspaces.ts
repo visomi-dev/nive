@@ -2,8 +2,14 @@ import { DOCUMENT } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Service, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { exampleVaultWorkspacePageSchema, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  exampleVaultWorkspacePageSchema,
+  VaultError,
+  type VaultWorkspaceKind,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import { replicaId } from '@visomi-stack/web-frontend-db';
+import { householdLedgerObjectId } from '@nive/household';
 
 import { Session, localVaultOwner } from '../auth/session/session';
 import { ClientDatabase } from '../shared/db/database';
@@ -115,7 +121,7 @@ export class VaultWorkspaces {
       return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
     }
 
-    const workspace = await this.findPersonalWorkspace(abortSignal).then(
+    const workspace = await this.findOwnedWorkspace('personal', abortSignal).then(
       (target) => {
         abortSignal.throwIfAborted();
         this.rememberWorkspace(cacheKey, target);
@@ -138,6 +144,13 @@ export class VaultWorkspaces {
     );
 
     return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
+  }
+
+  async householdTarget(abortSignal: AbortSignal, setup = false): Promise<VaultTarget | null> {
+    const reservation = await (setup ? this.startSetup(abortSignal, false, 'family') : null);
+    const workspace = await (reservation ?? this.findOwnedWorkspace('family', abortSignal));
+
+    return workspace ? { ...workspace, objectId: householdLedgerObjectId } : null;
   }
 
   async localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
@@ -170,7 +183,10 @@ export class VaultWorkspaces {
   }
 
   async createWorkspace(abortSignal: AbortSignal, current: () => void) {
-    const target = await this.startSetup(abortSignal, Boolean(this.page()?.items.length));
+    const target = await this.startSetup(
+      abortSignal,
+      Boolean(this.page()?.items.some(({ kind }) => kind !== 'family')),
+    );
 
     current();
 
@@ -185,8 +201,9 @@ export class VaultWorkspaces {
     });
   }
 
-  async startSetup(abortSignal: AbortSignal, additional = false) {
-    const raw = await this.api.vault('/workspaces/setup', additional ? { additional: true } : {}, abortSignal);
+  async startSetup(abortSignal: AbortSignal, additional = false, kind?: VaultWorkspaceKind) {
+    const body = { ...(additional ? { additional: true } : {}), ...(kind ? { kind } : {}) };
+    const raw = await this.api.vault('/workspaces/setup', body, abortSignal);
 
     return scopeSchema.nullable().parse(raw);
   }
@@ -235,15 +252,21 @@ export class VaultWorkspaces {
     }
   }
 
-  async openWorkspace({ tenantId, scopeId }: VaultWorkspacePage['items'][number], current: () => void) {
+  async openWorkspace({ tenantId, scopeId, kind }: VaultWorkspacePage['items'][number], current: () => void) {
     current();
+
+    if (kind === 'family') {
+      await this.router.navigate(['/household']);
+
+      return;
+    }
 
     await this.router.navigate(['/vault'], {
       queryParams: { tenantId, scopeId, objectId: scopeId, ...this.returnParams() },
     });
   }
 
-  private async findPersonalWorkspace(abortSignal: AbortSignal) {
+  private async findOwnedWorkspace(kind: VaultWorkspaceKind, abortSignal: AbortSignal) {
     let primary: VaultWorkspacePage['items'][number] | undefined;
     let after: string | null = null;
 
@@ -258,7 +281,7 @@ export class VaultWorkspaces {
       const page = exampleVaultWorkspacePageSchema.parse(raw);
 
       for (const item of page.items) {
-        if (item.owner && (!primary || item.createdAt < primary.createdAt)) {
+        if (item.owner && (item.kind ?? 'personal') === kind && (!primary || item.createdAt < primary.createdAt)) {
           primary = item;
         }
       }

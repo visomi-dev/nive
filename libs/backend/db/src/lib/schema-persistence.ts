@@ -22,10 +22,14 @@ export const tenants = pgTable(
     id: uuid('id').primaryKey(),
     product: text('product').notNull(),
     policyHash: text('policy_hash').notNull(),
+    vaultKind: text('vault_kind').$type<'personal' | 'family'>().notNull().default('personal'),
     epoch: integer('epoch').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check('persistence_tenant_epoch', sql`${t.epoch} > 0`)],
+  (t) => [
+    check('persistence_tenant_epoch', sql`${t.epoch} > 0`),
+    check('persistence_tenant_vault_kind', sql`${t.vaultKind} IN ('personal', 'family')`),
+  ],
 );
 
 export const memberships = pgTable(
