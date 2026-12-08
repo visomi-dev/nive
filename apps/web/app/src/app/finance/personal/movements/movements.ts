@@ -11,9 +11,11 @@ import {
   viewChildren,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
+import { Router } from '@angular/router';
 import { accountBalances, ledgerMovement, listMovements, type FinanceOperation, type Ledger } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
+import type { SharedExpenseDraft } from '../../../household/ledger/shared-expense-draft';
 import { Button, Card, Heading, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
@@ -50,6 +52,7 @@ export class Movements {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
+  private readonly router = inject(Router);
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
@@ -69,6 +72,7 @@ export class Movements {
   protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
 
   readonly month = model('');
+
   protected readonly rowsInView = computed(() => {
     const ledger = this.ledger();
 
@@ -111,6 +115,25 @@ export class Movements {
 
   protected readonly movementName = movementName;
   protected readonly sourceText = sourceText;
+
+  protected shareWithHousehold({ movement, voided }: Movement): void {
+    const source = this.accounts().get(movement.accountId);
+
+    if (movement.kind !== 'expense' || voided || !source) {
+      return;
+    }
+
+    const sharedExpense: SharedExpenseDraft = {
+      date: movement.date,
+      amount: { minor: movement.amountMinor, currency: source.currency },
+      note: movement.note,
+    };
+
+    // Angular copies enumerable navigation state into browser history.
+    const state = Object.defineProperty({}, 'sharedExpense', { value: sharedExpense, configurable: true });
+
+    void this.router.navigate(['/household'], { state });
+  }
 
   protected edit(entry: Movement): void {
     this.error.set('');

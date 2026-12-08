@@ -3754,6 +3754,86 @@
           <context context-type="linenumber">56</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalShareWithHousehold" datatype="html">
+        <source> Share with household </source>
+        <target> Compartir con el hogar </target>
+      </trans-unit>
+      <trans-unit id="householdRecurring" datatype="html">
+        <source>Recurring expenses</source>
+        <target>Gastos recurrentes</target>
+      </trans-unit>
+      <trans-unit id="householdAddRecurring" datatype="html">
+        <source> Add recurring expense </source>
+        <target> Agregar gasto recurrente </target>
+      </trans-unit>
+      <trans-unit id="householdEditRecurring" datatype="html">
+        <source>Edit recurring expense</source>
+        <target>Editar gasto recurrente</target>
+      </trans-unit>
+      <trans-unit id="householdNewRecurring" datatype="html">
+        <source>New recurring expense</source>
+        <target>Nuevo gasto recurrente</target>
+      </trans-unit>
+      <trans-unit id="householdRecurringDay" datatype="html">
+        <source>Day of month (1–28)</source>
+        <target>Día del mes (1–28)</target>
+      </trans-unit>
+      <trans-unit id="householdSaveRecurring" datatype="html">
+        <source> Save recurring expense </source>
+        <target> Guardar gasto recurrente </target>
+      </trans-unit>
+      <trans-unit id="householdRecurringOnDay" datatype="html">
+        <source>Day <x id="INTERPOLATION" equiv-text="{{ item.dayOfMonth }}"/></source>
+        <target>Día <x id="INTERPOLATION" equiv-text="{{ item.dayOfMonth }}"/></target>
+      </trans-unit>
+      <trans-unit id="householdRecurringPaused" datatype="html">
+        <source>Paused</source>
+        <target>En pausa</target>
+      </trans-unit>
+      <trans-unit id="householdPauseRecurring" datatype="html">
+        <source>Pause</source>
+        <target>Pausar</target>
+      </trans-unit>
+      <trans-unit id="householdResumeRecurring" datatype="html">
+        <source>Resume</source>
+        <target>Reanudar</target>
+      </trans-unit>
+      <trans-unit id="householdNoRecurring" datatype="html">
+        <source>No recurring expenses yet.</source>
+        <target>Aún no hay gastos recurrentes.</target>
+      </trans-unit>
+      <trans-unit id="householdRecurringDue" datatype="html">
+        <source>Due this month</source>
+        <target>Pendientes este mes</target>
+      </trans-unit>
+      <trans-unit id="householdReviewRecurring" datatype="html">
+        <source> Review and record </source>
+        <target> Revisar y registrar </target>
+      </trans-unit>
+      <trans-unit id="householdNoRecurringDue" datatype="html">
+        <source>No recurring expenses due this month.</source>
+        <target>No hay gastos recurrentes pendientes este mes.</target>
+      </trans-unit>
+      <trans-unit id="householdConfirmRecurring" datatype="html">
+        <source> Record recurring expense? </source>
+        <target> ¿Registrar el gasto recurrente? </target>
+      </trans-unit>
+      <trans-unit id="householdRecordRecurring" datatype="html">
+        <source> Record expense </source>
+        <target> Registrar gasto </target>
+      </trans-unit>
+      <trans-unit id="householdSharedCurrencyMismatch" datatype="html">
+        <source>This expense uses a different currency from your household ledger.</source>
+        <target>La moneda de este gasto es distinta a la del registro del hogar.</target>
+      </trans-unit>
+      <trans-unit id="householdSharedExpense" datatype="html">
+        <source>Shared expense</source>
+        <target>Gasto compartido</target>
+      </trans-unit>
+      <trans-unit id="householdRecurringAlreadyPosted" datatype="html">
+        <source>This expense has already been recorded for this month.</source>
+        <target>Este gasto ya se registró para este mes.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

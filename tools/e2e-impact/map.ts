@@ -89,6 +89,7 @@ export const sourceTags = {
     '@onboarding-agent',
     '@pairing',
   ],
+  'apps/web/app/src/app/finance/personal/movements/movements.{ts,html}': ['@household'],
   'apps/web/app/src/app/finance/personal/{personal*,ledger-*,manual-ledger*}': personalTags,
   'apps/web/app/src/app/vault/**': vaultTags,
   'apps/web/app/src/app/home/**': ['@shell', '@welcome', ...personalTags],

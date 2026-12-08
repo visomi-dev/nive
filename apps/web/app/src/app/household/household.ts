@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, afterRenderEffect, inject, signal, viewChild } from '@angular/core';
+import { Component, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { currency } from '@nive/finance';
 import { createHouseholdLedger } from '@nive/household';
 
@@ -17,6 +17,7 @@ import { HouseholdApi } from './household-api';
 import { HouseholdStore } from './household-store';
 import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
+import { sharedExpenseDraftSchema } from './ledger/shared-expense-draft';
 import { HouseholdMembers } from './members/household-members';
 
 @Component({
@@ -42,8 +43,11 @@ import { HouseholdMembers } from './members/household-members';
 })
 export class Household {
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
 
   private readonly ledgerHeading = viewChild(HouseholdLedgerView);
+
+  private readonly sharedExpense = signal(this.takeSharedExpense());
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
   private readonly profileName = viewChild<ElementRef<HTMLInputElement>>('profileName');
@@ -53,6 +57,10 @@ export class Household {
   protected readonly sync = inject(VaultSyncStatus);
 
   protected readonly profileError = signal(false);
+
+  protected readonly canCreateHousehold = computed(
+    () => this.workspace.bindingLoaded() && !this.workspace.target() && this.workspace.objectBackups(),
+  );
 
   protected readonly currencies = currency.options;
   protected readonly defaultOwner = $localize`:@@householdRoleOwner:Owner`;
@@ -89,6 +97,42 @@ export class Household {
     this.profileError.set(false);
     this.heading()?.nativeElement.focus();
   }
+
+  private takeSharedExpense() {
+    const navigation = this.router.currentNavigation();
+    const state = navigation?.trigger === 'imperative' ? navigation.extras.state : undefined;
+
+    if (state) {
+      const draft = Object.getOwnPropertyDescriptor(state, 'sharedExpense');
+
+      if (draft?.configurable) {
+        delete state['sharedExpense'];
+      }
+
+      return sharedExpenseDraftSchema.safeParse(draft?.value).data;
+    }
+
+    return undefined;
+  }
+
+  private readonly reviewSharedExpense = afterRenderEffect({
+    write: () => {
+      const draft = this.sharedExpense();
+
+      if (!draft) {
+        return;
+      }
+
+      const ledger = this.ledgerHeading();
+
+      if (ledger) {
+        ledger.reviewSharedExpense(draft);
+        this.sharedExpense.set(undefined);
+      } else if (this.canCreateHousehold() || this.store.needsProfile()) {
+        this.sharedExpense.set(undefined);
+      }
+    },
+  });
 
   private readonly focusAfterUnlock = afterRenderEffect({
     write: () => {

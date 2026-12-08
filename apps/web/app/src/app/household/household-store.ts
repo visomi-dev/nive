@@ -43,6 +43,7 @@ export class HouseholdStore {
       const used = new Set([
         ...stored.expenses.map(({ payerId }) => payerId),
         ...stored.contributions.map(({ memberId }) => memberId),
+        ...(stored.recurring ?? []).map(({ payerId }) => payerId),
       ]);
       const former = stored.members.filter(({ id }) => !known.has(id) && used.has(id));
 
@@ -65,6 +66,19 @@ export class HouseholdStore {
     const active = new Set([ledger.members[0].id, ...directory.members.map(({ id }) => id)]);
 
     return ledger.members.filter(({ id }) => active.has(id));
+  });
+  readonly currentMemberId = computed(() => {
+    const directory = this.directory?.directory();
+
+    if (!directory || directory.role === 'owner') {
+      return this.ledger()?.members[0].id;
+    }
+
+    const matching = this.activeMembers().filter((member) =>
+      directory.members.some(({ id, role }) => id === member.id && role === directory.role),
+    );
+
+    return matching.length === 1 ? matching[0].id : undefined;
   });
   readonly canWrite = computed(() =>
     Boolean(this.object() && this.workspace.canWriteObject() && !this.workspace.busy()),

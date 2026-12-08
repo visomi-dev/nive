@@ -16,7 +16,14 @@
     </h2>
 
     <app-field control-id="household-month" label="Month" i18n-label="@@householdMonth" class="w-full sm:w-fit">
-      <input appUI type="month" id="household-month" [value]="month()" (change)="setMonth($event.target.value)" />
+      <input
+        appUI
+        type="month"
+        id="household-month"
+        [value]="month()"
+        [disabled]="!!confirmingPost()"
+        (change)="setMonth($event.target.value)"
+      />
     </app-field>
 
     <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -111,6 +118,8 @@
     </div>
 
     @if (edit(); as editor) {
+      @let defaultParticipant = editor.draft?.payerId ?? participant(editor.entry);
+      @let entryAmount = editor.entry?.amountMinor ?? editor.draft?.amountMinor;
       <form
         #entryForm
         class="grid gap-3"
@@ -139,7 +148,7 @@
               type="date"
               id="household-date"
               name="date"
-              [value]="editor.entry?.date ?? today"
+              [value]="editor.entry?.date ?? editor.draft?.date ?? today"
               required
             />
           </app-field>
@@ -157,7 +166,7 @@
               name="amount"
               inputmode="decimal"
               maxlength="22"
-              [value]="editor.entry ? amount(editor.entry.amountMinor) : ''"
+              [value]="entryAmount ? amount(entryAmount) : ''"
               [attr.aria-describedby]="amountField.describedBy()"
               required
             />
@@ -169,8 +178,8 @@
           [label]="editor.kind === 'expense' ? payerLabel : contributorLabel"
         >
           <select appUI id="household-participant" name="member" required>
-            @for (member of participants(editor.entry); track member.id) {
-              <option [value]="member.id" [selected]="member.id === participant(editor.entry)">
+            @for (member of participants(defaultParticipant); track member.id) {
+              <option [value]="member.id" [selected]="member.id === defaultParticipant">
                 {{ member.name }}
               </option>
             }
@@ -186,7 +195,7 @@
             id="household-description"
             name="description"
             maxlength="140"
-            [value]="description(editor.entry)"
+            [value]="editor.draft?.description ?? description(editor.entry)"
             [required]="editor.kind === 'expense'"
           />
         </app-field>
@@ -283,5 +292,229 @@
         <li appUI tone="muted" i18n="@@householdEmpty">No household entries yet.</li>
       }
     </ul>
+  </section>
+
+  <section appUI="card" aria-labelledby="household-recurring">
+    <h2 appUI uiSize="md" id="household-recurring" i18n="@@householdRecurring">Recurring expenses</h2>
+
+    <button
+      appUI
+      type="button"
+      class="w-full sm:w-fit"
+      [disabled]="!canWrite || editing() || (ledger().recurring?.length ?? 0) >= 50"
+      (click)="startRecurring()"
+      i18n="@@householdAddRecurring"
+    >
+      Add recurring expense
+    </button>
+
+    @if (recurringEdit(); as editor) {
+      @let payerId = editor.entry?.payerId ?? owner().id;
+      <form
+        #recurringForm
+        class="grid gap-3"
+        aria-labelledby="household-recurring-editor"
+        (submit)="submitRecurring($event, recurringForm, editor)"
+      >
+        <h3 appUI uiSize="sm" id="household-recurring-editor">
+          @if (editor.entry) {
+            <ng-container i18n="@@householdEditRecurring">Edit recurring expense</ng-container>
+          } @else {
+            <ng-container i18n="@@householdNewRecurring">New recurring expense</ng-container>
+          }
+        </h3>
+
+        <app-field control-id="household-recurring-description" [label]="descriptionLabel">
+          <input
+            #recurringDescription
+            appUI
+            id="household-recurring-description"
+            name="description"
+            maxlength="140"
+            [value]="editor.entry?.description ?? ''"
+            required
+          />
+        </app-field>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <app-field
+            control-id="household-recurring-amount"
+            label="Amount"
+            i18n-label="@@householdAmount"
+            [description]="ledger().currency"
+            #recurringAmountField="appField"
+          >
+            <input
+              appUI
+              id="household-recurring-amount"
+              name="amount"
+              inputmode="decimal"
+              maxlength="22"
+              [value]="editor.entry ? amount(editor.entry.amountMinor) : ''"
+              [attr.aria-describedby]="recurringAmountField.describedBy()"
+              required
+            />
+          </app-field>
+
+          <app-field
+            control-id="household-recurring-day"
+            label="Day of month (1–28)"
+            i18n-label="@@householdRecurringDay"
+          >
+            <input
+              appUI
+              id="household-recurring-day"
+              name="day"
+              type="number"
+              min="1"
+              max="28"
+              [value]="editor.entry?.dayOfMonth ?? 1"
+              required
+            />
+          </app-field>
+        </div>
+
+        <app-field control-id="household-recurring-payer" [label]="payerLabel">
+          <select appUI id="household-recurring-payer" name="member" required>
+            @for (member of participants(payerId); track member.id) {
+              <option [value]="member.id" [selected]="member.id === payerId">{{ member.name }}</option>
+            }
+          </select>
+        </app-field>
+
+        <div class="flex flex-wrap gap-2">
+          <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveRecurring">
+            Save recurring expense
+          </button>
+
+          <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
+        </div>
+      </form>
+    }
+
+    <ul class="grid gap-3">
+      @for (item of ledger().recurring ?? []; track item.id) {
+        <li class="grid min-w-0 gap-2 border-t border-zinc-200 py-3 wrap-anywhere dark:border-zinc-700">
+          <div class="flex flex-wrap justify-between gap-2">
+            <span class="font-medium" [id]="'household-recurring-item-' + item.id">{{ item.description }}</span>
+
+            <span>{{ money(item.amountMinor) }}</span>
+          </div>
+
+          <p appUI tone="muted">
+            {{ names().get(item.payerId) }} ·
+            <ng-container i18n="@@householdRecurringOnDay">Day {{ item.dayOfMonth }}</ng-container>
+
+            @if (!item.active) {
+              ·
+              <ng-container i18n="@@householdRecurringPaused">Paused</ng-container>
+            }
+          </p>
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="!canWrite || editing()"
+              [attr.aria-describedby]="'household-recurring-item-' + item.id"
+              (click)="startRecurring(item)"
+              i18n="@@householdEdit"
+            >
+              Edit
+            </button>
+
+            <button
+              appUI
+              type="button"
+              variant="ghost"
+              [disabled]="!canWrite || editing()"
+              [attr.aria-describedby]="'household-recurring-item-' + item.id"
+              (click)="toggleRecurring(item)"
+            >
+              @if (item.active) {
+                <ng-container i18n="@@householdPauseRecurring">Pause</ng-container>
+              } @else {
+                <ng-container i18n="@@householdResumeRecurring">Resume</ng-container>
+              }
+            </button>
+          </div>
+        </li>
+      } @empty {
+        <li appUI tone="muted" i18n="@@householdNoRecurring">No recurring expenses yet.</li>
+      }
+    </ul>
+
+    <section class="grid gap-3" aria-labelledby="household-recurring-due">
+      <h3 appUI uiSize="sm" id="household-recurring-due" i18n="@@householdRecurringDue">Due this month</h3>
+
+      <ul class="grid gap-3">
+        @for (item of due(); track item.id) {
+          <li class="flex flex-wrap items-center justify-between gap-2 wrap-anywhere">
+            <span [id]="'household-recurring-due-' + item.id">
+              {{ item.description }} · {{ money(item.amountMinor) }}
+            </span>
+
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="!canWrite || editing()"
+              [attr.aria-describedby]="'household-recurring-due-' + item.id"
+              (click)="reviewRecurring(item)"
+              i18n="@@householdReviewRecurring"
+            >
+              Review and record
+            </button>
+          </li>
+        } @empty {
+          <li appUI tone="muted" i18n="@@householdNoRecurringDue">No recurring expenses due this month.</li>
+        }
+      </ul>
+
+      @if (confirmingPost(); as pending) {
+        <form
+          class="grid gap-3"
+          aria-labelledby="household-recurring-review"
+          (submit)="$event.preventDefault(); confirmRecurring(pending)"
+        >
+          <h4 appUI uiSize="sm" id="household-recurring-review" i18n="@@householdConfirmRecurring">
+            Record recurring expense?
+          </h4>
+
+          <p appUI class="wrap-anywhere">{{ pending.entry.description }}</p>
+
+          <dl class="grid gap-2 sm:grid-cols-3">
+            <div>
+              <dt i18n="@@householdAmount">Amount</dt>
+
+              <dd>{{ money(pending.entry.amountMinor) }}</dd>
+            </div>
+
+            <div>
+              <dt i18n="@@householdDate">Date</dt>
+
+              <dd>
+                <time [attr.datetime]="pending.date">{{ pending.date }}</time>
+              </dd>
+            </div>
+
+            <div class="wrap-anywhere">
+              <dt>{{ payerLabel }}</dt>
+
+              <dd>{{ names().get(pending.entry.payerId) }}</dd>
+            </div>
+          </dl>
+
+          <div class="flex flex-wrap gap-2">
+            <button #postButton appUI type="submit" [disabled]="!canWrite" i18n="@@householdRecordRecurring">
+              Record expense
+            </button>
+
+            <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
+          </div>
+        </form>
+      }
+    </section>
   </section>
 </div>

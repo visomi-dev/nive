@@ -6656,6 +6656,146 @@
           <context context-type="linenumber">56</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="personalShareWithHousehold" datatype="html">
+        <source> Share with household </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">183,184</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecurring" datatype="html">
+        <source>Recurring expenses</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">298,302</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdAddRecurring" datatype="html">
+        <source> Add recurring expense </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">308,311</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdEditRecurring" datatype="html">
+        <source>Edit recurring expense</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">321,323</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdNewRecurring" datatype="html">
+        <source>New recurring expense</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">323,325</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecurringDay" datatype="html">
+        <source>Day of month (1–28)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">361,362</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSaveRecurring" datatype="html">
+        <source> Save recurring expense </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">387,390</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecurringOnDay" datatype="html">
+        <source>Day <x id="INTERPOLATION" equiv-text="{{ item.dayOfMonth }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">406,408</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecurringPaused" datatype="html">
+        <source>Paused</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">410,412</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdPauseRecurring" datatype="html">
+        <source>Pause</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">436,437</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdResumeRecurring" datatype="html">
+        <source>Resume</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">438,440</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdNoRecurring" datatype="html">
+        <source>No recurring expenses yet.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">444,448</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecurringDue" datatype="html">
+        <source>Due this month</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">449,451</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdReviewRecurring" datatype="html">
+        <source> Review and record </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">467,469</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdNoRecurringDue" datatype="html">
+        <source>No recurring expenses due this month.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">471,475</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdConfirmRecurring" datatype="html">
+        <source> Record recurring expense? </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">482,485</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecordRecurring" datatype="html">
+        <source> Record expense </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.html</context>
+          <context context-type="linenumber">511,514</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSharedCurrencyMismatch" datatype="html">
+        <source>This expense uses a different currency from your household ledger.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">114</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdSharedExpense" datatype="html">
+        <source>Shared expense</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">126</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdRecurringAlreadyPosted" datatype="html">
+        <source>This expense has already been recorded for this month.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">329</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

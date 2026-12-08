@@ -1,11 +1,17 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { personalLedgerObjectId } from '@nive/finance';
-import { createHouseholdLedger, householdLedgerObjectId } from '@nive/household';
+import {
+  changeHouseholdLedger,
+  createHouseholdLedger,
+  householdLedgerObjectId,
+  householdLedgerSchema,
+} from '@nive/household';
 
 import type { VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 
+import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdStore } from './household-store';
 
 const allowed = () => true;
@@ -59,4 +65,46 @@ it('clears its view on lock or scope change and rejects writes to any other obje
   await expect(store.save(() => ledger)).rejects.toThrow();
 
   expect(saveObject).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a former member referenced by a recurring expense in the ledger', () => {
+  const owner = { id: '33333333-3333-4333-8333-333333333333', name: 'Synthetic owner' };
+  const former = { id: '44444444-4444-4444-8444-444444444444', name: 'Synthetic former member' };
+  const ledger = changeHouseholdLedger(
+    { ...createHouseholdLedger('MXN', owner), members: [owner, former] },
+    {
+      kind: 'add-recurring',
+      value: {
+        id: '55555555-5555-4555-8555-555555555555',
+        description: 'Synthetic utilities',
+        payerId: former.id,
+        amountMinor: '500',
+        dayOfMonth: 8,
+      },
+    },
+  );
+
+  TestBed.configureTestingModule({
+    providers: [
+      HouseholdStore,
+      {
+        provide: HouseholdDirectoryState,
+        useValue: { directory: () => ({ role: 'owner', members: [] }) },
+      },
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          target: () => ({ objectId: householdLedgerObjectId }),
+          vaultReady: allowed,
+          privateResource: { object: () => ({ text: JSON.stringify(ledger), revision: 1 }) },
+        },
+      },
+    ],
+  });
+
+  const store = TestBed.inject(HouseholdStore);
+
+  expect(store.activeMembers()).toEqual([owner]);
+  expect(store.currentMemberId()).toBe(owner.id);
+  expect(householdLedgerSchema.parse(store.ledger())).toEqual(ledger);
 });

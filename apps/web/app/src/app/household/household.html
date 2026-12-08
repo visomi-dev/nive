@@ -117,7 +117,7 @@
     </section>
   } @else if (workspace.loading()) {
     <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
-  } @else if (workspace.bindingLoaded() && !workspace.target() && workspace.objectBackups()) {
+  } @else if (canCreateHousehold()) {
     <section appUI="card" class="max-w-xl">
       <p appUI i18n="@@householdSeparate">
         Record shared expenses and contributions in a separate vault with its own keys. Your personal finances stay in

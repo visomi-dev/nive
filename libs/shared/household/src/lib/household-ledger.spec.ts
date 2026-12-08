@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   changeHouseholdLedger,
   createHouseholdLedger,
+  dueRecurring,
   householdLedgerSchema,
   householdMonth,
 } from './household-ledger';
@@ -22,6 +23,19 @@ const contribution = {
   memberId: other.id,
   amountMinor: '1800',
 };
+const recurring = {
+  id: '249cd12f-2bce-4ef9-8836-0731cb56c28d',
+  description: ' Sample utilities ',
+  payerId: owner.id,
+  amountMinor: '1850',
+  dayOfMonth: 4,
+};
+const postRecurring = {
+  kind: 'post-recurring',
+  recurringId: recurring.id,
+  expenseId: expense.id,
+  month: '2026-02',
+} as const;
 
 describe('household ledger', () => {
   it('tracks monthly spending and contributions by member with exact minor-unit totals', () => {
@@ -89,5 +103,90 @@ describe('household ledger', () => {
     ]) {
       expect(householdLedgerSchema.safeParse(invalid).success).toBe(false);
     }
+  });
+
+  it('accepts version 1 ledgers without recurrence and validates templates and references', () => {
+    const ledger = createHouseholdLedger('MXN', owner);
+    const valid = { ...recurring, active: true };
+
+    expect(householdLedgerSchema.parse(ledger).recurring).toBeUndefined();
+    expect(dueRecurring(ledger, '2026-02')).toEqual([]);
+
+    for (const invalid of [
+      { ...ledger, recurring: [{ ...valid, payerId: other.id }] },
+      { ...ledger, recurring: [{ ...valid, description: '   ' }] },
+      { ...ledger, recurring: [{ ...valid, description: 'x'.repeat(141) }] },
+      { ...ledger, recurring: [{ ...valid, amountMinor: '0' }] },
+      { ...ledger, recurring: [{ ...valid, dayOfMonth: 0 }] },
+      { ...ledger, recurring: [{ ...valid, dayOfMonth: 29 }] },
+      { ...ledger, recurring: [{ ...valid, dayOfMonth: 1.5 }] },
+      { ...ledger, recurring: [valid, valid] },
+      { ...ledger, recurring: Array.from({ length: 51 }, () => ({ ...valid, id: crypto.randomUUID() })) },
+      { ...ledger, expenses: [{ ...expense, recurringId: recurring.id }] },
+      { ...ledger, recurring: [valid], expenses: [{ ...expense, recurringId: 'unknown' }] },
+    ]) {
+      expect(householdLedgerSchema.safeParse(invalid).success).toBe(false);
+    }
+  });
+
+  it('records an active template once per month and makes it due again after a void', () => {
+    const ledger = createHouseholdLedger('MXN', owner);
+    const added = changeHouseholdLedger(ledger, { kind: 'add-recurring', value: recurring });
+
+    expect(dueRecurring(added, '2026-02')).toMatchObject([
+      { ...recurring, description: 'Sample utilities', active: true },
+    ]);
+    expect(added.expenses).toEqual([]);
+    expect(() => changeHouseholdLedger(ledger, postRecurring)).toThrow('household_entry_unavailable');
+    expect(() => changeHouseholdLedger(added, { ...postRecurring, month: '2026-13' })).toThrow();
+
+    const posted = changeHouseholdLedger(added, postRecurring);
+
+    expect(posted.expenses).toEqual([
+      { ...expense, recurringId: recurring.id, date: '2026-02-04', amountMinor: '1850' },
+    ]);
+    expect(householdMonth(posted, '2026-02').spentMinor).toBe('1850');
+    expect(dueRecurring(posted, '2026-02')).toEqual([]);
+    expect(dueRecurring(posted, '2026-03')).toEqual(added.recurring);
+    expect(() => changeHouseholdLedger(posted, postRecurring)).toThrow('household_recurring_posted');
+
+    const edited = changeHouseholdLedger(posted, {
+      kind: 'edit-expense',
+      value: { ...expense, date: '2026-02-04', amountMinor: '1900' },
+    });
+
+    expect(edited.expenses[0].recurringId).toBe(recurring.id);
+    expect(dueRecurring(edited, '2026-02')).toEqual([]);
+
+    const voided = changeHouseholdLedger(edited, { kind: 'void-expense', id: expense.id });
+    const reposted = changeHouseholdLedger(voided, { ...postRecurring, expenseId: crypto.randomUUID() });
+
+    expect(dueRecurring(voided, '2026-02')).toEqual(added.recurring);
+    expect(reposted.expenses).toHaveLength(2);
+    expect(dueRecurring(reposted, '2026-02')).toEqual([]);
+  });
+
+  it('preserves previously recorded expenses when editing, pausing and resuming a template', () => {
+    const ledger = createHouseholdLedger('MXN', owner);
+    const added = changeHouseholdLedger(ledger, { kind: 'add-recurring', value: recurring });
+    const posted = changeHouseholdLedger(added, postRecurring);
+    const paused = changeHouseholdLedger(posted, { kind: 'pause-recurring', id: recurring.id });
+    const march = { ...postRecurring, month: '2026-03', expenseId: crypto.randomUUID() };
+
+    expect(dueRecurring(paused, march.month)).toEqual([]);
+    expect(() => changeHouseholdLedger(paused, march)).toThrow('household_entry_unavailable');
+
+    const edited = changeHouseholdLedger(paused, {
+      kind: 'edit-recurring',
+      value: { ...recurring, amountMinor: '2000', dayOfMonth: 28 },
+    });
+
+    expect(dueRecurring(edited, march.month)).toEqual([]);
+
+    const resumed = changeHouseholdLedger(edited, { kind: 'resume-recurring', id: recurring.id });
+    const next = changeHouseholdLedger(resumed, march);
+
+    expect(next.expenses[0]).toEqual(posted.expenses[0]);
+    expect(next.expenses[1]).toMatchObject({ date: '2026-03-28', amountMinor: '2000', recurringId: recurring.id });
   });
 });

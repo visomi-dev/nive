@@ -1,5 +1,6 @@
 import { LOCALE_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import {
   accountBalances,
   addAccount,
@@ -23,6 +24,7 @@ import { Movements } from './movements/movements';
 const accountId = 'e4d07e45-d196-428f-8c84-d250994923ba';
 const movementId = 'c81ca8a4-75ac-43b2-ab80-a3b37179fdf9';
 const savingsId = '445d4b18-6a6b-49fb-af5f-cf6159c3ce25';
+const incomeId = '9135387c-1d45-42c2-89cf-7184beb9c607';
 
 const ready = () => true;
 const guardReady = () => ready;
@@ -55,6 +57,7 @@ function setup(component: typeof Accounts | typeof Movements, date: string) {
     revision.update((value) => value + 1);
   };
   const update = vi.fn(write);
+  const navigate = vi.fn<Router['navigate']>().mockResolvedValue(true);
   const queueWrite = () => {
     update.mockImplementationOnce(async (transform) => {
       pending.set(true);
@@ -66,6 +69,7 @@ function setup(component: typeof Accounts | typeof Movements, date: string) {
   TestBed.configureTestingModule({
     providers: [
       LedgerChanges,
+      { provide: Router, useValue: { navigate } },
       { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
       { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
     ],
@@ -109,6 +113,7 @@ function setup(component: typeof Accounts | typeof Movements, date: string) {
     submit,
     dialog,
     ledger,
+    navigate,
     revision,
     update,
     pending,
@@ -117,6 +122,36 @@ function setup(component: typeof Accounts | typeof Movements, date: string) {
     value,
   };
 }
+
+it('shares only the date, currency-qualified amount and note of a personal expense', async () => {
+  const date = localDate();
+  const { fixture, host, ledger, navigate, update } = setup(Movements, date);
+
+  ledger.update((current) =>
+    postMovement(current, incomeId, { kind: 'income', accountId, amountMinor: '750', date, note: 'Synthetic income' }),
+  );
+
+  await fixture.whenStable();
+
+  const actions = [...host.querySelectorAll('button')].filter(
+    (element) => element.textContent?.trim() === 'Share with household',
+  );
+
+  expect(actions).toHaveLength(1);
+  expect(actions[0].closest('li')?.textContent).toContain('Synthetic note');
+  actions[0].click();
+
+  expect(navigate).toHaveBeenCalledTimes(1);
+  const [commands, options] = navigate.mock.calls[0];
+
+  expect(commands).toEqual(['/household']);
+  expect(Object.getOwnPropertyDescriptor(options?.state ?? {}, 'sharedExpense')).toMatchObject({
+    enumerable: false,
+    value: { date, amount: { minor: '1200', currency: 'MXN' }, note: 'Synthetic note' },
+  });
+
+  expect(update).not.toHaveBeenCalled();
+});
 
 it('clears account entry fields, retains its selected currency, and announces and focuses after backup', async () => {
   const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());

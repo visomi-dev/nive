@@ -170,6 +170,19 @@
               >
                 Void
               </button>
+
+              @if (movement.kind === 'expense' && source) {
+                <button
+                  appUI
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  (click)="shareWithHousehold(entry)"
+                  i18n="@@personalShareWithHousehold"
+                >
+                  Share with household
+                </button>
+              }
             </div>
           }
 

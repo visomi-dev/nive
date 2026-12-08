@@ -9,8 +9,22 @@ const entrySchema = z.strictObject({
   voided: z.boolean().optional(),
 });
 
-const expense = entrySchema.extend({ payerId: z.uuid(), description: z.string().trim().min(1).max(140) });
+const descriptionSchema = z.string().trim().min(1).max(140);
+const expense = entrySchema.extend({
+  payerId: z.uuid(),
+  description: descriptionSchema,
+  recurringId: z.uuid().optional(),
+});
 const contribution = entrySchema.extend({ memberId: z.uuid(), note: z.string().trim().max(140).optional() });
+const dayOfMonthSchema = z.number().int().min(1).max(28);
+const recurringExpense = z.strictObject({
+  id: z.uuid(),
+  description: descriptionSchema,
+  payerId: z.uuid(),
+  amountMinor: positiveMinor,
+  dayOfMonth: dayOfMonthSchema,
+  active: z.boolean(),
+});
 const monthSchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
 
 function uniqueIds(records: { id: string }[]): boolean {
@@ -21,44 +35,62 @@ export const householdLedgerSchema = z
   .strictObject({
     version: z.literal(1),
     currency,
-    // Up to 800 distinct historical payers/contributors plus the currently enrolled household.
-    members: z.array(memberSchema).min(1).max(865).refine(uniqueIds),
+    // One distinct participant per entry or recurring expense plus the currently enrolled household.
+    members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
     expenses: z.array(expense).max(400).refine(uniqueIds),
     contributions: z.array(contribution).max(400).refine(uniqueIds),
+    recurring: z.array(recurringExpense).max(50).refine(uniqueIds).optional(),
   })
   .refine(
-    ({ members, expenses, contributions }) => {
+    ({ members, expenses, contributions, recurring = [] }) => {
       const ids = new Set(members.map(({ id }) => id));
 
       return (
-        expenses.every(({ payerId }) => ids.has(payerId)) && contributions.every(({ memberId }) => ids.has(memberId))
+        expenses.every(({ payerId }) => ids.has(payerId)) &&
+        contributions.every(({ memberId }) => ids.has(memberId)) &&
+        recurring.every(({ payerId }) => ids.has(payerId))
       );
     },
     { message: 'Household entries must refer to members of the ledger' },
+  )
+  .refine(
+    ({ expenses, recurring = [] }) => {
+      const ids = new Set(recurring.map(({ id }) => id));
+
+      return expenses.every(({ recurringId }) => recurringId === undefined || ids.has(recurringId));
+    },
+    { message: 'Household expenses must refer to recurring expenses of the ledger' },
   );
 
 export type HouseholdLedger = z.infer<typeof householdLedgerSchema>;
 export type HouseholdExpense = z.infer<typeof expense>;
 export type HouseholdContribution = z.infer<typeof contribution>;
+export type HouseholdRecurringExpense = z.infer<typeof recurringExpense>;
 
 export function createHouseholdLedger(code: Currency, owner: z.infer<typeof memberSchema>): HouseholdLedger {
   return householdLedgerSchema.parse({ version: 1, currency: code, members: [owner], expenses: [], contributions: [] });
 }
 
+type RecurringChange =
+  | { kind: 'add-recurring' | 'edit-recurring'; value: Omit<HouseholdRecurringExpense, 'active'> }
+  | { kind: 'pause-recurring' | 'resume-recurring'; id: string }
+  | { kind: 'post-recurring'; recurringId: string; month: string; expenseId: string };
+
 export type HouseholdChange =
-  | { kind: 'add-expense' | 'edit-expense'; value: Omit<HouseholdExpense, 'voided'> }
+  | { kind: 'add-expense' | 'edit-expense'; value: Omit<HouseholdExpense, 'voided' | 'recurringId'> }
   | { kind: 'add-contribution' | 'edit-contribution'; value: Omit<HouseholdContribution, 'voided'> }
   | { kind: 'void-expense' | 'void-contribution'; id: string }
-  | { kind: 'rename-member'; id: string; name: string };
+  | { kind: 'rename-member'; id: string; name: string }
+  | RecurringChange;
 
-function updateEntry<Entry extends { id: string; voided?: boolean }>(
+function updateEntry<Entry extends { id: string }>(
   entries: Entry[],
   id: string,
   update: (entry: Entry) => Entry,
 ): Entry[] {
   const current = entries.find((item) => item.id === id);
 
-  if (!current || current.voided) {
+  if (!current || ('voided' in current && current.voided)) {
     throw new Error('household_entry_unavailable');
   }
 
@@ -72,7 +104,7 @@ export function changeHouseholdLedger(ledger: HouseholdLedger, change: Household
     case 'edit-expense':
       return householdLedgerSchema.parse({
         ...ledger,
-        expenses: updateEntry(ledger.expenses, change.value.id, () => change.value),
+        expenses: updateEntry(ledger.expenses, change.value.id, (current) => ({ ...current, ...change.value })),
       });
     case 'void-expense':
       return householdLedgerSchema.parse({
@@ -96,7 +128,76 @@ export function changeHouseholdLedger(ledger: HouseholdLedger, change: Household
         ...ledger,
         members: updateEntry(ledger.members, change.id, (value) => ({ ...value, name: change.name })),
       });
+    case 'add-recurring':
+    case 'edit-recurring':
+    case 'pause-recurring':
+    case 'resume-recurring':
+    case 'post-recurring':
+      return changeRecurring(ledger, change);
   }
+}
+
+function changeRecurring(ledger: HouseholdLedger, change: RecurringChange): HouseholdLedger {
+  const recurring = ledger.recurring ?? [];
+
+  switch (change.kind) {
+    case 'add-recurring':
+      return householdLedgerSchema.parse({
+        ...ledger,
+        recurring: [...recurring, { ...change.value, active: true }],
+      });
+    case 'edit-recurring':
+      return householdLedgerSchema.parse({
+        ...ledger,
+        recurring: updateEntry(recurring, change.value.id, (current) => ({ ...current, ...change.value })),
+      });
+    case 'pause-recurring':
+    case 'resume-recurring':
+      return householdLedgerSchema.parse({
+        ...ledger,
+        recurring: updateEntry(recurring, change.id, (current) => ({
+          ...current,
+          active: change.kind === 'resume-recurring',
+        })),
+      });
+    case 'post-recurring': {
+      const { recurringId, month, expenseId } = change;
+      const item = recurring.find(({ id }) => id === recurringId);
+
+      if (!item?.active) {
+        throw new Error('household_entry_unavailable');
+      }
+
+      if (!dueRecurring(ledger, month).includes(item)) {
+        throw new Error('household_recurring_posted');
+      }
+
+      const { description, payerId, amountMinor, dayOfMonth } = item;
+      const posted = {
+        id: expenseId,
+        description,
+        payerId,
+        amountMinor,
+        date: recurringExpenseDate(month, dayOfMonth),
+        recurringId,
+      };
+
+      return householdLedgerSchema.parse({ ...ledger, expenses: [...ledger.expenses, posted] });
+    }
+  }
+}
+
+export function recurringExpenseDate(month: string, dayOfMonth: number): string {
+  return `${monthSchema.parse(month)}-${String(dayOfMonthSchema.parse(dayOfMonth)).padStart(2, '0')}`;
+}
+
+export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdRecurringExpense[] {
+  const prefix = `${monthSchema.parse(month)}-`;
+  const posted = new Set(
+    ledger.expenses.filter((entry) => !entry.voided && entry.date.startsWith(prefix)).map((entry) => entry.recurringId),
+  );
+
+  return (ledger.recurring ?? []).filter(({ id, active }) => active && !posted.has(id));
 }
 
 function sum(entries: { amountMinor: string }[]): string {

@@ -4,20 +4,31 @@ import type { ElementRef } from '@angular/core';
 import { formatMoney, parseMoney } from '@nive/finance';
 import {
   changeHouseholdLedger,
+  dueRecurring,
   householdMonth,
+  recurringExpenseDate,
   type HouseholdChange,
   type HouseholdContribution,
   type HouseholdExpense,
   type HouseholdLedger,
+  type HouseholdRecurringExpense,
 } from '@nive/household';
 
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../ui';
 import { HouseholdStore } from '../household-store';
 
+import type { SharedExpenseDraft } from './shared-expense-draft';
+
 type EntryKind = 'expense' | 'contribution';
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: EntryKind; entry: Entry; memberId: string; text: string };
-type Edit = { kind: EntryKind; entry?: Entry };
+type Edit = {
+  kind: EntryKind;
+  entry?: Entry;
+  draft?: Pick<HouseholdExpense, 'date' | 'amountMinor' | 'payerId' | 'description'>;
+};
+type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense };
+type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string };
 
 @Component({
   selector: 'app-household-ledger-view',
@@ -27,7 +38,7 @@ type Edit = { kind: EntryKind; entry?: Entry };
 export class HouseholdLedgerView {
   private readonly locale = inject(LOCALE_ID);
 
-  private readonly focus = signal<'heading' | 'entry' | 'rename' | 'void' | null>(null);
+  private readonly focus = signal<'heading' | 'entry' | 'rename' | 'void' | 'recurring' | 'post' | null>(null);
   private readonly confirmingVoid = signal<ListedEntry | null>(null);
 
   readonly ledger = input.required<HouseholdLedger>();
@@ -44,20 +55,26 @@ export class HouseholdLedgerView {
   private readonly dateInput = viewChild<ElementRef<HTMLInputElement>>('dateInput');
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
   private readonly confirmButton = viewChild<ElementRef<HTMLButtonElement>>('confirmButton');
+  private readonly recurringDescription = viewChild<ElementRef<HTMLInputElement>>('recurringDescription');
+  private readonly postButton = viewChild<ElementRef<HTMLButtonElement>>('postButton');
 
   protected readonly store = inject(HouseholdStore);
 
   protected readonly today = formatDate(new Date(), 'yyyy-MM-dd', 'en-US');
   protected readonly month = signal(this.today.slice(0, 7));
   protected readonly edit = signal<Edit | null>(null);
+  protected readonly recurringEdit = signal<RecurringEdit | null>(null);
+  protected readonly confirmingPost = signal<RecurringReview | null>(null);
   protected readonly renaming = signal(false);
   protected readonly message = signal('');
   protected readonly error = signal('');
 
   protected readonly editing = computed(
-    () => this.edit() !== null || this.renaming() || this.confirmingVoid() !== null,
+    () =>
+      this.renaming() || Boolean(this.edit() ?? this.confirmingVoid() ?? this.recurringEdit() ?? this.confirmingPost()),
   );
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
+  protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
   protected readonly names = computed(() => new Map(this.ledger().members.map(({ id, name }) => [id, name])));
   protected readonly rows = computed(() => {
@@ -90,6 +107,31 @@ export class HouseholdLedgerView {
     this.heading()?.nativeElement.focus();
   }
 
+  reviewSharedExpense(draft: SharedExpenseDraft): void {
+    this.clearEditor();
+
+    if (draft.amount.currency !== this.ledger().currency) {
+      this.error.set(
+        $localize`:@@householdSharedCurrencyMismatch:This expense uses a different currency from your household ledger.`,
+      );
+
+      return;
+    }
+
+    this.setMonth(draft.date.slice(0, 7));
+    this.edit.set({
+      kind: 'expense',
+      draft: {
+        date: draft.date,
+        amountMinor: draft.amount.minor,
+        description: draft.note || $localize`:@@householdSharedExpense:Shared expense`,
+        payerId: this.store.currentMemberId() ?? this.owner().id,
+      },
+    });
+
+    this.focus.set('entry');
+  }
+
   protected setMonth(value: string): void {
     if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)) {
       this.month.set(value);
@@ -113,8 +155,7 @@ export class HouseholdLedgerView {
     return 'payerId' in entry ? entry.payerId : entry.memberId;
   }
 
-  protected participants(entry: Entry | undefined) {
-    const current = this.participant(entry);
+  protected participants(current: string) {
     const active = new Set(this.store.activeMembers().map(({ id }) => id));
 
     return this.ledger().members.filter(({ id }) => id === current || active.has(id));
@@ -138,6 +179,53 @@ export class HouseholdLedgerView {
     this.clearEditor();
     this.renaming.set(true);
     this.focus.set('rename');
+  }
+
+  protected startRecurring(entry?: HouseholdRecurringExpense): void {
+    this.clearEditor();
+    this.recurringEdit.set({ kind: 'recurring', entry });
+    this.focus.set('recurring');
+  }
+
+  protected async submitRecurring(event: Event, form: HTMLFormElement, edit: RecurringEdit): Promise<void> {
+    event.preventDefault();
+
+    await this.apply(() => {
+      const fields = new FormData(form);
+
+      return {
+        kind: edit.entry ? 'edit-recurring' : 'add-recurring',
+        value: {
+          id: edit.entry?.id ?? crypto.randomUUID(),
+          description: String(fields.get('description') ?? ''),
+          payerId: String(fields.get('member') ?? ''),
+          amountMinor: this.readAmount(fields),
+          dayOfMonth: Number(fields.get('day')),
+        },
+      };
+    }, edit);
+  }
+
+  protected toggleRecurring(entry: HouseholdRecurringExpense): Promise<void> {
+    return this.apply(() => ({ kind: entry.active ? 'pause-recurring' : 'resume-recurring', id: entry.id }), {
+      kind: 'recurring',
+      entry,
+    });
+  }
+
+  protected reviewRecurring(entry: HouseholdRecurringExpense): void {
+    this.clearEditor();
+    const month = this.month();
+
+    this.confirmingPost.set({ entry, month, date: recurringExpenseDate(month, entry.dayOfMonth) });
+    this.focus.set('post');
+  }
+
+  protected confirmRecurring({ entry, month }: RecurringReview): Promise<void> {
+    return this.apply(
+      () => ({ kind: 'post-recurring', recurringId: entry.id, month, expenseId: crypto.randomUUID() }),
+      { kind: 'recurring', entry },
+    );
   }
 
   protected reviewVoid(row: ListedEntry): void {
@@ -167,12 +255,7 @@ export class HouseholdLedgerView {
       const common = {
         id: edit.entry?.id ?? crypto.randomUUID(),
         date: String(fields.get('date') ?? ''),
-        amountMinor: parseMoney(
-          String(fields.get('amount') ?? '')
-            .trim()
-            .replace(',', '.'),
-          this.ledger().currency,
-        ),
+        amountMinor: this.readAmount(fields),
       };
 
       if (edit.kind === 'expense') {
@@ -203,15 +286,26 @@ export class HouseholdLedgerView {
     );
   }
 
+  private readAmount(fields: FormData): string {
+    return parseMoney(
+      String(fields.get('amount') ?? '')
+        .trim()
+        .replace(',', '.'),
+      this.ledger().currency,
+    );
+  }
+
   private clearEditor(): void {
     this.edit.set(null);
+    this.recurringEdit.set(null);
+    this.confirmingPost.set(null);
     this.renaming.set(false);
     this.confirmingVoid.set(null);
     this.error.set('');
     this.message.set('');
   }
 
-  private async apply(change: () => HouseholdChange, original?: Edit): Promise<void> {
+  private async apply(change: () => HouseholdChange, original?: Edit | RecurringEdit): Promise<void> {
     if (!this.store.canWrite()) {
       return;
     }
@@ -230,20 +324,35 @@ export class HouseholdLedgerView {
 
       this.cancel();
       this.message.set($localize`:@@householdSaved:Household ledger updated.`);
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.message === 'household_recurring_posted') {
+        this.error.set(
+          $localize`:@@householdRecurringAlreadyPosted:This expense has already been recorded for this month.`,
+        );
+
+        return;
+      }
+
       this.error.set($localize`:@@householdSaveError:Couldn’t save the change. Check the details and try again.`);
     }
   }
 
-  private entryMatches(ledger: HouseholdLedger, original?: Edit): boolean {
+  private entryMatches(ledger: HouseholdLedger, original?: Edit | RecurringEdit): boolean {
     const entry = original?.entry;
 
     if (!original || !entry) {
       return true;
     }
 
-    const entries = original.kind === 'expense' ? ledger.expenses : ledger.contributions;
-    const current = entries.find(({ id }) => id === entry.id);
+    let entries: (Entry | HouseholdRecurringExpense)[] | undefined;
+
+    if (original.kind === 'recurring') {
+      entries = ledger.recurring;
+    } else {
+      entries = original.kind === 'expense' ? ledger.expenses : ledger.contributions;
+    }
+
+    const current = entries?.find(({ id }) => id === entry.id);
 
     return JSON.stringify(current) === JSON.stringify(entry);
   }
@@ -260,6 +369,10 @@ export class HouseholdLedgerView {
         this.renameInput()?.nativeElement.focus();
       } else if (focus === 'void') {
         this.confirmButton()?.nativeElement.focus();
+      } else if (focus === 'recurring') {
+        this.recurringDescription()?.nativeElement.focus();
+      } else if (focus === 'post') {
+        this.postButton()?.nativeElement.focus();
       }
 
       this.focus.set(null);
