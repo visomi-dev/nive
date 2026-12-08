@@ -6,6 +6,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
+import { requireFullBrowser } from '../auth/shared/identity';
 
 import { BackupPayloads } from './backup-payload';
 import { scopeId, VaultAccess } from './vault-access';
@@ -38,6 +39,10 @@ export class PersistenceMaintenance {
         target,
         'delete',
         async (context) => {
+          if (context.tenant.vaultKind === 'family') {
+            requireFullBrowser(actor.principal);
+          }
+
           if (
             !context.membership.owner ||
             context.scope.kind !== 'resource' ||
@@ -89,6 +94,10 @@ export class PersistenceMaintenance {
     }
 
     return this.access.withScope(actor, target, 'delete', async (context) => {
+      if (context.tenant.vaultKind === 'family') {
+        requireFullBrowser(actor.principal);
+      }
+
       if (!context.membership.owner || context.scope.kind !== policy.authorization.scope) {
         throw new HttpError(403, 'scope_access_denied');
       }

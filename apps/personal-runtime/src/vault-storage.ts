@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open, rename, rm } from 'node:fs/promises';
+import { open, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import {
@@ -57,6 +57,30 @@ const initial = (): Snapshot => ({
   objects: {},
   pin: { cursor: 0, checkpoint: null, generation: 1, epoch: 1 },
 });
+
+export async function localHouseholdScope(directory: string, requested?: string) {
+  if (requested) {
+    return z.uuid().parse(requested).toLowerCase();
+  }
+
+  const scopes = new Set<string>();
+
+  const files = await readdir(directory);
+
+  for (const name of files) {
+    const id = /^household-(.*)\.json$/.exec(name)?.[1];
+
+    if (z.uuid().safeParse(id).success) {
+      scopes.add(id!);
+    }
+  }
+
+  if (scopes.size > 1) {
+    throw new Error('household_scope_required');
+  }
+
+  return scopes.values().next().value;
+}
 
 export async function writePrivateFile(path: string, contents: Uint8Array | string): Promise<void> {
   const file = await open(path, 'wx', 0o600);
@@ -121,10 +145,15 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     private state: Snapshot,
   ) {}
 
-  static async open(directory: string): Promise<FileVaultStorage> {
-    const path = join(directory, 'vault.json');
-
+  static async open(directory: string, householdScope?: string): Promise<FileVaultStorage> {
+    const scopeId = householdScope === undefined ? undefined : z.uuid().parse(householdScope);
+    const path = join(directory, scopeId ? `household-${scopeId}.json` : 'vault.json');
     const state = await readSnapshot(path);
+    const scope = state.enrollment?.binding.key.scope;
+
+    if (scopeId && scope && (scope.kind !== 'resource' || scope.resourceId !== scopeId || scope.groupId !== null)) {
+      throw new VaultError('corrupt');
+    }
 
     return new FileVaultStorage(path, state);
   }

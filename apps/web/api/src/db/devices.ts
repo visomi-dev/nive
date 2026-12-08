@@ -13,11 +13,12 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { input, type Access, type ScopeAccess, type SessionActor } from '../access/service';
+import { requireFullBrowser } from '../auth/shared/identity';
 
 import { enrollmentChallenge, verifyDeviceProof } from './device-proof';
 import { keyPredicate, VaultAccess } from './vault-access';
 import { requireHouseholdHistoryCapacity, requiredHistoryGenerations } from './device-history';
-import { appendMembership, committedMembership, membershipRows } from './membership';
+import { appendMembership, committedMembership, membershipRows, requireBrowserSigner } from './membership';
 import { bootstrapSchema, enrollmentRequestSchema } from './device-schemas';
 
 const { keyScopes, keyDevices, keyChallenges } = vaultSchema;
@@ -40,14 +41,19 @@ export class KeyDevices {
     verifyDeviceProof(proof);
 
     return this.withExamplePairing(actor, target, proof.requestId, async (context, condition, challenge) => {
+      const { localAgent, ...value } = challenge.value;
+
       if (
-        deviceProofMessage(challenge.value) !== deviceProofMessage(proof) ||
-        ('proof' in challenge.value && challenge.value.proof !== proof.proof)
+        deviceProofMessage(value) !== deviceProofMessage(proof) ||
+        ('proof' in value && value.proof !== proof.proof)
       ) {
         throw new HttpError(400, 'device_challenge_invalid');
       }
 
-      await context.tx.update(keyChallenges).set({ value: proof }).where(condition);
+      await context.tx
+        .update(keyChallenges)
+        .set({ value: { ...proof, localAgent } })
+        .where(condition);
 
       return proof;
     });
@@ -55,7 +61,7 @@ export class KeyDevices {
 
   async readPairing(actor: SessionActor, target: unknown, id: string) {
     return this.withExamplePairing(actor, target, id, async (_context, _condition, challenge) => {
-      const proof = deviceProofSchema.safeParse(challenge.value);
+      const proof = publishedProof(challenge);
 
       if (!proof.success) {
         throw new HttpError(404, 'device_challenge_invalid');
@@ -78,7 +84,7 @@ export class KeyDevices {
 
   async readPairingCode(actor: SessionActor, target: unknown, id: string) {
     return this.withExamplePairing(actor, target, id, async (_context, _condition, challenge) => {
-      if (!deviceProofSchema.safeParse(challenge.value).success) {
+      if (!publishedProof(challenge).success) {
         throw new HttpError(404, 'device_challenge_invalid');
       }
 
@@ -88,8 +94,14 @@ export class KeyDevices {
 
   async writePairingCode(actor: SessionActor, target: unknown, id: string, message: PairingCodeMessage) {
     return this.withExamplePairing(actor, target, id, async (context, condition, challenge) => {
-      if (!deviceProofSchema.safeParse(challenge.value).success) {
+      if (!publishedProof(challenge).success) {
         throw new HttpError(404, 'device_challenge_invalid');
+      }
+
+      if (context.tenant.vaultKind === 'family' && message.step === 'a1') {
+        requireFullBrowser(actor.principal);
+
+        await requireBrowserSigner(context, 'private-resources', message.a1.signer);
       }
 
       const { slot, previous, values } = pairingStepUpdate(message);
@@ -119,8 +131,16 @@ export class KeyDevices {
         throw new HttpError(409, 'rotation_required');
       }
 
-      if (registry && context.tenant.vaultKind === 'family') {
-        await requireHouseholdHistoryCapacity(context, { ...initial, generation: registry.generation });
+      const household = context.tenant.vaultKind === 'family';
+
+      if (household) {
+        requireHouseholdDeviceScope(context, domain);
+
+        if (registry) {
+          await requireHouseholdHistoryCapacity(context, { ...initial, generation: registry.generation });
+        } else if (actor.principal.method === 'local-agent') {
+          throw new HttpError(403, 'scope_access_denied');
+        }
       }
 
       const pending = await context.tx
@@ -152,7 +172,7 @@ export class KeyDevices {
         domain,
         id: challenge.requestId,
         ownerId: actor.principal.id,
-        value: challenge,
+        value: household && actor.principal.method === 'local-agent' ? { ...challenge, localAgent: true } : challenge,
         expiresAt: new Date(challenge.expiresAt),
       });
 
@@ -180,12 +200,12 @@ export class KeyDevices {
         throw new HttpError(400, 'device_proof_invalid');
       }
 
-      await this.consume(actor, target, domain, second.proof);
+      await this.consumeBootstrap(actor, target, domain, second.proof);
 
       verifyDeviceProof(second.proof);
     }
 
-    await this.consume(actor, target, domain, first.proof);
+    await this.consumeBootstrap(actor, target, domain, first.proof);
 
     verifyDeviceProof(first.proof);
 
@@ -224,20 +244,67 @@ export class KeyDevices {
 
     const { proof } = change;
 
-    await this.consume(actor, target, domain, proof);
+    const action = proof.ownerId === actor.principal.id ? 'read' : 'share';
+    const policy = this.vault.policy(domain);
+    const approval = await this.access.withScope(actor, target, action, async (context) => {
+      if (context.tenant.vaultKind !== 'family') {
+        const key = this.vault.key(context, policy, proof.key.generation, true);
+        const challenge = await this.consume(context, key, proof);
 
-    verifyDeviceProof(proof);
+        return { personal: true as const, accepted: Boolean(challenge) };
+      }
 
-    const approval = await this.access.withScope(actor, target, 'share', async (context) => {
-      if (context.tenant.vaultKind === 'family' && proof.ownerId !== actor.principal.id) {
+      requireFullBrowser(actor.principal);
+      requireHouseholdDeviceScope(context, domain);
+
+      if (proof.ownerId !== actor.principal.id) {
         throw new HttpError(403, 'scope_access_denied');
       }
 
-      const { key, registry } = await this.vault.registry(context, this.vault.policy(domain), true);
+      verifyDeviceProof(proof);
+      const { key, registry } = await this.vault.registry(context, policy, true);
+      const challenge = await this.consume(context, key, proof);
+
+      if (!challenge) {
+        throw new HttpError(400, 'device_challenge_invalid');
+      }
+
+      const runtime = challenge.value.localAgent === true;
+
+      if (runtime || 'proof' in challenge.value) {
+        await this.requireHouseholdPairingApproval(context, domain, challenge, record);
+      } else if (!context.actions.includes('share')) {
+        throw new HttpError(403, 'scope_access_denied');
+      }
+
       const final = await appendMembership(this.access, context, key, record, registry);
+
+      if (runtime) {
+        await context.tx
+          .update(keyDevices)
+          .set({ localAgent: true })
+          .where(and(this.deviceScope(context, domain), eq(keyDevices.id, proof.deviceId)));
+      }
 
       return { generation: final.generation, epoch: final.epoch };
     });
+
+    if ('personal' in approval) {
+      if (!approval.accepted) {
+        throw new HttpError(400, 'device_challenge_invalid');
+      }
+
+      verifyDeviceProof(proof);
+
+      const personalApproval = await this.access.withScope(actor, target, 'share', async (context) => {
+        const { key, registry } = await this.vault.registry(context, policy, true);
+        const final = await appendMembership(this.access, context, key, record, registry);
+
+        return { generation: final.generation, epoch: final.epoch };
+      });
+
+      return { approval: personalApproval, ownerId: proof.ownerId };
+    }
 
     return { approval, ownerId: proof.ownerId };
   }
@@ -355,6 +422,10 @@ export class KeyDevices {
       const { key, registry } = await this.vault.registry(context, this.vault.policy(domain), true);
       const { change } = record.payload;
 
+      if (context.tenant.vaultKind === 'family') {
+        requireFullBrowser(actor.principal);
+      }
+
       if (context.tenant.vaultKind === 'family' && change.kind === 'revoke') {
         const rows = await membershipRows(context, domain);
         const head = committedMembership(rows);
@@ -393,10 +464,16 @@ export class KeyDevices {
     const domain = 'private-resources';
     const policy = this.vault.policy(domain);
 
-    return this.access.withScope(actor, target, 'share', async (context) => {
+    return this.access.withScope(actor, target, 'read', async (context) => {
+      if (context.tenant.vaultKind === 'family') {
+        requireHouseholdDeviceScope(context, domain);
+      } else if (!context.membership.owner) {
+        throw new HttpError(403, 'scope_access_denied');
+      }
+
       const { key, registry } = await this.vault.registry(context, policy, true);
 
-      if (!context.scope.objectBackup || !context.membership.owner || registry.phase !== 'ready') {
+      if (!context.scope.objectBackup || registry.phase !== 'ready') {
         throw new HttpError(403, 'scope_access_denied');
       }
 
@@ -419,40 +496,81 @@ export class KeyDevices {
     });
   }
 
-  private async consume(actor: SessionActor, target: unknown, domain: string, proof: DeviceProof) {
-    const policy = this.vault.policy(domain);
-    const accepted = await this.access.withScope(
-      actor,
-      target,
-      proof.ownerId === actor.principal.id ? 'read' : 'share',
-      async (context) => {
-        const key = this.vault.key(context, policy, proof.key.generation, true);
-        const [challenge] = await context.tx
-          .update(keyChallenges)
-          .set({ consumedAt: new Date() })
-          .where(
-            and(
-              eq(keyChallenges.tenantId, key.scope.tenantId),
-              eq(keyChallenges.scopeId, context.scope.id),
-              eq(keyChallenges.domain, domain),
-              eq(keyChallenges.id, proof.requestId),
-              isNull(keyChallenges.consumedAt),
-              gt(keyChallenges.expiresAt, new Date()),
-            ),
-          )
-          .returning();
+  private async requireHouseholdPairingApproval(
+    context: ScopeAccess,
+    domain: string,
+    challenge: typeof keyChallenges.$inferSelect,
+    record: ReturnType<typeof membershipRecordSchema.parse>,
+  ) {
+    const { signer, previous, epoch, change } = record.payload;
+    const authenticated = challenge.pairingA1?.signer;
+    const published = publishedProof(challenge);
 
-        return (
-          challenge &&
-          deviceProofMessage(challenge.value) === deviceProofMessage(proof) &&
-          deviceProofMessage({ ...proof, key }) === deviceProofMessage(proof)
-        );
-      },
-    );
+    if (
+      change.kind !== 'approve' ||
+      change.memberKind !== 'device' ||
+      !challenge.pairingR1 ||
+      !challenge.pairingR2 ||
+      !published.success ||
+      published.data.proof !== change.proof.proof ||
+      authenticated?.deviceId !== signer ||
+      authenticated.membership.checkpoint !== previous ||
+      authenticated.membership.epoch + 1 !== epoch
+    ) {
+      throw new HttpError(400, 'device_challenge_invalid');
+    }
+
+    await requireBrowserSigner(context, domain, authenticated);
+  }
+
+  private async consumeBootstrap(actor: SessionActor, target: unknown, domain: string, proof: DeviceProof) {
+    const action = proof.ownerId === actor.principal.id ? 'read' : 'share';
+    const accepted = await this.access.withScope(actor, target, action, async (context) => {
+      if (context.tenant.vaultKind === 'family') {
+        requireFullBrowser(actor.principal);
+      }
+
+      const key = this.vault.key(context, this.vault.policy(domain), proof.key.generation, true);
+
+      return this.consume(context, key, proof);
+    });
 
     if (!accepted) {
       throw new HttpError(400, 'device_challenge_invalid');
     }
+  }
+
+  private async consume(context: ScopeAccess, key: DeviceProof['key'], proof: DeviceProof) {
+    const [challenge] = await context.tx
+      .update(keyChallenges)
+      .set({ consumedAt: sql`clock_timestamp()` })
+      .where(
+        and(
+          eq(keyChallenges.tenantId, context.target.tenantId),
+          eq(keyChallenges.scopeId, context.target.scopeId),
+          eq(keyChallenges.domain, key.domain),
+          eq(keyChallenges.id, proof.requestId),
+          eq(keyChallenges.ownerId, proof.ownerId),
+          isNull(keyChallenges.consumedAt),
+          gt(keyChallenges.expiresAt, sql`clock_timestamp()`),
+        ),
+      )
+      .returning();
+
+    if (!challenge) {
+      return undefined;
+    }
+
+    const { localAgent: _localAgent, ...value } = challenge.value;
+
+    if (
+      deviceProofMessage(value) !== deviceProofMessage(proof) ||
+      deviceProofMessage({ ...proof, key }) !== deviceProofMessage(proof)
+    ) {
+      return undefined;
+    }
+
+    return challenge;
   }
 
   private deviceScope(context: ScopeAccess, domain: string) {
@@ -461,6 +579,18 @@ export class KeyDevices {
       eq(keyDevices.scopeId, context.scope.id),
       eq(keyDevices.domain, domain),
     );
+  }
+}
+
+function publishedProof({ value }: typeof keyChallenges.$inferSelect) {
+  const { localAgent: _localAgent, ...proof } = value;
+
+  return deviceProofSchema.safeParse(proof);
+}
+
+function requireHouseholdDeviceScope(context: ScopeAccess, domain: string) {
+  if (domain !== 'private-resources' || !context.scope.objectBackup || !context.membership.householdRole) {
+    throw new HttpError(403, 'scope_access_denied');
   }
 }
 

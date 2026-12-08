@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { accountOrigin, AccountClient, AccountHttpError, type AccountSession } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
-import { runVaultCommand } from './vault-cli';
+import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
@@ -164,7 +164,7 @@ async function lockAgent(directory: string, signal: AbortSignal) {
   const running = await agentAvailable(directory);
 
   if (running) {
-    await callVault(directory, { kind: 'lock' }, signal);
+    await callVault(directory, { kind: 'lock-all' }, signal);
   }
 }
 
@@ -187,6 +187,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
       for: { type: 'string' },
       plan: { type: 'string' },
       request: { type: 'string' },
+      scope: { type: 'string' },
     },
     allowPositionals: true,
   });
@@ -194,6 +195,11 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
   const vault = ['init', 'join', 'unlock', 'lock', 'vault-status', 'bootstrap', 'pair'].includes(command);
   const account = ['login', 'status', 'logout'].includes(command);
   const { email, ...options } = values;
+  const { signal } = cancel;
+
+  if (command === 'household') {
+    return runHousehold(positionals, values, directory, signal);
+  }
 
   if (
     positionals.length !== 1 ||
@@ -204,7 +210,6 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     throw new Error('usage');
   }
 
-  const { signal } = cancel;
   const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
   const store = await AccountCredentials.open(directory);
 
@@ -237,10 +242,27 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
   return 0;
 }
 
+async function runHousehold(
+  positionals: string[],
+  { scope, for: duration, ...other }: Record<string, string | undefined>,
+  directory: string,
+  signal: AbortSignal,
+) {
+  if (positionals.length !== 2 || Object.values(other).some((value) => value !== undefined)) {
+    throw new Error('usage');
+  }
+
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
+
+  await AccountCredentials.open(directory);
+
+  return runHouseholdCommand(positionals[1], { scope, for: duration }, { directory, origin, signal, output });
+}
+
 const messages = new Map([
   [
     'usage',
-    `Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>\n${
+    `Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>\nnive household status|link|unlock|lock [--scope <id>] [--for <15m|8h>]\n${
       financeUsage
     }`,
   ],
@@ -251,6 +273,9 @@ const messages = new Map([
   ['agent_unavailable', 'The vault agent could not start. Check the runtime directory and socket.'],
   ['busy', 'The vault agent is handling another request. Retry shortly.'],
   ['cancelled', 'Operation cancelled.'],
+  ['household_missing', 'No accessible Household vault matches this selection.'],
+  ['household_scope_required', 'Several Household vaults match. Pass --scope with the Household scope ID.'],
+  ['household_history_limit', 'This Household has more than 64 retained historical key generations.'],
   ['init_resume', 'Initialization is pending. Run nive unlock to resume it.'],
   ['invalid_code', 'Enter the eight-digit code from the browser.'],
   ['invalid_plan', 'The bootstrap plan is invalid. Check the JSON and account references.'],

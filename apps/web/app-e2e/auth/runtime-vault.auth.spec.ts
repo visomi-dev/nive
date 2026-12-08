@@ -3,12 +3,23 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { householdLedgerObjectId } from '@nive/household/access';
+import { exampleVaultWorkspacePageSchema, rosterSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
-import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
+import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 import { runtime, runtimeProcess } from './support/runtime';
+import {
+  addExpense,
+  createHousehold,
+  householdSync,
+  joinHousehold,
+  localPin,
+  openHousehold,
+  removeHouseholdMember,
+} from './support/household';
 
 test.use({ actionTimeout: 15_000 });
 
@@ -379,6 +390,172 @@ test(
       await expect(local.status()).rejects.toMatchObject({ stdout: 'Vault revoked.\n' });
     } finally {
       await local.stop();
+    }
+  },
+);
+
+async function inspectHouseholdSnapshot(snapshot: string) {
+  const contents = await readFile(snapshot, 'utf8');
+  const state = JSON.parse(contents) as {
+    revoked: boolean;
+    pin: { generation: number; cursor: number };
+    objects: Record<string, unknown>;
+    keys: Record<string, { envelope: { context: { key: { domain: string; generation: number } } } }>;
+  };
+
+  return {
+    revoked: state.revoked,
+    generation: state.pin.generation,
+    pulledLedger: state.pin.cursor > 0 && Object.hasOwn(state.objects, householdLedgerObjectId),
+    generations: Object.values(state.keys)
+      .map(({ envelope }) => envelope.context.key)
+      .filter(({ domain }) => domain === 'private-resources')
+      .map(({ generation }) => generation)
+      .sort(),
+  };
+}
+
+test(
+  'a Household member links their own runtime, pulls pre-rotation history and loses access on removal',
+  { tag: ['@runtime', '@household'] },
+  async ({ page: owner, browser, baseURL }) => {
+    test.setTimeout(220_000);
+    const local = await runtime(baseURL!);
+    const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+    const guestContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
+
+    try {
+      const member = await memberContext.newPage();
+      const guest = await guestContext.newPage();
+
+      await signup(owner);
+
+      const email = await signup(member);
+      const guestEmail = await signup(guest);
+
+      await owner
+        .getByRole('navigation', { name: 'Primary navigation' })
+        .getByRole('link', { name: 'Household' })
+        .click();
+
+      await createHousehold(owner);
+
+      await addExpense(owner, 'Synthetic expense before rotation');
+
+      await joinHousehold(owner, member, email, 'Synthetic runtime member');
+
+      await waitForRequestWindow();
+
+      await joinHousehold(owner, guest, guestEmail, 'Synthetic temporary member');
+
+      await removeHouseholdMember(owner, 'Synthetic temporary member');
+
+      await addExpense(owner, 'Synthetic expense after rotation');
+
+      await expect(member.getByText('Synthetic expense after rotation')).toBeVisible(householdSync);
+
+      const listing = await member.request.get('/api/vault/workspaces');
+      const workspaces: unknown = await listing.json();
+      const workspace = exampleVaultWorkspacePageSchema.parse(workspaces).items.find(({ kind }) => kind === 'family')!;
+
+      expect(workspace.owner).toBe(false);
+      const scope = `/api/vault/tenants/${workspace.tenantId}/scopes/${workspace.scopeId}/domains/private-resources`;
+      const roster = await member.request.get(`${scope}/devices`);
+
+      const current: unknown = await roster.json();
+
+      expect(rosterSchema.parse(current)).toMatchObject({
+        phase: 'ready',
+        history: [1],
+        key: { generation: 2 },
+      });
+
+      const approval = await memberContext.newPage();
+
+      try {
+        await approveAccount(approval, local.env, email);
+      } finally {
+        await approval.close();
+      }
+
+      const link = local.command(['household', 'link', '--scope', workspace.scopeId]);
+
+      try {
+        await link.respond('New household vault PIN: ', pin);
+
+        await link.respond('Confirm new household vault PIN: ', pin);
+
+        await expect.poll(() => /^Approve at: .+$/m.test(link.output())).toBe(true);
+
+        const url = new URL(/^Approve at: (.+)$/m.exec(link.output())![1]);
+        const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
+
+        expect(url.searchParams.get('scopeId')).toBe(workspace.scopeId);
+        expect(url.searchParams.get('kind')).toBe('family');
+        expect(url.href.includes(code)).toBe(false);
+
+        await member.goto(url.href);
+
+        await expect(member.getByRole('heading', { name: 'Link a device', exact: true })).toBeVisible();
+
+        await expect(member.getByText('Unlock the vault on this device before approving another one.')).toBeVisible();
+
+        await member.getByRole('link', { name: 'Open vault', exact: true }).click();
+
+        await openHousehold(member, localPin);
+
+        await member.getByRole('link', { name: 'Review request', exact: true }).click();
+
+        expect(new URL(member.url()).searchParams.get('requestId')).toBe(url.searchParams.get('requestId'));
+
+        await member.getByLabel('Pairing code', { exact: true }).fill(code);
+
+        await member.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+
+        await member.getByRole('button', { name: 'Approve this device', exact: true }).click();
+
+        await expect(member.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible(householdSync);
+
+        await link.success();
+      } finally {
+        link.child.kill();
+      }
+
+      const snapshot = join(local.directory, `household-${workspace.scopeId}.json`);
+      const inspect = () => inspectHouseholdSnapshot(snapshot);
+      const householdStatus = () =>
+        execute(process.execPath, [cli, 'household', 'status', '--scope', workspace.scopeId], {
+          env: local.env,
+          timeout: 15_000,
+        });
+
+      const linked = await inspect();
+
+      expect(linked).toEqual({ revoked: false, generation: 2, pulledLedger: true, generations: [1, 2] });
+
+      await expect(householdStatus()).resolves.toMatchObject({ stdout: 'Household vault unlocked.\n' });
+
+      await execute(process.execPath, [cli, 'household', 'lock'], { env: local.env });
+
+      await expect(householdStatus()).resolves.toMatchObject({ stdout: 'Household vault locked.\n' });
+
+      const unlock = local.command(['household', 'unlock', '--for', '1m']);
+
+      try {
+        await unlock.respond('Household vault PIN: ', pin);
+
+        await unlock.success();
+      } finally {
+        unlock.child.kill();
+      }
+
+      await removeHouseholdMember(owner, 'Synthetic runtime member');
+
+      await expect.poll(inspect, householdSync).toMatchObject({ revoked: true, pulledLedger: false, generations: [] });
+
+      await expect(householdStatus()).rejects.toMatchObject({ stdout: 'Household vault revoked.\n' });
+    } finally {
+      await Promise.all([local.stop(), memberContext.close(), guestContext.close()]);
     }
   },
 );

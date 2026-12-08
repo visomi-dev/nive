@@ -64,3 +64,41 @@ it('reports missing or requests personal setup when the account only has a Famil
 
   expect(request).toHaveBeenLastCalledWith('/workspaces/setup', signal, {});
 });
+
+it('finds a Household membership on a later page and excludes Personal from scope matching', async () => {
+  const signal = new AbortController().signal;
+  const http = await runtime(signal);
+  const request = vi
+    .spyOn(http, 'request')
+    .mockResolvedValueOnce({ items: [legacy], next: legacy.scopeId })
+    .mockResolvedValueOnce({ items: [{ ...family, owner: false }], next: null });
+
+  await expect(http.household(signal)).resolves.toEqual({ tenantId: family.tenantId, scopeId: family.scopeId });
+
+  expect(request).toHaveBeenLastCalledWith(`/workspaces?includeDeleting=true&after=${legacy.scopeId}`, signal);
+
+  request.mockResolvedValueOnce({ items: [legacy], next: null });
+
+  await expect(http.household(signal, legacy.scopeId)).rejects.toThrow('household_missing');
+});
+
+it('requires an explicit scope when owner and member Households both match', async () => {
+  const signal = new AbortController().signal;
+  const http = await runtime(signal);
+  const member = { ...family, tenantId: legacy.tenantId, scopeId: legacy.scopeId, owner: false };
+  const request = vi
+    .spyOn(http, 'request')
+    .mockResolvedValueOnce({ items: [family], next: family.scopeId })
+    .mockResolvedValueOnce({ items: [member], next: null })
+    .mockResolvedValueOnce({ items: [family], next: family.scopeId })
+    .mockResolvedValueOnce({ items: [member], next: null });
+
+  await expect(http.household(signal)).rejects.toThrow('household_scope_required');
+
+  await expect(http.household(signal, member.scopeId)).resolves.toEqual({
+    tenantId: member.tenantId,
+    scopeId: member.scopeId,
+  });
+
+  expect(request).toHaveBeenCalledTimes(4);
+});

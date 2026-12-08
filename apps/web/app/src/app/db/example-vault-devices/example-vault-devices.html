@@ -88,7 +88,7 @@
       </div>
     } @else if (pairing.paired()) {
       @if (!runtimePairing()) {
-        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
+        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
       }
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
@@ -190,7 +190,7 @@
           <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the vault on this device before approving another one.</p>
         }
 
-        <a appUI routerLink="/vault" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
+        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {

@@ -1,0 +1,147 @@
+import type { Page } from '@playwright/test';
+
+import { expect, saveRecoveryKey } from './fixtures';
+import { vaultSync } from './ledger';
+
+const householdPin = '048261';
+
+export const localPin = '063894';
+// A connected vault checks every 30 seconds if it misses a realtime hint.
+export const householdSync = { timeout: 45_000 };
+
+export async function openHousehold(page: Page, pin: string) {
+  const unlock = page.getByLabel('Local unlock PIN', { exact: true });
+
+  await Promise.race([
+    unlock.waitFor({ state: 'visible' }),
+    page.getByRole('heading', { name: 'Monthly totals' }).waitFor({ state: 'visible' }),
+  ]);
+
+  const locked = await unlock.isVisible();
+
+  if (locked) {
+    await unlock.fill(pin);
+  }
+
+  await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible(householdSync);
+
+  await expect(vaultSync(page)).toHaveText('Vault synced', householdSync);
+}
+
+export async function addExpense(page: Page, description: string, participant?: string) {
+  await page.getByRole('button', { name: 'Add expense' }).click();
+
+  if (participant) {
+    await page.getByLabel('Paid by').selectOption({ label: participant });
+  }
+
+  await page.getByLabel('Amount', { exact: true }).fill('8.50');
+
+  await page.getByLabel('Description', { exact: true }).fill(description);
+
+  const save = page.getByRole('button', { name: 'Save entry' });
+
+  await save.click();
+
+  // The expense can render from the local outbox before this save finishes.
+  await expect(save).toBeHidden(householdSync);
+
+  await expect(vaultSync(page)).toHaveText('Vault synced', householdSync);
+
+  await expect(page.getByText(description)).toBeVisible();
+}
+
+export async function joinHousehold(owner: Page, recipient: Page, email: string, name: string) {
+  await owner.getByLabel('Invitee email address').fill(email);
+
+  await owner.getByLabel('Invitee display name').fill(name);
+
+  await owner.getByRole('button', { name: 'Create invitation' }).click();
+
+  const url = await owner.getByLabel('Invitation link').inputValue();
+
+  await owner.getByRole('button', { name: 'Close invitation link' }).click();
+
+  await recipient.goto(url);
+
+  await expect(recipient.getByText(/see all household history/)).toBeVisible();
+
+  await expect(recipient.getByRole('heading', { name: 'Monthly totals' })).toHaveCount(0);
+
+  await recipient.getByRole('button', { name: 'Accept invitation' }).click();
+
+  await recipient.getByRole('button', { name: 'Use a local PIN' }).click();
+
+  await recipient.getByLabel('Local PIN', { exact: true }).fill(localPin);
+
+  await recipient.getByLabel('Confirm local PIN', { exact: true }).fill(localPin);
+
+  await recipient.getByRole('button', { name: 'Set PIN and request approval' }).click();
+
+  const code = recipient.getByTestId('household-pairing-code');
+
+  await expect(code).toHaveText(/^\d{4} \d{4}$/);
+
+  await owner.getByRole('button', { name: 'Refresh members and invitations' }).click();
+
+  await owner
+    .getByRole('listitem')
+    .filter({ hasText: name })
+    .getByRole('button', { name: 'Review enrollment' })
+    .click();
+
+  const expectedCode = await code.innerText();
+
+  await expect(owner.getByLabel('Pairing code')).toBeVisible();
+
+  await owner.getByLabel('Pairing code').fill(expectedCode);
+
+  await owner
+    .getByRole('region', { name: `Approve ${name}’s device` })
+    .getByLabel('Confirm local PIN')
+    .fill(householdPin);
+
+  await owner.getByRole('button', { name: 'Approve device' }).click();
+
+  await expect(owner.getByText('Membership approved.', { exact: false })).toBeVisible({ timeout: 35_000 });
+
+  await recipient.getByRole('button', { name: 'Finish joining' }).click();
+
+  await openHousehold(recipient, localPin);
+}
+
+export async function createHousehold(owner: Page) {
+  await owner.getByRole('button', { name: 'Create household vault' }).click();
+
+  await owner.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+
+  await owner.getByLabel('Local unlock PIN', { exact: true }).fill(householdPin);
+
+  await owner.getByLabel('Confirm your new PIN', { exact: true }).fill(householdPin);
+
+  await owner.getByRole('button', { name: 'Set up with PIN' }).click();
+
+  await saveRecoveryKey(owner);
+
+  await owner.getByLabel('Your display name').fill('Synthetic owner');
+
+  await owner.getByLabel('Household currency').selectOption('MXN');
+
+  await owner.getByRole('button', { name: 'Start household ledger' }).click();
+
+  await expect(owner.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+
+  await expect(vaultSync(owner)).toHaveText('Vault synced');
+}
+
+export async function removeHouseholdMember(owner: Page, name: string) {
+  const row = owner.getByRole('listitem').filter({ hasText: `${name} · Member` });
+
+  await row.getByRole('button', { name: 'Remove member' }).click();
+
+  await expect(owner.getByText(/still have copies of data or keys/)).toBeVisible();
+
+  await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
+
+  await expect(owner.getByRole('heading', { name: 'Save your household recovery file' })).toBeVisible();
+}

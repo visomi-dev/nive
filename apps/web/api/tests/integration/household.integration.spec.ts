@@ -1,7 +1,7 @@
-import { createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
+import { createDecipheriv, randomBytes } from 'node:crypto';
 
 import { householdDirectorySchema, householdLedgerObjectId, householdRemovalSchema } from '@nive/household/access';
-import { authSchema, persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
   createOperationId,
   dataAad,
@@ -14,17 +14,8 @@ import {
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import {
-  denied,
-  household,
-  invite,
-  inviteEmail,
-  label,
-  unavailable,
-  type Household,
-  type Client,
-} from './support/household';
-import { authRuntime, enableBackupObjects, pairingNotice, resource, vaultNotice } from './support/persistence';
+import { denied, household, invite, inviteEmail, label, unavailable, joinHousehold } from './support/household';
+import { authRuntime, enableBackupObjects, resource, vaultNotice } from './support/persistence';
 import {
   authorize,
   boot,
@@ -43,122 +34,6 @@ import {
 enableBackupObjects((objects) => objects);
 
 const pin = { cursor: 0, checkpoint: null } as const;
-
-async function join(
-  room: Household,
-  recipient: Client,
-  administrator = room.owner,
-  signer = room.signer,
-  competingMembership = false,
-) {
-  const email = recipient.actor.principal.email!;
-  const account = eq(authSchema.users.id, recipient.actor.principal.id);
-  const invitation = await invite(room, email, administrator);
-  const { enroll, path } = invitation;
-  const { owner, target } = room;
-  const before = await membershipHead(owner, target);
-  const device = identity();
-  const requested = await enroll(recipient, { step: 'request', device: { deviceId: device.id, keys: device.keys } });
-
-  expect(requested.status).toBe(200);
-  const proof = prove(device, requested.body);
-
-  await expect(enroll(recipient, { step: 'publish', proof })).resolves.toMatchObject({ status: 200 });
-
-  // The API validates the relay order and signer pin. The browsers authenticate the opaque messages.
-  const r1 = Buffer.alloc(96, 1).toString('base64url');
-  const a1 = {
-    loginResponse: Buffer.alloc(320, 2).toString('base64url'),
-    signer: { deviceId: signer.id, signing: signer.keys.signing, membership: before.pin },
-  };
-  const r2 = Buffer.alloc(64, 3).toString('base64url');
-  const code = (message: object) => enroll(recipient, { step: 'code', requestId: proof.requestId, message });
-
-  await expect(code({ step: 'r1', r1 })).resolves.toMatchObject({ status: 200 });
-
-  await expect(administrator.call(`${path}/review`)).resolves.toMatchObject({ status: 200, body: proof });
-
-  await expect(administrator.call(`${path}/code`, 'POST', { message: { step: 'a1', a1 } })).resolves.toMatchObject({
-    status: 200,
-  });
-
-  const record = await transition(signer, before, {
-    kind: 'approve',
-    memberKind: 'device',
-    proof,
-    delivery: deliver(proof),
-  });
-
-  await expect(administrator.call(`${path}/approve`, 'POST', record)).resolves.toMatchObject({
-    status: 400,
-    body: { error: 'device_proof_invalid' },
-  });
-
-  await expect(code({ step: 'r2', r2 })).resolves.toMatchObject({ status: 200 });
-
-  await resource.db
-    .update(authSchema.users)
-    .set({ email: `${invitation.id}@example.test` })
-    .where(account);
-
-  await expect(administrator.call(`${path}/approve`, 'POST', record)).resolves.toMatchObject(unavailable);
-
-  await resource.db.update(authSchema.users).set({ email }).where(account);
-
-  if (competingMembership) {
-    const { memberships } = persistenceSchema;
-    const householdId = randomUUID();
-
-    await resource.db.insert(memberships).values({
-      tenantId: target.tenantId,
-      userId: recipient.actor.principal.id,
-      householdRole: 'member',
-      householdId,
-      householdLabel: label,
-    });
-
-    await expect(administrator.call(`${path}/approve`, 'POST', record)).resolves.toMatchObject(unavailable);
-
-    await resource.db
-      .update(memberships)
-      .set({ revokedAt: new Date() })
-      .where(eq(memberships.householdId, householdId));
-  }
-
-  await expect(recipient.call(`${room.path}/devices`)).resolves.toMatchObject(denied);
-
-  await expect(recipient.call(room.access)).resolves.toMatchObject(denied);
-
-  await expect(
-    administrator.call(`${path}/approve`, 'POST', { ...record, signature: 'A'.repeat(86) }),
-  ).resolves.toMatchObject({
-    status: 400,
-  });
-
-  await expect(recipient.call(`${room.path}/devices/${device.id}/delivery`)).resolves.toMatchObject(denied);
-
-  vaultNotice.mockRejectedValueOnce(new Error('synthetic notification failure'));
-  pairingNotice.mockRejectedValueOnce(new Error('synthetic notification failure'));
-
-  await expect(administrator.call(`${path}/approve`, 'POST', record)).resolves.toMatchObject({ status: 200 });
-
-  await expect(recipient.call(`${room.path}/devices/${device.id}/delivery`)).resolves.toMatchObject({
-    status: 200,
-    body: record,
-  });
-
-  await expect(enroll(recipient, { step: 'preview' })).resolves.toMatchObject(unavailable);
-
-  await expect(administrator.call(`${path}/approve`, 'POST', record)).resolves.toMatchObject(unavailable);
-
-  const roster = await recipient.call(room.access);
-  const directory = householdDirectorySchema.parse(roster.body);
-
-  expect(directory.role).toBe('member');
-  expect(directory.invites).toEqual([]);
-
-  return { device, proof };
-}
 
 it('conceals whether an email exists and denies wrong, expired, revoked and pending invitations', async () => {
   const room = await household();
@@ -207,7 +82,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const personalProof = await boot({ ...room, target: personal }, personalDevice);
   const personalPath = vaultBase(personal);
 
-  const added = await join(room, member);
+  const added = await joinHousehold(room, member);
 
   const unexpected = identity(added.device.encryption);
   const uninvited = await request(member, target, unexpected);
@@ -256,7 +131,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
 
   await resource.db.delete(authSchema.rateLimits);
 
-  const survivor = await join(room, outsider, member, added.device);
+  const survivor = await joinHousehold(room, outsider, member, added.device);
   const updatedRoster = await owner.call(access);
   const withSurvivor = householdDirectorySchema.parse(updatedRoster.body);
   const survivorId = withSurvivor.members.find(({ role }) => role === 'member')!.id;
@@ -619,7 +494,7 @@ it('rejects removal when the signed roster is missing', async () => {
   const room = await household();
   const { owner, member, access, target, signer } = room;
 
-  await join(room, member, owner, signer, true);
+  await joinHousehold(room, member, owner, signer, true);
 
   const roster = await owner.call(access);
   const directory = householdDirectorySchema.parse(roster.body);

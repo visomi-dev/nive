@@ -1,9 +1,11 @@
-import { vaultSchema } from '@visomi-stack/backend-db';
-import { exampleWorkspaceTargetSchema } from '@visomi-stack/shared-db';
+import { householdDirectorySchema } from '@nive/household/access';
+import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { exampleVaultPairingListSchema, exampleWorkspaceTargetSchema } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import { base, enableBackupObjects, fixture, pairingNotice, resource } from './support/persistence';
+import { base, browserSession, enableBackupObjects, fixture, pairingNotice, resource } from './support/persistence';
+import { denied, household, inviteEmail, joinHousehold, label, type Client } from './support/household';
 import { boot, deliver, identity, membershipHead, prove, request, transition, vaultBase } from './support/vault';
 
 enableBackupObjects((objects) => objects);
@@ -228,4 +230,228 @@ it('retires an abandoned pairing only for its owner and vault, and notifies the 
     status: 400,
     body: { error: 'device_challenge_invalid' },
   });
+});
+
+it('links a member runtime only through its own browser and atomically consumes the completed exchange', async () => {
+  const room = await household();
+  const { owner, member, outsider, target, path, access, signer, first } = room;
+  const { device: browser } = await joinHousehold(room, member);
+  const asAgent = async (account: Client): Promise<Client> => {
+    const principal = { ...account.actor.principal, method: 'local-agent' as const };
+    const { cookie, csrf, sid } = await browserSession(principal);
+
+    return {
+      ...account,
+      actor: { sessionId: sid, principal },
+      call: (route, method, body) =>
+        account.call(route, method, body, { cookie: `visomi.sid=${cookie}`, 'x-csrf-token': csrf }),
+    };
+  };
+  const agent = await asAgent(member);
+  const adminAgent = await asAgent(owner);
+  const outsiderAgent = await asAgent(outsider);
+  const pending = await outsider.call('/vault/workspaces/setup', 'POST', { kind: 'family' });
+  const uninitialized = exampleWorkspaceTargetSchema.parse(pending.body);
+
+  await expect(
+    outsiderAgent.call(`${vaultBase(uninitialized)}/devices/request`, 'POST', {
+      deviceId: browser.id,
+      keys: browser.keys,
+    }),
+  ).resolves.toMatchObject(denied);
+
+  const personalSetup = await member.call('/vault/workspaces/setup', 'POST', {});
+  const personal = exampleWorkspaceTargetSchema.parse(personalSetup.body);
+
+  await boot({ ...room, owner: member, target: personal }, browser);
+
+  await resource.db.delete(authSchema.rateLimits);
+
+  const devices = `${path}/devices`;
+  const head = await membershipHead(member, target);
+  const runtime = identity(browser.encryption);
+  const proof = await request(agent, target, runtime);
+  const review = `${devices}/pairing/${proof.requestId}`;
+  const relay = `${review}/code`;
+  const r1 = { step: 'r1', r1: Buffer.alloc(96, 1).toString('base64url') };
+  const r2 = { step: 'r2', r2: Buffer.alloc(64, 3).toString('base64url') };
+  const answer = {
+    step: 'a1',
+    a1: {
+      loginResponse: Buffer.alloc(320, 2).toString('base64url'),
+      signer: { deviceId: browser.id, signing: browser.keys.signing, membership: head.pin },
+    },
+  };
+  const change = { kind: 'approve', memberKind: 'device', proof, delivery: deliver(proof) } as const;
+  const approval = await transition(browser, head, change);
+  const ownerApproval = await transition(signer, head, change);
+  const badChallenge = { status: 400, body: { error: 'device_challenge_invalid' } };
+  const browserOnly = { status: 403, body: { error: 'permission_denied' } };
+
+  await expect(member.call(`${devices}/approve`, 'POST', approval)).resolves.toMatchObject(badChallenge);
+
+  await expect(agent.call(`${devices}/pairing`, 'POST', proof)).resolves.toMatchObject({ status: 200 });
+
+  const inbox = await member.call('/vault/pairing-requests');
+
+  expect(exampleVaultPairingListSchema.parse(inbox.body)).toContainEqual(
+    expect.objectContaining({ ...target, kind: 'family', requestId: proof.requestId }),
+  );
+
+  const root = vaultBase({ tenantId: target.tenantId, scopeId: target.tenantId });
+
+  await expect(owner.call(`${root}/devices/pairing/${proof.requestId}`)).resolves.toMatchObject(denied);
+
+  await expect(owner.call(review)).resolves.toMatchObject({ status: 404 });
+
+  await expect(owner.call(relay, 'POST', answer)).resolves.toMatchObject({ status: 404 });
+
+  await expect(owner.call(`${devices}/approve`, 'POST', ownerApproval)).resolves.toMatchObject(denied);
+
+  await expect(member.call(`${vaultBase(personal)}/devices/pairing/${proof.requestId}`)).resolves.toMatchObject({
+    status: 404,
+  });
+
+  await expect(member.call(`${vaultBase(personal)}/devices/approve`, 'POST', approval)).resolves.toMatchObject(
+    badChallenge,
+  );
+
+  await expect(agent.call(relay, 'POST', r1)).resolves.toMatchObject({ status: 200 });
+
+  await expect(agent.call(relay, 'POST', answer)).resolves.toMatchObject(browserOnly);
+
+  await expect(
+    member.call(relay, 'POST', {
+      ...answer,
+      a1: { ...answer.a1, signer: { ...answer.a1.signer, deviceId: signer.id, signing: signer.keys.signing } },
+    }),
+  ).resolves.toMatchObject({ status: 403, body: { error: 'device_approval_required' } });
+
+  await expect(
+    member.call(relay, 'POST', {
+      ...answer,
+      a1: { ...answer.a1, signer: { ...answer.a1.signer, membership: { ...head.pin, epoch: head.pin.epoch - 1 } } },
+    }),
+  ).resolves.toMatchObject({ status: 409, body: { error: 'device_state_conflict' } });
+
+  await expect(member.call(review)).resolves.toMatchObject({ status: 200, body: proof });
+
+  await expect(member.call(relay, 'POST', answer)).resolves.toMatchObject({ status: 200 });
+
+  await expect(member.call(`${devices}/approve`, 'POST', approval)).resolves.toMatchObject(badChallenge);
+
+  await expect(agent.call(relay, 'POST', r2)).resolves.toMatchObject({ status: 200 });
+
+  await expect(agent.call(`${devices}/approve`, 'POST', approval)).resolves.toMatchObject(browserOnly);
+
+  await expect(
+    member.call(`${devices}/approve`, 'POST', { ...approval, signature: 'A'.repeat(86) }),
+  ).resolves.toMatchObject({
+    status: 400,
+  });
+
+  const approved = await Promise.all([
+    member.call(`${devices}/approve`, 'POST', approval),
+    member.call(`${devices}/approve`, 'POST', approval),
+  ]);
+
+  expect(approved.map(({ status }) => status).sort()).toEqual([200, 400]);
+
+  await expect(agent.call(`${devices}/${runtime.id}/delivery`)).resolves.toMatchObject({ status: 200, body: approval });
+
+  const registered = await member.call(devices);
+
+  expect(registered.body).toMatchObject({
+    devices: expect.arrayContaining([
+      {
+        ...proof.keys,
+        id: runtime.id,
+        ownerId: proof.ownerId,
+        localAgent: true,
+        revokedAt: null,
+        removalRequested: false,
+        approvedAt: expect.any(String),
+      },
+    ]),
+  });
+
+  await resource.db.delete(authSchema.rateLimits);
+
+  const after = await membershipHead(member, target);
+  const unpaired = await request(member, target, identity(runtime.encryption));
+  const unpairedApproval = await transition(browser, after, {
+    ...change,
+    proof: unpaired,
+    delivery: deliver(unpaired),
+  });
+
+  await expect(member.call(`${devices}/approve`, 'POST', unpairedApproval)).resolves.toMatchObject(denied);
+
+  const expired = await request(agent, target, identity(runtime.encryption));
+  const expiredApproval = await transition(browser, after, { ...change, proof: expired, delivery: deliver(expired) });
+  const expiredRelay = `${devices}/pairing/${expired.requestId}/code`;
+
+  await expect(agent.call(`${devices}/pairing`, 'POST', expired)).resolves.toMatchObject({ status: 200 });
+
+  await expect(agent.call(expiredRelay, 'POST', r1)).resolves.toMatchObject({ status: 200 });
+
+  await expect(
+    member.call(expiredRelay, 'POST', {
+      ...answer,
+      a1: { ...answer.a1, signer: { ...answer.a1.signer, membership: after.pin } },
+    }),
+  ).resolves.toMatchObject({ status: 200 });
+
+  await expect(agent.call(expiredRelay, 'POST', r2)).resolves.toMatchObject({ status: 200 });
+
+  await resource.db
+    .update(vaultSchema.keyChallenges)
+    .set({ expiresAt: new Date(0) })
+    .where(eq(vaultSchema.keyChallenges.id, expired.requestId));
+
+  await expect(member.call(`${devices}/approve`, 'POST', expiredApproval)).resolves.toMatchObject(badChallenge);
+
+  const cancelled = await request(agent, target, identity(runtime.encryption));
+
+  await expect(agent.call(`${devices}/pairing`, 'POST', cancelled)).resolves.toMatchObject({ status: 200 });
+
+  await expect(agent.call(`${devices}/pairing/${cancelled.requestId}`, 'DELETE')).resolves.toMatchObject({
+    status: 200,
+  });
+
+  await expect(member.call(`${devices}/pairing/${cancelled.requestId}`)).resolves.toMatchObject({ status: 404 });
+
+  const reply = await owner.call(access);
+  const directory = householdDirectorySchema.parse(reply.body);
+  const memberId = directory.members.find(({ role }) => role === 'member')!.id;
+  const remove = await transition(signer, after, { kind: 'revoke', deviceIds: [browser.id, runtime.id] });
+  const rotate = await transition(signer, after, { kind: 'rotate', deliveries: [deliver(first, 2)] });
+
+  await expect(adminAgent.call(access)).resolves.toMatchObject(browserOnly);
+
+  await expect(adminAgent.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject(
+    browserOnly,
+  );
+
+  await expect(adminAgent.call(`${access}/members/${memberId}/remove`, 'POST', remove)).resolves.toMatchObject(
+    browserOnly,
+  );
+
+  await expect(adminAgent.call(`${devices}/revoke`, 'POST', remove)).resolves.toMatchObject(browserOnly);
+
+  await expect(adminAgent.call(`${devices}/rotate`, 'POST', rotate)).resolves.toMatchObject(browserOnly);
+
+  await expect(adminAgent.call(`${path}/maintenance`, 'POST', { limit: 1 })).resolves.toMatchObject(browserOnly);
+
+  await expect(
+    adminAgent.call(`/vault/workspaces/${target.tenantId}/${target.scopeId}`, 'DELETE', {
+      confirmScopeId: target.scopeId,
+    }),
+  ).resolves.toMatchObject(browserOnly);
+
+  await expect(owner.call(`${access}/members/${memberId}/remove`, 'POST', remove)).resolves.toMatchObject({
+    status: 200,
+  });
+
+  await expect(agent.call(`${devices}/${runtime.id}/delivery`)).resolves.toMatchObject(denied);
 });

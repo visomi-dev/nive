@@ -123,12 +123,29 @@ PIN. The agent locks after 15 minutes of idle time by default. `--for` accepts w
 or hours up to eight hours. Vault use renews the idle window. Realtime events do not renew it.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
-One process owns the unlocked vault per runtime directory. The CLI and MCP talk to its Unix socket
+One process owns the unlocked vaults per runtime directory. The CLI and MCP talk to its Unix socket
 inside the mode `0700` directory. The mode `0600` socket and directory permissions enforce the
 local OS account boundary. Node's socket API does not expose peer credentials. Use a trusted OS
 account and trusted MCP client. The agent stores PIN-wrapped keys, encrypted device identity and
 replica ciphertext in a mode `0600` file. The runtime holds unlocked keys in memory and clears
 disposable buffers on lock. The user-held recovery file is a separate copy of recovery authority.
+
+## Link a Household vault
+
+Sign in with `nive login` as an existing Household member. Run `nive household link` and enter
+a new local PIN twice. Open the Security review link in your own browser already enrolled in
+that Household, enter the eight-digit code from the terminal, and approve with the browser's
+primary unlock method. If the review opens in a locked browser tab, choose **Open vault**,
+unlock the Household, then select **Review request**. The runtime verifies and downloads the
+retained encrypted history.
+
+`nive household status`, `nive household lock`, and `nive household unlock [--for 2h]` manage
+local custody. Pass `--scope <scope-id>` if more than one Household is available to link or more
+than one Household snapshot exists locally. Each Household uses a private
+`household-<scope-id>.json` snapshot, with its own PIN, replica, and idle timer. Personal commands
+still use `vault.json`. `nive logout` locks all vaults in the runtime directory. If an administrator
+removes you from the Household, the runtime loses access and clears its local Household snapshot
+on reconciliation.
 
 ## Approve the initial ledger
 

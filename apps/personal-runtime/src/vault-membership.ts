@@ -47,7 +47,8 @@ export async function verifiedRoster(api: VaultHttp, roster: Roster, key: Roster
   }
 
   const { records } = roster.membership;
-  const head = await verifyMembershipLog(membershipCrypto(crypto), roster.membership, pin, ownerId, roster.key);
+  const genesisOwner = roster.household ? roster.membership.ownerId : ownerId;
+  const head = await verifyMembershipLog(membershipCrypto(crypto), roster.membership, pin, genesisOwner, roster.key);
 
   if (head.pin.epoch !== roster.epoch || (head.rotating && roster.phase !== 'rotating')) {
     throw new VaultError('corrupt');
@@ -140,7 +141,7 @@ export async function requestPairing(
   api: VaultHttp,
   custody: RuntimeCustody,
   storage: FileVaultStorage,
-  notify: (value: PairingNotice) => void,
+  { household, notify }: { household: boolean; notify: (value: PairingNotice) => void },
   signal: AbortSignal,
 ): Promise<Enrollment> {
   const { binding, device } = custody;
@@ -170,6 +171,7 @@ export async function requestPairing(
       scopeId,
       objectId: scopeId,
       requestId: proof.requestId,
+      ...(household ? { kind: 'family' } : {}),
     }).toString();
     notify({ pairingCode: attempt.code, reviewUrl: review.href });
     const answer = await api.waitForPairing(async () => {
@@ -223,8 +225,16 @@ export async function awaitPairing(api: VaultHttp, enrollment: Enrollment, signa
     ({ payload: { change } }) => change.kind === 'approve' && change.proof.deviceId === binding.deviceId,
   )?.payload;
 
+  const approver = verified.records.find(
+    ({ payload: { change } }) =>
+      (change.kind === 'approve' || change.kind === 'bootstrap') && change.proof.deviceId === signer.deviceId,
+  )?.payload.change;
+
   if (
     verifiedSigningKey(verified, signer.deviceId) !== signer.signing ||
+    !approver ||
+    (approver.kind !== 'approve' && approver.kind !== 'bootstrap') ||
+    approver.proof.ownerId !== binding.ownerId ||
     approval?.change.kind !== 'approve' ||
     approval.signer !== signer.deviceId ||
     approval.previous !== signer.membership.checkpoint ||
@@ -460,4 +470,50 @@ function requireSameProof(expected: DeviceProof, received: DeviceProof) {
   if (deviceProofMessage(expected) !== deviceProofMessage(received) || expected.proof !== received.proof) {
     throw new VaultError('corrupt');
   }
+}
+
+export async function initialRoster(api: VaultHttp, path: string, enrollment: Enrollment, signal: AbortSignal) {
+  const roster = await api.roster(path, signal);
+
+  if (roster) {
+    return roster;
+  }
+
+  const records = enrollment.initializing;
+
+  if (!records) {
+    throw new Error('vault_missing');
+  }
+
+  try {
+    await api.request(`${path}/devices/bootstrap`, signal, records);
+  } catch (error) {
+    const current = await api.roster(path, signal).catch(() => undefined);
+
+    if (current) {
+      return current;
+    }
+
+    throw error;
+  }
+
+  const current = await api.roster(path, signal);
+
+  if (!current) {
+    throw new Error('unavailable');
+  }
+
+  return current;
+}
+
+export function expiredUnapprovedPairing(enrollment: Enrollment, roster: Roster): boolean {
+  const { joining, binding } = enrollment;
+
+  return Boolean(
+    joining &&
+    Date.parse(joining.proof.expiresAt) <= Date.now() &&
+    roster.membership.records.every(
+      ({ payload: { change } }) => !(change.kind === 'approve' && change.proof.deviceId === binding.deviceId),
+    ),
+  );
 }

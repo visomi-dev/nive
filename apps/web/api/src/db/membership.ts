@@ -4,6 +4,7 @@ import {
   verifyMembershipRecord,
   type DeviceProof,
   type KeyDomain,
+  type SigningPin,
   type MembershipHead,
   type MembershipMember,
   type MembershipRecord,
@@ -291,5 +292,32 @@ function requireRecoveryApproval(
     (!context.scope.objectBackup || change.proof.ownerId !== context.actor.principal.id)
   ) {
     throw new HttpError(403, 'scope_access_denied');
+  }
+}
+
+export async function requireBrowserSigner(context: ScopeAccess, domain: string, signer: SigningPin) {
+  const [device] = await context.tx
+    .select({ id: keyDevices.id })
+    .from(keyDevices)
+    .where(
+      and(
+        devices(context, domain),
+        eq(keyDevices.id, signer.deviceId),
+        eq(keyDevices.ownerId, context.actor.principal.id),
+        eq(keyDevices.signing, signer.signing),
+        isNull(keyDevices.revokedAt),
+        eq(keyDevices.removalRequested, false),
+        eq(keyDevices.localAgent, false),
+      ),
+    );
+  const rows = await membershipRows(context, domain);
+  const current = committedMembership(rows);
+
+  if (!device || current?.members.get(device.id)?.memberKind !== 'device') {
+    throw new HttpError(403, 'device_approval_required');
+  }
+
+  if (current.pin.checkpoint !== signer.membership.checkpoint || current.pin.epoch !== signer.membership.epoch) {
+    throw new HttpError(409, 'device_state_conflict');
   }
 }

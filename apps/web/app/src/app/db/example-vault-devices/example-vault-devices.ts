@@ -109,6 +109,9 @@ export class ExampleVaultDevices {
     return request ? `nive pair --request ${request.proof.requestId}` : '';
   });
 
+  readonly household = input(false);
+  protected readonly workspacePath = computed(() => (this.household() ? '/household' : '/vault'));
+
   readonly target = input.required<VaultTarget>();
   protected readonly hasPendingReview = computed(() => {
     const { tenantId, scopeId } = this.target();

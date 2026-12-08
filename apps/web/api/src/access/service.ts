@@ -177,6 +177,7 @@ export class Access {
           scopeId: keyChallenges.scopeId,
           objectId: sql<string>`coalesce(${workspaces.objectId}, ${keyChallenges.scopeId})`,
           requestId: keyChallenges.id,
+          kind: workspaces.kind,
         })
         .from(keyChallenges)
         .innerJoin(
@@ -194,7 +195,7 @@ export class Access {
         .where(
           and(
             eq(keyChallenges.ownerId, actor.principal.id),
-            eq(workspaces.owner, true),
+            or(eq(workspaces.owner, true), eq(workspaces.kind, 'family')),
             eq(keyChallenges.domain, 'private-resources'),
             eq(keyScopes.phase, 'ready'),
             isNull(keyChallenges.consumedAt),
@@ -502,9 +503,7 @@ export class Access {
       order by ${opaqueUnits.cursor} desc
       limit 1
     )`.as('object_id');
-    const readable = Object.entries(actions)
-      .filter(([, allowed]) => allowed.includes('read'))
-      .map(([role]) => role);
+    const readable = Object.keys(actions).filter((role) => actions[role].includes('read'));
 
     // Vaults are direct resource children. The nearer grant has precedence.
     return tx

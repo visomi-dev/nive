@@ -75,6 +75,9 @@ it('preserves an exact Vault review link across sign-in', () => {
   expect(safeReturnTo(`/app/es${target}`, '/app/es/')).toBe(target);
   expect(safeReturnTo(`${target}&requestId=invalid`, '/app/es/')).toBeNull();
   expect(safeReturnTo(`${target}&returnTo=/home`, '/app/es/')).toBeNull();
+  expect(safeReturnTo(`${target}&kind=family`, '/app/es/')).toBe(`${target}&kind=family`);
+  expect(safeReturnTo(`${target}&kind=personal`, '/app/es/')).toBeNull();
+  expect(safeReturnTo(`${target}&kind=family&kind=family`, '/app/es/')).toBeNull();
   expect(safeReturnTo(`${target}#extra`, '/app/es/')).toBeNull();
 });
 

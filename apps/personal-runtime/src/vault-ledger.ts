@@ -52,12 +52,12 @@ export class VaultLedger {
     api: VaultHttp,
     private readonly signal: AbortSignal,
   ) {
-    const { key, ownerId } = head;
+    const { key } = head;
     const binding = { ...custody.binding, key };
     const path = vaultPath(key);
     const current = () => signal.throwIfAborted();
 
-    this.id = replicaId(ownerId, key, key.scope);
+    this.id = replicaId(binding.ownerId, key, key.scope);
     this.replica = new SyncReplica(this.id, key, key.scope, {
       store: storage,
       crypto,
@@ -87,7 +87,7 @@ export class VaultLedger {
     });
   }
 
-  async read(): Promise<Ledger | undefined> {
+  async sync(): Promise<void> {
     this.signal.throwIfAborted();
 
     await this.replica.pull(true);
@@ -97,6 +97,10 @@ export class VaultLedger {
     if (pending) {
       await this.reconcilePending(pending.operationId);
     }
+  }
+
+  async read(): Promise<Ledger | undefined> {
+    await this.sync();
 
     const envelope = await this.storage.unit(this.id, personalLedgerObjectId);
 

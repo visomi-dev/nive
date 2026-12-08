@@ -129,7 +129,7 @@ export const keyChallenges = pgTable(
     domain: text('domain').notNull(),
     id: uuid('id').notNull(),
     ownerId: uuid('owner_id').notNull(),
-    value: jsonb('value').$type<DeviceChallenge | DeviceProof>().notNull(),
+    value: jsonb('value').$type<(DeviceChallenge | DeviceProof) & { localAgent?: true }>().notNull(),
     pairingR1: text('pairing_r1'),
     pairingA1: jsonb('pairing_a1').$type<NonNullable<PairingCodeExchange['a1']>>(),
     pairingR2: text('pairing_r2'),

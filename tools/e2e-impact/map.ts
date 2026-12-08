@@ -69,6 +69,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': ['@personal', '@sync', '@session', '@i18n'],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
+  'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
 };
 
 const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-agent', '@pairing'] as const;
@@ -76,6 +77,7 @@ const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-
 export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
+  'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/personal-runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],

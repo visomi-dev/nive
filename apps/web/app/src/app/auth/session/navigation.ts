@@ -103,8 +103,12 @@ function accountReturn(path: string, pathname: string): string | null {
   if (pathname === '/security' && url.searchParams.get('sample') === 'vault-backup') {
     const keys = ['tenantId', 'scopeId', 'objectId', 'requestId'];
 
+    const kind = url.searchParams.get('kind');
+    const expected = keys.length + (kind === 'family' ? 2 : 1);
+
     return !url.hash &&
-      url.searchParams.size === keys.length + 1 &&
+      (kind === null || kind === 'family') &&
+      url.searchParams.size === expected &&
       keys.every((key) => vaultReturnUuid.test(url.searchParams.get(key) ?? ''))
       ? pathname + url.search
       : null;

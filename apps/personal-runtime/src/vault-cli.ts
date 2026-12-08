@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
-import { FileVaultStorage } from './vault-storage';
+import { FileVaultStorage, localHouseholdScope } from './vault-storage';
 import type { Notice, VaultCommand } from './vault-agent';
 import { requireTerminal, reviewInTerminal, terminalQuestion } from './terminal';
-import { agentAvailable, approveReviewedPlan, callVault } from './vault-socket';
+import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
 
 const defaultIdle = 15 * 60 * 1000;
 
@@ -136,14 +136,7 @@ export async function runVaultCommand(
   }
 
   if (command === 'join') {
-    await invoke({ kind: 'join', pin }, async (notice) => {
-      if (!('pairingCode' in notice)) {
-        return;
-      }
-
-      output(`Vault pairing code: ${notice.pairingCode}`);
-      output(`Approve at: ${notice.reviewUrl}`);
-    });
+    await invoke({ kind: 'join', pin }, pairingNotice(output));
 
     output('Vault joined and unlocked.');
 
@@ -171,6 +164,95 @@ export async function runVaultCommand(
   output('Vault initialized and unlocked.');
 
   return 0;
+}
+
+function pairingNotice(output: VaultTerminal['output']) {
+  return async (notice: Notice) => {
+    if (!('pairingCode' in notice)) {
+      return;
+    }
+
+    output(`Vault pairing code: ${notice.pairingCode}`);
+    output(`Approve at: ${notice.reviewUrl}`);
+  };
+}
+
+export async function runHouseholdCommand(
+  action: string,
+  options: { scope?: string; for?: string },
+  { directory, origin, signal, output }: VaultTerminal,
+) {
+  const parsedScope = z.uuid().optional().safeParse(options.scope);
+
+  if (
+    !parsedScope.success ||
+    !['status', 'link', 'unlock', 'lock'].includes(action) ||
+    (options.for !== undefined && action !== 'unlock')
+  ) {
+    throw new Error('usage');
+  }
+
+  const scopeId = parsedScope.data;
+  const invoke = (command: HouseholdCommand['command'], notice?: ReturnType<typeof pairingNotice>) =>
+    callVault(directory, { kind: 'household', scopeId, command }, signal, notice);
+
+  if (action === 'status' || action === 'lock') {
+    const kind = action === 'lock' ? 'lock' : 'vault-status';
+    const running = await agentAvailable(directory);
+    const { status } = await (running ? invoke({ kind }) : localHouseholdStatus(kind, directory, scopeId));
+
+    output(`Household vault ${status.replaceAll('_', ' ')}.`);
+
+    return status === 'revoked' ? 1 : 0;
+  }
+
+  requireTerminal();
+
+  if (action === 'link' && !process.stdout.isTTY) {
+    throw new Error('terminal_required');
+  }
+
+  await startAgent(directory, origin, signal);
+
+  if (action === 'unlock') {
+    const milliseconds = options.for === undefined ? defaultIdle : parseDuration(options.for);
+    const pin = await readPin('Household vault PIN: ', signal);
+
+    await invoke({ kind: 'unlock', pin, milliseconds });
+
+    output('Household vault unlocked.');
+
+    return 0;
+  }
+
+  const pin = await readPin('New household vault PIN: ', signal);
+  const match = await readPin('Confirm new household vault PIN: ', signal);
+
+  if (match !== pin) {
+    throw new Error('pin-invalid');
+  }
+
+  await invoke({ kind: 'join', pin }, pairingNotice(output));
+
+  output('Household vault linked and unlocked.');
+
+  return 0;
+}
+
+async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: string, requested?: string) {
+  const scope = await localHouseholdScope(directory, requested);
+
+  if (kind === 'lock') {
+    return { status: 'locked' };
+  }
+
+  const saved = await (scope && FileVaultStorage.open(directory, scope));
+
+  if (!saved || !saved.enrollment) {
+    return { status: saved && saved.revoked ? 'revoked' : 'not_enrolled' };
+  }
+
+  return { status: 'locked' };
 }
 
 async function localStatus(

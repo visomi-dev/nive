@@ -7,7 +7,10 @@ export type VaultWorkspaceKind = z.infer<typeof vaultWorkspaceKindSchema>;
 
 export const exampleWorkspaceTargetSchema = z.strictObject({ tenantId: z.uuid(), scopeId: z.uuid() });
 export const exampleVaultTargetSchema = exampleWorkspaceTargetSchema.extend({ objectId: z.uuid() });
-export const exampleVaultPairingLinkSchema = exampleVaultTargetSchema.extend({ requestId: z.uuid() });
+export const exampleVaultPairingLinkSchema = exampleVaultTargetSchema.extend({
+  requestId: z.uuid(),
+  kind: vaultWorkspaceKindSchema.optional(),
+});
 export const exampleVaultPairingListSchema = z.array(exampleVaultPairingLinkSchema).max(32);
 export const exampleWorkspacePageSchema = z.strictObject({
   items: z.array(

@@ -10,9 +10,23 @@ import { financeErrors, InvalidFinanceInput } from './finance-errors';
 import { financeReply, isFinanceCommand } from './finance-protocol';
 import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
-import { VaultAgent, type Notice, type VaultCommand } from './vault-agent';
-import { VaultHttpError } from './vault-http';
-import { FileVaultStorage } from './vault-storage';
+import { householdActions, VaultAgent, type Notice, type VaultCommand } from './vault-agent';
+import { VaultHttp, VaultHttpError } from './vault-http';
+import { FileVaultStorage, localHouseholdScope } from './vault-storage';
+
+const householdCommand = z.strictObject({
+  kind: z.literal('household'),
+  scopeId: z
+    .uuid()
+    .transform((id) => id.toLowerCase())
+    .optional(),
+  command: z.discriminatedUnion('kind', householdActions),
+});
+
+export type HouseholdCommand = z.input<typeof householdCommand>;
+
+type SocketCommand = VaultCommand | HouseholdCommand | { kind: 'lock-all' };
+const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 
 const maxLine = 2_000_000;
 const noticeSchema = z.union([
@@ -38,6 +52,8 @@ const publicCodes = new Set([
   'busy',
   'cancelled',
   'init_resume',
+  'household_missing',
+  'household_scope_required',
   'invalid',
   'ledger_missing',
   'ledger_not_empty',
@@ -56,6 +72,10 @@ const publicCodes = new Set([
 
 function safeError(error: unknown) {
   if (error instanceof VaultHttpError || error instanceof AccountHttpError) {
+    if (error instanceof VaultHttpError && error.code === 'household_history_limit') {
+      return error.code;
+    }
+
     if (error.status === 401) {
       return 'login_required';
     }
@@ -155,7 +175,7 @@ export async function agentAvailable(directory: string): Promise<boolean> {
 
 type OnNotice = (value: Notice) => Promise<boolean | string | void>;
 
-async function unavailableVault(directory: string, command: VaultCommand): Promise<never> {
+async function unavailableVault(directory: string, command: SocketCommand): Promise<never> {
   if (isFinanceCommand(command.kind)) {
     const storage = await FileVaultStorage.open(directory);
     const credentials = await AccountCredentials.open(directory);
@@ -214,7 +234,7 @@ async function answerNotice(socket: Socket, notice: Notice, onNotice?: OnNotice)
   return true;
 }
 
-export async function callVault(directory: string, command: VaultCommand, signal: AbortSignal, onNotice?: OnNotice) {
+export async function callVault(directory: string, command: SocketCommand, signal: AbortSignal, onNotice?: OnNotice) {
   const socket = await connect(directory, signal);
 
   if (!socket) {
@@ -226,8 +246,10 @@ export async function callVault(directory: string, command: VaultCommand, signal
 
     send(socket, command);
 
-    if ('pin' in command) {
-      command.pin = '';
+    const action = command.kind === 'household' ? command.command : command;
+
+    if ('pin' in action) {
+      action.pin = '';
     }
 
     for await (const frame of iterator) {
@@ -251,7 +273,7 @@ export async function callVault(directory: string, command: VaultCommand, signal
   }
 }
 
-async function handle(socket: Socket, agent: VaultAgent) {
+async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
   const controller = new AbortController();
   const iterator = frames(socket);
 
@@ -265,7 +287,7 @@ async function handle(socket: Socket, agent: VaultAgent) {
       return;
     }
 
-    const result = await agent.invoke(
+    const result = await invoke(
       first.value,
       (value) => send(socket, { notice: value }),
       async (signal) => {
@@ -288,22 +310,24 @@ async function handle(socket: Socket, agent: VaultAgent) {
         }
       },
       controller.signal,
-      async (digest, signal) => {
-        const abort = () => socket.destroy();
+      {
+        approve: async (digest, signal) => {
+          const abort = () => socket.destroy();
 
-        send(socket, { notice: { approvalDigest: digest } });
-        signal.addEventListener('abort', abort, { once: true });
+          send(socket, { notice: { approvalDigest: digest } });
+          signal.addEventListener('abort', abort, { once: true });
 
-        try {
-          signal.throwIfAborted();
-          const frame = await iterator.next();
+          try {
+            signal.throwIfAborted();
+            const frame = await iterator.next();
 
-          signal.throwIfAborted();
+            signal.throwIfAborted();
 
-          return approval.safeParse(frame.value).data?.digest;
-        } finally {
-          signal.removeEventListener('abort', abort);
-        }
+            return approval.safeParse(frame.value).data?.digest;
+          } finally {
+            signal.removeEventListener('abort', abort);
+          }
+        },
       },
     );
 
@@ -345,17 +369,83 @@ export async function startVaultSocket(directory: string, origin: string) {
     await listen(guard, `\0nive-${process.getuid?.()}-${identity}`);
   }
 
+  let personal: VaultAgent | undefined;
+  const households = new Map<string, Promise<VaultAgent>>();
+  let operations = new AbortController();
+  const lockVaults = async () => {
+    operations.abort();
+    operations = new AbortController();
+    personal?.lock();
+
+    await Promise.allSettled(
+      [...households.values()].map(async (opening) => {
+        const agent = await opening;
+
+        agent.lock();
+      }),
+    );
+  };
+  const householdAgent = (scopeId: string) => {
+    let opening = households.get(scopeId);
+
+    if (!opening) {
+      opening = FileVaultStorage.open(canonicalDirectory, scopeId).then(
+        (storage) => new VaultAgent(credentials, origin, storage, true),
+        (error: unknown) => {
+          households.delete(scopeId);
+
+          throw error;
+        },
+      );
+      households.set(scopeId, opening);
+    }
+
+    return opening;
+  };
+  const invoke: VaultAgent['invoke'] = async (input, notify, confirm, signal, options) => {
+    if (lockAll.safeParse(input).success) {
+      await lockVaults();
+
+      return { status: 'locked' };
+    }
+
+    const lifetime = AbortSignal.any([signal, operations.signal]);
+    const parsed = householdCommand.safeParse(input);
+
+    if (!parsed.success) {
+      return personal!.invoke(input, notify, confirm, lifetime, options);
+    }
+
+    const { command, scopeId: requested } = parsed.data;
+    const target = await (command.kind === 'join'
+      ? VaultHttp.open(credentials, origin, lifetime).then((api) => api.household(lifetime, requested))
+      : undefined);
+    const scopeId = await (target?.scopeId ?? localHouseholdScope(canonicalDirectory, requested));
+
+    if (!scopeId) {
+      if (command.kind === 'unlock') {
+        throw new Error('not_enrolled');
+      }
+
+      return { status: command.kind === 'lock' ? 'locked' : 'not_enrolled' };
+    }
+
+    const agent = await householdAgent(scopeId);
+
+    lifetime.throwIfAborted();
+
+    return agent.invoke(command, notify, confirm, lifetime, { target });
+  };
   const clients = new Set<Socket>();
   const server = createServer((socket) => {
     clients.add(socket);
     socket.once('close', () => clients.delete(socket));
     socket.setTimeout(6 * 60_000, () => socket.destroy());
     // Node exposes no peer-credential API. The kernel checks the owner-only directory and socket.
-    void (agent ? handle(socket, agent) : Promise.resolve(socket.destroy())).catch(() => socket.destroy());
+    void handle(socket, invoke).catch(() => socket.destroy());
   });
-  let agent: VaultAgent | undefined;
   const close = () => {
-    agent?.lock();
+    void lockVaults();
     for (const socket of clients) {
       socket.destroy();
     }
@@ -384,7 +474,7 @@ export async function startVaultSocket(directory: string, origin: string) {
 
     const storage = await FileVaultStorage.open(directory);
 
-    agent = new VaultAgent(credentials, origin, storage);
+    personal = new VaultAgent(credentials, origin, storage);
 
     const mask = process.umask(0o177);
 

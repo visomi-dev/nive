@@ -249,3 +249,76 @@ it('only calls apply for a form elicitation accepted by the MCP client', async (
     expect.objectContaining({ relatedRequestId: 7 }),
   );
 });
+
+it('restores separate Household snapshots after a socket restart without changing Personal storage', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-vault-scopes-'));
+  const signal = AbortSignal.timeout(10_000);
+  const scopes = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const ownerId = crypto.randomUUID();
+  const anchor = { epoch: 1, checkpoint: encodeBytes(crypto.getRandomValues(new Uint8Array(32))) };
+  const status = (scopeId?: string) =>
+    callVault(directory, { kind: 'household', scopeId, command: { kind: 'vault-status' } }, signal);
+
+  try {
+    for (const [index, scopeId] of scopes.entries()) {
+      const storage = await FileVaultStorage.open(directory, index === 0 ? undefined : scopeId);
+      const key = { ...vaultLocalKey({ tenantId: crypto.randomUUID(), scopeId }), generation: 1 };
+      const binding: WrappingContext = {
+        deviceId: crypto.randomUUID(),
+        ownerId,
+        key,
+        origin,
+        method: 'pin-argon2id',
+        methodId: createPinMethodId(crypto),
+      };
+
+      await storage.setEnrollment({ binding, anchor });
+
+      const id = replicaId(ownerId, key, key.scope);
+      const before = await storage.pin(id);
+
+      await storage.commit(
+        id,
+        before,
+        {
+          cursor: index + 1,
+          checkpoint: anchor.checkpoint,
+          epoch: 1,
+          generation: 1,
+        },
+        [],
+      );
+    }
+
+    const personal = await readFile(join(directory, 'vault.json'), 'utf8');
+
+    for (let restart = 0; restart < 2; restart++) {
+      const stop = await startVaultSocket(directory, origin);
+
+      try {
+        await expect(status()).rejects.toThrow('household_scope_required');
+
+        await expect(status(scopes[1])).resolves.toEqual({ status: 'locked' });
+
+        await expect(status(scopes[2])).resolves.toEqual({ status: 'locked' });
+
+        await expect(callVault(directory, { kind: 'lock-all' }, signal)).resolves.toEqual({ status: 'locked' });
+      } finally {
+        stop();
+      }
+    }
+
+    const household = join(directory, `household-${scopes[1]}.json`);
+    const info = await stat(household);
+    const first = await readFile(household, 'utf8');
+    const second = await readFile(join(directory, `household-${scopes[2]}.json`), 'utf8');
+    const unchanged = await readFile(join(directory, 'vault.json'), 'utf8');
+
+    expect(info.mode & 0o777).toBe(0o600);
+    expect(JSON.parse(first)).toMatchObject({ pin: { cursor: 2 } });
+    expect(JSON.parse(second)).toMatchObject({ pin: { cursor: 3 } });
+    expect(unchanged).toBe(personal);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

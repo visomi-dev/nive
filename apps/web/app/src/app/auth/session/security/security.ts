@@ -49,6 +49,7 @@ export class Security {
   protected readonly vaultPairingTarget = computed(() =>
     this.pairingBackedSample() ? this.pairingTargets()[0] : undefined,
   );
+  protected readonly householdPairing = computed(() => this.params().get('kind') === 'family');
   protected readonly pairingRequestId = computed(() => {
     const target = this.pairingTargets()[0];
     const parsed = exampleVaultPairingLinkSchema.safeParse({ ...target, requestId: this.params().get('requestId') });
