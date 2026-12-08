@@ -154,27 +154,27 @@ test(
 
     await expect(locked).toHaveCount(0);
 
-    const now = Date.now();
-
-    await page.clock.install({ time: now });
+    await page.clock.install();
 
     await setupPersonalVault(page, method, pin);
 
     await expect(open).toBeVisible();
 
-    // Model an inactive browser tab without advancing the browser's scheduled timeout callbacks.
-    await page.evaluate(() => {
+    // Measure from the hidden transition after setup, without running scheduled timeout callbacks.
+    const hiddenAt = await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
       document.dispatchEvent(new Event('visibilitychange'));
+
+      return Date.now();
     });
 
-    await page.clock.setSystemTime(now + 4 * 60_000);
+    await page.clock.setSystemTime(hiddenAt + 4 * 60_000);
 
     await expect(open).toBeVisible();
 
     await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown')));
 
-    await page.clock.setSystemTime(now + 5 * 60_000 + 1000);
+    await page.clock.setSystemTime(hiddenAt + 5 * 60_000);
 
     await page.evaluate(() => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
