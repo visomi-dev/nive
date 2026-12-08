@@ -22,6 +22,7 @@ const memberId = '22222222-2222-4222-8222-222222222222';
 function render(role: HouseholdDirectory['role']) {
   const directory = signal<HouseholdDirectory>({
     role,
+    self: role === 'owner' ? ownerId : memberId,
     members: [
       { id: ownerId, label: null, role: 'owner' },
       { id: memberId, label: 'Synthetic member', role: 'member' },

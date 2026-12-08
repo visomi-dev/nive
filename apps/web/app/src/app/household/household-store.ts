@@ -71,11 +71,7 @@ export class HouseholdStore {
       return this.ledger()?.members[0].id;
     }
 
-    const matching = this.activeMembers().filter((member) =>
-      directory.members.some(({ id, role }) => id === member.id && role === directory.role),
-    );
-
-    return matching.length === 1 ? matching[0].id : undefined;
+    return directory.self;
   });
   readonly canWrite = computed(() =>
     Boolean(this.object() && this.workspace.canWriteObject() && !this.workspace.busy()),

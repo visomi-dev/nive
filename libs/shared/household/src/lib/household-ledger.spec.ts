@@ -149,13 +149,19 @@ describe('household ledger', () => {
     expect(dueRecurring(posted, '2026-02')).toEqual([]);
     expect(dueRecurring(posted, '2026-03')).toEqual(added.recurring);
     expect(() => changeHouseholdLedger(posted, postRecurring)).toThrow('household_recurring_posted');
+    expect(() =>
+      changeHouseholdLedger(posted, { kind: 'edit-expense', value: { ...expense, date: '2026-03-04' } }),
+    ).toThrow('household_recurring_month');
+    expect(() =>
+      changeHouseholdLedger(posted, { kind: 'edit-expense', value: { ...expense, date: '2027-02-04' } }),
+    ).toThrow('household_recurring_month');
 
     const edited = changeHouseholdLedger(posted, {
       kind: 'edit-expense',
-      value: { ...expense, date: '2026-02-04', amountMinor: '1900' },
+      value: { ...expense, date: '2026-02-28', amountMinor: '1900' },
     });
 
-    expect(edited.expenses[0].recurringId).toBe(recurring.id);
+    expect(edited.expenses[0]).toMatchObject({ recurringId: recurring.id, date: '2026-02-28' });
     expect(dueRecurring(edited, '2026-02')).toEqual([]);
 
     const voided = changeHouseholdLedger(edited, { kind: 'void-expense', id: expense.id });

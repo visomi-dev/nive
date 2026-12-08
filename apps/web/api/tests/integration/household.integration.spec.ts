@@ -108,6 +108,11 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const directory = householdDirectorySchema.parse(roster.body);
   const memberId = directory.members.find(({ role }) => role === 'member')!.id;
   const ownerId = directory.members.find(({ role }) => role === 'owner')!.id;
+
+  expect(directory.self).toBe(ownerId);
+
+  await expect(member.call(access)).resolves.toMatchObject({ status: 200, body: { self: memberId } });
+
   const participantsPath = `${access}/participants`;
   const participantProof = (csrf: string) => ({
     authorization: authorize(added.device, originalHead.key, originalHead.pin.epoch, 'sync', {
@@ -477,6 +482,14 @@ it('binds the challenge and relay slots to the invited device and reviewing admi
       },
     }),
   ).resolves.toMatchObject(conflict);
+
+  const reviewingDevice = eq(vaultSchema.keyDevices.id, signer.id);
+
+  await resource.db.update(vaultSchema.keyDevices).set({ localAgent: true }).where(reviewingDevice);
+
+  await expect(review(a1)).resolves.toMatchObject({ status: 403, body: { error: 'device_approval_required' } });
+
+  await resource.db.update(vaultSchema.keyDevices).set({ localAgent: false }).where(reviewingDevice);
 
   await expect(review(a1)).resolves.toMatchObject({ status: 200 });
 

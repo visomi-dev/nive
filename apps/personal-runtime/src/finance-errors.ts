@@ -53,6 +53,7 @@ export const householdOperationErrors = new Map([
   ['household_entry_conflict', 'This Household entry ID is already in use.'],
   ['household_participant_unavailable', 'Choose an active Household participant from the month view.'],
   ['household_recurring_posted', 'This recurring expense has already been recorded.'],
+  ['household_recurring_month', 'Choose a date in the original month for this recurring expense.'],
 ]);
 
 const householdErrors = new Map([
@@ -76,16 +77,6 @@ export class InvalidFinanceInput extends Error {
   constructor(readonly field: string) {
     super('invalid_input');
   }
-}
-
-export function recoverableHouseholdError(error: unknown) {
-  return (
-    error instanceof Error &&
-    (error instanceof InvalidFinanceInput ||
-      householdOperationErrors.has(error.message) ||
-      error.message === 'plan_changed' ||
-      error.message === 'sync_conflict')
-  );
 }
 
 export function financeInput<T>(schema: z.ZodType<T>, input: unknown): T {

@@ -6796,6 +6796,13 @@
           <context context-type="linenumber">329</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="householdRecurringMonth" datatype="html">
+        <source>Choose a date in the original month for this recurring expense.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.ts</context>
+          <context context-type="linenumber">351</context>
+        </context-group>
+      </trans-unit>
     </body>
   </file>
 </xliff>

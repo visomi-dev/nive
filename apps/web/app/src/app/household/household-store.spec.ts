@@ -6,6 +6,7 @@ import {
   createHouseholdLedger,
   householdLedgerObjectId,
   householdLedgerSchema,
+  type HouseholdDirectory,
 } from '@nive/household';
 
 import type { VaultTarget } from '../db/vault-contracts';
@@ -13,6 +14,7 @@ import { VaultWorkspace } from '../db/vault-workspace';
 
 import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdStore } from './household-store';
+import { HouseholdLedgerView } from './ledger/household-ledger-view';
 
 const allowed = () => true;
 
@@ -89,7 +91,7 @@ it('keeps a former member referenced by a recurring expense in the ledger', () =
       HouseholdStore,
       {
         provide: HouseholdDirectoryState,
-        useValue: { directory: () => ({ role: 'owner', members: [] }) },
+        useValue: { directory: () => ({ role: 'owner', self: crypto.randomUUID(), members: [] }) },
       },
       {
         provide: VaultWorkspace,
@@ -107,4 +109,61 @@ it('keeps a former member referenced by a recurring expense in the ledger', () =
   expect(store.activeMembers()).toEqual([owner]);
   expect(store.currentMemberId()).toBe(owner.id);
   expect(householdLedgerSchema.parse(store.ledger())).toEqual(ledger);
+});
+
+it('preselects the caller for a shared expense when the directory contains two members with the same role', async () => {
+  const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
+  const self = crypto.randomUUID();
+  const ledger = createHouseholdLedger('MXN', owner);
+  const directory = signal<HouseholdDirectory | null>(null);
+
+  TestBed.configureTestingModule({
+    imports: [HouseholdLedgerView],
+    providers: [
+      HouseholdStore,
+      { provide: HouseholdDirectoryState, useValue: { directory } },
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          target: () => ({ objectId: householdLedgerObjectId }),
+          vaultReady: allowed,
+          canWriteObject: allowed,
+          busy: () => false,
+          privateResource: { object: () => ({ text: JSON.stringify(ledger), revision: 1 }) },
+        },
+      },
+    ],
+  });
+
+  const store = TestBed.inject(HouseholdStore);
+  const fixture = TestBed.createComponent(HouseholdLedgerView);
+
+  fixture.componentRef.setInput('ledger', store.ledger());
+  fixture.componentInstance.reviewSharedExpense({
+    date: '2026-02-07',
+    amount: { minor: '3250', currency: 'MXN' },
+    note: '',
+  });
+
+  await fixture.whenStable();
+
+  directory.set({
+    role: 'member',
+    self,
+    members: [
+      { id: crypto.randomUUID(), label: null, role: 'owner' },
+      { id: crypto.randomUUID(), label: 'Synthetic member B', role: 'member' },
+      { id: self, label: 'Synthetic member A', role: 'member' },
+    ],
+    invites: [],
+  });
+
+  fixture.componentRef.setInput('ledger', store.ledger());
+
+  await fixture.whenStable();
+
+  expect(store.currentMemberId()).toBe(self);
+  const payer = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[name="member"]');
+
+  expect(payer?.value).toBe(self);
 });

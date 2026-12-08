@@ -36,6 +36,7 @@ const pendingInvite = z.strictObject({
 
 export const householdDirectorySchema = z.strictObject({
   role: householdRoleSchema,
+  self: z.uuid(),
   members: z.array(
     z.strictObject({
       id: z.uuid(),

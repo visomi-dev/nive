@@ -25,7 +25,7 @@ type ListedEntry = { kind: EntryKind; entry: Entry; memberId: string; text: stri
 type Edit = {
   kind: EntryKind;
   entry?: Entry;
-  draft?: Pick<HouseholdExpense, 'date' | 'amountMinor' | 'payerId' | 'description'>;
+  draft?: Pick<HouseholdExpense, 'date' | 'amountMinor' | 'description'>;
 };
 type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense };
 type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string };
@@ -73,6 +73,20 @@ export class HouseholdLedgerView {
     () =>
       this.renaming() || Boolean(this.edit() ?? this.confirmingVoid() ?? this.recurringEdit() ?? this.confirmingPost()),
   );
+  protected readonly recurringDateRange = computed(() => {
+    const entry = this.edit()?.entry;
+
+    if (!entry || !('recurringId' in entry) || !entry.recurringId) {
+      return null;
+    }
+
+    const min = `${entry.date.slice(0, 7)}-01`;
+    const lastDay = new Date(`${min}T00:00:00Z`);
+
+    lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+
+    return { min, max: lastDay.toISOString().slice(0, 10) };
+  });
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
@@ -125,7 +139,6 @@ export class HouseholdLedgerView {
         date: draft.date,
         amountMinor: draft.amount.minor,
         description: draft.note || $localize`:@@householdSharedExpense:Shared expense`,
-        payerId: this.store.currentMemberId() ?? this.owner().id,
       },
     });
 
@@ -328,6 +341,14 @@ export class HouseholdLedgerView {
       if (error instanceof Error && error.message === 'household_recurring_posted') {
         this.error.set(
           $localize`:@@householdRecurringAlreadyPosted:This expense has already been recorded for this month.`,
+        );
+
+        return;
+      }
+
+      if (error instanceof Error && error.message === 'household_recurring_month') {
+        this.error.set(
+          $localize`:@@householdRecurringMonth:Choose a date in the original month for this recurring expense.`,
         );
 
         return;

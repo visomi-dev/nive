@@ -82,6 +82,8 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   await click('Edit');
 
+  expect(input('Date').hasAttribute('min')).toBe(false);
+  expect(input('Date').hasAttribute('max')).toBe(false);
   expect(input('Description').value).toBe('Synthetic supplies');
   input('Amount').value = '5,50';
 
@@ -167,6 +169,21 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
   ]);
 
   expect(button('Review and record')).toBeUndefined();
+
+  await click('Edit');
+
+  const date = input('Date');
+
+  expect(date.min).toBe('2026-02-01');
+  expect(date.max).toBe('2026-02-28');
+  date.value = '2026-03-01';
+
+  expect(date.validity.rangeOverflow).toBe(true);
+
+  await submit();
+
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Choose a date in the original month');
+  expect(getLedger().expenses[0].date).toBe('2026-02-08');
 });
 
 it('prefills a shared expense for the current member and waits for save', async () => {

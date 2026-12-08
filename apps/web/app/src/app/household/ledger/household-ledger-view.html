@@ -118,8 +118,9 @@
     </div>
 
     @if (edit(); as editor) {
-      @let defaultParticipant = editor.draft?.payerId ?? participant(editor.entry);
+      @let defaultParticipant = editor.draft ? (store.currentMemberId() ?? owner().id) : participant(editor.entry);
       @let entryAmount = editor.entry?.amountMinor ?? editor.draft?.amountMinor;
+      @let dateRange = recurringDateRange();
       <form
         #entryForm
         class="grid gap-3"
@@ -149,6 +150,8 @@
               id="household-date"
               name="date"
               [value]="editor.entry?.date ?? editor.draft?.date ?? today"
+              [attr.min]="dateRange?.min"
+              [attr.max]="dateRange?.max"
               required
             />
           </app-field>

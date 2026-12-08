@@ -4,7 +4,7 @@ import { isVaultPin, signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
-import { financeInput, recoverableHouseholdError } from './finance-errors';
+import { financeInput } from './finance-errors';
 import { financePlanDigest } from './finance-protocol';
 import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
@@ -435,15 +435,16 @@ export class VaultAgent {
   }
 
   private async lockForFailure(error: unknown) {
-    if (this.household && recoverableHouseholdError(error)) {
-      return;
-    }
+    const accessDenied = this.household && error instanceof VaultHttpError && error.code === 'scope_access_denied';
+    const corrupt =
+      this.custody?.vault.state === 'corrupt' ||
+      (this.household && error instanceof VaultError && error.code === 'corrupt');
 
-    if (this.household || this.storage.revoked || this.custody?.vault.state === 'corrupt' || signedOut(error)) {
+    if (accessDenied || corrupt || this.storage.revoked || signedOut(error)) {
       this.lock();
     }
 
-    if (this.household && error instanceof VaultHttpError && error.code === 'scope_access_denied') {
+    if (accessDenied) {
       await this.storage.reset(true);
     }
   }

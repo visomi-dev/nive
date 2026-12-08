@@ -128,7 +128,13 @@ export function changeHouseholdLedger(ledger: HouseholdLedger, change: Household
     case 'edit-expense':
       return householdLedgerSchema.parse({
         ...ledger,
-        expenses: updateEntry(ledger.expenses, change.value.id, (current) => ({ ...current, ...change.value })),
+        expenses: updateEntry(ledger.expenses, change.value.id, (current) => {
+          if (current.recurringId && current.date.slice(0, 7) !== change.value.date.slice(0, 7)) {
+            throw new Error('household_recurring_month');
+          }
+
+          return { ...current, ...change.value };
+        }),
       });
     case 'void-expense':
       return householdLedgerSchema.parse({

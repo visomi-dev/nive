@@ -24,7 +24,7 @@ import type { Access, ScopeAccess, SessionActor } from '../access/service';
 import type { Transaction } from '../auth/shared/identity';
 import { requireHouseholdHistoryCapacity } from '../db/device-history';
 import { enrollmentChallenge, publicHash, verifyDeviceProof } from '../db/device-proof';
-import { appendMembership } from '../db/membership';
+import { appendMembership, requireBrowserSigner } from '../db/membership';
 import { requireCurrentOperation } from '../db/operation-time';
 import { requireSyncDevice } from '../db/sync-device';
 import { VaultAccess } from '../db/vault-access';
@@ -33,7 +33,7 @@ import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
 import { removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
 import { deny, scopeInvites, verifiedEmail } from './scope';
 
-const { householdInvites: invites, keyDevices, opaqueUnits } = vaultSchema;
+const { householdInvites: invites, opaqueUnits } = vaultSchema;
 const { memberships, grants, scopes } = persistenceSchema;
 const changed = { changed: true } as const;
 const now = sql`clock_timestamp()`;
@@ -184,7 +184,7 @@ export class HouseholdVault {
   directory(actor: SessionActor, target: AccessTarget) {
     return this.access.withScope(actor, target, 'read', async (context) => {
       const role = householdRole(context);
-      const { tx } = context;
+      const { tx, membership } = context;
       const rows = await tx
         .select({ id: memberships.householdId, label: memberships.householdLabel, role: memberships.householdRole })
         .from(memberships)
@@ -207,6 +207,7 @@ export class HouseholdVault {
 
       return householdDirectorySchema.parse({
         role,
+        self: membership.householdId,
         members: rows,
         invites: pending.map(({ id, label, expiresAt, proof, r1 }) => ({
           id,
@@ -324,7 +325,7 @@ export class HouseholdVault {
 
   review(actor: SessionActor, target: InviteTarget, code?: { message?: PairingCodeMessage }) {
     return this.admin(actor, target, async (context) => {
-      const { row, proof, registry } = await this.reviewable(context, target.id);
+      const { row, proof } = await this.reviewable(context, target.id);
 
       if (!code) {
         return proof;
@@ -335,29 +336,7 @@ export class HouseholdVault {
           deny();
         }
 
-        const { signer } = code.message.a1;
-        const [local] = await context.tx
-          .select({ signing: keyDevices.signing })
-          .from(keyDevices)
-          .where(
-            and(
-              eq(keyDevices.tenantId, target.tenantId),
-              eq(keyDevices.scopeId, target.scopeId),
-              eq(keyDevices.domain, householdDomain),
-              eq(keyDevices.ownerId, actor.principal.id),
-              eq(keyDevices.id, signer.deviceId),
-              isNull(keyDevices.revokedAt),
-              eq(keyDevices.removalRequested, false),
-            ),
-          );
-
-        if (
-          local?.signing !== signer.signing ||
-          signer.membership.epoch !== registry.epoch ||
-          signer.membership.checkpoint !== registry.membershipHead
-        ) {
-          throw new HttpError(409, 'device_state_conflict');
-        }
+        await requireBrowserSigner(context, householdDomain, code.message.a1.signer);
       }
 
       return relay(context.tx, row, code.message);

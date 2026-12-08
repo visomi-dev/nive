@@ -3834,6 +3834,10 @@
         <source>This expense has already been recorded for this month.</source>
         <target>Este gasto ya se registró para este mes.</target>
       </trans-unit>
+      <trans-unit id="householdRecurringMonth" datatype="html">
+        <source>Choose a date in the original month for this recurring expense.</source>
+        <target>Elige una fecha del mes original de este gasto recurrente.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>
