@@ -8,6 +8,8 @@ const householdPin = '048261';
 const localPin = '063894';
 const ownerPersonal = 'Synthetic owner’s personal cash';
 const memberPersonal = 'Synthetic member’s personal cash';
+// A connected vault checks every 30 seconds if it misses a realtime hint. Allow time for the pull to finish.
+const householdSync = { timeout: 45_000 };
 
 async function openHousehold(page: Page, pin: string) {
   const unlock = page.getByLabel('Local unlock PIN', { exact: true });
@@ -23,9 +25,9 @@ async function openHousehold(page: Page, pin: string) {
     await unlock.fill(pin);
   }
 
-  await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible(householdSync);
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Vault synced', householdSync);
 }
 
 async function addExpense(page: Page, description: string, participant?: string) {
@@ -39,11 +41,16 @@ async function addExpense(page: Page, description: string, participant?: string)
 
   await page.getByLabel('Description', { exact: true }).fill(description);
 
-  await page.getByRole('button', { name: 'Save entry' }).click();
+  const save = page.getByRole('button', { name: 'Save entry' });
+
+  await save.click();
+
+  // The expense can render from the local outbox before this save finishes.
+  await expect(save).toBeHidden(householdSync);
+
+  await expect(vaultSync(page)).toHaveText('Vault synced', householdSync);
 
   await expect(page.getByText(description)).toBeVisible();
-
-  await expect(vaultSync(page)).toHaveText('Vault synced');
 }
 
 async function join(owner: Page, recipient: Page, email: string, name: string) {
@@ -173,15 +180,16 @@ test(
 
       await join(owner, survivor, survivorEmail, 'Synthetic survivor');
 
-      await expect(member.getByText('Synthetic expense before invitation')).toBeVisible();
+      await expect(member.getByText('Synthetic expense before invitation')).toBeVisible(householdSync);
 
-      await expect(survivor.getByText('Synthetic expense before invitation')).toBeVisible();
+      await expect(survivor.getByText('Synthetic expense before invitation')).toBeVisible(householdSync);
 
       await addExpense(member, 'Synthetic shared expense', 'Synthetic invited member');
 
-      await expect(owner.getByText('Synthetic shared expense')).toBeVisible();
-
-      await expect(survivor.getByText('Synthetic shared expense')).toBeVisible();
+      await Promise.all([
+        expect(owner.getByText('Synthetic shared expense')).toBeVisible(householdSync),
+        expect(survivor.getByText('Synthetic shared expense')).toBeVisible(householdSync),
+      ]);
 
       const memberHousehold = member.url();
 
@@ -221,15 +229,17 @@ test(
 
       await expect(owner.getByRole('heading', { name: 'Save your household recovery file' })).toBeVisible();
 
-      await expect(member.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible();
+      await expect(member.getByText('This account doesn’t have access to the backup workspace.')).toBeVisible(
+        householdSync,
+      );
 
-      await expect(survivor.getByText('Synthetic shared expense')).toBeVisible();
+      await expect(survivor.getByText('Synthetic shared expense')).toBeVisible(householdSync);
 
-      await expect(vaultSync(survivor)).toHaveText('Vault synced');
+      await expect(vaultSync(survivor)).toHaveText('Vault synced', householdSync);
 
       await addExpense(survivor, 'Synthetic expense after removal', 'Synthetic survivor');
 
-      await expect(owner.getByText('Synthetic expense after removal')).toBeVisible();
+      await expect(owner.getByText('Synthetic expense after removal')).toBeVisible(householdSync);
 
       const family = directory.items.find(({ kind }) => kind === 'family')!;
       const path = `/api/vault/tenants/${family.tenantId}/scopes/${family.scopeId}/domains/private-resources/devices`;
