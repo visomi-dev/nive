@@ -15,9 +15,11 @@ import {
   reviewMcpImport,
 } from './bootstrap-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
+import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
 
 const tools = [
   ...financeToolDefinitions,
+  ...householdToolDefinitions,
   {
     name: 'nive_bootstrap',
     description:
@@ -86,6 +88,12 @@ async function main(): Promise<void> {
 
     if (isFinanceTool(params.name)) {
       const result = await runFinanceTool(params.name, params.arguments, directory, request.signal);
+
+      return toolResult(result);
+    }
+
+    if (isHouseholdTool(params.name)) {
+      const result = await runHouseholdTool(params.name, params.arguments, server, directory, request);
 
       return toolResult(result);
     }

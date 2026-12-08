@@ -1,20 +1,12 @@
-import { isAbsolute } from 'node:path';
-
-import { bootstrapDigest, bootstrapPlanSchema } from '@nive/finance';
+import { bootstrapDigest } from '@nive/finance';
 import { keyDomainId, vaultLocalKey, VaultError, syncWatchBody } from '@visomi-stack/shared-db';
 import { isVaultPin, signSyncRequest } from '@visomi-stack/web-frontend-db';
-import { z } from 'zod';
+import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
-import { financeInput } from './finance-errors';
-import {
-  applyFinanceCommand,
-  financePlanDigest,
-  isFinanceCommand,
-  prepareImportCommand,
-  readFinanceCommand,
-  writeFinanceCommand,
-} from './finance-protocol';
+import { financeInput, recoverableHouseholdError } from './finance-errors';
+import { financePlanDigest, isFinanceCommand } from './finance-protocol';
+import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
 import { VaultLedger } from './vault-ledger';
@@ -28,42 +20,16 @@ import {
   requestPairing,
   type PairingNotice,
 } from './vault-membership';
+import {
+  isHouseholdLedgerCommand,
+  vaultCommand,
+  type Approve,
+  type HouseholdLedgerCommand,
+  type Notice,
+  type VaultCommand,
+} from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
-const pinSchema = z.string().regex(/^\d{6}$/);
-const joinCommand = z.strictObject({ kind: z.literal('join'), pin: pinSchema });
-const unlockCommand = z.strictObject({
-  kind: z.literal('unlock'),
-  pin: pinSchema,
-  milliseconds: z
-    .number()
-    .int()
-    .min(1000)
-    .max(8 * 60 * 60 * 1000),
-});
-const lockCommand = z.strictObject({ kind: z.literal('lock') });
-const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
-
-export const householdActions = [joinCommand, unlockCommand, lockCommand, statusCommand] as const;
-
-const command = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('check-init') }),
-  z.strictObject({ kind: z.literal('init'), pin: pinSchema, recoveryPath: z.string().max(4096).refine(isAbsolute) }),
-  joinCommand,
-  z.strictObject({ kind: z.literal('pair'), requestId: z.uuid(), code: z.string().regex(/^\d{8}$/) }),
-  unlockCommand,
-  lockCommand,
-  statusCommand,
-  z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
-  readFinanceCommand,
-  writeFinanceCommand,
-  prepareImportCommand,
-  applyFinanceCommand,
-]);
-
-export type VaultCommand = z.input<typeof command>;
-export type Notice = PairingNotice | { recoverySaved: true } | { approvalDigest: string };
-type Approve = (digest: string, signal: AbortSignal) => Promise<string | undefined>;
 const defaultIdle = 15 * 60 * 1000;
 
 export class VaultAgent {
@@ -99,7 +65,7 @@ export class VaultAgent {
     signal: AbortSignal,
     { approve, target }: { approve?: Approve; target?: Target } = {},
   ) {
-    const value = financeInput(command, input);
+    const value = financeInput(vaultCommand, input);
 
     if (value.kind === 'lock') {
       this.lock();
@@ -126,6 +92,12 @@ export class VaultAgent {
     try {
       if (value.kind === 'vault-status' && !this.custody) {
         return { status: this.lockedState() };
+      }
+
+      if (isHouseholdLedgerCommand(value)) {
+        const result = await this.runHouseholdLedger(value, lifetime, approve);
+
+        return result;
       }
 
       const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
@@ -158,7 +130,7 @@ export class VaultAgent {
   }
 
   private async usePin(
-    value: Extract<z.output<typeof command>, { pin: string }>,
+    value: Extract<z.output<typeof vaultCommand>, { pin: string }>,
     {
       api,
       signal,
@@ -197,7 +169,12 @@ export class VaultAgent {
     }
   }
 
-  private async runCommand(value: z.output<typeof command>, api: VaultHttp, signal: AbortSignal, approve?: Approve) {
+  private async runCommand(
+    value: z.output<typeof vaultCommand>,
+    api: VaultHttp,
+    signal: AbortSignal,
+    approve?: Approve,
+  ) {
     if (value.kind === 'check-init') {
       await this.initialKey(api, signal);
 
@@ -247,6 +224,25 @@ export class VaultAgent {
       transactions: saved?.movements.length ?? 0,
       budgets: saved?.budgets.length ?? 0,
     };
+  }
+
+  private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {
+    if (!this.household || !this.custody) {
+      throw new Error(this.household ? this.lockedState() : 'invalid');
+    }
+
+    const api = await VaultHttp.open(this.credentials, this.origin, signal);
+    const custody = this.requireCustody(api);
+    const load = async () => {
+      const { head } = await this.refresh(api, custody, signal);
+      const replica = new VaultLedger(this.storage, custody, head, api, signal);
+
+      this.touch();
+
+      return loadHousehold(replica, head, api, custody, signal);
+    };
+
+    return runHouseholdLedger(value, load, signal, approve);
   }
 
   private async applyReviewed(
@@ -438,6 +434,10 @@ export class VaultAgent {
   }
 
   private async lockForFailure(error: unknown) {
+    if (this.household && recoverableHouseholdError(error)) {
+      return;
+    }
+
     if (this.household || this.storage.revoked || this.custody?.vault.state === 'corrupt' || signedOut(error)) {
       this.lock();
     }

@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { applyPlanInput } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
 import { budgetSelection, shoppingSelection } from './finance-protocol';
-import type { VaultCommand } from './vault-agent';
-import { callVault } from './vault-socket';
+import type { VaultCommand } from './vault-protocol';
+import { callVault, type CallPersonalVault } from './vault-socket';
 
 function financeTool<T>(
   description: string,
@@ -145,7 +145,7 @@ export async function runFinanceTool(
   input: unknown,
   directory: string,
   signal: AbortSignal,
-  invoke: typeof callVault = callVault,
+  invoke: CallPersonalVault = callVault,
 ) {
   try {
     const tool = tools.get(name);

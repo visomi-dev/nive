@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { accountOrigin, AccountClient, AccountHttpError, type AccountSession } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
+import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault } from './vault-socket';
 
@@ -176,6 +177,10 @@ async function run(cancel: AbortController): Promise<number> {
     return runFinanceCommand(args, directory, cancel.signal);
   }
 
+  if (args[0] === 'household' && householdLedgerGroups.has(args[1])) {
+    return runHouseholdLedgerCommand(args.slice(1), directory, cancel.signal);
+  }
+
   return runAccountOrVault(cancel, directory);
 }
 
@@ -262,7 +267,7 @@ async function runHousehold(
 const messages = new Map([
   [
     'usage',
-    `Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>\nnive household status|link|unlock|lock [--scope <id>] [--for <15m|8h>]\n${
+    `Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>\nnive household status|link|unlock|lock [--scope <id>] [--for <15m|8h>]\n${householdUsage}\n${
       financeUsage
     }`,
   ],

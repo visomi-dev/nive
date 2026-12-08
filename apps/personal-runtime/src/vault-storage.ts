@@ -143,6 +143,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
   private constructor(
     private readonly path: string,
     private state: Snapshot,
+    readonly household: boolean,
   ) {}
 
   static async open(directory: string, householdScope?: string): Promise<FileVaultStorage> {
@@ -155,7 +156,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
       throw new VaultError('corrupt');
     }
 
-    return new FileVaultStorage(path, state);
+    return new FileVaultStorage(path, state, Boolean(scopeId));
   }
 
   get revoked(): boolean {

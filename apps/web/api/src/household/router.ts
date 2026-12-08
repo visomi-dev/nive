@@ -3,7 +3,7 @@ import { routes } from '@visomi-stack/web-backend-shared';
 import type { Request, Router } from 'express';
 
 import type { Access } from '../access/service';
-import { requireFullBrowser } from '../auth/shared/identity';
+import { requireFull, requireFullBrowser } from '../auth/shared/identity';
 
 import { householdContracts as contracts } from './contracts';
 import { HouseholdVault } from './household';
@@ -17,6 +17,20 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
   const recheck = (scopeId: string) => void realtime?.notifyVault?.(scopeId, 0).catch(() => undefined);
 
   routes.register(router, [
+    {
+      contract: contracts.participants,
+      handler: async (req, res, { params, body }) => {
+        const result = await vault.participants(
+          { sessionId: req.sessionID, principal: requireFull(req.user) },
+          params,
+          body.authorization,
+          // The vault POST guard validates the session CSRF token before this route.
+          req.session.csrf!,
+        );
+
+        return res.json(result);
+      },
+    },
     {
       contract: contracts.directory,
       handler: async (req, res, { params }) => {

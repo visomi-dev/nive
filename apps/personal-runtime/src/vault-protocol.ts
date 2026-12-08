@@ -1,0 +1,59 @@
+import { isAbsolute } from 'node:path';
+
+import { bootstrapPlanSchema } from '@nive/finance';
+import { z } from 'zod';
+
+import { applyFinanceCommand, prepareImportCommand, readFinanceCommand, writeFinanceCommand } from './finance-protocol';
+import { readHouseholdCommand, writeHouseholdCommand, type HouseholdReview } from './household-protocol';
+import type { PairingNotice } from './vault-membership';
+
+const pinSchema = z.string().regex(/^\d{6}$/);
+const joinCommand = z.strictObject({ kind: z.literal('join'), pin: pinSchema });
+const unlockCommand = z.strictObject({
+  kind: z.literal('unlock'),
+  pin: pinSchema,
+  milliseconds: z
+    .number()
+    .int()
+    .min(1000)
+    .max(8 * 60 * 60 * 1000),
+});
+const lockCommand = z.strictObject({ kind: z.literal('lock') });
+const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
+
+export const householdActions = [
+  joinCommand,
+  unlockCommand,
+  lockCommand,
+  statusCommand,
+  readHouseholdCommand,
+  writeHouseholdCommand,
+] as const;
+
+export const vaultCommand = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('check-init') }),
+  z.strictObject({ kind: z.literal('init'), pin: pinSchema, recoveryPath: z.string().max(4096).refine(isAbsolute) }),
+  joinCommand,
+  z.strictObject({ kind: z.literal('pair'), requestId: z.uuid(), code: z.string().regex(/^\d{8}$/) }),
+  unlockCommand,
+  lockCommand,
+  statusCommand,
+  z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
+  readFinanceCommand,
+  writeFinanceCommand,
+  prepareImportCommand,
+  applyFinanceCommand,
+  readHouseholdCommand,
+  writeHouseholdCommand,
+]);
+
+export type VaultCommand = z.input<typeof vaultCommand>;
+export type HouseholdLedgerCommand = Extract<VaultCommand, { kind: 'household-read' | 'household-write' }>;
+
+export function isHouseholdLedgerCommand(value: VaultCommand): value is HouseholdLedgerCommand {
+  return value.kind === 'household-read' || value.kind === 'household-write';
+}
+
+export type Notice =
+  PairingNotice | { recoverySaved: true } | { approvalDigest: string; householdReview?: HouseholdReview };
+export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;

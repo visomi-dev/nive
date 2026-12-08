@@ -4,10 +4,12 @@ import {
   householdInvitePreviewSchema,
   householdInviteSecretSchema,
   householdLabelSchema,
+  householdParticipantsSchema,
   householdRemovalSchema,
 } from '@nive/household/access';
 import {
   deviceChallengeSchema,
+  deviceActionSchema,
   deviceProofSchema,
   membershipRecordSchema,
   membershipRevocationReceiptSchema,
@@ -72,6 +74,16 @@ const post = route('post');
 const remove = route('delete');
 
 export const householdContracts = {
+  participants: post(
+    'household_participants',
+    '/participants',
+    'List Household participant IDs and display labels for an enrolled device',
+    z.object({
+      params: targetSchema,
+      body: z.strictObject({ authorization: deviceActionSchema }),
+    }),
+    householdParticipantsSchema,
+  ),
   directory: get(
     'household_directory',
     '',

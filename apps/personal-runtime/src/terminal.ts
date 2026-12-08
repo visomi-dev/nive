@@ -52,20 +52,29 @@ export async function terminalQuestion(
   }
 }
 
-export async function reviewInTerminal(
-  plan: ReviewPlan,
-  terminal: {
-    isTTY?: boolean;
-    rows?: number;
-    write: (line: string) => void;
-    question: (prompt: string) => Promise<string>;
-  },
+export async function reviewInTerminal(plan: ReviewPlan, terminal: ReviewTerminal) {
+  const { digest, listing, summary } = await reviewDetails(plan);
+
+  return reviewLinesInTerminal(summary, digest, listing, terminal);
+}
+
+type ReviewTerminal = {
+  isTTY?: boolean;
+  rows?: number;
+  write: (line: string) => void;
+  question: (prompt: string) => Promise<string>;
+};
+
+export async function reviewLinesInTerminal(
+  summary: string,
+  digest: string,
+  lines: string[],
+  terminal: ReviewTerminal,
 ) {
   if (!terminal.isTTY) {
     throw new Error('terminal_required');
   }
 
-  const { digest, listing: lines, summary } = await reviewDetails(plan);
   const pageSize = Math.max(5, (terminal.rows ?? 24) - 4);
 
   terminal.write(`${summary}\nSHA-256 ${digest}\n`);

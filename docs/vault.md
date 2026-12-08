@@ -90,6 +90,12 @@ approves the terminal code through the Security review link using their own brow
 enrolled in that Household. Approval grants the current key and every retained historical key.
 Removing the member also revokes their linked runtimes. See the [runtime guide](personal-runtime.md#link-a-household-vault).
 
+The runtime uses the same encrypted ledger as the web app. A signed participant read returns
+active invitees’ Household IDs and display labels, so their first entry can be attributed to them.
+The ledger keeps former participants who are referenced by existing entries or recurring templates.
+Reviewed runtime changes require approval against the current Household revision. See the
+[Household ledger commands](personal-runtime.md#work-with-the-household-ledger).
+
 All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers and are saved with the next ledger write. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
 
 Removing a member denies their Household access, cancels their pending enrollments and signs removal of their devices and active recovery identities under the tenant lock. Writes pause while rotation installs a fresh key for surviving devices. An owner or co-admin can select **Finish securing this household** after an interruption. Each saves a fresh recovery file after rotation. Removed accounts lose access to new writes. Data and keys already copied remain usable for the history they cover. The browser test checks access denial after removal. The API integration test also checks that the retained old key fails to open a new ciphertext.

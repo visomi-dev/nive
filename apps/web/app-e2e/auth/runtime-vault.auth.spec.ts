@@ -535,6 +535,93 @@ test(
 
       await expect(householdStatus()).resolves.toMatchObject({ stdout: 'Household vault unlocked.\n' });
 
+      const date = await owner.evaluate(() => {
+        const now = new Date();
+
+        return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+      });
+      const household = (...args: string[]) =>
+        execute(process.execPath, [cli, 'household', ...args, '--scope', workspace.scopeId, '--json'], {
+          env: local.env,
+          timeout: 15_000,
+        });
+      const readMonth = async () => {
+        const { stdout } = await household('month', '--month', date.slice(0, 7));
+
+        return JSON.parse(stdout) as {
+          data: {
+            totals: { members: { id: string; name: string; active: boolean }[] };
+            expenses: { payerId: string }[];
+          };
+        };
+      };
+      const { data } = await readMonth();
+      const participant = data.totals.members.find(({ name }) => name === 'Synthetic runtime member');
+
+      expect(participant).toMatchObject({ active: true });
+      expect(data.expenses.some(({ payerId }) => payerId === participant!.id)).toBe(false);
+
+      const expenseId = crypto.randomUUID();
+      const entry = 'Synthetic expense from the household runtime';
+      const args = [
+        'expense',
+        'add',
+        '--id',
+        expenseId,
+        '--payer',
+        participant!.id,
+        '--date',
+        date,
+        '--amount-minor',
+        '725',
+        '--description',
+        entry,
+      ];
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const { stdout } = await household(...args);
+
+        expect(JSON.parse(stdout)).toEqual({ status: 'applied', data: { entryIds: [expenseId] } });
+      }
+
+      const row = owner.getByRole('listitem').filter({ hasText: entry });
+
+      await expect(row).toHaveCount(1, householdSync);
+
+      await expect(row).toContainText('Synthetic runtime member');
+
+      const fromWeb = 'Synthetic web expense after the runtime write';
+
+      await addExpense(owner, fromWeb, 'Synthetic runtime member');
+
+      await expect
+        .poll(async () => {
+          const result = await readMonth();
+
+          return result.data.expenses;
+        }, householdSync)
+        .toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ id: expenseId, description: entry, payerId: participant!.id }),
+            expect.objectContaining({ description: fromWeb, payerId: participant!.id }),
+          ]),
+        );
+
+      const review = local.command(['household', 'expense', 'void', '--id', expenseId, '--scope', workspace.scopeId]);
+
+      try {
+        await review.respond('Apply this plan? [y/N] ', 'n');
+
+        await review.success();
+
+        expect(review.output()).toContain('Plan declined.');
+        expect(review.output()).toContain(entry);
+      } finally {
+        review.child.kill();
+      }
+
+      await expect(row.getByRole('button', { name: /^Void/ })).toBeVisible();
+
       await execute(process.execPath, [cli, 'household', 'lock'], { env: local.env });
 
       await expect(householdStatus()).resolves.toMatchObject({ stdout: 'Household vault locked.\n' });
@@ -554,6 +641,8 @@ test(
       await expect.poll(inspect, householdSync).toMatchObject({ revoked: true, pulledLedger: false, generations: [] });
 
       await expect(householdStatus()).rejects.toMatchObject({ stdout: 'Household vault revoked.\n' });
+
+      await expect(household('month')).rejects.toMatchObject({ stdout: expect.stringContaining('"error":"revoked"') });
     } finally {
       await Promise.all([local.stop(), memberContext.close(), guestContext.close()]);
     }

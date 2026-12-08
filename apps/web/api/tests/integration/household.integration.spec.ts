@@ -1,6 +1,11 @@
 import { createDecipheriv, randomBytes } from 'node:crypto';
 
-import { householdDirectorySchema, householdLedgerObjectId, householdRemovalSchema } from '@nive/household/access';
+import {
+  householdDirectorySchema,
+  householdLedgerObjectId,
+  householdParticipantsBody,
+  householdRemovalSchema,
+} from '@nive/household/access';
 import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
   createOperationId,
@@ -103,6 +108,27 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const directory = householdDirectorySchema.parse(roster.body);
   const memberId = directory.members.find(({ role }) => role === 'member')!.id;
   const ownerId = directory.members.find(({ role }) => role === 'owner')!.id;
+  const participantsPath = `${access}/participants`;
+  const participantProof = (csrf: string) => ({
+    authorization: authorize(added.device, originalHead.key, originalHead.pin.epoch, 'sync', {
+      body: householdParticipantsBody(csrf),
+      operationId: createOperationId(crypto),
+    }),
+  });
+
+  await expect(member.call(participantsPath, 'POST', participantProof(member.browserAuth.csrf))).resolves.toMatchObject(
+    { status: 200, body: [{ id: memberId, label }], cache: 'no-store' },
+  );
+
+  await expect(member.call(participantsPath, 'POST', participantProof(owner.browserAuth.csrf))).resolves.toMatchObject({
+    status: 400,
+    body: { error: 'device_proof_invalid' },
+  });
+
+  await expect(
+    outsider.call(participantsPath, 'POST', participantProof(outsider.browserAuth.csrf)),
+  ).resolves.toMatchObject(denied);
+
   const rolePath = `${access}/members/${memberId}/role`;
   const alreadyMember = await invite(room, member.actor.principal.email!);
 
@@ -298,6 +324,19 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   });
 
   await expect(alreadyMember.enroll(member, { step: 'preview' })).resolves.toMatchObject(unavailable);
+
+  await expect(
+    owner.call(participantsPath, 'POST', {
+      authorization: authorize(signer, head.key, head.pin.epoch, 'sync', {
+        body: householdParticipantsBody(owner.browserAuth.csrf),
+        operationId: createOperationId(crypto),
+      }),
+    }),
+  ).resolves.toMatchObject({ status: 409, body: { error: 'rotation_required' } });
+
+  await expect(member.call(participantsPath, 'POST', participantProof(member.browserAuth.csrf))).resolves.toMatchObject(
+    denied,
+  );
 
   await expect(member.call(`${path}/sync/push`, 'POST', stale)).resolves.toMatchObject(denied);
 

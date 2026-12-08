@@ -47,10 +47,45 @@ export const financeErrors = new Map([
   ['shopping_item_purchased', 'The item already belongs to a recorded purchase. Select pending items.'],
 ]);
 
+export const householdOperationErrors = new Map([
+  ['household_ledger_missing', 'Start the Household ledger in the web app first.'],
+  ['household_entry_unavailable', 'This Household entry is missing, voided or inactive.'],
+  ['household_entry_conflict', 'This Household entry ID is already in use.'],
+  ['household_participant_unavailable', 'Choose an active Household participant from the month view.'],
+  ['household_recurring_posted', 'This recurring expense has already been recorded.'],
+]);
+
+const householdErrors = new Map([
+  ...householdOperationErrors,
+  ['household_ledger_unreadable', 'The Household ledger could not be verified.'],
+  ['household_scope_required', 'Several Household vaults match. Specify a Household scope ID.'],
+  ['device_approval_required', 'This device needs Household approval. Check its membership in the web app.'],
+  ['locked', 'Household vault locked. Run nive household unlock in a terminal.'],
+  ['not_enrolled', 'Run nive household link in a terminal first.'],
+  ['revoked', 'This runtime no longer has access to the Household vault.'],
+]);
+
+export function householdFailure(error: unknown) {
+  const code = error instanceof Error ? error.message : '';
+  const message = householdErrors.get(code);
+
+  return message ? { error: code, message } : financeFailure(error);
+}
+
 export class InvalidFinanceInput extends Error {
   constructor(readonly field: string) {
     super('invalid_input');
   }
+}
+
+export function recoverableHouseholdError(error: unknown) {
+  return (
+    error instanceof Error &&
+    (error instanceof InvalidFinanceInput ||
+      householdOperationErrors.has(error.message) ||
+      error.message === 'plan_changed' ||
+      error.message === 'sync_conflict')
+  );
 }
 
 export function financeInput<T>(schema: z.ZodType<T>, input: unknown): T {

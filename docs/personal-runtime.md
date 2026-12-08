@@ -147,6 +147,36 @@ still use `vault.json`. `nive logout` locks all vaults in the runtime directory.
 removes you from the Household, the runtime loses access and clears its local Household snapshot
 on reconciliation.
 
+### Work with the Household ledger
+
+`nive household month [--month YYYY-MM]` lists monthly totals, expenses, contributions, and
+participant and entry IDs. Use an active participant ID for `--payer` or `--member`. Use
+`--json` for machine-readable output and `--scope <scope-id>` to select a Household.
+
+```sh
+nive household expense add --payer <participant-id> --date 2026-12-08 --amount-minor 850 --description "Synthetic books"
+nive household contribution add --member <participant-id> --date 2026-12-08 --amount-minor 2500 --note "Synthetic contribution"
+nive household expense edit --id <entry-id> --amount-minor 900
+nive household contribution void --id <entry-id>
+nive household recurring list
+nive household recurring due --month 2026-12
+nive household recurring record --id <template-id> --month 2026-12
+```
+
+Adds run without approval. Edits also run without approval when both dates are in the current or
+previous local month. Other edits, voids, recurring posts, and bulk changes require review in the
+CLI terminal or via MCP form elicitation. The
+runtime pulls again after approval. If the revision changed, rerun the command to review a fresh
+plan. For bulk changes, use `nive household apply --changes <file.json>` with an array of 2 to 20
+operations, or pass that array to `nive_household_apply`.
+
+The MCP tools mirror the commands under `nive_household_*` and accept `scopeId`. Linking and
+unlocking use the CLI terminal. For safe add retries, supply a UUID with `--id` (MCP `value.id`)
+and repeat the same payload. For recurring records, reuse `--expense-id` (MCP `expenseId`)
+with the same month and template. An already posted occurrence returns `household_recurring_posted`.
+Ledger commands require an unlocked Household, active membership, and a reachable server with
+rotation complete. Previously decrypted data may remain in terminal output or MCP transcripts.
+
 ## Approve the initial ledger
 
 Save this synthetic plan as `plan.json` and run `nive bootstrap --plan plan.json` in a terminal.

@@ -1,6 +1,8 @@
 import { currency, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
+import type { HouseholdParticipants } from './household-access';
+
 const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 const entrySchema = z.strictObject({
   id: z.uuid(),
@@ -10,14 +12,19 @@ const entrySchema = z.strictObject({
 });
 
 const descriptionSchema = z.string().trim().min(1).max(140);
-const expense = entrySchema.extend({
+
+export const householdExpenseSchema = entrySchema.extend({
   payerId: z.uuid(),
   description: descriptionSchema,
   recurringId: z.uuid().optional(),
 });
-const contribution = entrySchema.extend({ memberId: z.uuid(), note: z.string().trim().max(140).optional() });
+export const householdContributionSchema = entrySchema.extend({
+  memberId: z.uuid(),
+  note: z.string().trim().max(140).optional(),
+});
 const dayOfMonthSchema = z.number().int().min(1).max(28);
-const recurringExpense = z.strictObject({
+
+export const householdRecurringExpenseSchema = z.strictObject({
   id: z.uuid(),
   description: descriptionSchema,
   payerId: z.uuid(),
@@ -25,7 +32,7 @@ const recurringExpense = z.strictObject({
   dayOfMonth: dayOfMonthSchema,
   active: z.boolean(),
 });
-const monthSchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
+export const householdMonthSchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
 
 function uniqueIds(records: { id: string }[]): boolean {
   return new Set(records.map(({ id }) => id)).size === records.length;
@@ -37,9 +44,9 @@ export const householdLedgerSchema = z
     currency,
     // One distinct participant per entry or recurring expense plus the currently enrolled household.
     members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
-    expenses: z.array(expense).max(400).refine(uniqueIds),
-    contributions: z.array(contribution).max(400).refine(uniqueIds),
-    recurring: z.array(recurringExpense).max(50).refine(uniqueIds).optional(),
+    expenses: z.array(householdExpenseSchema).max(400).refine(uniqueIds),
+    contributions: z.array(householdContributionSchema).max(400).refine(uniqueIds),
+    recurring: z.array(householdRecurringExpenseSchema).max(50).refine(uniqueIds).optional(),
   })
   .refine(
     ({ members, expenses, contributions, recurring = [] }) => {
@@ -63,9 +70,26 @@ export const householdLedgerSchema = z
   );
 
 export type HouseholdLedger = z.infer<typeof householdLedgerSchema>;
-export type HouseholdExpense = z.infer<typeof expense>;
-export type HouseholdContribution = z.infer<typeof contribution>;
-export type HouseholdRecurringExpense = z.infer<typeof recurringExpense>;
+export type HouseholdExpense = z.infer<typeof householdExpenseSchema>;
+export type HouseholdContribution = z.infer<typeof householdContributionSchema>;
+export type HouseholdRecurringExpense = z.infer<typeof householdRecurringExpenseSchema>;
+
+export function mergeHouseholdParticipants(
+  ledger: HouseholdLedger,
+  participants: HouseholdParticipants,
+): HouseholdLedger {
+  const [owner] = ledger.members;
+  const active = participants.filter(({ id }) => id !== owner.id).map(({ id, label }) => ({ id, name: label }));
+  const known = new Set([owner.id, ...active.map(({ id }) => id)]);
+  const used = new Set([
+    ...ledger.expenses.map(({ payerId }) => payerId),
+    ...ledger.contributions.map(({ memberId }) => memberId),
+    ...(ledger.recurring ?? []).map(({ payerId }) => payerId),
+  ]);
+  const former = ledger.members.filter(({ id }) => !known.has(id) && used.has(id));
+
+  return { ...ledger, members: [owner, ...active, ...former] };
+}
 
 export function createHouseholdLedger(code: Currency, owner: z.infer<typeof memberSchema>): HouseholdLedger {
   return householdLedgerSchema.parse({ version: 1, currency: code, members: [owner], expenses: [], contributions: [] });
@@ -188,11 +212,11 @@ function changeRecurring(ledger: HouseholdLedger, change: RecurringChange): Hous
 }
 
 export function recurringExpenseDate(month: string, dayOfMonth: number): string {
-  return `${monthSchema.parse(month)}-${String(dayOfMonthSchema.parse(dayOfMonth)).padStart(2, '0')}`;
+  return `${householdMonthSchema.parse(month)}-${String(dayOfMonthSchema.parse(dayOfMonth)).padStart(2, '0')}`;
 }
 
 export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdRecurringExpense[] {
-  const prefix = `${monthSchema.parse(month)}-`;
+  const prefix = `${householdMonthSchema.parse(month)}-`;
   const posted = new Set(
     ledger.expenses.filter((entry) => !entry.voided && entry.date.startsWith(prefix)).map((entry) => entry.recurringId),
   );
@@ -205,7 +229,7 @@ function sum(entries: { amountMinor: string }[]): string {
 }
 
 export function householdMonth(ledger: HouseholdLedger, month: string) {
-  const prefix = `${monthSchema.parse(month)}-`;
+  const prefix = `${householdMonthSchema.parse(month)}-`;
   const active = (entry: { date: string; voided?: boolean }) => entry.date.startsWith(prefix) && !entry.voided;
   const expenses = ledger.expenses.filter(active);
   const contributions = ledger.contributions.filter(active);

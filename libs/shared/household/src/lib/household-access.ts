@@ -4,6 +4,13 @@ import { z } from 'zod';
 export const householdLedgerObjectId = '7fbff843-c5bc-41bd-9800-74f8659ed99e';
 export const householdRoleSchema = z.enum(['owner', 'co-admin', 'member']);
 export const householdLabelSchema = z.string().trim().min(1).max(80);
+export const householdParticipantsSchema = z.array(z.strictObject({ id: z.uuid(), label: householdLabelSchema }));
+export type HouseholdParticipants = z.infer<typeof householdParticipantsSchema>;
+
+export function householdParticipantsBody(csrf: string) {
+  return ['household-participants', 1, csrf];
+}
+
 export const householdInviteSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const householdInviteLinkSchema = z.strictObject({
   tenantId: z.uuid(),

@@ -9,7 +9,7 @@ import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
 import { FileVaultStorage, localHouseholdScope } from './vault-storage';
-import type { Notice, VaultCommand } from './vault-agent';
+import type { Notice, VaultCommand } from './vault-protocol';
 import { requireTerminal, reviewInTerminal, terminalQuestion } from './terminal';
 import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
 

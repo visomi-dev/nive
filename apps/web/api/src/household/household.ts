@@ -1,10 +1,16 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { householdDirectorySchema, householdLedgerObjectId } from '@nive/household/access';
+import {
+  householdDirectorySchema,
+  householdLedgerObjectId,
+  householdParticipantsBody,
+  householdParticipantsSchema,
+} from '@nive/household/access';
 import { persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
   deviceProofMessage,
   keyDomainId,
+  type DeviceAction,
   type DeviceProof,
   type KeyDomain,
   type MembershipRecord,
@@ -19,6 +25,8 @@ import type { Transaction } from '../auth/shared/identity';
 import { requireHouseholdHistoryCapacity } from '../db/device-history';
 import { enrollmentChallenge, publicHash, verifyDeviceProof } from '../db/device-proof';
 import { appendMembership } from '../db/membership';
+import { requireCurrentOperation } from '../db/operation-time';
+import { requireSyncDevice } from '../db/sync-device';
 import { VaultAccess } from '../db/vault-access';
 
 import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
@@ -45,6 +53,9 @@ function householdRole({ tenant, membership, scope }: ScopeAccess) {
 
   return membership.householdRole;
 }
+
+const activeMembers = (tenantId: string) =>
+  and(eq(memberships.tenantId, tenantId), isNull(memberships.revokedAt), isNotNull(memberships.householdRole));
 
 function requireProof(row: Invite): DeviceProof {
   const proof = row.proof;
@@ -142,25 +153,44 @@ export class HouseholdVault {
     this.vault = new VaultAccess(access);
   }
 
+  participants(actor: SessionActor, target: AccessTarget, authorization: DeviceAction, csrf: string) {
+    return this.access.withScope(actor, target, 'read', async (context) => {
+      householdRole(context);
+
+      const { registry, key } = await this.registry(context);
+
+      this.requireReady(registry.phase);
+
+      const { operationId } = authorization;
+
+      requireCurrentOperation(operationId, this.vault.policy(householdDomain));
+
+      await requireSyncDevice(context, key, registry.epoch, {
+        authorization,
+        operationId,
+        body: householdParticipantsBody(csrf),
+      });
+
+      const rows = await context.tx
+        .select({ id: memberships.householdId, label: memberships.householdLabel })
+        .from(memberships)
+        .where(and(activeMembers(target.tenantId), ne(memberships.householdRole, 'owner')))
+        .orderBy(memberships.householdId);
+
+      return householdParticipantsSchema.parse(rows);
+    });
+  }
+
   directory(actor: SessionActor, target: AccessTarget) {
     return this.access.withScope(actor, target, 'read', async (context) => {
       const role = householdRole(context);
       const { tx } = context;
       const rows = await tx
-        .select({
-          id: memberships.householdId,
-          label: memberships.householdLabel,
-          role: memberships.householdRole,
-        })
+        .select({ id: memberships.householdId, label: memberships.householdLabel, role: memberships.householdRole })
         .from(memberships)
-        .where(
-          and(
-            eq(memberships.tenantId, target.tenantId),
-            isNull(memberships.revokedAt),
-            isNotNull(memberships.householdRole),
-          ),
-        )
+        .where(activeMembers(target.tenantId))
         .orderBy(memberships.householdId);
+
       const pending = await (role === 'member'
         ? []
         : tx

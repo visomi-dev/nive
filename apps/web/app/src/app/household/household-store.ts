@@ -1,6 +1,11 @@
 import { Service, computed, inject } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
-import { householdLedgerObjectId, householdLedgerSchema, type HouseholdLedger } from '@nive/household';
+import {
+  householdLedgerObjectId,
+  householdLedgerSchema,
+  mergeHouseholdParticipants,
+  type HouseholdLedger,
+} from '@nive/household';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 
@@ -36,18 +41,10 @@ export class HouseholdStore {
         return stored;
       }
 
-      const active = directory.members.flatMap(({ role, id, label }) =>
-        role !== 'owner' && label ? [{ id, name: label }] : [],
+      return mergeHouseholdParticipants(
+        stored,
+        directory.members.flatMap(({ role, id, label }) => (role !== 'owner' && label ? [{ id, label }] : [])),
       );
-      const known = new Set([stored.members[0].id, ...active.map(({ id }) => id)]);
-      const used = new Set([
-        ...stored.expenses.map(({ payerId }) => payerId),
-        ...stored.contributions.map(({ memberId }) => memberId),
-        ...(stored.recurring ?? []).map(({ payerId }) => payerId),
-      ]);
-      const former = stored.members.filter(({ id }) => !known.has(id) && used.has(id));
-
-      return { ...stored, members: [stored.members[0], ...active, ...former] };
     } catch {
       return null;
     }
