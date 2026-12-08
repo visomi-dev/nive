@@ -5,7 +5,7 @@ import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
 import { financeInput, recoverableHouseholdError } from './finance-errors';
-import { financePlanDigest, isFinanceCommand } from './finance-protocol';
+import { financePlanDigest } from './finance-protocol';
 import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
@@ -31,6 +31,7 @@ import {
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
 const defaultIdle = 15 * 60 * 1000;
+const reconciliationTimeout = 15_000;
 
 export class VaultAgent {
   private custody?: RuntimeCustody;
@@ -73,13 +74,6 @@ export class VaultAgent {
       return { status: 'locked' };
     }
 
-    if ((this.household || isFinanceCommand(value.kind)) && this.reconciliation) {
-      // A WebSocket hint can arrive between consecutive commands from the same client.
-      await this.reconciliation;
-
-      signal.throwIfAborted();
-    }
-
     if (this.operation) {
       throw new Error('busy');
     }
@@ -90,6 +84,13 @@ export class VaultAgent {
     const lifetime = AbortSignal.any([signal, active.signal]);
 
     try {
+      // Finish the in-flight refresh while reserving the next operation for this command.
+      if (this.reconciliation) {
+        await this.reconciliation;
+
+        lifetime.throwIfAborted();
+      }
+
       if (value.kind === 'vault-status' && !this.custody) {
         return { status: this.lockedState() };
       }
@@ -568,42 +569,41 @@ export class VaultAgent {
 
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (this.operation) {
+        if (this.operation || this.reconciliation) {
           schedule(1000);
 
           return;
         }
 
-        const reconciliation = reconcile();
-
-        this.reconciliation = reconciliation;
-        void reconciliation
+        this.reconciliation = reconcile()
+          .catch(() => undefined)
           .finally(() => {
             this.reconciliation = undefined;
-          })
-          .catch(() => undefined);
+          });
       }, delay);
     };
     const reconcile = async () => {
-      const active = new AbortController();
-
-      this.operation = active;
+      const deadline = AbortSignal.timeout(reconciliationTimeout);
+      const lifetime = AbortSignal.any([signal, deadline]);
 
       try {
-        const fresh = await VaultHttp.open(this.credentials, this.origin, signal);
-        const { head } = await this.refresh(fresh, custody, signal);
+        const fresh = await VaultHttp.open(this.credentials, this.origin, lifetime);
+        const { head } = await this.refresh(fresh, custody, lifetime);
 
         if (this.household) {
-          await new VaultLedger(this.storage, custody, head, fresh, signal).sync();
+          await new VaultLedger(this.storage, custody, head, fresh, lifetime).sync();
         }
+
+        lifetime.throwIfAborted();
 
         if (head.pin.epoch !== epoch || !socket?.connected) {
           this.watch(fresh, custody, head.pin.epoch);
         }
       } catch (error) {
-        await this.lockForFailure(error);
+        if (!deadline.aborted || error !== deadline.reason) {
+          await this.lockForFailure(error);
+        }
       } finally {
-        this.operation = undefined;
         schedule(socket?.connected ? 30_000 : 5_000);
       }
     };
