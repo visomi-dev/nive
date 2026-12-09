@@ -351,7 +351,8 @@ export class VaultWorkspace {
   }
 
   private async openSelectedVault(abortSignal: AbortSignal, initialize: boolean, pin?: Uint8Array) {
-    const deferServer = !initialize && !this.available() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
+    const deferServer =
+      !initialize && !this.syncAvailable() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
     const target = this.requiredTarget(deferServer);
 
     const open = () =>
