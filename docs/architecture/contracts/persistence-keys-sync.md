@@ -116,8 +116,8 @@ key scope. Explicit archival reads continue to use their selected historical key
 This requires no local schema migration and does not claim detection after trusted
 local state is erased or lost.
 
-Compacted/expired history continues to return `sync_history_expired`; receiving old
-keys does not reconstruct removed events or authorize resetting a surviving pin.
+Below the compacted floor, an opted-in replica can import [eligible signed state](#authenticated-recovery-after-history-compaction).
+Otherwise the API returns `sync_history_expired`. Historical grants alone cannot replace removed events.
 
 ## Revocation and rotation
 
@@ -305,7 +305,7 @@ does not establish hardware-backed custody on every platform.
 ## Transport and conflict behavior
 
 Inline storage uses private PostgreSQL JSONB ciphertext. With object storage
-configured, Vault Example resources created directly under a tenant can use
+configured, Nive Vault resources created directly under a tenant can use
 private S3-compatible storage for canonical envelopes. PostgreSQL stores the
 object references, and the API checks size, digest and generation on server-side
 reads before returning an envelope. Signed object URLs stay on the server.
@@ -383,14 +383,14 @@ one IndexedDB transaction. Old pins, invalid revisions and concurrent tab update
 fail atomically. Reopening preserves pins and starts without plaintext/key unlock.
 
 The outbox holds a bounded pending encrypted change per stream. Offline/network
-failure preserves it. Retries use identical signed bytes. The entry is deleted only after
-the exact envelope appears in authenticated committed history. Conflicts and
-rotation keep the pending copy for an explicit domain rebase with an unlocked key;
-there is no blind overwrite or cloud merge. The explicit `resolve` port can rebase
-a chosen local version against the current authenticated head/revision, or discard
-that exact pending operation. It rejects stale/wrong-operation decisions. The
-example exposes both choices after a conflict and does not choose automatically. Each scope has its own replica/lock
-lifecycle; corruption of one stream does not authorize discarding others.
+failure preserves it. Retries use identical signed bytes. The replica acknowledges a
+write only after its exact envelope appears in authenticated history. To resolve a
+conflict, `resolve` rebases the chosen local version with an unlocked key against the
+current authenticated head and revision, or discards that exact pending operation.
+It rejects stale or wrong-operation decisions. A verified nonce-budget rotation
+allows [automatic rebase of eligible writes](persistence-v1.md#key-lifecycle-and-nonce-accounting).
+Each scope has its own replica and lock lifecycle, so corruption in one stream
+cannot authorize discarding others.
 
 Locally pinned checkpoints detect rollback relative to that surviving state. Total
 loss of all trusted client state cannot prove server freshness. A restored server
@@ -401,7 +401,7 @@ Current history consumes the configured byte quota along with current ciphertext
 Writes append events; explicit owner-only [maintenance](persistence-retention.md)
 compacts aged inline and object-backed prefixes only through the latest valid signed state
 checkpoint. It retains the floor, current units and tombstone revision fences.
-Object-backed Vault Example workspaces can
+Nive’s object-backed Vault workspaces can
 receive realtime cursor hints after publication. The socket checks current
 session, scope and device authority at subscription and again before each
 delivery. Clients fetch and verify the corresponding history over HTTP.
@@ -449,7 +449,7 @@ pull from that head before atomically committing the snapshot, pulled events,
 tombstone fences and new pin. Pending ciphertext stays in the outbox until the
 user explicitly rebases or discards it.
 
-For a domain configured with a user-held recovery key, the signed membership
+Where user-held recovery identities are enabled, the signed membership
 log proves that the recovered device was enrolled by a recovery identity.
 After recovery and rotation to a new generation it may import a checkpoint
 from an earlier generation whose signer was active at that checkpoint's signed
@@ -474,8 +474,8 @@ An enrolled writer can resume after an authenticated sync verifies history and
 reconciles its reservation counter. User-held recovery grants access to the data
 key separately from signing authority. See the [v1 nonce policy](persistence-v1.md#key-lifecycle-and-nonce-accounting).
 
-Recovery of a data key does not itself grant cloud device-administration authority.
-If every authorized signing identity is lost, a surviving independently encrypted
-custody backup or a product-defined, reviewed recovery authority is required. The
-current synthetic profile chooses neither implicitly. Do not promise full cloud
-write/enrollment recovery from a resource recovery wrapper alone.
+A data-key-only wrapper restores decryption access. Cloud device enrollment
+after total signing-device loss requires surviving signing custody or an
+enrolled recovery identity. The inline fixture uses `recovery: none`. Nive’s
+backed Vault enrolls a recovery identity and gives its owner a
+[bearer recovery file](../../vault.md#recovery-revocation-and-deletion).

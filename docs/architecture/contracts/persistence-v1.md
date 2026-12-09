@@ -405,9 +405,9 @@ budget. A successful rebase counts once for the newly accepted envelope.
 After the limit, the server returns HTTP 409 `nonce_budget_exhausted` on new
 pushes in that generation. An authorized device uses the signed rotation flow
 to deliver a fresh key to the current roster. Rotation atomically resets the
-generation's admission count. The web client rebases rejected ciphertext under
-the new key when its expected unit revision still matches the verified replica.
-Concurrent edits use the existing conflict flow.
+generation's admission count. After verifying a budget-driven rotation, the Nive web
+client can automatically reseal a pending write under the new key if its expected
+revision still matches the verified replica and the outbox permits automatic replacement.
 
 An opt-in v1 pull adds `writerState: true` to the request and appends the literal
 `"writer-state"` after the CSRF field in the signed pull tuple. Its response
@@ -442,11 +442,11 @@ No server decryption or domain merge occurs. [`BackupPayloads.read`][backup-payl
 The web replica verifies contextual AEAD, predecessor/hash order and surviving
 local pins, then commits ciphertext/revisions/pins atomically. The shared page
 verifier accepts a runtime SHA-256 digest and an envelope authentication callback.
-Its encrypted outbox
-survives offline/conflict/ack loss and is removed only after the exact envelope
-appears in authenticated history. Explicit client/user conflict resolution can
-rebase into a fresh nonce/revision/head or discard that exact pending operation;
-retry logic never chooses automatically.
+The encrypted outbox survives offline, conflict and acknowledgement loss. The replica
+acknowledges a write only after the exact envelope appears in authenticated history.
+Retries preserve the original signed bytes. Conflict resolution requires an explicit
+choice to rebase with a fresh nonce, revision and head, or discard that operation.
+After a [verified nonce-budget rotation](#key-lifecycle-and-nonce-accounting), the Nive web client can automatically rebase an eligible pending write.
 
 A surviving device can reconnect after rotation with a write encrypted for the
 previous generation. The API rejects those original bytes with HTTP 409
@@ -492,11 +492,11 @@ execute lifecycle/two-client tests on real runtimes. Swift, Kotlin and desktop
 applications do not exist in this repository and remain unimplemented/unverified.
 No new native applications are implicitly included in the web port.
 
-Recovery of a data key does not itself grant cloud device-administration authority.
-If every authorized signing identity is lost, a surviving independently encrypted
-custody backup or a product-defined, reviewed recovery authority is required. The
-current synthetic profile chooses neither implicitly. Do not promise full cloud
-write/enrollment recovery from a resource recovery wrapper alone.
+A data-key-only recovery wrapper restores decryption access. Cloud device
+enrollment after total signing-device loss requires surviving signing custody
+or an enrolled recovery identity. The synthetic inline fixture uses
+`recovery: none`. Nive’s backed Vault enrolls a separate recovery identity
+and gives its owner a [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
 
 [crypto-contract]: ../../../libs/shared/db/src/lib/crypto-contract.ts
 [device-contract]: ../../../libs/shared/db/src/lib/device-contract.ts

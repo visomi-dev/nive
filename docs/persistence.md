@@ -9,6 +9,7 @@ a production enablement checklist that has already been completed. Start with th
 [current test evidence](reviews/persistence-milestone.md).
 
 See the [Vault guide](vault.md) for browser flows, storage requirements, and restore boundaries.
+The [independent Vault cryptographic review package](reviews/crypto-review-package.md) covers the protocol, Nive client flows and open release questions.
 
 ## Choose domains before composing a product
 
