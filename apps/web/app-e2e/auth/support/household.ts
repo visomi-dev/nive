@@ -31,7 +31,7 @@ export async function openHousehold(page: Page, pin: string) {
 export async function addExpense(page: Page, description: string, participant?: string) {
   const add = page.getByRole('button', { name: 'Add expense' });
 
-  await expect(add).toBeEnabled();
+  await expect(add).toBeEnabled(householdSync);
 
   await add.click();
 
@@ -45,7 +45,7 @@ export async function addExpense(page: Page, description: string, participant?: 
 
   const save = page.getByRole('button', { name: 'Save entry' });
 
-  await expect(save).toBeEnabled();
+  await expect(save).toBeEnabled(householdSync);
 
   await save.click();
 

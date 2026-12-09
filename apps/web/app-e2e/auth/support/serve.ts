@@ -12,6 +12,8 @@ import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 
+import { authFixtureSessionSecret } from './auth-fixture-config';
+
 const noop = () => undefined;
 
 async function serve(): Promise<void> {
@@ -161,7 +163,7 @@ async function serve(): Promise<void> {
         REALTIME_REDIS_URL: '',
         AUTH_ORIGIN: `http://localhost:${ports.e2eAuth}`,
         AUTH_RP_ID: 'localhost',
-        SESSION_SECRET: 'synthetic-auth-ui-session-secret-32-bytes',
+        SESSION_SECRET: authFixtureSessionSecret,
         AUTH_TRUST_PROXY: '127.0.0.1',
         GOOGLE_AUTH_CLIENT_ID: '',
         AUTH_TOTP_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
