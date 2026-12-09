@@ -78,7 +78,15 @@ async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void>
 
   await ensureAppWorkerControlsPage(page, locale);
 
-  // The worker claims clients before Angular completes its asset prefetch.
+  // A controlled asset request waits for Angular's initial localhost prefetch.
+  const shellReady = await page.evaluate(async (url) => {
+    const response = await fetch(url);
+
+    return response.ok;
+  }, new URL('index.csr.html', root).href);
+
+  expect(shellReady).toBe(true);
+
   await expect
     .poll(() =>
       page.evaluate(async (files) => {
@@ -251,6 +259,9 @@ test(
     await expect(expense).toContainText('24.63');
 
     await expect(vaultSync(page)).toHaveText('Waiting for backup');
+
+    // Unlock returns focus to the vault control and can scroll it into view.
+    await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeFocused();
 
     await expense.getByRole('button', { name: 'Edit', exact: true }).click();
 
