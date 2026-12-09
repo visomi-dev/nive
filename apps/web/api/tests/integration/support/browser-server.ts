@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import express from 'express';
@@ -64,6 +65,23 @@ async function compileBrowserClient(): Promise<string> {
   }
 
   return chunk.code;
+}
+
+async function navigateToFixture(page: Page, url: string): Promise<void> {
+  // CI container startup can change host network interfaces and abort Chromium navigation.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await page.goto(url);
+
+      return;
+    } catch (error) {
+      if (attempt === 3 || !(error instanceof Error && /\bnet::ERR_NETWORK_CHANGED\b/.test(error.message))) {
+        throw error;
+      }
+
+      await delay(50 * attempt);
+    }
+  }
 }
 
 /** Test-only same-origin host with the real authenticated API and private PostgreSQL adapter. */
@@ -150,7 +168,7 @@ export async function browserServer(observability?: Observability) {
       });
 
       try {
-        await page.goto(origin);
+        await navigateToFixture(page, origin);
 
         await page.waitForFunction(() => Boolean((globalThis as FixtureHost).modules), undefined, { polling: 100 });
       } catch (error) {
