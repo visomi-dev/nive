@@ -59,17 +59,31 @@ async function startVault(page: Page, usePasskey: boolean) {
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-  if (usePasskey) {
-    await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
-  } else {
+  if (!usePasskey) {
     await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
 
     await localPin(page).fill(pin);
 
     await confirmPin(page).fill(pin);
-
-    await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
   }
+
+  const setup = page.getByRole('button', {
+    name: usePasskey ? 'Set up with a passkey' : 'Set up with PIN',
+    exact: true,
+  });
+  let challenges = 0;
+  const [challenge] = await Promise.all([
+    // Setup requests the primary device challenge first, then the recovery challenge.
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        new URL(response.url()).pathname.endsWith('/domains/private-resources/devices/request') &&
+        (!response.ok() || ++challenges === 2),
+    ),
+    setup.click(),
+  ]);
+
+  expect(challenge.ok(), `Vault setup challenge returned HTTP ${challenge.status()}`).toBe(true);
 
   return email;
 }

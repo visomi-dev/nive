@@ -163,9 +163,12 @@ test(
       );
     });
 
-    const email = await signup(page);
+    // Angular blocks the first controlled asset requests on localhost until the shell is prefetched.
+    await page.goto('/app/en/auth/sign-up/password');
 
     await expectCachedShell(page, 'en');
+
+    const email = await signup(page);
 
     await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
@@ -353,9 +356,11 @@ test(
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    await signup(page);
+    await page.goto('/app/en/auth/sign-up/password');
 
     await expectCachedShell(page, 'en');
+
+    await signup(page);
 
     await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
 

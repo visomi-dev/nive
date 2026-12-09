@@ -661,6 +661,40 @@ it.each(['passkey-prf', 'pin-argon2id'] as const)(
   },
 );
 
+it('opens an enrolled PIN vault locally when the browser goes offline with a full session', async () => {
+  const f = fixture(undefined, 'unavailable', false);
+
+  f.privateResource.vault.localLatestBinding.mockResolvedValue({
+    key: { ...vaultLocalKey(a), generation: 1 },
+    ownerId: '77777777-7777-4777-8777-777777777777',
+    deviceId: a.objectId,
+    method: 'pin-argon2id',
+    methodId: 'A'.repeat(43),
+    origin: document.location.origin,
+  });
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+  window.dispatchEvent(new Event('offline'));
+
+  page.pinDraft.set('048261');
+
+  await page.unlockWithPin();
+
+  expect(f.privateResource.unlock).toHaveBeenCalledExactlyOnceWith(
+    a,
+    document.location.hostname,
+    false,
+    expect.anything(),
+    {
+      mode: 'local',
+      method: 'pin-argon2id',
+    },
+  );
+});
+
 it('refreshes the ledger signal when the workspace reconciles a remote cursor hint', async () => {
   const f = fixture();
   const harness = await RouterTestingHarness.create();
