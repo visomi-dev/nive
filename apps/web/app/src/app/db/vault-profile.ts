@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Service, inject, signal } from '@angular/core';
 
 import { DatabaseHttp } from '../shared/db/http';
+import { retryVaultRequest } from '../shared/db/vault-retry';
 
 import { readVaultProfile } from './vault-contracts';
 
@@ -22,20 +23,22 @@ export class VaultProfile {
   hydrate() {
     const { signal: abortSignal } = this.controller;
 
-    const request = this.api.vault('/policy', undefined, abortSignal).then((raw) => {
-      abortSignal.throwIfAborted();
-      const profile = this.parse(raw);
+    const request = retryVaultRequest(() => this.api.vault('/policy', undefined, abortSignal), abortSignal).then(
+      (raw) => {
+        abortSignal.throwIfAborted();
+        const profile = this.parse(raw);
 
-      this.value.set(profile);
+        this.value.set(profile);
 
-      try {
-        this.document.defaultView?.localStorage.setItem(rpIdKey, profile.rpId);
-      } catch {
-        // Offline unlock can still use the current hostname as its RP ID.
-      }
+        try {
+          this.document.defaultView?.localStorage.setItem(rpIdKey, profile.rpId);
+        } catch {
+          // Offline unlock can still use the current hostname as its RP ID.
+        }
 
-      return profile;
-    });
+        return profile;
+      },
+    );
 
     // A workspace with verified local PIN custody can proceed while this request settles.
     void request.catch(() => {

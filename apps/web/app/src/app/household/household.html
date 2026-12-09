@@ -102,6 +102,8 @@
       [ledgerReady]="!!store.ledger()"
       [ownerLabel]="store.ledger()?.members?.[0]?.name ?? defaultOwner"
     />
+  } @else if (workspace.awaitingHouseholdVerification()) {
+    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
   } @else if (workspace.enrolled() && workspace.hasBinding()) {
     <app-vault-unlock [embedded]="true" />
   } @else if (workspace.enrolled()) {

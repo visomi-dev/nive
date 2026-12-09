@@ -27,6 +27,7 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
+import { retryVaultRequest } from '../shared/db/vault-retry';
 
 import { rosterSchema } from './vault-contracts';
 
@@ -374,7 +375,7 @@ async function fetchMembership(
     signal: AbortSignal;
   },
 ): Promise<CheckedMembership> {
-  const response = await api.vault(`${path}/devices`, undefined, signal);
+  const response = await retryVaultRequest(() => api.vault(`${path}/devices`, undefined, signal), signal);
   const registry = rosterSchema.parse(response);
   const verified = await checkMembership(registry, binding.ownerId, storage, expected);
 

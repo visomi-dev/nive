@@ -93,6 +93,27 @@ export class VaultWorkspace {
     () => this.networkAuthorized() && Boolean(this.privateResource.membership()),
   );
 
+  readonly vaultReady = computed(
+    () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
+  );
+  readonly busy = computed(() => this.busyState() !== null);
+
+  readonly vault = this.privateResource.vault;
+  readonly awaitingHouseholdVerification = computed(() => {
+    const binding = this.binding();
+
+    return (
+      this.household &&
+      !this.vaultReady() &&
+      this.enrolled() &&
+      Boolean(binding && this.vault.canResume(binding)) &&
+      (this.busy() || this.syncStatus.phase() === 'retry')
+    );
+  });
+  private readonly canSync = computed(
+    () => this.vaultReady() || (this.awaitingHouseholdVerification() && this.privateResource.ready()),
+  );
+
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
   private readonly personal = this.route.snapshot.data['personalVault'] === true;
   private readonly ownerId = localVaultOwner(this.session, this.offlinePersonal);
@@ -107,12 +128,8 @@ export class VaultWorkspace {
   readonly pinConfirmation = signal('');
 
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
-  readonly busy = computed(() => this.busyState() !== null);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
-  readonly vaultReady = computed(
-    () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
-  );
   readonly canWriteObject = computed(() => {
     const resource = this.privateResource;
     const editable = !resource.pending() || (!this.networkAuthorized() && resource.object()?.draft);
@@ -145,7 +162,6 @@ export class VaultWorkspace {
   );
 
   readonly backedSample = true;
-  readonly vault = this.privateResource.vault;
   readonly hasAlternate = this.alternate.asReadonly();
   readonly deleting = this.workspaceDirectory.deleting;
   readonly recoveryPin = this.privateResource.recovery.pin;
@@ -326,7 +342,7 @@ export class VaultWorkspace {
 
   private readonly checkBackup = () => {
     this.syncStatus.refreshNetworkState();
-    this.watchCursor.set(this.vaultReady() ? 0 : null);
+    this.watchCursor.set(this.canSync() ? 0 : null);
   };
 
   private clearPinInputs(): void {
@@ -338,18 +354,21 @@ export class VaultWorkspace {
     const deferServer = !initialize && !this.available() && this.canUnlockLocally(Boolean(pin) && this.retainedPin());
     const target = this.requiredTarget(deferServer);
 
-    await openVaultBinding({
-      resource: this.privateResource,
-      target,
-      rpId: this.rpId(),
-      initialize,
-      backed: true,
-      deferServer,
-      pin,
-      refresh: () => this.loadBinding(target, abortSignal, deferServer),
-      current: () => this.current(abortSignal),
-      unsupportedPrf: () => this.capabilities.unavailable(),
-    });
+    const open = () =>
+      openVaultBinding({
+        resource: this.privateResource,
+        target,
+        rpId: this.rpId(),
+        initialize,
+        backed: true,
+        deferServer,
+        pin,
+        refresh: () => this.loadBinding(target, abortSignal, deferServer),
+        current: () => this.current(abortSignal),
+        unsupportedPrf: () => this.capabilities.unavailable(),
+      });
+
+    await (this.household && !initialize ? this.trackSync(open, abortSignal) : open());
 
     if (deferServer) {
       this.checkBackup();
@@ -376,7 +395,7 @@ export class VaultWorkspace {
   private trackSync(work: () => Promise<void>, abortSignal: AbortSignal): Promise<void> {
     return this.syncStatus.track(work, {
       current: () => this.current(abortSignal),
-      ready: this.vaultReady,
+      ready: this.privateResource.ready,
       synchronized: this.privateResource.synchronized,
       conflict: this.privateResource.conflict,
       retry: this.checkBackup,
@@ -582,8 +601,10 @@ export class VaultWorkspace {
 
   private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {
     const deferServer = !this.available();
+    const resume = () => this.privateResource.resume(target, binding, this.rpId(), deferServer);
+    const warm = (this.household || this.personal) && this.vault.canResume(binding);
 
-    await this.privateResource.resume(target, binding, this.rpId(), deferServer);
+    await (warm ? this.trackSync(resume, abortSignal) : resume());
 
     this.current(abortSignal);
 
@@ -599,7 +620,9 @@ export class VaultWorkspace {
     if (ready) {
       this.syncStatus.setPending(this.privateResource.pending());
     } else {
-      this.syncStatus.reset();
+      if (!this.awaitingHouseholdVerification()) {
+        this.syncStatus.reset();
+      }
 
       // A locked vault can switch to the unlock view while a failed network request settles.
       if (this.busyState() === 'background' && !this.vault.ready()) {
@@ -662,7 +685,7 @@ export class VaultWorkspace {
     if (
       hint !== null &&
       this.syncAvailable() &&
-      this.vaultReady() &&
+      this.canSync() &&
       !onUnlockPage &&
       !syncBlocked &&
       (backupCheck || !this.privateResource.pending())

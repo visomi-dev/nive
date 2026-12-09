@@ -110,7 +110,13 @@ async function fixtureMembership(binding: WrappingContext) {
   };
 }
 
-async function fixture(generation = 1, schemaVersion = 1, backedSample = false, lostBootstrapReply = false) {
+async function fixture(
+  generation = 1,
+  schemaVersion = 1,
+  backedSample = false,
+  lostBootstrapReply = false,
+  routeData: { householdVault?: boolean; offlinePersonal?: boolean } = {},
+) {
   const target = {
     tenantId: '11111111-1111-4111-8111-111111111111',
     scopeId: '22222222-2222-4222-8222-222222222222',
@@ -234,6 +240,8 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
     }),
   };
 
+  const session = new AbortController();
+
   TestBed.configureTestingModule({
     providers: [
       VaultResource,
@@ -243,12 +251,12 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
           user: signal({ id: binding.ownerId }),
           full: signal(true),
           operationVersion: signal(0),
-          cancellation: () => new AbortController().signal,
+          cancellation: () => session.signal,
           token: async () => 'synthetic-csrf',
         },
       },
       { provide: DOCUMENT, useValue: { defaultView: { crypto, indexedDB: {} } } },
-      { provide: ActivatedRoute, useValue: { snapshot: { data: { backedSample } } } },
+      { provide: ActivatedRoute, useValue: { snapshot: { data: { backedSample, ...routeData } } } },
       { provide: DatabaseHttp, useValue: api },
       { provide: AuthHttp, useValue: {} },
       { provide: VaultSession, useValue: vault },
@@ -301,20 +309,84 @@ it('promotes a staged bootstrap pin after a lost reply and reuses it for the ope
   expect(f.api.vault).not.toHaveBeenCalled();
 });
 
-it('keeps the retained PIN vault open when the signed membership refresh is throttled', async () => {
+it('keeps the retained PIN vault open while retrying signed membership verification', async () => {
   const f = await fixture(1, 1, true);
+
+  vi.useFakeTimers();
   const pin = new TextEncoder().encode('012345');
   const local = { ...f.binding, method: 'pin-argon2id' as const, methodId: 'A'.repeat(43) };
 
   f.vault.localLatestBinding.mockResolvedValue(local);
   f.api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 429 }));
 
-  await f.resource.unlock(f.target, 'synthetic.example.test', false, pin);
+  const opened = f.resource.unlock(f.target, 'synthetic.example.test', false, pin);
+
+  await vi.waitFor(() => expect(f.api.vault).toHaveBeenCalledOnce());
 
   expect(f.vault.lockContext).not.toHaveBeenCalled();
-  expect(f.api.vault).toHaveBeenCalledOnce();
   expect(f.resource.membership()).toBeNull();
   expect(f.commit).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(60_000);
+
+  await opened;
+
+  expect(f.api.vault).toHaveBeenCalledTimes(2);
+  expect(f.resource.membership()).not.toBeNull();
+});
+
+it.each([
+  { status: 429, delay: 60_000, retryAfter: '60' },
+  { status: 503, delay: 1_000, retryAfter: '' },
+  { status: 0, delay: 1_000, retryAfter: '' },
+])('keeps Household custody open after HTTP $status and verifies on retry', async ({ status, delay, retryAfter }) => {
+  const f = await fixture(1, 1, true, false, { householdVault: true });
+
+  vi.useFakeTimers();
+  let started!: () => void;
+  const requested = new Promise<void>((resolve) => (started = resolve));
+
+  f.api.vault.mockImplementationOnce(async () => {
+    started();
+
+    return Promise.reject(new HttpErrorResponse({ status, headers: new HttpHeaders({ 'Retry-After': retryAfter }) }));
+  });
+
+  const resumed = f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  await requested;
+
+  await vi.advanceTimersByTimeAsync(delay - 1);
+
+  expect(f.api.vault).toHaveBeenCalledOnce();
+  expect(f.resource.ready()).toBe(true);
+  expect(f.resource.membership()).toBeNull();
+  expect(f.vault.release).not.toHaveBeenCalled();
+  expect(f.vault.lockContext).not.toHaveBeenCalled();
+
+  await vi.advanceTimersByTimeAsync(1);
+
+  await resumed;
+
+  await f.resource.synchronize(f.target, false);
+
+  expect(f.api.vault.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['devices', 'devices', 'pull']);
+  expect(f.resource.object()?.text).toBe('Synthetic object');
+  expect(f.resource.synchronized()).toBe(true);
+});
+
+it('locks Household custody immediately when the server denies membership access', async () => {
+  const f = await fixture(1, 1, true, false, { householdVault: true });
+
+  f.api.vault.mockRejectedValueOnce(new HttpErrorResponse({ status: 403 }));
+
+  await expect(f.resource.resume(f.target, f.binding, 'synthetic.example.test')).rejects.toMatchObject({
+    status: 403,
+  });
+
+  expect(f.api.vault).toHaveBeenCalledOnce();
+  expect(f.vault.lockContext).toHaveBeenCalledWith(f.binding);
+  expect(f.resource.object()).toBeNull();
 });
 
 it('restores the retained PIN vault locally and verifies membership on the first authorized sync', async () => {
@@ -591,6 +663,29 @@ it('restores an already opened local scope for its new view with a membership re
   f.resource.close();
   expect(f.vault.lock).not.toHaveBeenCalled();
   expect(f.storage.close).toHaveBeenCalled();
+});
+
+it('reuses a freshly verified Personal membership on warm resume and refreshes it after expiry', async () => {
+  const f = await fixture(1, 1, true, false, { offlinePersonal: true });
+  const time = vi.spyOn(Date, 'now');
+  const checkedAt = Date.now();
+
+  time.mockReturnValue(checkedAt);
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  time.mockReturnValue(checkedAt + 1_000);
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  expect(f.api.vault).toHaveBeenCalledOnce();
+  expect(f.resource.membership()?.registry.epoch).toBe(4);
+
+  time.mockReturnValue(checkedAt + 10_000);
+
+  await f.resource.resume(f.target, f.binding, 'synthetic.example.test');
+
+  expect(f.api.vault).toHaveBeenCalledTimes(2);
 });
 
 it('rejects a late navigation resume before it can replace the target or reconnect custody', async () => {
