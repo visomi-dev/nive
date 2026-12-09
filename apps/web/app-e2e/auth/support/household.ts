@@ -29,7 +29,11 @@ export async function openHousehold(page: Page, pin: string) {
 }
 
 export async function addExpense(page: Page, description: string, participant?: string) {
-  await page.getByRole('button', { name: 'Add expense' }).click();
+  const add = page.getByRole('button', { name: 'Add expense' });
+
+  await expect(add).toBeEnabled();
+
+  await add.click();
 
   if (participant) {
     await page.getByLabel('Paid by').selectOption({ label: participant });
@@ -40,6 +44,8 @@ export async function addExpense(page: Page, description: string, participant?: 
   await page.getByLabel('Description', { exact: true }).fill(description);
 
   const save = page.getByRole('button', { name: 'Save entry' });
+
+  await expect(save).toBeEnabled();
 
   await save.click();
 
