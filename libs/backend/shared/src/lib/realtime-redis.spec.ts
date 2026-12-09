@@ -35,7 +35,12 @@ it('accepts Redis URLs, validates messages and separates subscriber from publish
   const onError = vi.fn();
   const transport = createRedisRealtimeTransport('rediss://synthetic', onError);
   const event = { kind: 'session', id: 'synthetic-session' } as const;
-  const vault = { kind: 'vault', id: '70faeda9-6ad6-4510-829e-dbfbb22346d0', cursor: 5 } as const;
+  const vault = {
+    kind: 'vault',
+    id: '70faeda9-6ad6-4510-829e-dbfbb22346d0',
+    domain: 'private-resources',
+    cursor: 5,
+  } as const;
   const membership = { ...vault, cursor: 0 };
   const receive = vi.fn().mockResolvedValue(undefined).mockRejectedValueOnce(new Error('synthetic'));
 
@@ -61,6 +66,7 @@ it('accepts Redis URLs, validates messages and separates subscriber from publish
     'invalid-json',
     '{"kind":"unknown"}',
     JSON.stringify({ ...vault, cursor: -1 }),
+    JSON.stringify({ ...vault, domain: 'Invalid' }),
     JSON.stringify({ ...vault, extra: 'rejected' }),
     JSON.stringify(event),
     JSON.stringify(vault),

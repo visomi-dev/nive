@@ -14,6 +14,8 @@ import {
   syncReadSchema,
   syncPageSchema,
   syncHeadSchema,
+  syncRecoverySchema,
+  syncStateProofSchema,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -193,7 +195,16 @@ export const vaultContracts = {
     operationId: 'vault_sync_pull',
     summary: 'Read a bounded ciphertext event page after a pinned checkpoint',
     request: z.object({ params, body: syncReadSchema }),
-    responses: response(syncPageSchema),
+    responses: response(z.union([syncPageSchema, syncRecoverySchema])),
+  }),
+  checkpoint: defineRoute({
+    ...base,
+    method: 'post',
+    path: `${path}/sync/checkpoint`,
+    operationId: 'vault_sync_checkpoint',
+    summary: 'Publish a signed checkpoint for the current inline ciphertext state',
+    request: z.object({ params, body: syncStateProofSchema }),
+    responses: response(syncHeadSchema),
   }),
   push: defineRoute({
     ...base,

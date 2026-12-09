@@ -15,6 +15,7 @@ import {
   membershipHead,
   push,
   request,
+  signedPull,
   transition,
   vaultBase,
 } from './support/vault';
@@ -51,10 +52,15 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
 
     expect(roster.status).toBe(200);
     expect(roster.body).toMatchObject({ epoch: 1, devices: [{ id: device.id }] });
-    const empty = await f.owner.call(`${vaultBase(f.target)}/sync/pull`, 'POST', {
-      protocol: 1,
-      head: { cursor: 0, checkpoint: null },
+    const path = `${vaultBase(f.target)}/sync/pull`;
+    const read = { protocol: 1, head: { cursor: 0, checkpoint: null } };
+
+    await expect(f.owner.call(path, 'POST', read)).resolves.toMatchObject({
+      status: 403,
+      body: { error: 'device_approval_required' },
     });
+
+    const empty = await f.owner.call(path, 'POST', signedPull(f.owner.browserAuth.csrf, device, proof.key));
 
     expect(empty.status).toBe(200);
     expect(empty.body).toMatchObject({ events: [], more: false, head: { cursor: 0, checkpoint: null } });
@@ -194,30 +200,46 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     const deleted = await f.owner.call(`${path}/push`, 'POST', tombstone);
 
     expect(deleted.status).toBe(200);
-    const page = await f.owner.call(`${path}/pull`, 'POST', {
-      protocol: 1,
-      head: { cursor: 0, checkpoint: null },
-      limit: 1,
-    });
+    const page = await f.owner.call(
+      `${path}/pull`,
+      'POST',
+      signedPull(f.owner.browserAuth.csrf, first, key.key, {
+        protocol: 1,
+        head: { cursor: 0, checkpoint: null },
+        limit: 1,
+      }),
+    );
 
     expect(page.status).toBe(200);
     expect(page.body).toMatchObject({ more: true, events: [{ cursor: 1 }] });
-    const next = await f.owner.call(`${path}/pull`, 'POST', { protocol: 1, head });
+    const next = await f.owner.call(
+      `${path}/pull`,
+      'POST',
+      signedPull(f.owner.browserAuth.csrf, first, key.key, { protocol: 1, head }),
+    );
 
     expect(next.body).toMatchObject({
       more: false,
       events: [{ cursor: 2, envelope: { context: { kind: 'tombstone' } } }],
     });
-    const rollback = await f.owner.call(`${path}/pull`, 'POST', {
-      protocol: 1,
-      head: { cursor: 3, checkpoint: head.checkpoint },
-    });
+    const rollback = await f.owner.call(
+      `${path}/pull`,
+      'POST',
+      signedPull(f.owner.browserAuth.csrf, first, key.key, {
+        protocol: 1,
+        head: { cursor: 3, checkpoint: head.checkpoint },
+      }),
+    );
 
     expect(rollback.status).toBe(409);
-    const forged = await f.owner.call(`${path}/pull`, 'POST', {
-      protocol: 1,
-      head: { cursor: 1, checkpoint: Buffer.alloc(32).toString('base64url') },
-    });
+    const forged = await f.owner.call(
+      `${path}/pull`,
+      'POST',
+      signedPull(f.owner.browserAuth.csrf, first, key.key, {
+        protocol: 1,
+        head: { cursor: 1, checkpoint: Buffer.alloc(32).toString('base64url') },
+      }),
+    );
 
     expect(forged.status).toBe(409);
     const [stored] = await resource.db
@@ -279,7 +301,8 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
     expect(retried.status).toBe(200);
     expect(retried.body).toEqual({ ...head, protocol: 1 });
 
-    const page = await f.owner.call(`${path}/pull`, 'POST', { protocols: [2, 1], head: outbox.head });
+    const read = signedPull(f.owner.browserAuth.csrf, device, proof.key, { protocols: [2, 1], head: outbox.head });
+    const page = await f.owner.call(`${path}/pull`, 'POST', read);
 
     expect(page.status).toBe(200);
     expect(page.body).toMatchObject({

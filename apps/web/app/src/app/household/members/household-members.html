@@ -92,7 +92,7 @@
         appUI
         type="button"
         class="w-fit"
-        [disabled]="workspace.busy()"
+        [disabled]="workspace.interactiveBusy()"
         (click)="workspace.enrollRecovery()"
         i18n="@@householdRecoverySetup"
       >

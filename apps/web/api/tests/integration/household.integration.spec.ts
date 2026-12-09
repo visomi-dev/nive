@@ -220,7 +220,11 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     operationId: createOperationId(crypto),
   });
 
-  await expect(authRuntime.realtime.watchVault(session, watch)).resolves.toBe(target.scopeId);
+  await expect(authRuntime.realtime.watchVault(session, watch)).resolves.toEqual({
+    scopeId: target.scopeId,
+    keyScopeId: target.scopeId,
+    domain: 'private-resources',
+  });
 
   const stale = push(added.device, added.proof, {
     id: householdLedgerObjectId,
@@ -321,7 +325,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     body: { phase: 'rotating' },
   });
 
-  expect(vaultNotice).toHaveBeenCalledWith(target.scopeId, 0);
+  expect(vaultNotice).toHaveBeenCalledWith(target.scopeId, 'private-resources', 0);
 
   await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject({
     status: 409,

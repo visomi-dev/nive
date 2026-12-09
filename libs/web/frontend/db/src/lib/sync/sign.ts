@@ -3,6 +3,7 @@ import {
   syncWriteBody,
   syncWriteSchema,
   type DataEnvelope,
+  type CryptoScope,
   type SyncHead,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -25,13 +26,29 @@ export async function signSyncWrite(
     head: { cursor, checkpoint },
     envelope,
   });
-  const authorization = await signSyncRequest({ crypto, binding, custody }, epoch, body, current, operationId);
+  const authorization = await signSyncRequest(
+    { crypto, binding, custody, target: envelope.context.target },
+    epoch,
+    body,
+    current,
+    operationId,
+  );
 
   return syncWriteSchema.parse({ ...body, authorization });
 }
 
 export async function signSyncRequest(
-  { crypto, binding, custody }: { crypto: Crypto; binding: WrappingContext; custody: Pick<DeviceCustody, 'sign'> },
+  {
+    crypto,
+    binding,
+    custody,
+    target = binding.key.scope,
+  }: {
+    crypto: Crypto;
+    binding: WrappingContext;
+    custody: Pick<DeviceCustody, 'sign'>;
+    target?: CryptoScope;
+  },
   epoch: number,
   body: unknown,
   current: () => void,
@@ -42,6 +59,7 @@ export async function signSyncRequest(
   current();
   const proof = await custody.sign({
     key: binding.key,
+    target,
     deviceId: binding.deviceId,
     epoch,
     operationId,

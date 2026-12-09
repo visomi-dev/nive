@@ -27,14 +27,23 @@ current authorized device's signature, current sharing authority, recipient
 membership/grant, and an individually contextualized encrypted delivery. The
 server validates proof and binding but never constructs or unwraps that delivery.
 
-Sync actions sign the product, domain, key scope and generation, signer device,
-random operation ID, current roster epoch, and SHA-256 of the canonical
-action body. `deviceActionMessage` is the
-signed array encoding. Writes hash
-`{protocol, operationId, expectedRevision, head, envelope}` in that field order.
-Backed pulls and notification subscriptions sign distinct messages bound to the
-session. Epoch and generation mismatches reject replay. The API checks current
-authority under the same tenant lock as the operation.
+Sync actions sign the product, domain, key scope and generation, exact authorized
+target, signer device, operation ID, current roster epoch, and SHA-256 of the
+canonical action body. `deviceActionMessage` defines the version 2 signed array.
+Writes hash `{protocol, operationId, expectedRevision, head, envelope}` in that
+field order. Pulls and notification subscriptions sign distinct messages bound
+to the session. An inherited tenant or group key can serve more than one stream,
+and each proof is valid only for its signed target and domain.
+
+Inline and object-backed storage share the same scope policy, current device,
+and request proof checks. The API rechecks object-backed pulls after fetching
+ciphertext and rechecks each watch before delivering a cursor. Realtime cursors
+are routed by stream target and domain. A zero cursor signals reconciliation for
+the affected membership or target. Pulls may continue during rotation for
+devices that remain current. Pushes and watches require a ready key scope.
+Encrypted key delivery checks the same current recipient status at its key
+scope and returns the current signed membership record containing that
+recipient's encrypted grant.
 
 Recipient fingerprints cover the full enrollment message. Backed Vault
 review links use a single 8-digit code and OPAQUE. The recipient is the OPAQUE
@@ -311,13 +320,16 @@ encrypted records, events, snapshots and tombstones. Domain merge is client-owne
 
 Both peers currently support only protocol `1` and require a minimum of `1`.
 For `POST …/sync/pull`, the client sends `protocols` with its head and optional
-limit. A legacy request supplies `protocol: 1` as an implicit singleton offer.
+limit and a current device proof. A singleton request supplies `protocol: 1`
+as an implicit offer.
 The server chooses the highest common version at or above its minimum and
 returns it as `protocol` on the page. The client checks the selection against
 its offer and minimum before using the page. Offers contain 1–16 positive safe
-integers. Order and duplicates have no effect on selection. A backed pull signs
-`["pull", protocols, cursor, checkpoint, limit, csrf]` using the literal offered
-array. Legacy backed pulls keep the numeric protocol in that array position.
+integers. Order and duplicates have no effect on selection. All pulls sign
+`["pull", offer, cursor, checkpoint, limit, csrf]` using the literal offered
+array or the numeric singleton offer. The ordered optional suffixes for writer
+state and signed state checkpoints are specified in the
+[v1 wire contract](persistence-v1.md#signed-state-checkpoints).
 
 For `POST …/sync/push`, the signed body already contains its `protocol`.
 A negotiated request adds `protocols` as transport metadata outside the signed
@@ -327,20 +339,28 @@ The negotiated receipt adds the selected `protocol` to the original cursor and
 checkpoint. A legacy push without an offer keeps the original receipt shape and
 implicitly uses v1. The browser offers only the version already signed in its
 pending operation and requires a matching receipt before pulling history.
-The personal runtime continues to use the legacy v1 forms.
-Stored outboxes, v1 signed body bytes, idempotency fingerprints and data-envelope
-bytes stay compatible across both request forms.
+The v1 signed body bytes, idempotency fingerprints and data-envelope bytes are
+the same across both request forms. Both forms require device-action framing
+version 2. Existing clients must enroll before pulling, and pending requests
+signed with the previous proof framing cannot be retried as-is. The personal
+runtime continues to use the numeric v1 request form with v2 proofs. On upgrade,
+older stored outbox ciphertext is retained. A replica can acknowledge it if
+authenticated history shows the exact write. Otherwise it requires resolution.
 
 Negotiation errors use HTTP 400.
 
-| Code                        | Condition                                                                                                      |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `request_invalid`           | The request shape or version offer is malformed.                                                               |
-| `sync_protocol_unsupported` | The offer contains no common version at or above the server minimum.                                           |
-| `sync_protocol_mismatch`    | The push declares a different protocol from the server’s selection.                                            |
-| `device_proof_invalid`      | The proof does not verify against the canonical action body, including the push protocol or backed pull offer. |
+| Code                        | Condition                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `request_invalid`           | The request shape or version offer is malformed.                                                        |
+| `sync_protocol_unsupported` | The offer contains no common version at or above the server minimum.                                    |
+| `sync_protocol_mismatch`    | The push declares a different protocol from the server’s selection.                                     |
+| `device_proof_invalid`      | The proof does not verify against the canonical action body, including the push protocol or pull offer. |
 
-For v2, first deploy server support for both versions and dispatch each payload
+A missing proof or a device that is absent, frozen, or revoked yields HTTP 403
+`device_approval_required`. A mismatched target, key domain, generation, epoch,
+or operation ID yields HTTP 409 `device_state_conflict`.
+
+For sync protocol v2, first deploy server support for both versions and dispatch each payload
 to its selected version’s schema and handler. Then clients can offer both on
 pull, validate the selection and use it when signing new writes. Keep existing
 outboxes pinned to their signed version. Raise a peer’s minimum only after the
@@ -379,11 +399,9 @@ No transparency log, remote attestation or universal rollback protection is clai
 
 Current history consumes the configured byte quota along with current ciphertext.
 Writes append events; explicit owner-only [maintenance](persistence-retention.md)
-compacts aged prefixes while retaining a checkpoint floor and minimal revision
-gravestones. Expired clients fail closed with their pin/outbox preserved. There is
-no automatic expired-history bootstrap or provider backup expiry. Products that
-require fresh-device bootstrap after compaction need a trusted-state recovery path
-before enabling that operation. Object-backed vaults can
+compacts aged inline prefixes only through the latest valid signed state
+checkpoint. It retains the floor, current units and tombstone revision fences.
+Object-backed Vault Example workspaces can
 receive realtime cursor hints after publication. The socket checks current
 session, scope and device authority at subscription and again before each
 delivery. Clients fetch and verify the corresponding history over HTTP.
@@ -405,14 +423,51 @@ reservation atomically. A retry uses the same staged key while its reservation
 is live, or receives the committed receipt. An expired reservation remains charged
 until the abandoned object has been deleted.
 
+### Authenticated recovery after inline history compaction
+
+The API requests a checkpoint on a ready pull when a nonempty inline stream
+lacks one, its membership epoch has changed, or
+the next uncovered event has aged past the retention horizon. A replica signs
+only after reaching the advertised head and reading its committed ciphertext
+and tombstone fences at that pin. The write condition at the API rejects a
+head that has advanced in the meantime. The API keeps one bounded snapshot per
+stream. The response includes the live envelopes, so enrollment and recovery
+must grant the generations needed by both snapshot envelopes and retained events.
+Published-object maintenance still only reclaims abandoned staged uploads.
+
+An expired replica verifies the signer against its independently anchored
+membership log. For the current generation, the signer must have been enrolled
+at the stated membership epoch and still be an active device. The replica
+checks the signed scope and head, the complete state digest, all live envelopes
+and its surviving local revision and generation floors. It verifies the next
+pull from that head before atomically committing the snapshot, pulled events,
+tombstone fences and new pin. Pending ciphertext stays in the outbox until the
+user explicitly rebases or discards it.
+
+For a domain configured with a user-held recovery key, the signed membership
+log proves that the recovered device was enrolled by a recovery identity.
+After recovery and rotation to a new generation it may import a checkpoint
+from an earlier generation whose signer was active at that checkpoint's signed
+epoch. The recovered device needs its historical data-key grants to open the
+snapshot. With total device loss, **freshness cannot be guaranteed**. The server
+can withhold a newer valid checkpoint or suffix, and the old signature proves
+neither when signing took place nor that the offered head is the latest.
+Compaction requires a checkpoint signed by a device still active in the current
+generation. An expired ordinary replica can wait for a surviving current
+device to refresh an unusable checkpoint after revocation or rotation.
+
+Deploy the server's signed-state support before clients opt in. A legacy client
+still receives `sync_history_expired` below the floor. Floors created before
+deployment need a surviving complete replica to supply a signed state.
+
 [`OpaqueSync.read` and `write`](../../../apps/web/api/src/db/opaque.ts),
 [`createVaultWatch`](../../../apps/web/api/src/db/vault-watch.ts),
 [`attachVaultWatch`](../../../apps/web/realtime/src/vault/watch.ts).
 
-Encrypted backup imports remain locked and exhaust the restored local encryption
-counter. User-held recovery does the same. Reads can recover historical content;
-new writes require a fresh generation. No provider backup expiry, physical purge
-or automatic history compaction is implied by these local restore operations.
+Encrypted backup imports remain locked and mark the restored wrapper read-only.
+An enrolled writer can resume after an authenticated sync verifies history and
+reconciles its reservation counter. User-held recovery grants access to the data
+key separately from signing authority. See the [v1 nonce policy](persistence-v1.md#key-lifecycle-and-nonce-accounting).
 
 Recovery of a data key does not itself grant cloud device-administration authority.
 If every authorized signing identity is lost, a surviving independently encrypted

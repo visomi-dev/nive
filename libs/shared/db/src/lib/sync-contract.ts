@@ -5,15 +5,19 @@ import {
   dataAad,
   dataEnvelopeSchema,
   encodedBytes,
+  protocolIdSchema,
   serializeDataEnvelope,
   type CryptoScope,
   type DataEnvelope,
   type KeyDomain,
 } from './crypto-contract';
-import { deviceActionSchema } from './device-contract';
+import { deviceActionMessage, deviceActionSchema } from './device-contract';
+import type { MembershipCrypto, MembershipHead, MembershipRecord } from './membership';
 import { operationIdSchema } from './operations';
+import { keyDomainId } from './vault-contract';
 
 export const syncProtocol = { supported: [1], minimum: 1 } as const;
+export const syncNonceBudgetExhausted = 'nonce_budget_exhausted';
 
 const protocolVersionSchema = z.number().int().positive();
 
@@ -45,6 +49,8 @@ const syncReadFields = z.strictObject({
   head: syncHeadSchema,
   limit: z.number().int().min(1).max(100).default(25),
   authorization: deviceActionSchema.optional(),
+  writerState: z.literal(true).optional(),
+  signedState: z.literal(true).optional(),
 });
 
 export const syncReadSchema = z.union([
@@ -54,12 +60,27 @@ export const syncReadSchema = z.union([
 
 /** Distinguishes a pull from a write and binds the existing signed sync action to the verified session. */
 export function syncReadBody(
-  input: ({ protocol: number } | { protocols: readonly number[] }) & { head: SyncHead; limit: number },
+  input: ({ protocol: number } | { protocols: readonly number[] }) & {
+    head: SyncHead;
+    limit: number;
+    writerState?: true;
+    signedState?: true;
+  },
   csrf: string,
 ) {
   const offer = 'protocols' in input ? input.protocols : input.protocol;
 
-  return ['pull', offer, input.head.cursor, input.head.checkpoint, input.limit, csrf];
+  const body = ['pull', offer, input.head.cursor, input.head.checkpoint, input.limit, csrf];
+
+  if (input.writerState) {
+    body.push('writer-state');
+  }
+
+  if (input.signedState) {
+    body.push('signed-state');
+  }
+
+  return body;
 }
 
 /** Bind a notification subscription to its session using the existing signed sync action. */
@@ -77,6 +98,7 @@ export const syncWriteSchema = z.strictObject({
 export const syncPushRequestSchema = syncWriteSchema.extend({
   protocol: protocolVersionSchema,
   protocols: syncProtocolOfferSchema.optional(),
+  authorization: deviceActionSchema.optional(),
 });
 export const syncPushReceiptSchema = syncHeadSchema.safeExtend({ protocol: z.literal(1) });
 
@@ -106,6 +128,8 @@ export const syncPageSchema = z.strictObject({
   head: syncHeadSchema,
   events: z.array(syncEventSchema).max(100),
   more: z.boolean(),
+  writerAccepted: z.number().int().nonnegative().max(2_147_483_647).optional(),
+  checkpointRequested: z.literal(true).optional(),
 });
 export type SyncPage = z.infer<typeof syncPageSchema>;
 
@@ -116,6 +140,214 @@ export function syncCheckpointMessage(cursor: number, previous: string | null, e
 
 /** SHA-256 over the UTF-8 message, returned as unpadded base64url. */
 export type SyncCheckpointDigest = (message: string) => Promise<string>;
+
+const stateRevision = z.number().int().min(1).max(2_147_483_647);
+
+export const syncStateUnitSchema = z.strictObject({
+  objectId: protocolIdSchema,
+  revision: stateRevision,
+  generation: stateRevision,
+  envelope: dataEnvelopeSchema.nullable(),
+});
+export const syncStateUnitsSchema = z.array(syncStateUnitSchema).max(10_000);
+export type SyncStateUnit = z.infer<typeof syncStateUnitSchema>;
+
+export const syncStateProofSchema = z.strictObject({
+  head: syncHeadSchema.refine(({ cursor }) => cursor > 0),
+  membershipCheckpoint: encodedBytes(32),
+  stateDigest: encodedBytes(32),
+  authorization: deviceActionSchema,
+});
+export type SyncStateProof = z.infer<typeof syncStateProofSchema>;
+export const syncRecoverySchema = z.strictObject({
+  protocol: z.literal(1),
+  floor: syncHeadSchema,
+  proof: syncStateProofSchema,
+  units: syncStateUnitsSchema,
+});
+export type SyncRecovery = z.infer<typeof syncRecoverySchema>;
+export type SyncStateMembership = { head: MembershipHead; records: readonly MembershipRecord[] };
+
+/** Canonical body of the durable device action. Its timestamp is checked only on publication. */
+export function syncStateBody({ head, membershipCheckpoint, stateDigest }: Omit<SyncStateProof, 'authorization'>) {
+  return ['visomi.sync-state', 1, head.cursor, head.checkpoint, membershipCheckpoint, stateDigest];
+}
+
+export function syncStateUnit(envelope: DataEnvelope): SyncStateUnit {
+  const { objectId, revision, key, kind } = envelope.context;
+
+  return { objectId, revision, generation: key.generation, envelope: kind === 'tombstone' ? null : envelope };
+}
+
+/** Validate the projection and hash its complete, strictly ordered state. A null envelope is a tombstone fence. */
+export function syncStateDigest(
+  units: readonly SyncStateUnit[],
+  head: SyncHead,
+  key: KeyDomain,
+  target: CryptoScope,
+  digest: SyncCheckpointDigest,
+): Promise<string> {
+  let previous = '';
+  let revisions = 0;
+  let bytes = 0;
+
+  if (units.length > 10_000) {
+    throw new CryptoContractError('quota-exceeded');
+  }
+
+  const entries = units.map(({ objectId, revision, generation, envelope }) => {
+    const context = envelope?.context;
+    const badEnvelope =
+      context &&
+      (context.kind === 'tombstone' ||
+        context.objectId !== objectId ||
+        context.revision !== revision ||
+        context.key.generation !== generation ||
+        dataAad(context) !== dataAad({ ...context, key: { ...key, generation }, target }));
+
+    if (objectId <= previous || generation > key.generation || badEnvelope) {
+      throw new CryptoContractError('context-mismatch');
+    }
+
+    const wire = envelope && serializeDataEnvelope(envelope);
+
+    bytes += wire?.length ?? 0;
+    revisions += revision;
+    previous = objectId;
+
+    if (bytes > 67_108_864) {
+      throw new CryptoContractError('quota-exceeded');
+    }
+
+    return [objectId, revision, generation, wire];
+  });
+
+  if (head.cursor === 0 || revisions !== head.cursor) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  return digest(JSON.stringify(entries));
+}
+
+function stateSignerAt(records: readonly MembershipRecord[], deviceId: string, epoch: number) {
+  for (let index = epoch - 1; index >= 0; index--) {
+    const change = records[index]?.payload.change;
+
+    if (change?.kind === 'revoke' && change.deviceIds.includes(deviceId)) {
+      return;
+    }
+
+    if ((change?.kind === 'bootstrap' || change?.kind === 'approve') && change.proof.deviceId === deviceId) {
+      return change;
+    }
+  }
+
+  return undefined;
+}
+
+function recoveryEnrolled({ head, records }: SyncStateMembership, deviceId: string | undefined): boolean {
+  if (!deviceId || head.members.get(deviceId)?.memberKind !== 'device') {
+    return false;
+  }
+
+  return records.some(
+    ({ payload }) =>
+      payload.change.kind === 'approve' &&
+      payload.change.proof.deviceId === deviceId &&
+      stateSignerAt(records, payload.signer, payload.epoch - 1)?.memberKind === 'recovery',
+  );
+}
+
+/** Membership must already be replayed against an independently trusted membership pin. */
+export async function verifySyncStateProof(
+  proof: SyncStateProof,
+  {
+    membership,
+    key,
+    target,
+    crypto,
+    recoveryDeviceId,
+  }: {
+    membership: SyncStateMembership;
+    key: KeyDomain;
+    target: CryptoScope;
+    crypto: MembershipCrypto;
+    recoveryDeviceId?: string;
+  },
+): Promise<void> {
+  const { authorization } = proof;
+  const { epoch, deviceId, key: signerKey } = authorization;
+  const { head, records } = membership;
+  const anchor = records[epoch - 1];
+  const signer = stateSignerAt(records, deviceId, epoch);
+  const current = signerKey.generation === key.generation;
+  const eligible = current
+    ? head.members.get(deviceId)?.memberKind === 'device'
+    : signerKey.generation < key.generation && recoveryEnrolled(membership, recoveryDeviceId);
+  const message = deviceActionMessage(authorization);
+
+  if (
+    epoch > head.pin.epoch ||
+    keyDomainId(head.ownerId, head.key) !== keyDomainId(head.ownerId, key) ||
+    anchor?.next !== proof.membershipCheckpoint ||
+    anchor.payload.key.generation !== signerKey.generation ||
+    signer?.memberKind !== 'device' ||
+    !eligible ||
+    deviceActionMessage({ ...authorization, key: { ...key, generation: signerKey.generation }, target }) !== message
+  ) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  const bodyHash = await crypto.digest(JSON.stringify(syncStateBody(proof)));
+  const signatureValid = await crypto.verify(signer.proof.keys.signing, authorization.signature, message);
+
+  if (authorization.bodyHash !== bodyHash || !signatureValid) {
+    throw new CryptoContractError('integrity-failure');
+  }
+}
+
+export async function verifySyncRecovery(
+  raw: unknown,
+  options: Parameters<typeof verifySyncStateProof>[1] & {
+    pin: SyncPin;
+    authenticate: (envelope: DataEnvelope) => Promise<void>;
+  },
+): Promise<SyncRecovery> {
+  const parsed = syncRecoverySchema.safeParse(raw);
+
+  if (!parsed.success) {
+    throw new CryptoContractError('malformed');
+  }
+
+  const { floor, proof, units } = parsed.data;
+  const { pin, key, target, crypto, membership } = options;
+
+  if (
+    floor.cursor <= pin.cursor ||
+    proof.head.cursor < floor.cursor ||
+    (proof.head.cursor === floor.cursor && proof.head.checkpoint !== floor.checkpoint) ||
+    key.generation < pin.generation ||
+    membership.head.pin.epoch < pin.epoch
+  ) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  await verifySyncStateProof(proof, options);
+
+  const digest = await syncStateDigest(units, proof.head, proof.authorization.key, target, crypto.digest);
+
+  if (digest !== proof.stateDigest) {
+    throw new CryptoContractError('integrity-failure');
+  }
+
+  for (const { envelope } of units) {
+    if (envelope) {
+      await options.authenticate(envelope);
+    }
+  }
+
+  return parsed.data;
+}
 
 /** Verify one page against its trusted pin. The caller owns pagination and commits verified events. */
 export async function verifySyncPage(

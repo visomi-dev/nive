@@ -22,7 +22,12 @@ import {
   membershipLogSchema,
   membershipMessage,
   nextMembership,
+  syncReadBody,
+  syncStateBody,
+  syncStateDigest,
+  syncStateUnit,
   verifyMembershipRecord,
+  type CryptoScope,
   type DataContext,
   type DeviceChallenge,
   type DeviceDelivery,
@@ -33,6 +38,7 @@ import {
   type MembershipRecord,
   type DeviceProof,
   type SyncHead,
+  type DataEnvelope,
 } from '@visomi-stack/shared-db';
 import { expect } from 'vitest';
 
@@ -87,15 +93,110 @@ export function authorize(
   key: KeyDomain,
   epoch: number,
   action: DeviceAction['action'],
-  { body, operationId = randomUUID() }: { body: unknown; operationId?: string },
+  {
+    body,
+    operationId = createOperationId(globalThis.crypto),
+    target = key.scope,
+  }: {
+    body: unknown;
+    operationId?: string;
+    target?: CryptoScope;
+  },
 ): DeviceAction {
-  const value = { key, deviceId: device.id, epoch, action, operationId, bodyHash: digest(JSON.stringify(body)) };
+  const value = {
+    key,
+    target,
+    deviceId: device.id,
+    epoch,
+    action,
+    operationId,
+    bodyHash: digest(JSON.stringify(body)),
+  };
   const signature = sign('sha256', Buffer.from(deviceActionMessage(value)), {
     key: device.signing.privateKey,
     dsaEncoding: 'ieee-p1363',
   }).toString('base64url');
 
   return { ...value, signature };
+}
+
+export function signedPull(
+  csrf: string,
+  device: Identity,
+  key: KeyDomain,
+  query: ({ protocol: number } | { protocols: number[] }) & {
+    head: SyncHead;
+    limit?: number;
+    writerState?: true;
+    signedState?: true;
+  } = {
+    protocol: 1,
+    head: { cursor: 0, checkpoint: null },
+  },
+  { epoch = 1, target = key.scope }: { epoch?: number; target?: CryptoScope } = {},
+) {
+  const read = { ...query, limit: query.limit ?? 25 };
+
+  return { ...read, authorization: authorize(device, key, epoch, 'sync', { target, body: syncReadBody(read, csrf) }) };
+}
+
+export async function signedState(
+  device: Identity,
+  membership: MembershipHead,
+  head: SyncHead,
+  envelopes: DataEnvelope[],
+) {
+  const units = envelopes.map(syncStateUnit).sort((a, b) => (a.objectId < b.objectId ? -1 : 1));
+  const target = membership.key.scope;
+  const stateDigest = await syncStateDigest(units, head, membership.key, target, membershipCrypto.digest);
+  const body = { head, stateDigest, membershipCheckpoint: membership.pin.checkpoint };
+
+  return {
+    ...body,
+    authorization: authorize(device, membership.key, membership.pin.epoch, 'sync', {
+      body: syncStateBody(body),
+      target,
+    }),
+  };
+}
+
+export async function expectNoObjectCheckpoint(
+  client: Client,
+  target: Fixture['target'],
+  device: Identity,
+  proof: DeviceProof,
+) {
+  await expect(client.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({
+    status: 200,
+    body: { objectBackup: true },
+  });
+
+  const path = `${vaultBase(target)}/sync`;
+  const membership = await membershipHead(client, target);
+  const unsupportedCheckpoint = await signedState(
+    device,
+    membership,
+    { cursor: 1, checkpoint: digest('synthetic object head') },
+    [push(device, proof).envelope],
+  );
+
+  await expect(client.call(`${path}/checkpoint`, 'POST', unsupportedCheckpoint)).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'capability_unavailable' },
+  });
+
+  const snapshotOffer = await client.call(
+    `${path}/pull`,
+    'POST',
+    signedPull(client.browserAuth.csrf, device, proof.key, {
+      protocol: 1,
+      head: { cursor: 0, checkpoint: null },
+      signedState: true,
+    }),
+  );
+
+  expect(snapshotOffer.status).toBe(200);
+  expect(snapshotOffer.body).not.toHaveProperty('checkpointRequested');
 }
 
 export function deliver(
@@ -204,6 +305,7 @@ export function push(
     id = randomUUID(),
     kind = 'record',
     generation = challenge.key.generation,
+    target = challenge.key.scope,
     plaintext,
     rawDataKey = Buffer.alloc(32, 7),
   }: {
@@ -213,13 +315,14 @@ export function push(
     id?: string;
     kind?: DataContext['kind'];
     generation?: number;
+    target?: CryptoScope;
     plaintext?: Buffer;
     rawDataKey?: Buffer<ArrayBuffer>;
   } = {},
 ) {
   const context: DataContext = {
     key: { ...challenge.key, generation },
-    target: challenge.key.scope,
+    target,
     objectId: id,
     schemaVersion: 1,
     revision,
@@ -246,5 +349,5 @@ export function push(
   const operationId = createOperationId(globalThis.crypto);
   const body = { protocol: 1 as const, operationId, expectedRevision: revision - 1, head, envelope };
 
-  return { ...body, authorization: authorize(device, context.key, epoch, 'sync', { body, operationId }) };
+  return { ...body, authorization: authorize(device, context.key, epoch, 'sync', { body, operationId, target }) };
 }

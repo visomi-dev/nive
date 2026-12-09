@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Browser key custody owns generation changes, recovery, locking and sealing. */
 import {
   CryptoContractError,
   dataContextSchema,
@@ -33,6 +34,7 @@ import {
 } from './recovery';
 import { vaultFailureState } from './vault-failure';
 import { openVaultUnit, sealVaultUnit } from './vault-units';
+import { WriterReservations } from './writer-reservations';
 import { LocalPasskeyEnrollment, type LocalPasskeyStorage } from './local-passkey';
 import {
   hasStoredHistory,
@@ -61,6 +63,8 @@ export class BrowserVault implements VaultPort {
   private closed = false;
   private primaryEnvelope: WrappedKey | undefined;
 
+  readonly writer: WriterReservations;
+
   constructor(
     private readonly ownerId: string,
     private readonly storage: VaultStorage & { readonly localPasskeys?: LocalPasskeyStorage },
@@ -68,6 +72,7 @@ export class BrowserVault implements VaultPort {
     private readonly crypto: WebCryptoCipher,
     options: { changed?: (state: VaultState) => void; channel?: BroadcastChannel } = {},
   ) {
+    this.writer = new WriterReservations(storage);
     this.changed = options.changed ?? (() => undefined);
     this.channel = options.channel;
 
@@ -389,6 +394,7 @@ export class BrowserVault implements VaultPort {
   lock(broadcast = true): void {
     this.epoch++;
     this.key = undefined;
+    this.writer.pause();
     this.binding = undefined;
     this.primaryEnvelope = undefined;
     this.localEnrollment.cancel();
@@ -469,6 +475,7 @@ export class BrowserVault implements VaultPort {
         plaintext,
         persist,
         current: () => this.current(epoch),
+        writer: this.writer,
       });
 
       return envelope;
@@ -602,6 +609,11 @@ export class BrowserVault implements VaultPort {
     }
 
     const code = error instanceof VaultError || error instanceof CryptoContractError ? error.code : 'unavailable';
+
+    if (code === 'writer-sync-required') {
+      return new VaultError(code);
+    }
+
     const state = vaultFailureState(code);
 
     this.setState(state);

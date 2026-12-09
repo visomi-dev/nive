@@ -165,28 +165,37 @@ WebKit compatibility. Zero-length or oversized results give `key-invalid`.
  generation,ownerId,deviceId,requestId,challenge,fingerprint,encryption]
 ```
 
-**Device action.** Object order is `key, deviceId, operationId, epoch, action,
-bodyHash, signature`. The object has no version member. The signed array
-includes version `1` and has action `"sync"`. `operationId` uses the protocol
+**Device action.** Object order is `key, target, deviceId, operationId, epoch,
+action, bodyHash, signature`. The object has no version member. The signed
+array uses device-action framing version `2` and action `"sync"`. The sync
+protocol version stays `1`. The key domain identifies the registry. The target
+tuple identifies the authorized stream independently of the registry's scope. `operationId` uses the protocol
 UUID schema here. Sync operation validation requires a lowercase UUIDv7 with
 issuance time in its first 48 bits. The signature covers the following array.
 [`deviceActionSchema` and `deviceActionMessage`][device-contract],
 [`WebCryptoDevices.signAction`][devices], [`operationIdSchema` and `operationTimestamp`][operations].
 
 ```text
-["visomi.device-action",1,product,domain,scopeTuple(key.scope),generation,
- deviceId,operationId,epoch,"sync",bodyHash]
+["visomi.device-action",2,product,domain,scopeTuple(key.scope),generation,
+ scopeTuple(target),deviceId,operationId,epoch,"sync",bodyHash]
 ```
 
 `bodyHash` is base64url SHA-256 of the UTF-8 compact JSON body. For a push, the
 object order is `protocol, operationId, expectedRevision, head, envelope`, with
 `protocol` equal to `1` and `head` ordered `cursor, checkpoint`. Embed the
-envelope as an object in its schema order. A push offer is outside the signed
-body. For an object-backed pull, hash `["pull",offer,cursor,checkpoint,limit,csrf]`
-using the parsed limit (default 25). Use the offered array as sent, or the numeric
-protocol for a legacy pull.
-For a watch, hash `["watch",1,csrf]`. `csrf` is the verified session's CSRF token.
-[`syncWriteBody`, `syncHeadSchema`, `syncReadBody` and `syncWatchBody`][sync-contract],
+envelope as an object in its schema order. Both inline and object-backed pulls
+hash `["pull",offer,cursor,checkpoint,limit,csrf]`. The offer is the exact
+`protocols` array or the numeric `protocol` for a singleton request. Use the
+parsed limit (default 25). For a watch, hash `["watch",1,csrf]`. `csrf` is the
+verified session's CSRF token. Every sync operation requires a current device
+owned by the session principal and the current key generation and epoch. A
+missing proof or a device that is absent, frozen, or revoked yields
+`device_approval_required` (HTTP 403 or the watch connection error). A proof
+bound to a different target, key domain, generation, or epoch yields
+`device_state_conflict`. A changed signed field fails signature verification.
+Device-action framing version `1` is retired. Previously signed requests and
+outbox entries need the new proof format.
+[`syncWriteSchema`, `syncHeadSchema`, `syncReadBody` and `syncWatchBody`][sync-contract],
 [`signSyncWrite`][sign], [`signedSyncAction`][vault-transport], [`OpaqueSync.read` and `write`][opaque],
 [`verifyDeviceAction`][device-proof], [`createVaultWatch`][vault-watch].
 
@@ -194,6 +203,54 @@ The sync checkpoint hashes the UTF-8 bytes of
 `["visomi.sync-checkpoint",1,cursor,previous,serializedEnvelope]`, then encodes
 the digest as base64url. `serializedEnvelope` is the canonical JSON string
 inserted as a JSON string element, and `previous` is a checkpoint string or `null`.
+
+### Signed state checkpoints
+
+History event hashes and signed state checkpoints are distinct. A signed state
+checkpoint covers the current state of one target at a nonzero stream head.
+Its `proof` object has `head`, `membershipCheckpoint`, `stateDigest` and
+`authorization`. The checkpoint's device action uses the existing version 2
+framing, action `sync`, and the signer's key domain, target, generation, device
+ID, operation ID and membership epoch. The body hash covers the UTF-8 bytes of
+`["visomi.sync-state",1,head.cursor,head.checkpoint,membershipCheckpoint,stateDigest]`.
+Use the ECDSA P-256/SHA-256 P1363 encoding specified for device actions. The
+proof's operation ID expires for publication. The stored signature remains
+verifiable after that window.
+
+Each snapshot unit contains `objectId`, `revision`, `generation` and
+`envelope`. A live unit carries its canonical data envelope. A fence for a
+tombstone carries `null` in `envelope` and keeps its last revision and
+generation. Compute `stateDigest` as unpadded base64url SHA-256 over the
+UTF-8 compact JSON array of
+`[objectId,revision,generation,serializedEnvelopeOrNull]` entries. Sort the
+lowercase object UUIDs in ascending ASCII order and include each exactly once.
+The live envelope is inserted as a JSON string using the canonical data
+serializer. Its scope, object ID, revision and generation must agree with the
+unit and checkpoint. The revisions across all live units and fences must sum to
+the stream cursor because every event advances exactly one object by one
+revision. A generation must be positive and no higher than the checkpoint
+signer's generation. Limit a checkpoint to 10,000 units and 64 MiB of
+canonical live envelopes.
+
+For `POST …/sync/checkpoint`, send the proof alone. Under the scope transaction,
+the API compares its digest to the complete current inline state and its head
+and membership pin to the committed heads before saving the proof and units.
+Publication needs the current enrolled device's proof. Clients sign state from
+their locally verified replica at the advertised head.
+
+To opt in, send `signedState: true` on `POST …/sync/pull` and append
+`"signed-state"` as the last element of the signed pull body, after optional
+`"writer-state"`. A ready page may set `checkpointRequested: true`.
+For a cursor below the floor, an authorized response is
+`{protocol:1,floor,proof,units}`. Check that the floor is ahead of the local
+cursor and the signed head is at or above it. If the cursors match, the hashes
+must match. Verify the proof against the independently anchored signed
+membership log, match the target and key domain, recompute the state digest,
+and authenticate each live envelope. Then pull from the checkpoint head with
+the current membership generation and epoch. Install the checkpoint and the
+verified page or pages atomically with the pin. Existing local object fences
+and revisions cannot regress. Any pending signed ciphertext requires explicit
+conflict resolution and remains in the local outbox.
 The client also verifies AEAD under the expected context.
 [`syncCheckpointMessage`][sync-contract], [`SyncReplica.verifyPage`][replica].
 
@@ -312,19 +369,61 @@ Historical re-encryption is client-owned; revocation cannot erase old copied key
 or plaintext. Recovery configuration is explicit; total key loss without a recovery
 method can be irreversible. Password reset recovers identity only.
 
-The local store reserves at most 2^20 encryptions per scope/generation. Reservation
-commits before encryption. The server bounds active devices at 64 and requires
-rotation after revocation. These constraints are not a claim of an unlimited or
-cryptographically enforceable global random-nonce budget. The independent review
-must settle cross-device/copy/restore accounting and collision bounds before release.
-A duplicate check after encryption cannot undo reuse already observed by a server.
+The local store commits a reservation before each encryption and caps its
+counter at 2^20 per owner, key scope and generation. Failed seals and abandoned
+local writes spend their reservations. Retries use the original envelope.
+
+A synchronized writer starts read-only until a device-authenticated pull
+verifies the current generation, epoch and complete checkpoint chain and commits
+the replica pin. A cold reopen or restore cannot prove writer continuity from
+local state alone. While open, a changed replica pin or a reservation row behind
+the live session's last reservation blocks sealing or queueing until reconciliation.
+Local ciphertext that can be authenticated remains readable. After the pull,
+reconciliation raises the local reservation counter to the greatest available
+floor from the retained counter, live session reservations and the server's
+accepted count for this device in this key generation. It leaves the DEK in place.
+A missing key or device identity still requires the appropriate custody recovery.
 
 Encrypted backup batches contain a wrapper and at most 100 encrypted units/16 MiB.
 Restore is empty-destination-only and atomic, stays locked, validates owner/origin/
-context and a supplied trusted generation floor, and exhausts the restored local
-write counter. User-held recovery also installs a read-only wrapper until rotation;
-it does not reset the old generation's budget. Deleting a local wrapper drops local
-access but cannot recall another client's copies.
+context and a supplied trusted generation floor. A restored wrapper is read-only
+until an authenticated synchronized writer reconciles it. A standalone Vault
+without a sync authority keeps it read-only. User-held key recovery grants read
+access separately from writer reconciliation. Legacy exhausted wrappers lack a
+restore marker and retain their exhausted counter. Deleting a local wrapper drops
+local access but cannot recall another client's copies.
+
+The server admits at most 2^30 new sealed units per key scope and generation by
+default, across devices and targets. Every accepted record, snapshot and
+tombstone counts once, including object-backed publications. The count, event
+and idempotency receipt commit in the same tenant transaction. Exact retries
+under the current authorized generation return the original receipt at the
+limit. Staging, rejected writes and rolled-back transactions spend no server
+budget. A successful rebase counts once for the newly accepted envelope.
+After the limit, the server returns HTTP 409 `nonce_budget_exhausted` on new
+pushes in that generation. An authorized device uses the signed rotation flow
+to deliver a fresh key to the current roster. Rotation atomically resets the
+generation's admission count. The web client rebases rejected ciphertext under
+the new key when its expected unit revision still matches the verified replica.
+Concurrent edits use the existing conflict flow.
+
+An opt-in v1 pull adds `writerState: true` to the request and appends the literal
+`"writer-state"` after the CSRF field in the signed pull tuple. Its response
+includes `writerAccepted`, the authenticated device's count of committed units
+under the active key scope and generation. Pulls without the opt-in retain the
+existing request and response bytes. The v1 data envelope and push signature
+inputs stay unchanged. Migration counts retained events in the active generation
+and conservatively charges compacted prefixes. Per-device counts start at
+migration because historical events do not persist the signing device. Deleted
+pre-migration targets leave no events or compaction floors to recover.
+Clients must support rotation from a ready roster before the first budget-driven
+rotation. The signed record uses the existing rotation encoding and keeps the
+entire current roster.
+
+The server count bounds accepted ciphertext. It cannot observe offline or
+discarded encryptions, and state fully rolled back between sessions may lose
+local reservations for them. Independent review of cross-device and copied-state
+collision bounds remains required before release.
 
 ## Opaque sync, conflicts and retention
 
@@ -358,18 +457,21 @@ head and revision. The replica clears the replacement after authenticating it
 in pulled history. The offline rotation integration test covers this path with
 a competing edit from the new generation.
 
-Snapshot payload meaning/coverage is domain-owned. This generic adapter does not
-silently replace a history with an unverified snapshot. An explicit owner-only [maintenance adapter](persistence-retention.md) compacts
-aged prefixes and removes eligible tombstone ciphertext while retaining revision
-fences and a checkpoint floor. Expired clients fail closed; automatic
-expired-horizon bootstrap remains unsupported. Metadata/time retention declarations do not perform provider
-backup deletion. These limits must remain visible in product integration/release
-review, rather than promising completed physical retention enforcement.
+An explicit owner-only [maintenance adapter](persistence-retention.md) compacts
+aged inline prefixes only through a valid signed state checkpoint and retains a
+checkpoint floor and revision fences. An expired replica can then import the
+signed state. A legacy floor created before signing requires a surviving complete
+replica to publish a checkpoint. Published-object history and provider backups
+have separate retention bounds.
 
-A surviving newer checkpoint rejects an older restored server. Total rollback of
-server and every trusted client anchor cannot be detected by AEAD alone. First-use
-trust, unavailable devices and historical generation custody remain explicit parts
-of the consumer threat model. Storage metadata is never automatically loggable.
+A surviving newer checkpoint rejects an older restored server. After total
+device loss, a replacement device enrolled by a verified recovery identity can
+import a checkpoint signed by a device active at the checkpoint's membership
+epoch in a previous generation. Without a surviving data pin or independent
+freshness evidence, the server can withhold a newer valid checkpoint or suffix
+and replay older signed state. The signature alone cannot establish when it was
+made. First-use trust and historical key custody remain part of the consumer
+threat model. Storage metadata is never automatically loggable.
 
 ## Compatibility and migration
 

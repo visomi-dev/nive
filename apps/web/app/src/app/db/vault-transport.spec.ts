@@ -52,6 +52,7 @@ async function fixture(objectBackup?: true) {
     envelope,
     authorization: {
       key: binding.key,
+      target: binding.key.scope,
       deviceId: binding.deviceId,
       operationId,
       epoch: 1,
@@ -67,6 +68,8 @@ async function fixture(objectBackup?: true) {
     pin: vi.fn(async () => ({ ...head, generation: 1, epoch: 1 })),
     commit: vi.fn<ReplicaStorage['commit']>(),
     unit: vi.fn<ReplicaStorage['unit']>(),
+    revision: vi.fn(async () => 0),
+    requiresRebase: vi.fn(async () => false),
     enqueue: vi.fn<ReplicaStorage['enqueue']>(),
     pending: vi.fn(async () => pending),
     acknowledged: vi.fn<ReplicaStorage['acknowledged']>(),
@@ -88,7 +91,7 @@ async function fixture(objectBackup?: true) {
     custody: { ready: true, sign },
     binding,
     registry: () => registry,
-    vault: { readEnvelope },
+    vault: { readEnvelope, writer: () => ({ reconcile: vi.fn(async () => undefined) }) },
     storage,
     minimumEpoch: 1,
     current: vi.fn(),
@@ -103,6 +106,7 @@ async function fixture(objectBackup?: true) {
     generation: 1,
     epoch: 1,
     phase: 'ready',
+    writerAccepted: 0,
     head: committed,
     events: [{ ...committed, previousCheckpoint: null, envelope }],
     more: false,
@@ -118,7 +122,7 @@ it('offers v1 on a backed pull and binds the offer to the device proof', async (
 
   await f.replica.pull();
 
-  const bytes = new TextEncoder().encode(JSON.stringify(['pull', [1], 0, null, 100, 'synthetic-csrf']));
+  const bytes = new TextEncoder().encode(JSON.stringify(['pull', [1], 0, null, 100, 'synthetic-csrf', 'writer-state']));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
 
   expect(f.vault).toHaveBeenCalledExactlyOnceWith(
@@ -127,6 +131,7 @@ it('offers v1 on a backed pull and binds the offer to the device proof', async (
       protocols: [1],
       head: f.head,
       limit: 100,
+      writerState: true,
       authorization: expect.objectContaining({ bodyHash: encodeBytes(new Uint8Array(digest)) }),
     },
     expect.any(AbortSignal),
@@ -165,9 +170,18 @@ it('retries the stored v1 outbox as signed and checks the receipt before pulling
   expect(f.vault.mock.calls.map(([path, body]) => [path, body])).toEqual([
     ['/fixture/sync/push', { ...f.pending, protocols: [1] }],
     ['/fixture/sync/push', { ...f.pending, protocols: [1] }],
-    ['/fixture/sync/pull', { protocols: [1], head: f.head }],
+    [
+      '/fixture/sync/pull',
+      {
+        protocols: [1],
+        head: f.head,
+        limit: 25,
+        writerState: true,
+        authorization: expect.objectContaining({ target: f.pending.envelope.context.target }),
+      },
+    ],
   ]);
 
-  expect(f.sign).not.toHaveBeenCalled();
+  expect(f.sign).toHaveBeenCalledTimes(1);
   expect(f.storage.acknowledged).toHaveBeenCalledExactlyOnceWith(expect.any(String), f.pending.operationId);
 });

@@ -382,7 +382,7 @@
           variant="secondary"
           type="button"
           class="w-full sm:w-fit"
-          [disabled]="workspace.busy()"
+          [disabled]="workspace.interactiveBusy()"
           (click)="workspace.enrollRecovery()"
           i18n="@@vaultAddRecovery"
         >

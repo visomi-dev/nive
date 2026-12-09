@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { generateKeyPairSync, sign } from 'node:crypto';
 
 import {
+  deviceActionSchema,
   deviceProofSchema,
   deviceActionMessage,
   selectSyncProtocol,
@@ -59,6 +60,7 @@ describe('server device proof verification', () => {
     const body = { deviceId: proof.deviceId };
     const value = {
       key: proof.key,
+      target: proof.key.scope,
       deviceId: proof.deviceId,
       operationId: proof.requestId,
       epoch: 1,
@@ -101,8 +103,26 @@ describe('public signed sync transcript exchanges', () => {
 
     expect(selectSyncProtocol(write.protocols ?? [write.protocol], syncProtocol)).toBe(receipt.protocol);
     expect(write.protocol).toBe(receipt.protocol);
-    expect(write.authorization.operationId).toBe(write.operationId);
-    expect(() => verifyDeviceAction(sync.signing, write.authorization, syncWriteBody(write))).not.toThrow();
+    const authorization = deviceActionSchema.parse(write.authorization);
+    const body = syncWriteBody(write);
+
+    expect(authorization.operationId).toBe(write.operationId);
+    expect(authorization.target).toEqual(write.envelope.context.target);
+    expect(() => verifyDeviceAction(sync.signing, authorization, body)).not.toThrow();
+    expect(() =>
+      verifyDeviceAction(
+        sync.signing,
+        { ...authorization, target: { kind: 'tenant', tenantId: authorization.target.tenantId } },
+        body,
+      ),
+    ).toThrow('device_proof_invalid');
+    expect(() =>
+      verifyDeviceAction(
+        sync.signing,
+        { ...authorization, key: { ...authorization.key, domain: 'other-vault' } },
+        body,
+      ),
+    ).toThrow('device_proof_invalid');
   });
 
   it.each(Object.entries(sync.pulls))('verifies pull %s', (_id, { request, protocols, response }) => {

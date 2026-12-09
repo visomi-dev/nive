@@ -1,13 +1,22 @@
 import { randomUUID } from 'node:crypto';
 
 import { vaultSchema } from '@visomi-stack/backend-db';
-import { syncHeadSchema, syntheticHybridPolicy, type ProductPolicy } from '@visomi-stack/shared-db';
+import {
+  syncHeadSchema,
+  syncWatchBody,
+  syntheticHybridPolicy,
+  type CryptoScope,
+  type ProductPolicy,
+} from '@visomi-stack/shared-db';
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { Access } from '../../src/access/service';
 import { KeyDevices } from '../../src/db/devices';
+import { requiredHistoryGenerations } from '../../src/db/device-history';
 import { OpaqueSync } from '../../src/db/opaque';
+import { VaultAccess } from '../../src/db/vault-access';
+import { createVaultWatch } from '../../src/db/vault-watch';
 
 import { base, fixture, grant, resource } from './support/persistence';
 import {
@@ -22,6 +31,7 @@ import {
   prove,
   push,
   request,
+  signedPull,
   vaultBase,
   type Identity,
 } from './support/vault';
@@ -33,12 +43,189 @@ const resign = (device: Identity, value: ReturnType<typeof push>) => {
     ...body,
     authorization: authorize(device, authorization.key, authorization.epoch, authorization.action, {
       body,
+      target: authorization.target,
       operationId: body.operationId,
     }),
   };
 };
 
 describe('ciphertext API authorization and bounded failure states', () => {
+  it.each([
+    ['tenant', 'tenant'],
+    ['group', 'tenant'],
+    ['group', 'group'],
+    ['resource', 'tenant'],
+    ['resource', 'group'],
+    ['resource', 'resource'],
+  ] as const)('authorizes a %s target with a %s key', async (scope, keyScope) => {
+    const f = await fixture();
+    const policy = structuredClone(syntheticHybridPolicy);
+
+    Object.assign(policy.domains[1], { keyScope });
+    policy.domains[1].authorization.scope = scope;
+    const access = new Access(resource.db, policy);
+    const vault = new VaultAccess(access);
+    const tenant = await access.createTenant(f.owner.actor);
+    const group = await access.createScope(f.owner.actor, tenant, { kind: 'group' });
+    const child = await access.createScope(f.owner.actor, group, { kind: 'resource' });
+    const scopes = { tenant, group, resource: child };
+    const target = scopes[scope];
+    const keyTarget = scopes[keyScope];
+    const devices = new KeyDevices(access);
+    const device = identity();
+    const challenge = await devices.request(f.owner.actor, keyTarget, domain, {
+      deviceId: device.id,
+      keys: device.keys,
+    });
+    const proof = prove(device, challenge);
+    const bootstrap = await bootstrapBody(device, proof);
+
+    await devices.bootstrap(f.owner.actor, keyTarget, domain, bootstrap);
+
+    const scopeIdentity = (entry: typeof target) =>
+      access.withScope(f.owner.actor, entry, 'read', async (context) => vault.identity(context));
+    const targetIdentity = await scopeIdentity(target);
+    const session = { id: f.owner.actor.sessionId, user: f.owner.actor.principal, csrf: f.owner.browserAuth.csrf };
+    const sync = new OpaqueSync(access);
+    const watch = createVaultWatch(resource.db, policy);
+    const write = push(device, proof, { target: targetIdentity });
+    const read = signedPull(session.csrf, device, proof.key, undefined, { target: targetIdentity });
+    const watchProof = authorize(device, proof.key, 1, 'sync', {
+      target: targetIdentity,
+      body: syncWatchBody(session.csrf),
+    });
+
+    await expect(sync.write(f.owner.actor, target, domain, write)).resolves.toMatchObject({ cursor: 1 });
+
+    await expect(sync.read(f.owner.actor, target, domain, read, session.csrf)).resolves.toMatchObject({
+      events: [{ envelope: write.envelope }],
+    });
+
+    const history = await access.withScope(f.owner.actor, keyTarget, 'read', (context) =>
+      requiredHistoryGenerations(context, { ...proof.key, generation: 2 }),
+    );
+
+    expect(history).toEqual([1]);
+
+    await expect(watch(session, watchProof)).resolves.toEqual({
+      scopeId: target.scopeId,
+      keyScopeId: keyTarget.scopeId,
+      domain,
+    });
+
+    if (scope === 'tenant' || scope === keyScope) {
+      return;
+    }
+
+    const sibling = await access.createScope(f.owner.actor, scope === 'group' ? tenant : group, { kind: scope });
+    const siblingIdentity: CryptoScope = await scopeIdentity(sibling);
+
+    await expect(sync.read(f.owner.actor, sibling, domain, read, session.csrf)).rejects.toMatchObject({
+      code: 'device_state_conflict',
+    });
+
+    await expect(sync.write(f.owner.actor, sibling, domain, write)).rejects.toMatchObject({
+      code: 'device_state_conflict',
+    });
+
+    await expect(watch(session, { ...watchProof, target: siblingIdentity })).rejects.toMatchObject({
+      code: 'device_proof_invalid',
+    });
+
+    const siblingRead = signedPull(session.csrf, device, proof.key, undefined, { target: siblingIdentity });
+
+    await expect(sync.read(f.owner.actor, sibling, domain, siblingRead, session.csrf)).resolves.toMatchObject({
+      events: [],
+    });
+
+    const limited = new OpaqueSync(access, undefined, undefined, 1);
+
+    await expect(
+      limited.write(f.owner.actor, sibling, domain, push(device, proof, { target: siblingIdentity })),
+    ).rejects.toMatchObject({ code: 'nonce_budget_exhausted' });
+  });
+
+  it('counts concurrent inline writers, preserves exact receipts, and resets only on signed rotation', async () => {
+    const f = await fixture();
+    const first = identity();
+    const proof = await boot(f, first);
+    const second = identity(first.encryption);
+    const peer = await request(f.owner, f.target, second);
+    const head = await membershipHead(f.owner, f.target);
+    const approve = await transition(first, head, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof: peer,
+      delivery: deliver(peer),
+    });
+    const path = `${vaultBase(f.target)}/devices`;
+
+    await expect(f.owner.call(`${path}/approve`, 'POST', approve)).resolves.toMatchObject({ status: 200 });
+
+    const sync = new OpaqueSync(new Access(resource.db, syntheticHybridPolicy), undefined, undefined, 2);
+    const write = (value: ReturnType<typeof push>) => sync.write(f.owner.actor, f.target, domain, value);
+    const current = await membershipHead(f.owner, f.target);
+    const nextKey = Buffer.alloc(32, 8);
+    const rotation = await transition(first, current, {
+      kind: 'rotate',
+      deliveries: [deliver(proof, 2, nextKey), deliver(peer, 2, nextKey)],
+    });
+
+    await expect(f.owner.call(`${path}/rotate`, 'POST', rotation)).resolves.toMatchObject({
+      status: 409,
+      body: { error: 'rotation_not_required' },
+    });
+
+    const contenders = [first, second].map((device) => push(device, proof, { epoch: 2 }));
+    const settled = await Promise.allSettled(contenders.map(write));
+    const winner = settled.findIndex((outcome) => outcome.status === 'fulfilled');
+    const loser = 1 - winner;
+    const committed = settled[winner];
+
+    expect(settled[loser]).toMatchObject({ status: 'rejected', reason: { code: 'sync_conflict' } });
+
+    if (committed?.status !== 'fulfilled') {
+      throw new Error('Expected a committed inline write');
+    }
+
+    await expect(write(contenders[winner])).resolves.toEqual(committed.value);
+
+    const writers = [first, second];
+    const rebased = push(writers[loser], proof, {
+      epoch: 2,
+      head: committed.value,
+      id: contenders[loser].envelope.context.objectId,
+    });
+    const receipt = await write(rebased);
+
+    expect(receipt.cursor).toBe(2);
+
+    await expect(write(rebased)).resolves.toEqual(receipt);
+
+    await expect(write(push(first, proof, { epoch: 2, head: receipt }))).rejects.toMatchObject({
+      code: 'nonce_budget_exhausted',
+    });
+
+    const csrf = f.owner.browserAuth.csrf;
+    const pull = signedPull(csrf, first, proof.key, { protocols: [1], head: receipt, writerState: true }, { epoch: 2 });
+
+    await expect(sync.read(f.owner.actor, f.target, domain, pull, csrf)).resolves.toMatchObject({
+      writerAccepted: 1,
+      events: [],
+    });
+
+    await expect(f.owner.call(`${path}/rotate`, 'POST', rotation)).resolves.toMatchObject({
+      status: 200,
+      body: { generation: 2, phase: 'ready' },
+    });
+
+    await expect(
+      write(push(first, proof, { epoch: 3, generation: 2, head: receipt, rawDataKey: nextKey })),
+    ).resolves.toMatchObject({
+      cursor: 3,
+    });
+  });
+
   it('rechecks recipient membership/grants, preserves identical roles and returns only declared policy metadata', async () => {
     const f = await fixture();
     const access = new Access(resource.db, syntheticHybridPolicy);
@@ -282,7 +469,7 @@ describe('ciphertext API authorization and bounded failure states', () => {
       resourceId: randomUUID(),
     };
     ownContext.envelope.context.key.scope = ownContext.envelope.context.target;
-    const context = await f.owner.call(path, 'POST', ownContext);
+    const context = await f.owner.call(path, 'POST', resign(first, ownContext));
 
     expect(context.status).toBe(409);
 
@@ -327,11 +514,12 @@ describe('ciphertext API authorization and bounded failure states', () => {
     );
 
     expect(next.status).toBe(200);
-    const page = await f.owner.call(`${vaultBase(f.target)}/sync/pull`, 'POST', {
+    const read = signedPull(f.owner.browserAuth.csrf, first, key.key, {
       protocol: 1,
       head: { cursor: 0, checkpoint: null },
       limit: 100,
     });
+    const page = await f.owner.call(`${vaultBase(f.target)}/sync/pull`, 'POST', read);
 
     expect(page.body).toMatchObject({ more: true, events: [{ cursor: 1 }] });
   });

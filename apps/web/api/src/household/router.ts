@@ -5,7 +5,7 @@ import type { Request, Router } from 'express';
 import type { Access } from '../access/service';
 import { requireFull, requireFullBrowser } from '../auth/shared/identity';
 
-import { householdContracts as contracts } from './contracts';
+import { householdDomain, householdContracts as contracts } from './contracts';
 import { HouseholdVault } from './household';
 
 function actor(request: Request) {
@@ -14,7 +14,7 @@ function actor(request: Request) {
 
 export function registerHouseholdRoutes(router: Router, access: Access, realtime?: RealtimePublisher) {
   const vault = new HouseholdVault(access);
-  const recheck = (scopeId: string) => void realtime?.notifyVault?.(scopeId, 0).catch(() => undefined);
+  const recheck = (scopeId: string) => void realtime?.notifyVault?.(scopeId, householdDomain, 0).catch(() => undefined);
 
   routes.register(router, [
     {

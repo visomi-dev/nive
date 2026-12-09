@@ -5,8 +5,16 @@ import type { Page } from '@playwright/test';
 
 import { ensureAppWorkerControlsPage } from '../support/app-worker';
 
-import { expect, logout, signup, test as authTest } from './support/fixtures';
-import { createLedgerAccount, ledgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { authClientHeaders, expect, logout, requestPairingWithPin, signup, test as authTest } from './support/fixtures';
+import {
+  completeVaultPull,
+  createLedgerAccount,
+  ledgerAccount,
+  openPersonal,
+  publishLedgerAccount,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import { offlineBrowserCookie, offlineGatePath } from './support/network-gate';
 
 const account = 'Synthetic cash for offline reload';
@@ -236,20 +244,48 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Waiting for backup');
 
+    await page.reload();
+
+    await enterPin(page);
+
+    await expect(expense).toContainText('24.63');
+
+    await expect(vaultSync(page)).toHaveText('Waiting for backup');
+
+    await expense.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    await expect(movements.getByRole('heading', { name: 'Edit movement', exact: true })).toBeFocused();
+
+    const updatedAmount = movements.getByRole('textbox', { name: 'Amount', exact: true });
+
+    await updatedAmount.fill('25.31');
+
+    await expect(updatedAmount).toHaveValue('25.31');
+
+    await movements.getByRole('button', { name: 'Save changes', exact: true }).click();
+
+    await expect(movements.getByRole('status')).toHaveText('Saved in your personal vault.');
+
+    await expect(expense).toContainText('25.31');
+
     await expect(page.locator('html')).not.toHaveAttribute('data-csp-violation');
 
     expect(failures).toEqual([]);
     const revalidation = page.waitForResponse(
       (response) => response.url().endsWith('/api/auth/session') && response.ok(),
     );
+    const reconciled = page.waitForResponse((response) => response.url().endsWith('/sync/pull') && response.ok());
     const backup = page.waitForRequest((request) => request.url().endsWith('/sync/push'));
     const first = Promise.race([revalidation.then(() => 'session'), backup.then(() => 'backup')]);
+    const writerFirst = Promise.race([reconciled.then(() => 'pull'), backup.then(() => 'backup')]);
 
     await setOffline(false);
 
     const firstRequest = await first;
 
     expect(firstRequest).toBe('session');
+
+    await expect(writerFirst).resolves.toBe('pull');
 
     await backup;
 
@@ -266,7 +302,7 @@ test(
 
     await enterPin(page);
 
-    await expect(expense).toContainText('24.63');
+    await expect(expense).toContainText('25.31');
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
@@ -294,6 +330,157 @@ test(
       expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
     } finally {
       await setOffline(false);
+    }
+  },
+);
+
+test(
+  'keeps a cold offline draft until the user resolves a conflicting remote edit',
+  { tag: ['@personal', '@sync', '@session'] },
+  async ({ page, browser, setOffline }, info) => {
+    test.slow();
+
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await signup(page);
+
+    await expectCachedShell(page, 'en');
+
+    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await createLedgerAccount(page, account);
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await page.goBack();
+
+    const workspace = page.url();
+    const storageState = await page.context().storageState();
+    const peerContext = await browser.newContext({
+      storageState: {
+        ...storageState,
+        // Only the original Firefox context should be subject to the offline network gate.
+        cookies: storageState.cookies.filter(({ name }) => name !== offlineBrowserCookie),
+      },
+      baseURL: info.project.use.baseURL,
+      extraHTTPHeaders: authClientHeaders(),
+    });
+
+    try {
+      const peer = await peerContext.newPage();
+
+      await peer.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+      await peer.goto(workspace);
+
+      await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await peer.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+      await peer.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+
+      await requestPairingWithPin(peer);
+
+      const code = peer.getByRole('status', { name: /^Pairing code, / });
+
+      await expect(code).toHaveText(/^\d{4} \d{4}$/);
+
+      await page.getByRole('link', { name: 'Link a device', exact: true }).click();
+
+      await page.getByRole('link', { name: 'Review request', exact: true }).click();
+
+      const pairingCode = await code.innerText();
+
+      await page.getByLabel('Pairing code', { exact: true }).fill(pairingCode);
+
+      await page.getByLabel('Confirm local PIN', { exact: true }).fill(pin);
+
+      await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
+
+      await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
+
+      await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+
+      await completeVaultPull(peer, () => openPersonal(peer).click());
+
+      await expect(vaultSync(peer)).toHaveText('Vault synced');
+
+      await page.goto(workspace);
+
+      await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+      await completeVaultPull(page, () => openPersonal(page).click());
+
+      await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      await setOffline(true);
+
+      await page.reload();
+
+      await enterPin(page);
+
+      const original = page
+        .getByRole('region', { name: 'Accounts and balances', exact: true })
+        .getByRole('listitem')
+        .filter({ hasText: account });
+      const localName = 'Synthetic cold draft';
+      const remoteName = 'Synthetic remote account';
+
+      await original.getByRole('button', { name: `Rename ${account}`, exact: true }).click();
+
+      await original.getByLabel('Account name', { exact: true }).fill(localName);
+
+      await original.getByRole('button', { name: 'Save name', exact: true }).click();
+
+      await expect(ledgerAccount(page, localName)).toBeVisible();
+
+      await expect(vaultSync(page)).toHaveText('Waiting for backup');
+
+      await publishLedgerAccount(peer, remoteName);
+
+      let pushes = 0;
+
+      page.on('request', (request) => {
+        if (request.url().endsWith('/sync/push')) {
+          pushes++;
+        }
+      });
+
+      const revalidated = page.waitForResponse(
+        (response) => response.url().endsWith('/api/auth/session') && response.ok(),
+      );
+      const reconciled = page.waitForResponse((response) => response.url().endsWith('/sync/pull') && response.ok());
+
+      await setOffline(false);
+
+      // Returning to the original tab wakes its visibility-gated offline session check.
+      await page.bringToFront();
+
+      await Promise.all([revalidated, reconciled]);
+
+      const conflict = page.getByRole('alert').filter({ hasText: 'Your pending ledger change conflicts' });
+
+      await expect(conflict).toBeVisible();
+
+      await expect(ledgerAccount(page, localName)).toBeVisible();
+
+      await expect(ledgerAccount(page, remoteName)).toHaveCount(0);
+
+      expect(pushes).toBe(0);
+
+      await page.getByRole('button', { name: 'Discard pending change and load ledger', exact: true }).click();
+
+      await expect(conflict).toHaveCount(0);
+
+      await expect(ledgerAccount(page, localName)).toHaveCount(0);
+
+      await expect(ledgerAccount(page, remoteName)).toBeVisible();
+    } finally {
+      await setOffline(false);
+
+      await peerContext.close();
     }
   },
 );

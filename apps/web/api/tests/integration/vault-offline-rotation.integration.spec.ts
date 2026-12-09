@@ -121,7 +121,7 @@ it('keeps an offline survivor write through rotation until an explicit rebase co
 
     await member.context.setOffline(false);
 
-    await expect(flush()).rejects.toThrow('synthetic_sync_rejected 409 envelope_context_invalid');
+    await expect(flush()).rejects.toThrow('synthetic_sync_rejected 409 device_state_conflict');
 
     const afterRejection = await state();
 
@@ -273,6 +273,7 @@ function stageBrowserWrite(member: ProtocolBrowser, objectId: string, text?: str
         const bodyHash = await api.webCryptoDigest(crypto)(JSON.stringify(body));
         const authorization = await client.custody.sign({
           key: client.binding.key,
+          target: envelope.context.target,
           deviceId: client.binding.deviceId,
           operationId,
           epoch: pin.epoch,

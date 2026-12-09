@@ -36,7 +36,11 @@ function setup(household = false) {
   const custody = {
     binding,
     device: { unlock: vi.fn(), sign: vi.fn() },
-    vault: { unlock: vi.fn(), state: 'ready' },
+    vault: {
+      writer: { begin: vi.fn() },
+      unlock: vi.fn(),
+      state: 'ready',
+    },
     close: vi.fn(),
   } as unknown as RuntimeCustody;
   const watching = deferred<void>();

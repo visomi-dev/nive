@@ -10,6 +10,7 @@ import { requireFullBrowser } from '../auth/shared/identity';
 
 import { BackupPayloads } from './backup-payload';
 import { scopeId, VaultAccess } from './vault-access';
+import { opaqueRetentionCutoff, syncStreamPosition, SyncStateCheckpoints } from './sync-state';
 
 export const maintenanceSchema = z.strictObject({ limit: z.number().int().min(1).max(100) });
 const { records, commands } = persistenceSchema;
@@ -18,12 +19,14 @@ const { opaqueEvents: events, opaqueStreams: streams, opaqueUnits: units, keyCha
 /** Explicit owner operation; no scheduler, import-time work, client-supplied clock or retention override. */
 export class PersistenceMaintenance {
   private readonly backups: BackupPayloads;
+  private readonly checkpoints: SyncStateCheckpoints;
 
   constructor(
     private readonly access: Access,
     objects?: BackupObjects,
   ) {
     this.backups = new BackupPayloads(objects);
+    this.checkpoints = new SyncStateCheckpoints(access);
   }
 
   async deleteVault(
@@ -274,25 +277,24 @@ export class PersistenceMaintenance {
     }
 
     const predicate = this.predicate(streams, context, policy.domain);
-    const [stream] = await context.tx.select().from(streams).where(predicate);
+    const [stream] = await context.tx.select(syncStreamPosition).from(streams).where(predicate);
 
     if (!stream) {
       return { events: 0, tombstones: 0, challenges: challenges.length };
     }
 
-    const cutoff = new Date(
-      now -
-        Math.max(
-          policy.retention.tombstoneDays,
-          policy.retention.offlineWindowDays,
-          policy.retention.deletionGraceDays,
-        ) *
-          retentionDayMs,
-    );
+    const cutoff = opaqueRetentionCutoff(policy, now);
+    const ceiling = await this.checkpoints.compactionHead(context, policy, stream);
     const candidates = await context.tx
       .select()
       .from(events)
-      .where(and(this.predicate(events, context, policy.domain), gt(events.cursor, stream.floorCursor)))
+      .where(
+        and(
+          this.predicate(events, context, policy.domain),
+          gt(events.cursor, stream.floorCursor),
+          lte(events.cursor, ceiling),
+        ),
+      )
       .orderBy(asc(events.cursor))
       .limit(limit);
     let cursor = stream.floorCursor;

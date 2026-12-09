@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { encodedBytes, keyDomainSchema, protocolIdSchema, scopeTuple } from './crypto-contract';
+import { cryptoScopeSchema, encodedBytes, keyDomainSchema, protocolIdSchema, scopeTuple } from './crypto-contract';
 
 export const devicePublicKeysSchema = z.strictObject({ signing: encodedBytes(91), encryption: encodedBytes(422) });
 export const deviceChallengeSchema = z.strictObject({
@@ -64,6 +64,7 @@ export const deviceHistorySchema = z.array(deviceDeliverySchema).min(1).max(devi
 
 export const deviceActionSchema = z.strictObject({
   key: keyDomainSchema,
+  target: cryptoScopeSchema,
   deviceId: protocolIdSchema,
   operationId: protocolIdSchema,
   epoch: z.number().int().min(1).max(2_147_483_647),
@@ -89,11 +90,12 @@ export function deviceActionMessage(input: Omit<DeviceAction, 'signature'>): str
 
   return JSON.stringify([
     'visomi.device-action',
-    1,
+    2,
     value.key.product,
     value.key.domain,
     scopeTuple(value.key.scope),
     value.key.generation,
+    scopeTuple(value.target),
     value.deviceId,
     value.operationId,
     value.epoch,

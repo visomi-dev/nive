@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -9,10 +10,13 @@ import { testPostgres } from './postgres';
 
 const execute = promisify(execFile);
 const script = fileURLToPath(new URL('../../../../../libs/backend/db/tools/migrate.mjs', import.meta.url));
+const migrationDirectory = new URL('../../../../../libs/backend/db/src/lib/migrations/', import.meta.url);
 
 it('applies the production migration command to an empty isolated database and can repeat it', async ({ signal }) => {
   const database = await testPostgres(undefined, 'web-api', signal);
   const pool = new Pool({ connectionString: database.url });
+  const migrations = await readdir(migrationDirectory, { withFileTypes: true });
+  const names = migrations.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
   try {
     // This fixture owns an isolated disposable database, never the developer's DATABASE_URL.
@@ -43,9 +47,9 @@ it('applies the production migration command to an empty isolated database and c
           'site_visit_days',
         ]),
       );
-      const history = await pool.query('SELECT * FROM drizzle.__drizzle_migrations');
+      const history = await pool.query<{ name: string }>('SELECT name FROM drizzle.__drizzle_migrations ORDER BY id');
 
-      expect(history.rows).toHaveLength(21);
+      expect(history.rows.map(({ name }) => name)).toEqual(names.sort());
       const vaultKind = await pool.query(`
         select column_default, is_nullable from information_schema.columns
         where table_schema = 'public' and table_name = 'persistence_tenants' and column_name = 'vault_kind'
@@ -64,6 +68,30 @@ it('applies the production migration command to an empty isolated database and c
       `);
 
       expect(runtimeMembership.rows).toEqual([{ column_default: 'false', is_nullable: 'NO' }]);
+      const syncColumns = await pool.query(`
+        select table_name, column_name, column_default, is_nullable
+        from information_schema.columns
+        where table_schema = 'public' and (table_name, column_name) in (
+          ('vault_key_devices', 'accepted_writes'), ('vault_key_devices', 'write_generation'),
+          ('vault_key_scopes', 'accepted_writes'), ('vault_key_scopes', 'nonce_rotation_required'),
+          ('vault_opaque_streams', 'snapshot_proof'), ('vault_opaque_streams', 'snapshot_units')
+        )
+        order by table_name, column_name
+      `);
+
+      expect(syncColumns.rows).toEqual([
+        { table_name: 'vault_key_devices', column_name: 'accepted_writes', column_default: '0', is_nullable: 'NO' },
+        { table_name: 'vault_key_devices', column_name: 'write_generation', column_default: '1', is_nullable: 'NO' },
+        { table_name: 'vault_key_scopes', column_name: 'accepted_writes', column_default: '0', is_nullable: 'NO' },
+        {
+          table_name: 'vault_key_scopes',
+          column_name: 'nonce_rotation_required',
+          column_default: 'false',
+          is_nullable: 'NO',
+        },
+        { table_name: 'vault_opaque_streams', column_name: 'snapshot_proof', column_default: null, is_nullable: 'YES' },
+        { table_name: 'vault_opaque_streams', column_name: 'snapshot_units', column_default: null, is_nullable: 'YES' },
+      ]);
       const backupFlags = await pool.query(`
         select column_name, column_default, is_nullable from information_schema.columns
         where table_schema = 'public' and table_name = 'persistence_scopes' and column_name in ('deleting_backup', 'object_backup')

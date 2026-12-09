@@ -40,6 +40,7 @@ describe('actual Chromium ciphertext replicas', () => {
               envelope,
               authorization: {
                 key: envelope.context.key,
+                target: envelope.context.target,
                 deviceId: crypto.randomUUID(),
                 operationId,
                 epoch: 1,
@@ -386,6 +387,7 @@ describe('actual Chromium ciphertext replicas', () => {
             envelope,
             authorization: {
               key: context.key,
+              target: context.target,
               deviceId: crypto.randomUUID(),
               operationId,
               epoch: 1,

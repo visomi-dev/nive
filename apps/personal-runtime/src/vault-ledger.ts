@@ -62,10 +62,12 @@ export class VaultLedger {
 
     this.objectId = storage.household ? householdLedgerObjectId : personalLedgerObjectId;
     this.id = replicaId(binding.ownerId, key, key.scope);
+    custody.vault.writer.begin(binding);
     this.replica = new SyncReplica(this.id, key, key.scope, {
       store: storage,
       digest: webCryptoDigest(crypto),
       minimumEpoch: head.pin.epoch,
+      reconcileWriter: (accepted) => custody.vault.writer.reconcile(accepted, current),
       authenticate: async (envelope) => {
         current();
         validateVaultEnvelope(binding, envelope);
@@ -76,7 +78,7 @@ export class VaultLedger {
       },
       transport: {
         pull: async (position, lifetime) => {
-          const body = { protocol: 1 as const, head: position, limit: 100 };
+          const body = { protocol: 1 as const, head: position, limit: 100, writerState: true as const };
           const authorization = await signSyncRequest(
             { crypto, binding, custody: custody.device },
             head.pin.epoch,
@@ -307,7 +309,11 @@ export class VaultLedger {
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {
     const { storage, custody, signal, id, objectId } = this;
-    const [pin, before] = await Promise.all([storage.pin(id), storage.unit(id, objectId)]);
+    const pin = await this.replica.requireWriter();
+    const before = await storage.unit(id, objectId);
+
+    await this.replica.requireWriter(pin);
+
     const revision = before?.context.revision ?? 0;
 
     if (expectedRevision !== undefined && (revision !== expectedRevision || pin.epoch !== head.pin.epoch)) {
@@ -341,6 +347,7 @@ export class VaultLedger {
       if (
         error instanceof VaultHttpError &&
         error.status === 409 &&
+        error.code !== 'nonce_budget_exhausted' &&
         (objectId === personalLedgerObjectId || error.code === 'revision_conflict' || error.code === 'sync_conflict')
       ) {
         throw new Error('sync_conflict', { cause: error });
@@ -389,6 +396,12 @@ export class VaultLedger {
 
     if (!pending) {
       return;
+    }
+
+    const needsRebase = await this.storage.requiresRebase(this.id, operationId);
+
+    if (needsRebase) {
+      throw new Error('sync_conflict');
     }
 
     if (

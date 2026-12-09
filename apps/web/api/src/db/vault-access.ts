@@ -1,19 +1,27 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
 import type { DomainPolicy, KeyDomain, CryptoScope } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, exists, sql } from 'drizzle-orm';
+import { and, eq, exists, isNull, sql } from 'drizzle-orm';
 
 import type { Access, ScopeAccess } from '../access/service';
 
-type PrivatePolicy = Extract<DomainPolicy, { readers: 'client-keys-only' }>;
+export type PrivatePolicy = Extract<DomainPolicy, { readers: 'client-keys-only' }>;
 type ScopeContext = Pick<ScopeAccess, 'target' | 'scope' | 'ancestry'>;
-const { keyMembership, keyScopes } = vaultSchema;
+const { keyDevices, keyMembership, keyScopes } = vaultSchema;
 
 export const keyPredicate = (key: KeyDomain) =>
   and(
     eq(keyScopes.tenantId, key.scope.tenantId),
     eq(keyScopes.scopeId, scopeId(key.scope)),
     eq(keyScopes.domain, key.domain),
+  );
+
+export const keyDevicePredicate = (key: KeyDomain, deviceId: string) =>
+  and(
+    eq(keyDevices.tenantId, key.scope.tenantId),
+    eq(keyDevices.scopeId, scopeId(key.scope)),
+    eq(keyDevices.domain, key.domain),
+    eq(keyDevices.id, deviceId),
   );
 
 export function vaultHasBootstrap(tx: ScopeAccess['tx']) {
@@ -123,5 +131,26 @@ export class VaultAccess {
     }
 
     return entry?.registry;
+  }
+
+  async currentDevice({ tx, actor }: ScopeAccess, key: KeyDomain, deviceId: string) {
+    const [device] = await tx
+      .select({
+        signing: keyDevices.signing,
+        localAgent: keyDevices.localAgent,
+        writeGeneration: keyDevices.writeGeneration,
+        acceptedWrites: keyDevices.acceptedWrites,
+      })
+      .from(keyDevices)
+      .where(
+        and(
+          keyDevicePredicate(key, deviceId),
+          eq(keyDevices.ownerId, actor.principal.id),
+          isNull(keyDevices.revokedAt),
+          eq(keyDevices.removalRequested, false),
+        ),
+      );
+
+    return device;
   }
 }

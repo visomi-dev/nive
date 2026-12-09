@@ -1,17 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
+  syncNonceBudgetExhausted,
   syncProtocol,
   syncProtocolSelectionSchema,
   syncReadBody,
   syncWatchBody,
+  syncStateBody,
   type DataEnvelope,
-  type DeviceAction,
   type SyncHead,
   VaultError,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import {
+  membershipCrypto,
   replicaId,
   signSyncWrite,
   signSyncRequest,
@@ -31,7 +33,7 @@ import type { VaultSession } from '../shared/vault/vault-session';
 
 import { type VaultTarget, validateVaultEnvelope } from './vault-contracts';
 import type { VaultResource } from './vault-resource';
-import type { VaultRoster } from './example-membership';
+import type { VaultRoster, VerifiedMembership } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
 
 type TransportOptions = {
@@ -42,6 +44,7 @@ type TransportOptions = {
   custody: Pick<DeviceCustody, 'ready' | 'sign'>;
   binding: WrappingContext;
   registry: () => VaultRoster | undefined;
+  membership?: () => VerifiedMembership | undefined;
 };
 
 export function watchBackedVault(
@@ -79,7 +82,7 @@ export async function watchBackup(
   { binding, custody, view, signal }: Pick<SyncSigner, 'binding' | 'custody'> & { view: Window; signal: AbortSignal },
   registry: VaultRoster,
 ) {
-  if (registry.objectBackup && registry.phase === 'ready') {
+  if (registry.phase === 'ready') {
     return signedSyncAction({ session, binding, custody, crypto: view.crypto }, registry, syncWatchBody, signal);
   }
 
@@ -93,26 +96,27 @@ export async function prepareSyncWrite(
     custody,
     view,
     id,
+    replica,
   }: {
     storage: ReplicaStorage;
     binding: WrappingContext;
     custody: DeviceCustody;
     view: Window;
     id: string;
+    replica: SyncReplica;
   },
   vault: VaultSession,
   { objectId, value, expectedRevision }: { objectId: string; value: string; expectedRevision?: number },
   current: () => void,
 ) {
-  const pin = await storage.pin(id);
+  const pin = await replica.requireWriter();
+  const revision = await storage.revision(id, objectId);
 
   current();
 
-  const previous = await storage.unit(id, objectId);
+  await replica.requireWriter(pin);
 
   current();
-
-  const revision = previous?.context.revision ?? 0;
 
   if (expectedRevision !== undefined && expectedRevision !== revision) {
     throw new VaultError('revision-conflict');
@@ -138,7 +142,7 @@ export async function prepareSyncWrite(
 
 export function vaultReplica(
   options: TransportOptions & {
-    vault: Pick<VaultSession, 'readEnvelope'>;
+    vault: Pick<VaultSession, 'readEnvelope'> & { writer: () => Pick<ReturnType<VaultSession['writer']>, 'reconcile'> };
     storage: ReplicaStorage;
     minimumEpoch: number;
     current: () => void;
@@ -158,6 +162,15 @@ export function vaultReplica(
       return vault.readEnvelope(envelope, false);
     },
     minimumEpoch,
+    reconcileWriter: (accepted) => vault.writer().reconcile(accepted, current),
+    ...(options.membership && {
+      checkpoints: {
+        crypto: membershipCrypto(crypto),
+        membership: options.membership,
+        deviceId: binding.deviceId,
+        publish: (head, stateDigest, signal) => publishCheckpoint(options, head, stateDigest, signal),
+      },
+    }),
   });
 }
 
@@ -185,17 +198,15 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
         throw new VaultError('unavailable');
       }
 
-      let request: { protocols: readonly number[]; head: SyncHead; limit?: number; authorization?: DeviceAction } = {
+      const body = {
         protocols: supported,
         head,
+        limit: registry.objectBackup ? 100 : 25,
+        writerState: true as const,
+        ...(options.membership && !registry.objectBackup && { signedState: true as const }),
       };
-
-      if (registry.objectBackup) {
-        const body = { protocols: supported, head, limit: 100 };
-        const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
-
-        request = { ...body, authorization };
-      }
+      const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
+      const request = { ...body, authorization };
 
       const response = await retryRestore(() => api.vault(`${path}/sync/pull`, request, signal), signal);
 
@@ -208,13 +219,55 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
 
       // The outbox already binds its version in the signature. Offer that version for this retry.
       const protocols = [value.protocol];
-      const response = await api.vault(`${path}/sync/push`, { ...value, protocols }, signal);
+      const response = await api.vault(`${path}/sync/push`, { ...value, protocols }, signal).catch((error: unknown) => {
+        if (
+          error instanceof HttpErrorResponse &&
+          error.status === 409 &&
+          error.error?.error === syncNonceBudgetExhausted
+        ) {
+          throw new VaultError('nonce-budget-exhausted');
+        }
+
+        throw error;
+      });
 
       requireSyncProtocol(response, protocols);
 
       return response;
     },
   };
+}
+
+async function publishCheckpoint(options: TransportOptions, head: SyncHead, stateDigest: string, signal: AbortSignal) {
+  const { binding, crypto, path, api, custody } = options;
+  const membership = options.membership?.();
+  const registry = options.registry();
+
+  if (
+    !membership ||
+    !registry ||
+    registry.objectBackup ||
+    registry.phase !== 'ready' ||
+    registry.key.generation !== binding.key.generation ||
+    registry.epoch !== membership.head.pin.epoch
+  ) {
+    return;
+  }
+
+  const proof = { head, stateDigest, membershipCheckpoint: membership.head.pin.checkpoint };
+  const authorization = await signSyncRequest({ crypto, binding, custody }, registry.epoch, syncStateBody(proof), () =>
+    signal.throwIfAborted(),
+  );
+
+  await api.vault(`${path}/sync/checkpoint`, { ...proof, authorization }, signal).catch((error: unknown) => {
+    if (
+      signal.aborted ||
+      !(error instanceof HttpErrorResponse) ||
+      (error.status !== 0 && error.status !== 409 && error.status !== 429 && error.status < 500)
+    ) {
+      throw error;
+    }
+  });
 }
 
 function requireSyncProtocol(response: unknown, offered: readonly number[]): void {
@@ -233,7 +286,11 @@ async function signedSyncAction(
   body: (csrf: string) => unknown,
   signal: AbortSignal,
 ) {
-  if (!custody.ready || registry.key.generation !== binding.key.generation) {
+  if (!custody.ready) {
+    throw new VaultError('device-approval-required');
+  }
+
+  if (registry.key.generation !== binding.key.generation) {
     throw new VaultError('recovery-required');
   }
 
@@ -272,7 +329,15 @@ export async function readLocalObject(storage: IndexedDbReplicaStorage, id: stri
   const staged = pending?.value.envelope.context.objectId === objectId ? pending : undefined;
   const envelope = await (staged ? staged.value.envelope : storage.unit(id, objectId));
 
-  return { envelope, pending: Boolean(pending), draft: staged?.draft && !staged.seen ? staged.value : undefined };
+  return {
+    envelope,
+    pending: Boolean(pending),
+    draft: editableDraft(staged),
+  };
+}
+
+function editableDraft(entry: Awaited<ReturnType<IndexedDbReplicaStorage['pendingEntry']>>) {
+  return entry?.draft && !entry.seen && !entry.needsRebase ? entry.value : undefined;
 }
 
 export type VaultObject = { text: string | null; revision: number; draft?: string };
@@ -330,12 +395,14 @@ export async function synchronizeVaultReplica({
     return {
       synced: false as const,
       envelope: staged ? pending.envelope : undefined,
-      draft: staged && entry.draft && !entry.seen ? pending.operationId : undefined,
+      draft: staged ? editableDraft(entry)?.operationId : undefined,
     };
   }
 
   try {
-    await (pending ? replica.flush(backed) : pullVaultPages(replica, backed, current));
+    await (pending
+      ? flushVaultWrite(access, pending.operationId, backed, current)
+      : pullVaultPages(replica, backed, current));
 
     current();
   } catch (error) {
@@ -357,6 +424,39 @@ export async function synchronizeVaultReplica({
     cursor: pin ? pin.cursor : null,
     envelope: value,
   };
+}
+
+async function flushVaultWrite(
+  { storage, replica, id }: { storage: IndexedDbReplicaStorage; replica: SyncReplica; id: string },
+  operationId: string,
+  backed: boolean,
+  current: () => void,
+) {
+  const previouslySeen = await storage.pendingSeen(id, operationId);
+
+  if (previouslySeen) {
+    await storage.acknowledged(id, operationId);
+
+    return;
+  }
+
+  const needsRebase = await storage.requiresRebase(id, operationId);
+
+  if (!needsRebase) {
+    await replica.flush(backed);
+
+    return;
+  }
+
+  await pullVaultPages(replica, backed, current);
+
+  const seen = await storage.pendingSeen(id, operationId);
+
+  if (!seen) {
+    throw new VaultError('revision-conflict');
+  }
+
+  await storage.acknowledged(id, operationId);
 }
 
 export async function acceptSynchronizedReplica(

@@ -189,7 +189,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
       async ({ membershipPin, objectId: targetObjectId, deletedId: deletedObjectId, currentId: currentObjectId }) => {
         const {
           client,
-          modules: { api, contracts },
+          modules: { api, contracts, signFixturePull },
         } = globalThis as FixtureHost;
         const response = await fetch(`${client.path}/devices/${client.binding.deviceId}/delivery`);
         const responseBody = await response.json();
@@ -240,11 +240,12 @@ it('replays pre-rotation history on a newly approved device without resetting it
           store: client.storage,
           transport: {
             pull: async (head, signal) => {
+              const pull = await signFixturePull(client, head, approved.payload.epoch);
               const syncResponse = await fetch(`${client.path}/sync/pull`, {
                 method: 'POST',
                 signal,
                 headers: { 'content-type': 'application/json', 'x-csrf-token': client.csrf },
-                body: JSON.stringify({ protocol: 1, head }),
+                body: JSON.stringify(pull),
               });
               const syncBody = await syncResponse.json();
 
@@ -319,6 +320,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
           const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
           const authorization = await client.custody.sign({
             key: client.binding.key,
+            target: envelope.context.target,
             deviceId: client.binding.deviceId,
             operationId,
             epoch: approved.payload.epoch,
@@ -492,7 +494,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
       try {
         await client.replica!.pull();
       } catch (error) {
-        code = (error as { code: string }).code;
+        code = error instanceof Error ? error.message : 'unexpected';
       }
 
       const pin = await client.storage.pin(id);
@@ -500,7 +502,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
       return { code, pin };
     });
 
-    expect(isolated.code).toBe('corrupt');
+    expect(isolated.code).toBe('device_state_conflict');
     expect(isolated.pin).toEqual(result.published);
   } finally {
     await server.close();

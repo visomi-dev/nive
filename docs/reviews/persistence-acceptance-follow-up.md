@@ -19,33 +19,27 @@ has its own [contract](../architecture/contracts/offline-pin.md).
 key row is scoped to owner, key domain and generation within a storage database.
 Independent connections to that database share the counter. Abort after
 reservation, encryption failure and failed unit CAS spend that reservation.
-Restore by the supported encrypted backup or user-held recovery path exhausts
-the restored generation's budget. Signing, reads and retries of existing
-ciphertext do not consume encryption reservations.
+Restoring a wrapper leaves it read-only. An authenticated pull reconciles the
+replica pin and raises the local reservation floor to the server's accepted count
+for the device when necessary. Reconciliation grants write access under the
+same generation to a device that still has authorized signing custody.
+Signing, reads and retries of existing ciphertext spend no new reservations.
+
+The server counts accepted units across authorized targets that share a key
+scope and generation. The 2^30 admission limit triggers the existing signed
+rotation flow. Admission commits with the receipt and event, so replay and
+failed publication cannot spend the budget twice. The policy and wire extension
+are specified in the [v1 nonce contract](../architecture/contracts/persistence-v1.md#key-lifecycle-and-nonce-accounting).
 
 Holding at most 64 approved devices and allowing at most 2^20 encryptions per
 local budget would yield at most 2^26 invocations if each device had one
 non-resettable budget. For independent uniform random 96-bit IVs, the union bound
-would then be less than 2^-45. The implementation cannot establish this premise
-across duplicated device custody, independent browser profiles, rolled-back
-storage or repeated import paths. The active roster and server admission counts
-cannot count joins, discarded local encryptions and offline work across copies.
-A server-side check after encryption cannot restore confidentiality after IV reuse.
+would then be less than 2^-45. The available reservation and admission counts
+cannot establish that premise across copied custody, offline encryptions, and
+state lost between sessions. The independent cryptographic review still owns
+that threat-model and collision analysis. Swift, Kotlin and desktop adapters
+need separate conformance evidence.
 [NIST SP 800-38D, sections 8 and 8.3](https://csrc.nist.gov/pubs/sp/800/38/d/final).
-
-| Candidate for review                                                    | Tradeoff and required evidence                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Irrevocable grants of bounded, disjoint IV ranges under a generation    | Clear allocation accounting. Offline writes require a prior lease. Copied or rolled-back client state could reuse a range and counter. A reviewed restore/copy authority must prevent further writing with an old lease.                                             |
-| Per-writer subkeys with authenticated writer epochs and per-key budgets | Compartmentalizes collisions across writers while retaining a scope DEK. Requires a versioned HKDF and AAD contract, accepted writer provenance and a rule for distinct epochs after state loss. A fork with the same copied writer state still has to be addressed. |
-| Require rekeying or an online operation after trusted state loss        | Bounds the circumstances that permit writes. Changes offline availability and recovery UX. Prove behavior under concurrent writers, restarts and restoration of any older state.                                                                                     |
-
-Review the invocation policy and wire compatibility together before choosing a
-protocol. Validate vectors for normal and malformed envelopes, interrupted
-reservation, retry versus rebase, concurrent writer, copy/restore, revoked
-writer and cross-generation cases. The existing Node/WebCrypto check and a
-Chromium test of the IndexedDB counter are implementation evidence. The browser regression also exhausts the two-reservation fixture across IndexedDB reopen after a stale CAS and verifies the prior ciphertext is preserved. An
-independent reviewer still owns the cryptographic/threat-model assessment.
-Swift, Kotlin and desktop adapters need their own conformance evidence.
 
 ## upstream review — recovery and devices
 

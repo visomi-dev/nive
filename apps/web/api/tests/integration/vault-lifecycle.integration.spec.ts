@@ -125,7 +125,7 @@ it('invalidates backed Vault watchers after approval, revocation, and rotation',
 
   await expect(f.owner.call(`${path}/approve`, 'POST', approved)).resolves.toMatchObject({ status: 200 });
 
-  expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(target.scopeId, 0);
+  expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(target.scopeId, 'private-resources', 0);
   expect(pairingNotice).toHaveBeenCalledExactlyOnceWith(peer.ownerId);
   const afterApproval = await membershipHead(f.owner, target);
   const revoked = await transition(primary, afterApproval, {
@@ -136,7 +136,7 @@ it('invalidates backed Vault watchers after approval, revocation, and rotation',
   await expect(f.owner.call(`${path}/revoke`, 'POST', revoked)).resolves.toMatchObject({ status: 200 });
 
   expect(vaultNotice).toHaveBeenCalledTimes(2);
-  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 0);
+  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 'private-resources', 0);
   expect(pairingNotice).toHaveBeenCalledOnce();
   const afterRevocation = await membershipHead(f.owner, target);
   const rotated = await transition(primary, afterRevocation, {
@@ -147,7 +147,7 @@ it('invalidates backed Vault watchers after approval, revocation, and rotation',
   await expect(f.owner.call(`${path}/rotate`, 'POST', rotated)).resolves.toMatchObject({ status: 200 });
 
   expect(vaultNotice).toHaveBeenCalledTimes(3);
-  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 0);
+  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 'private-resources', 0);
   expect(pairingNotice).toHaveBeenCalledTimes(2);
   expect(pairingNotice).toHaveBeenLastCalledWith(first.ownerId);
 });
@@ -234,7 +234,7 @@ it('requires owner confirmation and resumes deletion after a staged object or in
 
     await expect(removal()).resolves.toMatchObject({ status: 503 });
 
-    expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(target.scopeId, 0);
+    expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(target.scopeId, 'private-resources', 0);
 
     await expect(f.owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({ status: 409 });
 
@@ -267,7 +267,7 @@ it('requires owner confirmation and resumes deletion after a staged object or in
   await expect(removal()).resolves.toMatchObject({ status: 200 });
 
   expect(vaultNotice).toHaveBeenCalledTimes(2);
-  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 0);
+  expect(vaultNotice).toHaveBeenLastCalledWith(target.scopeId, 'private-resources', 0);
 
   await expect(f.owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({ status: 403 });
 

@@ -35,6 +35,7 @@ it('opens native version-one ciphertext databases without upgrading or resetting
           envelope,
           authorization: {
             key: envelope.context.key,
+            target: envelope.context.target,
             deviceId: wrapped.context.deviceId,
             operationId,
             epoch: 1,

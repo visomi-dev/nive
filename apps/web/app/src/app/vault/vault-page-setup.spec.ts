@@ -75,6 +75,7 @@ async function setup() {
           ready: () => false,
           conflict: () => false,
           pending: () => false,
+          draftAuthorizationLost: () => false,
           verifiedCursor: () => null,
           close: vi.fn(),
         },

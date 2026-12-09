@@ -1090,6 +1090,10 @@
         <source>You’ve reached a storage or encryption limit.</source>
         <target>Alcanzaste un límite de almacenamiento o cifrado.</target>
       </trans-unit>
+      <trans-unit id="vaultDraftAuthorizationLost" datatype="html">
+        <source>This device can no longer sync this vault. Your draft is still stored here and locked.</source>
+        <target>Este dispositivo ya no puede sincronizar esta bóveda. Tu borrador sigue guardado aquí y está bloqueado.</target>
+      </trans-unit>
       <trans-unit id="vaultRecovery" datatype="html">
         <source>This device doesn’t have a usable key. Use the product’s recovery or device approval process. Resetting a password won’t recover private data.</source>
         <target>Este dispositivo no tiene una clave que pueda usar. Sigue el proceso de recuperación o aprobación de dispositivos. Restablecer la contraseña no recupera los datos privados.</target>
@@ -1329,6 +1333,10 @@
       <trans-unit id="vaultLoading" datatype="html">
         <source>Loading the vault…</source>
         <target>Cargando la bóveda…</target>
+      </trans-unit>
+      <trans-unit id="vaultWriterSyncRequired" datatype="html">
+        <source>Sync to make changes. You can still read the vault.</source>
+        <target>Sincroniza para editar. Puedes seguir consultando la bóveda.</target>
       </trans-unit>
       <trans-unit id="vaultPrfSetup" datatype="html">
         <source>Set up with a passkey</source>

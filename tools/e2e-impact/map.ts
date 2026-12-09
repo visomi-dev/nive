@@ -198,7 +198,8 @@ export const sourceTags = {
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,vault-access*,vault-contracts,vault-router}.ts':
     vaultTags,
-  'apps/web/api/src/db/{opaque,sync-device,vault-watch}.ts': [
+  'apps/web/app/src/app/db/personal-vault-draft.ts': ['@personal', '@sync'],
+  'apps/web/api/src/db/{opaque,sync-device,sync-state,vault-watch}.ts': [
     '@sync',
     '@backup',
     '@pairing',
@@ -226,8 +227,8 @@ export const sourceTags = {
   'apps/web/site/public/**': ['@site', '@site-pages'],
 
   'libs/web/frontend/db/src/{index.ts,storage.ts,lib/crypto/**,lib/db/database.ts}': vaultTags,
-  'libs/web/frontend/db/src/lib/{db/replica-storage.ts,sync/**}': ['@sync', '@backup'],
-  'libs/web/frontend/db/src/lib/db/vault-storage.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
+  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text}.ts': ['@recovery', '@backup', '@vault-setup'],
@@ -238,7 +239,8 @@ export const sourceTags = {
     '@recovery',
     '@unlock-methods',
   ],
-  'libs/web/frontend/db/src/lib/vault/{browser-vault,*-custody*,generation-reload*,vault-*}.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/vault/{browser-vault,*-custody*,generation-reload*,vault-*,writer-reservations}.ts':
+    vaultTags,
   'libs/web/frontend/db/{tests,tools}/**': vaultTags,
 
   'libs/shared/db/src/lib/pairing-code-contract.ts': ['@pairing'],

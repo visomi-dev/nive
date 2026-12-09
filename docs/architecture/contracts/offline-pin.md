@@ -129,3 +129,20 @@ References: [Argon2 RFC 9106](https://www.rfc-editor.org/rfc/rfc9106.html),
 [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html),
 [CSP3 WebAssembly compilation](https://www.w3.org/TR/CSP3/#can-compile-wasm-bytes),
 [WebAuthn client capabilities](https://www.w3.org/TR/webauthn-3/#sctn-getClientCapabilities).
+
+### Personal ledger drafts after an offline reload
+
+A reopened personal ledger remains editable after a local PIN unlock. While its
+Vault writer is unreconciled, the browser encrypts edits with the device custody
+key and keeps the ciphertext in IndexedDB. The draft shares the same pending
+backup status as the encrypted outbox. Saving or editing a draft uses the device
+custody key's local counter, independently of the Vault key's nonce budget.
+
+After session revalidation, the device must authenticate the pull and reconcile
+the writer before it can seal a draft with the Vault key. The draft retains the
+ledger revision it was based on. If that revision is still current, the browser
+atomically replaces the draft with the normal encrypted outbox entry. If the
+ledger has changed, the pending edit stays visible until the user explicitly
+discards it and loads the verified ledger. A revoked device loses access to the
+draft through the app. Household vaults and the local runtime require a
+connection for edits.

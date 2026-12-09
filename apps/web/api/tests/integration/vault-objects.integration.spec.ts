@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Object publication and nonce accounting share the storage fixture. */
 import { vaultSchema } from '@visomi-stack/backend-db';
 import { backupBucket, backupS3Client } from '@visomi-stack/dev-testing/s3';
 import {
@@ -32,7 +33,19 @@ import {
   s3Endpoint,
   vaultNotice,
 } from './support/persistence';
-import { authorize, boot, bootstrapBody, digest, identity, prove, push, request, vaultBase } from './support/vault';
+import {
+  authorize,
+  boot,
+  bootstrapBody,
+  digest,
+  expectNoObjectCheckpoint,
+  identity,
+  prove,
+  push,
+  request,
+  signedPull,
+  vaultBase,
+} from './support/vault';
 
 let fault: 'put' | 'readback' | 'delete' | undefined;
 
@@ -244,10 +257,7 @@ it('stores ciphertext privately and publishes only verified references for the c
   const device = identity();
   const proof = await boot(scoped, device);
 
-  await expect(f.owner.call(`${vaultBase(scoped.target)}/devices`)).resolves.toMatchObject({
-    status: 200,
-    body: { objectBackup: true },
-  });
+  await expectNoObjectCheckpoint(f.owner, scoped.target, device, proof);
 
   const path = `${vaultBase(scoped.target)}/sync`;
   const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
@@ -265,9 +275,12 @@ it('stores ciphertext privately and publishes only verified references for the c
   const signWatch = (key = proof.key, op = createOperationId(globalThis.crypto)) =>
     authorize(device, key, 1, 'sync', { body: syncWatchBody(session.csrf), operationId: op });
 
-  await expect(watch(session, signWatch())).resolves.toBe(scoped.target.scopeId);
+  await expect(watch(session, signWatch())).resolves.toMatchObject({
+    scopeId: scoped.target.scopeId,
+    domain: proof.key.domain,
+  });
 
-  await expect(watch(session, undefined)).rejects.toMatchObject({ status: 400 });
+  await expect(watch(session, undefined)).rejects.toMatchObject({ status: 403, code: 'device_approval_required' });
 
   await expect(watch({ ...session, csrf: undefined }, signWatch())).rejects.toMatchObject({ status: 403 });
 
@@ -283,7 +296,7 @@ it('stores ciphertext privately and publishes only verified references for the c
 
   const inlineScope = { ...proof.key.scope, resourceId: f.target.scopeId };
 
-  await expect(watch(session, signWatch({ ...proof.key, scope: inlineScope }))).rejects.toMatchObject({ status: 403 });
+  await expect(watch(session, signWatch({ ...proof.key, scope: inlineScope }))).rejects.toMatchObject({ status: 409 });
 
   const { keyDevices, keyScopes } = vaultSchema;
   const scopeRegistry = eq(keyScopes.scopeId, scoped.target.scopeId);
@@ -574,8 +587,8 @@ it('stores ciphertext privately and publishes only verified references for the c
     await expect(repeated).resolves.toEqual(completed.body);
 
     expect(vaultNotice.mock.calls).toEqual([
-      [scoped.target.scopeId, 1],
-      [scoped.target.scopeId, 2],
+      [scoped.target.scopeId, 'private-resources', 1],
+      [scoped.target.scopeId, 'private-resources', 2],
     ]);
 
     await expect(stages()).resolves.toEqual([]);
@@ -654,9 +667,24 @@ it('stores ciphertext privately and publishes only verified references for the c
       new PersistenceMaintenance(access).run(f.owner.actor, f.target, 'private-resources', { limit: 1 }, true),
     ).rejects.toMatchObject({ status: 409, code: 'capability_unavailable' });
 
+    const limited = new OpaqueSync(access, backupObjects, undefined, 3);
+    const csrf = f.owner.browserAuth.csrf;
+    const finalReceipt = await limited.write(f.owner.actor, scoped.target, 'private-resources', interrupted);
+    const readWriter = signedPull(csrf, device, proof.key, { protocols: [1], head: finalReceipt, writerState: true });
+
+    await expect(f.owner.call(`${path}/push`, 'POST', interrupted)).resolves.toMatchObject({
+      status: 200,
+      body: finalReceipt,
+    });
+
+    await expect(f.owner.call(`${path}/pull`, 'POST', readWriter)).resolves.toMatchObject({
+      status: 200,
+      body: { writerAccepted: 3 },
+    });
+
     await expect(
-      new OpaqueSync(access, backupObjects).write(f.owner.actor, scoped.target, 'private-resources', interrupted),
-    ).resolves.toMatchObject({ cursor: 3 });
+      f.owner.call(`${path}/push`, 'POST', push(device, proof, { head: finalReceipt, revision: 4, id: unit.id })),
+    ).resolves.toMatchObject({ status: 409, body: { error: 'nonce_budget_exhausted' } });
 
     expect(vaultNotice).toHaveBeenCalledTimes(2);
   } finally {

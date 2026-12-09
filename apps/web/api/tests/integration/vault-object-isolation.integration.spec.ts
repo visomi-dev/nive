@@ -1,11 +1,5 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
-import {
-  createOperationId,
-  exampleWorkspaceTargetSchema,
-  syncHeadSchema,
-  syncPageSchema,
-  syncReadBody,
-} from '@visomi-stack/shared-db';
+import { exampleWorkspaceTargetSchema, syncHeadSchema, syncPageSchema } from '@visomi-stack/shared-db';
 import { eq } from 'drizzle-orm';
 import { expect, it, vi } from 'vitest';
 
@@ -13,13 +7,13 @@ import { BackupPayloads } from '../../src/db/backup-payload';
 
 import { base, enableBackupObjects, fixture, resource } from './support/persistence';
 import {
-  authorize,
   boot,
   deliver,
   identity,
   membershipHead,
   push,
   request,
+  signedPull,
   transition,
   vaultBase,
 } from './support/vault';
@@ -146,23 +140,6 @@ it('reuses the uploaded object after publication rolls back and commits the rece
   await expect(staging()).resolves.toEqual([]);
 }, 30_000);
 
-function signedPull(
-  csrf: string,
-  signer: ReturnType<typeof identity>,
-  key: Awaited<ReturnType<typeof boot>>['key'],
-  epoch = 1,
-) {
-  const body = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };
-
-  return {
-    ...body,
-    authorization: authorize(signer, key, epoch, 'sync', {
-      body: syncReadBody(body, csrf),
-      operationId: createOperationId(globalThis.crypto),
-    }),
-  };
-}
-
 it.each(['get', 'put'] as const)(
   'lets a same-tenant sibling pull and push during a stalled object %s',
   async (method) => {
@@ -171,6 +148,13 @@ it.each(['get', 'put'] as const)(
     const sibling = await backedScope(f, identity(slow.device.encryption));
     const siblingWrite = push(sibling.device, sibling.proof);
     const slowWrite = push(slow.device, slow.proof);
+
+    const wrongTarget = { status: 409, body: { error: 'device_state_conflict' } };
+    const slowPull = signedPull(f.owner.browserAuth.csrf, slow.device, slow.proof.key);
+
+    await expect(f.owner.call(`${sibling.path}/pull`, 'POST', slowPull)).resolves.toMatchObject(wrongTarget);
+
+    await expect(f.owner.call(`${sibling.path}/push`, 'POST', slowWrite)).resolves.toMatchObject(wrongTarget);
 
     await expect(f.owner.call(`${sibling.path}/push`, 'POST', siblingWrite)).resolves.toMatchObject({ status: 200 });
 
@@ -181,7 +165,7 @@ it.each(['get', 'put'] as const)(
     const held = holdObject(method, slow.target.scopeId);
     const pending =
       method === 'get'
-        ? f.owner.call(`${slow.path}/pull`, 'POST', signedPull(f.owner.browserAuth.csrf, slow.device, slow.proof.key))
+        ? f.owner.call(`${slow.path}/pull`, 'POST', slowPull)
         : f.owner.call(`${slow.path}/push`, 'POST', slowWrite);
 
     try {
@@ -240,7 +224,7 @@ it.each(['pull', 'push'] as const)(
     const head = syncHeadSchema.parse(published.body);
     const payload =
       action === 'pull'
-        ? signedPull(f.owner.browserAuth.csrf, peer, proof.key, 2)
+        ? signedPull(f.owner.browserAuth.csrf, peer, proof.key, undefined, { epoch: 2 })
         : push(peer, enrollment, { epoch: 2, head });
     const beforeRevocation = await membershipHead(f.owner, target);
     const revocation = await transition(device, beforeRevocation, {
@@ -268,7 +252,11 @@ it.each(['pull', 'push'] as const)(
     expect(denied.body).toEqual({ error: 'device_state_conflict' });
 
     await expect(
-      f.owner.call(`${path}/pull`, 'POST', signedPull(f.owner.browserAuth.csrf, device, proof.key, 3)),
+      f.owner.call(
+        `${path}/pull`,
+        'POST',
+        signedPull(f.owner.browserAuth.csrf, device, proof.key, undefined, { epoch: 3 }),
+      ),
     ).resolves.toMatchObject({ status: 200, body: { head, events: [{ envelope: original.envelope }] } });
   },
   30_000,

@@ -25,8 +25,7 @@ import type { Transaction } from '../auth/shared/identity';
 import { requireHouseholdHistoryCapacity } from '../db/device-history';
 import { enrollmentChallenge, publicHash, verifyDeviceProof } from '../db/device-proof';
 import { appendMembership, requireBrowserSigner } from '../db/membership';
-import { requireCurrentOperation } from '../db/operation-time';
-import { requireSyncDevice } from '../db/sync-device';
+import { authorizeSyncDevice } from '../db/sync-device';
 import { VaultAccess } from '../db/vault-access';
 
 import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
@@ -157,17 +156,12 @@ export class HouseholdVault {
     return this.access.withScope(actor, target, 'read', async (context) => {
       householdRole(context);
 
-      const { registry, key } = await this.registry(context);
+      const { registry } = await this.registry(context);
 
       this.requireReady(registry.phase);
 
-      const { operationId } = authorization;
-
-      requireCurrentOperation(operationId, this.vault.policy(householdDomain));
-
-      await requireSyncDevice(context, key, registry.epoch, {
+      await authorizeSyncDevice(this.vault, context, this.vault.policy(householdDomain), {
         authorization,
-        operationId,
         body: householdParticipantsBody(csrf),
       });
 

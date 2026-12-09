@@ -80,6 +80,8 @@ async function fixture() {
     epoch: 1,
     phase: 'ready' as const,
     membershipHead: null,
+    acceptedWrites: 0,
+    nonceRotationRequired: false,
   };
 
   return { registry, record, key, context, values, access: {} as Access };

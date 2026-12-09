@@ -42,8 +42,9 @@ data open, local unwrap or device open.
 steps. Start each `transcripts` entry with an empty replica. Use the key domain,
 target and object ID from `events.first.envelope.context`, and import the AES
 keys in `dataKeys` as raw hex by generation. `signing` is the device's base64url
-SPKI and `csrf` is the synthetic session value used to sign pulls. Operation
-IDs have fixed timestamps. HTTP replay needs a fixture clock within their
+SPKI and `csrf` is the synthetic session value used to sign pulls. The requests
+use device-action framing version 2 and sign the authorized target separately
+from the key scope. Operation IDs have fixed timestamps. HTTP replay needs a fixture clock within their
 validity window.
 
 - `pushes` contains complete negotiated requests and receipts. An `enqueue`
@@ -69,11 +70,27 @@ page verifier, WebCrypto and Chromium IndexedDB. The API suite checks the
 recorded requests with the production signature verifier and version selector.
 The transcripts are prepared for native client implementation and verification.
 
+## Signed state checkpoints
+
+`checkpoint-v1.json` includes a signed membership genesis and pin, the target
+and key domain, a live state and a state with a tombstone fence. `messages` gives
+the exact UTF-8 state, body and action inputs for the live proof. Import
+`dataKeyHex` as raw AES key bytes to authenticate the live envelope. The
+`negative` entries each specify the response and expected verifier code.
+Use their supplied `pin` when present and start with an empty replica pin
+otherwise. The incomplete state, wrong scope and wrong signer cases have
+valid signature bytes so verifiers must also check structure and authority.
+Regenerate this file with
+`node libs/web/frontend/db/tools/checkpoint-vectors.mjs --generate`.
+
 ## Running the checks
 
 `NX_NO_CLOUD=true pnpm nx run web-frontend-db:vectors-check` checks the committed
 Node reference vectors, including the data matrix, along with the fixed device
-and PIN vectors. `cipher.spec.ts` and `devices.spec.ts` exercise the public matrix
+PIN and sync signature vectors. Run
+`node libs/web/frontend/db/tools/device-vectors.mjs --sign-sync` from the
+workspace root to re-sign the fixture requests after updating their proof
+framing. `cipher.spec.ts` and `devices.spec.ts` exercise the public matrix
 and rejection cases through the production parsers and WebCrypto adapters.
 They also use Node crypto to check decryption or authentication failure for the
 applicable vectors. These APIs can share a cryptographic provider. The files

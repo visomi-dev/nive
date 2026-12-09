@@ -136,7 +136,7 @@ async function rejectLoginOnlyWatch(context: BrowserContext, origin: string) {
       socket.connect();
     });
 
-    expect(result).toBe('subscription_unavailable');
+    expect(result).toBe('device_approval_required');
   } finally {
     socket.disconnect();
   }
@@ -341,7 +341,7 @@ test(
       await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
       const pullPath = new URL(request.url()).pathname.replace(/\/push$/, '/pull');
-      const loginOnlyStatus = await recipient.evaluate(async (path) => {
+      const loginOnlyPull = await recipient.evaluate(async (path) => {
         const session = await fetch('/api/auth/session');
         const raw: unknown = await session.json();
         const { csrfToken } = raw as { csrfToken: string };
@@ -351,10 +351,12 @@ test(
           body: JSON.stringify({ protocol: 1, head: { cursor: 0, checkpoint: null } }),
         });
 
-        return response.status;
+        const body = await response.json();
+
+        return { status: response.status, body };
       }, pullPath);
 
-      expect(loginOnlyStatus).toBe(403);
+      expect(loginOnlyPull).toEqual({ status: 403, body: { error: 'device_approval_required' } });
 
       await rejectLoginOnlyWatch(recipientContext, workspace.origin);
 

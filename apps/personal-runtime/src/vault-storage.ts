@@ -4,6 +4,9 @@ import { dirname, join } from 'node:path';
 
 import {
   dataEnvelopeSchema,
+  deviceActionSchema,
+  localEncryptionLimit,
+  type EncryptionReservation,
   keyDomainId,
   membershipPinSchema,
   membershipRecordSchema,
@@ -23,6 +26,8 @@ import {
 import { replicaId, type PendingWrite, type ReplicaPin, type ReplicaStorage } from '@visomi-stack/web-frontend-db';
 import { z } from 'zod';
 
+type ReplicaWriteOptions = NonNullable<Parameters<ReplicaStorage['enqueue']>[3]>;
+
 const pinSchema = syncHeadSchema.extend({
   generation: z.number().int().positive(),
   epoch: z.number().int().positive(),
@@ -33,6 +38,20 @@ const enrollment = z.strictObject({
   initializing: z.strictObject({ primary: membershipRecordSchema, recovery: membershipRecordSchema }).optional(),
   joining: z.strictObject({ proof: deviceProofSchema, signer: signingPinSchema, r2: z.string() }).optional(),
 });
+const runtimeOutbox = z.strictObject({
+  write: syncWriteSchema,
+  seen: z.boolean(),
+  needsRebase: z.literal(true).optional(),
+});
+const legacyOutbox = runtimeOutbox
+  .extend({
+    write: syncWriteSchema.extend({ authorization: deviceActionSchema.omit({ target: true }) }),
+  })
+  .transform(({ write, seen }) => ({
+    write: { ...write, authorization: { ...write.authorization, target: write.envelope.context.target } },
+    seen,
+    needsRebase: true as const,
+  }));
 const snapshot = z.strictObject({
   version: z.literal(1),
   revoked: z.boolean(),
@@ -44,7 +63,7 @@ const snapshot = z.strictObject({
   units: z.record(z.string(), dataEnvelopeSchema),
   objects: z.record(z.string(), dataEnvelopeSchema),
   pin: pinSchema,
-  outbox: z.strictObject({ write: syncWriteSchema, seen: z.boolean() }).optional(),
+  outbox: z.union([runtimeOutbox, legacyOutbox]).optional(),
 });
 
 type Snapshot = z.infer<typeof snapshot>;
@@ -202,7 +221,23 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     });
   }
 
-  reserveEncryption(id: string, limit: number): Promise<void> {
+  async reconcileEncryption(id: string, floor: number): Promise<number> {
+    let used = 0;
+
+    await this.change((state) => {
+      const row = state.keys[id];
+
+      if (!row || !Number.isSafeInteger(floor) || floor < 0) {
+        throw new VaultError('writer-sync-required');
+      }
+
+      row.used = used = Math.min(localEncryptionLimit, Math.max(row.used, floor));
+    });
+
+    return used;
+  }
+
+  reserveEncryption(id: string, limit: number, reservation?: EncryptionReservation): Promise<void> {
     return this.change((state) => {
       const row = state.keys[id];
 
@@ -210,7 +245,12 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
         throw new VaultError('quota');
       }
 
+      if (reservation && row.used < reservation.minimum) {
+        throw new VaultError('writer-sync-required');
+      }
+
       row.used++;
+      reservation?.reserved(row.used);
     });
   }
 
@@ -262,11 +302,39 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.outbox?.write);
   }
 
-  enqueue(id: string, value: PendingWrite, current?: () => void): Promise<void> {
+  async revision(id: string, objectId: string): Promise<number> {
+    const envelope = await this.unit(id, objectId);
+
+    return envelope?.context.revision ?? 0;
+  }
+
+  async requiresRebase(id: string, operationId: string): Promise<boolean> {
+    this.requireReplica(id);
+
+    return this.state.outbox?.write.operationId === operationId && this.state.outbox.needsRebase === true;
+  }
+
+  enqueue(
+    id: string,
+    value: PendingWrite,
+    expected?: ReplicaPin,
+    { current }: ReplicaWriteOptions = {},
+  ): Promise<void> {
     this.requireReplica(id);
 
     return this.change((state) => {
       current?.();
+
+      if (
+        expected &&
+        (expected.cursor !== state.pin.cursor ||
+          expected.checkpoint !== state.pin.checkpoint ||
+          expected.generation !== state.pin.generation ||
+          expected.epoch !== state.pin.epoch)
+      ) {
+        throw new VaultError('writer-sync-required');
+      }
+
       const write = syncWriteSchema.parse(value);
       const existing = state.outbox;
 
@@ -339,6 +407,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
 
         if (pending?.write && serializeDataEnvelope(pending.write.envelope) === serializeDataEnvelope(envelope)) {
           pending.seen = true;
+          delete pending.needsRebase;
         }
       }
 

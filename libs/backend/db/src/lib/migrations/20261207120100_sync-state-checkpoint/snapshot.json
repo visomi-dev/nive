@@ -1,0 +1,89 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "742ecf3a-5812-4434-aa9f-53f31a5d60a8",
+  "prevIds": ["e36311ff-89ea-445e-acf3-144b8ad548b8"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_opaque_streams", "snapshot_proof"],
+      "writes": [
+        "s|col|public.vault_opaque_streams.snapshot_proof",
+        "n|col|public.vault_opaque_streams.snapshot_proof",
+        "e|col|public.vault_opaque_streams.snapshot_proof"
+      ],
+      "reads": ["n|tbl|public.vault_opaque_streams", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_opaque_streams", "snapshot_units"],
+      "writes": [
+        "s|col|public.vault_opaque_streams.snapshot_units",
+        "n|col|public.vault_opaque_streams.snapshot_units",
+        "e|col|public.vault_opaque_streams.snapshot_units"
+      ],
+      "reads": ["n|tbl|public.vault_opaque_streams", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "vault_opaque_streams"],
+      "writes": [
+        "s|ck|public.vault_opaque_streams.vault_stream_snapshot",
+        "n|ck|public.vault_opaque_streams.vault_stream_snapshot",
+        "e|ck|public.vault_opaque_streams.vault_stream_snapshot",
+        "n|con|public.vault_opaque_streams.vault_stream_snapshot"
+      ],
+      "reads": [
+        "n|tbl|public.vault_opaque_streams",
+        "n|sch|public",
+        "n|col|public.vault_opaque_streams.snapshot_proof",
+        "n|col|public.vault_opaque_streams.snapshot_units"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_opaque_streams",
+        "name": "snapshot_proof",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_opaque_streams",
+        "name": "snapshot_units",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_opaque_streams",
+        "name": "vault_stream_snapshot",
+        "value": "(\"snapshot_proof\" IS NULL) = (\"snapshot_units\" IS NULL)",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

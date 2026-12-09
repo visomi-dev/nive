@@ -108,6 +108,7 @@ export class VaultWorkspace {
 
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly busy = computed(() => this.busyState() !== null);
+  readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
   readonly vaultReady = computed(
     () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
@@ -137,6 +138,11 @@ export class VaultWorkspace {
 
     return target ? { ...target, sample: 'vault-backup' } : target;
   });
+  readonly notice = computed(() =>
+    this.offlinePersonal && this.privateResource.draftAuthorizationLost()
+      ? vaultMessage('draft-authorization-lost')
+      : this.noticeState(),
+  );
 
   readonly backedSample = true;
   readonly vault = this.privateResource.vault;
@@ -145,7 +151,6 @@ export class VaultWorkspace {
   readonly recoveryPin = this.privateResource.recovery.pin;
   readonly bindingLoaded = this.methodLoaded.asReadonly();
   readonly workspaces = this.workspaceDirectory.page;
-  readonly notice = this.noticeState.asReadonly();
   readonly target = this.targetState.asReadonly();
 
   async detectPersonal(): Promise<void> {
@@ -255,12 +260,15 @@ export class VaultWorkspace {
   }
 
   enrollRecovery() {
-    return this.run(async (abortSignal) => {
-      await this.privateResource.enrollWithMethod(this.requiredTarget(), this.binding()?.method);
+    return this.run(
+      async (abortSignal) => {
+        await this.privateResource.enrollWithMethod(this.requiredTarget(), this.binding()?.method);
 
-      this.current(abortSignal);
-      this.noticeState.set($localize`:@@vaultRecoveryEnabled:Your recovery key is ready to use.`);
-    });
+        this.current(abortSignal);
+        this.noticeState.set($localize`:@@vaultRecoveryEnabled:Your recovery key is ready to use.`);
+      },
+      { afterBackground: true },
+    );
   }
 
   async changeMembership(decision: AccessDecision, success: string): Promise<boolean> {
@@ -465,9 +473,11 @@ export class VaultWorkspace {
 
   private async run(
     work: (signal: AbortSignal) => Promise<void>,
-    { background = false, propagate = false } = {},
+    { background = false, propagate = false, afterBackground = false } = {},
   ): Promise<void> {
-    if (this.busy() || this.navigation.active()) {
+    const follow = afterBackground && this.busyState() === 'background' ? this.reconciling : undefined;
+
+    if ((this.busy() && !follow) || this.navigation.active()) {
       if (propagate) {
         throw new VaultError('unavailable');
       }
@@ -477,26 +487,46 @@ export class VaultWorkspace {
 
     const abortSignal = this.controller.signal;
 
-    this.busyState.set(background ? 'background' : 'interactive');
+    const kind = background ? 'background' : 'interactive';
 
-    this.noticeState.set(background ? this.notice() : '');
+    this.busyState.set(kind);
 
     try {
-      this.current(abortSignal);
+      if (follow) {
+        await follow;
+      }
+
+      this.prepareOperation(abortSignal, kind);
 
       await work(abortSignal);
     } catch (error) {
-      if (this.activeOperation(abortSignal) && !(error instanceof PendingUploadError)) {
-        this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
-      }
+      this.reportOperationFailure(error, abortSignal);
 
       if (propagate) {
         throw error;
       }
     } finally {
-      if (this.activeOperation(abortSignal)) {
-        this.busyState.set(null);
-      }
+      this.finishOperation(abortSignal, kind);
+    }
+  }
+
+  private prepareOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {
+    this.current(abortSignal);
+
+    if (kind === 'interactive') {
+      this.noticeState.set('');
+    }
+  }
+
+  private reportOperationFailure(error: unknown, abortSignal: AbortSignal): void {
+    if (this.activeOperation(abortSignal) && !(error instanceof PendingUploadError)) {
+      this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
+    }
+  }
+
+  private finishOperation(abortSignal: AbortSignal, kind: 'interactive' | 'background'): void {
+    if (this.activeOperation(abortSignal) && this.busyState() === kind) {
+      this.busyState.set(null);
     }
   }
 

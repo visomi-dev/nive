@@ -83,14 +83,18 @@ client-authored expiry policy needs its own verified lifecycle before enabling i
 ## Opaque history and tombstones
 
 Maintenance compacts only a contiguous prefix older than the maximum of the
-offline, tombstone and deletion-grace windows. A fresh event stops the batch even
+offline, tombstone and deletion-grace windows, at or below the latest valid
+state checkpoint signed by an active device of the current generation. Without
+that checkpoint, maintenance cannot advance the floor. A fresh event stops the batch even
 if later events have older timestamps. Missing cursors or predecessor mismatch
 abort rather than hiding corrupted history. The stream retains a monotonic floor
 cursor and the exact checkpoint at that floor, atomically with prefix deletion.
 The current head, latest live encrypted units and revision sequence remain intact.
 
 A request beyond the current head still fails `sync_rollback_detected`. A request
-below the retained floor, including cursor zero, fails `sync_history_expired`.
+below the retained floor, including cursor zero, needs a signed checkpoint.
+Clients that have not opted in or lack an eligible checkpoint receive
+`sync_history_expired`.
 A request exactly at the floor must present its exact checkpoint. Requests above
 the floor retain normal checkpoint/order/AEAD validation. An old SQL restore
 cannot be legitimized by advancing/clearing a client pin or accepting a server
@@ -107,21 +111,16 @@ metadata erasure after the ciphertext retention window.
 
 ## Expired clients and recovery boundary
 
-The browser preserves both its trusted checkpoint and the exact encrypted outbox
-on history/operation expiry, including across storage reopen. It does not reset
-to zero, accept an unverified snapshot, discard an outbox or claim synchronization
-succeeded. Local encrypted content remains usable with its valid local key.
-Localized messages explain the block.
+The browser verifies the signer, scope and full state before atomically importing
+the checkpoint and resuming from its head. It preserves the exact pending
+ciphertext for explicit rebase, including across storage reopen. On failed
+verification or import the previous pin, units and outbox survive. A legacy floor
+without a checkpoint needs a surviving complete replica to sign the current
+state. Increasing retention cannot recreate deleted history.
 
-Once history has expired, ordinary conflict rebase cannot prove omitted state.
-Recovery requires independently trusted complete client state, including its
-checkpoint and deletion/revision fences, or an explicitly reviewed product
-migration into a new scope. The current example has no automatic expired-history
-bootstrap or trusted full-replica transfer UI. This is an explicit supported-behavior
-limit: do not run compaction in a product that requires fresh-device bootstrap
-until that product supplies a reviewed trusted-state recovery path. Increasing
-retention prevents future expiry but cannot recreate deleted history. Do not
-classify untrusted server snapshot bootstrap as a routine reversible shortcut.
+The [key and sync contract](persistence-keys-sync.md#authenticated-recovery-after-inline-history-compaction)
+describes generation changes and why freshness cannot be proved after total
+device loss.
 
 No Nive recovery actors, custody or consent are selected here. Independent protocol
 review, physical devices/native runtimes and provider operations remain release
