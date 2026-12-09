@@ -1,16 +1,14 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { request as nodeRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { createServer } from 'node:net';
+import type { AddressInfo, Server } from 'node:net';
 import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { createDatabase } from '@visomi-stack/backend-db';
-import { authenticator } from '@visomi-stack/dev-testing';
+import { authenticator, startHttpChild } from '@visomi-stack/dev-testing';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { SMTPServer } from 'smtp-server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -55,7 +53,7 @@ beforeAll(async () => {
 
   await new Promise<void>((ready) => smtp.listen(0, '127.0.0.1', ready));
 
-  smtpPort = ((smtp as unknown as { server: ReturnType<typeof createServer> }).server.address() as AddressInfo).port;
+  smtpPort = ((smtp as unknown as { server: Server }).server.address() as AddressInfo).port;
 }, 120000);
 
 afterAll(async () => {
@@ -73,24 +71,10 @@ afterAll(async () => {
 }, 120000);
 
 async function launch(databaseUrl?: string, trustProxy?: string, secure = false) {
-  const portProbe = createServer();
-
-  await new Promise<void>((ready) => portProbe.listen(0, '127.0.0.1', ready));
-
-  const address = portProbe.address();
-
-  if (!address || typeof address === 'string') {
-    throw new Error('gateway_test_port_unavailable');
-  }
-
-  await new Promise<void>((closed) => portProbe.close(() => closed()));
-
-  const url = `http://127.0.0.1:${address.port}`;
-  const child = spawn(process.execPath, [join(output, 'main.js')], {
+  const authOrigin = secure ? 'https://127.0.0.1' : 'http://127.0.0.1';
+  const gateway = await startHttpChild([join(output, 'main.js')], {
     cwd: directory,
     env: {
-      HOST: '127.0.0.1',
-      PORT: String(address.port),
       NODE_ENV: 'test',
       ...(trustProxy ? { AUTH_TRUST_PROXY: trustProxy } : {}),
       ...(databaseUrl
@@ -100,70 +84,26 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
             SMTP_FROM: 'auth@example.test',
             SMTP_ALLOW_INSECURE_LOCAL: 'true',
             DATABASE_URL: databaseUrl,
-            AUTH_ORIGIN: secure ? url.replace('http:', 'https:') : url,
+            AUTH_ORIGIN: authOrigin,
             AUTH_RP_ID: '127.0.0.1',
             SESSION_SECRET: 'synthetic-gateway-session-secret-32-bytes',
           }
         : {}),
     },
-    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const exit = once(child, 'exit');
-  let logs = '';
-  let diagnostics = '';
-
-  child.stdout.on('data', (chunk) => {
-    logs += String(chunk);
-  });
-  // Synthetic subprocess diagnostics are captured for privacy regression assertions only.
-  child.stderr.on('data', (chunk) => {
-    diagnostics += String(chunk);
-  });
-  const cleanup = async () => {
-    if (!(child.exitCode === null && child.signalCode === null)) {
-      return;
-    }
-
-    child.kill('SIGKILL');
-
-    await exit;
-  };
-
-  try {
-    await new Promise<void>((ready, reject) => {
-      const deadline = setTimeout(() => reject(new Error('gateway_test_startup_timeout')), 5000);
-
-      child.once('error', reject);
-      child.once('exit', () => {
-        clearTimeout(deadline);
-        reject(new Error('gateway_test_startup_failed'));
-      });
-      child.stdout.on('data', () => {
-        if (!logs.includes('"event":"runtime.started"')) {
-          return;
-        }
-
-        clearTimeout(deadline);
-        ready();
-      });
-    });
-  } catch (error) {
-    await cleanup();
-
-    throw error;
-  }
 
   return {
-    url,
-    cleanup,
+    url: gateway.origin,
+    authOrigin,
+    cleanup: gateway.cleanup,
     async stop(signal: NodeJS.Signals) {
-      child.kill(signal);
-      const [code] = await exit;
+      gateway.child.kill(signal);
+      const [code] = await gateway.closed;
 
       return {
         code,
-        diagnostics,
-        events: logs
+        diagnostics: gateway.stderr,
+        events: gateway.stdout
           .trim()
           .split('\n')
           .filter(Boolean)
@@ -425,7 +365,7 @@ describe('compiled ESM gateway and embedded API', () => {
       const mutation = await fetch(`${gateway.url}/api/auth/passkeys/registration/options`, {
         method: 'POST',
         headers: {
-          origin: gateway.url.replace('http:', 'https:'),
+          origin: gateway.authOrigin,
           'x-forwarded-proto': 'https',
           'x-csrf-token': anonymous.csrfToken,
           'content-type': 'application/json',
@@ -453,7 +393,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
       connection.searchParams.set('application_name', name);
       const gateway = await launch(connection.toString(), trustProxy, secure);
-      const authOrigin = secure ? gateway.url.replace('http:', 'https:') : gateway.url;
+      const { authOrigin } = gateway;
       const device = authenticator();
       let cookie = '';
       let token = '';

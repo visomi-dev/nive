@@ -3,11 +3,14 @@ import type { RealtimePublisher } from '@visomi-stack/backend-shared';
 import { householdLedgerObjectId } from '@nive/household/access';
 import {
   dataAad,
+  selectSyncProtocol,
   serializeDataEnvelope,
-  syncWriteSchema,
+  syncProtocol,
+  syncPushRequestSchema,
   syncReadSchema,
   syncReadBody,
   syncCheckpointMessage,
+  syncWriteBody,
   type SyncHead,
   type DomainPolicy,
 } from '@visomi-stack/shared-db';
@@ -26,6 +29,16 @@ import { recognizeRuntimeDevice, requireSyncDevice } from './sync-device';
 
 const { opaqueUnits: units, opaqueEvents: events, opaqueStreams: streams, opaqueCommands: commands } = vaultSchema;
 
+function negotiateSyncProtocol(offered: readonly number[]) {
+  const protocol = selectSyncProtocol(offered, syncProtocol);
+
+  if (protocol === undefined) {
+    throw new HttpError(400, 'sync_protocol_unsupported');
+  }
+
+  return protocol;
+}
+
 /** Bounded ciphertext transport with append-only cursors and scope-selected private storage. */
 export class OpaqueSync {
   private readonly vault: VaultAccess;
@@ -43,6 +56,7 @@ export class OpaqueSync {
 
   async read(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
     const value = input(syncReadSchema, raw);
+    const protocol = negotiateSyncProtocol('protocols' in value ? value.protocols : [value.protocol]);
     const policy = this.vault.policy(domain);
 
     const { snapshot, recognized } = await this.access.withScope(actor, target, 'read', async (context) => {
@@ -107,7 +121,7 @@ export class OpaqueSync {
       return {
         recognized: membershipChanged,
         snapshot: {
-          protocol: 1 as const,
+          protocol,
           generation: registry.generation,
           epoch: registry.epoch,
           phase: registry.phase,
@@ -126,7 +140,13 @@ export class OpaqueSync {
   }
 
   async write(actor: SessionActor, target: unknown, domain: string, raw: unknown) {
-    const value = input(syncWriteSchema, raw);
+    const value = input(syncPushRequestSchema, raw);
+    const protocol = negotiateSyncProtocol(value.protocols ?? [value.protocol]);
+
+    if (protocol !== value.protocol) {
+      throw new HttpError(400, 'sync_protocol_mismatch');
+    }
+
     const policy = this.vault.policy(domain);
     const wire = serializeDataEnvelope(value.envelope);
     const bytes = Buffer.byteLength(wire);
@@ -155,13 +175,7 @@ export class OpaqueSync {
           throw new HttpError(409, 'envelope_context_invalid');
         }
 
-        const body = {
-          protocol: value.protocol,
-          operationId: value.operationId,
-          expectedRevision: value.expectedRevision,
-          head: value.head,
-          envelope: value.envelope,
-        };
+        const body = syncWriteBody(value);
 
         await requireSyncDevice(context, key, registry.epoch, {
           authorization: value.authorization,
@@ -274,22 +288,24 @@ export class OpaqueSync {
       });
 
     // Record the slot before anything can reach S3. Publication then rechecks authority and head under the tenant lock.
-    const result = await write();
+    let result = await write();
 
     if (result.reservation) {
       const published = await write(result.reservation);
 
+      result = published;
+
       if (published.backupScope) {
         void this.notifyVault?.(published.backupScope, published.cursor).catch(() => undefined);
       }
-
-      return { cursor: published.cursor, checkpoint: published.checkpoint };
     }
 
-    return { cursor: result.cursor, checkpoint: result.checkpoint };
+    const receipt = { cursor: result.cursor, checkpoint: result.checkpoint };
+
+    return value.protocols ? { ...receipt, protocol } : receipt;
   }
 
-  private async writePosition(context: ScopeAccess, domain: string, value: z.output<typeof syncWriteSchema>) {
+  private async writePosition(context: ScopeAccess, domain: string, value: z.output<typeof syncPushRequestSchema>) {
     const head = await this.head(context, domain);
 
     if (

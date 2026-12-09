@@ -11,7 +11,7 @@ import {
   type MailTransport,
   type RealtimeTransport,
 } from '@visomi-stack/backend-shared';
-import { initializeObservability, proxyConfiguration } from '@visomi-stack/web-backend-shared';
+import { httpConnectionDrainer, initializeObservability, proxyConfiguration } from '@visomi-stack/web-backend-shared';
 
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -76,6 +76,7 @@ try {
 }
 
 const server = createServer(application ?? createApp({ observability }));
+const closeHttpConnections = httpConnectionDrainer(server);
 let stopping = false;
 
 async function stop(exitCode: number): Promise<void> {
@@ -90,7 +91,7 @@ async function stop(exitCode: number): Promise<void> {
     observability.event('runtime.failed', 'shutdown_timeout');
     process.exit(1);
   }, 5000);
-  const drain = setTimeout(() => server.closeAllConnections(), 3000);
+  const drain = setTimeout(closeHttpConnections, 3000);
 
   await new Promise<void>((resolve) => server.close(() => resolve()));
 

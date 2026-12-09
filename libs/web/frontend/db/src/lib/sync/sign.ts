@@ -1,5 +1,6 @@
 import {
   createOperationId,
+  syncWriteBody,
   syncWriteSchema,
   type DataEnvelope,
   type SyncHead,
@@ -17,13 +18,13 @@ export async function signSyncWrite(
   { envelope, current }: { envelope: DataEnvelope; current: () => void },
 ) {
   const operationId = createOperationId(crypto);
-  const body = {
-    protocol: 1 as const,
+  const body = syncWriteBody({
+    protocol: 1,
     operationId,
     expectedRevision: envelope.context.revision - 1,
     head: { cursor, checkpoint },
     envelope,
-  };
+  });
   const authorization = await signSyncRequest({ crypto, binding, custody }, epoch, body, current, operationId);
 
   return syncWriteSchema.parse({ ...body, authorization });

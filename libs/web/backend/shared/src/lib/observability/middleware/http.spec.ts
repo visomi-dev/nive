@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events';
+import { createServer } from 'node:http';
 
 import type { Request, Response } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Observability } from '../lib/observability';
 
-import { httpObservability, operationalErrorHandler, setHttpOperation } from './http';
+import { httpConnectionDrainer, httpObservability, operationalErrorHandler, setHttpOperation } from './http';
 
 function fixture(statusCode = 200, writableFinished = true) {
   const finish = vi.fn();
@@ -34,6 +35,7 @@ describe('HTTP observability adapter', () => {
     [404, true, 'client_error'],
     [500, true, 'server_error'],
     [200, false, 'aborted'],
+    [503, false, 'server_error'],
   ] as const)('completes status %s, finished %s once as %s', (status, finished, outcome) => {
     const f = fixture(status, finished);
 
@@ -86,9 +88,11 @@ describe('HTTP observability adapter', () => {
   });
 
   it('destroys a started response without passing the raw exception to the socket', () => {
-    const f = fixture();
+    const f = fixture(200, false);
 
+    f.invoke();
     f.response.headersSent = true;
+    f.response.destroy.mockImplementationOnce(() => f.response.emit('close'));
     operationalErrorHandler(
       new Error('SYNTHETIC_PRIVATE_MARKER'),
       {} as Request,
@@ -98,6 +102,19 @@ describe('HTTP observability adapter', () => {
     expect(f.response.destroy).toHaveBeenCalledExactlyOnceWith();
     expect(f.response.status).not.toHaveBeenCalled();
     expect(f.response.json).not.toHaveBeenCalled();
+    expect(f.finish).toHaveBeenCalledExactlyOnceWith('server_error', 200, undefined);
+  });
+
+  it('records an unfinished response forced closed by the shutdown deadline as a server error', () => {
+    const f = fixture(200, false);
+    const server = createServer(f.invoke);
+    const closeHttpConnections = httpConnectionDrainer(server);
+
+    vi.spyOn(server, 'closeAllConnections').mockImplementationOnce(() => f.response.emit('close'));
+    server.emit('request', {}, f.response);
+    closeHttpConnections();
+
+    expect(f.finish).toHaveBeenCalledExactlyOnceWith('server_error', 200, undefined);
   });
 });
 

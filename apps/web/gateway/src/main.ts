@@ -19,6 +19,7 @@ import {
   browserAssets,
   createBrowserTelemetry,
   createVisitAnalytics,
+  httpConnectionDrainer,
   initializeObservability,
   proxyConfiguration,
 } from '@visomi-stack/web-backend-shared';
@@ -46,6 +47,7 @@ let auth: EmbeddedAuthentication | undefined;
 let realtime: RealtimeRuntime | undefined;
 let realtimeTransport = createMemoryRealtimeTransport();
 const server = createServer();
+const closeHttpConnections = httpConnectionDrainer(server);
 let stopping = false;
 let browserTelemetry: ReturnType<typeof createBrowserTelemetry> | undefined;
 let visits: ReturnType<typeof createVisitAnalytics> | undefined;
@@ -62,7 +64,7 @@ async function stop(exitCode: number): Promise<void> {
     observability.event('runtime.failed', 'shutdown_timeout');
     process.exit(1);
   }, 5000);
-  const drain = setTimeout(() => server.closeAllConnections(), 3000);
+  const drain = setTimeout(closeHttpConnections, 3000);
 
   let listenerClosed = true;
 

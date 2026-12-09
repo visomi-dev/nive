@@ -609,5 +609,9 @@ Changes to the CI workflow run the full E2E suites through the selector without
 invalidating Nx task caches.
 Pushes to main and manual CI runs execute the full suites.
 CI shards each auth browser's selected tests with Playwright and omits empty shards.
+Pull requests also stress the first four directly changed `*.auth.spec.ts` files
+in sorted path order, using the PR diff. Each eligible auth browser runs those
+files with `--repeat-each=3 --retries=0 --fail-on-flaky-tests`. A stress failure
+fails the required CI check. Pushes and manual runs skip the stress pass.
 Run `pnpm nx run web-app-e2e:e2e-impact-check` to check the map, tags and selector without browsers.
 CI runs this check before building, so load compiled applications from test bodies or hooks.

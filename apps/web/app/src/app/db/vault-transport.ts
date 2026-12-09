@@ -1,9 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { type WritableSignal, untracked } from '@angular/core';
 import {
+  syncProtocol,
+  syncProtocolSelectionSchema,
   syncReadBody,
   syncWatchBody,
   type DataEnvelope,
+  type DeviceAction,
+  type SyncHead,
   VaultError,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
@@ -30,11 +34,11 @@ import type { VaultRoster } from './example-membership';
 import { isSyncConflict } from './vault-sync-conflict';
 
 type TransportOptions = {
-  api: DatabaseHttp;
-  session: Session;
+  api: Pick<DatabaseHttp, 'vault'>;
+  session: Pick<Session, 'token'>;
   path: string;
   crypto: Crypto;
-  custody: DeviceCustody;
+  custody: Pick<DeviceCustody, 'ready' | 'sign'>;
   binding: WrappingContext;
   registry: () => VaultRoster | undefined;
 };
@@ -133,7 +137,7 @@ export async function prepareSyncWrite(
 
 export function vaultReplica(
   options: TransportOptions & {
-    vault: VaultSession;
+    vault: Pick<VaultSession, 'readEnvelope'>;
     storage: ReplicaStorage;
     minimumEpoch: number;
     current: () => void;
@@ -170,27 +174,54 @@ export async function pullVaultPages(replica: SyncReplica, complete: boolean, cu
 
 function vaultTransport(options: TransportOptions): ReplicaTransport {
   const { api, path } = options;
+  const supported = syncProtocol.supported.filter((version) => version >= syncProtocol.minimum);
 
   return {
     async pull(head, signal) {
-      const body = { protocol: 1 as const, head, limit: 100 };
-
       const registry = options.registry();
 
       if (!registry) {
         throw new VaultError('unavailable');
       }
 
-      if (!registry.objectBackup) {
-        return retryRestore(() => api.vault(`${path}/sync/pull`, { protocol: body.protocol, head }, signal), signal);
+      let request: { protocols: readonly number[]; head: SyncHead; limit?: number; authorization?: DeviceAction } = {
+        protocols: supported,
+        head,
+      };
+
+      if (registry.objectBackup) {
+        const body = { protocols: supported, head, limit: 100 };
+        const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
+
+        request = { ...body, authorization };
       }
 
-      const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
+      const response = await retryRestore(() => api.vault(`${path}/sync/pull`, request, signal), signal);
 
-      return retryRestore(() => api.vault(`${path}/sync/pull`, { ...body, authorization }, signal), signal);
+      requireSyncProtocol(response, supported);
+
+      return response;
     },
-    push: (value, signal) => api.vault(`${path}/sync/push`, value, signal),
+    async push(value, signal) {
+      requireSyncProtocol(value, supported);
+
+      // The outbox already binds its version in the signature. Offer that version for this retry.
+      const protocols = [value.protocol];
+      const response = await api.vault(`${path}/sync/push`, { ...value, protocols }, signal);
+
+      requireSyncProtocol(response, protocols);
+
+      return response;
+    },
   };
+}
+
+function requireSyncProtocol(response: unknown, offered: readonly number[]): void {
+  const selection = syncProtocolSelectionSchema.safeParse(response);
+
+  if (!selection.success || !offered.includes(selection.data.protocol)) {
+    throw new VaultError('unsupported-version');
+  }
 }
 
 type SyncSigner = Pick<TransportOptions, 'session' | 'crypto' | 'custody' | 'binding'>;

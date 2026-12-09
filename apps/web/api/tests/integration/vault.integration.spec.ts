@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { vaultSchema } from '@visomi-stack/backend-db';
-import { dataEnvelopeSchema, deviceProofSchema, syncHeadSchema } from '@visomi-stack/shared-db';
+import { dataEnvelopeSchema, deviceProofSchema, syncHeadSchema, syncWriteSchema } from '@visomi-stack/shared-db';
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 
 import { base, fixture, grant, resource } from './support/persistence';
 import {
+  authorize,
   boot,
   bootstrapBody,
   deliver,
@@ -226,6 +227,67 @@ describe('opaque persistence and key lifecycle over authenticated HTTP and Postg
 
     expect(JSON.stringify(stored)).not.toContain('Synthetic secret payload');
     expect(dataEnvelopeSchema.parse(stored.envelope).context.kind).toBe('tombstone');
+  });
+
+  it('negotiates v1 and retries a previously signed outbox without changing its receipt or history', async () => {
+    const f = await fixture();
+    const device = identity();
+    const proof = await boot(f, device);
+    const path = `${vaultBase(f.target)}/sync`;
+    const outbox = syncWriteSchema.parse(JSON.parse(JSON.stringify(push(device, proof))));
+    const { authorization: _authorization, ...signedBody } = outbox;
+
+    await expect(f.owner.call(`${path}/pull`, 'POST', { protocols: [2], head: outbox.head })).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'sync_protocol_unsupported' },
+    });
+
+    await expect(f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [2] })).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'sync_protocol_unsupported' },
+    });
+
+    await expect(f.owner.call(`${path}/pull`, 'POST', { protocols: [], head: outbox.head })).resolves.toMatchObject({
+      status: 400,
+      body: { error: 'request_invalid' },
+    });
+
+    await expect(
+      f.owner.call(`${path}/push`, 'POST', { ...outbox, protocol: 2, protocols: [1, 2] }),
+    ).resolves.toMatchObject({ status: 400, body: { error: 'sync_protocol_mismatch' } });
+
+    const differentVersionProof = authorize(device, proof.key, 1, 'sync', {
+      body: { ...signedBody, protocol: 2 },
+      operationId: outbox.operationId,
+    });
+
+    await expect(
+      f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [1, 2], authorization: differentVersionProof }),
+    ).resolves.toMatchObject({ status: 400, body: { error: 'device_proof_invalid' } });
+
+    const first = await f.owner.call(`${path}/push`, 'POST', outbox);
+
+    expect(first.status).toBe(200);
+    const head = syncHeadSchema.parse(first.body);
+
+    expect(head.cursor).toBe(1);
+
+    await expect(f.owner.call(`${path}/push`, 'POST', outbox)).resolves.toMatchObject({ status: 200, body: head });
+
+    const retried = await f.owner.call(`${path}/push`, 'POST', { ...outbox, protocols: [2, 1] });
+
+    expect(retried.status).toBe(200);
+    expect(retried.body).toEqual({ ...head, protocol: 1 });
+
+    const page = await f.owner.call(`${path}/pull`, 'POST', { protocols: [2, 1], head: outbox.head });
+
+    expect(page.status).toBe(200);
+    expect(page.body).toMatchObject({
+      protocol: 1,
+      head,
+      events: [{ ...head, previousCheckpoint: null, envelope: outbox.envelope }],
+      more: false,
+    });
   });
 
   it('blocks old generations throughout an interrupted rotation and commits all deliveries atomically', async () => {

@@ -51,13 +51,15 @@ jobs:
         id: selection
         env:
           FULL_CHECK: ${{ github.event_name == 'workflow_dispatch' }}
-          E2E_MODE: ${{ github.event_name == 'pull_request' && 'affected' || 'full' }}
+          E2E_MODE: ${{ github.event_name == 'pull_request' && 'pull_request' || 'full' }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           selection=()
           if [ "$FULL_CHECK" != true ]; then
             selection+=(--affected)
           fi
-          pnpm exec tsx tools/e2e-impact/cli.ts ci "$E2E_MODE" > "$RUNNER_TEMP/e2e-selection.json"
+          pnpm exec tsx tools/e2e-impact/cli.ts ci "$E2E_MODE" "$PR_BASE_SHA" "$PR_HEAD_SHA" > "$RUNNER_TEMP/e2e-selection.json"
           pnpm nx show projects "${selection[@]}" -t container-check --json > "$RUNNER_TEMP/container-projects.json"
           echo "e2e-projects=$(jq -c .e2e "$RUNNER_TEMP/e2e-selection.json")" >> "$GITHUB_OUTPUT"
           echo "auth-e2e-projects=$(jq -c .auth "$RUNNER_TEMP/e2e-selection.json")" >> "$GITHUB_OUTPUT"
@@ -131,7 +133,7 @@ jobs:
         run: docker rm --force "$BROWSER_CONTAINER"
 
   auth-e2e:
-    name: Auth E2E (${{ matrix.browser }}, ${{ matrix.shard }})
+    name: Auth E2E (${{ matrix.browser }}, ${{ matrix.shard || 'stress' }})
     needs: verify
     if: needs.verify.outputs.has-auth-e2e == 'true'
     runs-on: ubuntu-latest

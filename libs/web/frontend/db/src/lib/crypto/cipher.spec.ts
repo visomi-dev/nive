@@ -6,6 +6,7 @@ import {
   dataAad,
   dataEnvelopeSchema,
   deserializeDataEnvelope,
+  parseDataEnvelope,
   serializeDataEnvelope,
   wrappingAad,
   wrappedKeySchema,
@@ -35,7 +36,89 @@ const rawKey = Uint8Array.from(Buffer.from(vectors.dataKeyHex, 'hex'));
 const secret = Uint8Array.from(Buffer.from(vectors.secretHex, 'hex'));
 const plaintext = Uint8Array.from(Buffer.from(vectors.plaintextHex, 'hex'));
 
+const matrix = JSON.parse(
+  readFileSync(new URL('../../../../../../shared/db/fixtures/data-matrix-v1.json', import.meta.url), 'utf8'),
+) as { id: string; dataKeyHex: string; plaintextHex: string; aad: string; serialized: string }[];
+const matrixById = Object.fromEntries(matrix.map((vector) => [vector.id, vector]));
+
+type NegativeCase = { id: string; overrides?: object; parse: string; open: string };
+const negative = JSON.parse(
+  readFileSync(new URL('../../../../../../shared/db/fixtures/negative-v1.json', import.meta.url), 'utf8'),
+) as {
+  data: (NegativeCase & { base: string; expected?: string })[];
+  wraps: NegativeCase[];
+};
+
+function decryptWithNode(
+  key: Uint8Array,
+  aad: string,
+  { nonce, ciphertext }: Pick<DataEnvelope, 'nonce' | 'ciphertext'>,
+) {
+  const encrypted = Buffer.from(ciphertext, 'base64url');
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(nonce, 'base64url'));
+
+  decipher.setAAD(Buffer.from(aad, 'utf8'));
+  decipher.setAuthTag(encrypted.subarray(-16));
+
+  return Buffer.concat([decipher.update(encrypted.subarray(0, -16)), decipher.final()]);
+}
+
 describe('WebCrypto protocol reference against independent public vectors', () => {
+  it.each(matrix)('matches canonical data framing and opens $id in both APIs', async (vector) => {
+    const envelope = deserializeDataEnvelope(vector.serialized);
+    const key = Buffer.from(vector.dataKeyHex, 'hex');
+
+    expect(serializeDataEnvelope(envelope)).toBe(vector.serialized);
+    expect(dataAad(envelope.context)).toBe(vector.aad);
+    expect(decryptWithNode(key, vector.aad, envelope).toString('hex')).toBe(vector.plaintextHex);
+
+    const operational = await cipher.importDataKey(key);
+    const opened = await cipher.open(operational, envelope.context, envelope);
+
+    expect(Buffer.from(opened).toString('hex')).toBe(vector.plaintextHex);
+  });
+
+  it.each(negative.data)('reports the expected data failures for $id', async (vector) => {
+    const base = matrixById[vector.base];
+    const envelope = deserializeDataEnvelope(base.serialized);
+    const expected = vector.expected ? deserializeDataEnvelope(matrixById[vector.expected].serialized) : envelope;
+    const input = { ...envelope, ...vector.overrides };
+    const wire = JSON.stringify(input);
+
+    if (vector.parse === 'ok') {
+      expect(parseDataEnvelope(input)).toEqual(input);
+      expect(deserializeDataEnvelope(wire)).toEqual(input);
+    } else {
+      expect(() => parseDataEnvelope(input)).toThrow(expect.objectContaining({ code: vector.parse }));
+      expect(() => deserializeDataEnvelope(wire)).toThrow(expect.objectContaining({ code: vector.parse }));
+    }
+
+    const raw = Buffer.from(base.dataKeyHex, 'hex');
+    const key = await cipher.importDataKey(raw);
+
+    await expect(cipher.open(key, expected.context, input)).rejects.toMatchObject({ code: vector.open });
+
+    if (vector.open === 'integrity-failure') {
+      expect(() => decryptWithNode(raw, base.aad, input)).toThrow();
+    }
+  });
+
+  it.each(negative.wraps)('reports the expected wrapping failures for $id', async (vector) => {
+    const input = { ...wrapped, ...vector.overrides };
+
+    expect(wrappedKeySchema.safeParse(input).success).toBe(vector.parse === 'ok');
+
+    await expect(cipher.unwrap(secret, wrapped.context, input)).rejects.toMatchObject({ code: vector.open });
+
+    if (vector.open !== 'integrity-failure') {
+      return;
+    }
+
+    const key = Buffer.from(vectors.derivedWrappingKeyHex, 'hex');
+
+    expect(() => decryptWithNode(key, vectors.wrappingAad, input)).toThrow();
+  });
+
   it('snapshots transient wrapping inputs before asynchronous derivation', async () => {
     const localKey = Uint8Array.from(rawKey);
     const localSecret = Uint8Array.from(secret);
@@ -151,14 +234,7 @@ describe('WebCrypto protocol reference against independent public vectors', () =
     const second = await cipher.seal(key, data.context, plaintext);
 
     expect(first.nonce).not.toBe(second.nonce);
-    const encrypted = Buffer.from(first.ciphertext, 'base64url');
-    const decipher = createDecipheriv('aes-256-gcm', rawKey, Buffer.from(first.nonce, 'base64url'));
-
-    decipher.setAAD(Buffer.from(vectors.dataAad));
-    decipher.setAuthTag(encrypted.subarray(-16));
-    expect(Buffer.concat([decipher.update(encrypted.subarray(0, -16)), decipher.final()])).toEqual(
-      Buffer.from(plaintext),
-    );
+    expect(decryptWithNode(rawKey, vectors.dataAad, first)).toEqual(Buffer.from(plaintext));
     expect(rawKey).toEqual(new Uint8Array(32).fill(7));
     expect(secret).toEqual(new Uint8Array(32).fill(9));
   });
@@ -172,17 +248,6 @@ describe('WebCrypto protocol reference against independent public vectors', () =
     expect(() => deserializeDataEnvelope('{synthetic-private-marker')).toThrow('malformed');
     expect(() => deserializeDataEnvelope('x'.repeat(1_410_001))).toThrow('quota-exceeded');
     expect(wire).not.toContain(Buffer.from(plaintext).toString('utf8'));
-  });
-
-  it.each(['nonce', 'ciphertext'] as const)('rejects an authenticated %s mutation', async (field) => {
-    const key = await cipher.importDataKey(rawKey);
-    const changed = Buffer.from(data[field], 'base64url');
-
-    changed[0] ^= 1;
-
-    await expect(
-      cipher.open(key, data.context, { ...data, [field]: changed.toString('base64url') }),
-    ).rejects.toMatchObject({ code: 'integrity-failure' });
   });
 
   it.each([
@@ -203,10 +268,7 @@ describe('WebCrypto protocol reference against independent public vectors', () =
   });
 
   it.each([
-    { version: 2 },
-    { version: 0 },
     { algorithm: 'AES-CBC' },
-    { nonce: `${data.nonce}=` },
     { ciphertext: 'A' },
     { plaintext: 'synthetic-private-marker' },
     { context: { ...data.context, target: { ...data.context.target, tenantId: wrapped.context.deviceId } } },
@@ -266,8 +328,6 @@ describe('WebCrypto protocol reference against independent public vectors', () =
     await expect(cipher.deriveWrappingKey(new Uint8Array(31), wrapped.context, wrapped.salt)).rejects.toMatchObject({
       code: 'key-invalid',
     });
-
-    await expect(cipher.unwrap(secret, wrapped.context, { ...wrapped, version: 2 })).rejects.toThrow();
 
     const invalid = { ...wrapped.context, method: 'password' } as unknown as WrappingContext;
 

@@ -1,0 +1,51 @@
+[
+  {
+    "id": "tenant-to-tenant",
+    "dataKeyHex": "1515151515151515151515151515151515151515151515151515151515151515",
+    "plaintextHex": "53796e7468657469632074656e616e742d746f2d74656e616e7420e29883",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"tenant\",\"11111111-1111-4111-8111-111111111111\",null,null],[\"tenant\",\"11111111-1111-4111-8111-111111111111\",null,null],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"record\",null]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"tenant\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\"},\"generation\":1},\"target\":{\"kind\":\"tenant\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"record\",\"previousCheckpoint\":null},\"nonce\":\"EBAQEBAQEBAQEBAQ\",\"ciphertext\":\"RJt0HAiax5elmzdH235Kvs-3LmBYMxUuFjsh183-blcd3I8srfNgcNpgk59R4w\"}"
+  },
+  {
+    "id": "tenant-to-group",
+    "dataKeyHex": "1515151515151515151515151515151515151515151515151515151515151515",
+    "plaintextHex": "53796e7468657469632074656e616e742d746f2d67726f757020e29883",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"tenant\",\"11111111-1111-4111-8111-111111111111\",null,null],[\"group\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",null],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"event\",\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\"]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"tenant\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\"},\"generation\":1},\"target\":{\"kind\":\"group\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"event\",\"previousCheckpoint\":\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\"},\"nonce\":\"ERERERERERERERER\",\"ciphertext\":\"F4ECG-FJgSab2D2SfWRRC-fH3AQUv8W3oJ0FQ-XPRZqunVMtOV09socQ-L9Q\"}"
+  },
+  {
+    "id": "tenant-to-resource",
+    "dataKeyHex": "1515151515151515151515151515151515151515151515151515151515151515",
+    "plaintextHex": "53796e7468657469632074656e616e742d746f2d7265736f7572636520e29883",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"tenant\",\"11111111-1111-4111-8111-111111111111\",null,null],[\"resource\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",\"22222222-2222-4222-8222-222222222222\"],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"snapshot\",null]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"tenant\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\"},\"generation\":1},\"target\":{\"kind\":\"resource\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\",\"resourceId\":\"22222222-2222-4222-8222-222222222222\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"snapshot\",\"previousCheckpoint\":null},\"nonce\":\"EhISEhISEhISEhIS\",\"ciphertext\":\"ZoxAsRTqOpnVhwP90F2jy5F4gEn_kfqBvlBz6bGOGpFPCLJmunTdW5k_xmQIHxt4\"}"
+  },
+  {
+    "id": "group-to-group",
+    "dataKeyHex": "1616161616161616161616161616161616161616161616161616161616161616",
+    "plaintextHex": "53796e7468657469632067726f75702d746f2d67726f757020e29883",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"group\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",null],[\"group\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",null],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"record\",null]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"group\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\"},\"generation\":1},\"target\":{\"kind\":\"group\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"record\",\"previousCheckpoint\":null},\"nonce\":\"ExMTExMTExMTExMT\",\"ciphertext\":\"VvQDbrlBqjIvyW834e8rw95mIB-nPaO5AvrwjazKRl2OfTYur16XpZtq7_s\"}"
+  },
+  {
+    "id": "group-to-resource",
+    "dataKeyHex": "1616161616161616161616161616161616161616161616161616161616161616",
+    "plaintextHex": "53796e7468657469632067726f75702d746f2d7265736f7572636520e29883",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"group\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",null],[\"resource\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",\"22222222-2222-4222-8222-222222222222\"],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"event\",\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\"]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"group\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\"},\"generation\":1},\"target\":{\"kind\":\"resource\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\",\"resourceId\":\"22222222-2222-4222-8222-222222222222\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"event\",\"previousCheckpoint\":\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\"},\"nonce\":\"FBQUFBQUFBQUFBQU\",\"ciphertext\":\"etHQ5n3_sG49hvhWB3HGJSkq09Ac8Yqx9MxjpNUwYbavKo3883P9-rlcSfJ7Joc\"}"
+  },
+  {
+    "id": "group-to-sibling",
+    "dataKeyHex": "1616161616161616161616161616161616161616161616161616161616161616",
+    "plaintextHex": "53796e7468657469632067726f75702d746f2d7369626c696e6720e29883",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"group\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",null],[\"resource\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",\"88888888-8888-4888-8888-888888888888\"],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"event\",\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\"]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"group\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\"},\"generation\":1},\"target\":{\"kind\":\"resource\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\",\"resourceId\":\"88888888-8888-4888-8888-888888888888\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"event\",\"previousCheckpoint\":\"KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio\"},\"nonce\":\"FRUVFRUVFRUVFRUV\",\"ciphertext\":\"JWUpu6_ZBPH8jbNSfypaZCO-z5odKPlV5LGZxDsE43vYkTfv4tOVfQJFARFzvQ\"}"
+  },
+  {
+    "id": "resource-to-resource",
+    "dataKeyHex": "1717171717171717171717171717171717171717171717171717171717171717",
+    "plaintextHex": "",
+    "aad": "[\"visomi.data\",1,\"A256GCM\",\"synthetic-example\",\"private-resources\",[\"resource\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",\"22222222-2222-4222-8222-222222222222\"],[\"resource\",\"11111111-1111-4111-8111-111111111111\",\"77777777-7777-4777-8777-777777777777\",\"22222222-2222-4222-8222-222222222222\"],1,\"99999999-9999-4999-8999-999999999999\",1,1,\"tombstone\",null]",
+    "serialized": "{\"format\":\"visomi.data\",\"version\":1,\"algorithm\":\"A256GCM\",\"context\":{\"key\":{\"product\":\"synthetic-example\",\"domain\":\"private-resources\",\"scope\":{\"kind\":\"resource\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\",\"resourceId\":\"22222222-2222-4222-8222-222222222222\"},\"generation\":1},\"target\":{\"kind\":\"resource\",\"tenantId\":\"11111111-1111-4111-8111-111111111111\",\"groupId\":\"77777777-7777-4777-8777-777777777777\",\"resourceId\":\"22222222-2222-4222-8222-222222222222\"},\"objectId\":\"99999999-9999-4999-8999-999999999999\",\"schemaVersion\":1,\"revision\":1,\"kind\":\"tombstone\",\"previousCheckpoint\":null},\"nonce\":\"FhYWFhYWFhYWFhYW\",\"ciphertext\":\"DI0JS-Vlmqua7xHh_OCPwg\"}"
+  }
+]

@@ -28,8 +28,8 @@ membership/grant, and an individually contextualized encrypted delivery. The
 server validates proof and binding but never constructs or unwraps that delivery.
 
 Sync actions sign the product, domain, key scope and generation, signer device,
-random operation ID, current roster epoch, and SHA-256 of the strictly parsed
-request body without its authorization field. `deviceActionMessage` is the
+random operation ID, current roster epoch, and SHA-256 of the canonical
+action body. `deviceActionMessage` is the
 signed array encoding. Writes hash
 `{protocol, operationId, expectedRevision, head, envelope}` in that field order.
 Backed pulls and notification subscriptions sign distinct messages bound to the
@@ -295,11 +295,58 @@ does not establish hardware-backed custody on every platform.
 
 ## Transport and conflict behavior
 
-The first storage adapter uses private PostgreSQL JSONB ciphertext, without public
-object URLs or an external bucket. Each authorized target resource has an independent
-cursor/checkpoint stream, even when its key is inherited from a tenant or group.
-The server implements explicit v1 negotiation, bounded units, encrypted records,
-events, snapshots and tombstones. Domain merge is client-owned.
+Inline storage uses private PostgreSQL JSONB ciphertext. With object storage
+configured, Vault Example resources created directly under a tenant can use
+private S3-compatible storage for canonical envelopes. PostgreSQL stores the
+object references, and the API checks size, digest and generation on server-side
+reads before returning an envelope. Signed object URLs stay on the server.
+Each authorized target has an independent cursor/checkpoint stream, even when
+its key is inherited from a tenant or group. Protocol v1 supports bounded
+encrypted records, events, snapshots and tombstones. Domain merge is client-owned.
+[`BackupPayloads.read`](../../../apps/web/api/src/db/backup-payload.ts),
+[`createPersistenceRouter`](../../../apps/web/api/src/db/router.ts),
+[`syncReadSchema`, `syncWriteSchema` and `syncPageSchema`](../../../libs/shared/db/src/lib/sync-contract.ts).
+
+### Sync protocol negotiation
+
+Both peers currently support only protocol `1` and require a minimum of `1`.
+For `POST …/sync/pull`, the client sends `protocols` with its head and optional
+limit. A legacy request supplies `protocol: 1` as an implicit singleton offer.
+The server chooses the highest common version at or above its minimum and
+returns it as `protocol` on the page. The client checks the selection against
+its offer and minimum before using the page. Offers contain 1–16 positive safe
+integers. Order and duplicates have no effect on selection. A backed pull signs
+`["pull", protocols, cursor, checkpoint, limit, csrf]` using the literal offered
+array. Legacy backed pulls keep the numeric protocol in that array position.
+
+For `POST …/sync/push`, the signed body already contains its `protocol`.
+A negotiated request adds `protocols` as transport metadata outside the signed
+body. The server requires the selected version to equal the signed body’s
+version and verifies the existing device proof before applying the write.
+The negotiated receipt adds the selected `protocol` to the original cursor and
+checkpoint. A legacy push without an offer keeps the original receipt shape and
+implicitly uses v1. The browser offers only the version already signed in its
+pending operation and requires a matching receipt before pulling history.
+The personal runtime continues to use the legacy v1 forms.
+Stored outboxes, v1 signed body bytes, idempotency fingerprints and data-envelope
+bytes stay compatible across both request forms.
+
+Negotiation errors use HTTP 400.
+
+| Code                        | Condition                                                                                                      |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `request_invalid`           | The request shape or version offer is malformed.                                                               |
+| `sync_protocol_unsupported` | The offer contains no common version at or above the server minimum.                                           |
+| `sync_protocol_mismatch`    | The push declares a different protocol from the server’s selection.                                            |
+| `device_proof_invalid`      | The proof does not verify against the canonical action body, including the push protocol or backed pull offer. |
+
+For v2, first deploy server support for both versions and dispatch each payload
+to its selected version’s schema and handler. Then clients can offer both on
+pull, validate the selection and use it when signing new writes. Keep existing
+outboxes pinned to their signed version. Raise a peer’s minimum only after the
+rollout accounts for clients and pending writes that still need v1.
+
+### Writes and replica state
 
 Writes require current write/delete authority and a current device signature.
 The transaction checks expected object revision, stream cursor, prior checkpoint,
@@ -316,7 +363,7 @@ one IndexedDB transaction. Old pins, invalid revisions and concurrent tab update
 fail atomically. Reopening preserves pins and starts without plaintext/key unlock.
 
 The outbox holds a bounded pending encrypted change per stream. Offline/network
-failure preserves it. Retries use identical bytes. The entry is deleted only after
+failure preserves it. Retries use identical signed bytes. The entry is deleted only after
 the exact envelope appears in authenticated committed history. Conflicts and
 rotation keep the pending copy for an explicit domain rebase with an unlocked key;
 there is no blind overwrite or cloud merge. The explicit `resolve` port can rebase
@@ -336,9 +383,14 @@ compacts aged prefixes while retaining a checkpoint floor and minimal revision
 gravestones. Expired clients fail closed with their pin/outbox preserved. There is
 no automatic expired-history bootstrap or provider backup expiry. Products that
 require fresh-device bootstrap after compaction need a trusted-state recovery path
-before enabling that operation. Notifications/realtime and external object-storage
-adapters remain disabled; polling reads apply current authorization every time.
-Enabling an adapter later requires the same access checks and metadata capture policy.
+before enabling that operation. Object-backed Vault Example workspaces can
+receive realtime cursor hints after publication. The socket checks current
+session, scope and device authority at subscription and again before each
+delivery. Clients fetch and verify the corresponding history over HTTP.
+Each object-backed pull checks scope access and a current signed device action.
+[`OpaqueSync.read` and `write`](../../../apps/web/api/src/db/opaque.ts),
+[`createVaultWatch`](../../../apps/web/api/src/db/vault-watch.ts),
+[`attachVaultWatch`](../../../apps/web/realtime/src/vault/watch.ts).
 
 Encrypted backup imports remain locked and exhaust the restored local encryption
 counter. User-held recovery does the same. Reads can recover historical content;

@@ -1,0 +1,240 @@
+{
+  "data": [
+    {
+      "id": "tampered-ciphertext",
+      "base": "tenant-to-tenant",
+      "overrides": {
+        "ciphertext": "RZt0HAiax5elmzdH235Kvs-3LmBYMxUuFjsh183-blcd3I8srfNgcNpgk59R4w"
+      },
+      "parse": "ok",
+      "open": "integrity-failure"
+    },
+    {
+      "id": "tampered-tag",
+      "base": "resource-to-resource",
+      "overrides": {
+        "ciphertext": "DI0JS-Vlmqua7xHh_OCPww"
+      },
+      "parse": "ok",
+      "open": "integrity-failure"
+    },
+    {
+      "id": "tampered-nonce",
+      "base": "resource-to-resource",
+      "overrides": {
+        "nonce": "FxYWFhYWFhYWFhYW"
+      },
+      "parse": "ok",
+      "open": "integrity-failure"
+    },
+    {
+      "id": "short-nonce",
+      "base": "resource-to-resource",
+      "overrides": {
+        "nonce": "FhYWFhYWFhYWFhY"
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    },
+    {
+      "id": "padded-nonce",
+      "base": "resource-to-resource",
+      "overrides": {
+        "nonce": "FhYWFhYWFhYWFhYW="
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    },
+    {
+      "id": "nonzero-unused-base64url-bits",
+      "base": "resource-to-resource",
+      "overrides": {
+        "ciphertext": "DI0JS-Vlmqua7xHh_OCPwh"
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    },
+    {
+      "id": "downgrade-v0",
+      "base": "resource-to-resource",
+      "overrides": {
+        "version": 0
+      },
+      "parse": "unsupported-version",
+      "open": "unsupported-version"
+    },
+    {
+      "id": "unknown-v2",
+      "base": "resource-to-resource",
+      "overrides": {
+        "version": 2
+      },
+      "parse": "unsupported-version",
+      "open": "unsupported-version"
+    },
+    {
+      "id": "wrong-revision",
+      "base": "resource-to-resource",
+      "overrides": {
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": "77777777-7777-4777-8777-777777777777",
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 1
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": "77777777-7777-4777-8777-777777777777",
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "99999999-9999-4999-8999-999999999999",
+          "schemaVersion": 1,
+          "revision": 2,
+          "kind": "tombstone",
+          "previousCheckpoint": null
+        }
+      },
+      "parse": "ok",
+      "open": "context-mismatch"
+    },
+    {
+      "id": "sibling-target",
+      "base": "group-to-resource",
+      "expected": "group-to-sibling",
+      "parse": "ok",
+      "open": "context-mismatch"
+    },
+    {
+      "id": "generation-mismatch",
+      "base": "resource-to-resource",
+      "overrides": {
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": "77777777-7777-4777-8777-777777777777",
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 2
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": "77777777-7777-4777-8777-777777777777",
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "99999999-9999-4999-8999-999999999999",
+          "schemaVersion": 1,
+          "revision": 1,
+          "kind": "tombstone",
+          "previousCheckpoint": null
+        }
+      },
+      "parse": "ok",
+      "open": "context-mismatch"
+    },
+    {
+      "id": "outside-key-scope",
+      "base": "group-to-resource",
+      "overrides": {
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "group",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": "77777777-7777-4777-8777-777777777777"
+            },
+            "generation": 1
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "99999999-9999-4999-8999-999999999999",
+          "schemaVersion": 1,
+          "revision": 1,
+          "kind": "event",
+          "previousCheckpoint": "KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio"
+        }
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    }
+  ],
+  "wraps": [
+    {
+      "id": "tampered-wrapper-tag",
+      "overrides": {
+        "ciphertext": "3fLreb3xJPADYF7Ogn3T11h79yzqK77UiaATwJbtFFaWy-zd4WVY645l-fIkH5ET"
+      },
+      "parse": "ok",
+      "open": "integrity-failure"
+    },
+    {
+      "id": "padded-salt",
+      "overrides": {
+        "salt": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM="
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    },
+    {
+      "id": "wrapper-v2",
+      "overrides": {
+        "version": 2
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    }
+  ],
+  "deliveries": [
+    {
+      "id": "tampered-oaep-ciphertext",
+      "base": "enrollment",
+      "overrides": {
+        "ciphertext": "DwPOrR5akNE4KlWjcl3DM5pa5hy0alinRSPndkk3udV6rhR6T9YstpBxueZ6IEn6C--TDwscwos2F4TmxNKmso7u3v5YdcbHccj4clJQXVv-p0KTqQfzSSXDxPmJKx0riMGHqdB6se62k1ANOxCCixso4ZnflBTYLcOJY2NQt0rxwh_wLVXS7ZAATXrvkAyCNkuZh8DYw8QKMGDCR-ZCTNfqRAIofeLse-_NJtvsxqzEDw_8BI5Bv6kVUQ3_1HXSnwpvrFO4_-2JvBKImsTajt6lVqRqD00sO_dmRfiIC8CXoOSJs4odMNSW5rEOVSSFe_dZOKa7A2UKAPFpflMH_bo5_vCMuOM0IFdcClDnFYmVS_ST9WlYz8CASLFWBWbD4wz0l48OTbXiZ96lXcF1wbs566qVKW_2FnCmowXO-rnyb3vabdiHHmuAuKRVpUAMNgHn61bAXlEDAsXrBmG6tdAoQ5ezSW99ponyDYngdw8Xi_iYsmGt-HKFuhJGa-w1"
+      },
+      "parse": "ok",
+      "open": "integrity-failure"
+    },
+    {
+      "id": "padded-oaep-ciphertext",
+      "base": "enrollment",
+      "overrides": {
+        "ciphertext": "DwPOrR5akNE4KlWjcl3DM5pa5hy0alinRSPndkk3udV6rhR6T9YstpBxueZ6IEn6C--TDwscwos2F4TmxNKmso7u3v5YdcbHccj4clJQXVv-p0KTqQfzSSXDxPmJKx0riMGHqdB6se62k1ANOxCCixso4ZnflBTYLcOJY2NQt0rxwh_wLVXS7ZAATXrvkAyCNkuZh8DYw8QKMGDCR-ZCTNfqRAIofeLse-_NJtvsxqzEDw_8BI5Bv6kVUQ3_1HXSnwpvrFO4_-2JvBKImsTajt6lVqRqD00sO_dmRfiIC8CXoOSJs4odMNSW5rEOVSSFe_dZOKa7A2UKAPFpflMH_bo5_vCMuOM0IFdcClDnFYmVS_ST9WlYz8CASLFWBWbD4wz0l48OTbXiZ96lXcF1wbs566qVKW_2FnCmowXO-rnyb3vabdiHHmuAuKRVpUAMNgHn61bAXlEDAsXrBmG6tdAoQ5ezSW99ponyDYngdw8Xi_iYsmGt-HKFuhJGa-w0="
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    },
+    {
+      "id": "delivery-v2",
+      "base": "enrollment",
+      "overrides": {
+        "version": 2
+      },
+      "parse": "malformed",
+      "open": "malformed"
+    },
+    {
+      "id": "delivery-generation-mismatch",
+      "base": "historical",
+      "expected": "current",
+      "parse": "ok",
+      "open": "context-mismatch"
+    }
+  ]
+}

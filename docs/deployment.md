@@ -46,6 +46,8 @@ activation requirements.
 3. Pull requests select E2E spec files within the affected Nx projects. Pushes
    to `main` run every E2E suite. Each selected E2E project builds its required
    artifacts. The production-container check uses the affected Nx projects.
+   Pull requests also repeat directly changed auth specs using the
+   [PR diff](development.md#affected-end-to-end-specs).
 4. The container task builds the complete gateway image, checks public routes
    and CSS, runs it with a read-only filesystem and temporary `/tmp`, verifies
    its unprivileged user and absence of build tools, and checks SIGTERM exit.
@@ -369,9 +371,11 @@ the separate explicit allowlist under [Browser error reporting](#browser-error-r
   `http.response.status_code` for HTTP completions. Auth and vault operations use
   [the reviewed operation table](../libs/web/backend/shared/src/lib/observability/lib/http-operations.ts),
   matched through static Express route contracts before auth and request validation.
-  These spans use `success` below HTTP 400, `rejected` for 4xx and `error` for
-  5xx or aborted responses. The span name remains `http.request`. Other routes
-  retain the existing HTTP outcome vocabulary.
+  Operation outcomes are `success` for completed responses below HTTP 400,
+  `rejected` for completed 4xx responses, `cancelled` for client disconnects
+  before the response finishes, and `error` for 5xx, server-side failures after
+  headers are sent, or forced shutdowns. All HTTP request spans use `cancelled`
+  for client disconnects and keep the name `http.request`.
 - Resource fields from the existing service, version and environment allowlists,
   and the fixed `visomi-stack.operational` instrumentation scope.
 

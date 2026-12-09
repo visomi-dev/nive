@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { backupS3Client } from '@visomi-stack/dev-testing/s3';
-import { deviceProofSchema, serializeDataEnvelope, syncWriteSchema, type DataEnvelope } from '@visomi-stack/shared-db';
+import {
+  deviceProofSchema,
+  serializeDataEnvelope,
+  syncPushRequestSchema,
+  type DataEnvelope,
+} from '@visomi-stack/shared-db';
 import { Pool } from 'pg';
 import { io } from 'socket.io-client';
 import { readMailCode } from '@visomi-stack/dev-testing';
@@ -213,8 +218,9 @@ test(
       page.waitForRequest((candidate) => candidate.url().endsWith('/sync/push')),
       context.setOffline(false),
     ]);
-    const uploaded = syncWriteSchema.parse(request.postDataJSON());
+    const uploaded = syncPushRequestSchema.parse(request.postDataJSON());
 
+    expect(uploaded.protocols).toEqual([uploaded.protocol]);
     expect(uploaded.envelope).toEqual(source.pending);
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');

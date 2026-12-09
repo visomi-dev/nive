@@ -13,7 +13,12 @@ export { httpErrorHandler } from './lib/http/http-error-handler';
 export { securityHeaders } from './lib/http/security-headers';
 export { currentObservability, initializeObservability } from './lib/observability/lib/observability';
 export type { Observability, ObservabilityOptions } from './lib/observability/lib/observability';
-export { httpObservability, operationalErrorHandler, setHttpOperation } from './lib/observability/middleware/http';
+export {
+  httpConnectionDrainer,
+  httpObservability,
+  operationalErrorHandler,
+  setHttpOperation,
+} from './lib/observability/middleware/http';
 export { browserAssets } from './lib/observability/browser/assets';
 export type { BrowserAssets } from './lib/observability/browser/assets';
 export { createBrowserTelemetry } from './lib/observability/browser/intake';
