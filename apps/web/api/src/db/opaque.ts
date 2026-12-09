@@ -57,7 +57,7 @@ export class OpaqueSync {
   ) {
     this.vault = new VaultAccess(access);
     this.payloads = new BackupPayloads(objects);
-    this.checkpoints = new SyncStateCheckpoints(access);
+    this.checkpoints = new SyncStateCheckpoints(access, this.payloads);
   }
 
   async read(actor: SessionActor, target: unknown, domain: string, raw: unknown, csrf?: string) {
@@ -84,10 +84,10 @@ export class OpaqueSync {
         .where(this.predicate(streams, context, domain));
       const head = stream ? { cursor: stream.cursor, checkpoint: stream.checkpoint } : { cursor: 0, checkpoint: null };
 
-      if (value.signedState && stream && value.head.cursor < stream.floorCursor && !context.scope.objectBackup) {
+      if (value.signedState && stream && value.head.cursor < stream.floorCursor) {
         const recovery = await this.checkpoints.read(context, key, authorizedTarget, stream, writer.id);
 
-        return { recovery };
+        return { recovery, scope: context.scope };
       }
 
       await this.anchor(context, domain, value.head, head, stream);
@@ -121,7 +121,21 @@ export class OpaqueSync {
     });
 
     if (selection.recovery) {
-      return { protocol, ...selection.recovery };
+      const { scope, recovery } = selection;
+      const { proof, objectUnits } = recovery;
+
+      if (!objectUnits) {
+        return { protocol, floor: recovery.floor, proof, units: recovery.units };
+      }
+
+      const recoveredUnits = await this.checkpoints.open(scope, objectUnits);
+      const floor = await this.access.withScope(actor, target, 'read', async (context) => {
+        const { key, writer, target: authorizedTarget } = await authorize(context);
+
+        return this.checkpoints.recheck(context, key, authorizedTarget, writer.id, recovery);
+      });
+
+      return { protocol, floor, proof, units: recoveredUnits };
     }
 
     const { scope, registry, head, selected, writer, checkpointRequested } = selection;
@@ -133,11 +147,6 @@ export class OpaqueSync {
         return { ...event, envelope: opened };
       }),
     );
-
-    if (scope.objectBackup) {
-      // A revocation that commits during the fetch must take effect before ciphertext is returned.
-      await this.access.withScope(actor, target, 'read', authorize);
-    }
 
     if (scope.objectBackup) {
       // A revocation that commits during the fetch must take effect before ciphertext is returned.
@@ -337,7 +346,7 @@ export class OpaqueSync {
       const { scopeId, reservation } = result.staging;
 
       if ('expiredId' in reservation) {
-        await this.payloads.deleteStaged(scopeId, reservation.expiredId);
+        await this.payloads.deleteObject(scopeId, reservation.expiredId);
 
         const reserved = await write(undefined, reservation.expiredId);
 

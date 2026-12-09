@@ -45,6 +45,7 @@ export const persistenceContracts = {
         tombstones: z.number().int().nonnegative(),
         challenges: z.number().int().nonnegative(),
         abandonedObjects: z.number().int().nonnegative().optional(),
+        publishedObjects: z.number().int().nonnegative().optional(),
       }),
     ),
   }),

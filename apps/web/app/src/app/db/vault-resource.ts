@@ -128,9 +128,21 @@ export class VaultResource {
     this.vault.requirePrimary(access.binding);
 
     const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method);
-    const { registry } = await this.refreshMembership(target, committed);
 
-    this.openingRegistry = registry;
+    this.current(access.signal);
+    // Recovery enrollment advances the epoch even when no realtime hint arrives.
+    access.replica.stop();
+    this.synchronizedState.set(false);
+
+    const refreshed = await this.refreshMembership(target, committed);
+
+    if ('deferred' in refreshed) {
+      return;
+    }
+
+    this.openingRegistry = refreshed.registry;
+
+    await this.synchronize(target, false);
   }
 
   async watchProof(target: VaultTarget) {

@@ -160,45 +160,6 @@ export async function signedState(
   };
 }
 
-export async function expectNoObjectCheckpoint(
-  client: Client,
-  target: Fixture['target'],
-  device: Identity,
-  proof: DeviceProof,
-) {
-  await expect(client.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({
-    status: 200,
-    body: { objectBackup: true },
-  });
-
-  const path = `${vaultBase(target)}/sync`;
-  const membership = await membershipHead(client, target);
-  const unsupportedCheckpoint = await signedState(
-    device,
-    membership,
-    { cursor: 1, checkpoint: digest('synthetic object head') },
-    [push(device, proof).envelope],
-  );
-
-  await expect(client.call(`${path}/checkpoint`, 'POST', unsupportedCheckpoint)).resolves.toMatchObject({
-    status: 409,
-    body: { error: 'capability_unavailable' },
-  });
-
-  const snapshotOffer = await client.call(
-    `${path}/pull`,
-    'POST',
-    signedPull(client.browserAuth.csrf, device, proof.key, {
-      protocol: 1,
-      head: { cursor: 0, checkpoint: null },
-      signedState: true,
-    }),
-  );
-
-  expect(snapshotOffer.status).toBe(200);
-  expect(snapshotOffer.body).not.toHaveProperty('checkpointRequested');
-}
-
 export function deliver(
   challenge: DeviceChallenge,
   generation = challenge.key.generation,

@@ -9,7 +9,14 @@ import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  compactBrowserLedger,
+  completeVaultPull,
+  openPersonal,
+  publishLedgerAccount,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import { runtime, runtimeProcess } from './support/runtime';
 import {
   addExpense,
@@ -307,6 +314,9 @@ test(
       await setupPersonalVault(page, 'pin');
 
       await publishLedgerAccount(page, 'Synthetic browser checking');
+
+      // A new runtime must import the browser's signed checkpoint before reading the ledger.
+      await compactBrowserLedger(page);
 
       const review = await page.context().newPage();
 

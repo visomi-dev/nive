@@ -32,6 +32,11 @@ export type VaultObjectReference = {
   generation: number;
 };
 type StoredEnvelope = DataEnvelope | VaultObjectReference;
+export type VaultObjectSnapshotUnit = Omit<SyncStateUnit, 'envelope'> & {
+  envelope: VaultObjectReference | null;
+  bytes: number;
+};
+type VaultObjectSnapshotProof = { proof: SyncStateProof; referencesDigest: string };
 
 export const keyScopes = pgTable(
   'vault_key_scopes',
@@ -83,8 +88,8 @@ export const opaqueStreams = pgTable(
     checkpoint: text('checkpoint'),
     floorCursor: integer('floor_cursor').notNull().default(0),
     floorCheckpoint: text('floor_checkpoint'),
-    snapshotProof: jsonb('snapshot_proof').$type<SyncStateProof>(),
-    snapshotUnits: jsonb('snapshot_units').$type<SyncStateUnit[]>(),
+    snapshotProof: jsonb('snapshot_proof').$type<SyncStateProof | VaultObjectSnapshotProof>(),
+    snapshotUnits: jsonb('snapshot_units').$type<SyncStateUnit[] | VaultObjectSnapshotUnit[]>(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain] }),
@@ -263,5 +268,20 @@ export const backupStaging = pgTable(
   (t) => [
     foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }),
     check('vault_backup_staging_bytes', sql`${t.bytes} > 0`),
+  ],
+);
+
+/** An object whose original event was compacted. Other references can still keep it live. */
+export const backupReclamation = pgTable(
+  'vault_backup_reclamation',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    domain: text('domain').notNull(),
+    id: uuid('id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.id] }),
+    foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }).onDelete('cascade'),
   ],
 );

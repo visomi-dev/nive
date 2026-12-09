@@ -2,7 +2,9 @@ import {
   createOperationId,
   dataEnvelopeSchema,
   syncCheckpointMessage,
+  syncStateUnit,
   syncWriteSchema,
+  type SyncStateMembership,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
 import { encodeBytes, type DeviceCustody, type ReplicaStorage } from '@visomi-stack/web-frontend-db';
@@ -14,7 +16,7 @@ import { vaultLocalKey } from './vault-contracts';
 import type { VaultRoster } from './example-membership';
 import { vaultReplica } from './vault-transport';
 
-async function fixture(objectBackup?: true) {
+async function fixture(objectBackup?: true, signedState = false) {
   const tenantId = crypto.randomUUID();
   const scopeId = crypto.randomUUID();
   const binding: WrappingContext = {
@@ -67,6 +69,7 @@ async function fixture(objectBackup?: true) {
   const storage = {
     pin: vi.fn(async () => ({ ...head, generation: 1, epoch: 1 })),
     commit: vi.fn<ReplicaStorage['commit']>(),
+    snapshot: vi.fn(async () => [syncStateUnit(envelope)]),
     unit: vi.fn<ReplicaStorage['unit']>(),
     revision: vi.fn(async () => 0),
     requiresRebase: vi.fn(async () => false),
@@ -91,6 +94,19 @@ async function fixture(objectBackup?: true) {
     custody: { ready: true, sign },
     binding,
     registry: () => registry,
+    ...(signedState && {
+      membership: (): SyncStateMembership => ({
+        head: {
+          key: binding.key,
+          ownerId: binding.ownerId,
+          pin: { epoch: 1, checkpoint: encodeBytes(new Uint8Array(32)) },
+          members: new Map(),
+          previouslyEnrolled: new Set(),
+          rotating: false,
+        },
+        records: [],
+      }),
+    }),
     vault: { readEnvelope, writer: () => ({ reconcile: vi.fn(async () => undefined) }) },
     storage,
     minimumEpoch: 1,
@@ -149,6 +165,33 @@ it.each([undefined, 0, 2])('rejects a pull with selected protocol %s before usin
 
   expect(f.readEnvelope).not.toHaveBeenCalled();
   expect(f.storage.commit).not.toHaveBeenCalled();
+});
+
+it('offers signed state and publishes the requested checkpoint for a backed Vault', async () => {
+  const f = await fixture(true, true);
+
+  f.vault.mockResolvedValueOnce({ ...f.page, checkpointRequested: true }).mockResolvedValueOnce(f.page.head);
+
+  await f.replica.pull();
+
+  expect(f.vault).toHaveBeenNthCalledWith(
+    1,
+    '/fixture/sync/pull',
+    expect.objectContaining({ writerState: true, signedState: true }),
+    expect.any(AbortSignal),
+  );
+
+  expect(f.vault).toHaveBeenNthCalledWith(
+    2,
+    '/fixture/sync/checkpoint',
+    expect.objectContaining({
+      head: f.page.head,
+      membershipCheckpoint: expect.any(String),
+      stateDigest: expect.any(String),
+      authorization: expect.objectContaining({ epoch: 1, action: 'sync' }),
+    }),
+    expect.any(AbortSignal),
+  );
 });
 
 it('retries the stored v1 outbox as signed and checks the receipt before pulling or acknowledging it', async () => {

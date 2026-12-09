@@ -202,7 +202,7 @@ export const vaultContracts = {
     method: 'post',
     path: `${path}/sync/checkpoint`,
     operationId: 'vault_sync_checkpoint',
-    summary: 'Publish a signed checkpoint for the current inline ciphertext state',
+    summary: 'Publish a signed checkpoint for the current ciphertext state',
     request: z.object({ params, body: syncStateProofSchema }),
     responses: response(syncHeadSchema),
   }),

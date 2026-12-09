@@ -79,11 +79,19 @@ In **Vault access**, **Revoke device** removes the selected device and current r
 
 The owner can delete the selected vault from **Your vaults**, even without an unlock method. Confirmation identifies the exact scope. Once deletion starts, the server blocks new operations for that scope and retries removal of its encrypted backup revisions before dropping the registry. Copies already exported or kept on other devices can survive deletion.
 
-Explicit deletion runs under the tenant lock and returns a retryable conflict
-while a staging reservation is live. A concurrent retry of a just-published upload can still
+The server marks the scope for deletion under the tenant lock, deletes its backup
+objects outside the transaction, and rechecks owner authority before dropping the
+scope. A live staging reservation returns a retryable conflict. A concurrent retry of a just-published upload can still
 have a pending object PUT after publication clears the reservation. If that PUT
 arrives after deletion, it can leave an unreferenced encrypted object. The retry
 cannot restore the deleted scope or publish a new reference.
+
+Explicit owner maintenance can compact aged events covered by a verified signed
+checkpoint. The server keeps the current ledger and any objects needed by a
+retained checkpoint. An enrolled device can verify and import that checkpoint
+when it falls behind the compacted history. The Personal device-local draft and
+the signed outbox stay in client storage during maintenance and checkpoint import.
+[Retention and object reclamation](architecture/contracts/persistence-retention.md#object-backed-history).
 
 ### Configured vault reload and unlock
 

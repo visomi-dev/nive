@@ -232,11 +232,13 @@ revision. A generation must be positive and no higher than the checkpoint
 signer's generation. Limit a checkpoint to 10,000 units and 64 MiB of
 canonical live envelopes.
 
-For `POST …/sync/checkpoint`, send the proof alone. Under the scope transaction,
-the API compares its digest to the complete current inline state and its head
-and membership pin to the committed heads before saving the proof and units.
-Publication needs the current enrolled device's proof. Clients sign state from
-their locally verified replica at the advertised head.
+For `POST …/sync/checkpoint`, send the proof alone. The API compares its digest
+to the complete current state and checks its head and membership pin under the
+scope transaction. For object-backed state, it fetches the envelopes outside
+the transaction and rechecks the committed heads and device authority before
+saving the proof and object references. Publication needs the current enrolled
+device's proof. Clients sign state from their locally verified replica at the
+advertised head.
 
 To opt in, send `signedState: true` on `POST …/sync/pull` and append
 `"signed-state"` as the last element of the signed pull body, after optional
@@ -458,10 +460,11 @@ in pulled history. The offline rotation integration test covers this path with
 a competing edit from the new generation.
 
 An explicit owner-only [maintenance adapter](persistence-retention.md) compacts
-aged inline prefixes only through a valid signed state checkpoint and retains a
-checkpoint floor and revision fences. An expired replica can then import the
-signed state. A legacy floor created before signing requires a surviving complete
-replica to publish a checkpoint. Published-object history and provider backups
+aged inline and object-backed prefixes only through a valid signed state
+checkpoint and retains a checkpoint floor and revision fences. An expired
+replica can then import the signed state. A legacy floor created before signing
+requires a surviving complete replica to publish a checkpoint. Object-backed
+snapshots retain the published objects needed for recovery. Provider backups
 have separate retention bounds.
 
 A surviving newer checkpoint rejects an older restored server. After total

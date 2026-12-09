@@ -399,7 +399,7 @@ No transparency log, remote attestation or universal rollback protection is clai
 
 Current history consumes the configured byte quota along with current ciphertext.
 Writes append events; explicit owner-only [maintenance](persistence-retention.md)
-compacts aged inline prefixes only through the latest valid signed state
+compacts aged inline and object-backed prefixes only through the latest valid signed state
 checkpoint. It retains the floor, current units and tombstone revision fences.
 Object-backed Vault Example workspaces can
 receive realtime cursor hints after publication. The socket checks current
@@ -423,9 +423,9 @@ reservation atomically. A retry uses the same staged key while its reservation
 is live, or receives the committed receipt. An expired reservation remains charged
 until the abandoned object has been deleted.
 
-### Authenticated recovery after inline history compaction
+### Authenticated recovery after history compaction
 
-The API requests a checkpoint on a ready pull when a nonempty inline stream
+The API requests a checkpoint on a ready pull when a nonempty stream
 lacks one, its membership epoch has changed, or
 the next uncovered event has aged past the retention horizon. A replica signs
 only after reaching the advertised head and reading its committed ciphertext
@@ -433,7 +433,12 @@ and tombstone fences at that pin. The write condition at the API rejects a
 head that has advanced in the meantime. The API keeps one bounded snapshot per
 stream. The response includes the live envelopes, so enrollment and recovery
 must grant the generations needed by both snapshot envelopes and retained events.
-Published-object maintenance still only reclaims abandoned staged uploads.
+Object-backed snapshots retain references to the live envelopes. Publication
+verifies those envelopes against the signed state before rechecking the head
+and device authority under the tenant lock. Recovery fetches the envelopes
+outside the lock and rechecks authority and the selected proof before delivery.
+The [retention contract](persistence-retention.md#object-backed-history) describes
+when maintenance can reclaim individual keys.
 
 An expired replica verifies the signer against its independently anchored
 membership log. For the current generation, the signer must have been enrolled

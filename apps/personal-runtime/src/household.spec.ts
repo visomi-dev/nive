@@ -326,7 +326,7 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
 
       await storage.setEnrollment({ binding, anchor: head.pin });
 
-      const replica = () => new VaultLedger(storage, custody, head, api, signal);
+      const replica = () => new VaultLedger(storage, custody, { head, records: [] }, api, signal);
       const load = () => loadHousehold(replica(), head, api, custody, signal);
       const approve = vi.fn(async (digest: string) => digest);
 

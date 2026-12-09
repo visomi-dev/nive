@@ -38,7 +38,6 @@ import {
   boot,
   bootstrapBody,
   digest,
-  expectNoObjectCheckpoint,
   identity,
   prove,
   push,
@@ -257,7 +256,10 @@ it('stores ciphertext privately and publishes only verified references for the c
   const device = identity();
   const proof = await boot(scoped, device);
 
-  await expectNoObjectCheckpoint(f.owner, scoped.target, device, proof);
+  await expect(f.owner.call(`${vaultBase(scoped.target)}/devices`)).resolves.toMatchObject({
+    status: 200,
+    body: { objectBackup: true },
+  });
 
   const path = `${vaultBase(scoped.target)}/sync`;
   const read = { protocol: 1 as const, head: { cursor: 0, checkpoint: null }, limit: 25 };

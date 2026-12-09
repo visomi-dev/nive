@@ -7,14 +7,16 @@ operational configuration and permission.
 
 ## Explicit bounded execution
 
-The technical development/test harness uses
+The object-backed Vault endpoint
 `POST /vault/tenants/:tenantId/scopes/:scopeId/domains/:domain/maintenance`
-accepts only `{ "limit": 1..100 }`. It uses the configured manifest and server
-clock; caller dates, retention overrides and unknown fields are rejected. Each
+accepts only `{ "limit": 1..100 }`. The technical test harness also exposes
+maintenance for its inline scopes. Maintenance uses the configured manifest and server
+clock. It rejects caller dates, retention overrides and unknown fields. Each
 phase handles at most that many rows. The caller must have a current verified
 session, Origin/CSRF protection, delete authority, tenant ownership and the correct
 domain authorization scope. Membership, writes, quotas and maintenance serialize
-under the same tenant transaction lock. Failure rolls the whole batch back.
+under the same tenant transaction lock. A database failure rolls back the
+transaction. Object cleanup runs after that commit.
 
 The response contains six counts: expired receipts, scrubbed SaaS records, purged
 SaaS rows, compacted events, scrubbed encrypted tombstones and expired challenges.
@@ -25,11 +27,12 @@ when to invoke this endpoint; the implementation only invokes it in isolated tes
 Expired enrollment challenges can be removed before any key registry is initialized.
 Cleanup derives only their authorized scope and never bootstraps a key to permit deletion.
 
-Object-backed Vault workspaces also accept the owner operation in normal composition.
-For those workspaces it reports `abandonedObjects`, which is either zero or one,
-and leaves the six historical maintenance counts at zero. It deletes only the
-expired upload reservation's private object and retains the reservation on storage
-failure. Published objects and history are outside the operation's scope.
+Object-backed Vault workspaces also accept the owner operation in normal
+composition. They report two additional counts for confirmed object cleanup.
+`abandonedObjects` is zero or one for the expired upload reservation.
+`publishedObjects` counts reclaimed published objects. Both share the request's
+object deletion limit. A storage failure leaves the cleanup records available
+for a subsequent run.
 
 ## Receipt expiry without executing an old request again
 
@@ -109,16 +112,42 @@ domain-chosen recreation; replaying an old operation or expected revision cannot
 Gravestone metadata is retained for the scope's lifetime, not advertised as full
 metadata erasure after the ciphertext retention window.
 
+### Object-backed history
+
+Object-backed streams use the same signed checkpoint ceiling and retention
+windows. At publication, the API verifies the signed state against the
+ciphertext, then saves the proof and immutable references needed for recovery.
+A recovery pull fetches and verifies the referenced envelopes and rechecks
+current authority before returning them. The client verifies and imports the
+same signed state format as for inline storage.
+
+When maintenance compacts an event, it records the object ID for reclamation
+in the same PostgreSQL transaction that removes the event and advances the
+floor. An object can be reclaimed only after it has no remaining event, current
+unit, tombstone ciphertext or checkpoint snapshot reference in its scope.
+For example, an older revision can stay live solely through the latest signed
+snapshot until a later checkpoint replaces it. Tombstone fences keep their
+revision metadata after their object reference has aged out.
+
+Maintenance selects eligible keys under the tenant lock and issues idempotent
+S3 deletes after the database commit, outside the lock. Published keys cannot
+be reused by a push, and checkpoint publication can only copy current
+references at the checked head. A crash after the commit can leave orphaned
+objects. The next maintenance run can retry those keys, including a key S3
+already deleted before the API recorded completion. A concurrent pull that
+loses an object to compaction can retry from its pinned cursor. The paths and
+database records are scoped to the authorized Vault workspace.
+
 ## Expired clients and recovery boundary
 
-The browser verifies the signer, scope and full state before atomically importing
+The browser and local runtime verify the signer, scope and full state before atomically importing
 the checkpoint and resuming from its head. It preserves the exact pending
 ciphertext for explicit rebase, including across storage reopen. On failed
 verification or import the previous pin, units and outbox survive. A legacy floor
 without a checkpoint needs a surviving complete replica to sign the current
 state. Increasing retention cannot recreate deleted history.
 
-The [key and sync contract](persistence-keys-sync.md#authenticated-recovery-after-inline-history-compaction)
+The [key and sync contract](persistence-keys-sync.md#authenticated-recovery-after-history-compaction)
 describes generation changes and why freshness cannot be proved after total
 device loss.
 

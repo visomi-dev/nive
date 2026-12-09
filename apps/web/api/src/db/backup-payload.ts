@@ -3,14 +3,14 @@ import { randomUUID } from 'node:crypto';
 import { vaultSchema, type BackupObjects } from '@visomi-stack/backend-db';
 import { dataEnvelopeSchema, deserializeDataEnvelope, encodedBytes, type DataEnvelope } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import type { ScopeAccess } from '../access/service';
 
 import { publicHash } from './device-proof';
 
-const referenceSchema = z.strictObject({
+export const backupReferenceSchema = z.strictObject({
   format: z.literal('vault-object'),
   version: z.literal(1),
   id: z.uuid(),
@@ -20,8 +20,8 @@ const referenceSchema = z.strictObject({
 
 type StoredEnvelope = typeof vaultSchema.opaqueEvents.$inferSelect.envelope;
 type BackupReservation = { id: string; expiresAt: Date };
-export type BackupReference = z.output<typeof referenceSchema>;
-const { backupStaging } = vaultSchema;
+export type BackupReference = z.output<typeof backupReferenceSchema>;
+const { backupStaging, backupReclamation, opaqueEvents, opaqueUnits, opaqueStreams } = vaultSchema;
 
 export class BackupPayloads {
   constructor(private readonly objects?: BackupObjects) {}
@@ -77,11 +77,10 @@ export class BackupPayloads {
     return staged && staged.expiresAt.getTime() <= Date.now() ? staged.id : undefined;
   }
 
-  async deleteStaged(scopeId: string, id: string): Promise<void> {
+  async deleteObject(scopeId: string, id: string): Promise<void> {
     try {
       await this.requireObjects().delete(this.key(scopeId, id));
     } catch {
-      // Keep the slot charged until the store confirms deletion.
       throw new HttpError(503, 'vault_backup_unavailable');
     }
   }
@@ -152,7 +151,7 @@ export class BackupPayloads {
     const objects = this.requireObjects();
 
     try {
-      const reference = referenceSchema.parse(value);
+      const reference = backupReferenceSchema.parse(value);
 
       if (bytes < 1 || bytes > 1_410_000) {
         throw new Error();
@@ -176,33 +175,97 @@ export class BackupPayloads {
     }
   }
 
-  async deleteScope(context: ScopeAccess): Promise<void> {
-    const store = this.requireObjects();
+  async rememberCompacted(context: ScopeAccess, domain: string, removed: { envelope: StoredEnvelope }[]) {
+    await context.tx
+      .insert(backupReclamation)
+      .values(
+        removed.map(({ envelope }) => ({
+          tenantId: context.scope.tenantId,
+          scopeId: context.scope.id,
+          domain,
+          id: backupReferenceSchema.parse(envelope).id,
+        })),
+      )
+      .onConflictDoNothing();
+  }
+
+  async reclaimable(context: ScopeAccess, domain: string, limit: number): Promise<string[]> {
+    const { tx, scope } = context;
+    const scoped = (table: typeof opaqueEvents | typeof opaqueUnits | typeof opaqueStreams | typeof backupStaging) =>
+      and(eq(table.tenantId, scope.tenantId), eq(table.scopeId, scope.id));
+    const id = backupReclamation.id;
+    const events = tx
+      .select({ one: sql`1` })
+      .from(opaqueEvents)
+      .where(and(scoped(opaqueEvents), sql`${opaqueEvents.envelope}->>'id' = ${id}::text`));
+    const units = tx
+      .select({ one: sql`1` })
+      .from(opaqueUnits)
+      .where(and(scoped(opaqueUnits), sql`${opaqueUnits.envelope}->>'id' = ${id}::text`));
+    const snapshots = tx
+      .select({ one: sql`1` })
+      .from(opaqueStreams)
+      .where(
+        and(
+          scoped(opaqueStreams),
+          sql`${opaqueStreams.snapshotUnits} @> jsonb_build_array(jsonb_build_object('envelope', jsonb_build_object('id', ${id})))`,
+        ),
+      );
+    const staging = tx
+      .select({ one: sql`1` })
+      .from(backupStaging)
+      .where(and(scoped(backupStaging), eq(backupStaging.id, id)));
+    const ready = await tx
+      .select({ id })
+      .from(backupReclamation)
+      .where(
+        and(
+          this.reclamationScope(context, domain),
+          notExists(events),
+          notExists(units),
+          notExists(snapshots),
+          notExists(staging),
+        ),
+      )
+      .orderBy(asc(id))
+      .limit(limit);
+
+    // Publication uses a fresh staging ID. A snapshot can only copy refs from current units at its committed head.
+    // Once a key has no references under this lock, neither path can attach it again.
+    return ready.map((row) => row.id);
+  }
+
+  async acknowledge(context: ScopeAccess, domain: string, ids: string[]) {
+    const deleted = await context.tx
+      .delete(backupReclamation)
+      .where(and(this.reclamationScope(context, domain), inArray(backupReclamation.id, ids)))
+      .returning({ id: backupReclamation.id });
+
+    return deleted.length;
+  }
+
+  async scopeObjects(context: ScopeAccess) {
     const staged = await this.staged(context);
 
     if (staged && staged.expiresAt.getTime() > Date.now()) {
       throw new HttpError(409, 'vault_backup_busy');
     }
 
-    // Events retain the immutable ciphertext references, including earlier revisions.
-    const events = vaultSchema.opaqueEvents;
     const rows = await context.tx
-      .select({ envelope: events.envelope })
-      .from(events)
-      .where(and(eq(events.tenantId, context.scope.tenantId), eq(events.scopeId, context.scope.id)));
-    const ids = new Set(rows.map(({ envelope }) => referenceSchema.parse(envelope).id));
+      .select({ envelope: opaqueEvents.envelope })
+      .from(opaqueEvents)
+      .where(and(eq(opaqueEvents.tenantId, context.scope.tenantId), eq(opaqueEvents.scopeId, context.scope.id)));
+    const compacted = await context.tx
+      .select({ id: backupReclamation.id })
+      .from(backupReclamation)
+      .where(this.reclamationScope(context));
+    const ids = new Set(rows.map(({ envelope }) => backupReferenceSchema.parse(envelope).id));
 
-    if (staged) {
-      ids.add(staged.id);
+    for (const row of compacted) {
+      ids.add(row.id);
     }
 
-    for (const id of ids) {
-      await store.delete(this.key(context.scope.id, id));
-    }
-
-    if (staged) {
-      await this.clear(context, staged.id);
-    }
+    return { ids, stagedId: staged?.id };
   }
 
   requireObjects(): BackupObjects {
@@ -215,6 +278,14 @@ export class BackupPayloads {
 
   private key(scopeId: string, id: string) {
     return `vault-backups/${scopeId}/${id}`;
+  }
+
+  private reclamationScope(context: ScopeAccess, domain?: string) {
+    return and(
+      eq(backupReclamation.tenantId, context.scope.tenantId),
+      eq(backupReclamation.scopeId, context.scope.id),
+      domain === undefined ? undefined : eq(backupReclamation.domain, domain),
+    );
   }
 
   private async staged(context: ScopeAccess) {

@@ -208,6 +208,7 @@ export const sourceTags = {
   ],
   'apps/web/api/src/db/{records,operation-time}.ts': ['@sync', '@pairing', '@recovery', '@backup'],
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
+  'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
   'apps/web/gateway/src/assets/**': ['@gateway'],
   'apps/web/gateway/src/{api-module,page-errors}*.ts': ['@telemetry'],

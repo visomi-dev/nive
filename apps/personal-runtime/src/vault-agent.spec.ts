@@ -70,7 +70,7 @@ function setup(household = false) {
 
   vi.spyOn(RuntimeCustody, 'open').mockResolvedValue(custody);
   vi.spyOn(membership, 'initialRoster').mockResolvedValue(roster);
-  const installGrants = vi.spyOn(membership, 'installGrants').mockResolvedValue(head);
+  const installGrants = vi.spyOn(membership, 'installGrants').mockResolvedValue({ head, records: [] });
 
   vi.spyOn(VaultLedger.prototype, 'sync').mockResolvedValue(undefined);
   const agent = new VaultAgent({} as AccountCredentials, origin, storage as unknown as FileVaultStorage, household);
@@ -105,7 +105,7 @@ it('bootstraps after a vault hint refreshes grants while keeping user commands e
   const { cleanup, unlock, invoke, socket, installGrants, head } = setup();
   const bootstrap = vi.spyOn(VaultLedger.prototype, 'bootstrap').mockResolvedValue('applied');
   const refreshStarted = deferred<void>();
-  const refresh = deferred<MembershipHead>();
+  const refresh = deferred<{ head: MembershipHead; records: [] }>();
 
   try {
     await unlock();
@@ -134,14 +134,14 @@ it('bootstraps after a vault hint refreshes grants while keeping user commands e
 
     expect(bootstrap).not.toHaveBeenCalled();
 
-    refresh.resolve(head);
+    refresh.resolve({ head, records: [] });
 
     await expect(result).resolves.toEqual({ status: 'applied' });
 
     expect(bootstrap).toHaveBeenCalledOnce();
   } finally {
     cleanup();
-    refresh.resolve(head);
+    refresh.resolve({ head, records: [] });
   }
 });
 

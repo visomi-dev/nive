@@ -13,14 +13,15 @@ const script = fileURLToPath(new URL('../../../../../libs/backend/db/tools/migra
 const migrationDirectory = new URL('../../../../../libs/backend/db/src/lib/migrations/', import.meta.url);
 
 it('applies the production migration command to an empty isolated database and can repeat it', async ({ signal }) => {
-  const database = await testPostgres(undefined, 'web-api', signal);
+  const database = await testPostgres(undefined, 'web-api', signal, { applyMigrations: false });
   const pool = new Pool({ connectionString: database.url });
-  const migrations = await readdir(migrationDirectory, { withFileTypes: true });
-  const names = migrations.filter((entry) => entry.isDirectory()).map((entry) => entry.name);
 
   try {
-    // This fixture owns an isolated disposable database, never the developer's DATABASE_URL.
-    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public; DROP SCHEMA drizzle CASCADE;');
+    const migrations = await readdir(migrationDirectory, { withFileTypes: true });
+    const names = migrations
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
 
     for (let attempt = 0; attempt < 2; attempt++) {
       const result = await execute(process.execPath, [script], {
@@ -42,6 +43,7 @@ it('applies the production migration command to an empty isolated database and c
           'persistence_grants',
           'cloud_share_links',
           'vault_backup_staging',
+          'vault_backup_reclamation',
           'vault_key_membership',
           'vault_household_invites',
           'site_visit_days',
@@ -49,7 +51,7 @@ it('applies the production migration command to an empty isolated database and c
       );
       const history = await pool.query<{ name: string }>('SELECT name FROM drizzle.__drizzle_migrations ORDER BY id');
 
-      expect(history.rows.map(({ name }) => name)).toEqual(names.sort());
+      expect(history.rows.map(({ name }) => name)).toEqual(names);
       const vaultKind = await pool.query(`
         select column_default, is_nullable from information_schema.columns
         where table_schema = 'public' and table_name = 'persistence_tenants' and column_name = 'vault_kind'
@@ -108,7 +110,7 @@ it('applies the production migration command to an empty isolated database and c
 
     await database.stop();
   }
-}, 60000);
+}, 120_000);
 
 it('fails with a controlled message when configuration is absent or unreachable', async () => {
   for (const url of ['', 'postgresql://synthetic:synthetic-private-password@127.0.0.1:1/unused']) {

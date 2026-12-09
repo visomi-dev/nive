@@ -68,19 +68,18 @@ jobs:
           echo "has-container=$(jq 'length > 0' "$RUNNER_TEMP/container-projects.json")" >> "$GITHUB_OUTPUT"
       - name: Check changed-file formatting
         run: pnpm nx format:check --base="$NX_BASE" --head="$NX_HEAD"
-      - name: Lint affected projects
-        run: pnpm nx "$NX_TASK_COMMAND" -t lint --parallel=2
-      - name: Check affected types and generated email templates
-        run: pnpm nx "$NX_TASK_COMMAND" -t typecheck typecheck-tests emails-check deployment-check vectors-check --parallel=2
-      - name: Build affected applications
-        run: pnpm nx "$NX_TASK_COMMAND" -t build --parallel=2
-      - name: Run affected unit and isolated PostgreSQL integration tests
+      - name: Lint and check types, email templates, deployment and vectors
+        # Check email freshness before builds and tests can regenerate the templates.
+        run: |
+          cores=$(nproc)
+          pnpm nx "$NX_TASK_COMMAND" -t lint typecheck typecheck-tests emails-check deployment-check vectors-check --parallel="$((cores > 3 ? 3 : cores))"
+      - name: Install Chromium for integration tests
         # Vault integration executes native WebCrypto/PRF/IndexedDB in Chromium.
         # The later E2E job has a separate filesystem and cannot install it here.
         # This uses the workspace's existing pinned Playwright version.
-        run: |
-          pnpm exec playwright install --with-deps chromium
-          pnpm nx "$NX_TASK_COMMAND" -t test --parallel=2
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build applications and run unit and isolated PostgreSQL integration tests
+        run: pnpm nx "$NX_TASK_COMMAND" -t build test --parallel=2
 
   e2e:
     needs: verify

@@ -203,7 +203,7 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
         head,
         limit: registry.objectBackup ? 100 : 25,
         writerState: true as const,
-        ...(options.membership && !registry.objectBackup && { signedState: true as const }),
+        ...(options.membership && { signedState: true as const }),
       };
       const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
       const request = { ...body, authorization };
@@ -245,9 +245,7 @@ async function publishCheckpoint(options: TransportOptions, head: SyncHead, stat
 
   if (
     !membership ||
-    !registry ||
-    registry.objectBackup ||
-    registry.phase !== 'ready' ||
+    registry?.phase !== 'ready' ||
     registry.key.generation !== binding.key.generation ||
     registry.epoch !== membership.head.pin.epoch
   ) {

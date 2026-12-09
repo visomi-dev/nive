@@ -1,0 +1,145 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "3a37684d-146b-4ef2-bb15-2cac59ed1059",
+  "prevIds": ["742ecf3a-5812-4434-aa9f-53f31a5d60a8"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "vault_backup_reclamation"],
+      "writes": [
+        "s|tbl|public.vault_backup_reclamation",
+        "n|tbl|public.vault_backup_reclamation",
+        "e|tbl|public.vault_backup_reclamation",
+        "n|rel|public.vault_backup_reclamation",
+        "n|type|public.vault_backup_reclamation",
+        "n|rel|public.vault_backup_reclamation_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "vault_backup_reclamation"],
+      "writes": [
+        "s|fk|public.vault_backup_reclamation.vault_backup_reclamation_sldwrZ5Ex9XS_fkey",
+        "n|fk|public.vault_backup_reclamation.vault_backup_reclamation_sldwrZ5Ex9XS_fkey",
+        "e|fk|public.vault_backup_reclamation.vault_backup_reclamation_sldwrZ5Ex9XS_fkey",
+        "n|con|public.vault_backup_reclamation.vault_backup_reclamation_sldwrZ5Ex9XS_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.vault_backup_reclamation",
+        "n|sch|public",
+        "n|tbl|public.persistence_scopes",
+        "n|sch|public",
+        "n|col|public.vault_backup_reclamation.tenant_id",
+        "n|col|public.vault_backup_reclamation.scope_id",
+        "n|col|public.persistence_scopes.tenant_id",
+        "n|col|public.persistence_scopes.id",
+        "e|uniqueness|public.persistence_scopes.id.tenant_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "vault_backup_reclamation",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_reclamation",
+        "name": "tenant_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_reclamation",
+        "name": "scope_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_reclamation",
+        "name": "domain",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_reclamation",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_reclamation",
+        "name": "vault_backup_reclamation_sldwrZ5Ex9XS_fkey",
+        "nameExplicit": false,
+        "columns": ["tenant_id", "scope_id"],
+        "schemaTo": "public",
+        "tableTo": "persistence_scopes",
+        "columnsTo": ["tenant_id", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_backup_reclamation",
+        "name": "vault_backup_reclamation_pkey",
+        "columns": ["tenant_id", "scope_id", "domain", "id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

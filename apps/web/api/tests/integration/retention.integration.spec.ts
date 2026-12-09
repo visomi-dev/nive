@@ -321,6 +321,17 @@ describe('explicit bounded persistence retention', () => {
 
     expect(inconsistent.body).toMatchObject({ events: 0, tombstones: 0 });
 
+    await resource.db
+      .update(streams)
+      .set({
+        snapshotUnits: [{ objectId: one.envelope.context.objectId, revision: 0, generation: 1, envelope: null }],
+      })
+      .where(scoped(streams, f));
+
+    const malformed = await f.owner.call(maintainPath(f, 'private-resources'), 'POST', { limit: 100 });
+
+    expect(malformed.body).toMatchObject({ events: 0, tombstones: 0 });
+
     const invalidProof = {
       ...certificate,
       authorization: { ...certificate.authorization, signature: Buffer.alloc(64, 7).toString('base64url') },
@@ -419,6 +430,12 @@ describe('explicit bounded persistence retention', () => {
     );
 
     expect(legacyFloor.body).toEqual({ error: 'sync_history_expired' });
+
+    const withoutCoveringProof = await f.owner.call(maintainPath(f, 'private-resources'), 'POST', { limit: 100 });
+    const [legacyStream] = await resource.db.select().from(streams).where(scoped(streams, f));
+
+    expect(withoutCoveringProof.body).toMatchObject({ events: 0, tombstones: 0 });
+    expect(legacyStream.floorCursor).toBe(secondHead.cursor);
 
     await resource.db
       .update(streams)
