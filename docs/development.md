@@ -482,22 +482,19 @@ historical or unrelated results do not establish current coverage.
 The Husky pre-commit hook runs lint-staged, which formats staged files and lints
 staged code. The commit-message hook runs Commitlint.
 
-The pre-push hook runs the affected unit tests and then E2E for each ref being
+The pre-push hook runs affected lint and type checks for each ref being
 pushed, comparing the remote SHA with the local SHA supplied by Git:
 
 ```sh
-pnpm exec nx affected -t test --base="$base" --head="$local_sha" --nxBail
-pnpm exec nx affected -t e2e --base="$base" --head="$local_sha" --nxBail
+pnpm exec nx affected -t lint typecheck --base="$base" --head="$local_sha" --nxBail
 ```
 
 For a new remote ref, the base is its merge base with `origin/main`. Deletions
 skip these checks. The comparison includes committed changes being published;
 staged, unstaged and untracked edits are excluded from affected-file selection.
-Tests execute in the current checkout, so push from the branch being validated
-with a clean working tree. Tests enforce the coverage threshold before E2E starts;
-any failed step stops the hook and blocks the push. The PostgreSQL integration and
-E2E suites use dedicated disposable databases under `tmp/api-e2e`, so the local
-PostgreSQL test prerequisites described in the API guide are required.
+Checks execute in the current checkout, so push from the branch being validated
+with a clean working tree. A failed check blocks the push. CI runs the affected
+unit and integration suites and selected E2E checks.
 
 The hooks use the Node version in `.node-version` when fnm is available. Otherwise
 they use the Node and pnpm available on `PATH`. The API owns its Playwright E2E
@@ -609,5 +606,9 @@ Changes to the CI workflow run the full E2E suites through the selector without
 invalidating Nx task caches.
 Pushes to main and manual CI runs execute the full suites.
 CI shards each auth browser's selected tests with Playwright and omits empty shards.
+Pull requests also stress the first four directly changed `*.auth.spec.ts` files
+in sorted path order, using the PR diff. Each eligible auth browser runs those
+files with `--repeat-each=3 --retries=0 --fail-on-flaky-tests`. A stress failure
+fails the required CI check. Pushes and manual runs skip the stress pass.
 Run `pnpm nx run web-app-e2e:e2e-impact-check` to check the map, tags and selector without browsers.
 CI runs this check before building, so load compiled applications from test bodies or hooks.

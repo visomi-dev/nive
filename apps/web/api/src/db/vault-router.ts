@@ -21,9 +21,10 @@ export function registerVaultRoutes(
   realtime?: RealtimePublisher,
 ) {
   const devices = new KeyDevices(access);
-  const sync = new OpaqueSync(access, objects, realtime?.notifyVault, realtime?.notifyVaultPairing);
+  const sync = new OpaqueSync(access, objects, realtime?.notifyVault, undefined, realtime?.notifyVaultPairing);
   // Zero requests reconciliation of signed membership without advertising a note cursor.
-  const notifyMembership = (scopeId: string) => void realtime?.notifyVault?.(scopeId, 0).catch(() => undefined);
+  const notifyMembership = ({ scopeId, domain }: { scopeId: string; domain: string }) =>
+    void realtime?.notifyVault?.(scopeId, domain, 0).catch(() => undefined);
   const notifyPairing = (ownerId: string) => void realtime?.notifyVaultPairing?.(ownerId).catch(() => undefined);
 
   routes.register(router, [
@@ -120,7 +121,7 @@ export function registerVaultRoutes(
         );
 
         notifyPairing(ownerId);
-        notifyMembership(value.params.scopeId);
+        notifyMembership(value.params);
 
         return res.json(approval);
       },
@@ -161,7 +162,7 @@ export function registerVaultRoutes(
           'revoke',
         );
 
-        notifyMembership(value.params.scopeId);
+        notifyMembership(value.params);
 
         return res.json(response);
       },
@@ -177,7 +178,7 @@ export function registerVaultRoutes(
           'rotate',
         );
 
-        notifyMembership(value.params.scopeId);
+        notifyMembership(value.params);
 
         if (objectBackup) {
           notifyPairing(value.body.payload.ownerId);
@@ -195,6 +196,19 @@ export function registerVaultRoutes(
           value.params.domain,
           value.body,
           req.session.csrf,
+        );
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: contracts.checkpoint,
+      handler: async (req, res, value) => {
+        const result = await sync.checkpoints.publish(
+          actor(req),
+          { tenantId: value.params.tenantId, scopeId: value.params.scopeId },
+          value.params.domain,
+          value.body,
         );
 
         return res.json(result);

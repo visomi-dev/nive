@@ -18,7 +18,11 @@ import { resource, syntheticPersistenceSecret } from './persistence';
 type VaultApi = typeof VaultRuntime & typeof VaultStorage;
 
 export type FixtureHost = typeof globalThis & {
-  modules: { api: VaultApi; contracts: typeof Contracts };
+  modules: {
+    api: VaultApi;
+    contracts: typeof Contracts;
+    signFixturePull: (client: FixtureHost['client'], head: Contracts.SyncHead, epoch: number) => Promise<unknown>;
+  };
   client: {
     binding: Contracts.WrappingContext;
     vault: InstanceType<VaultApi['BrowserVault']>;

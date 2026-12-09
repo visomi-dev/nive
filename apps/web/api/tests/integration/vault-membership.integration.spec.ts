@@ -3,7 +3,17 @@ import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 import { fixture, grant, pairingNotice, resource, vaultNotice } from './support/persistence';
-import { boot, deliver, identity, membershipHead, request, push, transition, vaultBase } from './support/vault';
+import {
+  boot,
+  deliver,
+  identity,
+  membershipHead,
+  request,
+  push,
+  signedPull,
+  transition,
+  vaultBase,
+} from './support/vault';
 
 it('freezes on unsigned cloud changes and commits one signed successor before rotating', async () => {
   const f = await fixture();
@@ -132,7 +142,7 @@ it('freezes on unsigned cloud changes and commits one signed successor before ro
   ]);
 
   expect(rotations.map(({ status }) => status).sort()).toEqual([200, 409]);
-  expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(f.target.scopeId, 0);
+  expect(vaultNotice).toHaveBeenCalledExactlyOnceWith(f.target.scopeId, 'private-resources', 0);
   expect(pairingNotice).not.toHaveBeenCalled();
   const committed = await membershipHead(f.owner, f.target);
   const rows = await resource.db
@@ -192,7 +202,7 @@ it('denies vault operations without a signed bootstrap', async () => {
   await expect(f.owner.call(`${path}/devices`)).resolves.toMatchObject(denied);
 
   await expect(
-    f.owner.call(`${path}/sync/pull`, 'POST', { protocol: 1, head: { cursor: 0, checkpoint: null } }),
+    f.owner.call(`${path}/sync/pull`, 'POST', signedPull(f.owner.browserAuth.csrf, primary, signer.key)),
   ).resolves.toMatchObject(denied);
 
   await resource.db
@@ -217,7 +227,7 @@ it('denies vault operations without a signed bootstrap', async () => {
   await expect(f.owner.call(`${path}/devices/rotate`, 'POST', rotate)).resolves.toMatchObject(denied);
 
   await expect(
-    f.owner.call(`${path}/sync/pull`, 'POST', { protocol: 1, head: { cursor: 0, checkpoint: null } }),
+    f.owner.call(`${path}/sync/pull`, 'POST', signedPull(f.owner.browserAuth.csrf, primary, signer.key)),
   ).resolves.toMatchObject(denied);
 
   await expect(f.owner.call(`${path}/sync/push`, 'POST', push(primary, signer))).resolves.toMatchObject(denied);

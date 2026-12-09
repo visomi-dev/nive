@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { syncWriteSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
+import { syncPushRequestSchema, syncWriteSchema, wrappedKeySchema } from '@visomi-stack/shared-db';
 
 import { expect, signup, test } from './support/fixtures';
 import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
@@ -155,7 +155,10 @@ test(
         context.setOffline(false),
       ]);
 
-      expect(syncWriteSchema.parse(uploaded.postDataJSON())).toEqual(combined);
+      const { protocols, ...write } = syncPushRequestSchema.parse(uploaded.postDataJSON());
+
+      expect(protocols).toEqual([combined.protocol]);
+      expect(write).toEqual(combined);
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
 

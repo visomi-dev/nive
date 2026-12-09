@@ -80,15 +80,15 @@ describe('local PIN connection ownership and rollback boundary', () => {
     expect(f.storage.close).not.toHaveBeenCalled();
   });
 
-  it('rejects a local key older than the retained generation pin without clearing ciphertext or checkpoints', async () => {
+  it('keeps an older primary key readable while preserving the newer replica generation pin', async () => {
     const f = fixture();
 
     f.storage.pin.mockResolvedValueOnce({ cursor: 8, checkpoint: 'synthetic-checkpoint', generation: 3, epoch: 3 });
 
-    await expect(openLocalVault(f.options)).rejects.toMatchObject({ code: 'corrupt' });
+    await expect(openLocalVault(f.options)).resolves.toMatchObject({ binding, pinned: { generation: 3 } });
 
-    expect(f.storage.close).toHaveBeenCalledOnce();
-    expect(f.vault.lockContext).toHaveBeenCalledWith(binding);
+    expect(f.storage.close).not.toHaveBeenCalled();
+    expect(f.vault.lockContext).not.toHaveBeenCalled();
   });
 
   it('closes a late connection after cancellation without locking a newer selected vault', async () => {

@@ -363,19 +363,8 @@ export class KeyDevices {
     const policy = this.vault.policy(domain);
 
     return this.access.withScope(actor, target, 'read', async (context) => {
-      const { registry } = await this.vault.registry(context, policy, true);
-      const [device] = await context.tx
-        .select({ id: keyDevices.id })
-        .from(keyDevices)
-        .where(
-          and(
-            this.deviceScope(context, domain),
-            eq(keyDevices.id, id),
-            eq(keyDevices.ownerId, actor.principal.id),
-            isNull(keyDevices.revokedAt),
-            eq(keyDevices.removalRequested, false),
-          ),
-        );
+      const { key, registry } = await this.vault.registry(context, policy, true);
+      const device = await this.vault.currentDevice(context, key, id);
 
       if (!device) {
         throw new HttpError(404, 'device_delivery_unavailable');

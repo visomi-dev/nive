@@ -52,8 +52,8 @@ it('writes a no-op plan receipt once and rejects a different plan with the same 
     previouslyEnrolled: new Set(),
     rotating: false,
   };
-  const custody = { binding: { key: head.key } } as RuntimeCustody;
-  const vault = new VaultLedger({} as FileVaultStorage, custody, head, {} as VaultHttp, signal);
+  const custody = { binding: { key: head.key }, vault: { writer: { begin: vi.fn() } } } as unknown as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, { head, records: [] }, {} as VaultHttp, signal);
   const account = { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' };
   const movement = { kind: 'expense' as const, accountId, amountMinor: '100', date: '2026-12-01', note: 'Synthetic' };
   let stored = postMovement(addAccount(emptyLedger(), accountId, account), movementId, movement);
@@ -233,8 +233,8 @@ it('reads the same Today summary in the vault, CLI output and MCP without an app
     previouslyEnrolled: new Set(),
     rotating: false,
   };
-  const custody = { binding: { key: head.key } } as RuntimeCustody;
-  const vault = new VaultLedger({} as FileVaultStorage, custody, head, {} as VaultHttp, signal);
+  const custody = { binding: { key: head.key }, vault: { writer: { begin: vi.fn() } } } as unknown as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, { head, records: [] }, {} as VaultHttp, signal);
   const date = localCalendarDate(new Date());
   const period = budgetPeriodContaining('monthly', date);
   const account = { name: 'Synthetic cash', currency: 'MXN' as const, openingMinor: '1000' };

@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e36311ff-89ea-445e-acf3-144b8ad548b8",
+  "prevIds": ["b2219c74-e27c-43c6-90d4-488d1b42fde8"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "write_generation"],
+      "writes": [
+        "s|col|public.vault_key_devices.write_generation",
+        "n|col|public.vault_key_devices.write_generation",
+        "e|col|public.vault_key_devices.write_generation"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_devices", "accepted_writes"],
+      "writes": [
+        "s|col|public.vault_key_devices.accepted_writes",
+        "n|col|public.vault_key_devices.accepted_writes",
+        "e|col|public.vault_key_devices.accepted_writes"
+      ],
+      "reads": ["n|tbl|public.vault_key_devices", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_scopes", "accepted_writes"],
+      "writes": [
+        "s|col|public.vault_key_scopes.accepted_writes",
+        "n|col|public.vault_key_scopes.accepted_writes",
+        "e|col|public.vault_key_scopes.accepted_writes"
+      ],
+      "reads": ["n|tbl|public.vault_key_scopes", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_scopes", "nonce_rotation_required"],
+      "writes": [
+        "s|col|public.vault_key_scopes.nonce_rotation_required",
+        "n|col|public.vault_key_scopes.nonce_rotation_required",
+        "e|col|public.vault_key_scopes.nonce_rotation_required"
+      ],
+      "reads": ["n|tbl|public.vault_key_scopes", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_devices",
+        "name": "write_generation",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_devices",
+        "name": "accepted_writes",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_scopes",
+        "name": "accepted_writes",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_scopes",
+        "name": "nonce_rotation_required",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Vault route cases share the real router and workspace fixture. */
 import { Location } from '@angular/common';
 import { provideLocationMocks } from '@angular/common/testing';
 import { Component, computed, signal } from '@angular/core';
@@ -82,6 +83,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     },
     object: signal<{ text: string | null; revision: number; draft?: string }>({ text: null, revision: 0 }),
     pending: signal(false),
+    draftAuthorizationLost: signal(false),
     synchronized: signal(false),
     ready,
     conflict: signal(false),
@@ -95,6 +97,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       plaintext.set('Synthetic private A');
     }),
     save: vi.fn(async () => undefined),
+    enrollWithMethod: vi.fn(async () => undefined),
     guard: guardVault,
     readObject: vi.fn<() => Promise<void>>(async () => undefined),
     useSynchronized: vi.fn(async () => undefined),
@@ -324,6 +327,43 @@ it('coalesces Vault hints, preserves the outbox, and checks for missed updates a
   expect(f.watchVault).toHaveBeenCalledTimes(2);
   expect(f.privateResource.synchronize).toHaveBeenCalledTimes(2);
   expect(f.privateResource.synchronize).toHaveBeenLastCalledWith(a, false);
+});
+
+it('reserves recovery setup while a background Vault pull finishes', async () => {
+  const f = fixture();
+
+  f.watchVault.mockImplementation(() => f.stopWatching);
+
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+
+  await page.unlock();
+
+  await vi.waitFor(() => expect(f.watchVault).toHaveBeenCalled());
+
+  await vi.waitFor(() => expect(page.busy()).toBe(false));
+
+  const blocked = deferred<undefined>();
+
+  f.privateResource.synchronize.mockClear();
+  f.privateResource.synchronize.mockReturnValueOnce(blocked.promise);
+  f.watchVault.mock.lastCall![1](0);
+
+  await vi.waitFor(() => expect(page.busy()).toBe(true));
+
+  expect(page.interactiveBusy()).toBe(false);
+
+  const recovery = page.enrollRecovery();
+
+  expect(page.interactiveBusy()).toBe(true);
+  expect(f.privateResource.enrollWithMethod).not.toHaveBeenCalled();
+
+  blocked.resolve(undefined);
+
+  await recovery;
+
+  expect(f.privateResource.enrollWithMethod).toHaveBeenCalledExactlyOnceWith(a, 'passkey-prf');
+  expect(page.notice()).toBe('Your recovery key is ready to use.');
 });
 
 it('releases a locked vault from background reconciliation before the network settles', async () => {

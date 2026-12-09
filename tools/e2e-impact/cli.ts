@@ -6,6 +6,7 @@ import { type CiSelection, e2eNxArgs, specFilters } from './execution';
 import { gitSnapshot } from './git-snapshot';
 import { buildImportGraph, type ImportGraph, type Snapshot } from './import-graph';
 import {
+  authStressJobs,
   coverageErrors,
   type Inventory,
   planSelection,
@@ -20,6 +21,7 @@ const cwd = resolve(import.meta.dirname, '../..');
 const base = process.env['NX_BASE'] ?? 'origin/main';
 const head = process.env['NX_HEAD'] ?? 'HEAD';
 const maxBuffer = 10 * 1024 * 1024;
+const authSuite = suites.find(({ auth }) => auth)!;
 
 type ReportSuite = {
   suites?: ReportSuite[];
@@ -181,7 +183,7 @@ function nxProjects(full: boolean): string[] {
   return projects;
 }
 
-async function gatedSelection(full: boolean, project?: string): Promise<Selection[]> {
+async function gatedSelection(full: boolean, project?: string) {
   const { plan, workflowChanged } = await plannedSelection(full);
   // Exercise the workflow's full E2E wiring when it changes without invalidating Nx tasks.
   const projects = nxProjects(full || workflowChanged);
@@ -191,19 +193,41 @@ async function gatedSelection(full: boolean, project?: string): Promise<Selectio
 
   explain(plan);
 
-  return selectionJobs(plan, eligible.map(inventory)).filter(({ specs }) => specs !== 'none');
+  const inventories = eligible.map(inventory);
+  const jobs = selectionJobs(plan, inventories).filter(({ specs }) => specs !== 'none');
+
+  return { jobs, inventories };
 }
 
 function authCiShards(jobs: Selection[]): CiSelection[] {
-  const suite = suites.find(({ auth }) => auth)!;
-
   return jobs.flatMap((job) =>
     ['1/2', '2/2'].flatMap((shard) => {
-      const report = listTests(suite, [`--project=${job.browser}`, `--shard=${shard}`, ...specFilters(job.specs)]);
+      const report = listTests(authSuite, [`--project=${job.browser}`, `--shard=${shard}`, ...specFilters(job.specs)]);
 
       return report.suites.length ? [{ ...job, shard }] : [];
     }),
   );
+}
+
+function prAuthChanges(prBase: string | undefined, prHead: string | undefined): string[] {
+  if (!prBase || !prHead) {
+    throw new Error('Expected the pull request base and head revisions.');
+  }
+
+  // GitHub's PR diff starts at the merge base of the PR's own base and head.
+  return git(
+    'diff',
+    '--name-only',
+    '--no-renames',
+    '--diff-filter=AMT',
+    '-z',
+    '--end-of-options',
+    `${prBase}...${prHead}`,
+    '--',
+    `${authSuite.root}/${authSuite.testDir}`,
+  )
+    .split('\0')
+    .filter(Boolean);
 }
 
 function run(selection: CiSelection): void {
@@ -238,12 +262,21 @@ async function main(): Promise<void> {
       break;
     }
     case 'ci': {
-      const jobs = await gatedSelection(args[0] === 'full');
+      const [mode, prBase, prHead] = args;
+      const { jobs, inventories } = await gatedSelection(mode === 'full');
+      const stress = authStressJobs(
+        mode,
+        () => prAuthChanges(prBase, prHead),
+        () => inventories.find(({ suite }) => suite.auth) ?? inventory(authSuite),
+      );
 
       console.log(
         JSON.stringify({
           e2e: jobs.filter(({ browser }) => !browser),
-          auth: authCiShards(jobs.filter(({ browser }) => browser)),
+          auth: [
+            ...authCiShards(jobs.filter(({ browser }) => browser)),
+            ...stress.map((job) => ({ ...job, repeatEach: 3 })),
+          ],
         }),
       );
       break;
@@ -258,7 +291,7 @@ async function main(): Promise<void> {
         throw new Error(`Unknown E2E project: ${project ?? ''}`);
       }
 
-      const jobs = await gatedSelection(false, project);
+      const { jobs } = await gatedSelection(false, project);
 
       if (!jobs.length) {
         console.log(`No affected E2E specs for ${project}.`);
@@ -270,7 +303,9 @@ async function main(): Promise<void> {
       break;
     }
     default:
-      throw new Error('Expected guard, select [files...], ci [full], execute <selection>, or run <project>.');
+      throw new Error(
+        'Expected guard, select [files...], ci [affected|full|pull_request <base> <head>], execute <selection>, or run <project>.',
+      );
   }
 }
 

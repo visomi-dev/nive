@@ -129,6 +129,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
             const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(body)));
             const authorization = await client.custody.sign({
               key: client.binding.key,
+              target: envelope.context.target,
               deviceId: client.binding.deviceId,
               operationId,
               epoch: pin.epoch,
@@ -209,6 +210,8 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
       }
 
       const minimumEpoch = await installBrowserDelivery(member, approver.fingerprint);
+
+      await connectBrowserReplica(owner, minimumEpoch);
 
       await connectBrowserReplica(member, minimumEpoch);
 
@@ -422,21 +425,25 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
       const restored = createDatabase(restoredUrl.toString());
 
       try {
-        const currentHead = await owner.page.evaluate(async () => {
+        const request = await owner.page.evaluate(async () => {
           const {
             client,
-            modules: { api },
+            modules: { api, signFixturePull },
           } = globalThis as FixtureHost;
           const storedPin = await client.storage.pin(
             api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope),
           );
 
-          return { cursor: storedPin.cursor, checkpoint: storedPin.checkpoint };
+          return signFixturePull(
+            client,
+            { cursor: storedPin.cursor, checkpoint: storedPin.checkpoint },
+            storedPin.epoch,
+          );
         });
         const sync = new OpaqueSync(new Access(restored.db, policy));
 
         await expect(
-          sync.read(f.owner.actor, f.target, 'private-resources', { protocol: 1, head: currentHead }),
+          sync.read(f.owner.actor, f.target, 'private-resources', request, f.owner.browserAuth.csrf),
         ).rejects.toMatchObject({ code: 'sync_rollback_detected' });
 
         await expect(

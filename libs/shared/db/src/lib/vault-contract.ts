@@ -24,8 +24,11 @@ export type VaultFailure =
   | 'revision-conflict'
   | 'unsupported-version'
   | 'passkey-not-registered'
+  | 'device-approval-required'
   | 'unlock-to-update'
   | 'primary-required'
+  | 'writer-sync-required'
+  | 'nonce-budget-exhausted'
   | 'pin-retry';
 
 export class VaultError extends Error {
@@ -36,14 +39,18 @@ export class VaultError extends Error {
 }
 
 /** Ciphertext-only storage. Platform adapters own atomicity, quotas and teardown. */
+export type EncryptionReservation = { minimum: number; reserved: (used: number) => void };
+export const localEncryptionLimit = 2 ** 20;
+
 export type VaultStorage = {
   getKey: (id: string) => Promise<WrappedKey | undefined>;
   putKey: (id: string, envelope: WrappedKey, exhausted?: boolean) => Promise<void>;
-  reserveEncryption: (id: string, limit: number) => Promise<void>;
+  reserveEncryption: (id: string, limit: number, writer?: EncryptionReservation) => Promise<void>;
+  reconcileEncryption?: (id: string, minimum: number) => Promise<number>;
   getUnit: (id: string) => Promise<DataEnvelope | undefined>;
   putUnit: (id: string, expectedRevision: number, envelope: DataEnvelope) => Promise<void>;
   deleteKey: (id: string) => Promise<void>;
-  /** Empty destination only; all ciphertext and wrapper commit atomically. Restored keys exhaust local write budget. */
+  /** Empty destination only; all ciphertext and wrapper commit atomically in a read-only state. */
   restore: (
     key: { id: string; envelope: WrappedKey },
     units: readonly { id: string; envelope: DataEnvelope }[],

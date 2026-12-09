@@ -1,11 +1,13 @@
 import Dexie, { type Table } from 'dexie';
-import { VaultError, type DataEnvelope, type WrappedKey } from '@visomi-stack/shared-db';
+import { VaultError, type DataEnvelope, type SyncStateUnit } from '@visomi-stack/shared-db';
 
 import type { PendingWrite, ReplicaPin } from '../sync/replica';
 
-export type StoredKey = { id: string; envelope: WrappedKey; used: number };
+import type { StoredKey } from './vault-key-row';
+
 export type StoredUnit = { id: string; envelope: DataEnvelope };
-type StoredOutbox = { value: PendingWrite; seen: boolean; draft?: boolean };
+type StoredOutbox = { value: PendingWrite; seen: boolean; draft?: boolean; needsRebase?: true };
+export type StoredReplicaUnit = DataEnvelope | (Omit<SyncStateUnit, 'envelope'> & { envelope: null });
 
 /** Dynamic mode prevents Dexie's automatic schema patching/version fallback from changing the native v1 format. */
 export class VaultDatabase extends Dexie {
@@ -31,7 +33,7 @@ export class ReplicaDatabase extends Dexie {
     return this.table('pins');
   }
 
-  get units(): Table<DataEnvelope, string> {
+  get units(): Table<StoredReplicaUnit, string> {
     return this.table('units');
   }
 

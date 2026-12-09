@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { SpanStatusCode } from '@opentelemetry/api';
 import {
   AggregationTemporality,
   InMemoryMetricExporter,
@@ -375,9 +376,12 @@ it('exports reviewed HTTP operations and a controlled completion outcome', () =>
   f.telemetry.beginHttp().finish('success', 204, 'auth.email.verify');
   f.telemetry.beginHttp().finish('client_error', 401, 'vault.devices.request');
   f.telemetry.beginHttp().finish('server_error', 503, 'vault.sync.push');
+  f.telemetry.beginHttp().finish('aborted', 200, 'vault.sync.pull');
   f.telemetry.beginHttp().finish('client_error', 404, marker);
 
-  expect(f.spans.getFinishedSpans().map(({ name, attributes }) => ({ name, attributes }))).toEqual([
+  const spans = f.spans.getFinishedSpans();
+
+  expect(spans.map(({ name, attributes }) => ({ name, attributes }))).toEqual([
     {
       name: 'http.request',
       attributes: { operation: 'auth.email.verify', outcome: 'success', 'http.response.status_code': 204 },
@@ -392,10 +396,31 @@ it('exports reviewed HTTP operations and a controlled completion outcome', () =>
     },
     {
       name: 'http.request',
+      attributes: { operation: 'vault.sync.pull', outcome: 'cancelled', 'http.response.status_code': 200 },
+    },
+    {
+      name: 'http.request',
       attributes: { operation: 'http.request', outcome: 'client_error', 'http.response.status_code': 404 },
     },
   ]);
+  expect(spans[2].status.code).toBe(SpanStatusCode.ERROR);
+  expect(spans[3].status.code).toBe(SpanStatusCode.UNSET);
   expect(JSON.stringify(f.lines)).not.toContain(marker);
+});
+
+it('exports a cancelled span for an aborted HTTP request without a reviewed operation', () => {
+  const f = fixture();
+
+  f.telemetry.beginHttp().finish('aborted', 200);
+
+  expect(f.spans.getFinishedSpans()).toMatchObject([
+    {
+      name: 'http.request',
+      attributes: { operation: 'http.request', outcome: 'cancelled', 'http.response.status_code': 200 },
+      status: { code: SpanStatusCode.UNSET },
+    },
+  ]);
+  expect(f.lines[0].outcome).toBe('aborted');
 });
 
 it('ignores invalid and stopped activity and exports browser errors with only allowed attributes', async () => {

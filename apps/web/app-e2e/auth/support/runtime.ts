@@ -3,14 +3,16 @@ import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { workspaceRoot } from '@nx/devkit';
 
-import { expect } from './fixtures';
+import { authClientHeaders, expect } from './fixtures';
 
 const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
 const agent = join(workspaceRoot, 'dist/apps/personal-runtime/agent.mjs');
+const network = pathToFileURL(join(workspaceRoot, 'apps/web/app-e2e/auth/support/runtime-network.ts'));
 const execute = promisify(execFile);
 const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
 
@@ -51,7 +53,13 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
 
 export async function runtime(origin: string) {
   const directory = await mkdtemp(join(tmpdir(), 'nive-vault-auth-'));
-  const env = { ...process.env, NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: origin };
+  const env = {
+    ...process.env,
+    NIVE_RUNTIME_DIR: directory,
+    NIVE_WEB_ORIGIN: origin,
+    E2E_RUNTIME_ADDRESS: authClientHeaders()['x-forwarded-for'],
+    NODE_OPTIONS: [process.env['NODE_OPTIONS'], `--import=${network.href}`].filter(Boolean).join(' '),
+  };
   const child = spawn(process.execPath, [agent], { env, stdio: 'ignore' });
   const finished = once(child, 'close');
 

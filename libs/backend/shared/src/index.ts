@@ -10,5 +10,5 @@ export {
   createRealtimePublisher,
   subscribeRealtime,
 } from './lib/realtime';
-export type { RealtimePublisher, RealtimeRuntime, RealtimeTransport } from './lib/realtime';
+export type { RealtimePublisher, RealtimeRuntime, RealtimeTransport, VaultWatchTarget } from './lib/realtime';
 export { createRedisRealtimeTransport } from './lib/realtime-redis';

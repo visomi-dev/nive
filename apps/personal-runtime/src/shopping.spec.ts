@@ -28,8 +28,8 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
     previouslyEnrolled: new Set(),
     rotating: false,
   };
-  const custody = { binding: { key: head.key } } as RuntimeCustody;
-  const vault = new VaultLedger({} as FileVaultStorage, custody, head, {} as VaultHttp, signal);
+  const custody = { binding: { key: head.key }, vault: { writer: { begin: vi.fn() } } } as unknown as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, { head, records: [] }, {} as VaultHttp, signal);
   const listId = randomUUID();
   const itemId = randomUUID();
   const date = '2024-01-05';

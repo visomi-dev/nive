@@ -16,11 +16,12 @@ import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
 import { openLocalVault } from '../shared/vault/local-unlock';
 
-import { vaultLocalKey, vaultPrivatePath } from './vault-contracts';
+import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
 import type { VaultTarget } from './vault-contracts';
 import { rememberRevokedDevice } from './vault-workspaces';
 import {
   vaultReplica,
+  pullVaultPages,
   prepareSyncWrite,
   watchBackup,
   synchronizeVaultReplica,
@@ -32,6 +33,7 @@ import {
   type OpenMode,
   type VaultObject,
 } from './vault-transport';
+import { PersonalVaultDraft } from './personal-vault-draft';
 import { ExampleRecoverySetup } from './example-recovery-setup';
 import { initializeVault, pinInitializedVault } from './vault-enrollment';
 import {
@@ -39,6 +41,7 @@ import {
   readVaultMembership,
   refreshWhileOnline,
   updateVaultMembership,
+  wasBudgetRotated,
   type AccessDecision,
   type CheckedMembership,
   type VaultRoster,
@@ -76,6 +79,7 @@ export class VaultResource {
   private readonly objectState = signal<VaultObject | null>(null);
   private readonly pendingState = signal(false);
   private readonly synchronizedState = signal(false);
+  private readonly draftAuthorizationLostState = signal(false);
   private readonly conflictState = signal<string | null>(null);
   private readonly verifiedCursorState = signal<number | null>(null);
   private readonly membershipState = signal<VaultAccessView | null>(null);
@@ -96,6 +100,7 @@ export class VaultResource {
   });
 
   private storage: IndexedDbReplicaStorage | undefined;
+  private localDraftId: string | undefined;
   private replica: SyncReplica | undefined;
   private custody: DeviceCustody | undefined;
   private binding: WrappingContext | undefined;
@@ -112,6 +117,7 @@ export class VaultResource {
 
   readonly recovery = new ExampleRecoverySetup(this.api, this.vault, this.database);
   readonly pending = this.pendingState.asReadonly();
+  readonly draftAuthorizationLost = this.draftAuthorizationLostState.asReadonly();
   readonly synchronized = this.synchronizedState.asReadonly();
   readonly verifiedCursor = this.verifiedCursorState.asReadonly();
   readonly membership = this.membershipState.asReadonly();
@@ -122,9 +128,21 @@ export class VaultResource {
     this.vault.requirePrimary(access.binding);
 
     const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method);
-    const { registry } = await this.refreshMembership(target, committed);
 
-    this.openingRegistry = registry;
+    this.current(access.signal);
+    // Recovery enrollment advances the epoch even when no realtime hint arrives.
+    access.replica.stop();
+    this.synchronizedState.set(false);
+
+    const refreshed = await this.refreshMembership(target, committed);
+
+    if ('deferred' in refreshed) {
+      return;
+    }
+
+    this.openingRegistry = refreshed.registry;
+
+    await this.synchronize(target, false);
   }
 
   async watchProof(target: VaultTarget) {
@@ -138,8 +156,17 @@ export class VaultResource {
   }
 
   async readObject(target: VaultTarget): Promise<void> {
-    const { storage, id, signal: abortSignal } = this.active(target);
+    const access = this.active(target);
+    const { storage, id, signal: abortSignal } = access;
     const before = this.objectState();
+    const localDraft = await this.personalDraft(target, access)?.read();
+
+    if (localDraft && this.objectState() === before) {
+      this.showDraft(localDraft);
+
+      return;
+    }
+
     const { envelope, draft } = await readLocalObject(storage, id, target.objectId);
 
     this.current(abortSignal);
@@ -162,6 +189,18 @@ export class VaultResource {
     const access = this.active(target);
     const { storage, replica, id, signal: abortSignal } = access;
     const replaceDraft = editDraft ? this.objectState()?.draft : undefined;
+    const savedLocalDraft = await this.savePersonalDraft(target, access, {
+      value,
+      revision,
+      authorize,
+      editDraft,
+      replaceDraft,
+    });
+
+    if (savedLocalDraft) {
+      return;
+    }
+
     const readPending = async () => {
       const pending = await storage.pendingEntry(id);
 
@@ -171,6 +210,7 @@ export class VaultResource {
         pending &&
         (!pending.draft ||
           pending.seen ||
+          pending.needsRebase ||
           pending.value.operationId !== replaceDraft ||
           pending.value.envelope.context.objectId !== target.objectId)
       ) {
@@ -223,6 +263,29 @@ export class VaultResource {
 
     const access = this.active(target);
 
+    const local = this.personalDraft(target, access);
+    const draft = await local?.read();
+
+    if (draft?.id === this.conflictState()) {
+      const current = () => this.current(access.signal);
+
+      await pullVaultPages(access.replica, this.backupPage, current);
+
+      const envelope = await access.storage.unit(access.id, target.objectId);
+      const object = await this.show(envelope, target, () => false);
+
+      await local?.discard(draft);
+
+      current();
+      this.localDraftId = undefined;
+      this.objectState.set(object);
+      this.conflictState.set(null);
+      this.pendingState.set(false);
+      this.synchronizedState.set(true);
+
+      return;
+    }
+
     const object = await acceptSynchronizedReplica(access, target.objectId, this.backupPage, {
       current: () => this.current(access.signal),
       open: (value) => this.show(value, target, () => false),
@@ -249,33 +312,23 @@ export class VaultResource {
       return;
     }
 
-    const access = this.active(target);
-    const result = await synchronizeVaultReplica({
-      access,
-      objectId: target.objectId,
-      flush,
-      backed: this.backupPage,
-      current: () => this.current(access.signal),
-      onPending: (envelope) => this.observePending(access.binding, flush, envelope),
-      onConflict: (operationId) => this.conflictState.set(operationId),
-    });
-
-    if (!result.synced) {
-      if (result.envelope) {
-        await this.show(result.envelope, target, undefined, result.draft);
+    try {
+      await this.syncReplica(target, flush);
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
+        throw this.lockRevokedPersonal();
       }
 
-      return;
+      if (!(error instanceof VaultError) || error.code !== 'nonce-budget-exhausted') {
+        throw error;
+      }
+
+      await this.changeAccess(target, { budgetGeneration: registry.key.generation });
+
+      if (this.ready()) {
+        await this.syncReplica(target, true);
+      }
     }
-
-    this.verifiedCursorState.set(result.cursor);
-
-    await this.show(result.envelope, target);
-
-    this.pendingState.set(false);
-    this.synchronizedState.set(true);
-    this.conflictState.set(null);
-    this.finishFirstSync('success');
   }
 
   lockScope(): void {
@@ -294,6 +347,7 @@ export class VaultResource {
     this.finishFirstSync('cancelled');
     this.temperature = undefined;
     this.objectState.set(null);
+    this.localDraftId = undefined;
     this.conflictState.set(null);
     this.controller.abort();
     this.controller = new AbortController();
@@ -362,6 +416,211 @@ export class VaultResource {
     const registry = await updateVaultMembership(this.api, path, context, decision, refresh);
 
     this.openingRegistry = this.ready() ? registry : undefined;
+  }
+
+  private async syncReplica(target: VaultTarget, flush: boolean): Promise<void> {
+    const access = this.active(target);
+    const local = this.personalDraft(target, access);
+    const draft = await local?.read();
+
+    if (local && draft) {
+      if (!flush) {
+        return;
+      }
+
+      const current = () => this.current(access.signal);
+
+      await pullVaultPages(access.replica, this.backupPage, current);
+
+      try {
+        await local.promote(draft, access.replica, ({ text, baseRevision }) =>
+          prepareSyncWrite(
+            access,
+            this.vault,
+            { objectId: target.objectId, value: text, expectedRevision: baseRevision },
+            current,
+          ),
+        );
+
+        current();
+        this.localDraftId = undefined;
+      } catch (error) {
+        if (error instanceof VaultError && error.code === 'revision-conflict') {
+          this.conflictState.set(draft.id);
+        }
+
+        throw error;
+      }
+    }
+
+    await this.resumeBudgetWrite(target, access, flush);
+
+    const result = await synchronizeVaultReplica({
+      access,
+      objectId: target.objectId,
+      flush,
+      backed: this.backupPage,
+      current: () => this.current(access.signal),
+      onPending: (envelope) => this.observePending(access.binding, flush, envelope),
+      onConflict: (operationId) => this.conflictState.set(operationId),
+    });
+
+    if (!result.synced) {
+      if (result.envelope) {
+        await this.show(result.envelope, target, undefined, result.draft);
+      }
+
+      return;
+    }
+
+    this.verifiedCursorState.set(result.cursor);
+
+    await this.show(result.envelope, target);
+
+    this.pendingState.set(false);
+    this.synchronizedState.set(true);
+    this.conflictState.set(null);
+    this.finishFirstSync('success');
+  }
+
+  private async savePersonalDraft(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    {
+      value,
+      revision,
+      authorize,
+      editDraft,
+      replaceDraft,
+    }: { value: string; revision?: number; authorize?: () => void; editDraft: boolean; replaceDraft?: string },
+  ): Promise<boolean> {
+    const local = this.personalDraft(target, access);
+
+    if (!local) {
+      return false;
+    }
+
+    const previous = await local.read();
+    const writerReady = await (editDraft && this.hasWriter(access.replica));
+
+    if (!previous && (!editDraft || writerReady)) {
+      return false;
+    }
+
+    const base = await (previous ? previous.baseRevision + 1 : access.storage.revision(access.id, target.objectId));
+
+    if (!editDraft || revision !== base || previous?.id !== replaceDraft) {
+      throw new VaultError('revision-conflict');
+    }
+
+    const draft = await local.save(value, base, previous, authorize);
+
+    this.current(access.signal);
+    this.showDraft(draft);
+
+    return true;
+  }
+
+  private async hasWriter(replica: SyncReplica): Promise<boolean> {
+    try {
+      await replica.requireWriter();
+
+      return true;
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'writer-sync-required') {
+        return false;
+      }
+
+      throw error;
+    }
+  }
+
+  private personalDraft(
+    target: VaultTarget,
+    { storage, custody, id, binding, view, signal: abortSignal }: ReturnType<VaultResource['active']>,
+  ) {
+    if (this.offlinePersonal && !this.onlineHousehold && target.objectId === personalLedgerObjectId) {
+      return new PersonalVaultDraft(storage, custody, id, binding, {
+        crypto: view.crypto,
+        current: () => this.current(abortSignal),
+      });
+    }
+
+    return undefined;
+  }
+
+  private showDraft(draft: { id: string; text: string; baseRevision: number }): void {
+    this.localDraftId = draft.id;
+    const next = { text: draft.text, revision: draft.baseRevision + 1, draft: draft.id };
+
+    if (!sameReplicaObject(this.objectState(), next)) {
+      this.objectState.set(next);
+    }
+
+    this.pendingState.set(true);
+    this.synchronizedState.set(false);
+  }
+
+  private async resumeBudgetWrite(target: VaultTarget, access: ReturnType<VaultResource['active']>, flush: boolean) {
+    const { storage, replica, id, binding, signal: abortSignal } = access;
+    const membership = this.membershipState()?.verified;
+    const pending = await (flush && storage.pending(id));
+
+    if (
+      !pending ||
+      pending.envelope.context.objectId !== target.objectId ||
+      !membership ||
+      pending.envelope.context.key.generation >= binding.key.generation ||
+      !wasBudgetRotated(membership, pending.envelope.context.key.generation)
+    ) {
+      return;
+    }
+
+    const current = () => this.current(abortSignal);
+
+    await pullVaultPages(replica, this.backupPage, current);
+
+    const alreadyPublished = await storage.pendingSeen(id, pending.operationId);
+
+    if (alreadyPublished) {
+      await storage.acknowledged(id, pending.operationId);
+
+      return;
+    }
+
+    try {
+      const text = await this.vault.readTextEnvelope(pending.envelope);
+      const prepared = await prepareSyncWrite(
+        access,
+        this.vault,
+        { objectId: target.objectId, value: text, expectedRevision: pending.expectedRevision },
+        current,
+      );
+
+      await replica.resolve(pending.operationId, prepared, true);
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'revision-conflict') {
+        this.conflictState.set(pending.operationId);
+      }
+
+      throw error;
+    }
+  }
+
+  private lockRevokedPersonal(): Error {
+    const hadDraft = this.localDraftId !== undefined;
+
+    if (this.binding) {
+      rememberRevokedDevice(this.document.defaultView, this.binding);
+      this.session.forgetOfflineEligibility?.();
+      this.lockScope();
+    }
+
+    if (hadDraft) {
+      this.draftAuthorizationLostState.set(true);
+    }
+
+    return new VaultError('recovery-required');
   }
 
   private async open(
@@ -547,7 +806,15 @@ export class VaultResource {
 
       const code = error instanceof VaultError ? error.code : undefined;
 
-      if (this.onlineHousehold && error instanceof HttpErrorResponse && error.status === 403) {
+      if (
+        (this.onlineHousehold || this.offlinePersonal) &&
+        error instanceof HttpErrorResponse &&
+        error.status === 403
+      ) {
+        if (this.offlinePersonal) {
+          throw this.lockRevokedPersonal();
+        }
+
         this.lockScope();
 
         throw error;
@@ -579,8 +846,7 @@ export class VaultResource {
 
     if (!access.binding) {
       if (this.offlinePersonal) {
-        this.session.forgetOfflineEligibility?.();
-        rememberRevokedDevice(this.document.defaultView, binding);
+        throw this.lockRevokedPersonal();
       }
 
       this.vault.lockContext(binding);
@@ -645,6 +911,13 @@ export class VaultResource {
     await this.show(envelope, target, undefined, draft?.operationId);
 
     this.current(abortSignal);
+
+    const localDraft = await this.personalDraft(target, this.active(target))?.read();
+
+    if (localDraft) {
+      this.showDraft(localDraft);
+    }
+
     this.verifiedCursorState.set(this.backupPage && pinned.cursor > 0 ? pinned.cursor : null);
   }
 
@@ -661,6 +934,8 @@ export class VaultResource {
     this.custody = custody;
     this.storage = storage;
     this.replica?.stop();
+    this.vault.writer().begin(binding);
+    this.draftAuthorizationLostState.set(false);
     this.replica = vaultReplica({
       api: this.api,
       session: this.session,
@@ -671,6 +946,7 @@ export class VaultResource {
       storage,
       vault: this.vault,
       registry: () => this.membershipState()?.registry,
+      membership: () => this.membershipState()?.verified,
       minimumEpoch,
       current: () => this.current(abortSignal),
     });

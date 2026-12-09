@@ -8,6 +8,8 @@ import {
 
 import type { WebCryptoCipher } from '../crypto/cipher';
 
+import type { WriterReservations } from './writer-reservations';
+
 export async function openVaultUnit(
   crypto: WebCryptoCipher,
   key: CryptoKey,
@@ -37,6 +39,7 @@ export async function sealVaultUnit({
   plaintext,
   persist,
   current,
+  writer,
 }: {
   storage: VaultStorage;
   crypto: WebCryptoCipher;
@@ -46,17 +49,21 @@ export async function sealVaultUnit({
   plaintext: Uint8Array;
   persist: boolean;
   current: () => void;
+  writer: WriterReservations;
 }): Promise<DataEnvelope> {
   const copy = Uint8Array.from(plaintext);
 
   try {
+    const keyId = keyDomainId(ownerId, context.key);
     // The primary row accounts for all current-generation encryptions.
-    await storage.reserveEncryption(keyDomainId(ownerId, context.key), 1_048_576);
+    const checkReservation = await writer.reserve(keyId);
 
     current();
+    checkReservation?.();
     const envelope = await crypto.seal(key, context, copy);
 
     current();
+    checkReservation?.();
 
     if (persist) {
       await storage.putUnit(vaultUnitId(ownerId, context), context.revision - 1, envelope);

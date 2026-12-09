@@ -80,6 +80,8 @@ export class VaultSession {
       : [],
   );
 
+  readonly writer = () => this.active().vault.writer;
+
   isSelected(context: WrappingContext): boolean {
     return this.selected()?.id === keyDomainId(context.ownerId, context.key);
   }

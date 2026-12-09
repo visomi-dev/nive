@@ -159,6 +159,12 @@ coordination must fail clearly. States include locked, ready, unavailable,
 corrupt, quota and recovery-required, with explicit cancellation/unsupported PRF
 errors. SSR neither instantiates browser adapters nor receives private keys.
 
+Synchronized writers reconcile their replica pins and encryption reservations
+with an authenticated pull before writing after local state loss. Reconciliation
+keeps the current key. The server counts accepted ciphertext across the whole
+key scope and requires signed generation rotation at the admission limit.
+See the [v1 nonce policy](../contracts/persistence-v1.md#key-lifecycle-and-nonce-accounting).
+
 ## Threat model
 
 | Actor/failure                       | Required control                                                                  | Remaining limit                                                                                                               |

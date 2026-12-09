@@ -10,6 +10,7 @@ import { requireFullBrowser } from '../auth/shared/identity';
 
 import { BackupPayloads } from './backup-payload';
 import { scopeId, VaultAccess } from './vault-access';
+import { opaqueRetentionCutoff, syncStreamPosition, SyncStateCheckpoints } from './sync-state';
 
 export const maintenanceSchema = z.strictObject({ limit: z.number().int().min(1).max(100) });
 const { records, commands } = persistenceSchema;
@@ -18,12 +19,14 @@ const { opaqueEvents: events, opaqueStreams: streams, opaqueUnits: units, keyCha
 /** Explicit owner operation; no scheduler, import-time work, client-supplied clock or retention override. */
 export class PersistenceMaintenance {
   private readonly backups: BackupPayloads;
+  private readonly checkpoints: SyncStateCheckpoints;
 
   constructor(
     private readonly access: Access,
     objects?: BackupObjects,
   ) {
     this.backups = new BackupPayloads(objects);
+    this.checkpoints = new SyncStateCheckpoints(access, this.backups);
   }
 
   async deleteVault(
@@ -69,8 +72,20 @@ export class PersistenceMaintenance {
 
     invalidate?.(changedScope);
 
+    const { ids, stagedId } = await deleting((context) => this.backups.scopeObjects(context));
+
+    for (const id of ids) {
+      await this.backups.deleteObject(changedScope, id);
+    }
+
+    if (stagedId) {
+      await this.backups.deleteObject(changedScope, stagedId);
+    }
+
     return deleting(async (context) => {
-      await this.backups.deleteScope(context);
+      if (stagedId) {
+        await this.backups.clear(context, stagedId);
+      }
 
       await context.tx
         .delete(persistenceSchema.scopes)
@@ -93,26 +108,25 @@ export class PersistenceMaintenance {
       throw new HttpError(409, 'domain_adapter_incompatible');
     }
 
-    return this.access.withScope(actor, target, 'delete', async (context) => {
-      if (context.tenant.vaultKind === 'family') {
-        requireFullBrowser(actor.principal);
-      }
-
-      if (!context.membership.owner || context.scope.kind !== policy.authorization.scope) {
-        throw new HttpError(403, 'scope_access_denied');
-      }
-
-      if (context.scope.objectBackup) {
-        if (policy.readers !== 'client-keys-only') {
-          throw new HttpError(409, 'domain_adapter_incompatible');
+    const owned = <T>(work: (context: ScopeAccess) => Promise<T>) =>
+      this.access.withScope(actor, target, 'delete', async (context) => {
+        if (context.tenant.vaultKind === 'family') {
+          requireFullBrowser(actor.principal);
         }
 
-        const abandonedObjects = await this.backups.cleanup(context);
+        if (!context.membership.owner || context.scope.kind !== policy.authorization.scope) {
+          throw new HttpError(403, 'scope_access_denied');
+        }
 
-        return { receipts: 0, scrubbed: 0, purged: 0, events: 0, tombstones: 0, challenges: 0, abandonedObjects };
+        return work(context);
+      });
+
+    const result = await owned(async (context) => {
+      if (context.scope.objectBackup && policy.readers !== 'client-keys-only') {
+        throw new HttpError(409, 'domain_adapter_incompatible');
       }
 
-      if (objectOnly) {
+      if (objectOnly && !context.scope.objectBackup) {
         throw new HttpError(409, 'capability_unavailable');
       }
 
@@ -120,15 +134,50 @@ export class PersistenceMaintenance {
       const receipts = await this.expireReceipts(context, policy, limit, now);
 
       if (policy.readers === 'server-authorized') {
-        const result = await this.saas(context, policy, limit, now);
+        const retained = await this.saas(context, policy, limit, now);
 
-        return { receipts, ...result, events: 0, tombstones: 0, challenges: 0 };
+        return { counts: { receipts, ...retained, events: 0, tombstones: 0, challenges: 0 } };
       }
 
-      const result = await this.opaque(context, policy, limit, now);
+      const compacted = await this.opaque(context, policy, limit, now);
+      const counts = { receipts, ...compacted, scrubbed: 0, purged: 0 };
 
-      return { receipts, ...result, scrubbed: 0, purged: 0 };
+      if (!context.scope.objectBackup) {
+        return { counts };
+      }
+
+      this.backups.requireObjects();
+      const stagedId = await this.backups.expiredId(context);
+      const remaining = limit - (stagedId ? 1 : 0);
+      const publishedIds = await (remaining ? this.backups.reclaimable(context, domain, remaining) : []);
+
+      return { counts, cleanup: { scope: context.scope.id, stagedId, publishedIds } };
     });
+
+    if (!result.cleanup) {
+      return result.counts;
+    }
+
+    const { scope, stagedId, publishedIds } = result.cleanup;
+
+    // The floor and reclamation records are durable before any S3 DELETE. A failed or interrupted batch can repeat.
+    await Promise.all([
+      ...(stagedId ? [this.backups.deleteObject(scope, stagedId)] : []),
+      ...publishedIds.map((id) => this.backups.deleteObject(scope, id)),
+    ]);
+
+    const counts = await (stagedId || publishedIds.length
+      ? owned(async (context) => {
+          const abandonedObjects = await (stagedId ? this.backups.clear(context, stagedId) : 0);
+          const publishedObjects = await (publishedIds.length
+            ? this.backups.acknowledge(context, domain, publishedIds)
+            : 0);
+
+          return { abandonedObjects, publishedObjects };
+        })
+      : { abandonedObjects: 0, publishedObjects: 0 });
+
+    return { ...result.counts, ...counts };
   }
 
   private predicate(
@@ -252,25 +301,30 @@ export class PersistenceMaintenance {
     }
 
     const predicate = this.predicate(streams, context, policy.domain);
-    const [stream] = await context.tx.select().from(streams).where(predicate);
+    const [stream] = await context.tx.select(syncStreamPosition).from(streams).where(predicate);
 
     if (!stream) {
       return { events: 0, tombstones: 0, challenges: challenges.length };
     }
 
-    const cutoff = new Date(
-      now -
-        Math.max(
-          policy.retention.tombstoneDays,
-          policy.retention.offlineWindowDays,
-          policy.retention.deletionGraceDays,
-        ) *
-          retentionDayMs,
-    );
+    const cutoff = opaqueRetentionCutoff(policy, now);
+    const ceiling = await this.checkpoints.compactionHead(context, policy, stream);
     const candidates = await context.tx
-      .select()
+      .select({
+        cursor: events.cursor,
+        checkpoint: events.checkpoint,
+        previousCheckpoint: events.previousCheckpoint,
+        createdAt: events.createdAt,
+        envelope: events.envelope,
+      })
       .from(events)
-      .where(and(this.predicate(events, context, policy.domain), gt(events.cursor, stream.floorCursor)))
+      .where(
+        and(
+          this.predicate(events, context, policy.domain),
+          gt(events.cursor, stream.floorCursor),
+          lte(events.cursor, ceiling),
+        ),
+      )
       .orderBy(asc(events.cursor))
       .limit(limit);
     let cursor = stream.floorCursor;
@@ -292,6 +346,10 @@ export class PersistenceMaintenance {
     }
 
     if (compacted) {
+      if (context.scope.objectBackup) {
+        await this.backups.rememberCompacted(context, policy.domain, candidates.slice(0, compacted));
+      }
+
       await context.tx.update(streams).set({ floorCursor: cursor, floorCheckpoint: checkpoint }).where(predicate);
 
       await context.tx

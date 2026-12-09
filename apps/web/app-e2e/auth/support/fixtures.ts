@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,23 +10,33 @@ import {
   type ConsoleMessage,
   type Locator,
   type Page,
+  type TestInfo,
 } from '@playwright/test';
 import { Pool } from 'pg';
 import { readMailCode } from '@visomi-stack/dev-testing';
+
+import { authFixtureSessionSecret } from './auth-fixture-config';
 
 import { browserConsentKey, type BrowserActivity } from '@visomi-stack/web-shared-observability';
 
 export { expect } from '@playwright/test';
 
 export const password = 'Synthetic private password 42!';
+const clientsByTest = new WeakMap<TestInfo, string[]>();
 let clientSequence = 0;
 
 // Give each synthetic client its own /56 because the SSR limiter groups IPv6 addresses.
 export function authClientHeaders(): Record<string, string> {
-  const worker = (test.info().workerIndex * 256).toString(16);
+  const info = test.info();
+  const worker = (info.workerIndex * 256).toString(16);
   const client = (++clientSequence).toString(16);
+  const clientAddress = `2001:db8:${client}:${worker}::1`;
+  const clients = clientsByTest.get(info) ?? [];
 
-  return { 'x-forwarded-for': `2001:db8:${client}:${worker}::1` };
+  clients.push(clientAddress);
+  clientsByTest.set(info, clients);
+
+  return { 'x-forwarded-for': clientAddress };
 }
 
 export function address(): string {
@@ -210,13 +220,20 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
 
 /** Several full journeys run in seconds on one synthetic client. Respect the gateway's real one-minute budget. */
 export async function waitForRequestWindow(): Promise<void> {
+  // Auth and Vault have separate address budgets. Ignore the other workers' synthetic clients.
+  const keys = (clientsByTest.get(test.info()) ?? []).flatMap((clientAddress) =>
+    ['', 'vault:'].map((prefix) =>
+      createHmac('sha256', authFixtureSessionSecret).update(prefix).update(clientAddress).digest('hex'),
+    ),
+  );
   const pool = await isolatedPool();
 
   try {
     const result = await pool.query<{ remaining: number }>(
       `SELECT COALESCE(CEIL(EXTRACT(EPOCH FROM (max(expires_at) - now())) * 1000), 0)::int AS remaining
-       FROM auth_rate_limits WHERE key <> 'global' AND attempts >= 24
+       FROM auth_rate_limits WHERE key = ANY($1::text[]) AND attempts >= 24
          AND expires_at BETWEEN now() AND now() + interval '1 minute'`,
+      [keys],
     );
 
     await delay(result.rows[0].remaining);

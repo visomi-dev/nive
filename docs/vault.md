@@ -45,7 +45,21 @@ The browser verifies every page through one pinned head before committing it to 
 
 After the first verified restore, an unlocked object-backed workspace can receive live updates through the existing realtime gateway. The socket subscription uses a device proof tied to the current account session and the exact private resource. Each delivery rechecks access, pairing, generation and revocation. A committed upload sends only a cursor to that resource’s approved subscribers. Each browser independently checks and restores the opaque history through its authorized HTTP pull. A pending upload defers incoming changes until the signed outbox is reconciled. After unlock or network reconnection the browser retries the existing signed outbox before pulling. Writes wait for the initial verified read and compare the revision again before enqueueing. Offline changes that have reached IndexedDB survive a reload. Unlocking or reconnecting checks for missed updates from the local pin. The header reflects the actual pull or upload, and offers a retry if it fails. Notifications are best effort. Progress and retry feedback use a compact header indicator and a polite status announcement that keeps focus on the current control. [W3C guidance on status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
 
-The API commits one staging reservation per workspace before attempting a write. A retry of the same signed operation uses the same object key. Verifying the object, publishing its reference and clearing the reservation preserve the previous valid references if the database transaction rolls back. After the reservation expires, the next upload or the owner’s Vault maintenance endpoint can delete its abandoned object. Failed deletion leaves the reservation in place and blocks allocation of another staged object for that workspace. Use an unversioned demo bucket so object deletion releases the stored bytes. Bucket versioning and provider retention can retain copies independently of application cleanup. Maintenance only sees tracked reservations. Older untracked objects require an independently verified inventory before any cleanup. The disposable fixture clears its bucket at teardown.
+The API commits one staging reservation per workspace, then uploads and verifies
+the object outside the tenant transaction. A retry of the same signed operation
+uses the same object key while the reservation is live. Publication rechecks
+scope and device authority, the stream head and the reservation before atomically
+publishing the reference and clearing the reservation. After expiration, the next
+upload or the owner’s Vault maintenance endpoint can delete the abandoned object
+outside the tenant transaction. Failed deletion leaves the reservation in place
+and blocks allocation of another staged object for that workspace. The
+[sync contract](architecture/contracts/persistence-keys-sync.md#transport-and-conflict-behavior)
+defines when revocation denies an in-flight pull. Use an unversioned demo bucket
+so object deletion releases the stored bytes. Bucket versioning and provider
+retention can retain copies independently of application cleanup. Maintenance
+only sees tracked reservations. Older untracked objects require an independently
+verified inventory before any cleanup. The disposable fixture clears its bucket
+at teardown.
 
 The [authenticated browser test](../apps/web/app-e2e/auth/vault-object-backup.auth.spec.ts) compares the original outbox envelope with the upload, the stored object and restored IndexedDB bytes. It checks reference-only PostgreSQL rows, same-account and unrelated-account denial, retry after a truncated download, a live update in a second profile without navigation, unchanged data during a delayed pull, a missed update while locked, and the fixed-size sync indicator. It uses Chromium and a virtual authenticator for recipient PRF. The [Vault setup tests](../apps/web/app-e2e/auth/vault-demo.auth.spec.ts) cover explicit PIN setup and reopen in Chromium, Firefox and WebKit. Chromium also covers reuse of the signup credential without increasing the authenticator’s credential count, rejection of a different account’s credential at the same RP, and cancellation. The no-PRF tests cover a passkey registered using the older options on a PRF-capable authenticator and a new passkey on an authenticator without PRF.
 
@@ -59,9 +73,25 @@ Each new vault generates a separate ECDSA P-256 and RSA-OAEP-3072 recovery ident
 
 In a fresh signed-in profile open the same vault, choose **Link a device**, then **Recover with a saved key**. Select the file and a local method. The browser verifies the signed delivery against the file, decrypts it and signs a new delivery to this profile’s independently protected device identity. Recovery requires a TXT v3 file. TXT v2 and earlier JSON recovery files are rejected, including JSON files renamed to `.txt`. On a device that can still unlock the vault, open **Recovery key** → **Set up a recovery key** to generate and save a new text file locally.
 
+Pairing and recovery verify the current signed delivery and the earlier-generation grants required to replay retained history. Recovery also requires the file’s recovery identity to remain active in the verified membership log. A vault with every working unlock method lost and no enrolled recovery file cannot be recovered through this flow.
+
 In **Vault access**, **Revoke device** removes the selected device and current recovery identities, then rotates the data key for the remaining devices. If rotation is interrupted, an eligible device can select **Finish securing this vault**. Save a new recovery file after rotation. See the [membership security review](architecture/contracts/persistence-keys-sync.md#security-review) for the remaining exposure on stale devices.
 
-The owner can delete the selected vault from **Your vaults**, even without an unlock method. Confirmation identifies the exact scope. Once deletion starts, the server blocks new scope operations and retries removal of the encrypted backup revisions before dropping the registry. Other scopes remain independent. Copies already exported or kept on other devices can survive deletion.
+The owner can delete the selected vault from **Your vaults**, even without an unlock method. Confirmation identifies the exact scope. Once deletion starts, the server blocks new operations for that scope and retries removal of its encrypted backup revisions before dropping the registry. Copies already exported or kept on other devices can survive deletion.
+
+The server marks the scope for deletion under the tenant lock, deletes its backup
+objects outside the transaction, and rechecks owner authority before dropping the
+scope. A live staging reservation returns a retryable conflict. A concurrent retry of a just-published upload can still
+have a pending object PUT after publication clears the reservation. If that PUT
+arrives after deletion, it can leave an unreferenced encrypted object. The retry
+cannot restore the deleted scope or publish a new reference.
+
+Explicit owner maintenance can compact aged events covered by a verified signed
+checkpoint. The server keeps the current ledger and any objects needed by a
+retained checkpoint. An enrolled device can verify and import that checkpoint
+when it falls behind the compacted history. The Personal device-local draft and
+the signed outbox stay in client storage during maintenance and checkpoint import.
+[Retention and object reclamation](architecture/contracts/persistence-retention.md#object-backed-history).
 
 ### Configured vault reload and unlock
 

@@ -390,7 +390,7 @@ export async function installGrants(
     await storage.setEnrollment({ binding: next, anchor: head.pin });
   }
 
-  return head;
+  return verified;
 }
 
 async function retainHistory(

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { cloudShareLinks, commands, grants, memberships, records, scopes, tenants } from './schema-persistence';
 import {
+  backupReclamation,
   backupStaging,
   householdInvites,
   keyChallenges,
@@ -89,6 +90,22 @@ describe('persistence database security boundaries', () => {
     expect(scope.reference().foreignTable).toBe(scopes);
     expect(scope.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id']);
     expect(scope.onDelete).not.toBe('cascade');
+  });
+
+  it('keys compacted backup objects by tenant, scope, and domain', () => {
+    const reclamation = getTableConfig(backupReclamation);
+    const [scope] = reclamation.foreignKeys;
+
+    expect(reclamation.primaryKeys[0].columns.map((column) => column.name)).toEqual([
+      'tenant_id',
+      'scope_id',
+      'domain',
+      'id',
+    ]);
+    expect(scope.reference().foreignTable).toBe(scopes);
+    expect(scope.reference().columns.map((column) => column.name)).toEqual(['tenant_id', 'scope_id']);
+    expect(scope.reference().foreignColumns.map((column) => column.name)).toEqual(['tenant_id', 'id']);
+    expect(scope.onDelete).toBe('cascade');
   });
 
   it('keys membership transitions by scope and signed epoch', () => {

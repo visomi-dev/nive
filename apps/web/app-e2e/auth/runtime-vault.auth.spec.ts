@@ -4,12 +4,19 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { householdLedgerObjectId } from '@nive/household/access';
-import { exampleVaultWorkspacePageSchema, rosterSchema } from '@visomi-stack/shared-db';
+import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  compactBrowserLedger,
+  completeVaultPull,
+  openPersonal,
+  publishLedgerAccount,
+  setupPersonalVault,
+  vaultSync,
+} from './support/ledger';
 import { runtime, runtimeProcess } from './support/runtime';
 import {
   addExpense,
@@ -308,6 +315,9 @@ test(
 
       await publishLedgerAccount(page, 'Synthetic browser checking');
 
+      // A new runtime must import the browser's signed checkpoint before reading the ledger.
+      await compactBrowserLedger(page);
+
       const review = await page.context().newPage();
 
       try {
@@ -448,7 +458,20 @@ test(
 
       await joinHousehold(owner, guest, guestEmail, 'Synthetic temporary member');
 
-      await removeHouseholdMember(owner, 'Synthetic temporary member');
+      // The recovery prompt can appear while the owner is still reconciling the new writer generation.
+      const rotatedPull = owner.waitForResponse((response) => {
+        if (!response.url().endsWith('/sync/pull') || !response.ok()) {
+          return false;
+        }
+
+        const pull = syncReadSchema.safeParse(response.request().postDataJSON());
+
+        return pull.success && pull.data.writerState === true && pull.data.authorization?.key.generation === 2;
+      }, householdSync);
+
+      await Promise.all([rotatedPull, removeHouseholdMember(owner, 'Synthetic temporary member')]);
+
+      await expect(vaultSync(owner)).toHaveText('Vault synced', householdSync);
 
       await addExpense(owner, 'Synthetic expense after rotation');
 

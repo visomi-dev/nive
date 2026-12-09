@@ -10,7 +10,10 @@ separate implemented behavior from independent acceptance and provider operation
 `/vault`. The gateway adds `/api`. The executable owns authentication and database
 resources. Vault preserves the existing persisted policy identifier and manifest
 to keep enrolled devices and encrypted backups usable. The isolated integration
-fixture exercises the SaaS record adapter and inline scopes.
+fixture exercises the SaaS record adapter and inline scopes. The inline fixture
+uses `recovery: none`. The API permits a separate recovery identity in an
+object-backed scope with that manifest setting. Nive Vault enrolls the identity
+after the owner confirms saving its [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
 
 The API stores a hash of the parsed complete manifest at tenant creation. A
 different manifest for an existing tenant returns `policy_migration_required`.
@@ -109,9 +112,9 @@ tables until a reviewed retention/migration operation handles them.
 | Immutable manifest hash                       | Prevent accidental reader downgrade without building a migration engine        | Configuration reordering may require migration; no silent conversion                    |
 | PostgreSQL schema in existing shared DB owner | Reuse Drizzle, migrations, testing and resource lifecycle                      | No new RLS role, pool, framework, dependency or live provisioning                       |
 
-Key generations, rotation barriers and opaque storage are implemented separately
-in the [key/sync adapter](persistence-keys-sync.md). New realtime subscriptions,
-background purge and production-provider backup/restore verification remain
-outside the enabled adapters. Existing auth-only realtime must not be described
-as authorizing tenant ciphertext subscriptions. Independent cryptographic review
-and real-product recovery/consent choices remain unresolved release gates.
+The [key/sync adapter](persistence-keys-sync.md) implements key generations,
+rotation barriers, and opaque storage. Nive’s object-backed Vault sends realtime
+cursor hints scoped to the target and domain. Vault watches recheck the session,
+scope and device proof at join and before delivery. Background purge and
+production-provider backup and restore verification remain open.
+[Independent cryptographic review](../../reviews/crypto-review-package.md) remains a release gate.

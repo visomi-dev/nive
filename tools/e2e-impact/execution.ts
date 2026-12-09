@@ -1,18 +1,26 @@
 import type { Selection } from './impact';
 
-export type CiSelection = Selection & { shard?: string };
+export type CiSelection = Selection & { shard?: string; repeatEach?: number };
 
 export function specFilters(specs: Selection['specs']): string[] {
   return Array.isArray(specs) ? specs.map((file) => `/${RegExp.escape(file)}$`) : [];
 }
 
-export function e2eNxArgs({ project, browser, specs, shard }: CiSelection): string[] {
+export function e2eNxArgs({ project, browser, specs, shard, repeatEach }: CiSelection): string[] {
   const nxArgs = ['nx', 'run', `${project}:e2e`];
   const playwrightArgs: string[] = [];
 
   if (browser) {
     nxArgs.push('--configuration=auth');
     playwrightArgs.push('--fail-on-flaky-tests', `--project=${browser}`);
+
+    if (repeatEach !== undefined) {
+      if (!Number.isSafeInteger(repeatEach) || repeatEach < 1) {
+        throw new Error('Expected a positive auth repeat count.');
+      }
+
+      playwrightArgs.push(`--repeat-each=${repeatEach}`, '--retries=0');
+    }
 
     if (shard) {
       if (!/^\d+\/\d+$/.test(shard)) {

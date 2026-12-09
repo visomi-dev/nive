@@ -23,13 +23,13 @@ it('delivers events through the selected transport and detaches receivers on clo
 
   await publisher.notifyVaultPairing('synthetic-user');
 
-  await publisher.notifyVault('synthetic-scope', 7);
+  await publisher.notifyVault('synthetic-scope', 'private-resources', 7);
 
   expect(sink.notifyDeviceApproval).toHaveBeenCalledExactlyOnceWith('synthetic-request');
   expect(sink.notifySession).toHaveBeenCalledExactlyOnceWith('synthetic-session');
   expect(sink.notifyUser).toHaveBeenCalledExactlyOnceWith('synthetic-user');
   expect(sink.notifyVaultPairing).toHaveBeenCalledExactlyOnceWith('synthetic-user');
-  expect(sink.notifyVault).toHaveBeenCalledExactlyOnceWith('synthetic-scope', 7);
+  expect(sink.notifyVault).toHaveBeenCalledExactlyOnceWith('synthetic-scope', 'private-resources', 7);
   transport.close();
 
   await publisher.notifyUser('synthetic-user');

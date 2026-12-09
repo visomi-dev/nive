@@ -1,10 +1,9 @@
-import { execFile, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { startHttpChild } from '@visomi-stack/dev-testing';
 import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import { describe, expect, it } from 'vitest';
 
@@ -84,74 +83,30 @@ describe('API process and compiled boundaries', () => {
   });
 
   it.each(['SIGTERM', 'SIGINT'] as const)('serves the standalone build and drains on %s', async (signal) => {
-    const probe = createServer();
-
-    await new Promise<void>((resolveReady) => probe.listen(0, '127.0.0.1', resolveReady));
-
-    const address = probe.address();
-
-    if (!address || typeof address === 'string') {
-      throw new Error('Missing test port');
-    }
-
-    await new Promise<void>((resolveClosed) => probe.close(() => resolveClosed()));
-
-    const child = spawn(process.execPath, [join(output, 'main.js')], {
+    const api = await startHttpChild([join(output, 'main.js')], {
       cwd: root,
-      env: { HOST: '127.0.0.1', PORT: String(address.port), NODE_ENV: 'test' },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const exit = once(child, 'exit');
-    let logs = '';
-    let errors = '';
-
-    child.stderr.on('data', (chunk) => {
-      errors += chunk;
+      env: { NODE_ENV: 'test' },
     });
 
     try {
-      await new Promise<void>((resolveReady, reject) => {
-        const timeout = setTimeout(() => reject(new Error('Standalone startup timed out')), 5000);
-
-        child.once('error', reject);
-        child.once('exit', () => {
-          clearTimeout(timeout);
-          reject(new Error('Standalone exited before readiness'));
-        });
-        child.stdout.on('data', (chunk) => {
-          logs += chunk;
-
-          if (!logs.includes('"event":"runtime.started"')) {
-            return;
-          }
-
-          clearTimeout(timeout);
-          resolveReady();
-        });
-      });
-
-      const response = await fetch(`http://127.0.0.1:${address.port}/`);
+      const response = await fetch(`${api.origin}/`);
       const body = await response.json();
 
       expect(body).toEqual({ message: 'Hello API' });
       expect(response.headers.get('x-request-id')).toMatch(/^[a-f0-9-]{36}$/);
-      child.kill(signal);
-      const [code] = await exit;
+      api.child.kill(signal);
+      const [code] = await api.closed;
 
       expect(code).toBe(0);
-      expect(errors).toBe('');
-      const events = logs
+      expect(api.stderr).toBe('');
+      const events = api.stdout
         .trim()
         .split('\n')
         .map((line) => JSON.parse(line).event);
 
       expect(events).toEqual(['runtime.started', 'http.request', 'runtime.stopped']);
     } finally {
-      if (child.exitCode === null && child.signalCode === null) {
-        child.kill('SIGKILL');
-
-        await exit;
-      }
+      await api.cleanup();
     }
   });
 

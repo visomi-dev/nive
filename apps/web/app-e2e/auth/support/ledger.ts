@@ -1,4 +1,9 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 import type { Page } from '@playwright/test';
+import { Pool } from 'pg';
 
 import { expect, saveRecoveryKey } from './fixtures';
 
@@ -108,4 +113,58 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
   await completeVaultPull(page, () => openPersonal(page).click());
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
+}
+
+export async function compactBrowserLedger(page: Page) {
+  const workspace = await page.request.get('/api/vault/workspaces');
+
+  expect(workspace.ok()).toBe(true);
+
+  const listing: unknown = await workspace.json();
+  const {
+    items: [{ tenantId, scopeId }],
+  } = exampleVaultWorkspacePageSchema.parse(listing);
+  const database = await readFile(join(process.env['E2E_TELEMETRY_DIR']!, 'database.json'), 'utf8');
+  const pool = new Pool({ connectionString: JSON.parse(database).url as string });
+
+  try {
+    await expect
+      .poll(async () => {
+        const result = await pool.query<{ signed: boolean }>(
+          'SELECT snapshot_proof IS NOT NULL AS signed FROM vault_opaque_streams WHERE scope_id = $1',
+          [scopeId],
+        );
+
+        return result.rows[0]?.signed;
+      })
+      .toBe(true);
+
+    await pool.query("UPDATE vault_opaque_events SET created_at = now() - interval '31 days' WHERE scope_id = $1", [
+      scopeId,
+    ]);
+  } finally {
+    await pool.end();
+  }
+
+  const result = await page.evaluate(
+    async ({ tenantId: tenant, scopeId: scope }) => {
+      const session = await fetch('/api/auth/session');
+      const auth: { csrfToken: string } = await session.json();
+      const response = await fetch(
+        `/api/vault/tenants/${tenant}/scopes/${scope}/domains/private-resources/maintenance`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': auth.csrfToken },
+          body: JSON.stringify({ limit: 10 }),
+        },
+      );
+
+      const body: unknown = await response.json();
+
+      return { status: response.status, body };
+    },
+    { tenantId, scopeId },
+  );
+
+  expect(result).toMatchObject({ status: 200, body: { events: 1, publishedObjects: 0 } });
 }

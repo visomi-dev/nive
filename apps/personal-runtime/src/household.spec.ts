@@ -281,6 +281,7 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
           generation: 1,
           epoch: 1,
           phase: 'ready',
+          writerAccepted: events.length,
           more: false,
           head: { cursor: last?.cursor ?? 0, checkpoint: last?.checkpoint ?? null },
           events: events.slice(previous.cursor),
@@ -325,11 +326,15 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
 
       await storage.setEnrollment({ binding, anchor: head.pin });
 
-      const replica = () => new VaultLedger(storage, custody, head, api, signal);
+      const replica = () => new VaultLedger(storage, custody, { head, records: [] }, api, signal);
       const load = () => loadHousehold(replica(), head, api, custody, signal);
       const approve = vi.fn(async (digest: string) => digest);
 
-      await replica().writeObject(head, exampleLedger(), 0);
+      const initial = replica();
+
+      await initial.sync();
+
+      await initial.writeObject(head, exampleLedger(), 0);
 
       dropNextPush = true;
 

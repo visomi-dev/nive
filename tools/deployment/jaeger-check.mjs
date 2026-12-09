@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { bcrypt } from 'hash-wasm';
 
+const { startHttpChild } = await import(
+  new URL('../../libs/development/testing/src/lib/http-child.ts', import.meta.url)
+);
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const engine = process.env.CONTAINER_ENGINE || (process.env.CI ? 'docker' : 'podman');
 const image = 'jaegertracing/jaeger:2.22.0@sha256:4d9387a02389204ef9a256cf291a36cfbae91983010e403b4d300202d07eff2a';
@@ -57,20 +59,9 @@ async function eventually(work) {
 }
 
 async function startGateway(endpoint) {
-  const reservation = createServer();
-
-  reservation.listen(0, '127.0.0.1');
-
-  await once(reservation, 'listening');
-
-  const port = reservation.address().port;
-
-  await new Promise((resolve) => reservation.close(resolve));
-
+  const authOrigin = 'http://127.0.0.1';
   const logs = [];
-
-  child = spawn(
-    process.execPath,
+  const gateway = await startHttpChild(
     [
       '--input-type=module',
       '-e',
@@ -88,16 +79,8 @@ async function startGateway(endpoint) {
     {
       cwd: root,
       env: {
-        ...process.env,
-        HOST: '127.0.0.1',
-        PORT: String(port),
         NODE_ENV: 'test',
-        DATABASE_URL: '',
-        REALTIME_REDIS_URL: '',
-        API_APP_PATH: '',
-        SITE_APP_PATH: '',
-        APPLICATION_APP_PATH: '',
-        AUTH_ORIGIN: `http://127.0.0.1:${port}`,
+        AUTH_ORIGIN: authOrigin,
         OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
         OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
         OTEL_EXPORTER_OTLP_HEADERS: `authorization=${encodeURIComponent(authorization)}`,
@@ -106,34 +89,23 @@ async function startGateway(endpoint) {
         OTEL_METRICS_EXPORTER: 'none',
         OTEL_LOGS_EXPORTER: 'none',
       },
-      stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     },
   );
-  let output = '';
 
-  child.stdout.on('data', (chunk) => {
-    output += chunk;
-  });
-  child.stderr.resume();
-  const origin = `http://127.0.0.1:${port}`;
-
-  await eventually(async () => {
-    const response = await fetch(`${origin}/api/`);
-
-    return response.ok;
-  });
+  child = gateway.child;
 
   return {
-    origin,
+    origin: gateway.origin,
+    authOrigin,
     async stop(requireFlush = true) {
-      const exited = once(child, 'exit', { signal: AbortSignal.timeout(10000) });
+      const closed = once(gateway.child, 'close', { signal: AbortSignal.timeout(10000) });
 
-      child.send('finish');
-      const [code] = await exited;
+      gateway.child.send('finish');
+      const [code] = await closed;
 
       assert.ok(requireFlush ? code === 0 : [0, 1].includes(code), 'Gateway must finish its shutdown path');
-      assert.ok(!output.includes(marker), 'Operational logs must exclude synthetic private data');
-      for (const line of output.trim().split('\n')) {
+      assert.ok(!gateway.stdout.includes(marker), 'Operational logs must exclude synthetic private data');
+      for (const line of gateway.stdout.trim().split('\n')) {
         const entry = JSON.parse(line);
 
         if (entry.traceId) {
@@ -236,7 +208,7 @@ try {
     const browserReport = await fetch(`${gateway.origin}/telemetry/errors`, {
       method: 'POST',
       headers: {
-        origin: gateway.origin,
+        origin: gateway.authOrigin,
         'content-type': 'application/json',
         'x-browser-telemetry': browserConfiguration.token,
         cookie: marker,
@@ -256,7 +228,7 @@ try {
     const performanceReport = await fetch(`${gateway.origin}/telemetry/performance`, {
       method: 'POST',
       headers: {
-        origin: gateway.origin,
+        origin: gateway.authOrigin,
         'content-type': 'application/json',
         'x-browser-telemetry': browserConfiguration.token,
         cookie: marker,
@@ -290,7 +262,7 @@ try {
     const response = await fetch(`${gateway.origin}/telemetry/activity`, {
       method: 'POST',
       headers: {
-        origin: gateway.origin,
+        origin: gateway.authOrigin,
         'content-type': 'application/json',
         'x-browser-telemetry': browserConfiguration.token,
       },

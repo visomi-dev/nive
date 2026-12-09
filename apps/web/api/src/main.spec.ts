@@ -7,6 +7,7 @@ const boundary = vi.hoisted(() => ({
   signals: new Map<string, () => void>(),
   server: {
     once: vi.fn(),
+    prependListener: vi.fn(),
     listen: vi.fn(),
     close: vi.fn(),
     closeAllConnections: vi.fn(),
@@ -28,9 +29,10 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('node:http', () => ({ createServer: boundary.createServer }));
 vi.mock('@visomi-stack/web-backend-shared', async (original) => {
-  const { proxyConfiguration } = await original<typeof BackendWeb>();
+  const { httpConnectionDrainer, proxyConfiguration } = await original<typeof BackendWeb>();
 
   return {
+    httpConnectionDrainer,
     proxyConfiguration,
     initializeObservability: boundary.initialize,
   };

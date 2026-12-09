@@ -11,6 +11,9 @@ import { attachRealtimeServer } from './app';
 const origin = 'https://app.example.test';
 const requestId = '9aef148d-8d52-4e4d-aace-18eabaeec543';
 const vaultScope = 'a30fdb5e-a3f4-4392-89f0-dd2981992fb1';
+const vaultDomain = 'private-resources';
+const secondDomain = 'private-notes';
+const ancestor = 'a7f1210d-51ef-409c-a263-45a9087a9d80';
 const secondScope = 'c14ee0fd-744e-4e9e-b95e-94b3257924fa';
 
 async function setup() {
@@ -20,7 +23,7 @@ async function setup() {
   const server = createServer(app);
   const sockets: Socket[] = [];
   let owner: string | undefined;
-  const vaultScopes = new Map<string, string>();
+  const vaultScopes = new Map<string, { scopeId: string; domain: string; keyScopeId: string }>();
 
   app.get('/fixture-session', readSession, (request, response) => {
     Object.assign(request.session, {
@@ -38,7 +41,11 @@ async function setup() {
     async watchVault({ id, csrf }, proof) {
       const scope = vaultScopes.get(id);
 
-      if (!scope || proof !== scope || csrf !== 'synthetic-csrf') {
+      if (proof === undefined) {
+        throw Object.assign(new Error(), { code: 'device_approval_required' });
+      }
+
+      if (typeof proof !== 'string' || proof !== scope?.scopeId || csrf !== 'synthetic-csrf') {
         throw new Error('denied');
       }
 
@@ -141,8 +148,11 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
     const first = await fixture.newSession(false, 'synthetic-user');
     const second = await fixture.newSession(false, 'synthetic-user');
 
-    fixture.vaultScopes.set(first.id, vaultScope);
-    fixture.vaultScopes.set(second.id, secondScope);
+    const otherDomain = await fixture.newSession(false, 'synthetic-user');
+
+    fixture.vaultScopes.set(first.id, { scopeId: vaultScope, domain: vaultDomain, keyScopeId: ancestor });
+    fixture.vaultScopes.set(second.id, { scopeId: secondScope, domain: vaultDomain, keyScopeId: ancestor });
+    fixture.vaultScopes.set(otherDomain.id, { scopeId: vaultScope, domain: secondDomain, keyScopeId: ancestor });
     const denied = fixture.connect(second.cookie, origin, '/vault');
 
     denied.auth = { proof: vaultScope };
@@ -156,20 +166,33 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
 
     expect(anonymous.message).toBe('subscription_unavailable');
 
+    const unsigned = fixture.connect(first.cookie, origin, '/vault');
+    const needsDevice = await new Promise<Error>((resolve) => unsigned.once('connect_error', resolve).connect());
+
+    expect(needsDevice.message).toBe('device_approval_required');
+
     const approved = fixture.connect(first.cookie, origin, '/vault');
     const sibling = fixture.connect(second.cookie, origin, '/vault');
+    const differentDomain = fixture.connect(otherDomain.cookie, origin, '/vault');
 
     approved.auth = { proof: vaultScope };
     sibling.auth = { proof: secondScope };
+    differentDomain.auth = { proof: vaultScope };
 
     await Promise.all(
-      [approved, sibling].map((socket) => new Promise<void>((resolve) => socket.once('connect', resolve).connect())),
+      [approved, sibling, differentDomain].map(
+        (socket) => new Promise<void>((resolve) => socket.once('connect', resolve).connect()),
+      ),
     );
 
     const hints: unknown[][] = [];
 
     approved.on('vault:changed', (...args: unknown[]) => hints.push(args));
-    sibling.on('vault:changed', (...args: unknown[]) => hints.push(['wrong-scope', ...args]));
+    const siblingHints: unknown[][] = [];
+    const otherHints: unknown[][] = [];
+
+    sibling.on('vault:changed', (...args: unknown[]) => siblingHints.push(args));
+    differentDomain.on('vault:changed', (...args: unknown[]) => otherHints.push(args));
     const firstHint = new Promise<unknown[]>((resolve) =>
       approved.once('vault:changed', (...args: unknown[]) => resolve(args)),
     );
@@ -177,7 +200,7 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
 
     ok(notifyVault);
 
-    await notifyVault(vaultScope, 4);
+    await notifyVault(vaultScope, vaultDomain, 4);
 
     await expect(firstHint).resolves.toEqual([4]);
 
@@ -185,19 +208,31 @@ it('delivers only the Vault cursor in the approved scope and rechecks authority 
       approved.once('vault:changed', (...args: unknown[]) => resolve(args)),
     );
 
-    await notifyVault(vaultScope, 0);
+    await notifyVault(ancestor, vaultDomain, 0);
 
     await expect(invalidated).resolves.toEqual([0]);
 
     fixture.vaultScopes.delete(first.id);
     const revoked = new Promise<string>((resolve) => approved.once('disconnect', resolve));
 
-    await notifyVault(vaultScope, 0);
+    await notifyVault(ancestor, vaultDomain, 0);
 
     await revoked;
 
+    const otherHint = new Promise<unknown[]>((resolve) =>
+      differentDomain.once('vault:changed', (...args: unknown[]) => resolve(args)),
+    );
+
+    await notifyVault(vaultScope, secondDomain, 7);
+
+    await expect(otherHint).resolves.toEqual([7]);
+
+    await vi.waitFor(() => expect(siblingHints).toEqual([[0], [0]]));
+
     expect(hints).toEqual([[4], [0]]);
+    expect(otherHints).toEqual([[7]]);
     expect(sibling.connected).toBe(true);
+    expect(differentDomain.connected).toBe(true);
   } finally {
     await fixture.close();
   }

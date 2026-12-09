@@ -19,33 +19,27 @@ has its own [contract](../architecture/contracts/offline-pin.md).
 key row is scoped to owner, key domain and generation within a storage database.
 Independent connections to that database share the counter. Abort after
 reservation, encryption failure and failed unit CAS spend that reservation.
-Restore by the supported encrypted backup or user-held recovery path exhausts
-the restored generation's budget. Signing, reads and retries of existing
-ciphertext do not consume encryption reservations.
+Restoring a wrapper leaves it read-only. An authenticated pull reconciles the
+replica pin and raises the local reservation floor to the server's accepted count
+for the device when necessary. Reconciliation grants write access under the
+same generation to a device that still has authorized signing custody.
+Signing, reads and retries of existing ciphertext spend no new reservations.
+
+The server counts accepted units across authorized targets that share a key
+scope and generation. The 2^30 admission limit triggers the existing signed
+rotation flow. Admission commits with the receipt and event, so replay and
+failed publication cannot spend the budget twice. The policy and wire extension
+are specified in the [v1 nonce contract](../architecture/contracts/persistence-v1.md#key-lifecycle-and-nonce-accounting).
 
 Holding at most 64 approved devices and allowing at most 2^20 encryptions per
 local budget would yield at most 2^26 invocations if each device had one
 non-resettable budget. For independent uniform random 96-bit IVs, the union bound
-would then be less than 2^-45. The implementation cannot establish this premise
-across duplicated device custody, independent browser profiles, rolled-back
-storage or repeated import paths. The active roster and server admission counts
-cannot count joins, discarded local encryptions and offline work across copies.
-A server-side check after encryption cannot restore confidentiality after IV reuse.
+would then be less than 2^-45. The available reservation and admission counts
+cannot establish that premise across copied custody, offline encryptions, and
+state lost between sessions. The independent cryptographic review still owns
+that threat-model and collision analysis. Swift, Kotlin and desktop adapters
+need separate conformance evidence.
 [NIST SP 800-38D, sections 8 and 8.3](https://csrc.nist.gov/pubs/sp/800/38/d/final).
-
-| Candidate for review                                                    | Tradeoff and required evidence                                                                                                                                                                                                                                       |
-| ----------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Irrevocable grants of bounded, disjoint IV ranges under a generation    | Clear allocation accounting. Offline writes require a prior lease. Copied or rolled-back client state could reuse a range and counter. A reviewed restore/copy authority must prevent further writing with an old lease.                                             |
-| Per-writer subkeys with authenticated writer epochs and per-key budgets | Compartmentalizes collisions across writers while retaining a scope DEK. Requires a versioned HKDF and AAD contract, accepted writer provenance and a rule for distinct epochs after state loss. A fork with the same copied writer state still has to be addressed. |
-| Require rekeying or an online operation after trusted state loss        | Bounds the circumstances that permit writes. Changes offline availability and recovery UX. Prove behavior under concurrent writers, restarts and restoration of any older state.                                                                                     |
-
-Review the invocation policy and wire compatibility together before choosing a
-protocol. Validate vectors for normal and malformed envelopes, interrupted
-reservation, retry versus rebase, concurrent writer, copy/restore, revoked
-writer and cross-generation cases. The existing Node/WebCrypto check and a
-Chromium test of the IndexedDB counter are implementation evidence. The browser regression also exhausts the two-reservation fixture across IndexedDB reopen after a stale CAS and verifies the prior ciphertext is preserved. An
-independent reviewer still owns the cryptographic/threat-model assessment.
-Swift, Kotlin and desktop adapters need their own conformance evidence.
 
 ## upstream review — recovery and devices
 
@@ -72,28 +66,29 @@ implications above. A designated recovery actor or quorum introduces a new
 authority, consent and custody policy for independent review. Keep the example
 and product integration explicit about the selected policy.
 
-## upstream review — authenticate state before enabling compaction for new devices
+## Authenticate state before enabling compaction for new devices
 
-Maintenance keeps the exact compacted floor checkpoint and revision fences.
-An expired client keeps its pin and encrypted outbox and returns
-`sync_history_expired`. This applies to a fresh replica starting at cursor zero.
-The device registry operation named bootstrap initializes an empty key scope.
-It does not supply a complete authenticated sync replica after compaction.
+Maintenance keeps the exact compacted floor checkpoint and revision fences. A
+replica below the floor, including a fresh replica at cursor zero, can opt in to
+signed state for inline or object-backed streams. Without opt-in or an eligible
+checkpoint, the API returns `sync_history_expired` and the replica keeps its pin
+and outbox. Device-registry bootstrap initializes an empty key scope.
 
-A candidate for review is transfer from an authorized device that verified the
-complete state before the floor advanced. A complete transfer must bind the
-stream, key context, roster epoch, chosen head, unit commitments, and deletion
-and revision fences. The receiver needs an independently trusted current
-commitment, verifies the full transfer and any suffix, and imports it atomically
-without dropping a surviving pin or outbox. A valid old signed snapshot does
-not establish freshness. If no current trusted state survives, require explicit
-recovery and an independently approved trust source or local export/migration
-policy. A server-supplied checkpoint alone would not supply that assurance.
+An authorized device signs a commitment to verified state that binds the stream,
+key context, membership checkpoint, data head, units and revision fences. The
+receiver verifies the signer against its independently anchored membership log,
+authenticates the units and verifies a continuation from the signed head. It
+imports the result atomically, enforcing surviving revision and generation floors
+and preserving the outbox for explicit resolution. A configured recovery identity
+can remain usable after total device loss. To establish freshness after that loss,
+the client needs independent evidence of current state because the server can
+withhold a newer valid suffix.
 
-Acceptance needs two-device tests after compaction, missing-unit and
-tombstone-resurrection cases, stale signed snapshots, interrupted import,
-and a surviving outbox that must be rebased explicitly. The current fail-closed
-behavior allows the protocol to be reviewed without changing existing formats.
+Acceptance should assess two-device recovery after compaction, missing units,
+tombstone resurrection, stale signed snapshots, interrupted import and explicit
+resolution of surviving outbox entries. Nive’s review also covers Household
+authority and preservation of Personal offline drafts and runtime outbox entries.
+[Signed-state recovery contract](../architecture/contracts/persistence-keys-sync.md#authenticated-recovery-after-history-compaction), [review package](crypto-review-package.md).
 
 ## upstream review — retention, backup evidence and privacy wording
 

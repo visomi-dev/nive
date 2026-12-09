@@ -5,7 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const boundary = vi.hoisted(() => ({
   signals: new Map<string, () => void>(),
   events: new Map<string, () => void>(),
-  server: { once: vi.fn(), on: vi.fn(), listen: vi.fn(), close: vi.fn(), closeAllConnections: vi.fn() },
+  server: {
+    once: vi.fn(),
+    on: vi.fn(),
+    prependListener: vi.fn(),
+    listen: vi.fn(),
+    close: vi.fn(),
+    closeAllConnections: vi.fn(),
+  },
   observability: { event: vi.fn(), shutdown: vi.fn() },
   database: { db: {}, pool: { query: vi.fn() }, close: vi.fn() },
   api: { authConfig: vi.fn(), createAuthentication: vi.fn(), createApp: vi.fn() },
@@ -37,9 +44,10 @@ const boundary = vi.hoisted(() => ({
 
 vi.mock('node:http', () => ({ createServer: boundary.createServer }));
 vi.mock('@visomi-stack/web-backend-shared', async (original) => {
-  const { proxyConfiguration } = await original<typeof BackendWeb>();
+  const { httpConnectionDrainer, proxyConfiguration } = await original<typeof BackendWeb>();
 
   return {
+    httpConnectionDrainer,
     proxyConfiguration,
     initializeObservability: boundary.initialize,
     browserAssets: boundary.browserAssets,

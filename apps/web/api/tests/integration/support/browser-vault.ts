@@ -291,7 +291,7 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
     const host = globalThis as FixtureHost;
     const {
       client,
-      modules: { api },
+      modules: { api, signFixturePull },
     } = host;
     const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
     const transport = async (path: string, body: unknown, signal: AbortSignal) => {
@@ -302,11 +302,11 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
         body: JSON.stringify(body),
       });
 
-      if (!response.ok) {
-        throw new Error('synthetic_sync_rejected');
-      }
-
       const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(`synthetic_sync_rejected ${response.status} ${result.error}`);
+      }
 
       return result;
     };
@@ -314,10 +314,14 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
     client.replica = new api.SyncReplica(id, client.binding.key, client.binding.key.scope, {
       store: client.storage,
       transport: {
-        pull: (head, signal) => transport('pull', { protocol: 1, head }, signal),
+        pull: async (head, signal) => {
+          const request = await signFixturePull(client, head, targetEpoch);
+
+          return transport('pull', request, signal);
+        },
         push: (value, signal) => transport('push', value, signal),
       },
-      crypto,
+      digest: api.webCryptoDigest(crypto),
       authenticate: async (envelope) => {
         const clear = await client.vault.decrypt(envelope.context, envelope);
 

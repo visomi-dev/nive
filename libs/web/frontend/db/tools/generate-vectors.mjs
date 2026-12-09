@@ -2,10 +2,10 @@ import { createCipheriv, hkdfSync } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
 // Independent public synthetic reference: no import from the implementation under test.
-const key = Buffer.alloc(32, 7);
+const referenceKey = Buffer.alloc(32, 7);
 const secret = Buffer.alloc(32, 9);
 const salt = Buffer.alloc(32, 3);
-const nonce = Buffer.alloc(12, 5);
+const referenceNonce = Buffer.alloc(12, 5);
 const scope = {
   kind: 'resource',
   tenantId: '11111111-1111-4111-8111-111111111111',
@@ -13,7 +13,7 @@ const scope = {
   resourceId: '22222222-2222-4222-8222-222222222222',
 };
 const domain = { product: 'synthetic-example', domain: 'private-resources', scope, generation: 1 };
-const context = {
+const referenceContext = {
   key: domain,
   target: scope,
   objectId: '33333333-3333-4333-8333-333333333333',
@@ -30,22 +30,27 @@ const wrapping = {
   methodId: 'AQ',
   origin: 'https://synthetic.example.test',
 };
-const scopeBytes = ['resource', scope.tenantId, null, scope.resourceId];
-const aad = JSON.stringify([
-  'visomi.data',
-  1,
-  'A256GCM',
-  domain.product,
-  domain.domain,
-  scopeBytes,
-  scopeBytes,
-  1,
-  context.objectId,
-  1,
-  1,
-  'record',
-  null,
-]);
+const scopeTuple = (value) => [value.kind, value.tenantId, value.groupId ?? null, value.resourceId ?? null];
+
+function dataAad(context) {
+  return JSON.stringify([
+    'visomi.data',
+    1,
+    'A256GCM',
+    context.key.product,
+    context.key.domain,
+    scopeTuple(context.key.scope),
+    scopeTuple(context.target),
+    context.key.generation,
+    context.objectId,
+    context.schemaVersion,
+    context.revision,
+    context.kind,
+    context.previousCheckpoint,
+  ]);
+}
+
+const referenceAad = dataAad(referenceContext);
 const wrapAad = JSON.stringify([
   'visomi.wrap',
   1,
@@ -53,7 +58,7 @@ const wrapAad = JSON.stringify([
   'HKDF-SHA-256',
   domain.product,
   domain.domain,
-  scopeBytes,
+  scopeTuple(scope),
   1,
   wrapping.ownerId,
   wrapping.deviceId,
@@ -62,10 +67,10 @@ const wrapAad = JSON.stringify([
   wrapping.origin,
 ]);
 const wrappingKey = Buffer.from(hkdfSync('sha256', secret, salt, Buffer.from(wrapAad), 32));
-const plaintext = Buffer.from('Synthetic public vector ☃', 'utf8');
+const referencePlaintext = Buffer.from('Synthetic public vector ☃', 'utf8');
 
-function encrypt(keyBytes, aadText, value) {
-  const cipher = createCipheriv('aes-256-gcm', keyBytes, nonce);
+function encrypt(keyBytes, aadText, value, iv) {
+  const cipher = createCipheriv('aes-256-gcm', keyBytes, iv);
 
   cipher.setAAD(Buffer.from(aadText, 'utf8'));
 
@@ -75,19 +80,19 @@ function encrypt(keyBytes, aadText, value) {
 const fixture = {
   status: 'synthetic-reference-not-security-approval',
   reference: 'Node crypto createCipheriv and hkdfSync; native clients not yet executed',
-  dataKeyHex: key.toString('hex'),
+  dataKeyHex: referenceKey.toString('hex'),
   secretHex: secret.toString('hex'),
-  plaintextHex: plaintext.toString('hex'),
-  dataAad: aad,
+  plaintextHex: referencePlaintext.toString('hex'),
+  dataAad: referenceAad,
   wrappingAad: wrapAad,
   derivedWrappingKeyHex: wrappingKey.toString('hex'),
   data: {
     format: 'visomi.data',
     version: 1,
     algorithm: 'A256GCM',
-    context,
-    nonce: nonce.toString('base64url'),
-    ciphertext: encrypt(key, aad, plaintext),
+    context: referenceContext,
+    nonce: referenceNonce.toString('base64url'),
+    ciphertext: encrypt(referenceKey, referenceAad, referencePlaintext, referenceNonce),
   },
   wrapped: {
     format: 'visomi.wrap',
@@ -96,19 +101,65 @@ const fixture = {
     kdf: 'HKDF-SHA-256',
     context: wrapping,
     salt: salt.toString('base64url'),
-    nonce: nonce.toString('base64url'),
-    ciphertext: encrypt(wrappingKey, wrapAad, key),
+    nonce: referenceNonce.toString('base64url'),
+    ciphertext: encrypt(wrappingKey, wrapAad, referenceKey, referenceNonce),
   },
 };
-const path = new URL('../../../../shared/db/fixtures/crypto-v1.json', import.meta.url);
-const serialized = `${JSON.stringify(fixture, null, 2)}\n`;
 
-if (process.argv.includes('--check')) {
-  const current = await readFile(path, 'utf8');
+const tenant = { kind: 'tenant', tenantId: scope.tenantId };
+const group = { ...tenant, kind: 'group', groupId: '77777777-7777-4777-8777-777777777777' };
+const resource = { ...group, kind: 'resource', resourceId: scope.resourceId };
+const sibling = { ...resource, resourceId: '88888888-8888-4888-8888-888888888888' };
+const keyByte = { tenant: 21, group: 22, resource: 23 };
 
-  if (current !== serialized) {
-    throw new Error('crypto_vectors_changed');
+const matrix = [
+  ['tenant-to-tenant', tenant, tenant, 'record'],
+  ['tenant-to-group', tenant, group, 'event'],
+  ['tenant-to-resource', tenant, resource, 'snapshot'],
+  ['group-to-group', group, group, 'record'],
+  ['group-to-resource', group, resource, 'event'],
+  ['group-to-sibling', group, sibling, 'event'],
+  ['resource-to-resource', resource, resource, 'tombstone'],
+].map(([id, keyScope, target, kind], index) => {
+  const context = {
+    key: { ...domain, scope: keyScope },
+    target,
+    objectId: '99999999-9999-4999-8999-999999999999',
+    schemaVersion: 1,
+    revision: 1,
+    kind,
+    previousCheckpoint: kind === 'event' ? Buffer.alloc(32, 42).toString('base64url') : null,
+  };
+  const aad = dataAad(context);
+  const key = Buffer.alloc(32, keyByte[keyScope.kind]);
+  const plaintext = kind === 'tombstone' ? Buffer.alloc(0) : Buffer.from(`Synthetic ${id} ☃`, 'utf8');
+  const nonce = Buffer.alloc(12, index + 16);
+  const serialized = JSON.stringify({
+    format: 'visomi.data',
+    version: 1,
+    algorithm: 'A256GCM',
+    context,
+    nonce: nonce.toString('base64url'),
+    ciphertext: encrypt(key, aad, plaintext, nonce),
+  });
+
+  return { id, dataKeyHex: key.toString('hex'), plaintextHex: plaintext.toString('hex'), aad, serialized };
+});
+
+for (const [name, value] of [
+  ['crypto-v1.json', fixture],
+  ['data-matrix-v1.json', matrix],
+]) {
+  const path = new URL(`../../../../shared/db/fixtures/${name}`, import.meta.url);
+  const serialized = `${JSON.stringify(value, null, 2)}\n`;
+
+  if (process.argv.includes('--check')) {
+    const current = await readFile(path, 'utf8');
+
+    if (current !== serialized) {
+      throw new Error(`${name} differs from the independent Node reference`);
+    }
+  } else {
+    await writeFile(path, serialized);
   }
-} else {
-  await writeFile(path, serialized);
 }

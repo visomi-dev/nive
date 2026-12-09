@@ -253,3 +253,64 @@ for (const [delivery, label, hex] of [
     throw new Error('Synthetic historical delivery fixture invalid');
   }
 }
+
+// Sync request signatures are checked independently of the production contract.
+const syncPath = new URL('../../../../shared/db/fixtures/sync-v1.json', import.meta.url);
+const sync = JSON.parse(readFileSync(syncPath));
+const pulls = Object.values(sync.requests).map(({ authorization, head, limit, protocols, protocol }) => [
+  authorization,
+  ['pull', protocols ?? protocol, head.cursor, head.checkpoint, limit ?? 25, sync.csrf],
+]);
+const pushes = Object.values(sync.pushes).map(({ request }) => {
+  const { authorization, protocol, operationId, expectedRevision, head, envelope } = request;
+
+  return [authorization, { protocol, operationId, expectedRevision, head, envelope }];
+});
+const actionMessage = ({ key, target, deviceId, operationId, epoch, action, bodyHash }) =>
+  JSON.stringify([
+    'visomi.device-action',
+    2,
+    ...keyFields(key),
+    [target.kind, target.tenantId, target.groupId ?? null, target.resourceId ?? null],
+    deviceId,
+    operationId,
+    epoch,
+    action,
+    bodyHash,
+  ]);
+
+if (process.argv.includes('--sign-sync') || process.argv.includes('--generate')) {
+  const key = createPrivateKey({
+    key: Buffer.from(fixture.signingPrivatePkcs8, 'base64url'),
+    format: 'der',
+    type: 'pkcs8',
+  });
+
+  sync.signing = fixture.challenge.keys.signing;
+
+  for (const [authorization] of [...pulls, ...pushes]) {
+    authorization.signature = sign('sha256', Buffer.from(actionMessage(authorization)), {
+      key,
+      dsaEncoding: 'ieee-p1363',
+    }).toString('base64url');
+  }
+
+  writeFileSync(syncPath, `${JSON.stringify(sync, null, 2)}\n`);
+}
+
+for (const [authorization, body] of [...pulls, ...pushes]) {
+  const bodyHash = createHash('sha256').update(JSON.stringify(body)).digest('base64url');
+
+  if (
+    sync.signing !== fixture.challenge.keys.signing ||
+    authorization.bodyHash !== bodyHash ||
+    !verify(
+      'sha256',
+      Buffer.from(actionMessage(authorization)),
+      signingKey,
+      Buffer.from(authorization.signature, 'base64url'),
+    )
+  ) {
+    throw new Error('Synthetic sync action fixture invalid');
+  }
+}

@@ -252,10 +252,10 @@ async function applyMembership(
     }
   }
 
-  async function verifyRotation(deliveries: readonly DeviceDelivery[], wasRotating: boolean): Promise<void> {
+  async function verifyRotation(deliveries: readonly DeviceDelivery[]): Promise<void> {
     const recipients = new Set(deliveries.map(({ binding }) => binding.deviceId));
 
-    if (!wasRotating || recipients.size !== members.size || deliveries.length !== members.size) {
+    if (recipients.size !== members.size || deliveries.length !== members.size) {
       throw new VaultError('corrupt');
     }
 
@@ -304,7 +304,7 @@ async function applyMembership(
       rotating = true;
       break;
     case 'rotate': {
-      await verifyRotation(change.deliveries, rotating);
+      await verifyRotation(change.deliveries);
 
       rotating = false;
       break;

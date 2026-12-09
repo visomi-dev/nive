@@ -51,6 +51,7 @@ function render(role: HouseholdDirectory['role']) {
           vaultReady: () => true,
           target: () => ({ tenantId: ownerId, scopeId: memberId }),
           busy: () => false,
+          interactiveBusy: () => false,
           unlockMethod: () => 'passkey-prf',
           privateResource: { membership: () => ({ registry: { phase: 'ready' }, verified: { head } }) },
           changeMembership,

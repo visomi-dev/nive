@@ -199,8 +199,8 @@ export async function openLocalVault(options: {
 
     current();
 
-    if (pinned.generation > binding.key.generation) {
-      throw new VaultError(alternate ? 'primary-required' : 'corrupt');
+    if (alternate && pinned.generation > binding.key.generation) {
+      throw new VaultError('primary-required');
     }
 
     if (alternate) {

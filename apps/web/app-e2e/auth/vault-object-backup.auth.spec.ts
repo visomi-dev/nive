@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import type { BrowserContext, Page, Request } from '@playwright/test';
 import { backupS3Client } from '@visomi-stack/dev-testing/s3';
-import { deviceProofSchema, serializeDataEnvelope, syncWriteSchema, type DataEnvelope } from '@visomi-stack/shared-db';
+import {
+  deviceProofSchema,
+  serializeDataEnvelope,
+  syncPushRequestSchema,
+  type DataEnvelope,
+} from '@visomi-stack/shared-db';
 import { Pool } from 'pg';
 import { io } from 'socket.io-client';
 import { readMailCode } from '@visomi-stack/dev-testing';
@@ -131,7 +136,7 @@ async function rejectLoginOnlyWatch(context: BrowserContext, origin: string) {
       socket.connect();
     });
 
-    expect(result).toBe('subscription_unavailable');
+    expect(result).toBe('device_approval_required');
   } finally {
     socket.disconnect();
   }
@@ -213,8 +218,9 @@ test(
       page.waitForRequest((candidate) => candidate.url().endsWith('/sync/push')),
       context.setOffline(false),
     ]);
-    const uploaded = syncWriteSchema.parse(request.postDataJSON());
+    const uploaded = syncPushRequestSchema.parse(request.postDataJSON());
 
+    expect(uploaded.protocols).toEqual([uploaded.protocol]);
     expect(uploaded.envelope).toEqual(source.pending);
 
     await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
@@ -335,7 +341,7 @@ test(
       await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
       const pullPath = new URL(request.url()).pathname.replace(/\/push$/, '/pull');
-      const loginOnlyStatus = await recipient.evaluate(async (path) => {
+      const loginOnlyPull = await recipient.evaluate(async (path) => {
         const session = await fetch('/api/auth/session');
         const raw: unknown = await session.json();
         const { csrfToken } = raw as { csrfToken: string };
@@ -345,10 +351,12 @@ test(
           body: JSON.stringify({ protocol: 1, head: { cursor: 0, checkpoint: null } }),
         });
 
-        return response.status;
+        const body = await response.json();
+
+        return { status: response.status, body };
       }, pullPath);
 
-      expect(loginOnlyStatus).toBe(403);
+      expect(loginOnlyPull).toEqual({ status: 403, body: { error: 'device_approval_required' } });
 
       await rejectLoginOnlyWatch(recipientContext, workspace.origin);
 

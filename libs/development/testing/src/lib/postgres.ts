@@ -65,10 +65,15 @@ function shutdownFixtures(signal: NodeJS.Signals = 'SIGTERM') {
 }
 
 // Every resource has its own Compose project/volume; developer DATABASE_URL is never consulted.
-export function testPostgres(manifest?: string, app: TestCompose['app'] = 'web-api', signal?: AbortSignal) {
+export function testPostgres(
+  manifest?: string,
+  app: TestCompose['app'] = 'web-api',
+  signal?: AbortSignal,
+  { applyMigrations = true } = {},
+) {
   const controller = new AbortController();
   const startupSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
-  const startup = startTestPostgres(manifest, app, startupSignal);
+  const startup = startTestPostgres(manifest, app, startupSignal, applyMigrations);
   const fixture = {
     signal,
     stop: async () => {
@@ -115,7 +120,12 @@ export function testPostgres(manifest?: string, app: TestCompose['app'] = 'web-a
   return ready;
 }
 
-async function startTestPostgres(manifest: string | undefined, app: TestCompose['app'], signal: AbortSignal) {
+async function startTestPostgres(
+  manifest: string | undefined,
+  app: TestCompose['app'],
+  signal: AbortSignal,
+  applyMigrations: boolean,
+) {
   const temporaryRoot = manifest ? dirname(manifest) : tmpdir();
   let directory: string | undefined;
   let compose: TestCompose | undefined;
@@ -157,14 +167,15 @@ async function startTestPostgres(manifest: string | undefined, app: TestCompose[
 
     const url = `postgresql://visomi_test:synthetic-test-password@127.0.0.1:${match[1]}/visomi_auth_test`;
     const pool = new Pool({ connectionString: url, connectionTimeoutMillis: 1000 });
-    const db = drizzle({ client: pool, logger: false });
 
     try {
       await waitForPostgres(pool, signal);
 
-      await migrate(db, {
-        migrationsFolder: resolve(__dirname, '../../../../../libs/backend/db/src/lib/migrations'),
-      });
+      if (applyMigrations) {
+        await migrate(drizzle({ client: pool, logger: false }), {
+          migrationsFolder: resolve(__dirname, '../../../../../libs/backend/db/src/lib/migrations'),
+        });
+      }
     } finally {
       await pool.end();
     }

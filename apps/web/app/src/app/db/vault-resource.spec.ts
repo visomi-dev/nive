@@ -15,6 +15,7 @@ import {
   nextMembership,
   syncCheckpointMessage,
   type DeviceChallenge,
+  type DeviceAction,
   type DeviceDelivery,
   type MembershipHead,
   type MembershipPayload,
@@ -170,6 +171,9 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
     unit: vi.fn(async (_id: string, objectId: string) =>
       !lostBootstrapReply && objectId === envelope.context.objectId ? envelope : undefined,
     ),
+    revision: vi.fn(async () => 1),
+    pending: vi.fn(async () => undefined),
+    localDraft: vi.fn(async () => undefined),
     pendingEntry: vi.fn<IndexedDbReplicaStorage['pendingEntry']>(async () => undefined),
     close: vi.fn(),
   };
@@ -186,11 +190,15 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
     connect: vi.fn(async () => undefined),
     device: vi.fn(async () => ({
       publicKeys: async () => keys,
-      sign: vi.fn(),
+      sign: vi.fn(async (action: Omit<DeviceAction, 'signature'>) => ({
+        ...action,
+        signature: encodeBytes(new Uint8Array(64)),
+      })),
       ready: true,
       lock: vi.fn(),
     })),
     ready: signal(true),
+    writer: () => ({ begin: vi.fn(), reconcile: vi.fn(async () => undefined) }),
     readEnvelope: vi.fn(async () => undefined),
     readTextEnvelope: vi.fn(async () => 'Synthetic object'),
     clearDisplay: vi.fn(),
@@ -216,6 +224,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
         generation: Math.max(binding.key.generation, generation),
         epoch,
         phase: 'ready',
+        writerAccepted: 0,
         head: lostBootstrapReply ? { cursor: 0, checkpoint: null } : { cursor: 1, checkpoint },
         events: lostBootstrapReply
           ? []
@@ -534,6 +543,7 @@ it.each([{ draft: false, seen: false }, { seen: false }, { draft: true, seen: tr
           deviceId: f.binding.deviceId,
           epoch: 1,
           operationId,
+          target: f.binding.key.scope,
           action: 'sync',
           bodyHash: encodeBytes(new Uint8Array(32)),
           signature: encodeBytes(new Uint8Array(64)),
@@ -555,6 +565,14 @@ it('reports a revision conflict when the synchronized object revision moved', as
   const f = await fixture();
 
   await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await f.resource.synchronize(f.target);
+
+  const pin = (
+    f.storage.commit.mock.lastCall as unknown as [unknown, unknown, Awaited<ReturnType<typeof f.storage.pin>>]
+  )[2];
+
+  f.storage.pin.mockResolvedValue(pin);
 
   await expect(f.resource.save(f.target, 'Stale edit', 0)).rejects.toMatchObject({ code: 'revision-conflict' });
 });

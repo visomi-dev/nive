@@ -36,10 +36,11 @@ checks; consumers own connection cleanup. See the consumer guide for route reuse
 late responses, canceled navigation and encrypted-outbox preservation.
 
 Encrypted exports are bounded batches; restore is atomic into an empty destination
-and remains locked. Restored/user-recovered wrappers exhaust the old generation's
-local write budget and require rotation before new writes. Recovery requires an
-explicit product policy and disposable user-held secret. It is not a password-reset
-or cloud custody capability and does not choose Nive recovery actors.
+and remains locked. A restored wrapper can read after unlock. A synchronized
+writer needs an authenticated pull to reconcile its replica pin and reservation
+counter before sealing or queueing changes. Standalone restored wrappers stay
+read-only. Recovery requires an explicit product policy and disposable user-held
+secret. See the [v1 nonce policy](../../../../docs/architecture/contracts/persistence-v1.md#key-lifecycle-and-nonce-accounting).
 
 Public synthetic vectors use independent Node cipher/KDF/signature APIs and fixed
 RSA decode fixtures. Deliberately public private fixture keys must never protect

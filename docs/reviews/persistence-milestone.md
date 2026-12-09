@@ -391,10 +391,10 @@ are unsupported composition capabilities until implemented with the same checks.
 Current hard budgets include 1 MiB plaintext per crypto unit, a 2 MiB encrypted
 HTTP request/pull-page ceiling, bounded page/roster/challenge counts, per-domain
 scope bytes/units, 100 units/16 MiB per encrypted backup batch, and a local 2^20
-per-generation encryption reservation counter. Restored/recovered wrappers are
-read-only until rotation, preventing an honest restore from resetting that local
-counter. Independent review must settle the global multi-device nonce/accounting
-bound; no unlimited random-nonce safety or measured production throughput is claimed.
+per-generation encryption reservation counter. The VIS-68 follow-up adds
+authenticated writer reconciliation after restore and a server admission
+budget that triggers rotation. The [v1 nonce policy](../architecture/contracts/persistence-v1.md#key-lifecycle-and-nonce-accounting)
+describes the distinction between admitted ciphertext and local invocations.
 
 For review, keep the example off by default and use only synthetic isolated
 resources. Deployment would require reviewed policy/crypto, actual compatible

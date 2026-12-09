@@ -8,6 +8,22 @@ import { expect, test } from 'vitest';
 import { type CiSelection, e2eNxArgs } from './execution';
 
 const cwd = resolve(import.meta.dirname, '../..');
+const stressSelection = {
+  project: 'web-app-e2e',
+  browser: 'auth-firefox',
+  repeatEach: 3,
+  specs: ['apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts'],
+} satisfies CiSelection;
+
+test('passes the auth stress options and quoted spec filter through Nx args', () => {
+  expect(e2eNxArgs(stressSelection)).toEqual([
+    'nx',
+    'run',
+    'web-app-e2e:e2e',
+    '--configuration=auth',
+    String.raw`--args="--fail-on-flaky-tests --project=auth-firefox --repeat-each=3 --retries=0 '/\x61pps\/web\/app\x2de2e\/auth\/configured\x2dvault\x2dreload\.auth\.spec\.ts$'"`,
+  ]);
+});
 
 test.each<CiSelection & { specs: string[] }>([
   { project: 'web-app-e2e', browser: '', specs: ['apps/web/app-e2e/src/auth-links.spec.ts'] },
@@ -29,6 +45,7 @@ test.each<CiSelection & { specs: string[] }>([
     shard: '1/2',
     specs: ['apps/web/app-e2e/auth/access.auth.spec.ts'],
   },
+  stressSelection,
 ])(
   '$project lists only $specs through Nx',
   (selection) => {
@@ -47,19 +64,31 @@ test.each<CiSelection & { specs: string[] }>([
         ],
         {
           cwd,
-          env: { ...process.env, E2E_TELEMETRY_DIR: directory, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath },
+          env: { ...process.env, CI: 'true', E2E_TELEMETRY_DIR: directory, PLAYWRIGHT_JSON_OUTPUT_FILE: reportPath },
           timeout: 30_000,
         },
       );
 
-      const report: { config: { rootDir: string }; suites: { file: string }[] } = JSON.parse(
-        readFileSync(reportPath, 'utf8'),
-      );
+      const report: {
+        config: {
+          rootDir: string;
+          failOnFlakyTests: boolean;
+          projects: { name: string; repeatEach: number; retries: number }[];
+        };
+        suites: { file: string }[];
+      } = JSON.parse(readFileSync(reportPath, 'utf8'));
       const files = report.suites.map(({ file }) =>
         relative(cwd, resolve(report.config.rootDir, file)).split(sep).join('/'),
       );
 
       expect(files.sort()).toEqual([...selection.specs].sort());
+
+      if (selection.repeatEach) {
+        expect(report.config.failOnFlakyTests).toBe(true);
+        expect(report.config.projects).toContainEqual(
+          expect.objectContaining({ name: selection.browser, repeatEach: selection.repeatEach, retries: 0 }),
+        );
+      }
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

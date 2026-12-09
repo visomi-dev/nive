@@ -5,8 +5,10 @@ export type RealtimePublisher = {
   notifySession: (sessionId: string) => Promise<void>;
   notifyUser: (userId: string) => Promise<void>;
   notifyVaultPairing?: (userId: string) => Promise<void>;
-  notifyVault?: (scopeId: string, cursor: number) => Promise<void>;
+  notifyVault?: (scopeId: string, domain: string, cursor: number) => Promise<void>;
 };
+
+export type VaultWatchTarget = { scopeId: string; keyScopeId: string; domain: string };
 
 export type RealtimeRuntime = RealtimePublisher & { close: () => Promise<void> };
 
@@ -20,7 +22,8 @@ const notificationMethods = {
 } as const;
 
 export type RealtimeEvent =
-  { kind: keyof typeof notificationMethods; id: string } | { kind: 'vault'; id: string; cursor: number };
+  | { kind: keyof typeof notificationMethods; id: string }
+  | { kind: 'vault'; id: string; domain: string; cursor: number };
 type Receive = (event: RealtimeEvent) => Promise<void>;
 
 export type RealtimeTransport = {
@@ -35,14 +38,14 @@ export function createRealtimePublisher(transport: RealtimeTransport) {
     notifySession: (id) => transport.publish({ kind: 'session', id }),
     notifyUser: (id) => transport.publish({ kind: 'user', id }),
     notifyVaultPairing: (id) => transport.publish({ kind: 'pairing', id }),
-    notifyVault: (id, cursor) => transport.publish({ kind: 'vault', id, cursor }),
+    notifyVault: (id, domain, cursor) => transport.publish({ kind: 'vault', id, domain, cursor }),
   } satisfies RealtimePublisher;
 }
 
 export function subscribeRealtime(transport: RealtimeTransport, sink: RealtimePublisher): Promise<void> {
   return transport.subscribe(async (event) => {
     if (event.kind === 'vault') {
-      await sink.notifyVault?.(event.id, event.cursor);
+      await sink.notifyVault?.(event.id, event.domain, event.cursor);
     } else {
       await sink[notificationMethods[event.kind]]?.(event.id);
     }

@@ -16,8 +16,28 @@ import { WebCryptoDevices, type DeviceIdentity } from './devices';
 const fixture = JSON.parse(
   readFileSync(new URL('../../../../../../shared/db/fixtures/devices-v1.json', import.meta.url), 'utf8'),
 );
+const history = JSON.parse(
+  readFileSync(new URL('../../../../../../shared/db/fixtures/devices-history-v1.json', import.meta.url), 'utf8'),
+);
 const challenge = deviceChallengeSchema.parse(fixture.challenge);
 const delivery = deviceDeliverySchema.parse(fixture.delivery);
+const deliveries = {
+  enrollment: delivery,
+  current: deviceDeliverySchema.parse(history.delivery),
+  historical: deviceDeliverySchema.parse(history.history[0]),
+};
+const negative = JSON.parse(
+  readFileSync(new URL('../../../../../../shared/db/fixtures/negative-v1.json', import.meta.url), 'utf8'),
+) as {
+  deliveries: {
+    id: string;
+    base: keyof typeof deliveries;
+    expected?: keyof typeof deliveries;
+    overrides?: object;
+    parse: string;
+    open: string;
+  }[];
+};
 const devices = new WebCryptoDevices(webcrypto as unknown as Crypto);
 let identity: DeviceIdentity;
 let ownChallenge: DeviceChallenge;
@@ -32,6 +52,35 @@ beforeAll(async () => {
 });
 
 describe('device possession and contextual delivery', () => {
+  it.each(negative.deliveries)('reports the expected device delivery failures for $id', async (vector) => {
+    const base = deliveries[vector.base];
+    const input = { ...base, ...vector.overrides };
+    const expected = deliveries[vector.expected ?? vector.base].binding;
+    const pkcs8 = Buffer.from(fixture.encryptionPrivatePkcs8, 'base64url');
+    const key = await webcrypto.subtle.importKey('pkcs8', pkcs8, { name: 'RSA-OAEP', hash: 'SHA-256' }, false, [
+      'decrypt',
+    ]);
+
+    expect(deviceDeliverySchema.safeParse(input).success).toBe(vector.parse === 'ok');
+
+    await expect(devices.open(key as unknown as CryptoKey, expected, input)).rejects.toMatchObject({
+      code: vector.open,
+    });
+
+    if (vector.open !== 'integrity-failure') {
+      return;
+    }
+
+    const privateKey = createPrivateKey({ key: pkcs8, format: 'der', type: 'pkcs8' });
+
+    expect(() =>
+      privateDecrypt(
+        { key: privateKey, oaepHash: 'sha256', oaepLabel: Buffer.from(deviceDeliveryLabel(expected), 'utf8') },
+        Buffer.from(input.ciphertext, 'base64url'),
+      ),
+    ).toThrow();
+  });
+
   it('snapshots a transient data key before asynchronous public-key import', async () => {
     const local = new Uint8Array(32).fill(7);
     const pending = devices.seal(local, delivery.binding);
@@ -110,9 +159,6 @@ describe('device possession and contextual delivery', () => {
   });
 
   it('opens the independent Node deliveries for current and historical generations', async () => {
-    const history = JSON.parse(
-      readFileSync(new URL('../../../../../../shared/db/fixtures/devices-history-v1.json', import.meta.url), 'utf8'),
-    );
     const key = await webcrypto.subtle.importKey(
       'pkcs8',
       Buffer.from(fixture.encryptionPrivatePkcs8, 'base64url'),
@@ -120,8 +166,7 @@ describe('device possession and contextual delivery', () => {
       false,
       ['decrypt'],
     );
-    const current = deviceDeliverySchema.parse(history.delivery);
-    const historical = deviceDeliverySchema.parse(history.history[0]);
+    const { current, historical } = deliveries;
 
     for (const [grant, label, hex] of [
       [current, history.currentLabel, history.currentDataKeyHex],
@@ -133,10 +178,6 @@ describe('device possession and contextual delivery', () => {
       expect(Buffer.from(raw).toString('hex')).toBe(hex);
       raw.fill(0);
     }
-
-    await expect(devices.open(key as unknown as CryptoKey, current.binding, historical)).rejects.toMatchObject({
-      code: 'context-mismatch',
-    });
   });
 
   it('verifies independent Node P1363 ECDSA bytes and OAEP label', async () => {

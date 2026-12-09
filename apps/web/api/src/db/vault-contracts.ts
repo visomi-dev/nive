@@ -9,10 +9,13 @@ import {
   membershipRevocationReceiptSchema,
   pairingCodeExchangeSchema,
   pairingCodeMessageSchema,
-  syncWriteSchema,
+  syncPushRequestSchema,
+  syncPushReceiptSchema,
   syncReadSchema,
   syncPageSchema,
   syncHeadSchema,
+  syncRecoverySchema,
+  syncStateProofSchema,
 } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
@@ -192,7 +195,16 @@ export const vaultContracts = {
     operationId: 'vault_sync_pull',
     summary: 'Read a bounded ciphertext event page after a pinned checkpoint',
     request: z.object({ params, body: syncReadSchema }),
-    responses: response(syncPageSchema),
+    responses: response(z.union([syncPageSchema, syncRecoverySchema])),
+  }),
+  checkpoint: defineRoute({
+    ...base,
+    method: 'post',
+    path: `${path}/sync/checkpoint`,
+    operationId: 'vault_sync_checkpoint',
+    summary: 'Publish a signed checkpoint for the current ciphertext state',
+    request: z.object({ params, body: syncStateProofSchema }),
+    responses: response(syncHeadSchema),
   }),
   push: defineRoute({
     ...base,
@@ -200,7 +212,7 @@ export const vaultContracts = {
     path: `${path}/sync/push`,
     operationId: 'vault_sync_push',
     summary: 'Commit signed ciphertext with revision, cursor and generation barriers',
-    request: z.object({ params, body: syncWriteSchema }),
-    responses: response(syncHeadSchema),
+    request: z.object({ params, body: syncPushRequestSchema }),
+    responses: response(z.union([syncPushReceiptSchema, syncHeadSchema])),
   }),
 };

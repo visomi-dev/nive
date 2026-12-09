@@ -20,6 +20,7 @@ import {
   membershipChange,
   readVaultMembership,
   updateVaultMembership,
+  wasBudgetRotated,
   type CheckedMembership,
 } from './example-membership';
 import { ExamplePairingEnrollment } from './example-pairing-enrollment';
@@ -224,6 +225,29 @@ it.each([200, 429])('uses one roster for revoke and rotate when rotation returns
   const revoked = membershipRecordSchema.parse(api.vault.mock.calls[1][1]);
 
   expect(api.vault.mock.calls[2][1]).toMatchObject({ payload: { previous: revoked.next } });
+});
+
+it('rotates an exhausted generation with signed deliveries for the entire current roster', async () => {
+  const { api, vault, path, context, head, refresh } = await fixture(true, 'pin-argon2id');
+  const registry = await updateVaultMembership(
+    api as unknown as DatabaseHttp,
+    path,
+    context,
+    { budgetGeneration: 1 },
+    refresh,
+  );
+  const rotation = membershipRecordSchema.parse(api.vault.mock.calls[1][1]);
+
+  expect(api.vault.mock.calls.map(([request]) => request)).toEqual([`${path}/devices`, `${path}/devices/rotate`]);
+  expect(rotation.payload).toMatchObject({
+    previous: head.pin.checkpoint,
+    key: { generation: 2 },
+    change: { kind: 'rotate', deliveries: expect.arrayContaining([expect.any(Object), expect.any(Object)]) },
+  });
+
+  expect(registry.devices).toHaveLength(2);
+  expect(vault.advanceGeneration).toHaveBeenCalledOnce();
+  expect(wasBudgetRotated({ head, records: registry.membership.records }, 1)).toBe(true);
 });
 
 it('enables confirmation after copying and updates recovery enrollment from one verified roster', async () => {

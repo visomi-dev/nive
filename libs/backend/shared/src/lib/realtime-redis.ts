@@ -7,7 +7,12 @@ const channel = 'visomi-stack:realtime:v1';
 const envelope = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.enum(['device', 'session', 'user']), id: z.string().regex(/^[\w-]{1,128}$/) }),
   z.strictObject({ kind: z.literal('pairing'), id: z.uuid() }),
-  z.strictObject({ kind: z.literal('vault'), id: z.uuid(), cursor: z.number().int().nonnegative().max(2_147_483_647) }),
+  z.strictObject({
+    kind: z.literal('vault'),
+    id: z.uuid(),
+    domain: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
+    cursor: z.number().int().nonnegative().max(2_147_483_647),
+  }),
 ]);
 
 export function createRedisRealtimeTransport(url: string, onError: () => void): RealtimeTransport {

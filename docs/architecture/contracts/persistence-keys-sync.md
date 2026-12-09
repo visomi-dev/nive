@@ -27,14 +27,23 @@ current authorized device's signature, current sharing authority, recipient
 membership/grant, and an individually contextualized encrypted delivery. The
 server validates proof and binding but never constructs or unwraps that delivery.
 
-Sync actions sign the product, domain, key scope and generation, signer device,
-random operation ID, current roster epoch, and SHA-256 of the strictly parsed
-request body without its authorization field. `deviceActionMessage` is the
-signed array encoding. Writes hash
-`{protocol, operationId, expectedRevision, head, envelope}` in that field order.
-Backed pulls and notification subscriptions sign distinct messages bound to the
-session. Epoch and generation mismatches reject replay. The API checks current
-authority under the same tenant lock as the operation.
+Sync actions sign the product, domain, key scope and generation, exact authorized
+target, signer device, operation ID, current roster epoch, and SHA-256 of the
+canonical action body. `deviceActionMessage` defines the version 2 signed array.
+Writes hash `{protocol, operationId, expectedRevision, head, envelope}` in that
+field order. Pulls and notification subscriptions sign distinct messages bound
+to the session. An inherited tenant or group key can serve more than one stream,
+and each proof is valid only for its signed target and domain.
+
+Inline and object-backed storage share the same scope policy, current device,
+and request proof checks. The API rechecks object-backed pulls after fetching
+ciphertext and rechecks each watch before delivering a cursor. Realtime cursors
+are routed by stream target and domain. A zero cursor signals reconciliation for
+the affected membership or target. Pulls may continue during rotation for
+devices that remain current. Pushes and watches require a ready key scope.
+Encrypted key delivery checks the same current recipient status at its key
+scope and returns the current signed membership record containing that
+recipient's encrypted grant.
 
 Recipient fingerprints cover the full enrollment message. Backed Vault
 review links use a single 8-digit code and OPAQUE. The recipient is the OPAQUE
@@ -107,8 +116,8 @@ key scope. Explicit archival reads continue to use their selected historical key
 This requires no local schema migration and does not claim detection after trusted
 local state is erased or lost.
 
-Compacted/expired history continues to return `sync_history_expired`; receiving old
-keys does not reconstruct removed events or authorize resetting a surviving pin.
+Below the compacted floor, an opted-in replica can import [eligible signed state](#authenticated-recovery-after-history-compaction).
+Otherwise the API returns `sync_history_expired`. Historical grants alone cannot replace removed events.
 
 ## Revocation and rotation
 
@@ -295,11 +304,69 @@ does not establish hardware-backed custody on every platform.
 
 ## Transport and conflict behavior
 
-The first storage adapter uses private PostgreSQL JSONB ciphertext, without public
-object URLs or an external bucket. Each authorized target resource has an independent
-cursor/checkpoint stream, even when its key is inherited from a tenant or group.
-The server implements explicit v1 negotiation, bounded units, encrypted records,
-events, snapshots and tombstones. Domain merge is client-owned.
+Inline storage uses private PostgreSQL JSONB ciphertext. With object storage
+configured, Nive Vault resources created directly under a tenant can use
+private S3-compatible storage for canonical envelopes. PostgreSQL stores the
+object references, and the API checks size, digest and generation on server-side
+reads before returning an envelope. Signed object URLs stay on the server.
+Each authorized target has an independent cursor/checkpoint stream, even when
+its key is inherited from a tenant or group. Protocol v1 supports bounded
+encrypted records, events, snapshots and tombstones. Domain merge is client-owned.
+[`BackupPayloads.read`](../../../apps/web/api/src/db/backup-payload.ts),
+[`createPersistenceRouter`](../../../apps/web/api/src/db/router.ts),
+[`syncReadSchema`, `syncWriteSchema` and `syncPageSchema`](../../../libs/shared/db/src/lib/sync-contract.ts).
+
+### Sync protocol negotiation
+
+Both peers currently support only protocol `1` and require a minimum of `1`.
+For `POST …/sync/pull`, the client sends `protocols` with its head and optional
+limit and a current device proof. A singleton request supplies `protocol: 1`
+as an implicit offer.
+The server chooses the highest common version at or above its minimum and
+returns it as `protocol` on the page. The client checks the selection against
+its offer and minimum before using the page. Offers contain 1–16 positive safe
+integers. Order and duplicates have no effect on selection. All pulls sign
+`["pull", offer, cursor, checkpoint, limit, csrf]` using the literal offered
+array or the numeric singleton offer. The ordered optional suffixes for writer
+state and signed state checkpoints are specified in the
+[v1 wire contract](persistence-v1.md#signed-state-checkpoints).
+
+For `POST …/sync/push`, the signed body already contains its `protocol`.
+A negotiated request adds `protocols` as transport metadata outside the signed
+body. The server requires the selected version to equal the signed body’s
+version and verifies the existing device proof before applying the write.
+The negotiated receipt adds the selected `protocol` to the original cursor and
+checkpoint. A legacy push without an offer keeps the original receipt shape and
+implicitly uses v1. The browser offers only the version already signed in its
+pending operation and requires a matching receipt before pulling history.
+The v1 signed body bytes, idempotency fingerprints and data-envelope bytes are
+the same across both request forms. Both forms require device-action framing
+version 2. Existing clients must enroll before pulling, and pending requests
+signed with the previous proof framing cannot be retried as-is. The personal
+runtime continues to use the numeric v1 request form with v2 proofs. On upgrade,
+older stored outbox ciphertext is retained. A replica can acknowledge it if
+authenticated history shows the exact write. Otherwise it requires resolution.
+
+Negotiation errors use HTTP 400.
+
+| Code                        | Condition                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `request_invalid`           | The request shape or version offer is malformed.                                                        |
+| `sync_protocol_unsupported` | The offer contains no common version at or above the server minimum.                                    |
+| `sync_protocol_mismatch`    | The push declares a different protocol from the server’s selection.                                     |
+| `device_proof_invalid`      | The proof does not verify against the canonical action body, including the push protocol or pull offer. |
+
+A missing proof or a device that is absent, frozen, or revoked yields HTTP 403
+`device_approval_required`. A mismatched target, key domain, generation, epoch,
+or operation ID yields HTTP 409 `device_state_conflict`.
+
+For sync protocol v2, first deploy server support for both versions and dispatch each payload
+to its selected version’s schema and handler. Then clients can offer both on
+pull, validate the selection and use it when signing new writes. Keep existing
+outboxes pinned to their signed version. Raise a peer’s minimum only after the
+rollout accounts for clients and pending writes that still need v1.
+
+### Writes and replica state
 
 Writes require current write/delete authority and a current device signature.
 The transaction checks expected object revision, stream cursor, prior checkpoint,
@@ -316,14 +383,14 @@ one IndexedDB transaction. Old pins, invalid revisions and concurrent tab update
 fail atomically. Reopening preserves pins and starts without plaintext/key unlock.
 
 The outbox holds a bounded pending encrypted change per stream. Offline/network
-failure preserves it. Retries use identical bytes. The entry is deleted only after
-the exact envelope appears in authenticated committed history. Conflicts and
-rotation keep the pending copy for an explicit domain rebase with an unlocked key;
-there is no blind overwrite or cloud merge. The explicit `resolve` port can rebase
-a chosen local version against the current authenticated head/revision, or discard
-that exact pending operation. It rejects stale/wrong-operation decisions. The
-example exposes both choices after a conflict and does not choose automatically. Each scope has its own replica/lock
-lifecycle; corruption of one stream does not authorize discarding others.
+failure preserves it. Retries use identical signed bytes. The replica acknowledges a
+write only after its exact envelope appears in authenticated history. To resolve a
+conflict, `resolve` rebases the chosen local version with an unlocked key against the
+current authenticated head and revision, or discards that exact pending operation.
+It rejects stale or wrong-operation decisions. A verified nonce-budget rotation
+allows [automatic rebase of eligible writes](persistence-v1.md#key-lifecycle-and-nonce-accounting).
+Each scope has its own replica and lock lifecycle, so corruption in one stream
+cannot authorize discarding others.
 
 Locally pinned checkpoints detect rollback relative to that surviving state. Total
 loss of all trusted client state cannot prove server freshness. A restored server
@@ -332,21 +399,83 @@ No transparency log, remote attestation or universal rollback protection is clai
 
 Current history consumes the configured byte quota along with current ciphertext.
 Writes append events; explicit owner-only [maintenance](persistence-retention.md)
-compacts aged prefixes while retaining a checkpoint floor and minimal revision
-gravestones. Expired clients fail closed with their pin/outbox preserved. There is
-no automatic expired-history bootstrap or provider backup expiry. Products that
-require fresh-device bootstrap after compaction need a trusted-state recovery path
-before enabling that operation. Notifications/realtime and external object-storage
-adapters remain disabled; polling reads apply current authorization every time.
-Enabling an adapter later requires the same access checks and metadata capture policy.
+compacts aged inline and object-backed prefixes only through the latest valid signed state
+checkpoint. It retains the floor, current units and tombstone revision fences.
+Nive’s object-backed Vault workspaces can
+receive realtime cursor hints after publication. The socket checks current
+session, scope and device authority at subscription and again before each
+delivery. Clients fetch and verify the corresponding history over HTTP.
+An object-backed pull authorizes the session, scope and signed device action,
+then selects a page of immutable references under the tenant lock. The API fetches
+the objects outside the transaction and verifies their size, SHA-256 digest and
+envelope generation. Before returning the complete page, it rechecks the session,
+scope, device and signed epoch under the tenant lock. This final check orders
+disclosure against authority changes. A revocation committed before it denies the
+whole page. A revocation ordered after it applies to subsequent requests and can
+race delivery of the already-authorized response. The page retains its original
+head so an unrelated append during the fetch can be read on a subsequent pull.
 
-Encrypted backup imports remain locked and exhaust the restored local encryption
-counter. User-held recovery does the same. Reads can recover historical content;
-new writes require a fresh generation. No provider backup expiry, physical purge
-or automatic history compaction is implied by these local restore operations.
+An object-backed push commits its staging reservation first, then uploads and
+verifies the immutable object outside the transaction. The publication transaction
+rechecks authority, the signed epoch and generation, the expected head and revision,
+and the live reservation. It commits the reference and receipt and clears the
+reservation atomically. A retry uses the same staged key while its reservation
+is live, or receives the committed receipt. An expired reservation remains charged
+until the abandoned object has been deleted.
 
-Recovery of a data key does not itself grant cloud device-administration authority.
-If every authorized signing identity is lost, a surviving independently encrypted
-custody backup or a product-defined, reviewed recovery authority is required. The
-current synthetic profile chooses neither implicitly. Do not promise full cloud
-write/enrollment recovery from a resource recovery wrapper alone.
+### Authenticated recovery after history compaction
+
+The API requests a checkpoint on a ready pull when a nonempty stream
+lacks one, its membership epoch has changed, or
+the next uncovered event has aged past the retention horizon. A replica signs
+only after reaching the advertised head and reading its committed ciphertext
+and tombstone fences at that pin. The write condition at the API rejects a
+head that has advanced in the meantime. The API keeps one bounded snapshot per
+stream. The response includes the live envelopes, so enrollment and recovery
+must grant the generations needed by both snapshot envelopes and retained events.
+Object-backed snapshots retain references to the live envelopes. Publication
+verifies those envelopes against the signed state before rechecking the head
+and device authority under the tenant lock. Recovery fetches the envelopes
+outside the lock and rechecks authority and the selected proof before delivery.
+The [retention contract](persistence-retention.md#object-backed-history) describes
+when maintenance can reclaim individual keys.
+
+An expired replica verifies the signer against its independently anchored
+membership log. For the current generation, the signer must have been enrolled
+at the stated membership epoch and still be an active device. The replica
+checks the signed scope and head, the complete state digest, all live envelopes
+and its surviving local revision and generation floors. It verifies the next
+pull from that head before atomically committing the snapshot, pulled events,
+tombstone fences and new pin. Pending ciphertext stays in the outbox until the
+user explicitly rebases or discards it.
+
+Where user-held recovery identities are enabled, the signed membership
+log proves that the recovered device was enrolled by a recovery identity.
+After recovery and rotation to a new generation it may import a checkpoint
+from an earlier generation whose signer was active at that checkpoint's signed
+epoch. The recovered device needs its historical data-key grants to open the
+snapshot. With total device loss, **freshness cannot be guaranteed**. The server
+can withhold a newer valid checkpoint or suffix, and the old signature proves
+neither when signing took place nor that the offered head is the latest.
+Compaction requires a checkpoint signed by a device still active in the current
+generation. An expired ordinary replica can wait for a surviving current
+device to refresh an unusable checkpoint after revocation or rotation.
+
+Deploy the server's signed-state support before clients opt in. A legacy client
+still receives `sync_history_expired` below the floor. Floors created before
+deployment need a surviving complete replica to supply a signed state.
+
+[`OpaqueSync.read` and `write`](../../../apps/web/api/src/db/opaque.ts),
+[`createVaultWatch`](../../../apps/web/api/src/db/vault-watch.ts),
+[`attachVaultWatch`](../../../apps/web/realtime/src/vault/watch.ts).
+
+Encrypted backup imports remain locked and mark the restored wrapper read-only.
+An enrolled writer can resume after an authenticated sync verifies history and
+reconciles its reservation counter. User-held recovery grants access to the data
+key separately from signing authority. See the [v1 nonce policy](persistence-v1.md#key-lifecycle-and-nonce-accounting).
+
+A data-key-only wrapper restores decryption access. Cloud device enrollment
+after total signing-device loss requires surviving signing custody or an
+enrolled recovery identity. The inline fixture uses `recovery: none`. Nive’s
+backed Vault enrolls a recovery identity and gives its owner a
+[bearer recovery file](../../vault.md#recovery-revocation-and-deletion).

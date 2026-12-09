@@ -35,6 +35,7 @@ export type Selection = {
 const areaTags = new Set<string>(Object.values(sourceTags).flat());
 const areaEntries = Object.entries(sourceTags);
 const maxTagsPerFile = 3;
+const maxAuthStressSpecs = 4;
 
 function matches(file: string, globs: readonly string[]): boolean {
   return globs.some((glob) => matchesGlob(file, glob));
@@ -291,6 +292,27 @@ export function select(
   evidence?: Evidence,
 ): Selection[] {
   return selectionJobs(planSelection(changedFiles, full, evidence), inventories);
+}
+
+export function authStressJobs(
+  mode: string | undefined,
+  changedFiles: () => readonly string[],
+  authInventory: () => Inventory,
+): Selection[] {
+  if (mode !== 'pull_request') {
+    return [];
+  }
+
+  const changed = new Set(changedFiles().filter((file) => file.endsWith('.auth.spec.ts')));
+
+  if (!changed.size) {
+    return [];
+  }
+
+  const inventory = authInventory();
+  const files = [...new Set(inventory.specs.map(({ file }) => file).filter((file) => changed.has(file)))];
+
+  return select(files.sort().slice(0, maxAuthStressSpecs), [inventory]).filter(({ specs }) => Array.isArray(specs));
 }
 
 function exceedsTagLimit(file: string, tags: ReadonlySet<string>): boolean {

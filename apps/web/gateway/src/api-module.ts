@@ -1,5 +1,5 @@
 import type { BackupObjects, Database } from '@visomi-stack/backend-db';
-import type { MailTransport, RealtimePublisher } from '@visomi-stack/backend-shared';
+import type { MailTransport, RealtimePublisher, VaultWatchTarget } from '@visomi-stack/backend-shared';
 import type { Observability } from '@visomi-stack/web-backend-shared';
 import type { Request, RequestHandler } from 'express';
 import type { Pool } from 'pg';
@@ -16,7 +16,7 @@ export type EmbeddedAuthentication = {
     readSession: RequestHandler;
     readUser: (serialized: unknown) => Promise<string | null>;
     watchExpiration: (sessionId: string, requestId: string) => Promise<number>;
-    watchVault?: (session: { id: string; user: unknown; csrf?: string }, proof: unknown) => Promise<string>;
+    watchVault?: (session: { id: string; user: unknown; csrf?: string }, proof: unknown) => Promise<VaultWatchTarget>;
   };
 };
 export type ApiModule = {

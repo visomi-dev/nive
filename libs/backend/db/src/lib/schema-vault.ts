@@ -18,6 +18,8 @@ import type {
   DeviceProof,
   MembershipRecord,
   PairingCodeExchange,
+  SyncStateProof,
+  SyncStateUnit,
 } from '@visomi-stack/shared-db';
 
 import { memberships, scopes } from './schema-persistence';
@@ -30,6 +32,11 @@ export type VaultObjectReference = {
   generation: number;
 };
 type StoredEnvelope = DataEnvelope | VaultObjectReference;
+export type VaultObjectSnapshotUnit = Omit<SyncStateUnit, 'envelope'> & {
+  envelope: VaultObjectReference | null;
+  bytes: number;
+};
+type VaultObjectSnapshotProof = { proof: SyncStateProof; referencesDigest: string };
 
 export const keyScopes = pgTable(
   'vault_key_scopes',
@@ -41,6 +48,8 @@ export const keyScopes = pgTable(
     epoch: integer('epoch').notNull().default(1),
     phase: text('phase').$type<'ready' | 'rotating'>().notNull().default('ready'),
     membershipHead: text('membership_head'),
+    acceptedWrites: integer('accepted_writes').notNull().default(0),
+    nonceRotationRequired: boolean('nonce_rotation_required').notNull().default(false),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain] }),
@@ -79,6 +88,8 @@ export const opaqueStreams = pgTable(
     checkpoint: text('checkpoint'),
     floorCursor: integer('floor_cursor').notNull().default(0),
     floorCheckpoint: text('floor_checkpoint'),
+    snapshotProof: jsonb('snapshot_proof').$type<SyncStateProof | VaultObjectSnapshotProof>(),
+    snapshotUnits: jsonb('snapshot_units').$type<SyncStateUnit[] | VaultObjectSnapshotUnit[]>(),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain] }),
@@ -91,6 +102,7 @@ export const opaqueStreams = pgTable(
       'vault_stream_floor',
       sql`${t.floorCursor} >= 0 AND ${t.floorCursor} <= ${t.cursor} AND ((${t.floorCursor} = 0 AND ${t.floorCheckpoint} IS NULL) OR (${t.floorCursor} > 0 AND ${t.floorCheckpoint} IS NOT NULL))`,
     ),
+    check('vault_stream_snapshot', sql`(${t.snapshotProof} IS NULL) = (${t.snapshotUnits} IS NULL)`),
   ],
 );
 
@@ -107,6 +119,8 @@ export const keyDevices = pgTable(
     localAgent: boolean('local_agent').notNull().default(false),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     removalRequested: boolean('removal_requested').notNull().default(false),
+    writeGeneration: integer('write_generation').notNull().default(1),
+    acceptedWrites: integer('accepted_writes').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.id] }),
@@ -254,5 +268,20 @@ export const backupStaging = pgTable(
   (t) => [
     foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }),
     check('vault_backup_staging_bytes', sql`${t.bytes} > 0`),
+  ],
+);
+
+/** An object whose original event was compacted. Other references can still keep it live. */
+export const backupReclamation = pgTable(
+  'vault_backup_reclamation',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    domain: text('domain').notNull(),
+    id: uuid('id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.scopeId, t.domain, t.id] }),
+    foreignKey({ columns: [t.tenantId, t.scopeId], foreignColumns: [scopes.tenantId, scopes.id] }).onDelete('cascade'),
   ],
 );

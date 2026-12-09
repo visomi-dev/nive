@@ -1,9 +1,19 @@
-import type { ErrorRequestHandler } from 'express';
+import type { ErrorRequestHandler, Response } from 'express';
 
 import { HttpError } from './http-error';
 
-export const httpErrorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
+// The error handler and observability middleware can come from separate bundles.
+const responseErrorKey = Symbol.for('visomi-stack.http-response-error.v1');
+
+type ErrorTrackedResponse = Response & { [responseErrorKey]?: true };
+
+export function failedAfterHeaders(response: ErrorTrackedResponse): boolean {
+  return response[responseErrorKey] === true;
+}
+
+export const httpErrorHandler: ErrorRequestHandler = (error, _request, response: ErrorTrackedResponse, _next) => {
   if (response.headersSent) {
+    response[responseErrorKey] = true;
     response.destroy();
 
     return;

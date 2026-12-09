@@ -37,6 +37,8 @@ const fixture = {
               span(8, 'http.request', { operation: 'auth.synthetic-private', outcome: 'error' }),
               span(9, 'frontend.flow', { flow: 'synthetic-private', outcome: 'error', duration_ms: 42 }),
               span(10, 'frontend.flow', { flow: 'recovery', outcome: 'error', duration_ms: 42 }, 400, 9),
+              span(11, 'http.request', { operation: 'auth.session.read', outcome: 'cancelled' }),
+              span(12, 'http.request', { operation: 'auth.session.read', outcome: 'unknown' }),
             ],
           },
         ],
@@ -49,7 +51,7 @@ test('aggregates windowed, unique approved spans and formats only approved field
   const result = aggregateTraces([fixture, fixture], { start: 10 });
   const formatted = formatReport(result);
 
-  assert.match(formatted, /operation auth.session.read \| 3 \| 66.7% \| 0 \| 200.0 \| 300.0/);
+  assert.match(formatted, /operation auth.session.read \| 4 \| 50.0% \| 1 \| 100.0 \| 300.0/);
   assert.match(formatted, /flow signin_password \| 2 \| 0.0% \| 1 \| 350.0 \| 900.0/);
   assert.match(formatted, /phase webauthn_result \| 1 \| 0.0% \| 0 \| 33.0 \| 33.0/);
   assert.match(formatted, /signal auth.session.lost \| 1 \| 100.0% \| 0 \| — \| —/);

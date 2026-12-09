@@ -28,13 +28,22 @@ import {
   type Ledger,
 } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household/access';
-import { syncPageSchema, syncReadBody, VaultError, type MembershipHead } from '@visomi-stack/shared-db';
 import {
+  syncPageSchema,
+  syncReadBody,
+  syncStateBody,
+  VaultError,
+  type MembershipHead,
+  type SyncStateMembership,
+} from '@visomi-stack/shared-db';
+import {
+  membershipCrypto,
   replicaId,
   signSyncRequest,
   signSyncWrite,
   SyncReplica,
   validateVaultEnvelope,
+  webCryptoDigest,
 } from '@visomi-stack/web-frontend-db';
 
 import { financeReply, type FinanceQuery } from './finance-protocol';
@@ -50,10 +59,11 @@ export class VaultLedger {
   constructor(
     private readonly storage: FileVaultStorage,
     private readonly custody: RuntimeCustody,
-    head: MembershipHead,
+    membership: SyncStateMembership,
     api: VaultHttp,
     private readonly signal: AbortSignal,
   ) {
+    const { head } = membership;
     const { key } = head;
     const binding = { ...custody.binding, key };
     const path = vaultPath(key);
@@ -61,10 +71,39 @@ export class VaultLedger {
 
     this.objectId = storage.household ? householdLedgerObjectId : personalLedgerObjectId;
     this.id = replicaId(binding.ownerId, key, key.scope);
+    custody.vault.writer.begin(binding);
     this.replica = new SyncReplica(this.id, key, key.scope, {
       store: storage,
-      crypto,
+      digest: webCryptoDigest(crypto),
       minimumEpoch: head.pin.epoch,
+      reconcileWriter: (accepted) => custody.vault.writer.reconcile(accepted, current),
+      checkpoints: {
+        crypto: membershipCrypto(crypto),
+        membership: () => membership,
+        deviceId: binding.deviceId,
+        publish: async (position, stateDigest, lifetime) => {
+          const requestSignal = AbortSignal.any([signal, lifetime]);
+          const proof = { head: position, stateDigest, membershipCheckpoint: head.pin.checkpoint };
+          const authorization = await signSyncRequest(
+            { crypto, binding, custody: custody.device },
+            head.pin.epoch,
+            syncStateBody(proof),
+            () => requestSignal.throwIfAborted(),
+          );
+
+          await api
+            .request(`${path}/sync/checkpoint`, requestSignal, { ...proof, authorization })
+            .catch((error: unknown) => {
+              if (
+                requestSignal.aborted ||
+                !(error instanceof VaultHttpError) ||
+                (error.status !== 409 && error.status !== 429 && error.status < 500)
+              ) {
+                throw error;
+              }
+            });
+        },
+      },
       authenticate: async (envelope) => {
         current();
         validateVaultEnvelope(binding, envelope);
@@ -75,7 +114,13 @@ export class VaultLedger {
       },
       transport: {
         pull: async (position, lifetime) => {
-          const body = { protocol: 1 as const, head: position, limit: 100 };
+          const body = {
+            protocol: 1 as const,
+            head: position,
+            limit: 100,
+            writerState: true as const,
+            signedState: true as const,
+          };
           const authorization = await signSyncRequest(
             { crypto, binding, custody: custody.device },
             head.pin.epoch,
@@ -88,7 +133,7 @@ export class VaultLedger {
             authorization,
           });
 
-          if (storage.household) {
+          if (storage.household && !(response && typeof response === 'object' && 'floor' in response)) {
             const page = syncPageSchema.parse(response);
 
             if (page.phase !== 'ready') {
@@ -306,8 +351,10 @@ export class VaultLedger {
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {
     const { storage, custody, signal, id, objectId } = this;
-    const [pin, before] = await Promise.all([storage.pin(id), storage.unit(id, objectId)]);
-    const revision = before?.context.revision ?? 0;
+    const pin = await this.replica.requireWriter();
+    const revision = await storage.revision(id, objectId);
+
+    await this.replica.requireWriter(pin);
 
     if (expectedRevision !== undefined && (revision !== expectedRevision || pin.epoch !== head.pin.epoch)) {
       throw new Error('sync_conflict');
@@ -340,6 +387,7 @@ export class VaultLedger {
       if (
         error instanceof VaultHttpError &&
         error.status === 409 &&
+        error.code !== 'nonce_budget_exhausted' &&
         (objectId === personalLedgerObjectId || error.code === 'revision_conflict' || error.code === 'sync_conflict')
       ) {
         throw new Error('sync_conflict', { cause: error });
@@ -388,6 +436,12 @@ export class VaultLedger {
 
     if (!pending) {
       return;
+    }
+
+    const needsRebase = await this.storage.requiresRebase(this.id, operationId);
+
+    if (needsRebase) {
+      throw new Error('sync_conflict');
     }
 
     if (

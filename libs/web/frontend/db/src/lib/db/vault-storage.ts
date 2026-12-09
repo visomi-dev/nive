@@ -6,6 +6,8 @@ import {
   wrappingAad,
   VaultError,
   keyDomainId,
+  localEncryptionLimit,
+  type EncryptionReservation,
   type KeyDomain,
   type DataEnvelope,
   type VaultStorage,
@@ -17,18 +19,13 @@ import { deviceCustodyContext } from '../vault/device-custody';
 import { isLocalPasskeyOf, validatePair, type AlternatePair, type LocalPasskeyStorage } from '../vault/local-passkey';
 
 import { VaultDatabase, openDatabase, storageError } from './database';
+import { reconcileKey, reserveKey, storedKeySchema, type StoredKey } from './vault-key-row';
 
-const storedKeySchema = z.strictObject({
-  id: z.string(),
-  envelope: wrappedKeySchema,
-  used: z.number().int().min(0).max(1_048_576),
-});
 const storedUnitSchema = z.strictObject({ id: z.string(), envelope: dataEnvelopeSchema });
 const methodsSchema = z.strictObject({ pin: wrappedKeySchema, passkey: wrappedKeySchema });
 const localPasskeySchema = methodsSchema.extend({ id: z.string() });
 const alternatePairSchema = localPasskeySchema.extend({ custody: methodsSchema });
 
-type StoredKey = z.infer<typeof storedKeySchema>;
 type StoredUnit = z.infer<typeof storedUnitSchema>;
 type LocalPasskey = z.infer<typeof localPasskeySchema>;
 type StoredAlternate = LocalPasskey | z.infer<typeof alternatePairSchema>;
@@ -236,31 +233,23 @@ export class IndexedDbVaultStorage implements VaultStorage {
 
         await this.retireOlderAlternates(result.data.context);
 
-        await this.database.keys.add({ id, envelope: result.data, used: exhausted ? 1_048_576 : 0 });
+        await this.database.keys.add({ id, envelope: result.data, used: exhausted ? localEncryptionLimit : 0 });
       });
     } catch (error) {
       throw storageError(error);
     }
   }
 
-  async reserveEncryption(id: string, limit: number): Promise<void> {
-    if (!Number.isInteger(limit) || limit < 1 || limit > 1_048_576) {
-      throw new VaultError('quota');
-    }
+  async reserveEncryption(id: string, limit: number, writer?: EncryptionReservation): Promise<void> {
+    const reserved = await this.change<StoredKey>('keys', id, (value) => reserveKey(value, id, limit, writer));
 
-    await this.change<StoredKey>('keys', id, (value) => {
-      const parsed = storedKeySchema.safeParse(value);
+    writer?.reserved(reserved.used);
+  }
 
-      if (!parsed.success || parsed.data.id !== id) {
-        throw new VaultError('corrupt');
-      }
+  async reconcileEncryption(id: string, minimum: number): Promise<number> {
+    const key = await this.change<StoredKey>('keys', id, (value) => reconcileKey(value, id, minimum));
 
-      if (parsed.data.used >= limit) {
-        throw new VaultError('quota');
-      }
-
-      return { id, envelope: parsed.data.envelope, used: parsed.data.used + 1 };
-    });
+    return key.used;
   }
 
   async getUnit(id: string): Promise<DataEnvelope | undefined> {
@@ -371,7 +360,7 @@ export class IndexedDbVaultStorage implements VaultStorage {
     key: { id: string; envelope: WrappedKey },
     units: readonly { id: string; envelope: DataEnvelope }[],
   ): Promise<void> {
-    const parsedKey = storedKeySchema.safeParse({ ...key, used: 1_048_576 });
+    const parsedKey = storedKeySchema.safeParse({ ...key, used: localEncryptionLimit, restored: true });
     const parsedUnits = z.array(storedUnitSchema).max(100).safeParse(units);
 
     if (!parsedKey.success || !parsedUnits.success || new Set(units.map((unit) => unit.id)).size !== units.length) {
@@ -614,20 +603,20 @@ export class IndexedDbVaultStorage implements VaultStorage {
     }
   }
 
-  private async change<T>(store: string, id: string, update: (current: T | undefined) => T | undefined): Promise<void> {
+  private async change<T>(store: string, id: string, update: (current: T | undefined) => T): Promise<T> {
     const table = this.database.table<T, string>(store);
 
     try {
-      await this.database.transaction('rw', table, async () => {
+      const updated = await this.database.transaction('rw', table, async () => {
         const current = await table.get(id);
         const next = update(current);
 
-        if (next === undefined) {
-          await table.delete(id);
-        } else {
-          await table.put(next);
-        }
+        await table.put(next);
+
+        return next;
       });
+
+      return updated;
     } catch (error) {
       throw storageError(error);
     }

@@ -129,6 +129,9 @@ test(
     expect(family.objectId).toBe('7fbff843-c5bc-41bd-9800-74f8659ed99e');
     expect(personal.objectId).toBe('8d1d93a7-0c32-4cea-9e21-729ba9e87cc1');
 
+    // Both vault journeys use the same browser request budget. Resume needs a fresh membership check.
+    await waitForRequestWindow();
+
     await navigate('Household');
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible();

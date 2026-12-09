@@ -3,6 +3,7 @@ import {
   vaultUnitId,
   wrappingContextSchema,
   type DataContext,
+  type DataEnvelope,
   type DeliveryBinding,
   type DeviceAction,
   type DeviceChallenge,
@@ -215,6 +216,30 @@ export class DeviceCustody {
     }
   }
 
+  async encryptLocalDraft(objectId: string, bytes: Uint8Array): Promise<DataEnvelope> {
+    const { epoch } = this.active();
+    const envelope = await this.vault.encrypt(this.draftContext(objectId), bytes);
+
+    this.current(epoch);
+
+    return envelope;
+  }
+
+  async decryptLocalDraft(objectId: string, envelope: DataEnvelope): Promise<Uint8Array> {
+    const { epoch } = this.active();
+    const bytes = await this.vault.decrypt(this.draftContext(objectId), envelope);
+
+    try {
+      this.current(epoch);
+
+      return bytes;
+    } catch (error) {
+      bytes.fill(0);
+
+      throw error;
+    }
+  }
+
   lock(): void {
     this.identity = undefined;
     this.epoch++;
@@ -224,6 +249,10 @@ export class DeviceCustody {
   close(): void {
     this.lock();
     this.vault.close();
+  }
+
+  private draftContext(objectId: string): DataContext {
+    return { ...this.context, objectId, schemaVersion: 2 };
   }
 
   private unlockIdentityKey(

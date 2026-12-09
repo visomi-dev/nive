@@ -77,6 +77,18 @@ const messages = new Map<string, () => string>([
   ['context-mismatch', vaultCorrupt],
   ['quota', vaultQuota],
   ['recovery-required', vaultRecovery],
+  ['device-approval-required', vaultRecovery],
+  [
+    'draft-authorization-lost',
+    () =>
+      $localize`:@@vaultDraftAuthorizationLost:This device can no longer sync this vault. Your draft is still stored here and locked.`,
+  ],
+  [
+    'writer-sync-required',
+    () => $localize`:@@vaultWriterSyncRequired:Sync to make changes. You can still read the vault.`,
+  ],
+  ['nonce-budget-exhausted', vaultQuota],
+  ['device_approval_required', vaultRecovery],
   ['unlock-to-update', vaultUnlockToUpdate],
   ['unsupported-prf', vaultNoPrf],
   ['passkey-not-registered', vaultPasskeyNotRegistered],

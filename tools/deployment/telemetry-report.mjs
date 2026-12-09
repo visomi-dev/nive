@@ -94,7 +94,7 @@ function classify(span) {
 
     if (
       isHttpOperation(operation) &&
-      includesValue(['success', 'rejected', 'error'], outcome) &&
+      includesValue(['success', 'rejected', 'cancelled', 'error'], outcome) &&
       duration !== undefined
     ) {
       return { kind: 'operation', name: operation, outcome, durationMs: duration };

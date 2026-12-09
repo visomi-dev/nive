@@ -188,8 +188,8 @@ export class VaultAgent {
       return this.applyReviewed(value, { api, custody, signal }, approve);
     }
 
-    const { head, roster } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, head, api, signal);
+    const { head, records, roster } = await this.refresh(api, custody, signal);
+    const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
 
     this.touch();
 
@@ -235,12 +235,12 @@ export class VaultAgent {
     const api = await VaultHttp.open(this.credentials, this.origin, signal);
     const custody = this.requireCustody(api);
     const load = async () => {
-      const { head } = await this.refresh(api, custody, signal);
-      const replica = new VaultLedger(this.storage, custody, head, api, signal);
+      const membership = await this.refresh(api, custody, signal);
+      const replica = new VaultLedger(this.storage, custody, membership, api, signal);
 
       this.touch();
 
-      return loadHousehold(replica, head, api, custody, signal);
+      return loadHousehold(replica, membership.head, api, custody, signal);
     };
 
     return runHouseholdLedger(value, load, signal, approve);
@@ -264,8 +264,8 @@ export class VaultAgent {
       throw new Error('plan_changed');
     }
 
-    const { head } = await this.refresh(api, custody, signal);
-    const ledger = new VaultLedger(this.storage, custody, head, api, signal);
+    const { head, records } = await this.refresh(api, custody, signal);
+    const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
 
     this.touch();
 
@@ -330,9 +330,9 @@ export class VaultAgent {
 
       await this.storage.setEnrollment(staged);
 
-      const { head } = await this.finishEnrollment(api, custody, staged, signal);
+      const { head, records } = await this.finishEnrollment(api, custody, staged, signal);
 
-      await new VaultLedger(this.storage, custody, head, api, signal).initialize(head);
+      await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
 
       this.activate(api, custody, head.pin.epoch, defaultIdle, signal);
     } catch (error) {
@@ -383,9 +383,9 @@ export class VaultAgent {
 
     try {
       const staged = await requestPairing(api, custody, this.storage, { household: this.household, notify }, signal);
-      const { head } = await this.finishEnrollment(api, custody, staged, signal);
+      const { head, records } = await this.finishEnrollment(api, custody, staged, signal);
 
-      const ledger = new VaultLedger(this.storage, custody, head, api, signal);
+      const ledger = new VaultLedger(this.storage, custody, { head, records }, api, signal);
 
       await (this.household ? ledger.sync() : ledger.read());
 
@@ -417,13 +417,13 @@ export class VaultAgent {
         await custody.vault.unlock(binding);
       }
 
-      const { head, roster } = await this.finishEnrollment(api, custody, enrollment, signal);
+      const { head, records, roster } = await this.finishEnrollment(api, custody, enrollment, signal);
 
       // A process can stop after membership reaches the server and before the empty ledger write.
       if (this.household) {
-        await new VaultLedger(this.storage, custody, head, api, signal).sync();
+        await new VaultLedger(this.storage, custody, { head, records }, api, signal).sync();
       } else if (enrollment.initializing || roster.membership.records[0]?.payload.signer === binding.deviceId) {
-        await new VaultLedger(this.storage, custody, head, api, signal).initialize(head);
+        await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
       }
 
       this.activate(api, custody, head.pin.epoch, milliseconds, signal);
@@ -488,9 +488,9 @@ export class VaultAgent {
       throw new VaultError('corrupt');
     }
 
-    const head = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
+    const verified = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
 
-    return { roster, head };
+    return { roster, ...verified };
   }
 
   private async refresh(api: VaultHttp, custody: RuntimeCustody, signal: AbortSignal) {
@@ -505,9 +505,9 @@ export class VaultAgent {
       throw new VaultError('corrupt');
     }
 
-    const head = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
+    const verified = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
 
-    return { head, roster };
+    return { roster, ...verified };
   }
 
   private requireEnrollment(api: VaultHttp) {
@@ -589,10 +589,10 @@ export class VaultAgent {
 
       try {
         const fresh = await VaultHttp.open(this.credentials, this.origin, lifetime);
-        const { head } = await this.refresh(fresh, custody, lifetime);
+        const { head, records } = await this.refresh(fresh, custody, lifetime);
 
         if (this.household) {
-          await new VaultLedger(this.storage, custody, head, fresh, lifetime).sync();
+          await new VaultLedger(this.storage, custody, { head, records }, fresh, lifetime).sync();
         }
 
         lifetime.throwIfAborted();
