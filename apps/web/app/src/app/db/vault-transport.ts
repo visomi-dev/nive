@@ -24,12 +24,12 @@ import {
   type ReplicaTransport,
 } from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
-import { firstValueFrom, fromEvent, takeUntil, timer } from 'rxjs';
 
 import type { Session } from '../auth/session/session';
 import type { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
+import { retryVaultRequest } from '../shared/db/vault-retry';
 
 import { type VaultTarget, validateVaultEnvelope } from './vault-contracts';
 import type { VaultResource } from './vault-resource';
@@ -208,7 +208,8 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
       const authorization = await signedSyncAction(options, registry, (csrf) => syncReadBody(body, csrf), signal);
       const request = { ...body, authorization };
 
-      const response = await retryRestore(() => api.vault(`${path}/sync/pull`, request, signal), signal);
+      // Stay inside the pull so verified pages remain available for the replica's atomic commit.
+      const response = await retryVaultRequest(() => api.vault(`${path}/sync/pull`, request, signal), signal);
 
       requireSyncProtocol(response, supported);
 
@@ -219,7 +220,10 @@ function vaultTransport(options: TransportOptions): ReplicaTransport {
 
       // The outbox already binds its version in the signature. Offer that version for this retry.
       const protocols = [value.protocol];
-      const response = await api.vault(`${path}/sync/push`, { ...value, protocols }, signal).catch((error: unknown) => {
+      const response = await retryVaultRequest(
+        () => api.vault(`${path}/sync/push`, { ...value, protocols }, signal),
+        signal,
+      ).catch((error: unknown) => {
         if (
           error instanceof HttpErrorResponse &&
           error.status === 409 &&
@@ -295,31 +299,6 @@ async function signedSyncAction(
   const csrf = await session.token();
 
   return signSyncRequest({ crypto, binding, custody }, registry.epoch, body(csrf), () => signal.throwIfAborted());
-}
-
-async function retryRestore(request: () => Promise<unknown>, signal: AbortSignal): Promise<unknown> {
-  // Stay inside this pull so the replica can retain verified pages until its atomic commit.
-  for (let attempt = 0; ; attempt++) {
-    signal.throwIfAborted();
-
-    try {
-      const value = await request();
-
-      return value;
-    } catch (error) {
-      if (!(error instanceof HttpErrorResponse) || error.status !== 429 || attempt === 2) {
-        throw error;
-      }
-
-      signal.throwIfAborted();
-      const seconds = Number(error.headers.get('Retry-After'));
-      const wait = seconds > 0 && seconds <= 60 ? Math.ceil(seconds) : 60;
-
-      await firstValueFrom(timer(wait * 1000).pipe(takeUntil(fromEvent(signal, 'abort'))), {
-        defaultValue: undefined,
-      });
-    }
-  }
 }
 
 export async function readLocalObject(storage: IndexedDbReplicaStorage, id: string, objectId: string) {

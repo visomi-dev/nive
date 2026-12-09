@@ -462,9 +462,13 @@ function workspace(harness: RouterTestingHarness) {
 async function navigate(harness: RouterTestingHarness, target: VaultTarget) {
   await harness.navigateByUrl(url(target));
 
+  const page = workspace(harness);
+
+  await vi.waitFor(() => expect(page.loading()).toBe(false));
+
   await harness.fixture.whenStable();
 
-  return workspace(harness);
+  return page;
 }
 
 it('invalidates the selected view synchronously before a pending guard resolves or change detection runs', async () => {

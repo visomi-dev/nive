@@ -15,6 +15,7 @@ import { Session, localVaultOwner } from '../auth/session/session';
 import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
+import { retryVaultRequest } from '../shared/db/vault-retry';
 
 import {
   vaultLocalKey,
@@ -310,7 +311,10 @@ export class VaultWorkspaces {
         query.set('after', after);
       }
 
-      const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+      const raw = await retryVaultRequest(
+        () => this.api.vault(`/workspaces?${query}`, undefined, abortSignal),
+        abortSignal,
+      );
       const page = exampleVaultWorkspacePageSchema.parse(raw);
 
       for (const item of page.items) {

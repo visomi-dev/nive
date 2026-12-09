@@ -161,7 +161,7 @@ export const sourceTags = {
   'apps/web/app/src/app/db/{example-membership*,vault-resource*,vault-profile,vault-workspaces*,vault-workspace*,example-pin-reload*,example-route*}.ts':
     vaultTags,
   'apps/web/app/src/app/shared/db/database*.ts': vaultTags,
-  'apps/web/app/src/app/shared/db/http.ts': [...vaultTags],
+  'apps/web/app/src/app/shared/db/{http,vault-retry}.ts': [...vaultTags],
   'apps/web/app/src/app/shared/vault/{local-alternate,unlock-capabilities*}.ts': [
     '@unlock-methods',
     '@vault-setup',

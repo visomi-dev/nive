@@ -5,7 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
-import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
+import { VaultError, wrappingAad, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 
 import { BrowserTelemetry, activityFailure, measureFlow } from '../observability/browser-telemetry';
 import { vaultCeremony, vaultPhase, type VaultCeremony } from '../observability/vault-activity';
@@ -15,6 +15,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { ClientDatabase } from '../shared/db/database';
 import { VaultSession } from '../shared/vault/vault-session';
 import { openLocalVault } from '../shared/vault/local-unlock';
+import { isTransientVaultFailure } from '../shared/db/vault-retry';
 
 import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
 import type { VaultTarget } from './vault-contracts';
@@ -63,6 +64,9 @@ type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerI
   ceremony?: VaultCeremony;
 };
 type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method'] };
+
+const personalMembershipFreshFor = 10_000;
+const personalMembership = new WeakMap<AbortSignal, { binding: string; access: VaultAccessView; checkedAt: number }>();
 
 /** Vault consumer of the common protocol. The manifest is fixed in code. */
 @Service({ autoProvided: false })
@@ -389,13 +393,17 @@ export class VaultResource {
       await this.restoreLocal(target, rpId, { ownerId: binding.ownerId, abortSignal });
 
       if (!deferServer) {
-        await this.refreshOnOpen(target);
+        const reused = await this.reusePersonalMembership(target);
+
+        if (!reused) {
+          await this.refreshOnOpen(target);
+        }
       }
     } catch (error) {
       if (!abortSignal.aborted && this.firstSync === firstSync) {
         this.finishFirstSync(activityFailure(error, abortSignal));
 
-        if (this.onlineHousehold) {
+        if (this.onlineHousehold && !isTransientVaultFailure(error)) {
           this.close();
           this.vault.release();
         }
@@ -646,7 +654,7 @@ export class VaultResource {
       if (!abortSignal.aborted && this.firstSync === firstSync) {
         this.finishFirstSync(activityFailure(error, abortSignal));
 
-        if (this.onlineHousehold) {
+        if (this.onlineHousehold && !isTransientVaultFailure(error)) {
           this.close();
           this.vault.release();
         }
@@ -791,9 +799,44 @@ export class VaultResource {
     }, Boolean(retained));
   }
 
+  private async reusePersonalMembership(target: VaultTarget): Promise<boolean> {
+    if (!this.offlinePersonal) {
+      return false;
+    }
+
+    const { binding, id, storage, signal: abortSignal } = this.active(target);
+    const cached = personalMembership.get(this.session.cancellation());
+
+    if (cached?.binding !== wrappingAad(binding) || Date.now() - cached.checkedAt >= personalMembershipFreshFor) {
+      return false;
+    }
+
+    const pin = await storage.membershipPin(id);
+
+    this.current(abortSignal);
+
+    const { epoch, checkpoint } = cached.access.verified.head.pin;
+
+    if (pin?.epoch !== epoch || pin.checkpoint !== checkpoint) {
+      return false;
+    }
+
+    // Personal already permits local reads. Its first sync still checks server access with signed device proof.
+    this.membershipState.set(cached.access);
+    this.openingRegistry = cached.access.registry;
+
+    return true;
+  }
+
   private async refreshMembership(target: VaultTarget, committed?: CheckedMembership, allowPasskey = false) {
     this.openingRegistry = undefined;
     const { binding, storage, id, signal: abortSignal, custody } = this.active(target);
+    const session = this.session.cancellation();
+
+    if (this.offlinePersonal) {
+      personalMembership.delete(session);
+    }
+
     const path = vaultPrivatePath(target);
     const access = await readVaultMembership(
       this.api,
@@ -869,8 +912,14 @@ export class VaultResource {
       this.selectReplica(path, access.binding, custody, storage, registry.epoch);
     }
 
-    this.membershipState.set({ registry, verified, deviceId: access.binding.deviceId });
+    const current = { registry, verified, deviceId: access.binding.deviceId };
+
+    this.membershipState.set(current);
     this.generationUpdateState.set(false);
+
+    if (this.offlinePersonal && registry.phase === 'ready') {
+      personalMembership.set(session, { binding: wrappingAad(access.binding), access: current, checkedAt: Date.now() });
+    }
 
     return { registry, verified };
   }

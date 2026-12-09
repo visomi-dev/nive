@@ -1,10 +1,15 @@
 import { DOCUMENT } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Service, inject } from '@angular/core';
-import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
+import { firstValueFrom, fromEvent, takeUntil, timeout, TimeoutError } from 'rxjs';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { Session } from '../../auth/session/session';
+
+import { retryAfter, waitForVaultRetry } from './vault-retry';
+
+// Route providers are recreated during navigation. The server budget is shared across those routes.
+const cooldown = new WeakMap<AbortSignal, number>();
 
 /** Same-origin, non-transferable persistence calls; the existing interceptor supplies CSRF on mutations. */
 @Service({ autoProvided: false })
@@ -36,12 +41,9 @@ export class DatabaseHttp {
     current.addEventListener('abort', cancel, { once: true });
     signal?.addEventListener('abort', cancel, { once: true });
     const removeDestroy = this.destroyRef.onDestroy(cancel);
-    const timeout = setTimeout(cancel, 15_000);
 
     try {
-      const url = `/api/vault${path}`;
-      const request = this.http.request<unknown>(method, url, { body, transferCache: false });
-      const result = await firstValueFrom(request.pipe(takeUntil(fromEvent(controller.signal, 'abort'))));
+      const result = await this.request(path, method, body, current, controller.signal);
 
       if (
         controller.signal.aborted ||
@@ -54,12 +56,44 @@ export class DatabaseHttp {
 
       return result;
     } finally {
-      clearTimeout(timeout);
       current.removeEventListener('abort', cancel);
       signal?.removeEventListener('abort', cancel);
       removeDestroy();
     }
   }
+
+  private async request(path: string, method: string, body: unknown, session: AbortSignal, signal: AbortSignal) {
+    for (let delay = remainingCooldown(session); delay > 0; delay = remainingCooldown(session)) {
+      await waitForVaultRetry(delay, signal);
+    }
+
+    signal.throwIfAborted();
+    const request = this.http.request<unknown>(method, `/api/vault${path}`, { body, transferCache: false });
+
+    try {
+      const result = await firstValueFrom(
+        request.pipe(timeout({ first: 15_000 }), takeUntil(fromEvent(signal, 'abort'))),
+      );
+
+      return result;
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 429 && !session.aborted) {
+        const until = Date.now() + retryAfter(error);
+
+        cooldown.set(session, Math.max(cooldown.get(session) ?? 0, until));
+      }
+
+      if (error instanceof TimeoutError) {
+        return Promise.reject(new HttpErrorResponse({ status: 0 }));
+      }
+
+      throw error;
+    }
+  }
+}
+
+function remainingCooldown(session: AbortSignal): number {
+  return (cooldown.get(session) ?? 0) - Date.now();
 }
 
 function validPath(path: string): boolean {

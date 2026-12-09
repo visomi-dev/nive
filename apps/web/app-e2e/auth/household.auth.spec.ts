@@ -7,13 +7,14 @@ test(
   'creates Household first and keeps both encrypted ledgers in their own vaults',
   { tag: ['@household', '@personal'] },
   async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const expense = 'Synthetic shared groceries';
     const contribution = 'Synthetic household transfer';
     const account = 'Synthetic personal cash';
     const movement = 'Synthetic personal purchase';
     const familyPin = '048261';
     const personalPin = '072461';
+    const recoveryTimeout = 70_000;
 
     const navigate = (name: string) =>
       page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name, exact: true }).click();
@@ -129,12 +130,9 @@ test(
     expect(family.objectId).toBe('7fbff843-c5bc-41bd-9800-74f8659ed99e');
     expect(personal.objectId).toBe('8d1d93a7-0c32-4cea-9e21-729ba9e87cc1');
 
-    // Both vault journeys use the same browser request budget. Resume needs a fresh membership check.
-    await waitForRequestWindow();
-
     await navigate('Household');
 
-    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+    await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
     await expect(page.getByText(account, { exact: false })).toHaveCount(0);
 
@@ -151,6 +149,7 @@ test(
 
       await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
     } finally {
+      // The offline scenario deliberately locks the vault. Reserve a fresh budget for that explicit PIN unlock.
       await waitForRequestWindow();
 
       await page.context().setOffline(false);
@@ -159,5 +158,73 @@ test(
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await navigate('Personal finances');
+
+    await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
+
+    await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    const membership = '**/api/vault/tenants/*/scopes/*/domains/private-resources/devices';
+
+    await page.route(
+      membership,
+      async (route) => {
+        // Use the browser context's synthetic address and session for the real Vault limit.
+        const status = await page.evaluate(async () => {
+          for (let request = 0; request <= 60; request++) {
+            const response = await fetch('/api/vault/workspaces', { cache: 'no-store' });
+
+            if (!response.ok) {
+              return response.status;
+            }
+          }
+
+          return 200;
+        });
+
+        expect(status).toBe(429);
+
+        await route.continue();
+      },
+      { times: 1 },
+    );
+
+    // Catch even a PIN form that appears and disappears between assertions.
+    const pinObserver = await page.evaluateHandle(() => {
+      const state = { shown: false };
+      const observer = new MutationObserver(() => {
+        state.shown ||= document.querySelector('#vault-pin') !== null;
+      });
+
+      observer.observe(document.body, { childList: true, subtree: true });
+
+      return state;
+    });
+    const limited = page.waitForResponse(
+      (response) => response.url().endsWith('/domains/private-resources/devices') && response.status() === 429,
+    );
+
+    await navigate('Household');
+
+    const response = await limited;
+
+    expect(response.headers()['retry-after']).toBe('60');
+
+    await expect(vaultSync(page)).toHaveText('Syncing Vault…');
+
+    await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
+
+    await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    const pin = await pinObserver.jsonValue();
+
+    expect(pin.shown).toBe(false);
   },
 );
