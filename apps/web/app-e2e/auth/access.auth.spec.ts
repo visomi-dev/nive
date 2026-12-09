@@ -56,7 +56,7 @@ test(
 
       await expect(navigation).toHaveCount(1);
 
-      for (const name of ['Home', 'Personal finances', 'Vault']) {
+      for (const name of ['Home', 'Personal finances', 'Household', 'Vault']) {
         await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
       }
 

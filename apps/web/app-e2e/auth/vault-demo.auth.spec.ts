@@ -60,7 +60,7 @@ test(
 
     await expect(primary.getByRole('link').last()).toHaveText('Vault');
 
-    await expect(primary.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Vault']);
+    await expect(primary.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
 
     await primary.getByRole('link', { name: 'Vault', exact: true }).click();
 

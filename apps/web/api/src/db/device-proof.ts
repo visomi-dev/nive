@@ -1,15 +1,34 @@
-import { createHash, createPublicKey, verify } from 'node:crypto';
+import { createHash, createPublicKey, randomBytes, randomUUID, verify } from 'node:crypto';
 
 import {
   deviceActionMessage,
   deviceProofMessage,
   type DeviceAction,
+  type DeviceChallenge,
   type DeviceProof,
+  type KeyDomain,
   type MembershipCrypto,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 
 export const publicHash = (value: string) => createHash('sha256').update(value).digest('base64url');
+
+export function enrollmentChallenge(
+  key: KeyDomain,
+  ownerId: string,
+  device: Pick<DeviceChallenge, 'deviceId' | 'keys'>,
+): DeviceChallenge {
+  return {
+    ...device,
+    format: 'visomi.device-enrollment',
+    version: 1,
+    key,
+    ownerId,
+    requestId: randomUUID(),
+    challenge: randomBytes(32).toString('base64url'),
+    expiresAt: new Date(Date.now() + 300_000).toISOString(),
+  };
+}
 
 export const membershipCrypto: MembershipCrypto = {
   digest: (message) => Promise.resolve(publicHash(message)),

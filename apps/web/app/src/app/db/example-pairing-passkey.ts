@@ -16,7 +16,7 @@ export class ExamplePairingPasskey {
 
   constructor(
     private readonly view: Window,
-    private readonly waiting: (prompted: boolean) => void,
+    private readonly waiting: (prompted: boolean) => void = () => undefined,
   ) {}
 
   continue(): void {

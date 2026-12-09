@@ -28,6 +28,7 @@ const vaultTags = [
   '@sync',
   '@backup',
   '@unlock-methods',
+  '@household',
   '@personal',
   '@personal-import',
   '@runtime',
@@ -68,6 +69,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': ['@personal', '@sync', '@session', '@i18n'],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
+  'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
 };
 
 const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-agent', '@pairing'] as const;
@@ -75,17 +77,24 @@ const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-
 export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
+  'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/personal-runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
+  'apps/personal-runtime/src/household-*.ts': ['@household', '@runtime'],
+  'apps/personal-runtime/src/household.spec.ts': ['@household', '@runtime'],
+  'apps/personal-runtime/src/vault-protocol.ts': ['@household', '@runtime'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/src/app/finance/personal/budgets/**': ['@personal'],
+  'apps/web/app/src/app/finance/personal/shopping/**': ['@personal'],
+  'apps/web/app/src/app/finance/personal/today/**': ['@personal'],
   'apps/web/app/src/app/finance/personal/{accounts,movements,movement-history}/**': [
     '@personal',
     '@personal-import',
     '@onboarding-agent',
     '@pairing',
   ],
+  'apps/web/app/src/app/finance/personal/movements/movements.{ts,html}': ['@household'],
   'apps/web/app/src/app/finance/personal/{personal*,ledger-*,manual-ledger*}': personalTags,
   'apps/web/app/src/app/vault/**': vaultTags,
   'apps/web/app/src/app/home/**': ['@shell', '@welcome', ...personalTags],
@@ -102,6 +111,9 @@ export const sourceTags = {
     '@google',
   ],
   'libs/shared/finance/**': personalTags,
+  'libs/shared/household/**': ['@household'],
+  'apps/web/app/src/app/household/**': ['@household'],
+  'apps/web/api/src/household/**': ['@household'],
 
   'apps/web/app/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
   'apps/web/app/src/app/auth/passkeys/sign-up/**': ['@sign-up'],
@@ -183,10 +195,16 @@ export const sourceTags = {
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
-  'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery'],
+  'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,vault-access*,vault-contracts,vault-router}.ts':
     vaultTags,
-  'apps/web/api/src/db/{opaque,sync-device,vault-watch}.ts': ['@sync', '@backup', '@pairing', '@recovery'],
+  'apps/web/api/src/db/{opaque,sync-device,vault-watch}.ts': [
+    '@sync',
+    '@backup',
+    '@pairing',
+    '@recovery',
+    '@household',
+  ],
   'apps/web/api/src/db/{records,operation-time}.ts': ['@sync', '@pairing', '@recovery', '@backup'],
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
   'apps/web/gateway/src/*': ['@gateway'],

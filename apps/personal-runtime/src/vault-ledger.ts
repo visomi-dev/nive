@@ -8,11 +8,14 @@ import {
   changePlanDigest,
   changePlanSummary,
   classifyFinanceChange,
+  dailySummary,
   importPlanDigest,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
   proposeCarryovers,
+  shoppingListsView,
+  shoppingSuggestions,
   summarize,
   stageVaultImport,
   emptyLedger,
@@ -24,7 +27,8 @@ import {
   type ImportPlan,
   type Ledger,
 } from '@nive/finance';
-import { syncReadBody, VaultError, type MembershipHead } from '@visomi-stack/shared-db';
+import { householdLedgerObjectId } from '@nive/household/access';
+import { syncPageSchema, syncReadBody, VaultError, type MembershipHead } from '@visomi-stack/shared-db';
 import {
   replicaId,
   signSyncRequest,
@@ -41,6 +45,7 @@ import type { FileVaultStorage } from './vault-storage';
 export class VaultLedger {
   private readonly replica: SyncReplica;
   private readonly id: string;
+  private readonly objectId: string;
 
   constructor(
     private readonly storage: FileVaultStorage,
@@ -49,12 +54,13 @@ export class VaultLedger {
     api: VaultHttp,
     private readonly signal: AbortSignal,
   ) {
-    const { key, ownerId } = head;
+    const { key } = head;
     const binding = { ...custody.binding, key };
     const path = vaultPath(key);
     const current = () => signal.throwIfAborted();
 
-    this.id = replicaId(ownerId, key, key.scope);
+    this.objectId = storage.household ? householdLedgerObjectId : personalLedgerObjectId;
+    this.id = replicaId(binding.ownerId, key, key.scope);
     this.replica = new SyncReplica(this.id, key, key.scope, {
       store: storage,
       crypto,
@@ -77,14 +83,27 @@ export class VaultLedger {
             current,
           );
 
-          return api.request(`${path}/sync/pull`, AbortSignal.any([signal, lifetime]), { ...body, authorization });
+          const response = await api.request(`${path}/sync/pull`, AbortSignal.any([signal, lifetime]), {
+            ...body,
+            authorization,
+          });
+
+          if (storage.household) {
+            const page = syncPageSchema.parse(response);
+
+            if (page.phase !== 'ready') {
+              throw new Error('rotation_pending');
+            }
+          }
+
+          return response;
         },
         push: (value, lifetime) => api.request(`${path}/sync/push`, AbortSignal.any([signal, lifetime]), value),
       },
     });
   }
 
-  async read(): Promise<Ledger | undefined> {
+  async sync(): Promise<void> {
     this.signal.throwIfAborted();
 
     await this.replica.pull(true);
@@ -94,8 +113,18 @@ export class VaultLedger {
     if (pending) {
       await this.reconcilePending(pending.operationId);
     }
+  }
 
-    const envelope = await this.storage.unit(this.id, personalLedgerObjectId);
+  async read(): Promise<Ledger | undefined> {
+    const saved = await this.readObject();
+
+    return saved && ledgerSchema.parse(saved.value);
+  }
+
+  async readObject(): Promise<{ revision: number; value: unknown } | undefined> {
+    await this.sync();
+
+    const envelope = await this.storage.unit(this.id, this.objectId);
 
     if (!envelope || envelope.context.kind === 'tombstone') {
       return undefined;
@@ -106,7 +135,10 @@ export class VaultLedger {
     try {
       this.signal.throwIfAborted();
 
-      return ledgerSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+      return {
+        revision: envelope.context.revision,
+        value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown,
+      };
     } finally {
       bytes.fill(0);
     }
@@ -187,6 +219,22 @@ export class VaultLedger {
           status: 'ok',
           data: { summary: summarize(ledger, query.month ?? localCalendarDate(new Date()).slice(0, 7)) },
         });
+      case 'daily-summary': {
+        const summary = await dailySummary(ledger, localCalendarDate(new Date()));
+
+        return financeReply.parse({
+          status: 'ok',
+          data: { dailySummary: summary },
+        });
+      }
+      case 'shopping':
+        return financeReply.parse({
+          status: 'ok',
+          data: {
+            shoppingLists: shoppingListsView(ledger, localCalendarDate(new Date())),
+            suggestions: shoppingSuggestions(ledger, query.prefix),
+          },
+        });
     }
   }
 
@@ -213,9 +261,7 @@ export class VaultLedger {
 
     const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);
 
-    if (applied.ledger !== ledger) {
-      await this.write(head, applied.ledger);
-    }
+    await this.write(head, applied.ledger);
 
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
@@ -256,6 +302,53 @@ export class VaultLedger {
     await this.write(head, staged.ledger);
 
     return { status: plan.receiptOnly ? 'already_applied' : 'applied' };
+  }
+
+  async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {
+    const { storage, custody, signal, id, objectId } = this;
+    const [pin, before] = await Promise.all([storage.pin(id), storage.unit(id, objectId)]);
+    const revision = before?.context.revision ?? 0;
+
+    if (expectedRevision !== undefined && (revision !== expectedRevision || pin.epoch !== head.pin.epoch)) {
+      throw new Error('sync_conflict');
+    }
+
+    const binding = { ...custody.binding, key: head.key };
+    const current = () => signal.throwIfAborted();
+    const plaintext = new TextEncoder().encode(JSON.stringify(ledger));
+
+    try {
+      current();
+      const envelope = await custody.vault.encrypt(
+        {
+          key: head.key,
+          target: head.key.scope,
+          objectId,
+          schemaVersion: 1,
+          revision: revision + 1,
+          kind: 'record',
+          previousCheckpoint: pin.checkpoint,
+        },
+        plaintext,
+      );
+      const value = await signSyncWrite(crypto, binding, custody.device, pin, { envelope, current });
+
+      await this.replica.enqueue(value, current);
+
+      await this.replica.flush(true);
+    } catch (error) {
+      if (
+        error instanceof VaultHttpError &&
+        error.status === 409 &&
+        (objectId === personalLedgerObjectId || error.code === 'revision_conflict' || error.code === 'sync_conflict')
+      ) {
+        throw new Error('sync_conflict', { cause: error });
+      }
+
+      throw error;
+    } finally {
+      plaintext.fill(0);
+    }
   }
 
   private async stageImport(batch: ImportBatch) {
@@ -320,39 +413,6 @@ export class VaultLedger {
   }
 
   private async write(head: MembershipHead, ledger: Ledger) {
-    const { storage, custody, signal, id } = this;
-    const [pin, before] = await Promise.all([storage.pin(id), storage.unit(id, personalLedgerObjectId)]);
-    const binding = { ...custody.binding, key: head.key };
-    const current = () => signal.throwIfAborted();
-    const plaintext = new TextEncoder().encode(JSON.stringify(ledger));
-
-    try {
-      current();
-      const envelope = await custody.vault.encrypt(
-        {
-          key: head.key,
-          target: head.key.scope,
-          objectId: personalLedgerObjectId,
-          schemaVersion: 1,
-          revision: (before?.context.revision ?? 0) + 1,
-          kind: 'record',
-          previousCheckpoint: pin.checkpoint,
-        },
-        plaintext,
-      );
-      const value = await signSyncWrite(crypto, binding, custody.device, pin, { envelope, current });
-
-      await this.replica.enqueue(value, current);
-
-      await this.replica.flush(true);
-    } catch (error) {
-      if (error instanceof VaultHttpError && error.status === 409) {
-        throw new Error('sync_conflict', { cause: error });
-      }
-
-      throw error;
-    } finally {
-      plaintext.fill(0);
-    }
+    return this.writeObject(head, ledger);
   }
 }

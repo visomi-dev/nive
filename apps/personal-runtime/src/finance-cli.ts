@@ -12,12 +12,20 @@ import {
   serializeChangePlan,
   serializeImportPlan,
   type ChangePlan,
+  type DailySummary,
   type ImportPlan,
 } from '@nive/finance';
 import { z } from 'zod';
 
 import { financeFailure, financeInput, InvalidFinanceInput } from './finance-errors';
-import { financePlan, financeQuery, writeFinanceCommand, type FinanceQuery } from './finance-protocol';
+import {
+  financePlan,
+  financeQuery,
+  writeFinanceCommand,
+  type financeData,
+  type FinanceQuery,
+} from './finance-protocol';
+import { formatShopping, shoppingWriteOperation } from './shopping-cli';
 import { requireTerminal } from './terminal';
 import { readPlan, reviewVaultPlan } from './vault-cli';
 import { approveReviewedPlan, callVault } from './vault-socket';
@@ -45,23 +53,27 @@ const commands = {
     'plan-out',
   ],
   'budget carryover': ['plan-out'],
-  summary: ['month'],
+  'shopping list': ['prefix'],
+  'shopping create': ['name', 'account', 'category', 'plan-out'],
+  'shopping edit': ['id', 'action', 'item', 'name', 'estimate-minor', 'plan-out'],
+  'shopping purchase': ['id', 'item', 'amount-minor', 'date', 'note', 'plan-out'],
+  summary: ['month', 'today'],
   apply: ['plan'],
   import: ['batch', 'plan-out'],
 } as const;
 
-export const financeCommands = new Set(['accounts', 'tx', 'budget', 'summary', 'import', 'apply']);
+export const financeCommands = new Set(['accounts', 'tx', 'budget', 'shopping', 'summary', 'import', 'apply']);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive], tx [list|add|edit|void|categorize], budget [list|set|carryover], summary, import --batch <file.json>, or apply --plan <file.json>.';
+  'Use nive accounts [list|add|rename|archive], tx [list|add|edit|void|categorize], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
 
-function parseOptions(args: string[], allowed: string[], multiple: boolean) {
+function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
 
   for (const key of allowed) {
-    if (key === 'json' || key === 'clear') {
+    if (key === 'json' || key === 'clear' || key === 'today') {
       options[key] = { type: 'boolean' };
     } else {
-      options[key] = { type: 'string', multiple: multiple && (key === 'month' || key === 'basis-month') };
+      options[key] = { type: 'string', multiple: multiple.includes(key) };
     }
   }
 
@@ -84,7 +96,7 @@ type ParsedCommand =
 
 function commandOptions(args: string[]) {
   const [group, next, ...rest] = args;
-  const hasAction = ['accounts', 'tx', 'budget'].includes(group);
+  const hasAction = ['accounts', 'tx', 'budget', 'shopping'].includes(group);
   const action = hasAction && next && !next.startsWith('-') ? next : undefined;
   const command = hasAction ? `${group} ${action ?? 'list'}` : group;
 
@@ -93,11 +105,24 @@ function commandOptions(args: string[]) {
   }
 
   const fields = commands[command as keyof typeof commands];
-  const write = !['accounts list', 'tx list', 'budget list', 'budget carryover', 'summary', 'apply', 'import'].includes(
-    command,
-  );
+  const write = ![
+    'accounts list',
+    'tx list',
+    'budget list',
+    'budget carryover',
+    'shopping list',
+    'summary',
+    'apply',
+    'import',
+  ].includes(command);
   const allowed = [...fields, 'json', ...(write ? ['request-id'] : [])];
-  const values = parseOptions(action ? rest : args.slice(1), allowed, command === 'budget set');
+  const multiple = command === 'budget set' ? ['month', 'basis-month'] : [];
+
+  if (command === 'shopping purchase') {
+    multiple.push('item');
+  }
+
+  const values = parseOptions(action ? rest : args.slice(1), allowed, multiple);
 
   return { command, values };
 }
@@ -125,8 +150,17 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
       return read({ query: 'budgets', month, periodKind: option('period-kind'), date: option('date') });
     case 'budget carryover':
       return { ...read({ query: 'carryovers' }), planOut: option('plan-out') };
-    case 'summary':
-      return read({ query: 'summary', month });
+    case 'shopping list':
+      return read({ query: 'shopping', prefix: option('prefix') });
+    case 'summary': {
+      const today = values['today'];
+
+      if (today && month !== undefined) {
+        throw new InvalidFinanceInput('month');
+      }
+
+      return read(today ? { query: 'daily-summary' } : { query: 'summary', month });
+    }
     case 'apply': {
       const { plan } = financeInput(z.object({ plan: z.string().min(1) }), { plan: option('plan') });
 
@@ -151,13 +185,13 @@ function parseWritePlan(command: string, option: StringOption, values: Options, 
     return budgetPlan(option, values, requestId);
   }
 
-  const operation = writeOperation(command, option, values['clear'] === true);
+  const operation = writeOperation(command, option, values);
   const checked = financeInput(writeFinanceCommand, { kind: 'finance-write', requestId, operation });
 
   return { requestId, operations: [checked.operation] };
 }
 
-function writeOperation(command: string, option: StringOption, clear: boolean) {
+function writeOperation(command: string, option: StringOption, values: Options) {
   const accountId = option('account');
   const movementId = option('id');
   const date = option('date');
@@ -198,13 +232,13 @@ function writeOperation(command: string, option: StringOption, clear: boolean) {
     case 'tx void':
       return { kind: 'void_transaction', movementId };
     case 'tx categorize':
-      if (clear && category !== undefined) {
+      if (values['clear'] && category !== undefined) {
         throw new InvalidFinanceInput('category');
       }
 
-      return { kind: 'categorize_transaction', movementId, category: clear ? null : category };
+      return { kind: 'categorize_transaction', movementId, category: values['clear'] ? null : category };
     default:
-      throw new InvalidFinanceInput('command');
+      return shoppingWriteOperation(command, option, values['item']);
   }
 }
 
@@ -243,6 +277,41 @@ const terminalStatuses = new Map([
   ['declined', 'Plan declined.'],
 ]);
 
+function formatDailySummary({ balances, available, pending, recent }: DailySummary): string {
+  return [
+    'Today',
+    'In your accounts',
+    ...balances.map(({ currency, balanceMinor }) => `${currency} ${formatMoney(balanceMinor, currency)}`),
+    ...(balances.length ? [] : ['No active accounts.']),
+    'Available to spend',
+    ...available.flatMap((line) => {
+      const money = (amount: string) => `${line.currency} ${formatMoney(amount, line.currency)}`;
+
+      return [
+        line.overspentMinor === '0' ? money(line.availableMinor) : `Over budget by ${money(line.overspentMinor)}`,
+        ...line.periods.map(({ kind, start, end }) => `${kind} · ${start} to ${end}`),
+        `Planned ${money(line.plannedMinor)} · Carryover ${money(line.carryoverMinor)} · Spent ${money(line.spentMinor)}`,
+      ];
+    }),
+    ...(available.length ? [] : ['No budget for today’s period.']),
+    `Pending carryovers: ${pending}`,
+    'Recent movements',
+    ...recent.map(({ date, kind, note, currency, amountMinor, accountName, category }) =>
+      [
+        date,
+        kind,
+        safeTerminalText(note),
+        `${currency} ${formatMoney(amountMinor, currency)}`,
+        safeTerminalText(accountName),
+        category && safeTerminalText(category),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    ...(recent.length ? [] : ['No movements yet.']),
+  ].join('\n');
+}
+
 export function formatFinanceResult(result: Result, json: boolean): string {
   if (json) {
     return JSON.stringify(result);
@@ -267,8 +336,10 @@ export function formatFinanceResult(result: Result, json: boolean): string {
     return terminalStatuses.get(result.status) ?? 'Plan requires approval.';
   }
 
-  const { data } = result;
+  return formatFinanceData(result.data);
+}
 
+function formatFinanceData(data: z.infer<typeof financeData>): string {
   if ('accounts' in data) {
     return (
       data.accounts
@@ -343,9 +414,15 @@ export function formatFinanceResult(result: Result, json: boolean): string {
     ].join('\n');
   }
 
-  return ['Applied.', ...data.results.map((entry) => ('accountId' in entry ? entry.accountId : entry.movementId))].join(
-    '\n',
-  );
+  if ('dailySummary' in data) {
+    return formatDailySummary(data.dailySummary);
+  }
+
+  if ('shoppingLists' in data) {
+    return formatShopping(data);
+  }
+
+  return ['Applied.', ...data.results.map((entry) => Object.values(entry)[0])].join('\n');
 }
 
 async function applyPlan(directory: string, plan: ChangePlan | ImportPlan, signal: AbortSignal, json: boolean) {

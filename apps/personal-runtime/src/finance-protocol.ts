@@ -6,6 +6,7 @@ import {
   carryoverProposal,
   changePlanDigest,
   changePlanSchema,
+  dailySummarySchema,
   financeOperation,
   importInput,
   importPlanDigest,
@@ -13,6 +14,9 @@ import {
   movementFilters,
   movementRecord,
   period,
+  shoppingListViewSchema,
+  shoppingPrefix,
+  shoppingSuggestionSchema,
   summarySchema,
   writeReference,
 } from '@nive/finance';
@@ -24,12 +28,16 @@ export const budgetSelection = z
     path: ['month'],
   });
 
+export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optional() });
+
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
   z.strictObject({ query: z.literal('carryovers') }),
   z.strictObject({ query: z.literal('summary'), month: period.optional() }),
+  z.strictObject({ query: z.literal('daily-summary') }),
+  shoppingSelection.extend({ query: z.literal('shopping') }),
 ]);
 
 export const readFinanceCommand = z.strictObject({ kind: z.literal('finance-read'), read: financeQuery });
@@ -58,6 +66,8 @@ export const financeData = z.union([
     plan: changePlanSchema.nullable(),
   }),
   z.strictObject({ summary: summarySchema }),
+  z.strictObject({ dailySummary: dailySummarySchema }),
+  z.strictObject({ shoppingLists: z.array(shoppingListViewSchema), suggestions: z.array(shoppingSuggestionSchema) }),
   z.strictObject({ results: z.array(writeReference) }),
 ]);
 

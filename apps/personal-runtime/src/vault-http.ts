@@ -13,7 +13,7 @@ import type { AccountCredentials } from './account-credential';
 
 const errorSchema = z.object({ error: z.string() });
 
-type Target = z.infer<typeof exampleWorkspaceTargetSchema>;
+export type Target = z.infer<typeof exampleWorkspaceTargetSchema>;
 type Workspace = z.infer<typeof exampleVaultWorkspacePageSchema>['items'][number];
 
 export class VaultHttpError extends Error {
@@ -94,25 +94,12 @@ export class VaultHttp {
 
   async workspace(signal: AbortSignal, create = false): Promise<Target> {
     let primary: Workspace | undefined;
-    let after: string | null = null;
 
-    do {
-      const query = new URLSearchParams({ includeDeleting: 'true' });
-
-      if (after) {
-        query.set('after', after);
+    for await (const item of this.workspaces(signal)) {
+      if (item.owner && item.kind !== 'family' && (!primary || item.createdAt < primary.createdAt)) {
+        primary = item;
       }
-
-      const response = await this.request(`/workspaces?${query}`, signal);
-      const page = exampleVaultWorkspacePageSchema.parse(response);
-
-      for (const item of page.items) {
-        if (item.owner && (!primary || item.createdAt < primary.createdAt)) {
-          primary = item;
-        }
-      }
-      after = page.next;
-    } while (after);
+    }
 
     if (primary?.deletingBackup) {
       throw new Error('unavailable');
@@ -130,6 +117,37 @@ export class VaultHttp {
     const target = exampleWorkspaceTargetSchema.nullable().parse(value);
 
     return target ?? this.workspace(signal);
+  }
+
+  async household(signal: AbortSignal, scopeId?: string): Promise<Target> {
+    let match: Workspace | undefined;
+
+    for await (const item of this.workspaces(signal)) {
+      if (item.kind !== 'family' || (scopeId && item.scopeId !== scopeId)) {
+        continue;
+      }
+
+      if (scopeId) {
+        match = item;
+        break;
+      }
+
+      if (match) {
+        throw new Error('household_scope_required');
+      }
+
+      match = item;
+    }
+
+    if (!match) {
+      throw new Error('household_missing');
+    }
+
+    if (match.deletingBackup) {
+      throw new Error('unavailable');
+    }
+
+    return { tenantId: match.tenantId, scopeId: match.scopeId };
   }
 
   async roster(path: string, signal: AbortSignal) {
@@ -194,6 +212,24 @@ export class VaultHttp {
       reconnection: false,
     });
   }
+
+  private async *workspaces(signal: AbortSignal) {
+    let after: string | null = null;
+
+    do {
+      const query = new URLSearchParams({ includeDeleting: 'true' });
+
+      if (after) {
+        query.set('after', after);
+      }
+
+      const response = await this.request(`/workspaces?${query}`, signal);
+      const page = exampleVaultWorkspacePageSchema.parse(response);
+
+      yield* page.items;
+      after = page.next;
+    } while (after);
+  }
 }
 
 export function workspaceTarget({ scope }: Pick<KeyDomain, 'scope'>): Target {
@@ -208,4 +244,11 @@ export function vaultPath(key: Pick<KeyDomain, 'scope'>) {
   const { tenantId, scopeId } = workspaceTarget(key);
 
   return `/tenants/${tenantId}/scopes/${scopeId}/domains/private-resources`;
+}
+
+export function signedOut(error: unknown) {
+  return (
+    (error instanceof VaultHttpError && error.status === 401) ||
+    (error instanceof Error && error.message === 'login_required')
+  );
 }

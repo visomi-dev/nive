@@ -230,7 +230,9 @@ test(
 
       await expect(remote).toBeVisible();
 
-      await expect(page.getByRole('region', { name: 'Movements' }).getByText(movement, { exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('list', { name: 'Movement list' }).getByText(movement, { exact: true }),
+      ).toBeVisible();
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
     } finally {

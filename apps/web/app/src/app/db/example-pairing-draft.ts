@@ -57,7 +57,7 @@ export class ExamplePairingDraft {
     private readonly view: Window,
     private readonly router: Router,
     private readonly location: Location,
-    private readonly api: DatabaseHttp,
+    private readonly apiOptions: { api: DatabaseHttp; inviteId?: string },
   ) {}
 
   prepare(ownerId: string, roster: VaultRoster, credentialIds?: readonly string[]): void {
@@ -147,7 +147,9 @@ export class ExamplePairingDraft {
   }
 
   draftKey(owner: string) {
-    return `visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`;
+    const key = `visomi.vault-pairing.v1:${owner}:${this.target.tenantId}:${this.target.scopeId}`;
+
+    return this.apiOptions.inviteId ? `${key}:${this.apiOptions.inviteId}` : key;
   }
 
   readDraft(ownerId: string, key: WrappingContext['key']) {
@@ -265,7 +267,7 @@ export class ExamplePairingDraft {
   }
 
   async publish(context: WrappingContext, proof: DeviceProof, abortSignal: AbortSignal) {
-    const published = await this.api
+    const published = await this.apiOptions.api
       .vault(`${vaultPrivatePath(this.target)}/devices/pairing`, proof, abortSignal)
       .catch((error: unknown) => {
         if (this.retired(error)) {
@@ -339,7 +341,7 @@ export class ExamplePairingDraft {
 
     const keys = await custody.publicKeys();
 
-    return requestPairingProof(this.api, vaultPrivatePath(this.target), custody, {
+    return requestPairingProof(this.apiOptions.api, vaultPrivatePath(this.target), custody, {
       ownerId: context.ownerId,
       deviceId: context.deviceId,
       keys,

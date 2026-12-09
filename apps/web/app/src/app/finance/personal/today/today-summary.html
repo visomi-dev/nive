@@ -1,0 +1,148 @@
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-4" aria-labelledby="personal-today">
+  <h2 appUI uiSize="md" id="personal-today" i18n="@@personalToday">Today</h2>
+
+  @if (summary.hasValue()) {
+    @let data = summary.value();
+
+    <div class="grid gap-5 lg:grid-cols-2">
+      @if (data.balances.length) {
+        <section class="min-w-0 space-y-2" aria-labelledby="today-accounts">
+          <h3 appUI uiSize="sm" id="today-accounts" i18n="@@todayAccounts">In your accounts</h3>
+
+          <ul class="space-y-1">
+            @for (balance of data.balances; track balance.currency) {
+              <li class="font-medium whitespace-nowrap tabular-nums">
+                {{ balance.balanceMinor | ledgerMoney: balance.currency }}
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
+      <section class="min-w-0 space-y-2" aria-labelledby="today-available">
+        <h3 appUI uiSize="sm" id="today-available" i18n="@@todayAvailable">Available to spend</h3>
+
+        @for (line of data.available; track line.currency) {
+          <div class="space-y-1">
+            @if (line.overspentMinor === '0') {
+              <p appUI class="font-medium whitespace-nowrap tabular-nums">
+                {{ line.availableMinor | ledgerMoney: line.currency }}
+              </p>
+            } @else {
+              <p appUI class="font-medium" i18n="@@todayOverBudget">
+                Over budget by
+                <span class="whitespace-nowrap tabular-nums">
+                  {{ line.overspentMinor | ledgerMoney: line.currency }}
+                </span>
+              </p>
+            }
+
+            @for (period of line.periods; track period.kind) {
+              <p appUI tone="muted" i18n="@@todayPeriodRange">
+                {{ period.start | ledgerDate }} to {{ period.end | ledgerDate }}
+              </p>
+            }
+
+            <dl class="space-y-1 text-sm">
+              <div class="flex flex-wrap justify-between gap-x-3">
+                <dt i18n="@@budgetPlanned">Planned</dt>
+
+                <dd class="whitespace-nowrap tabular-nums">{{ line.plannedMinor | ledgerMoney: line.currency }}</dd>
+              </div>
+
+              <div class="flex flex-wrap justify-between gap-x-3">
+                <dt i18n="@@budgetCarryover">Carryover</dt>
+
+                <dd class="whitespace-nowrap tabular-nums">{{ line.carryoverMinor | ledgerMoney: line.currency }}</dd>
+              </div>
+
+              <div class="flex flex-wrap justify-between gap-x-3">
+                <dt i18n="@@importSpent">Spent</dt>
+
+                <dd class="whitespace-nowrap tabular-nums">{{ line.spentMinor | ledgerMoney: line.currency }}</dd>
+              </div>
+            </dl>
+          </div>
+        } @empty {
+          <p appUI tone="muted" i18n="@@todayNoBudget">No budget for today’s period.</p>
+
+          <a
+            appUI
+            routerLink="/personal"
+            queryParamsHandling="preserve"
+            fragment="personal-budgets"
+            i18n="@@onboardingBudgets"
+          >
+            Budgets
+          </a>
+        }
+      </section>
+
+      @if (data.pending || pendingBackup()) {
+        <section class="min-w-0 space-y-2" aria-labelledby="today-pending">
+          <h3 appUI uiSize="sm" id="today-pending" i18n="@@todayPending">Pending</h3>
+
+          @if (data.pending) {
+            <a
+              appUI
+              routerLink="/personal"
+              queryParamsHandling="preserve"
+              fragment="personal-budgets"
+              i18n="@@todayCarryovers"
+            >
+              {data.pending, plural, =1 {1 carryover to review} other {{{ data.pending }} carryovers to review}}
+            </a>
+          }
+
+          @if (pendingBackup()) {
+            <p appUI tone="muted" i18n="@@todayBackupPending">Saved on this device, waiting for backup.</p>
+          }
+        </section>
+      }
+
+      @if (data.recent.length) {
+        <section class="min-w-0 space-y-2" aria-labelledby="today-recent">
+          <h3 appUI uiSize="sm" id="today-recent" i18n="@@todayRecent">Recent movements</h3>
+
+          <ul class="space-y-2">
+            @for (movement of data.recent; track movement.id) {
+              <li>
+                <div class="flex flex-wrap justify-between gap-x-3">
+                  <span class="min-w-0 wrap-anywhere">{{ movement.note || movementName(movement.kind) }}</span>
+
+                  <span class="whitespace-nowrap tabular-nums">
+                    {{ movement.amountMinor | ledgerMoney: movement.currency }}
+                  </span>
+                </div>
+
+                <p appUI tone="muted" class="wrap-anywhere">
+                  <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+                  · {{ movement.accountName }}
+                  @if (movement.note) {
+                    · {{ movementName(movement.kind) }}
+                  }
+
+                  @if (movement.category) {
+                    · {{ movement.category }}
+                  }
+                </p>
+              </li>
+            }
+          </ul>
+
+          <a
+            appUI
+            routerLink="/personal"
+            queryParamsHandling="preserve"
+            fragment="personal-movements"
+            i18n="@@todayAllMovements"
+          >
+            All movements
+          </a>
+        </section>
+      }
+    </div>
+  } @else if (summary.error()) {
+    <p appUI tone="muted" i18n="@@todaySummaryError">Couldn’t load today’s summary.</p>
+  }
+</section>

@@ -2,15 +2,22 @@ import { z } from 'zod';
 
 import { parseProductPolicy } from './policy';
 
+export const vaultWorkspaceKindSchema = z.enum(['personal', 'family']);
+export type VaultWorkspaceKind = z.infer<typeof vaultWorkspaceKindSchema>;
+
 export const exampleWorkspaceTargetSchema = z.strictObject({ tenantId: z.uuid(), scopeId: z.uuid() });
 export const exampleVaultTargetSchema = exampleWorkspaceTargetSchema.extend({ objectId: z.uuid() });
-export const exampleVaultPairingLinkSchema = exampleVaultTargetSchema.extend({ requestId: z.uuid() });
+export const exampleVaultPairingLinkSchema = exampleVaultTargetSchema.extend({
+  requestId: z.uuid(),
+  kind: vaultWorkspaceKindSchema.optional(),
+});
 export const exampleVaultPairingListSchema = z.array(exampleVaultPairingLinkSchema).max(32);
 export const exampleWorkspacePageSchema = z.strictObject({
   items: z.array(
     exampleWorkspaceTargetSchema.extend({
       createdAt: z.iso.datetime(),
       owner: z.boolean(),
+      kind: vaultWorkspaceKindSchema.optional(),
       objectId: z.uuid().nullable().optional(),
       deletingBackup: z.boolean().optional(),
     }),

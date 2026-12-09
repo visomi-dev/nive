@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The route workspace owns access, sync and cancellation together. */
 import { HttpErrorResponse } from '@angular/common/http';
 import { Service, afterNextRender, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -13,12 +14,12 @@ import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messag
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 
-import { VaultResource } from './vault-resource';
+import { PendingUploadError, VaultResource } from './vault-resource';
 import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
-import { readVaultTarget, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
+import { readVaultTarget, scopeSchema, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
 import { isSyncConflict } from './vault-sync-conflict';
 import { watchBackedVault } from './vault-transport';
 
@@ -76,11 +77,21 @@ export class VaultWorkspace {
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
   private readonly networkAuthorized = computed(() => this.session.full() && this.syncStatus.networkOnline());
 
+  readonly household = this.route.snapshot.data['householdVault'] === true;
+
   readonly available = computed(
-    () => !this.navigation.active() && this.sameSession() && this.session.full() && Boolean(this.policy.current()),
+    () =>
+      !this.navigation.active() &&
+      this.sameSession() &&
+      this.session.full() &&
+      Boolean(this.policy.current()) &&
+      (!this.household || this.networkAuthorized()),
   );
 
   private readonly syncAvailable = computed(() => this.available() && this.networkAuthorized());
+  private readonly householdVerified = computed(
+    () => this.networkAuthorized() && Boolean(this.privateResource.membership()),
+  );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
   private readonly personal = this.route.snapshot.data['personalVault'] === true;
@@ -98,7 +109,9 @@ export class VaultWorkspace {
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly busy = computed(() => this.busyState() !== null);
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
-  readonly vaultReady = computed(() => this.enrolled() && this.privateResource.ready());
+  readonly vaultReady = computed(
+    () => this.enrolled() && this.privateResource.ready() && (!this.household || this.householdVerified()),
+  );
   readonly canWriteObject = computed(() => {
     const resource = this.privateResource;
     const editable = !resource.pending() || (!this.networkAuthorized() && resource.object()?.draft);
@@ -150,6 +163,10 @@ export class VaultWorkspace {
     );
   }
 
+  detectHousehold(setup = false): Promise<void> {
+    return this.run((abortSignal) => this.loadHousehold(abortSignal, setup));
+  }
+
   async openPersonal(pin?: Uint8Array): Promise<void> {
     await this.run(
       async (abortSignal) => {
@@ -177,11 +194,20 @@ export class VaultWorkspace {
         const target = this.requiredTarget(true);
 
         if (!this.canWriteObject()) {
-          throw new VaultError(this.privateResource.pending() ? 'revision-conflict' : 'unavailable');
+          if (this.privateResource.pending() && !this.privateResource.conflict()) {
+            throw new PendingUploadError();
+          }
+
+          throw new VaultError(this.privateResource.conflict() ? 'revision-conflict' : 'unavailable');
         }
 
         const current = () => {
           this.current(abortSignal);
+
+          if (this.household && !this.networkAuthorized()) {
+            throw new VaultError('unavailable');
+          }
+
           authorize();
         };
 
@@ -279,8 +305,13 @@ export class VaultWorkspace {
 
   lock(): void {
     this.clearPinInputs();
-    this.vault.lock();
-    this.privateResource.close();
+
+    if (this.household) {
+      this.privateResource.lockScope();
+    } else {
+      this.vault.lock();
+      this.privateResource.close();
+    }
   }
 
   private readonly rpId = () => (this.offlinePersonal ? this.policy.rpId() : (this.policy.current()?.rpId ?? ''));
@@ -378,6 +409,10 @@ export class VaultWorkspace {
   }
 
   private canUnlockLocally(retainedPin: boolean): boolean {
+    if (this.household) {
+      return false;
+    }
+
     const retainedPersonal =
       this.offlinePersonal && this.hasBinding() && this.enrolled() && (!this.session.full() || !this.policy.current());
 
@@ -451,7 +486,7 @@ export class VaultWorkspace {
 
       await work(abortSignal);
     } catch (error) {
-      if (this.activeOperation(abortSignal)) {
+      if (this.activeOperation(abortSignal) && !(error instanceof PendingUploadError)) {
         this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
       }
 
@@ -469,6 +504,23 @@ export class VaultWorkspace {
     return !abortSignal.aborted && abortSignal === this.controller.signal;
   }
 
+  private async loadHousehold(abortSignal: AbortSignal, setup = false): Promise<void> {
+    if (!this.household || !this.networkAuthorized()) {
+      throw new VaultError('unavailable');
+    }
+
+    const policy = this.policy.hydrate();
+    const params = this.params();
+    const selected = params.has('tenantId')
+      ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
+      : undefined;
+    const target = await this.workspaceDirectory.householdTarget(abortSignal, setup, selected);
+
+    await this.loadTarget(target, abortSignal, policy);
+
+    this.methodLoaded.set(this.bindingLoaded() || target === null);
+  }
+
   private async loadTarget(target: VaultTarget | null, abortSignal: AbortSignal, policy?: Promise<unknown>) {
     this.current(abortSignal);
     this.targetState.set(target);
@@ -477,7 +529,7 @@ export class VaultWorkspace {
       await this.loadBinding(target, abortSignal, true);
     }
 
-    if (policy && !this.retainedPin()) {
+    if (policy && (this.household || !this.retainedPin())) {
       await policy;
 
       this.current(abortSignal);
@@ -528,6 +580,12 @@ export class VaultWorkspace {
 
     if (!this.sameSession()) {
       untracked(() => this.reset());
+    }
+  });
+
+  private readonly lockHouseholdOffline = effect(() => {
+    if (this.household && !this.syncStatus.networkOnline() && this.privateResource.ready()) {
+      untracked(() => this.lock());
     }
   });
 
@@ -614,6 +672,12 @@ export class VaultWorkspace {
       }
 
       void this.run(async (abortSignal) => {
+        if (this.household) {
+          await this.loadHousehold(abortSignal);
+
+          return;
+        }
+
         const target = readVaultTarget(params);
         const policy = this.policy.hydrate();
         const directory = target ? undefined : this.workspaceDirectory.load(abortSignal);

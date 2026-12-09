@@ -1,0 +1,151 @@
+<main class="mx-auto grid w-full max-w-xl gap-4 px-4 py-8">
+  <h1 appUI i18n="@@householdJoinHeading">Join a household</h1>
+
+  <section appUI="card" class="grid gap-4" [attr.aria-busy]="loading() || busy()">
+    @if (loading()) {
+      <p role="status" i18n="@@householdLoadingInvitation">Loading your invitation…</p>
+    } @else if (!session.full()) {
+      @if (session.snapshot().access === 'unverified') {
+        <p i18n="@@householdVerifyInviteEmail">Verify the invited email address, then reopen the invitation.</p>
+
+        <a appUI="button" routerLink="/auth/verify-email" i18n="@@householdVerifyEmailAction">Verify email</a>
+      } @else {
+        <p i18n="@@householdInviteSignIn">Sign in with the verified email address that received this invitation.</p>
+
+        <a appUI="button" routerLink="/auth/sign-in" [queryParams]="{ returnTo }" i18n="@@householdInviteSignInAction">
+          Sign in
+        </a>
+      }
+    } @else if (pending(); as request) {
+      @if (approval() === 'approved') {
+        <h2 #stepHeading appUI uiSize="sm" tabindex="-1" i18n="@@householdJoinApproved">Your device is approved</h2>
+
+        @if (needsPin()) {
+          <app-field control-id="household-finish-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
+          </app-field>
+        }
+
+        <button
+          appUI
+          type="button"
+          class="w-fit"
+          [disabled]="busy()"
+          (click)="finish()"
+          i18n="@@householdFinishJoining"
+        >
+          Finish joining
+        </button>
+      } @else if (ended()) {
+        <h2 #stepHeading appUI uiSize="sm" tabindex="-1" i18n="@@householdJoinAttemptEnded">
+          The pairing attempt ended
+        </h2>
+
+        <button
+          appUI
+          type="button"
+          class="w-fit"
+          [disabled]="busy()"
+          (click)="startOver()"
+          i18n="@@householdRestartJoin"
+        >
+          Start again
+        </button>
+      } @else {
+        <h2 #stepHeading appUI uiSize="sm" tabindex="-1" i18n="@@householdAwaitingApproval">
+          Waiting for an administrator to approve your device
+        </h2>
+
+        @if (pairingCode(); as code) {
+          <p i18n="@@householdRecipientCodeHelp">
+            Give this code to the household owner or co-admin. Keep this page open until they approve.
+          </p>
+
+          <p class="font-mono text-lg" data-testid="household-pairing-code">{{ code }}</p>
+        } @else {
+          <p role="status" i18n="@@householdCheckingApproval">Checking household approval…</p>
+        }
+      }
+    } @else if (preview(); as invite) {
+      @if (!accepted()) {
+        <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
+
+        <p id="household-join-disclosure" i18n="@@householdJoinDisclosure">
+          When an administrator approves your device, you’ll be able to see all household history, including entries
+          from before you joined. Personal vaults stay private.
+        </p>
+
+        <button
+          appUI
+          type="button"
+          class="w-fit"
+          aria-describedby="household-join-disclosure"
+          (click)="next()"
+          i18n="@@householdAcceptInvitation"
+        >
+          Accept invitation
+        </button>
+      } @else {
+        <h2 #stepHeading appUI uiSize="sm" tabindex="-1" i18n="@@householdSetupDevice">Protect this device</h2>
+
+        @if (pinSelected()) {
+          <app-field control-id="household-join-pin" label="Local PIN" i18n-label="@@householdLocalPin">
+            <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
+          </app-field>
+
+          <app-field control-id="household-join-confirm-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-pin-input [value]="confirmation()" (valueChange)="confirmation.set($event)" />
+          </app-field>
+
+          <button
+            appUI
+            type="button"
+            class="w-fit"
+            [disabled]="busy()"
+            (click)="request(true)"
+            i18n="@@householdRequestWithPin"
+          >
+            Set PIN and request approval
+          </button>
+        } @else {
+          <button
+            appUI
+            type="button"
+            class="w-fit"
+            [disabled]="busy()"
+            (click)="request(false)"
+            i18n="@@householdUsePasskey"
+          >
+            Set up with your passkey
+          </button>
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-fit"
+            [disabled]="busy()"
+            (click)="pinSelected.set(true)"
+            i18n="@@householdUsePin"
+          >
+            Use a local PIN
+          </button>
+        }
+      }
+    }
+
+    @if (passkeyAction()) {
+      <button appUI type="button" class="w-fit" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
+        Continue with passkey
+      </button>
+    }
+
+    @if (busy() && !passkeyAction()) {
+      <p role="status" i18n="@@householdPreparingDevice">Preparing your device…</p>
+    }
+
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+  </section>
+</main>

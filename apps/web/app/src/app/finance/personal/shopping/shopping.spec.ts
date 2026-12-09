@@ -1,0 +1,135 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { addAccount, emptyLedger, setBudget, voidMovement } from '@nive/finance';
+
+import { VaultWorkspace } from '../../../db/vault-workspace';
+import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
+import { LedgerStore } from '../ledger-store';
+import { localDate } from '../ledger-view';
+
+import { Shopping } from './shopping';
+
+const ready = () => true;
+const guardReady = () => ready;
+
+it('saves pending items and a backdated purchase, then restores pending items when the movement is void', async () => {
+  const accountId = '10000000-0000-4000-8000-000000000001';
+  const date = localDate();
+  const ledger = signal(
+    setBudget(addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }), {
+      accountId,
+      month: date.slice(0, 7),
+      category: 'Books',
+      limitMinor: '5000',
+      basisMonths: [],
+    }),
+  );
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      LedgerChanges,
+      {
+        provide: LedgerStore,
+        useValue: {
+          ledger,
+          guardReady,
+          update: async (apply: (before: ReturnType<typeof ledger>) => ReturnType<typeof ledger>) => {
+            ledger.update(apply);
+          },
+        },
+      },
+      { provide: VaultWorkspace, useValue: { canWriteObject: () => true, privateResource: { pending: () => false } } },
+    ],
+  });
+
+  const fixture = TestBed.createComponent(Shopping);
+  const host = fixture.nativeElement as HTMLElement;
+  const input = (id: string) => host.querySelector<HTMLInputElement>(`#${id}`)!;
+  const enter = (id: string, value: string) => {
+    input(id).value = value;
+    input(id).dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const button = (name: string, within = host) =>
+    [...within.querySelectorAll<HTMLButtonElement>('button')].find((entry) => entry.textContent?.trim() === name)!;
+  const submit = async (id: string) => {
+    input(id).form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    await fixture.whenStable();
+  };
+
+  await fixture.whenStable();
+
+  enter('shopping-create-name', 'Synthetic shopping');
+  host.querySelector<HTMLSelectElement>('#shopping-create-account')!.value = accountId;
+  enter('shopping-create-category', 'Books');
+
+  await submit('shopping-create-name');
+
+  const list = host.querySelector('article')!;
+
+  expect(list.querySelector('h3')).toBe(document.activeElement);
+  expect(host.querySelector('#shopping-create-category')?.getAttribute('list')).toBe('shopping-categories');
+
+  button('Add item', list).click();
+
+  await fixture.whenStable();
+
+  expect(input('shopping-item-name')).toBe(document.activeElement);
+
+  enter('shopping-item-name', 'Notebook');
+  enter('shopping-item-estimate', '12');
+
+  await submit('shopping-item-name');
+
+  expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
+  expect(ledger().movements).toEqual([]);
+
+  button('Record purchase', list).click();
+
+  await fixture.whenStable();
+
+  const checkbox = list.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+
+  expect(checkbox.checked).toBe(true);
+  expect(input('shopping-purchase-date').value).toBe(date);
+  expect(input('shopping-purchase-amount')).toBe(document.activeElement);
+
+  enter('shopping-purchase-amount', '10.50');
+  enter('shopping-purchase-date', '2024-01-05');
+
+  await submit('shopping-purchase-amount');
+
+  expect(host.querySelector('[role="status"]')?.textContent).toBe('Purchase recorded.');
+  expect(list.querySelector('h3')).toBe(document.activeElement);
+  expect(list.querySelector('a')?.getAttribute('href')).toBe('/personal#personal-movements');
+  expect(ledger().movements).toMatchObject([{ movement: { date: '2024-01-05', amountMinor: '1050' } }]);
+
+  button('Add item', list).click();
+
+  await fixture.whenStable();
+
+  enter('shopping-item-name', 'Notebook');
+
+  await fixture.whenStable();
+
+  expect(input('shopping-item-estimate').value).toBe('10.50');
+  expect(list.querySelector<HTMLDataListElement>('#shopping-item-suggestions')?.options[0].value).toBe('Notebook');
+
+  button('Cancel', list).click();
+  ledger.update((current) => voidMovement(current, current.movements[0].id));
+
+  await fixture.whenStable();
+
+  expect(list.querySelector('[aria-label="Pending items"]')?.textContent).toContain('Notebook');
+  expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
+  expect(list.querySelector('a')).toBeNull();
+});
+
+it.each([
+  ['shopping_list_limit', 'The vault can hold up to 100 shopping lists, including archived lists.'],
+  ['shopping_item_limit', 'A shopping list can hold up to 200 items, including purchased items.'],
+])('shows a specific message for %s', (code, message) => {
+  expect(ledgerChangeError(new Error(code))).toBe(message);
+});

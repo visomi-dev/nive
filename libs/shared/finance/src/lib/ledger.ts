@@ -125,11 +125,31 @@ export const budgetPeriodLine = budgetAmounts.extend({
 export const writeReference = z.union([
   z.strictObject({ accountId: z.uuid() }),
   z.strictObject({ movementId: z.uuid() }),
+  z.strictObject({ listId: z.uuid() }),
 ]);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
   results: z.array(writeReference),
+});
+
+export const maxShoppingLists = 100;
+export const maxShoppingItems = 200;
+
+export const shoppingItem = z.strictObject({
+  id: z.uuid(),
+  name: ledgerLabel,
+  estimateMinor: positiveMinor.optional(),
+  purchaseMovementId: z.uuid().optional(),
+});
+
+export const shoppingList = z.strictObject({
+  id: z.uuid(),
+  name: ledgerLabel,
+  accountId: z.uuid(),
+  category: ledgerLabel,
+  archived: z.boolean(),
+  items: z.array(shoppingItem).max(maxShoppingItems),
 });
 
 export const ledgerSchema = z.strictObject({
@@ -140,6 +160,7 @@ export const ledgerSchema = z.strictObject({
   movements: z.array(movementRecord).max(1000),
   budgets: z.array(periodBudget).max(1200).default([]),
   carryovers: z.array(carryoverProposal).optional(),
+  shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
   imports: z
     .array(z.strictObject({ id: z.uuid(), digest: z.hash('sha256') }))
     .max(1000)
@@ -219,7 +240,7 @@ export function archiveAccount(ledger: Ledger, id: string): Ledger {
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }
 
-function requireActiveAccount(account: Ledger['accounts'][number], previousId?: string): void {
+export function requireActiveAccount(account: Ledger['accounts'][number], previousId?: string): void {
   if (account.archived && account.id !== previousId) {
     throw new Error('account_archived');
   }

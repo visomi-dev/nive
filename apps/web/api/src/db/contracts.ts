@@ -1,6 +1,10 @@
 import { defineRoute } from '@visomi-stack/web-backend-shared';
 import { z } from 'zod';
-import { exampleVaultWorkspacePageSchema, productPolicySchema } from '@visomi-stack/shared-db';
+import {
+  exampleVaultWorkspacePageSchema,
+  productPolicySchema,
+  vaultWorkspaceKindSchema,
+} from '@visomi-stack/shared-db';
 
 import { targetSchema } from '../access/contracts';
 import { commonErrors, cookieSecurity, csrfSecurity } from '../auth/shared/contracts';
@@ -69,7 +73,7 @@ export const vaultWorkspacesContract = defineRoute({
   method: 'get',
   path: '/workspaces',
   operationId: 'vault_workspaces',
-  summary: 'List initialized vaults visible to the verified account and indicate any pending setup it owns',
+  summary: 'List initialized vaults visible to the verified account and indicate pending personal setup it owns',
   request: z.object({
     query: z.strictObject({
       after: z.uuid().optional(),
@@ -86,7 +90,9 @@ export const vaultSetupContract = defineRoute({
   path: '/workspaces/setup',
   operationId: 'vault_start_setup',
   summary: 'Resume a pending setup or reserve a vault workspace',
-  request: z.object({ body: z.strictObject({ additional: z.literal(true).optional() }) }),
+  request: z.object({
+    body: z.strictObject({ additional: z.literal(true).optional(), kind: vaultWorkspaceKindSchema.optional() }),
+  }),
   responses: response(targetSchema.nullable()),
 });
 

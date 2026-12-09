@@ -11,6 +11,7 @@ import { syntheticHybridPolicy, VaultError, type VaultState, type WrappingContex
 
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { Session } from '../auth/session/session';
+import { LedgerChanges } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { Navigation } from '../shared/navigation';
 import { DatabaseHttp } from '../shared/db/http';
@@ -24,7 +25,7 @@ import { VaultWorkspace } from './vault-workspace';
 import { VaultProfile } from './vault-profile';
 import { vaultLocalKey } from './vault-contracts';
 import { VaultWorkspaces } from './vault-workspaces';
-import { VaultResource, type VaultTarget } from './vault-resource';
+import { PendingUploadError, VaultResource, type VaultTarget } from './vault-resource';
 
 @Component({ selector: 'app-test-persistence-layout', imports: [RouterOutlet], template: '<router-outlet />' })
 class TestLayout {}
@@ -66,6 +67,8 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     state.set('locked');
     plaintext.set('');
   });
+  const ready = computed(() => state() === 'ready');
+  const guardVault = () => ready;
   const privateResource = {
     recovery: { pin: signal(''), recoveryDownload: signal('') },
     vault: {
@@ -77,10 +80,10 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       plaintext,
       lock,
     },
-    object: signal({ text: null as string | null, revision: 0 }),
+    object: signal<{ text: string | null; revision: number; draft?: string }>({ text: null, revision: 0 }),
     pending: signal(false),
     synchronized: signal(false),
-    ready: computed(() => state() === 'ready'),
+    ready,
     conflict: signal(false),
     verifiedCursor: signal<number | null>(null),
     membership: signal(access ?? null),
@@ -92,6 +95,8 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       plaintext.set('Synthetic private A');
     }),
     save: vi.fn(async () => undefined),
+    guard: guardVault,
+    readObject: vi.fn<() => Promise<void>>(async () => undefined),
     useSynchronized: vi.fn(async () => undefined),
     synchronize: vi.fn(async (_target: VaultTarget, _flush?: boolean) => undefined),
   };
@@ -145,6 +150,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
     set: {
       providers: [
         VaultWorkspace,
+        LedgerChanges,
         LedgerStore,
         VaultProfile,
         VaultNavigation,
@@ -378,6 +384,35 @@ it('retains a staged ledger when its immediate backup conflicts', async () => {
   expect(page.notice()).toContain('resolve the conflict');
   expect(f.privateResource.useSynchronized).not.toHaveBeenCalled();
   expect(page.canWriteObject()).toBe(false);
+});
+
+it('reports a pending upload when the reviewed ledger loses its editable draft', async () => {
+  const f = fixture();
+  const harness = await RouterTestingHarness.create();
+  const page = await navigateBacked(harness);
+  const changes = harness.routeDebugElement!.query(By.directive(VaultPage)).injector.get(LedgerChanges);
+
+  await page.unlock();
+
+  await harness.fixture.whenStable();
+
+  const resource = f.privateResource;
+  const staged = { text: JSON.stringify(emptyLedger()), revision: 1 };
+
+  resource.object.set({ ...staged, draft: 'synthetic-draft' });
+  resource.pending.set(true);
+  resource.verifiedCursor.set(1);
+  resource.readObject.mockImplementationOnce(async () => resource.object.set(staged));
+
+  await expect(
+    changes.save({
+      kind: 'add_account',
+      account: { name: 'Synthetic account', currency: 'MXN', openingMinor: '0' },
+    }),
+  ).rejects.toBeInstanceOf(PendingUploadError);
+
+  expect(resource.save).not.toHaveBeenCalled();
+  expect(page.notice()).toBe('');
 });
 
 function workspace(harness: RouterTestingHarness) {

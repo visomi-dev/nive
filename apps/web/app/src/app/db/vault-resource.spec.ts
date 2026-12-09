@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The resource scenarios share a signed membership and replica fixture. */
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { signal } from '@angular/core';
@@ -26,7 +27,7 @@ import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 import { AuthHttp } from '../auth/shared/http';
 
-import { VaultResource } from './vault-resource';
+import { PendingUploadError, VaultResource } from './vault-resource';
 
 afterEach(() => {
   TestBed.resetTestingModule();
@@ -169,8 +170,7 @@ async function fixture(generation = 1, schemaVersion = 1, backedSample = false, 
     unit: vi.fn(async (_id: string, objectId: string) =>
       !lostBootstrapReply && objectId === envelope.context.objectId ? envelope : undefined,
     ),
-    pending: vi.fn(async () => undefined),
-    pendingEntry: vi.fn(async () => undefined),
+    pendingEntry: vi.fn<IndexedDbReplicaStorage['pendingEntry']>(async () => undefined),
     close: vi.fn(),
   };
 
@@ -481,7 +481,7 @@ it('does not resume an old save after another object is unlocked in the same sco
 
   let resolve!: (value: undefined) => void;
 
-  f.storage.pending.mockImplementationOnce(
+  f.storage.pendingEntry.mockImplementationOnce(
     () =>
       new Promise((done) => {
         resolve = done;
@@ -510,6 +510,53 @@ it('does not resume an old save after another object is unlocked in the same sco
   expect(f.vault.readEnvelope.mock.calls).toHaveLength(reads);
   expect(f.resource.pending()).toBe(false);
   expect(f.resource.synchronized()).toBe(true);
+});
+
+it.each([{ draft: false, seen: false }, { seen: false }, { draft: true, seen: true }])(
+  'blocks an outbox entry that cannot be edited (%j)',
+  async (state) => {
+    const f = await fixture();
+
+    await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+    const operationId = crypto.randomUUID();
+
+    f.storage.pendingEntry.mockResolvedValue({
+      ...state,
+      value: {
+        protocol: 1,
+        operationId,
+        expectedRevision: 0,
+        head: { cursor: 0, checkpoint: null },
+        envelope: f.envelope,
+        authorization: {
+          key: f.envelope.context.key,
+          deviceId: f.binding.deviceId,
+          epoch: 1,
+          operationId,
+          action: 'sync',
+          bodyHash: encodeBytes(new Uint8Array(32)),
+          signature: encodeBytes(new Uint8Array(64)),
+        },
+      },
+    });
+
+    await f.resource.readObject(f.target);
+
+    expect(f.resource.object()?.draft).toBeUndefined();
+
+    await expect(f.resource.save(f.target, 'Later edit', 1, undefined, true)).rejects.toBeInstanceOf(
+      PendingUploadError,
+    );
+  },
+);
+
+it('reports a revision conflict when the synchronized object revision moved', async () => {
+  const f = await fixture();
+
+  await f.resource.unlock(f.target, 'synthetic.example.test', false);
+
+  await expect(f.resource.save(f.target, 'Stale edit', 0)).rejects.toMatchObject({ code: 'revision-conflict' });
 });
 
 it('restores an already opened local scope for its new view with a membership refresh before synchronization', async () => {

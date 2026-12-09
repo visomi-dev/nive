@@ -1,5 +1,6 @@
 import { vaultSchema, type BackupObjects } from '@visomi-stack/backend-db';
 import type { RealtimePublisher } from '@visomi-stack/backend-shared';
+import { householdLedgerObjectId } from '@nive/household/access';
 import {
   dataAad,
   serializeDataEnvelope,
@@ -138,6 +139,14 @@ export class OpaqueSync {
     const write = (reservation?: BackupReservation) =>
       this.access.withScope(actor, target, action, async (context) => {
         this.scope(context, policy.authorization.scope);
+
+        if (
+          context.tenant.vaultKind === 'family' &&
+          (value.envelope.context.objectId !== householdLedgerObjectId || action !== 'write')
+        ) {
+          throw new HttpError(403, 'scope_access_denied');
+        }
+
         const { registry, key } = await this.vault.registry(context, policy);
 
         const expected = { ...value.envelope.context, key, target: this.vault.identity(context) };

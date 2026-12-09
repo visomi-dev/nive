@@ -39,6 +39,25 @@ export function vaultPrimaryMessage(method: string | undefined): string {
 }
 
 const messages = new Map<string, () => string>([
+  [
+    'household_history_limit',
+    () =>
+      $localize`:@@householdHistoryLimit:This household has rotated its keys too many times to add members or devices for now.`,
+  ],
+  [
+    'household_history_unshareable',
+    () =>
+      $localize`:@@householdHistoryUnshareable:This household’s encrypted history contains other data. Invitations are unavailable.`,
+  ],
+  [
+    'household_invite_unavailable',
+    () =>
+      $localize`:@@householdInviteUnavailable:This invitation is unavailable. Check that you’re signed in with the invited email address, or ask for a new link.`,
+  ],
+  [
+    'household_co_admin_exists',
+    () => $localize`:@@householdCoAdminExists:Remove the current co-admin role before appointing someone else.`,
+  ],
   ['recovery_setup_expired', vaultRecoveryExpired],
   ['vault_deletion_pending', vaultDeletionPending],
   ['vault_backup_busy', vaultDeletionPending],

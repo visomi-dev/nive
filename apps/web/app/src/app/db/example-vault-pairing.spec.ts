@@ -47,7 +47,7 @@ it('matches the inbox review URL when the requesting device opened a different n
   TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: DatabaseHttp, useValue: {} }] });
   const router = TestBed.inject(Router);
   const location = TestBed.inject(Location);
-  const drafts = new ExamplePairingDraft(target, window, router, location, TestBed.inject(DatabaseHttp));
+  const drafts = new ExamplePairingDraft(target, window, router, location, { api: TestBed.inject(DatabaseHttp) });
   const inboxEntry = { ...target, objectId: id(9), requestId: proof.requestId };
   const inbox = router.createUrlTree(['/security'], { queryParams: vaultReviewParams(inboxEntry) });
   const recipient = new URL(drafts.reviewLink(proof));

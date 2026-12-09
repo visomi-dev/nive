@@ -101,7 +101,7 @@ export class VaultAccess {
     throw new HttpError(403, 'scope_access_denied');
   }
 
-  async registry(context: ScopeAccess, policy: PrivatePolicy, requireKeyScope = false) {
+  async registry(context: ScopeContext & Pick<ScopeAccess, 'tx'>, policy: PrivatePolicy, requireKeyScope = false) {
     const key = this.key(context, policy, 1, requireKeyScope);
     const registry = await this.findRegistry(context, key);
 
@@ -112,7 +112,7 @@ export class VaultAccess {
     return { registry, key: { ...key, generation: registry.generation } };
   }
 
-  async findRegistry({ tx }: ScopeAccess, key: KeyDomain) {
+  async findRegistry({ tx }: Pick<ScopeAccess, 'tx'>, key: KeyDomain) {
     const [entry] = await tx
       .select({ registry: keyScopes, hasBootstrap: vaultHasBootstrap(tx) })
       .from(keyScopes)

@@ -1,6 +1,7 @@
 /* eslint-disable max-lines -- The resource owns open, replica, and telemetry cleanup together. */
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
@@ -48,6 +49,12 @@ import type { BrowserOutcome, VaultTemperature } from '@visomi-stack/web-shared-
 
 export type { VaultTarget } from './vault-contracts';
 
+export class PendingUploadError extends Error {
+  constructor() {
+    super('pending_upload');
+  }
+}
+
 type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
   abortSignal: AbortSignal;
   ceremony?: VaultCeremony;
@@ -78,6 +85,7 @@ export class VaultResource {
   private readonly offlinePersonal = this.route?.snapshot.data['offlinePersonal'] === true;
   private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
 
+  private readonly onlineHousehold = this.route?.snapshot.data['householdVault'] === true;
   private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
 
   readonly vault = inject(VaultSession);
@@ -154,9 +162,24 @@ export class VaultResource {
     const access = this.active(target);
     const { storage, replica, id, signal: abortSignal } = access;
     const replaceDraft = editDraft ? this.objectState()?.draft : undefined;
-    const pending = await storage.pending(id);
+    const readPending = async () => {
+      const pending = await storage.pendingEntry(id);
 
-    this.current(abortSignal);
+      this.current(abortSignal);
+
+      if (
+        pending &&
+        (!pending.draft ||
+          pending.seen ||
+          pending.value.operationId !== replaceDraft ||
+          pending.value.envelope.context.objectId !== target.objectId)
+      ) {
+        throw new PendingUploadError();
+      }
+
+      return pending?.value;
+    };
+    const pending = await readPending();
 
     if (pending?.operationId !== replaceDraft) {
       throw new VaultError('revision-conflict');
@@ -174,7 +197,16 @@ export class VaultResource {
 
     authorize?.();
 
-    await replica.enqueue(prepared, authorize, replaceDraft);
+    try {
+      await replica.enqueue(prepared, authorize, replaceDraft);
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'revision-conflict') {
+        // Sync may have claimed the draft while the replacement was being prepared.
+        await readPending();
+      }
+
+      throw error;
+    }
 
     this.current(abortSignal);
 
@@ -246,6 +278,18 @@ export class VaultResource {
     this.finishFirstSync('success');
   }
 
+  lockScope(): void {
+    const binding = this.binding;
+
+    this.close();
+
+    if (binding) {
+      this.vault.lockContext(binding);
+    } else {
+      this.vault.release();
+    }
+  }
+
   close(): void {
     this.finishFirstSync('cancelled');
     this.temperature = undefined;
@@ -294,8 +338,13 @@ export class VaultResource {
         await this.refreshOnOpen(target);
       }
     } catch (error) {
-      if (this.firstSync === firstSync) {
+      if (!abortSignal.aborted && this.firstSync === firstSync) {
         this.finishFirstSync(activityFailure(error, abortSignal));
+
+        if (this.onlineHousehold) {
+          this.close();
+          this.vault.release();
+        }
       }
 
       throw error;
@@ -335,8 +384,13 @@ export class VaultResource {
     try {
       await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
     } catch (error) {
-      if (this.firstSync === firstSync) {
+      if (!abortSignal.aborted && this.firstSync === firstSync) {
         this.finishFirstSync(activityFailure(error, abortSignal));
+
+        if (this.onlineHousehold) {
+          this.close();
+          this.vault.release();
+        }
       }
 
       throw error;
@@ -460,6 +514,14 @@ export class VaultResource {
   }
 
   private async refreshOnOpen(target: VaultTarget, pin = false, allowPasskey = false) {
+    if (this.onlineHousehold) {
+      const { registry } = await this.refreshMembership(target, undefined, allowPasskey);
+
+      this.openingRegistry = registry;
+
+      return;
+    }
+
     const { id, storage } = this.active(target);
     const retained = await (this.backupPage && pin && storage.hasVerifiedControl(id));
 
@@ -484,6 +546,12 @@ export class VaultResource {
       this.current(abortSignal);
 
       const code = error instanceof VaultError ? error.code : undefined;
+
+      if (this.onlineHousehold && error instanceof HttpErrorResponse && error.status === 403) {
+        this.lockScope();
+
+        throw error;
+      }
 
       this.rejectAlternate(error, abortSignal);
       const unlockRequired = code === 'unlock-to-update';

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   applyChangePlan,
+  applyFinanceOperation,
   changePlanDigest,
   changePlanListing,
   changePlanSummary,
@@ -294,6 +295,32 @@ describe('finance plans', () => {
 
     expect(initial.accounts).toEqual([]);
     expect(renamed.accounts).toHaveLength(1);
+  });
+
+  it('records a receipt for a no-op plan and reserves its request ID', async () => {
+    const initial = posted();
+    const operation: FinanceOperation = { kind: 'add_transaction', movementId, movement: expense };
+    const plan = { requestId, operations: [operation] };
+    const digest = await changePlanDigest(plan);
+    const applied = await applyChangePlan(initial, plan, digest, () => savingsId);
+    const single = await applyFinanceOperation(initial, operation, () => savingsId);
+    const results = [{ movementId }];
+
+    expect(single.ledger).toBe(initial);
+    expect(applied).toEqual({ ledger: { ...initial, history: [{ requestId, digest, results }] }, results });
+    expect(initial.history).toBeUndefined();
+
+    const retry = await applyChangePlan(applied.ledger, plan, digest, () => savingsId);
+
+    expect(retry.ledger).toBe(applied.ledger);
+    expect(retry.results).toEqual(results);
+
+    const changed = { ...plan, operations: [archive] };
+    const changedDigest = await changePlanDigest(changed);
+
+    await expect(applyChangePlan(retry.ledger, changed, changedDigest, () => savingsId)).rejects.toThrow(
+      'request_conflict',
+    );
   });
 
   it('lets later operations refer to records created in the same reviewed plan', async () => {

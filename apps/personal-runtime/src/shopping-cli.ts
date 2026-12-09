@@ -1,0 +1,74 @@
+import { formatMoney, safeTerminalText } from '@nive/finance';
+import type { z } from 'zod';
+
+import { InvalidFinanceInput } from './finance-errors';
+import type { financeData } from './finance-protocol';
+
+export function shoppingWriteOperation(command: string, option: (key: string) => string | undefined, itemIds: unknown) {
+  switch (command) {
+    case 'shopping create':
+      return {
+        kind: 'create_shopping_list',
+        list: { name: option('name'), accountId: option('account'), category: option('category') },
+      };
+    case 'shopping edit': {
+      const action = option('action')?.replaceAll('-', '_');
+      const name = option('name');
+      const estimateMinor = option('estimate-minor');
+      const itemId = option('item');
+      const change = {
+        action,
+        ...(itemId !== undefined && { itemId }),
+        ...(action === 'add_item' || action === 'edit_item'
+          ? { item: { name, estimateMinor } }
+          : { ...(name !== undefined && { name }), ...(estimateMinor !== undefined && { estimateMinor }) }),
+      };
+
+      return { kind: 'update_shopping_list', listId: option('id'), change };
+    }
+    case 'shopping purchase':
+      return {
+        kind: 'record_purchase',
+        listId: option('id'),
+        itemIds,
+        amountMinor: option('amount-minor'),
+        date: option('date'),
+        note: option('note'),
+      };
+    default:
+      throw new InvalidFinanceInput('command');
+  }
+}
+
+export function formatShopping({
+  shoppingLists,
+  suggestions,
+}: Extract<z.infer<typeof financeData>, { shoppingLists: unknown }>) {
+  return [
+    ...shoppingLists.flatMap((list) => {
+      const money = (amount: string) => `${list.currency} ${formatMoney(amount, list.currency)}`;
+      const items = (entries: typeof list.pendingItems) =>
+        entries.map(({ id, name, estimateMinor }) =>
+          [id, safeTerminalText(name), estimateMinor && money(estimateMinor)].filter(Boolean).join(' · '),
+        );
+
+      return [
+        `${list.id} · ${safeTerminalText(list.name)}${list.archived ? ' (archived)' : ''}`,
+        `${safeTerminalText(list.accountName)} · ${safeTerminalText(list.category)}`,
+        `Estimated ${money(list.estimateMinor)} · ${list.budget ? `${money(list.budget.availableMinor)} available (${list.budget.period.start} to ${list.budget.period.end})` : 'No budget for this period'}`,
+        ...items(list.pendingItems),
+        ...list.purchases.flatMap(({ movement: { id, movement }, items: purchased }) => [
+          `Purchase · ${movement.date} · ${money(movement.amountMinor)} · ${id}`,
+          ...items(purchased),
+        ]),
+      ];
+    }),
+    ...(shoppingLists.length ? [] : ['No shopping lists.']),
+    ...(suggestions.length ? ['Item suggestions'] : []),
+    ...suggestions.map(({ name, currency, estimateMinor }) =>
+      [safeTerminalText(name), estimateMinor && `${currency} ${formatMoney(estimateMinor, currency)}`]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+  ].join('\n');
+}

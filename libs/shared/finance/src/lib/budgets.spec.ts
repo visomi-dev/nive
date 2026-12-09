@@ -219,7 +219,7 @@ describe('reviewed carryover', () => {
     ]);
   });
 
-  it('requires a sensitive change plan and makes duplicate approvals a no-op', async () => {
+  it('requires a sensitive plan and records duplicate approvals without repeating the carryover', async () => {
     const today = '2025-02-01';
     const ledger = planMonth(createLedger(), '2025-01', '1000');
     const [proposal] = await proposeCarryovers(ledger, today);
@@ -238,7 +238,10 @@ describe('reviewed carryover', () => {
     const retryDigest = await changePlanDigest(retry);
     const repeated = await applyChangePlan(applied.ledger, retry, retryDigest, () => '', today);
 
-    expect(repeated.ledger).toBe(applied.ledger);
-    expect(applied.ledger.carryovers).toEqual([proposal]);
+    expect(repeated.ledger.carryovers).toEqual([proposal]);
+    expect(repeated.ledger.history).toEqual([
+      { requestId, digest, results: [{ accountId }] },
+      { requestId: retry.requestId, digest: retryDigest, results: [{ accountId }] },
+    ]);
   });
 });

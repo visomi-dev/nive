@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { chromium, type Browser, type Page } from '@playwright/test';
@@ -33,6 +34,23 @@ export type FixtureWindow = typeof globalThis & {
   fixtureState?: string;
 };
 
+async function navigateToFixture(page: Page, url: string): Promise<void> {
+  // CI container startup can change host network interfaces and abort Chromium navigation.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      await page.goto(url);
+
+      return;
+    } catch (error) {
+      if (attempt === 3 || !(error instanceof Error && /\bnet::ERR_NETWORK_CHANGED\b/.test(error.message))) {
+        throw error;
+      }
+
+      await delay(50 * attempt);
+    }
+  }
+}
+
 export async function prepare(page: Page) {
   const failedModuleResponses = new Set<number>();
   let scriptError = false;
@@ -47,7 +65,7 @@ export async function prepare(page: Page) {
   });
 
   try {
-    await page.goto(origin);
+    await navigateToFixture(page, origin);
 
     await page.waitForFunction(() => Boolean((globalThis as FixtureWindow).fixtureModules), undefined, {
       polling: 100,

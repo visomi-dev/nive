@@ -39,12 +39,19 @@ it('applies the production migration command to an empty isolated database and c
           'cloud_share_links',
           'vault_backup_staging',
           'vault_key_membership',
+          'vault_household_invites',
           'site_visit_days',
         ]),
       );
       const history = await pool.query('SELECT * FROM drizzle.__drizzle_migrations');
 
-      expect(history.rows).toHaveLength(19);
+      expect(history.rows).toHaveLength(21);
+      const vaultKind = await pool.query(`
+        select column_default, is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = 'persistence_tenants' and column_name = 'vault_kind'
+      `);
+
+      expect(vaultKind.rows).toEqual([{ column_default: "'personal'::text", is_nullable: 'NO' }]);
       const legacyColumns = await pool.query(`
         select column_name from information_schema.columns
         where table_schema = 'public' and table_name = 'vault_key_devices' and column_name in ('challenge', 'delivery')

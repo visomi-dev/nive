@@ -5,7 +5,7 @@
       <a
         appUI
         class="inline-flex min-h-11 items-center"
-        routerLink="/vault"
+        [routerLink]="householdPairing() ? '/household' : '/vault'"
         [queryParams]="vaultTarget"
         i18n="@@vaultPairingBack"
       >
@@ -31,6 +31,7 @@
     ) {
       <app-example-vault-devices
         [target]="target"
+        [household]="householdPairing()"
         [rpId]="rpId"
         [backed]="pairingBackedSample()"
         [review]="pairingRequestId()"

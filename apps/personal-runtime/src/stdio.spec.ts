@@ -5,7 +5,10 @@ import { join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+
+import { VaultAgent } from './vault-agent';
+import { startVaultSocket } from './vault-socket';
 
 it('advertises signed-vault tools over official stdio', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-'));
@@ -28,14 +31,31 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_apply_plan',
       'nive_bootstrap',
       'nive_categorize_transaction',
+      'nive_create_shopping_list',
+      'nive_daily_summary',
       'nive_edit_transaction',
+      'nive_household_apply',
+      'nive_household_contribution_add',
+      'nive_household_contribution_edit',
+      'nive_household_contribution_void',
+      'nive_household_expense_add',
+      'nive_household_expense_edit',
+      'nive_household_expense_void',
+      'nive_household_month',
+      'nive_household_recurring_due',
+      'nive_household_recurring_list',
+      'nive_household_recurring_record',
+      'nive_household_status',
       'nive_list_accounts',
       'nive_list_budgets',
+      'nive_list_shopping',
       'nive_list_transactions',
       'nive_prepare_import',
       'nive_propose_carryovers',
+      'nive_record_purchase',
       'nive_set_budget',
       'nive_summary',
+      'nive_update_shopping_list',
     ]);
 
     await expect(client.callTool({ name: 'nive_prepare_import', arguments: { groups: [] } })).resolves.toMatchObject({
@@ -52,7 +72,92 @@ it('advertises signed-vault tools over official stdio', async () => {
       isError: true,
       structuredContent: { error: 'login_required' },
     });
+
+    await expect(client.callTool({ name: 'nive_household_status' })).resolves.toMatchObject({
+      structuredContent: { status: 'not_enrolled' },
+    });
+
+    await expect(client.callTool({ name: 'nive_household_month' })).resolves.toMatchObject({
+      isError: true,
+      structuredContent: { error: 'not_enrolled' },
+    });
+
+    await expect(
+      client.callTool({
+        name: 'nive_household_expense_void',
+        arguments: { id: crypto.randomUUID(), approved: true },
+      }),
+    ).resolves.toMatchObject({ isError: true, structuredContent: { error: 'invalid_input' } });
   } finally {
+    await client.close();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('uses MCP elicitation for the Household agent plan and forwards only accepted approval', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-household-'));
+  const scopeId = crypto.randomUUID();
+  const expenseId = crypto.randomUUID();
+  const digest = 'a'.repeat(64);
+  const review = { scopeId, revision: 7, lines: ['Synthetic expense before and after void'] };
+  const applied = vi.fn();
+  const invoke = vi
+    .spyOn(VaultAgent.prototype, 'invoke')
+    .mockImplementation(async (command, _notify, _confirm, signal, options) => {
+      expect(command).toEqual({ kind: 'household-write', operations: [{ kind: 'void-expense', id: expenseId }] });
+      const approved = await options?.approve?.(digest, signal, review);
+
+      if (approved !== digest) {
+        return { status: 'declined' };
+      }
+
+      applied();
+
+      return { status: 'applied', data: { entryIds: [expenseId] } };
+    });
+  const stop = await startVaultSocket(directory, 'https://nive.example.test');
+  const client = new Client(
+    { name: 'nive-household-test', version: '1.0.0' },
+    { capabilities: { elicitation: { form: {} } } },
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
+    env: { NIVE_RUNTIME_DIR: directory },
+    stderr: 'pipe',
+  });
+  const call = () => client.callTool({ name: 'nive_household_expense_void', arguments: { scopeId, id: expenseId } });
+  let action: 'accept' | 'decline' = 'decline';
+
+  client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+    expect(params.mode).toBe('form');
+    expect(params.message).toContain(scopeId);
+    expect(params.message).toContain('Revision 7');
+    expect(params.message).toContain(review.lines[0]);
+    expect(params.message).toContain(`SHA-256 ${digest}`);
+
+    return { action };
+  });
+
+  try {
+    await client.connect(transport);
+
+    await expect(call()).resolves.toMatchObject({ structuredContent: { status: 'declined' } });
+
+    expect(applied).not.toHaveBeenCalled();
+
+    action = 'accept';
+
+    await expect(call()).resolves.toMatchObject({
+      structuredContent: { status: 'applied', data: { entryIds: [expenseId] } },
+    });
+
+    expect(applied).toHaveBeenCalledOnce();
+  } finally {
+    invoke.mockRestore();
+    stop();
+
     await client.close();
 
     await rm(directory, { recursive: true, force: true });

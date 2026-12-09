@@ -1,10 +1,18 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { applyFinanceOperation, classifyFinanceChange, type FinanceOperation, type Ledger } from '@nive/finance';
+import {
+  applyFinanceOperation,
+  classifyFinanceChange,
+  maxShoppingItems,
+  maxShoppingLists,
+  type FinanceOperation,
+  type Ledger,
+} from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 import { filter, firstValueFrom } from 'rxjs';
 
+import { PendingUploadError } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultErrorCode } from '../../shared/vault/vault-messages';
 
@@ -16,8 +24,24 @@ export function ledgerChangeError(error: unknown): string {
     return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
   }
 
+  if (error instanceof PendingUploadError) {
+    return $localize`:@@personalPendingUpload:A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.`;
+  }
+
+  if (error instanceof Error && error.message === 'ledger_busy') {
+    return $localize`:@@personalLedgerBusy:Another change is still saving. Try again in a moment.`;
+  }
+
   if (error instanceof Error && error.message === 'carryover_stale') {
     return $localize`:@@budgetCarryoverStale:Budget or spending data changed. Review the latest carryover proposal.`;
+  }
+
+  if (error instanceof Error && error.message === 'shopping_list_limit') {
+    return $localize`:@@shoppingListLimit:The vault can hold up to ${maxShoppingLists}:limit: shopping lists, including archived lists.`;
+  }
+
+  if (error instanceof Error && error.message === 'shopping_item_limit') {
+    return $localize`:@@shoppingItemLimit:A shopping list can hold up to ${maxShoppingItems}:limit: items, including purchased items.`;
   }
 
   return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
@@ -68,7 +92,7 @@ export class LedgerChanges {
     }
 
     if (this.busy()) {
-      return null;
+      throw new Error('ledger_busy');
     }
 
     this.writing.set(true);
@@ -82,7 +106,10 @@ export class LedgerChanges {
         return updated.ledger === ledger ? latest : updated.ledger;
       }, current);
 
-      const adding = operation.kind === 'add_account' || operation.kind === 'add_transaction';
+      const adding =
+        operation.kind === 'add_account' ||
+        operation.kind === 'add_transaction' ||
+        operation.kind === 'record_purchase';
 
       if (adding && this.resource.pending() && this.document.defaultView?.navigator.onLine) {
         await this.waitForBackup(updated.reference, current);
@@ -104,10 +131,13 @@ export class LedgerChanges {
       throw new VaultError('locked');
     }
 
-    const saved =
-      'accountId' in reference
-        ? ledger.accounts.some(({ id }) => id === reference.accountId)
-        : ledger.movements.some(({ id }) => id === reference.movementId);
+    let saved = false;
+
+    if ('accountId' in reference) {
+      saved = ledger.accounts.some(({ id }) => id === reference.accountId);
+    } else if ('movementId' in reference) {
+      saved = ledger.movements.some(({ id }) => id === reference.movementId);
+    }
 
     if (this.resource.conflict() || !saved) {
       throw new VaultError('revision-conflict');

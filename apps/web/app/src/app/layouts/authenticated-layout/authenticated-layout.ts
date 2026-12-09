@@ -121,6 +121,11 @@ export class AuthenticatedLayout {
       icon: 'M3 4v16h18M7 16v-4m5 4V8m5 8V5',
     },
     {
+      path: '/household',
+      label: $localize`:@@householdTitle:Household`,
+      icon: 'M3 11l9-7 9 7v9H3zM9 20v-5h6v5',
+    },
+    {
       path: '/vault',
       label: $localize`:@@vaultDemoTitle:Vault`,
       icon: 'M4 5h16v14H4zM8 5v14m8-7h.01M12 12h.01',

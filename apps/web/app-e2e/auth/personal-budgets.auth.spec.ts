@@ -151,6 +151,16 @@ test(
 
     await expect(amounts).toHaveText(['MXN 25.00', 'MXN 0.00', 'MXN 60.00', 'MXN 85.00']);
 
+    const today = page.getByRole('region', { name: 'Today', exact: true });
+
+    await expect(today.getByRole('region', { name: 'In your accounts' }).getByText('-MXN 40.00')).toBeVisible();
+
+    await expect(today.getByRole('region', { name: 'Available to spend' }).getByText('MXN 85.00')).toBeVisible();
+
+    await expect(
+      today.getByRole('region', { name: 'Recent movements' }).getByText('Synthetic book expense'),
+    ).toBeVisible();
+
     await expect(budgets.getByText(calculation)).toBeVisible();
 
     await expect(movementList.locator(':scope > li')).toHaveCount(1);

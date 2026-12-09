@@ -159,7 +159,9 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
   if (width < 1024) {
     const labels =
-      locale === 'en' ? ['Home', 'Personal finances', 'Vault'] : ['Inicio', 'Finanzas personales', 'Bóveda'];
+      locale === 'en'
+        ? ['Home', 'Personal finances', 'Household', 'Vault']
+        : ['Inicio', 'Finanzas personales', 'Hogar', 'Bóveda'];
 
     await expect(navbar.getByRole('link')).toHaveText(labels);
 
@@ -167,7 +169,7 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await expect(navbar.locator('[aria-current="page"]')).toHaveCount(1);
 
-    await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(4);
+    await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(5);
 
     const menu = navbar.getByRole('button');
 

@@ -1,0 +1,152 @@
+import { DOCUMENT } from '@angular/common';
+import { Component, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { currency } from '@nive/finance';
+import { createHouseholdLedger } from '@nive/household';
+
+import { VaultWorkspace } from '../db/vault-workspace';
+import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
+import { NavigationHeading } from '../shared/navigation-heading';
+import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
+import { Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '../ui';
+import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
+import { VaultUnlock } from '../vault/unlock/vault-unlock';
+
+import { HouseholdApi } from './household-api';
+import { HouseholdStore } from './household-store';
+import { HouseholdDirectoryState } from './household-directory';
+import { HouseholdLedgerView } from './ledger/household-ledger-view';
+import { sharedExpenseDraftSchema } from './ledger/shared-expense-draft';
+import { HouseholdMembers } from './members/household-members';
+
+@Component({
+  selector: 'app-household',
+  imports: [
+    Button,
+    Card,
+    Field,
+    Heading,
+    Input,
+    LinkButton,
+    NavigationHeading,
+    RouterLink,
+    Select,
+    Text,
+    HouseholdLedgerView,
+    HouseholdMembers,
+    VaultCeremony,
+    VaultUnlock,
+  ],
+  providers: [...vaultWorkspaceProviders, HouseholdStore, HouseholdDirectoryState, HouseholdApi],
+  templateUrl: './household.html',
+})
+export class Household {
+  private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
+
+  private readonly ledgerHeading = viewChild(HouseholdLedgerView);
+
+  private readonly sharedExpense = signal(this.takeSharedExpense());
+
+  private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
+  private readonly profileName = viewChild<ElementRef<HTMLInputElement>>('profileName');
+
+  protected readonly workspace = inject(VaultWorkspace);
+  protected readonly store = inject(HouseholdStore);
+  protected readonly sync = inject(VaultSyncStatus);
+
+  protected readonly profileError = signal(false);
+
+  protected readonly canCreateHousehold = computed(
+    () => this.workspace.bindingLoaded() && !this.workspace.target() && this.workspace.objectBackups(),
+  );
+
+  protected readonly currencies = currency.options;
+  protected readonly defaultOwner = $localize`:@@householdRoleOwner:Owner`;
+
+  protected async saveProfile(event: Event, form: HTMLFormElement): Promise<void> {
+    event.preventDefault();
+
+    if (!this.store.needsProfile() || !this.store.canWrite()) {
+      return;
+    }
+
+    const fields = new FormData(form);
+
+    this.profileError.set(false);
+
+    try {
+      await this.store.save((current) => {
+        if (current) {
+          throw new Error('household_already_configured');
+        }
+
+        return createHouseholdLedger(currency.parse(fields.get('currency')), {
+          id: crypto.randomUUID(),
+          name: String(fields.get('name') ?? ''),
+        });
+      });
+    } catch {
+      this.profileError.set(true);
+    }
+  }
+
+  protected lock(): void {
+    this.workspace.lock();
+    this.profileError.set(false);
+    this.heading()?.nativeElement.focus();
+  }
+
+  private takeSharedExpense() {
+    const navigation = this.router.currentNavigation();
+    const state = navigation?.trigger === 'imperative' ? navigation.extras.state : undefined;
+
+    if (state) {
+      const draft = Object.getOwnPropertyDescriptor(state, 'sharedExpense');
+
+      if (draft?.configurable) {
+        delete state['sharedExpense'];
+      }
+
+      return sharedExpenseDraftSchema.safeParse(draft?.value).data;
+    }
+
+    return undefined;
+  }
+
+  private readonly reviewSharedExpense = afterRenderEffect({
+    write: () => {
+      const draft = this.sharedExpense();
+
+      if (!draft) {
+        return;
+      }
+
+      const ledger = this.ledgerHeading();
+
+      if (ledger) {
+        ledger.reviewSharedExpense(draft);
+        this.sharedExpense.set(undefined);
+      } else if (this.canCreateHousehold() || this.store.needsProfile()) {
+        this.sharedExpense.set(undefined);
+      }
+    },
+  });
+
+  private readonly focusAfterUnlock = afterRenderEffect({
+    write: () => {
+      const ready = this.workspace.vaultReady();
+      const profile = this.profileName()?.nativeElement;
+      const ledger = this.ledgerHeading();
+
+      if (ready && this.document.activeElement === this.document.body) {
+        if (profile) {
+          profile.focus();
+        } else {
+          ledger?.focusHeading();
+        }
+      }
+    },
+  });
+}

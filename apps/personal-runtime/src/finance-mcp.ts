@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import { applyPlanInput } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
-import { budgetSelection } from './finance-protocol';
-import type { VaultCommand } from './vault-agent';
-import { callVault } from './vault-socket';
+import { budgetSelection, shoppingSelection } from './finance-protocol';
+import type { VaultCommand } from './vault-protocol';
+import { callVault, type CallPersonalVault } from './vault-socket';
 
 function financeTool<T>(
   description: string,
@@ -74,6 +74,12 @@ const tools = new Map(
       true,
       ({ month }) => ({ kind: 'finance-read', read: { query: 'summary', month } }),
     ),
+    nive_daily_summary: financeTool(
+      'Read today’s active account balances, available or overspent amounts and budget periods by currency, count of carryovers awaiting review, and up to five recent non-void movements. Uses the local date. Amounts are exact minor-unit strings.',
+      z.strictObject({}),
+      true,
+      () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),
+    ),
     nive_list_budgets: financeTool(
       'Read planned, spent, approved carryover and available amounts by account and category for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
       budgetSelection,
@@ -85,6 +91,30 @@ const tools = new Map(
       financeOperations.set_budget.omit({ kind: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, budget }) => write(requestId, { kind: 'set_budget', budget }),
+    ),
+    nive_list_shopping: financeTool(
+      'Read personal shopping lists, pending items, today’s budget availability, purchases and local item suggestions. Optional prefix filters suggestion names.',
+      shoppingSelection,
+      true,
+      (selection) => ({ kind: 'finance-read', read: { query: 'shopping', ...selection } }),
+    ),
+    nive_create_shopping_list: financeTool(
+      'Create an empty personal shopping list with a name, active accountId and expense category. Reuse the same UUID requestId and payload on retry.',
+      financeOperations.create_shopping_list.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'create_shopping_list', ...input }),
+    ),
+    nive_update_shopping_list: financeTool(
+      'Rename or archive a list, or add, edit or remove one pending item. To clear an estimate, omit estimateMinor when editing. Estimates use positive exact minor-unit strings. Reuse the same UUID requestId and payload on retry.',
+      financeOperations.update_shopping_list.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'update_shopping_list', ...input }),
+    ),
+    nive_record_purchase: financeTool(
+      'Record one expense for the selected pending itemIds on a personal shopping list. amountMinor is the positive actual total in exact minor units. Reuse the same UUID requestId and payload on retry.',
+      financeOperations.record_purchase.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, ...input }) => write(requestId, { kind: 'record_purchase', ...input }),
     ),
     nive_propose_carryovers: financeTool(
       'Review the oldest ended period awaiting carryover for each active account and category. Returns the calculation, digest and an unapplied plan. Present the calculations and pass the returned plan to nive_apply_plan for human approval.',
@@ -115,7 +145,7 @@ export async function runFinanceTool(
   input: unknown,
   directory: string,
   signal: AbortSignal,
-  invoke: typeof callVault = callVault,
+  invoke: CallPersonalVault = callVault,
 ) {
   try {
     const tool = tools.get(name);

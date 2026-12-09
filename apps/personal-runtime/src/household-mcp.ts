@@ -1,0 +1,185 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { householdMonthSchema } from '@nive/household';
+import { z } from 'zod';
+
+import type { McpRequest } from './bootstrap-mcp';
+import { financeInput, householdFailure } from './finance-errors';
+import {
+  householdBatch,
+  householdOperations,
+  householdScopeSelection,
+  type HouseholdOperation,
+} from './household-protocol';
+import { callVault, type HouseholdCommand } from './vault-socket';
+
+function tool<T extends { scopeId?: string }>(
+  description: string,
+  schema: z.ZodType<T>,
+  readOnlyHint: boolean,
+  toCommand: (input: T) => HouseholdCommand['command'],
+  destructiveHint = false,
+) {
+  return {
+    definition: {
+      description,
+      inputSchema: z.toJSONSchema(schema, { io: 'input' }),
+      annotations: { readOnlyHint, destructiveHint, idempotentHint: true, openWorldHint: false },
+    },
+    command(input: unknown): HouseholdCommand {
+      const value = financeInput(schema, input);
+
+      return { kind: 'household', scopeId: value.scopeId, command: toCommand(value) };
+    },
+  };
+}
+
+const monthSelection = householdScopeSelection.extend({ month: householdMonthSchema.optional() });
+const write = (...operations: HouseholdOperation[]) => ({ kind: 'household-write' as const, operations });
+const tools = new Map(
+  Object.entries({
+    nive_household_status: tool(
+      'Check the local Household vault status. Specify scopeId when several Households are linked.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'vault-status' }),
+    ),
+    nive_household_month: tool(
+      'Read Household monthly totals, entries and participant IDs. The default is the current local month.',
+      monthSelection,
+      true,
+      ({ month }) => ({ kind: 'household-read', read: { query: 'month', month } }),
+    ),
+    nive_household_expense_add: tool(
+      'Record a Household expense in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
+      householdScopeSelection.extend(householdOperations['add-expense'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-expense', value }),
+    ),
+    nive_household_expense_edit: tool(
+      'Edit selected expense fields. Changes outside the current and previous month require human approval.',
+      householdScopeSelection.extend(householdOperations['edit-expense'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-expense', id, changes }),
+    ),
+    nive_household_expense_void: tool(
+      'Void a Household expense after human approval.',
+      householdScopeSelection.extend(householdOperations['void-expense'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'void-expense', id }),
+      true,
+    ),
+    nive_household_contribution_add: tool(
+      'Record a Household contribution in exact minor units. Supply a stable UUID for value.id and reuse it on retry.',
+      householdScopeSelection.extend(householdOperations['add-contribution'].omit({ kind: true }).shape),
+      false,
+      ({ value }) => write({ kind: 'add-contribution', value }),
+    ),
+    nive_household_contribution_edit: tool(
+      'Edit selected contribution fields. Changes outside the current and previous month require human approval.',
+      householdScopeSelection.extend(householdOperations['edit-contribution'].omit({ kind: true }).shape),
+      false,
+      ({ id, changes }) => write({ kind: 'edit-contribution', id, changes }),
+    ),
+    nive_household_contribution_void: tool(
+      'Void a Household contribution after human approval.',
+      householdScopeSelection.extend(householdOperations['void-contribution'].omit({ kind: true }).shape),
+      false,
+      ({ id }) => write({ kind: 'void-contribution', id }),
+      true,
+    ),
+    nive_household_recurring_list: tool(
+      'List Household recurring expense templates, including paused templates.',
+      householdScopeSelection,
+      true,
+      () => ({ kind: 'household-read', read: { query: 'recurring-list' } }),
+    ),
+    nive_household_recurring_due: tool(
+      'List recurring Household expenses due for a month (current local month by default).',
+      monthSelection,
+      true,
+      ({ month }) => ({ kind: 'household-read', read: { query: 'recurring-due', month } }),
+    ),
+    nive_household_recurring_record: tool(
+      'Record a recurring Household expense for a month after human approval. Supply a stable expenseId and reuse it on retry.',
+      householdScopeSelection.extend(householdOperations['post-recurring'].omit({ kind: true }).shape),
+      false,
+      ({ recurringId, month, expenseId }) => write({ kind: 'post-recurring', recurringId, month, expenseId }),
+    ),
+    nive_household_apply: tool(
+      'Apply 2 to 20 Household ledger operations as one revision after human approval.',
+      householdScopeSelection.extend({ operations: householdBatch }),
+      false,
+      ({ operations }) => write(...operations),
+      true,
+    ),
+  }),
+);
+
+export const householdToolDefinitions = [...tools].map(([name, { definition }]) => ({ name, ...definition }));
+export const isHouseholdTool = (name: string) => tools.has(name);
+
+type ApprovalClient = Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
+
+export async function runHouseholdTool(
+  name: string,
+  input: unknown,
+  client: ApprovalClient,
+  directory: string,
+  request: McpRequest,
+) {
+  const selected = tools.get(name);
+
+  if (!selected) {
+    return { error: 'invalid' };
+  }
+
+  try {
+    const result = await callVault(directory, selected.command(input ?? {}), request.signal, async (notice) => {
+      if (!('approvalDigest' in notice) || !notice.householdReview) {
+        throw new Error('plan_changed');
+      }
+
+      if (!client.getClientCapabilities()?.elicitation?.form) {
+        throw new Error('approval_required');
+      }
+
+      const { approvalDigest, householdReview } = notice;
+      const { scopeId, revision, lines } = householdReview;
+      const answer = await client
+        .elicitInput(
+          {
+            mode: 'form',
+            message: `Apply this Household plan?\nHousehold ${scopeId} · Revision ${revision}\nSHA-256 ${approvalDigest}\n\n${lines.join('\n')}`,
+            requestedSchema: { type: 'object', properties: {} },
+          },
+          { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
+        )
+        .catch(() => {
+          throw new Error('approval_unavailable');
+        });
+
+      request.signal.throwIfAborted();
+
+      return answer.action === 'accept' ? approvalDigest : undefined;
+    });
+
+    return result;
+  } catch (error) {
+    if (request.signal.aborted) {
+      return { status: 'cancelled' };
+    }
+
+    if (error instanceof Error && error.message === 'approval_required') {
+      return {
+        status: 'approval_required',
+        message: 'Use a client with MCP form approval or run the Household command in a terminal.',
+      };
+    }
+
+    if (error instanceof Error && error.message === 'approval_unavailable') {
+      return { error: 'approval_unavailable' };
+    }
+
+    return householdFailure(error);
+  }
+}

@@ -23,6 +23,7 @@ import {
   type Ledger,
   type writeReference,
 } from './ledger';
+import { applyShoppingOperation, shoppingOperations } from './shopping';
 
 export const financeOperations = {
   add_account: z.strictObject({
@@ -51,6 +52,7 @@ export const financeOperations = {
   void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
+  ...shoppingOperations,
 };
 
 export const financeOperation = z.discriminatedUnion('kind', [
@@ -63,6 +65,9 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.void_transaction,
   financeOperations.set_budget,
   financeOperations.apply_carryover,
+  financeOperations.create_shopping_list,
+  financeOperations.update_shopping_list,
+  financeOperations.record_purchase,
 ]);
 export type FinanceOperation = z.infer<typeof financeOperation>;
 
@@ -94,6 +99,9 @@ const labels: Record<FinanceOperation['kind'], string> = {
   void_transaction: 'Void transaction',
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
+  create_shopping_list: 'Create shopping list',
+  update_shopping_list: 'Update shopping list',
+  record_purchase: 'Record purchase',
 };
 
 export function changePlanSummary({ operations }: ChangePlan): string {
@@ -266,6 +274,8 @@ export async function applyFinanceOperation(
         reference: { accountId: operation.proposal.accountId },
       };
     }
+    default:
+      return applyShoppingOperation(ledger, operation, newId);
   }
 }
 
@@ -300,10 +310,7 @@ export async function applyChangePlan(
   }
 
   return {
-    ledger:
-      updated === ledger
-        ? ledger
-        : { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
+    ledger: { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
     results,
   };
 }

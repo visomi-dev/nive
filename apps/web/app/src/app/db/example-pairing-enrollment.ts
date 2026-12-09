@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   VaultError,
+  deviceHistoryLimit,
   deviceProofMessage,
   signingPinSchema,
   keyDomainId,
   type DeviceProof,
+  type MembershipRecord,
   type SigningPin,
   wrappingAad,
   type WrappingContext,
@@ -98,12 +100,14 @@ export class ExamplePairingEnrollment {
       takePin,
       prf,
       delivering,
+      submit,
     }: {
       existing: WrappingContext;
       verification: string | ((signer: SigningPin) => Promise<void>);
       takePin: () => Uint8Array | undefined;
       prf?: PrfUnlock;
       delivering?: () => void;
+      submit?: (record: MembershipRecord) => Promise<unknown>;
     },
   ): Promise<'approved' | 'mismatch' | undefined> {
     const { api, crypto, vault, rpId, path } = this.options;
@@ -116,24 +120,18 @@ export class ExamplePairingEnrollment {
 
     vault.requirePrimary(existing);
 
-    const clear = () => {
-      secret?.fill(0);
-      secret = undefined;
-    };
-    let secret: Uint8Array | undefined;
+    const resourceUnlock = approvalResourceUnlock(existing, prf, signal);
     let pin: Uint8Array | undefined;
 
-    signal.addEventListener('abort', clear, { once: true });
+    signal.addEventListener('abort', resourceUnlock.cancel, { once: true });
 
     try {
-      if (prf) {
-        const value = await prf.secret(existing);
-
-        secret = value;
-        signal.throwIfAborted();
-      }
+      await resourceUnlock.prepare();
 
       const registry = await this.roster(ownerId, signal);
+
+      requireEnrollmentCapacity(registry);
+
       const membership = await this.membership(registry, ownerId, signal);
       const fingerprint = await new WebCryptoDevices(crypto).fingerprint(proof);
 
@@ -141,7 +139,9 @@ export class ExamplePairingEnrollment {
         return 'mismatch';
       }
 
-      requireApprovalTarget(proof, ownerId, existing, registry.key, vault);
+      const recipientOwner = approvalRecipient(proof, ownerId, { submit, registry, verification });
+
+      requireApprovalTarget(proof, recipientOwner, existing, registry.key, vault);
 
       const custody = await vault.device(existing, rpId, false, undefined, prf);
 
@@ -160,22 +160,7 @@ export class ExamplePairingEnrollment {
       signal.throwIfAborted();
       delivering?.();
 
-      const deliveryUnlock: VaultUnlock | undefined = prf && {
-        secret: async (binding) => {
-          signal.throwIfAborted();
-
-          if (wrappingAad(binding) !== wrappingAad(existing) || !secret) {
-            throw new VaultError('stale-operation');
-          }
-
-          const result = secret;
-
-          secret = undefined;
-
-          return result;
-        },
-        cancel: clear,
-      };
+      const deliveryUnlock = resourceUnlock.unlock;
       const recipient = deliveryRecipient(proof, fingerprint);
       const delivery = await (deliveryUnlock
         ? vault.withSelected(existing, (current) =>
@@ -200,12 +185,12 @@ export class ExamplePairingEnrollment {
 
       vault.requirePrimary(existing);
 
-      await api.vault(`${path}/devices/approve`, approval, signal);
+      await (submit ? submit(approval) : api.vault(`${path}/devices/approve`, approval, signal));
 
       return 'approved';
     } finally {
-      signal.removeEventListener('abort', clear);
-      clear();
+      signal.removeEventListener('abort', resourceUnlock.cancel);
+      resourceUnlock.cancel();
       pin?.fill(0);
     }
   }
@@ -224,6 +209,7 @@ export class ExamplePairingEnrollment {
       prf,
       passive,
       custodyReady,
+      exactSigner,
     }: {
       signer: SigningPin;
       signal: AbortSignal;
@@ -235,6 +221,7 @@ export class ExamplePairingEnrollment {
       prf?: PrfUnlock;
       passive?: boolean;
       custodyReady?: boolean;
+      exactSigner?: boolean;
     },
   ): Promise<boolean> {
     const { database, vault, rpId, backed, crypto } = this.options;
@@ -243,6 +230,7 @@ export class ExamplePairingEnrollment {
       signal,
       registry,
       verified,
+      exactSigner,
     });
     const { wrap, cold } = this.installationPasskey(next, prepared, custodyReady);
 
@@ -434,21 +422,27 @@ export class ExamplePairingEnrollment {
       signal,
       registry,
       verified,
+      exactSigner,
     }: {
       signer: SigningPin;
       signal: AbortSignal;
       registry?: VaultRoster;
       verified?: VerifiedMembership;
+      exactSigner?: boolean;
     },
   ) {
     const current = await (registry ?? this.roster(context.ownerId, signal));
     const membership = await (verified ?? this.membership(current, context.ownerId, signal, signer.membership));
     const enrollment = this.enrollmentRecord(current, context.deviceId);
 
+    const matchesAnchor =
+      enrollment?.previous === signer.membership.checkpoint && enrollment.epoch === signer.membership.epoch + 1;
+
     if (
       verifiedSigningKey(membership, signer.deviceId) !== signer.signing ||
       enrollment?.change.kind !== 'approve' ||
       enrollment.signer !== signer.deviceId ||
+      (exactSigner && !matchesAnchor) ||
       deviceProofMessage(enrollment.change.proof) !== deviceProofMessage(proof) ||
       enrollment.change.proof.proof !== proof.proof
     ) {
@@ -483,6 +477,56 @@ export async function withPairingPin(pin: Uint8Array | undefined, signal: AbortS
   } finally {
     signal.removeEventListener('abort', clear);
   }
+}
+
+function requireEnrollmentCapacity(registry: VaultRoster): void {
+  if (registry.household && (registry.history?.length ?? 0) > deviceHistoryLimit) {
+    throw Object.assign(new Error('household_history_limit'), { code: 'household_history_limit' });
+  }
+}
+
+function approvalRecipient(
+  proof: DeviceProof,
+  ownerId: string,
+  { submit, registry, verification }: { submit?: unknown; registry: VaultRoster; verification: unknown },
+) {
+  return submit && registry.household && typeof verification === 'function' ? proof.ownerId : ownerId;
+}
+
+function approvalResourceUnlock(existing: WrappingContext, prf: PrfUnlock | undefined, signal: AbortSignal) {
+  let secret: Uint8Array | undefined;
+  const cancel = () => {
+    secret?.fill(0);
+    secret = undefined;
+  };
+  const prepare = async () => {
+    const supplied = await prf?.secret(existing);
+
+    if (signal.aborted) {
+      supplied?.fill(0);
+      signal.throwIfAborted();
+    }
+
+    secret = supplied;
+  };
+  const unlock: VaultUnlock | undefined = prf && {
+    secret: async (binding) => {
+      signal.throwIfAborted();
+
+      if (wrappingAad(binding) !== wrappingAad(existing) || !secret) {
+        throw new VaultError('stale-operation');
+      }
+
+      const value = secret;
+
+      secret = undefined;
+
+      return value;
+    },
+    cancel,
+  };
+
+  return { cancel, prepare, unlock };
 }
 
 function requireApprovalTarget(

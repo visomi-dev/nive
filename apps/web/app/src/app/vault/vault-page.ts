@@ -1,21 +1,14 @@
 import type { ElementRef } from '@angular/core';
-import {
-  afterNextRender,
-  afterRenderEffect,
-  Component,
-  computed,
-  inject,
-  signal,
-  viewChild,
-  viewChildren,
-} from '@angular/core';
+import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { NavigationHeading } from '../shared/navigation-heading';
-import { Alert, Button, Card, Dialog, Disclosure, Divider, Field, Heading, LinkButton, PinInput, Text } from '../ui';
+import { Alert, Button, Card, Dialog, Disclosure, Field, Heading, LinkButton, PinInput, Text } from '../ui';
 import { VaultWorkspace } from '../db/vault-workspace';
+
+import { VaultCeremony } from './ceremony/vault-ceremony';
 
 @Component({
   selector: 'app-vault-page',
@@ -25,7 +18,6 @@ import { VaultWorkspace } from '../db/vault-workspace';
     Card,
     Dialog,
     Disclosure,
-    Divider,
     PinInput,
     Button,
     Field,
@@ -36,31 +28,26 @@ import { VaultWorkspace } from '../db/vault-workspace';
     RouterLink,
     DatePipe,
     NgTemplateOutlet,
+    VaultCeremony,
   ],
   templateUrl: './vault-page.html',
 })
 export class VaultPage {
   private readonly document = inject(DOCUMENT);
 
-  private readonly localPinControl = viewChild<PinInput>('localPinControl');
   private readonly accessDialog = viewChild<Dialog>('accessDialog');
 
-  private readonly setupFocus = signal<'pin' | 'passkey' | null>(null);
   private readonly accessFocus = signal<string | null>(null);
   private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
 
-  private readonly passkeySetupButton = viewChild<ElementRef<HTMLButtonElement>>('passkeySetupButton');
   private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
-  private readonly recoveryHeading = viewChild<ElementRef<HTMLHeadingElement>>('recoveryHeading');
   private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
 
-  private focusRecoveryResult = false;
   private accessInvoker = '';
 
   protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
   protected readonly accessError = signal(false);
   protected readonly accessSubmitting = signal(false);
-  protected readonly prefersRecoveryCopy = signal(false);
 
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
@@ -70,6 +57,10 @@ export class VaultPage {
   protected readonly returnToAgent = computed(() => this.params()?.get('personalSetup') === 'connect-agent');
 
   readonly workspace = inject(VaultWorkspace);
+
+  protected readonly hasPersonalWorkspaces = computed(
+    () => this.workspace.workspaces()?.items.some(({ kind }) => kind !== 'family') === true,
+  );
   protected readonly canEnrollRecovery = computed(
     () => this.workspace.privateResource.membership()?.registry.phase === 'ready',
   );
@@ -102,6 +93,8 @@ export class VaultPage {
       [...head.members.values()].every(({ memberKind }) => !(memberKind === 'recovery')),
     );
   });
+
+  protected focusRecoveryResult = false;
 
   protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
     const access = this.workspace.privateResource.membership();
@@ -179,69 +172,18 @@ export class VaultPage {
     }
   }
 
-  protected copyRecoveryKey(): void {
-    void this.workspace.privateResource.recovery.copyRecoveryKey(this.document.defaultView?.navigator.clipboard);
-  }
-
-  protected confirmRecovery(): void {
-    this.focusRecoveryResult = true;
-    this.workspace.privateResource.recovery.confirmRecovery();
-  }
-
-  protected choosePinSetup(): void {
-    this.workspace.selectPinSetup();
-    this.setupFocus.set('pin');
-  }
-
-  protected choosePasskeySetup(): void {
-    this.workspace.selectPinSetup(false);
-    this.workspace.pinDraft.set('');
-    this.workspace.pinConfirmation.set('');
-    this.setupFocus.set('passkey');
-  }
-
-  private readonly detectRecoveryCopyPreference = afterNextRender(() => {
-    this.prefersRecoveryCopy.set(
-      this.document.defaultView?.matchMedia?.('(pointer: coarse) and (hover: none)').matches ?? false,
-    );
-  });
-
-  private readonly focusSetupMethod = afterRenderEffect({
-    write: () => {
-      const setupFocus = this.setupFocus();
-
-      if (!setupFocus || this.workspace.busy()) {
-        return;
-      }
-
-      const target = setupFocus === 'pin' ? this.localPinControl() : this.passkeySetupButton()?.nativeElement;
-
-      this.setupFocus.set(null);
-      target?.focus();
-    },
-  });
-
   private readonly focusVaultStep = afterRenderEffect({
     write: () => {
-      const recovery = this.recoveryHeading();
-      const pin = this.localPinControl();
-      const busy = this.workspace.busy();
-      const recoveryFinished = this.focusRecoveryResult && !busy && !recovery;
+      const recovery = this.workspace.privateResource.recovery.recoveryDownload();
 
-      if (recoveryFinished) {
-        this.focusRecoveryResult = false;
-      }
-
-      if (this.document.activeElement !== this.document.body) {
+      if (!(this.focusRecoveryResult && !this.workspace.busy() && !recovery)) {
         return;
       }
 
-      if (recovery) {
-        recovery.nativeElement.focus();
-      } else if (recoveryFinished && this.workspace.vaultReady()) {
+      this.focusRecoveryResult = false;
+
+      if (this.workspace.vaultReady() && this.document.activeElement === this.document.body) {
         this.accessHeading()?.nativeElement.focus();
-      } else if (pin && !busy && (this.workspace.pinSetupSelected() || this.workspace.resumingPinSetup())) {
-        pin.focus();
       }
     },
   });

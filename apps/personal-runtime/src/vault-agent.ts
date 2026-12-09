@@ -1,62 +1,37 @@
-import { isAbsolute } from 'node:path';
-
-import { bootstrapDigest, bootstrapPlanSchema } from '@nive/finance';
+import { bootstrapDigest } from '@nive/finance';
 import { keyDomainId, vaultLocalKey, VaultError, syncWatchBody } from '@visomi-stack/shared-db';
 import { isVaultPin, signSyncRequest } from '@visomi-stack/web-frontend-db';
-import { z } from 'zod';
+import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
 import { financeInput } from './finance-errors';
-import {
-  applyFinanceCommand,
-  financePlanDigest,
-  isFinanceCommand,
-  prepareImportCommand,
-  readFinanceCommand,
-  writeFinanceCommand,
-} from './finance-protocol';
+import { financePlanDigest } from './finance-protocol';
+import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
-import { VaultHttp, VaultHttpError, vaultPath } from './vault-http';
+import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
 import { VaultLedger } from './vault-ledger';
 import {
   approvePairing,
   awaitPairing,
   installGrants,
+  initialRoster,
+  expiredUnapprovedPairing,
   prepareInitialMembership,
   requestPairing,
   type PairingNotice,
-  type Roster,
 } from './vault-membership';
+import {
+  isHouseholdLedgerCommand,
+  vaultCommand,
+  type Approve,
+  type HouseholdLedgerCommand,
+  type Notice,
+  type VaultCommand,
+} from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
-const pinSchema = z.string().regex(/^\d{6}$/);
-const command = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('check-init') }),
-  z.strictObject({ kind: z.literal('init'), pin: pinSchema, recoveryPath: z.string().max(4096).refine(isAbsolute) }),
-  z.strictObject({ kind: z.literal('join'), pin: pinSchema }),
-  z.strictObject({ kind: z.literal('pair'), requestId: z.uuid(), code: z.string().regex(/^\d{8}$/) }),
-  z.strictObject({
-    kind: z.literal('unlock'),
-    pin: pinSchema,
-    milliseconds: z
-      .number()
-      .int()
-      .min(1000)
-      .max(8 * 60 * 60 * 1000),
-  }),
-  z.strictObject({ kind: z.literal('lock') }),
-  z.strictObject({ kind: z.literal('vault-status') }),
-  z.strictObject({ kind: z.literal('bootstrap'), plan: bootstrapPlanSchema }),
-  readFinanceCommand,
-  writeFinanceCommand,
-  prepareImportCommand,
-  applyFinanceCommand,
-]);
-
-export type VaultCommand = z.input<typeof command>;
-export type Notice = PairingNotice | { recoverySaved: true } | { approvalDigest: string };
-type Approve = (digest: string, signal: AbortSignal) => Promise<string | undefined>;
 const defaultIdle = 15 * 60 * 1000;
+const reconciliationTimeout = 15_000;
 
 export class VaultAgent {
   private custody?: RuntimeCustody;
@@ -71,6 +46,7 @@ export class VaultAgent {
     private readonly credentials: AccountCredentials,
     private readonly origin: string,
     private readonly storage: FileVaultStorage,
+    private readonly household = false,
   ) {}
 
   lock(): void {
@@ -88,21 +64,14 @@ export class VaultAgent {
     notify: (value: Notice) => void,
     confirmSaved: (signal: AbortSignal) => Promise<void>,
     signal: AbortSignal,
-    approve?: Approve,
+    { approve, target }: { approve?: Approve; target?: Target } = {},
   ) {
-    const value = financeInput(command, input);
+    const value = financeInput(vaultCommand, input);
 
     if (value.kind === 'lock') {
       this.lock();
 
       return { status: 'locked' };
-    }
-
-    if (isFinanceCommand(value.kind) && this.reconciliation) {
-      // A WebSocket hint can arrive between consecutive commands from the same client.
-      await this.reconciliation;
-
-      signal.throwIfAborted();
     }
 
     if (this.operation) {
@@ -115,16 +84,27 @@ export class VaultAgent {
     const lifetime = AbortSignal.any([signal, active.signal]);
 
     try {
+      // Finish the in-flight refresh while reserving the next operation for this command.
+      if (this.reconciliation) {
+        await this.reconciliation;
+
+        lifetime.throwIfAborted();
+      }
+
       if (value.kind === 'vault-status' && !this.custody) {
         return { status: this.lockedState() };
       }
 
+      if (isHouseholdLedgerCommand(value)) {
+        const result = await this.runHouseholdLedger(value, lifetime, approve);
+
+        return result;
+      }
+
       const api = await VaultHttp.open(this.credentials, this.origin, lifetime);
 
-      const context = { api, signal: lifetime, confirmSaved, notify };
-
       if ('pin' in value) {
-        const result = await this.usePin(value, context);
+        const result = await this.usePin(value, { api, signal: lifetime, confirmSaved, notify, target });
 
         return result;
       }
@@ -133,8 +113,14 @@ export class VaultAgent {
 
       return result;
     } catch (error) {
-      if (this.storage.revoked || this.custody?.vault.state === 'corrupt' || signedOut(error)) {
-        this.lock();
+      await this.lockForFailure(error);
+
+      if (this.household && this.storage.revoked) {
+        if (value.kind === 'vault-status') {
+          return { status: 'revoked' };
+        }
+
+        throw new Error('revoked', { cause: error });
       }
 
       throw error;
@@ -145,17 +131,19 @@ export class VaultAgent {
   }
 
   private async usePin(
-    value: Extract<z.output<typeof command>, { pin: string }>,
+    value: Extract<z.output<typeof vaultCommand>, { pin: string }>,
     {
       api,
       signal,
       confirmSaved,
       notify,
+      target,
     }: {
       api: VaultHttp;
       signal: AbortSignal;
       confirmSaved: (signal: AbortSignal) => Promise<void>;
       notify: (value: Notice) => void;
+      target?: Target;
     },
   ) {
     const password = new TextEncoder().encode(value.pin);
@@ -169,7 +157,7 @@ export class VaultAgent {
 
           return { status: 'initialized' };
         case 'join':
-          await this.join(api, password, notify, signal);
+          await this.join(api, password, notify, signal, target);
 
           return { status: 'joined' };
         case 'unlock':
@@ -182,7 +170,12 @@ export class VaultAgent {
     }
   }
 
-  private async runCommand(value: z.output<typeof command>, api: VaultHttp, signal: AbortSignal, approve?: Approve) {
+  private async runCommand(
+    value: z.output<typeof vaultCommand>,
+    api: VaultHttp,
+    signal: AbortSignal,
+    approve?: Approve,
+  ) {
     if (value.kind === 'check-init') {
       await this.initialKey(api, signal);
 
@@ -199,6 +192,12 @@ export class VaultAgent {
     const ledger = new VaultLedger(this.storage, custody, head, api, signal);
 
     this.touch();
+
+    if (this.household) {
+      await ledger.sync();
+
+      return { status: 'unlocked' };
+    }
 
     if (value.kind === 'pair') {
       await approvePairing(api, custody, { roster, head, id: value.requestId, code: value.code }, signal);
@@ -226,6 +225,25 @@ export class VaultAgent {
       transactions: saved?.movements.length ?? 0,
       budgets: saved?.budgets.length ?? 0,
     };
+  }
+
+  private async runHouseholdLedger(value: HouseholdLedgerCommand, signal: AbortSignal, approve?: Approve) {
+    if (!this.household || !this.custody) {
+      throw new Error(this.household ? this.lockedState() : 'invalid');
+    }
+
+    const api = await VaultHttp.open(this.credentials, this.origin, signal);
+    const custody = this.requireCustody(api);
+    const load = async () => {
+      const { head } = await this.refresh(api, custody, signal);
+      const replica = new VaultLedger(this.storage, custody, head, api, signal);
+
+      this.touch();
+
+      return loadHousehold(replica, head, api, custody, signal);
+    };
+
+    return runHouseholdLedger(value, load, signal, approve);
   }
 
   private async applyReviewed(
@@ -328,14 +346,24 @@ export class VaultAgent {
     }
   }
 
-  private async join(api: VaultHttp, pin: Uint8Array, notify: (value: PairingNotice) => void, signal: AbortSignal) {
-    const target = await api.workspace(signal);
+  private async join(
+    api: VaultHttp,
+    pin: Uint8Array,
+    notify: (value: PairingNotice) => void,
+    signal: AbortSignal,
+    householdTarget?: Target,
+  ) {
+    const target = await (householdTarget ?? api.workspace(signal));
     const key = { ...vaultLocalKey(target), generation: 1 };
     const roster = await api.roster(vaultPath(key), signal);
     const stored = this.storage.enrollment;
 
-    if (!roster?.objectBackup) {
-      throw new Error('vault_missing');
+    if (!roster?.objectBackup || Boolean(roster.household) !== this.household) {
+      throw new Error(this.household ? 'household_missing' : 'vault_missing');
+    }
+
+    if (roster.phase !== 'ready') {
+      throw new Error('rotation_pending');
     }
 
     const expected = { ...key, generation: roster.key.generation };
@@ -354,10 +382,12 @@ export class VaultAgent {
     const custody = await this.openCustody(binding, pin, signal, true);
 
     try {
-      const staged = await requestPairing(api, custody, this.storage, notify, signal);
+      const staged = await requestPairing(api, custody, this.storage, { household: this.household, notify }, signal);
       const { head } = await this.finishEnrollment(api, custody, staged, signal);
 
-      await new VaultLedger(this.storage, custody, head, api, signal).read();
+      const ledger = new VaultLedger(this.storage, custody, head, api, signal);
+
+      await (this.household ? ledger.sync() : ledger.read());
 
       this.activate(api, custody, head.pin.epoch, defaultIdle, signal);
     } catch (error) {
@@ -390,7 +420,9 @@ export class VaultAgent {
       const { head, roster } = await this.finishEnrollment(api, custody, enrollment, signal);
 
       // A process can stop after membership reaches the server and before the empty ledger write.
-      if (enrollment.initializing || roster.membership.records[0]?.payload.signer === binding.deviceId) {
+      if (this.household) {
+        await new VaultLedger(this.storage, custody, head, api, signal).sync();
+      } else if (enrollment.initializing || roster.membership.records[0]?.payload.signer === binding.deviceId) {
         await new VaultLedger(this.storage, custody, head, api, signal).initialize(head);
       }
 
@@ -399,6 +431,21 @@ export class VaultAgent {
       custody.close();
 
       throw error;
+    }
+  }
+
+  private async lockForFailure(error: unknown) {
+    const accessDenied = this.household && error instanceof VaultHttpError && error.code === 'scope_access_denied';
+    const corrupt =
+      this.custody?.vault.state === 'corrupt' ||
+      (this.household && error instanceof VaultError && error.code === 'corrupt');
+
+    if (accessDenied || corrupt || this.storage.revoked || signedOut(error)) {
+      this.lock();
+    }
+
+    if (accessDenied) {
+      await this.storage.reset(true);
     }
   }
 
@@ -435,44 +482,15 @@ export class VaultAgent {
     const path = vaultPath(enrollment.binding.key);
     const roster = await (enrollment.joining
       ? awaitPairing(api, enrollment, signal)
-      : this.initialRoster(api, path, enrollment, signal));
+      : initialRoster(api, path, enrollment, signal));
+
+    if (Boolean(roster.household) !== this.household) {
+      throw new VaultError('corrupt');
+    }
+
     const head = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
 
     return { roster, head };
-  }
-
-  private async initialRoster(api: VaultHttp, path: string, enrollment: Enrollment, signal: AbortSignal) {
-    const roster = await api.roster(path, signal);
-
-    if (roster) {
-      return roster;
-    }
-
-    const records = enrollment.initializing;
-
-    if (!records) {
-      throw new Error('vault_missing');
-    }
-
-    try {
-      await api.request(`${path}/devices/bootstrap`, signal, records);
-    } catch (error) {
-      const current = await api.roster(path, signal).catch(() => undefined);
-
-      if (current) {
-        return current;
-      }
-
-      throw error;
-    }
-
-    const current = await api.roster(path, signal);
-
-    if (!current) {
-      throw new Error('unavailable');
-    }
-
-    return current;
   }
 
   private async refresh(api: VaultHttp, custody: RuntimeCustody, signal: AbortSignal) {
@@ -481,6 +499,10 @@ export class VaultAgent {
 
     if (!roster) {
       throw new Error('vault_missing');
+    }
+
+    if (Boolean(roster.household) !== this.household) {
+      throw new VaultError('corrupt');
     }
 
     const head = await installGrants(api, custody, { enrollment, storage: this.storage, roster }, signal);
@@ -548,40 +570,41 @@ export class VaultAgent {
 
       clearTimeout(timer);
       timer = setTimeout(() => {
-        if (this.operation) {
+        if (this.operation || this.reconciliation) {
           schedule(1000);
 
           return;
         }
 
-        const reconciliation = reconcile();
-
-        this.reconciliation = reconciliation;
-        void reconciliation
+        this.reconciliation = reconcile()
+          .catch(() => undefined)
           .finally(() => {
             this.reconciliation = undefined;
-          })
-          .catch(() => undefined);
+          });
       }, delay);
     };
     const reconcile = async () => {
-      const active = new AbortController();
-
-      this.operation = active;
+      const deadline = AbortSignal.timeout(reconciliationTimeout);
+      const lifetime = AbortSignal.any([signal, deadline]);
 
       try {
-        const fresh = await VaultHttp.open(this.credentials, this.origin, signal);
-        const { head } = await this.refresh(fresh, custody, signal);
+        const fresh = await VaultHttp.open(this.credentials, this.origin, lifetime);
+        const { head } = await this.refresh(fresh, custody, lifetime);
+
+        if (this.household) {
+          await new VaultLedger(this.storage, custody, head, fresh, lifetime).sync();
+        }
+
+        lifetime.throwIfAborted();
 
         if (head.pin.epoch !== epoch || !socket?.connected) {
           this.watch(fresh, custody, head.pin.epoch);
         }
       } catch (error) {
-        if (this.storage.revoked || signedOut(error)) {
-          this.lock();
+        if (!deadline.aborted || error !== deadline.reason) {
+          await this.lockForFailure(error);
         }
       } finally {
-        this.operation = undefined;
         schedule(socket?.connected ? 30_000 : 5_000);
       }
     };
@@ -620,23 +643,4 @@ export class VaultAgent {
       .catch(() => undefined);
     schedule(5000);
   }
-}
-
-function expiredUnapprovedPairing(enrollment: Enrollment, roster: Roster): boolean {
-  const { joining, binding } = enrollment;
-
-  return Boolean(
-    joining &&
-    Date.parse(joining.proof.expiresAt) <= Date.now() &&
-    roster.membership.records.every(
-      ({ payload: { change } }) => !(change.kind === 'approve' && change.proof.deviceId === binding.deviceId),
-    ),
-  );
-}
-
-function signedOut(error: unknown) {
-  return (
-    (error instanceof VaultHttpError && error.status === 401) ||
-    (error instanceof Error && error.message === 'login_required')
-  );
 }

@@ -1,0 +1,58 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "2bffbb5c-fe99-4559-ac8a-557218d42c5b",
+  "prevIds": ["e8e5fea2-3241-4f80-a087-5c92873f832f"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "persistence_tenants", "vault_kind"],
+      "writes": [
+        "s|col|public.persistence_tenants.vault_kind",
+        "n|col|public.persistence_tenants.vault_kind",
+        "e|col|public.persistence_tenants.vault_kind"
+      ],
+      "reads": ["n|tbl|public.persistence_tenants", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "persistence_tenants"],
+      "writes": [
+        "s|ck|public.persistence_tenants.persistence_tenant_vault_kind",
+        "n|ck|public.persistence_tenants.persistence_tenant_vault_kind",
+        "e|ck|public.persistence_tenants.persistence_tenant_vault_kind",
+        "n|con|public.persistence_tenants.persistence_tenant_vault_kind"
+      ],
+      "reads": ["n|tbl|public.persistence_tenants", "n|sch|public", "n|col|public.persistence_tenants.vault_kind"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_tenants",
+        "name": "vault_kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'personal'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "persistence_tenants",
+        "name": "persistence_tenant_vault_kind",
+        "value": "\"vault_kind\" IN ('personal', 'family')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

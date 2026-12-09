@@ -139,6 +139,7 @@ export const vaultContracts = {
         epoch: version,
         phase: z.enum(['ready', 'rotating']),
         objectBackup: z.literal(true).optional(),
+        household: z.literal(true).optional(),
         membership: membershipLogSchema,
         history: z.array(version).max(66),
         devices: z.array(

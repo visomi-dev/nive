@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { z } from 'zod';
 import {
   keyDomainId,
+  deviceHistoryLimit,
   membershipChange,
   type VerifiedMembership,
   membershipRecipient,
@@ -53,7 +54,9 @@ export async function checkMembership(
     throw new VaultError('recovery-required');
   }
 
-  const head = await verifyMembershipLog(membershipCrypto(crypto), registry.membership, pin, ownerId, expectedKey);
+  // The authenticated pin binds the genesis account even when this device belongs to another account.
+  const genesisOwner = registry.household ? registry.membership.ownerId : ownerId;
+  const head = await verifyMembershipLog(membershipCrypto(crypto), registry.membership, pin, genesisOwner, expectedKey);
 
   requireRegistryHead(head, registry, registry.membership.records, anchor);
 
@@ -101,7 +104,7 @@ export async function deliverScopeHistory(
   }
 
   if (
-    generations.length > 64 ||
+    generations.length > deviceHistoryLimit ||
     generations.some(
       (generation, index) =>
         generation >= binding.key.generation || (index > 0 && generation <= generations[index - 1]),
@@ -158,7 +161,7 @@ export async function installScopeHistory(
   });
 }
 
-export type AccessDecision = { ids: readonly string[]; checkpoint: string };
+export type AccessDecision = { ids: readonly string[]; checkpoint: string; householdMemberId?: string };
 
 type LocalAccess = {
   binding: WrappingContext;
@@ -180,7 +183,7 @@ function approvedDevice({ deviceId, ownerId, keys }: DeviceProof): VaultRoster['
 export async function commitMembership(
   api: DatabaseHttp,
   path: string,
-  { storage, id, signal }: Pick<MembershipOperation, 'storage' | 'id' | 'signal'>,
+  { storage, id, signal, endpoint }: Pick<MembershipOperation, 'storage' | 'id' | 'signal'> & { endpoint?: string },
   { registry, verified }: CheckedMembership,
   record: MembershipRecord,
 ): Promise<CheckedMembership> {
@@ -194,7 +197,7 @@ export async function commitMembership(
 
   signal.throwIfAborted();
 
-  const raw = await api.vault(`${path}/devices/${change.kind}`, record, signal);
+  const raw = await api.vault(endpoint ?? `${path}/devices/${change.kind}`, record, signal);
   const { phase, roster } = acceptedMembershipRoster(head, registry, change, raw);
 
   signal.throwIfAborted();
@@ -366,8 +369,8 @@ export async function updateVaultMembership(
   refresh: (committed?: CheckedMembership) => Promise<CheckedMembership>,
 ): Promise<VaultRoster> {
   const { binding, custody, signal } = context;
-  const commit = (current: CheckedMembership, record: MembershipRecord) =>
-    commitMembership(api, path, context, current, record).then(refresh, async (error: unknown) => {
+  const commit = (current: CheckedMembership, record: MembershipRecord, endpoint?: string) =>
+    commitMembership(api, path, { ...context, endpoint }, current, record).then(refresh, async (error: unknown) => {
       const rejected =
         error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408;
 
@@ -410,7 +413,10 @@ export async function updateVaultMembership(
     const payload = membershipChange(binding, verified.head, { kind: 'revoke', deviceIds });
     const record = await custody.signMembership(payload, verified.head);
 
-    const updated = await commit(initial, record);
+    const endpoint = decision.householdMemberId
+      ? `${path}/devices/household/members/${decision.householdMemberId}/remove`
+      : undefined;
+    const updated = await commit(initial, record, endpoint);
 
     current = updated;
   } else if (registry.phase !== 'rotating') {

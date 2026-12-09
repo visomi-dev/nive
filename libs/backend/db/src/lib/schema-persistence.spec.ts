@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { cloudShareLinks, commands, grants, memberships, records, scopes, tenants } from './schema-persistence';
 import {
   backupStaging,
+  householdInvites,
   keyChallenges,
   keyDevices,
   keyMembership,
@@ -27,6 +28,7 @@ describe('persistence database security boundaries', () => {
       records,
       commands,
       keyChallenges,
+      householdInvites,
       keyDevices,
       keyScopes,
       opaqueCommands,
@@ -45,7 +47,7 @@ describe('persistence database security boundaries', () => {
       }
     }
 
-    for (const table of [grants, records, commands, cloudShareLinks]) {
+    for (const table of [grants, records, commands, cloudShareLinks, householdInvites]) {
       const scoped = getTableConfig(table).foreignKeys.find(
         (foreignKey) => foreignKey.reference().foreignTable === scopes,
       );

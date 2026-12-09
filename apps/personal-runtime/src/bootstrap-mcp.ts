@@ -18,7 +18,7 @@ import { z } from 'zod';
 
 import { financeFailure, financeInput } from './finance-errors';
 import { writePrivateFile } from './vault-storage';
-import { approveReviewedPlan, callVault } from './vault-socket';
+import { approveReviewedPlan, callVault, type CallPersonalVault } from './vault-socket';
 
 export const bootstrapInput = z.strictObject({ plan: bootstrapPlanSchema, exportPlan: z.boolean().optional() });
 export const applyPlanInput = z.strictObject({ plan: changePlanSchema, exportPlan: z.boolean().optional() });
@@ -32,7 +32,7 @@ export async function reviewMcpBootstrap(
   client: ApprovalClient,
   directory: string,
   request: McpRequest,
-  apply: typeof callVault = callVault,
+  apply: CallPersonalVault = callVault,
 ) {
   const parsed = bootstrapInput.safeParse(input);
 
@@ -53,7 +53,7 @@ export async function reviewMcpChanges(
   client: ApprovalClient,
   directory: string,
   request: McpRequest,
-  apply: typeof callVault = callVault,
+  apply: CallPersonalVault = callVault,
 ) {
   try {
     const { plan, exportPlan } = financeInput(applyPlanInput, input);
@@ -71,7 +71,7 @@ export async function reviewMcpImport(
   client: ApprovalClient,
   directory: string,
   request: McpRequest,
-  apply: typeof callVault = callVault,
+  apply: CallPersonalVault = callVault,
 ) {
   try {
     const { exportPlan, ...batch } = financeInput(prepareImportInput, input);
@@ -98,7 +98,7 @@ type ReviewContext = {
   client: ApprovalClient;
   directory: string;
   request: McpRequest;
-  apply: typeof callVault;
+  apply: CallPersonalVault;
 };
 
 async function reviewMcpPlan(review: ReviewPlan, exportPlan: boolean | undefined, context: ReviewContext) {

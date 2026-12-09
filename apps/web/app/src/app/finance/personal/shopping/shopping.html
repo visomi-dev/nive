@@ -1,0 +1,385 @@
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-shopping">
+  <h2 #heading appUI uiSize="md" tabindex="-1" id="personal-shopping" i18n="@@shoppingHeading">Shopping lists</h2>
+
+  @if (accounts().length) {
+    <form
+      class="grid gap-3"
+      aria-labelledby="shopping-create-title"
+      (submit)="create($event, createName.value, createAccount.value, createCategory.value)"
+    >
+      <h3 appUI uiSize="sm" id="shopping-create-title" i18n="@@shoppingCreateList">Create list</h3>
+
+      <div class="grid items-start gap-3 sm:grid-cols-3">
+        <app-field control-id="shopping-create-name" label="List name" i18n-label="@@shoppingListName">
+          <input #createName appUI id="shopping-create-name" required maxlength="80" />
+        </app-field>
+
+        <app-field control-id="shopping-create-account" label="Shopping account" i18n-label="@@shoppingAccount">
+          <select #createAccount appUI id="shopping-create-account" required>
+            <option value="" i18n="@@shoppingChooseAccount">Choose an account</option>
+
+            @for (account of accounts(); track account.id) {
+              <option [value]="account.id">{{ account.name }} ({{ account.currency }})</option>
+            }
+          </select>
+        </app-field>
+
+        <app-field control-id="shopping-create-category" label="Category" i18n-label="@@personalCategory">
+          <input
+            #createCategory
+            appUI
+            id="shopping-create-category"
+            list="shopping-categories"
+            required
+            maxlength="80"
+          />
+        </app-field>
+      </div>
+
+      <datalist id="shopping-categories">
+        @for (category of categories(); track category) {
+          <option [value]="category"></option>
+        }
+      </datalist>
+
+      <button appUI type="submit" class="justify-self-start" [disabled]="!canWrite()">
+        <ng-container i18n="@@shoppingCreateList">Create list</ng-container>
+      </button>
+    </form>
+  }
+
+  <p role="status" [class.sr-only]="!status()">{{ status() }}</p>
+
+  @if (error()) {
+    <p appUI role="alert">{{ error() }}</p>
+  }
+
+  @for (list of lists(); track list.id) {
+    @let edit = editor();
+    <article
+      appUI="card"
+      padding="sm"
+      layout="plain"
+      class="min-w-0 space-y-4 wrap-anywhere"
+      [attr.aria-labelledby]="'shopping-' + list.id"
+    >
+      <div class="space-y-1">
+        <h3 #listHeading appUI uiSize="sm" tabindex="-1" [id]="'shopping-' + list.id">{{ list.name }}</h3>
+
+        <p appUI tone="muted">
+          {{ list.accountName }} · {{ list.category }}
+          @if (list.archived) {
+            ·
+            <span i18n="@@personalAccountArchived">Archived</span>
+          } @else if (list.accountArchived) {
+            ·
+            <span i18n="@@shoppingAccountArchived">Account archived</span>
+          }
+        </p>
+
+        <p appUI class="tabular-nums">
+          <span i18n="@@shoppingEstimated">Estimated {{ list.estimateMinor | ledgerMoney: list.currency }}</span>
+
+          @if (list.budget; as budget) {
+            ·
+            <span i18n="@@shoppingAvailable">
+              {{ budget.availableMinor | ledgerMoney: list.currency }} available in this budget
+            </span>
+
+            @if (estimateOver(list); as over) {
+              ·
+              <span i18n="@@shoppingOver">Estimate over by {{ over | ledgerMoney: list.currency }}</span>
+            }
+          } @else {
+            ·
+            <span i18n="@@shoppingNoBudget">No budget for this period</span>
+          }
+        </p>
+      </div>
+
+      @if (list.pendingItems.length) {
+        <ul class="grid gap-2" aria-label="Pending items" i18n-aria-label="@@shoppingPending">
+          @for (item of list.pendingItems; track item.id) {
+            <li class="flex flex-wrap items-center justify-between gap-2">
+              <span class="tabular-nums">
+                {{ item.name }}
+                @if (item.estimateMinor) {
+                  · {{ item.estimateMinor | ledgerMoney: list.currency }}
+                }
+              </span>
+
+              @if (!list.archived && !edit) {
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    appUI
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    [disabled]="!canWrite()"
+                    (click)="editItem(list, item)"
+                  >
+                    <span i18n="@@personalEdit">Edit</span>
+
+                    <span class="sr-only">{{ item.name }}</span>
+                  </button>
+
+                  <button
+                    appUI
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    [disabled]="!canWrite()"
+                    (click)="update(list.id, { action: 'remove_item', itemId: item.id })"
+                  >
+                    <span i18n="@@shoppingRemove">Remove</span>
+
+                    <span class="sr-only">{{ item.name }}</span>
+                  </button>
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      } @else {
+        <p appUI tone="muted" i18n="@@shoppingNoPending">No pending items.</p>
+      }
+
+      @if (!list.archived && !edit) {
+        <div class="flex flex-wrap gap-2">
+          @if (!list.accountArchived && list.pendingItems.length) {
+            <button appUI type="button" [disabled]="!canWrite()" (click)="startPurchase(list)">
+              <ng-container i18n="@@shoppingRecordPurchase">Record purchase</ng-container>
+            </button>
+          }
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="!canWrite()"
+            (click)="openEditor({ listId: list.id, kind: 'item' })"
+            i18n="@@shoppingAddItem"
+          >
+            Add item
+          </button>
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="!canWrite()"
+            (click)="openEditor({ listId: list.id, kind: 'rename' })"
+            i18n="@@shoppingRenameList"
+          >
+            Rename list
+          </button>
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="!canWrite()"
+            (click)="update(list.id, { action: 'archive' })"
+            i18n="@@shoppingArchiveList"
+          >
+            Archive list
+          </button>
+        </div>
+      }
+
+      @if (!list.archived && edit?.listId === list.id && edit; as current) {
+        @switch (current.kind) {
+          @case ('rename') {
+            <form
+              class="grid gap-3"
+              (submit)="$event.preventDefault(); update(list.id, { action: 'rename', name: editorField.value })"
+            >
+              <app-field control-id="shopping-rename-name" label="List name" i18n-label="@@shoppingListName">
+                <input #editorField appUI id="shopping-rename-name" required maxlength="80" [value]="list.name" />
+              </app-field>
+
+              <ng-container [ngTemplateOutlet]="editorActions" [ngTemplateOutletContext]="{ $implicit: list.id }" />
+            </form>
+          }
+          @case ('item') {
+            <form class="grid gap-3" (submit)="saveItem($event, list, editorField.value, estimate)">
+              <div class="grid items-start gap-3 sm:grid-cols-2">
+                <app-field control-id="shopping-item-name" label="Item name" i18n-label="@@shoppingItemName">
+                  <input
+                    #editorField
+                    appUI
+                    id="shopping-item-name"
+                    required
+                    maxlength="80"
+                    list="shopping-item-suggestions"
+                    [value]="current.item?.name ?? ''"
+                    (input)="!current.item && suggestEstimate(editorField.value, list.currency)"
+                  />
+                </app-field>
+
+                <app-field
+                  #estimateField="appField"
+                  control-id="shopping-item-estimate"
+                  label="Estimated amount (optional)"
+                  i18n-label="@@shoppingItemEstimate"
+                  [description]="list.currency"
+                  data-show-error
+                  [manual-error]="amountError()"
+                >
+                  <input
+                    #estimate
+                    appUI
+                    id="shopping-item-estimate"
+                    inputmode="decimal"
+                    maxlength="23"
+                    [attr.aria-describedby]="estimateField.describedBy()"
+                    [attr.aria-invalid]="amountError() ? 'true' : null"
+                    [value]="itemEstimate().value"
+                    (input)="setItemEstimate(estimate.value)"
+                  />
+                </app-field>
+              </div>
+
+              <datalist id="shopping-item-suggestions">
+                @for (suggestion of suggestionsFor(list.currency); track suggestion.name) {
+                  <option
+                    [value]="suggestion.name"
+                    [label]="suggestion.estimateMinor ? (suggestion.estimateMinor | ledgerMoney: list.currency) : ''"
+                  ></option>
+                }
+              </datalist>
+
+              <ng-container [ngTemplateOutlet]="editorActions" [ngTemplateOutletContext]="{ $implicit: list.id }" />
+            </form>
+          }
+          @case ('purchase') {
+            <form class="grid gap-3" (submit)="purchase($event, list, editorField, date.value, note.value)">
+              <fieldset class="grid gap-2">
+                <legend class="mb-2 font-medium" i18n="@@shoppingPurchaseItems">Items in this purchase</legend>
+
+                @for (item of list.pendingItems; track item.id) {
+                  <label class="flex min-h-6 items-center gap-2">
+                    <input
+                      #checked
+                      appUI
+                      type="checkbox"
+                      [checked]="selected().has(item.id)"
+                      (change)="toggleItem(item.id, checked.checked)"
+                    />
+                    {{ item.name }}
+                  </label>
+                }
+              </fieldset>
+
+              <div class="grid items-start gap-3 sm:grid-cols-3">
+                <app-field
+                  #amountField="appField"
+                  control-id="shopping-purchase-amount"
+                  label="Actual total"
+                  i18n-label="@@shoppingActualTotal"
+                  [description]="list.currency"
+                  data-show-error
+                  [manual-error]="amountError()"
+                >
+                  <input
+                    #editorField
+                    appUI
+                    id="shopping-purchase-amount"
+                    inputmode="decimal"
+                    required
+                    maxlength="23"
+                    [attr.aria-describedby]="amountField.describedBy()"
+                    [attr.aria-invalid]="amountError() ? 'true' : null"
+                    (input)="amountError.set('')"
+                  />
+                </app-field>
+
+                <app-field control-id="shopping-purchase-date" label="Date" i18n-label="@@personalMovementDate">
+                  <input #date appUI id="shopping-purchase-date" type="date" required [value]="current.date" />
+                </app-field>
+
+                <app-field
+                  control-id="shopping-purchase-note"
+                  label="Note (optional)"
+                  i18n-label="@@shoppingOptionalNote"
+                >
+                  <input #note appUI id="shopping-purchase-note" maxlength="140" />
+                </app-field>
+              </div>
+
+              <div class="flex flex-wrap gap-2">
+                <button appUI type="submit" [disabled]="!canWrite() || !selected().size || list.accountArchived">
+                  <ng-container i18n="@@shoppingRecordPurchase">Record purchase</ng-container>
+                </button>
+
+                <button
+                  appUI
+                  type="button"
+                  variant="secondary"
+                  [disabled]="saving()"
+                  (click)="cancel(list.id)"
+                  i18n="@@personalCancel"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          }
+        }
+      }
+
+      @if (list.purchases.length) {
+        <div class="grid gap-2">
+          <h4 appUI uiSize="sm" i18n="@@shoppingPurchases">Purchases</h4>
+
+          <ul class="grid gap-3">
+            @for (purchase of list.purchases; track purchase.movement.id) {
+              @let movement = purchase.movement.movement;
+              <li class="grid gap-1">
+                <p appUI class="tabular-nums">
+                  <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
+                  · {{ movement.amountMinor | ledgerMoney: list.currency }}
+                </p>
+
+                <ul class="list-disc ps-5">
+                  @for (item of purchase.items; track item.id) {
+                    <li>{{ item.name }}</li>
+                  }
+                </ul>
+
+                <a
+                  appUI
+                  routerLink="/personal"
+                  queryParamsHandling="preserve"
+                  fragment="personal-movements"
+                  i18n="@@shoppingViewMovements"
+                >
+                  View movements
+                </a>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </article>
+  } @empty {
+    <p appUI tone="muted" i18n="@@shoppingEmpty">No shopping lists yet.</p>
+  }
+</section>
+
+<ng-template #editorActions let-listId>
+  <div class="flex flex-wrap gap-2">
+    <button appUI type="submit" [disabled]="!canWrite()" i18n="@@personalSaveMovementChanges">Save changes</button>
+
+    <button
+      appUI
+      type="button"
+      variant="secondary"
+      [disabled]="saving()"
+      (click)="cancel(listId)"
+      i18n="@@personalCancel"
+    >
+      Cancel
+    </button>
+  </div>
+</ng-template>

@@ -1,5 +1,5 @@
 import { vaultSchema } from '@visomi-stack/backend-db';
-import type { DeviceDelivery, KeyDomain } from '@visomi-stack/shared-db';
+import { deviceHistoryLimit, type DeviceDelivery, type KeyDomain } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, sql } from 'drizzle-orm';
 
@@ -14,7 +14,18 @@ export async function requireHistory(context: ScopeAccess, key: KeyDomain, histo
   }
 }
 
-export async function requiredHistoryGenerations(context: ScopeAccess, key: KeyDomain): Promise<number[]> {
+export async function requireHouseholdHistoryCapacity(context: Pick<ScopeAccess, 'tx' | 'target'>, key: KeyDomain) {
+  const generations = await requiredHistoryGenerations(context, key);
+
+  if (generations.length > deviceHistoryLimit) {
+    throw new HttpError(409, 'household_history_limit');
+  }
+}
+
+export async function requiredHistoryGenerations(
+  context: Pick<ScopeAccess, 'tx' | 'target'>,
+  key: KeyDomain,
+): Promise<number[]> {
   const events = vaultSchema.opaqueEvents;
   const required = await context.tx
     .selectDistinct({
@@ -24,11 +35,11 @@ export async function requiredHistoryGenerations(context: ScopeAccess, key: KeyD
     .where(
       and(
         eq(events.tenantId, context.target.tenantId),
-        eq(events.scopeId, context.scope.id),
+        eq(events.scopeId, context.target.scopeId),
         eq(events.domain, key.domain),
       ),
     )
-    .limit(66);
+    .limit(deviceHistoryLimit + 2);
 
   return required
     .map(({ generation }) => generation)

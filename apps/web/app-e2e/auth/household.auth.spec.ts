@@ -1,0 +1,160 @@
+import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
+import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+
+test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+
+test(
+  'creates Household first and keeps both encrypted ledgers in their own vaults',
+  { tag: ['@household', '@personal'] },
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    const expense = 'Synthetic shared groceries';
+    const contribution = 'Synthetic household transfer';
+    const account = 'Synthetic personal cash';
+    const movement = 'Synthetic personal purchase';
+    const familyPin = '048261';
+    const personalPin = '072461';
+
+    const navigate = (name: string) =>
+      page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name, exact: true }).click();
+
+    await signup(page);
+
+    await navigate('Household');
+
+    await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Create household vault' }).click();
+
+    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
+
+    await page.getByLabel('Confirm your new PIN', { exact: true }).fill(familyPin);
+
+    await page.getByRole('button', { name: 'Set up with PIN' }).click();
+
+    await saveRecoveryKey(page);
+
+    await page.getByLabel('Your display name').fill('Synthetic owner');
+
+    await page.getByLabel('Household currency').selectOption('MXN');
+
+    await page.getByRole('button', { name: 'Start household ledger' }).click();
+
+    await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await page.getByRole('button', { name: 'Add expense' }).click();
+
+    await expect(page.getByLabel('Paid by')).toHaveValue(/^[0-9a-f-]{36}$/);
+
+    await page.getByLabel('Amount', { exact: true }).fill('16.25');
+
+    await page.getByLabel('Description', { exact: true }).fill(expense);
+
+    await page.getByRole('button', { name: 'Save entry' }).click();
+
+    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await page.getByRole('button', { name: 'Add contribution' }).click();
+
+    await page.getByLabel('Amount', { exact: true }).fill('35');
+
+    await page.getByLabel('Note (optional)', { exact: true }).fill(contribution);
+
+    await page.getByRole('button', { name: 'Save entry' }).click();
+
+    await expect(page.getByText(contribution, { exact: false })).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await page.reload();
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
+
+    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+
+    await expect(page.getByText(contribution, { exact: false })).toBeVisible();
+
+    const totals = page.getByRole('region', { name: 'Monthly totals' });
+
+    await expect(totals.locator('dd')).toHaveText(['MXN 16.25', 'MXN 35.00', 'MXN 16.25', 'MXN 35.00']);
+
+    await navigate('Personal finances');
+
+    await setupPersonalVault(page, 'pin', personalPin);
+
+    await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
+
+    await expect(page.getByText(contribution, { exact: false })).toHaveCount(0);
+
+    await createLedgerAccount(page, account);
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    const movements = page.getByRole('region', { name: 'Movements' });
+
+    await movements.getByLabel('Movement type', { exact: true }).first().selectOption('expense');
+
+    await movements.getByLabel('Source account', { exact: true }).selectOption({ label: `${account} (MXN)` });
+
+    await movements.getByLabel('Date', { exact: true }).fill(new Date().toISOString().slice(0, 10));
+
+    await movements.getByLabel('Amount', { exact: true }).fill('8');
+
+    await movements.getByLabel('Note', { exact: true }).fill(movement);
+
+    await movements.getByRole('button', { name: 'Save movement' }).click();
+
+    await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    const directory = await page.request.get('/api/vault/workspaces');
+
+    expect(directory.ok()).toBe(true);
+    const result: unknown = await directory.json();
+    const { items } = result as {
+      items: { kind: string; tenantId: string; scopeId: string; objectId: string }[];
+    };
+    const family = items.find(({ kind }) => kind === 'family')!;
+    const personal = items.find(({ kind }) => kind === 'personal')!;
+
+    expect(family.tenantId).not.toBe(personal.tenantId);
+    expect(family.scopeId).not.toBe(personal.scopeId);
+    expect(family.objectId).toBe('7fbff843-c5bc-41bd-9800-74f8659ed99e');
+    expect(personal.objectId).toBe('8d1d93a7-0c32-4cea-9e21-729ba9e87cc1');
+
+    await navigate('Household');
+
+    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+
+    await expect(page.getByText(account, { exact: false })).toHaveCount(0);
+
+    await expect(page.getByText(movement, { exact: false })).toHaveCount(0);
+
+    await expect(page.getByRole('region', { name: 'Accounts and balances' })).toHaveCount(0);
+
+    await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
+
+    await page.context().setOffline(true);
+
+    try {
+      await expect(page.getByText('Connect to the internet to open your household vault.')).toBeVisible();
+
+      await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
+    } finally {
+      await waitForRequestWindow();
+
+      await page.context().setOffline(false);
+    }
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
+
+    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+  },
+);

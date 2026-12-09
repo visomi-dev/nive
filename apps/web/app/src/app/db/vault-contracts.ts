@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   type exampleWorkspacePageSchema,
+  type VaultWorkspaceKind,
   productPolicySchema,
   VaultError,
   syntheticHybridPolicy,
@@ -26,19 +27,32 @@ export function readVaultTarget(params: Pick<URLSearchParams, 'get' | 'has'>): V
     : null;
 }
 
-export function vaultPrivatePath(target: VaultTarget): string {
+export function vaultPrivatePath(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
   return `/tenants/${target.tenantId}/scopes/${target.scopeId}/domains/private-resources`;
+}
+
+export function vaultHouseholdPath(target: Pick<VaultTarget, 'tenantId' | 'scopeId'>): string {
+  return `${vaultPrivatePath(target)}/devices/household`;
 }
 
 export function vaultReviewParams({
   tenantId,
   scopeId,
   requestId,
+  kind,
 }: Pick<VaultTarget, 'tenantId' | 'scopeId'> & {
   requestId: string;
+  kind?: VaultWorkspaceKind;
 }) {
   // Pairing is scoped to the vault and uses a stable review URL.
-  return { sample: 'vault-backup', tenantId, scopeId, objectId: scopeId, requestId };
+  return {
+    sample: 'vault-backup',
+    tenantId,
+    scopeId,
+    objectId: scopeId,
+    requestId,
+    ...(kind === 'family' ? { kind } : {}),
+  };
 }
 
 export const vaultProfileSchema = z.strictObject({
