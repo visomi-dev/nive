@@ -19,7 +19,8 @@ const referenceSchema = z.strictObject({
 });
 
 type StoredEnvelope = typeof vaultSchema.opaqueEvents.$inferSelect.envelope;
-export type BackupReservation = { id: string; retry: boolean };
+type BackupReservation = { id: string; expiresAt: Date };
+export type BackupReference = z.output<typeof referenceSchema>;
 const { backupStaging } = vaultSchema;
 
 export class BackupPayloads {
@@ -30,7 +31,7 @@ export class BackupPayloads {
     operationId: string,
     fingerprint: string,
     bytes: number,
-  ): Promise<BackupReservation> {
+  ): Promise<BackupReservation | { expiredId: string }> {
     this.requireObjects();
     const prior = await this.staged(context);
     const now = Date.now();
@@ -47,11 +48,11 @@ export class BackupPayloads {
 
       await context.tx.update(backupStaging).set({ expiresAt }).where(eq(backupStaging.scopeId, context.scope.id));
 
-      return { id: prior.id, retry: true };
+      return { id: prior.id, expiresAt };
     }
 
     if (prior) {
-      await this.cleanup(context);
+      return { expiredId: prior.id };
     }
 
     const id = randomUUID();
@@ -67,55 +68,47 @@ export class BackupPayloads {
       id,
     });
 
-    return { id, retry: false };
+    return { id, expiresAt };
   }
 
-  async cleanup(context: ScopeAccess): Promise<number> {
+  async expiredId(context: ScopeAccess): Promise<string | undefined> {
     const staged = await this.staged(context);
 
-    if (!staged || staged.expiresAt.getTime() > Date.now()) {
-      return 0;
-    }
+    return staged && staged.expiresAt.getTime() <= Date.now() ? staged.id : undefined;
+  }
 
+  async deleteStaged(scopeId: string, id: string): Promise<void> {
     try {
-      await this.requireObjects().delete(this.key(context, staged.id));
+      await this.requireObjects().delete(this.key(scopeId, id));
     } catch {
       // Keep the slot charged until the store confirms deletion.
       throw new HttpError(503, 'vault_backup_unavailable');
     }
-
-    await this.clear(context, staged.id);
-
-    return 1;
   }
 
-  async publish(
-    context: ScopeAccess,
+  async upload(
+    scopeId: string,
     reservation: BackupReservation,
     envelope: DataEnvelope,
     wire: string,
     bytes: number,
-  ): Promise<StoredEnvelope> {
-    const { id } = reservation;
-    const staged = await this.staged(context);
+  ): Promise<BackupReference> {
+    const { id, expiresAt } = reservation;
 
     // Leave more than the signed request lifetime for a PUT before allowing reclamation.
-    if (staged?.id !== id || staged.expiresAt.getTime() <= Date.now() + 20_000) {
+    if (expiresAt.getTime() <= Date.now() + 20_000) {
       throw new HttpError(503, 'vault_backup_unavailable');
     }
 
-    const key = this.key(context, id);
+    const key = this.key(scopeId, id);
     const digest = publicHash(wire);
     const objects = this.requireObjects();
 
     try {
       try {
         await objects.put(key, wire);
-      } catch (error) {
-        if (!reservation.retry) {
-          throw error;
-        }
-        // An earlier conditional PUT may have succeeded before its response or read-back failed.
+      } catch {
+        // This PUT or a concurrent retry may have stored the immutable object.
       }
 
       const stored = await objects.get(key, bytes);
@@ -130,14 +123,29 @@ export class BackupPayloads {
     return { format: 'vault-object', version: 1, id, digest, generation: envelope.context.key.generation };
   }
 
-  async clear(context: ScopeAccess, id: string): Promise<void> {
-    await context.tx
-      .delete(backupStaging)
-      .where(and(eq(backupStaging.scopeId, context.scope.id), eq(backupStaging.id, id)));
+  async requireReservation(context: ScopeAccess, id: string): Promise<void> {
+    const staged = await this.staged(context);
+
+    if (staged?.id !== id || staged.expiresAt.getTime() <= Date.now()) {
+      throw new HttpError(503, 'vault_backup_unavailable');
+    }
   }
 
-  async read(context: ScopeAccess, value: StoredEnvelope, bytes: number): Promise<DataEnvelope> {
-    if (!context.scope.objectBackup) {
+  async clear(context: ScopeAccess, id: string): Promise<number> {
+    const rows = await context.tx
+      .delete(backupStaging)
+      .where(and(eq(backupStaging.scopeId, context.scope.id), eq(backupStaging.id, id)))
+      .returning({ id: backupStaging.id });
+
+    return rows.length;
+  }
+
+  async read(
+    scope: Pick<ScopeAccess['scope'], 'id' | 'objectBackup'>,
+    value: StoredEnvelope,
+    bytes: number,
+  ): Promise<DataEnvelope> {
+    if (!scope.objectBackup) {
       return dataEnvelopeSchema.parse(value);
     }
 
@@ -150,7 +158,7 @@ export class BackupPayloads {
         throw new Error();
       }
 
-      const wire = await objects.get(this.key(context, reference.id), bytes);
+      const wire = await objects.get(this.key(scope.id, reference.id), bytes);
 
       if (Buffer.byteLength(wire) !== bytes || publicHash(wire) !== reference.digest) {
         throw new Error();
@@ -189,7 +197,7 @@ export class BackupPayloads {
     }
 
     for (const id of ids) {
-      await store.delete(this.key(context, id));
+      await store.delete(this.key(context.scope.id, id));
     }
 
     if (staged) {
@@ -205,8 +213,8 @@ export class BackupPayloads {
     return this.objects;
   }
 
-  private key(context: ScopeAccess, id: string) {
-    return `vault-backups/${context.scope.id}/${id}`;
+  private key(scopeId: string, id: string) {
+    return `vault-backups/${scopeId}/${id}`;
   }
 
   private async staged(context: ScopeAccess) {

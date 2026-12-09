@@ -1,7 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { generateKeyPairSync, sign } from 'node:crypto';
 
-import { deviceProofSchema, deviceActionMessage, type DeviceAction } from '@visomi-stack/shared-db';
+import {
+  deviceProofSchema,
+  deviceActionMessage,
+  selectSyncProtocol,
+  syncProtocol,
+  syncPushReceiptSchema,
+  syncPushRequestSchema,
+  syncReadBody,
+  syncReadSchema,
+  syncWriteBody,
+  type DeviceAction,
+} from '@visomi-stack/shared-db';
 import { describe, expect, it } from 'vitest';
 
 import { publicHash, verifyDeviceAction, verifyDeviceProof } from './device-proof';
@@ -67,5 +78,48 @@ describe('server device proof verification', () => {
     expect(() =>
       verifyDeviceAction(signing, { ...action, signature: Buffer.alloc(64).toString('base64url') }, body),
     ).toThrow('device_proof_invalid');
+  });
+});
+
+const sync = JSON.parse(
+  readFileSync(new URL('../../../../../libs/shared/db/fixtures/sync-v1.json', import.meta.url), 'utf8'),
+) as {
+  csrf: string;
+  signing: string;
+  requests: Record<string, unknown>;
+  pulls: Record<
+    string,
+    { request: string; protocols?: number[]; response: { body: { protocol?: number; error?: string } } }
+  >;
+  pushes: Record<string, { request: unknown; response: { body: unknown } }>;
+};
+
+describe('public signed sync transcript exchanges', () => {
+  it.each(Object.entries(sync.pushes))('verifies push %s', (_id, { request, response }) => {
+    const write = syncPushRequestSchema.parse(request);
+    const receipt = syncPushReceiptSchema.parse(response.body);
+
+    expect(selectSyncProtocol(write.protocols ?? [write.protocol], syncProtocol)).toBe(receipt.protocol);
+    expect(write.protocol).toBe(receipt.protocol);
+    expect(write.authorization.operationId).toBe(write.operationId);
+    expect(() => verifyDeviceAction(sync.signing, write.authorization, syncWriteBody(write))).not.toThrow();
+  });
+
+  it.each(Object.entries(sync.pulls))('verifies pull %s', (_id, { request, protocols, response }) => {
+    const original = syncReadSchema.parse(sync.requests[request]);
+    const read = syncReadSchema.parse(protocols ? { ...original, protocols } : original);
+    const offer = 'protocols' in read ? read.protocols : [read.protocol];
+    const selected = selectSyncProtocol(offer, syncProtocol);
+    const authorization = read.authorization!;
+
+    if (response.body.error === 'device_proof_invalid') {
+      expect(selected).toBe(syncProtocol.minimum);
+      expect(() => verifyDeviceAction(sync.signing, authorization, syncReadBody(read, sync.csrf))).toThrow(
+        response.body.error,
+      );
+    } else {
+      expect(selected).toBe(response.body.protocol);
+      expect(() => verifyDeviceAction(sync.signing, authorization, syncReadBody(read, sync.csrf))).not.toThrow();
+    }
   });
 });

@@ -270,7 +270,7 @@ it('replays pre-rotation history on a newly approved device without resetting it
               return syncBody;
             },
           },
-          crypto,
+          digest: api.webCryptoDigest(crypto),
           authenticate: async (envelope) => {
             const clear = await client.vault.decrypt(envelope.context, envelope);
 

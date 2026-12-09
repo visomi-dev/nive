@@ -22,6 +22,7 @@ import {
 } from '@visomi-stack/shared-db';
 
 import { decodeBytes, encodeBytes } from './cipher';
+import { webCryptoDigest } from './digest';
 import { restoreRsaOaepPlaintext } from './rsa-oaep';
 
 export type DeviceIdentity = { signing: CryptoKeyPair; encryption: CryptoKeyPair };
@@ -30,11 +31,7 @@ export function membershipCrypto(crypto: Crypto): MembershipCrypto {
   const encoder = new TextEncoder();
 
   return {
-    digest: async (message) => {
-      const digest = await crypto.subtle.digest('SHA-256', encoder.encode(message));
-
-      return encodeBytes(new Uint8Array(digest));
-    },
+    digest: webCryptoDigest(crypto),
     verify: async (signing, signature, message) => {
       const key = await crypto.subtle.importKey(
         'spki',

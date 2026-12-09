@@ -35,6 +35,7 @@ import {
   signSyncWrite,
   SyncReplica,
   validateVaultEnvelope,
+  webCryptoDigest,
 } from '@visomi-stack/web-frontend-db';
 
 import { financeReply, type FinanceQuery } from './finance-protocol';
@@ -63,7 +64,7 @@ export class VaultLedger {
     this.id = replicaId(binding.ownerId, key, key.scope);
     this.replica = new SyncReplica(this.id, key, key.scope, {
       store: storage,
-      crypto,
+      digest: webCryptoDigest(crypto),
       minimumEpoch: head.pin.epoch,
       authenticate: async (envelope) => {
         current();

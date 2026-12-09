@@ -68,7 +68,7 @@ describe('actual Chromium ciphertext replicas', () => {
                 };
               },
             },
-            crypto,
+            digest: api.webCryptoDigest(crypto),
             authenticate: async (envelope) => {
               const clear = await cipher.open(key, envelope.context, envelope);
 
@@ -233,7 +233,7 @@ describe('actual Chromium ciphertext replicas', () => {
           const first = new api.SyncReplica('synthetic-stream', base.key, base.target, {
             store: firstStore,
             transport,
-            crypto,
+            digest: api.webCryptoDigest(crypto),
             authenticate,
           });
           let corruptCode = '';
@@ -266,7 +266,7 @@ describe('actual Chromium ciphertext replicas', () => {
           const second = new api.SyncReplica('synthetic-stream', base.key, base.target, {
             store: secondStore,
             transport,
-            crypto,
+            digest: api.webCryptoDigest(crypto),
             authenticate,
           });
 
@@ -293,7 +293,7 @@ describe('actual Chromium ciphertext replicas', () => {
           const restarted = new api.SyncReplica('synthetic-stream', base.key, base.target, {
             store: reopened,
             transport,
-            crypto,
+            digest: api.webCryptoDigest(crypto),
             authenticate,
           });
 
@@ -427,7 +427,7 @@ describe('actual Chromium ciphertext replicas', () => {
           const replica = new api.SyncReplica('queue', context.key, context.target, {
             store: storage,
             transport,
-            crypto,
+            digest: api.webCryptoDigest(crypto),
             authenticate: async (eventEnvelope) => {
               const clear = await cipher.open(key, eventEnvelope.context, eventEnvelope);
 

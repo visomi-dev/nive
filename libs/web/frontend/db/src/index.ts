@@ -1,4 +1,5 @@
 export * from './lib/crypto/cipher';
+export { webCryptoDigest } from './lib/crypto/digest';
 export { validateVaultEnvelope } from './lib/vault/validate-envelope';
 export { BrowserVault } from './lib/vault/browser-vault';
 export { PrfUnlock } from './lib/vault/prf';

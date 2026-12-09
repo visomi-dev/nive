@@ -3,20 +3,19 @@ import {
   dataAad,
   scopeTuple,
   serializeDataEnvelope,
-  syncCheckpointMessage,
-  syncPageSchema,
   syncWriteSchema,
+  verifySyncPage,
   type CryptoScope,
   type DataEnvelope,
   type KeyDomain,
+  type SyncCheckpointDigest,
   type SyncEvent,
   type SyncHead,
   type SyncPage,
+  type SyncPin,
 } from '@visomi-stack/shared-db';
 
-import { encodeBytes } from '../crypto/cipher';
-
-export type ReplicaPin = SyncHead & { generation: number; epoch: number };
+export type ReplicaPin = SyncPin;
 export type PendingWrite = ReturnType<typeof syncWriteSchema.parse>;
 export type ReplicaStorage = {
   pin: (id: string) => Promise<ReplicaPin>;
@@ -40,7 +39,7 @@ export type ReplicaTransport = {
 export class SyncReplica {
   private readonly store: ReplicaStorage;
   private readonly transport: ReplicaTransport;
-  private readonly crypto: Crypto;
+  private readonly digest: SyncCheckpointDigest;
   private readonly authenticate: (envelope: DataEnvelope) => Promise<void>;
   private readonly minimumEpoch: number;
 
@@ -54,14 +53,14 @@ export class SyncReplica {
     options: {
       store: ReplicaStorage;
       transport: ReplicaTransport;
-      crypto: Crypto;
+      digest: SyncCheckpointDigest;
       authenticate: (envelope: DataEnvelope) => Promise<void>;
       minimumEpoch?: number;
     },
   ) {
     this.store = options.store;
     this.transport = options.transport;
-    this.crypto = options.crypto;
+    this.digest = options.digest;
     this.authenticate = options.authenticate;
     this.minimumEpoch = options.minimumEpoch ?? 1;
   }
@@ -204,82 +203,25 @@ export class SyncReplica {
     const raw = await this.transport.pull({ cursor: pin.cursor, checkpoint: pin.checkpoint }, signal);
 
     this.current(epoch);
-    const result = syncPageSchema.safeParse(raw);
 
-    if (!result.success) {
-      throw new CryptoContractError('malformed');
-    }
+    return verifySyncPage(raw, {
+      pin,
+      key: this.key,
+      target: this.target,
+      minimumEpoch: this.minimumEpoch,
+      digest: this.digest,
+      authenticate: async (envelope) => {
+        await this.authenticate(envelope);
 
-    const page = result.data;
-
-    if (
-      page.generation < Math.max(pin.generation, this.key.generation) ||
-      page.epoch < Math.max(pin.epoch, this.minimumEpoch) ||
-      page.head.cursor < pin.cursor
-    ) {
-      throw new CryptoContractError('context-mismatch');
-    }
-
-    let cursor = pin.cursor;
-    let checkpoint = pin.checkpoint;
-
-    for (const event of page.events) {
-      if (
-        event.cursor !== cursor + 1 ||
-        event.previousCheckpoint !== checkpoint ||
-        event.envelope.context.previousCheckpoint !== checkpoint ||
-        event.envelope.context.key.generation > page.generation
-      ) {
-        throw new CryptoContractError('context-mismatch');
-      }
-
-      const expected = {
-        ...event.envelope.context,
-        key: { ...this.key, generation: event.envelope.context.key.generation },
-        target: this.target,
-      };
-
-      if (dataAad(expected) !== dataAad(event.envelope.context)) {
-        throw new CryptoContractError('context-mismatch');
-      }
-
-      const digest = await this.crypto.subtle.digest(
-        'SHA-256',
-        new TextEncoder().encode(syncCheckpointMessage(event.cursor, checkpoint, event.envelope)),
-      );
-
-      if (encodeBytes(new Uint8Array(digest)) !== event.checkpoint) {
-        throw new CryptoContractError('integrity-failure');
-      }
-
-      // The callback must authenticate AEAD under the expected generation and clear any transient plaintext.
-      await this.authenticate(event.envelope);
-
-      this.current(epoch);
-      cursor = event.cursor;
-      checkpoint = event.checkpoint;
-    }
-
-    requirePageComplete(page, cursor, checkpoint);
-
-    return { page, next: { cursor, checkpoint, generation: page.generation, epoch: page.epoch } };
+        this.current(epoch);
+      },
+    });
   }
 
   private current(epoch: number) {
     if (epoch !== this.epoch) {
       throw new CryptoContractError('context-mismatch');
     }
-  }
-}
-
-function requirePageComplete(page: SyncPage, cursor: number, checkpoint: SyncHead['checkpoint']): void {
-  if (
-    cursor > page.head.cursor ||
-    page.more !== cursor < page.head.cursor ||
-    (!page.more && checkpoint !== page.head.checkpoint) ||
-    (page.more && page.events.length === 0)
-  ) {
-    throw new CryptoContractError('context-mismatch');
   }
 }
 

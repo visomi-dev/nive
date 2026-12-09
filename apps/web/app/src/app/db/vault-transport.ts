@@ -16,6 +16,7 @@ import {
   signSyncWrite,
   signSyncRequest,
   SyncReplica,
+  webCryptoDigest,
   type DeviceCustody,
   type ReplicaStorage,
   type ReplicaTransport,
@@ -149,7 +150,7 @@ export function vaultReplica(
   return new SyncReplica(replicaId(ownerId, key, key.scope), key, key.scope, {
     store: storage,
     transport: vaultTransport(options),
-    crypto,
+    digest: webCryptoDigest(crypto),
     authenticate: (envelope) => {
       current();
       validateVaultEnvelope(binding, envelope);

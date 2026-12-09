@@ -72,7 +72,7 @@ describe('actual Chromium expired synchronization horizon', () => {
                 throw new Error('operation_expired');
               },
             },
-            crypto,
+            digest: api.webCryptoDigest(crypto),
             authenticate: async () => {
               throw new Error('synthetic_unexpected_authentication');
             },

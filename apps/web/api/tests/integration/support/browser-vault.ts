@@ -302,11 +302,11 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
         body: JSON.stringify(body),
       });
 
-      if (!response.ok) {
-        throw new Error('synthetic_sync_rejected');
-      }
-
       const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(`synthetic_sync_rejected ${response.status} ${result.error}`);
+      }
 
       return result;
     };
@@ -317,7 +317,7 @@ export function connectBrowserReplica(browser: ProtocolBrowser, minimumEpoch: nu
         pull: (head, signal) => transport('pull', { protocol: 1, head }, signal),
         push: (value, signal) => transport('push', value, signal),
       },
-      crypto,
+      digest: api.webCryptoDigest(crypto),
       authenticate: async (envelope) => {
         const clear = await client.vault.decrypt(envelope.context, envelope);
 

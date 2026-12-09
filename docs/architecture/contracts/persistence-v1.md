@@ -284,7 +284,9 @@ interoperability and independent security review remain pending.
 
 Chromium tests cover PRF ceremonies with a virtual authenticator, missing PRF,
 contextual AEAD, ciphertext IndexedDB, atomic pins, locking, encrypted recovery
-and backup, and device custody. The
+and backup, and device custody. The public sync transcripts replay through the
+production replica and page verifier in Chromium. The API test checks their
+signed requests and version selections. The
 [executed evidence](../../reviews/persistence-milestone.md) records the browser
 and server flows exercised.
 
@@ -337,11 +339,24 @@ No server decryption or domain merge occurs. [`BackupPayloads.read`][backup-payl
 [`OpaqueSync.read` and `write`][opaque].
 
 The web replica verifies contextual AEAD, predecessor/hash order and surviving
-local pins, then commits ciphertext/revisions/pins atomically. Its encrypted outbox
+local pins, then commits ciphertext/revisions/pins atomically. The shared page
+verifier accepts a runtime SHA-256 digest and an envelope authentication callback.
+Its encrypted outbox
 survives offline/conflict/ack loss and is removed only after the exact envelope
 appears in authenticated history. Explicit client/user conflict resolution can
 rebase into a fresh nonce/revision/head or discard that exact pending operation;
 retry logic never chooses automatically.
+
+A surviving device can reconnect after rotation with a write encrypted for the
+previous generation. The API rejects those original bytes with HTTP 409
+`envelope_context_invalid`, leaving the local pin and outbox intact. After
+verifying the new membership, opening the new key grant and pulling current
+history, the device can use the retained old key to open the pending envelope
+when the user explicitly chooses to keep it. The client encrypts a replacement
+under the new key and signs it with a fresh operation ID at the current epoch,
+head and revision. The replica clears the replacement after authenticating it
+in pulled history. The offline rotation integration test covers this path with
+a competing edit from the new generation.
 
 Snapshot payload meaning/coverage is domain-owned. This generic adapter does not
 silently replace a history with an unverified snapshot. An explicit owner-only [maintenance adapter](persistence-retention.md) compacts

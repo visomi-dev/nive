@@ -1,0 +1,977 @@
+{
+  "format": "visomi.sync-transcripts",
+  "version": 1,
+  "csrf": "public-synthetic-session-token",
+  "signing": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAES5RdtbqWIsDrsA59lXOGBZg77reaH2X-_bM9wn4nuQf4azG5Kp7HGdGyil4mUySKguP2mDuYxk1XTQ7QkLHkhg",
+  "dataKeys": {
+    "1": "7171717171717171717171717171717171717171717171717171717171717171",
+    "2": "7272727272727272727272727272727272727272727272727272727272727272"
+  },
+  "events": {
+    "first": {
+      "cursor": 1,
+      "previousCheckpoint": null,
+      "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4",
+      "envelope": {
+        "format": "visomi.data",
+        "version": 1,
+        "algorithm": "A256GCM",
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 1
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "33333333-3333-4333-8333-333333333333",
+          "schemaVersion": 1,
+          "revision": 1,
+          "kind": "record",
+          "previousCheckpoint": null
+        },
+        "nonce": "AQEBAQEBAQEBAQEB",
+        "ciphertext": "6kBB2M2MJZUNkn4UG8nERQyCKAuCUT9NnmyGEDc6jEPhho645S6KTrwlLyl4"
+      }
+    },
+    "deleted": {
+      "cursor": 2,
+      "previousCheckpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4",
+      "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U",
+      "envelope": {
+        "format": "visomi.data",
+        "version": 1,
+        "algorithm": "A256GCM",
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 1
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "33333333-3333-4333-8333-333333333333",
+          "schemaVersion": 1,
+          "revision": 2,
+          "kind": "tombstone",
+          "previousCheckpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+        },
+        "nonce": "AgICAgICAgICAgIC",
+        "ciphertext": "AiIHYFvAq3llqL7d0syMUw"
+      }
+    },
+    "rotated": {
+      "cursor": 3,
+      "previousCheckpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U",
+      "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg",
+      "envelope": {
+        "format": "visomi.data",
+        "version": 1,
+        "algorithm": "A256GCM",
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 2
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "33333333-3333-4333-8333-333333333333",
+          "schemaVersion": 1,
+          "revision": 3,
+          "kind": "record",
+          "previousCheckpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+        },
+        "nonce": "AwMDAwMDAwMDAwMD",
+        "ciphertext": "y0rq9GWGhNh7cFBPrqN-2-XMuvyQXUAJxApfH5OBm0cg8Brc1Q5z8f4OyHPXDX8"
+      }
+    },
+    "wrong-tag": {
+      "cursor": 2,
+      "previousCheckpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4",
+      "checkpoint": "sbGIhXDyBsG9NNLnP6_sHET7XlpiZnlGm8pRGDoeZ6I",
+      "envelope": {
+        "format": "visomi.data",
+        "version": 1,
+        "algorithm": "A256GCM",
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 1
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "33333333-3333-4333-8333-333333333333",
+          "schemaVersion": 1,
+          "revision": 2,
+          "kind": "tombstone",
+          "previousCheckpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+        },
+        "nonce": "AgICAgICAgICAgIC",
+        "ciphertext": "AyIHYFvAq3llqL7d0syMUw"
+      }
+    },
+    "wrong-hash": {
+      "cursor": 2,
+      "previousCheckpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4",
+      "checkpoint": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "envelope": {
+        "format": "visomi.data",
+        "version": 1,
+        "algorithm": "A256GCM",
+        "context": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 1
+          },
+          "target": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "objectId": "33333333-3333-4333-8333-333333333333",
+          "schemaVersion": 1,
+          "revision": 2,
+          "kind": "tombstone",
+          "previousCheckpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+        },
+        "nonce": "AgICAgICAgICAgIC",
+        "ciphertext": "AiIHYFvAq3llqL7d0syMUw"
+      }
+    }
+  },
+  "pins": {
+    "genesis": {
+      "cursor": 0,
+      "checkpoint": null,
+      "generation": 1,
+      "epoch": 1
+    },
+    "first": {
+      "cursor": 1,
+      "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4",
+      "generation": 1,
+      "epoch": 1
+    },
+    "deleted": {
+      "cursor": 2,
+      "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U",
+      "generation": 1,
+      "epoch": 1
+    },
+    "rotated": {
+      "cursor": 3,
+      "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg",
+      "generation": 2,
+      "epoch": 3
+    }
+  },
+  "requests": {
+    "initial": {
+      "protocols": [2, 1],
+      "head": {
+        "cursor": 0,
+        "checkpoint": null
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 1
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000002",
+        "epoch": 1,
+        "action": "sync",
+        "bodyHash": "wbWyvCM9CNmC5wFAraWoOUItxHcUTRFED0rtdLLdodA",
+        "signature": "Ez8o-bGtVQuhW-4jPTb6DyamuqMPoBaEjdkkhdvZoWU3XJjn4wKMGADy-IULlVf5dTWx78CD2g96d3fRGE51cw"
+      }
+    },
+    "legacy": {
+      "protocol": 1,
+      "head": {
+        "cursor": 0,
+        "checkpoint": null
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 1
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000003",
+        "epoch": 1,
+        "action": "sync",
+        "bodyHash": "FHAXICsTNqudU9aQW1ww8z1HqJ_i8_6jfpBQ8yzM1hs",
+        "signature": "4qNSyshyL3SSNkXQBlwk3cMeK9W3DuLN4BHL0KDL4wryzNvW3fzE7K2-NuHHaDXmmzEK7APlM91lPQwOhlRIbw"
+      }
+    },
+    "first": {
+      "protocols": [1],
+      "head": {
+        "cursor": 1,
+        "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 1
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000004",
+        "epoch": 1,
+        "action": "sync",
+        "bodyHash": "j3fbMpX1Okkhp-hnGnl1emccp4DnqNmDnbCue8fwffQ",
+        "signature": "9PGhJWTyOGPNJAdLGB0KFed1P6yVEuWcpzUTuEkgsc7-poSppqH8j0AnMAjXF_bxBOjB_ebQK0e1--KppQdqAA"
+      }
+    },
+    "deleted": {
+      "protocols": [1],
+      "head": {
+        "cursor": 2,
+        "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 1
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000005",
+        "epoch": 1,
+        "action": "sync",
+        "bodyHash": "IRLsp_8QPAuq6syVHokUWLqFwuQGn7vL7SGpKO2xAuM",
+        "signature": "ZLla-Ccd8YG5ma8etqcjtbqwJN0d5KV6eWl9p48K_Lmm2d3sSewNJUu9rf0PJrLrG-Yv5NeApzpbvv2_8YrtHQ"
+      }
+    },
+    "afterRotation": {
+      "protocols": [2, 1],
+      "head": {
+        "cursor": 2,
+        "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 2
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000006",
+        "epoch": 3,
+        "action": "sync",
+        "bodyHash": "J9Q9ONcFF9K9P0x4JUPeHeylNdKWtIBZokIbNm5JAck",
+        "signature": "GOC6D19hQq9SN52DJK6FuIeV25KIqQIlAz3B_ArMcjFprJM7S2s-zJVkDEHpI33gOSAXkI2L15Cfi7edrmwHfw"
+      }
+    },
+    "current": {
+      "protocols": [1],
+      "head": {
+        "cursor": 3,
+        "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg"
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 2
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000007",
+        "epoch": 3,
+        "action": "sync",
+        "bodyHash": "qDYXal-ULek-SWrCHBNWmko6KuiGVFONSMBicKb7uf0",
+        "signature": "bHKgpC0Jbd5uqIp2HxPVXP8HOYQLGV_AuN_3o8ZLj833OKAXfgZoJGki-gfHhzT6GKdzwQarG2fuBxu_UaJtjg"
+      }
+    },
+    "unsupported": {
+      "protocols": [2],
+      "head": {
+        "cursor": 0,
+        "checkpoint": null
+      },
+      "limit": 2,
+      "authorization": {
+        "key": {
+          "product": "synthetic-example",
+          "domain": "private-resources",
+          "scope": {
+            "kind": "resource",
+            "tenantId": "11111111-1111-4111-8111-111111111111",
+            "groupId": null,
+            "resourceId": "22222222-2222-4222-8222-222222222222"
+          },
+          "generation": 1
+        },
+        "deviceId": "55555555-5555-4555-8555-555555555555",
+        "operationId": "01941f29-7c00-7000-8000-000000000008",
+        "epoch": 1,
+        "action": "sync",
+        "bodyHash": "ltD4vzkSxy2j4RfzIbxxe8v1wAIGKt70eVSZFAa0bJQ",
+        "signature": "rukx8V_WdwB9TE4yNTxbor6mDL57UavMe2ShQs6jubKmjHvoBQJdRDSN1ymIif2oOVlFECmKmC6WH1yNJ0O6Aw"
+      }
+    }
+  },
+  "pushes": {
+    "create": {
+      "request": {
+        "protocol": 1,
+        "operationId": "01941f29-7c00-7000-8000-000000000001",
+        "expectedRevision": 0,
+        "head": {
+          "cursor": 0,
+          "checkpoint": null
+        },
+        "envelope": {
+          "format": "visomi.data",
+          "version": 1,
+          "algorithm": "A256GCM",
+          "context": {
+            "key": {
+              "product": "synthetic-example",
+              "domain": "private-resources",
+              "scope": {
+                "kind": "resource",
+                "tenantId": "11111111-1111-4111-8111-111111111111",
+                "groupId": null,
+                "resourceId": "22222222-2222-4222-8222-222222222222"
+              },
+              "generation": 1
+            },
+            "target": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "objectId": "33333333-3333-4333-8333-333333333333",
+            "schemaVersion": 1,
+            "revision": 1,
+            "kind": "record",
+            "previousCheckpoint": null
+          },
+          "nonce": "AQEBAQEBAQEBAQEB",
+          "ciphertext": "6kBB2M2MJZUNkn4UG8nERQyCKAuCUT9NnmyGEDc6jEPhho645S6KTrwlLyl4"
+        },
+        "protocols": [1],
+        "authorization": {
+          "key": {
+            "product": "synthetic-example",
+            "domain": "private-resources",
+            "scope": {
+              "kind": "resource",
+              "tenantId": "11111111-1111-4111-8111-111111111111",
+              "groupId": null,
+              "resourceId": "22222222-2222-4222-8222-222222222222"
+            },
+            "generation": 1
+          },
+          "deviceId": "55555555-5555-4555-8555-555555555555",
+          "operationId": "01941f29-7c00-7000-8000-000000000001",
+          "epoch": 1,
+          "action": "sync",
+          "bodyHash": "sWnrwepqS3M_wYlR6aQ1CCXlTzSldT5nbod4vEWfoDQ",
+          "signature": "i7b7nTVfy9Id4EHuImPUWCzD4qkqrPKGrM8UANUWazz_LH1tFG1H8SZUwW2RDNaLH8vf4qhR2yhQsvEBX9MJNg"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "cursor": 1,
+          "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4",
+          "protocol": 1
+        }
+      }
+    }
+  },
+  "pulls": {
+    "stale-empty-history": {
+      "request": "initial",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 0,
+            "checkpoint": null
+          },
+          "events": [],
+          "more": false
+        }
+      }
+    },
+    "published": {
+      "request": "initial",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 1,
+            "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+          },
+          "events": ["first"],
+          "more": false
+        }
+      }
+    },
+    "at-first": {
+      "request": "first",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 1,
+            "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+          },
+          "events": [],
+          "more": false
+        }
+      }
+    },
+    "first-page": {
+      "request": "legacy",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+          },
+          "events": ["first"],
+          "more": true
+        }
+      }
+    },
+    "last-page": {
+      "request": "first",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+          },
+          "events": ["deleted"],
+          "more": false
+        }
+      }
+    },
+    "bad-checkpoint": {
+      "request": "first",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+          },
+          "events": ["wrong-hash"],
+          "more": false
+        }
+      }
+    },
+    "bad-tag": {
+      "request": "initial",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "sbGIhXDyBsG9NNLnP6_sHET7XlpiZnlGm8pRGDoeZ6I"
+          },
+          "events": ["first", "wrong-tag"],
+          "more": false
+        }
+      }
+    },
+    "reordered": {
+      "request": "initial",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+          },
+          "events": ["deleted", "first"],
+          "more": false
+        }
+      }
+    },
+    "whole-history": {
+      "request": "initial",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+          },
+          "events": ["first", "deleted"],
+          "more": false
+        }
+      }
+    },
+    "replayed-event": {
+      "request": "deleted",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 2,
+            "checkpoint": "x7VGzOcaHbsIoTJVh_vi_0VeC5-qxqHfN5TPJWf8j0U"
+          },
+          "events": ["deleted"],
+          "more": false
+        }
+      }
+    },
+    "old-head": {
+      "request": "deleted",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 1,
+          "phase": "ready",
+          "head": {
+            "cursor": 1,
+            "checkpoint": "3mD8v_YbRSBiykie34qVjVXgUn1ZYyug6oKUjAj4JX4"
+          },
+          "events": [],
+          "more": false
+        }
+      }
+    },
+    "future-envelope": {
+      "request": "afterRotation",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 3,
+          "phase": "ready",
+          "head": {
+            "cursor": 3,
+            "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg"
+          },
+          "events": ["rotated"],
+          "more": false
+        }
+      }
+    },
+    "rotated": {
+      "request": "afterRotation",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 2,
+          "epoch": 3,
+          "phase": "ready",
+          "head": {
+            "cursor": 3,
+            "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg"
+          },
+          "events": ["rotated"],
+          "more": false
+        }
+      }
+    },
+    "old-generation": {
+      "request": "current",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 1,
+          "epoch": 3,
+          "phase": "ready",
+          "head": {
+            "cursor": 3,
+            "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg"
+          },
+          "events": [],
+          "more": false
+        }
+      }
+    },
+    "old-epoch": {
+      "request": "current",
+      "response": {
+        "status": 200,
+        "body": {
+          "protocol": 1,
+          "generation": 2,
+          "epoch": 2,
+          "phase": "ready",
+          "head": {
+            "cursor": 3,
+            "checkpoint": "-UHOyotrhhZGoQzdY5z1_pykJSmLaAh-CM1g1tfzAXg"
+          },
+          "events": [],
+          "more": false
+        }
+      }
+    },
+    "unsupported": {
+      "request": "unsupported",
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "sync_protocol_unsupported"
+        }
+      }
+    },
+    "modified-offer": {
+      "request": "initial",
+      "protocols": [1],
+      "response": {
+        "status": 400,
+        "body": {
+          "error": "device_proof_invalid"
+        }
+      }
+    }
+  },
+  "transcripts": [
+    {
+      "id": "negotiated-push-retry",
+      "steps": [
+        {
+          "enqueue": "create",
+          "push": "create",
+          "lostReceipt": true,
+          "expected": {
+            "error": "receipt-lost",
+            "pin": "genesis",
+            "unit": null,
+            "pending": "create"
+          }
+        },
+        {
+          "push": "create",
+          "pulls": ["stale-empty-history"],
+          "expected": {
+            "error": "corrupt",
+            "pin": "genesis",
+            "unit": null,
+            "pending": "create"
+          }
+        },
+        {
+          "push": "create",
+          "pulls": ["published"],
+          "expected": {
+            "error": null,
+            "pin": "first",
+            "unit": "first",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["at-first"],
+          "expected": {
+            "error": null,
+            "pin": "first",
+            "unit": "first",
+            "pending": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-and-tombstone",
+      "steps": [
+        {
+          "pulls": ["first-page", "bad-checkpoint"],
+          "complete": true,
+          "expected": {
+            "error": "integrity-failure",
+            "pin": "genesis",
+            "unit": null,
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["bad-tag"],
+          "complete": true,
+          "expected": {
+            "error": "integrity-failure",
+            "pin": "genesis",
+            "unit": null,
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["first-page", "last-page"],
+          "complete": true,
+          "expected": {
+            "error": null,
+            "pin": "deleted",
+            "unit": "deleted",
+            "pending": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "reorder-replay-and-rollback",
+      "steps": [
+        {
+          "pulls": ["reordered"],
+          "expected": {
+            "error": "context-mismatch",
+            "pin": "genesis",
+            "unit": null,
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["whole-history"],
+          "expected": {
+            "error": null,
+            "pin": "deleted",
+            "unit": "deleted",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["replayed-event"],
+          "expected": {
+            "error": "context-mismatch",
+            "pin": "deleted",
+            "unit": "deleted",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["old-head"],
+          "expected": {
+            "error": "context-mismatch",
+            "pin": "deleted",
+            "unit": "deleted",
+            "pending": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "generation-and-epoch",
+      "steps": [
+        {
+          "pulls": ["whole-history"],
+          "expected": {
+            "error": null,
+            "pin": "deleted",
+            "unit": "deleted",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["future-envelope"],
+          "expected": {
+            "error": "context-mismatch",
+            "pin": "deleted",
+            "unit": "deleted",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["rotated"],
+          "expected": {
+            "error": null,
+            "pin": "rotated",
+            "unit": "rotated",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["old-generation"],
+          "expected": {
+            "error": "context-mismatch",
+            "pin": "rotated",
+            "unit": "rotated",
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["old-epoch"],
+          "expected": {
+            "error": "context-mismatch",
+            "pin": "rotated",
+            "unit": "rotated",
+            "pending": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "signed-version-offer",
+      "steps": [
+        {
+          "pulls": ["unsupported"],
+          "expected": {
+            "error": "sync_protocol_unsupported",
+            "pin": "genesis",
+            "unit": null,
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["modified-offer"],
+          "expected": {
+            "error": "device_proof_invalid",
+            "pin": "genesis",
+            "unit": null,
+            "pending": null
+          }
+        },
+        {
+          "pulls": ["published"],
+          "expected": {
+            "error": null,
+            "pin": "first",
+            "unit": "first",
+            "pending": null
+          }
+        }
+      ]
+    }
+  ]
+}

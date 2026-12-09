@@ -383,11 +383,28 @@ compacts aged prefixes while retaining a checkpoint floor and minimal revision
 gravestones. Expired clients fail closed with their pin/outbox preserved. There is
 no automatic expired-history bootstrap or provider backup expiry. Products that
 require fresh-device bootstrap after compaction need a trusted-state recovery path
-before enabling that operation. Object-backed Vault Example workspaces can
+before enabling that operation. Object-backed vaults can
 receive realtime cursor hints after publication. The socket checks current
 session, scope and device authority at subscription and again before each
 delivery. Clients fetch and verify the corresponding history over HTTP.
-Each object-backed pull checks scope access and a current signed device action.
+An object-backed pull authorizes the session, scope and signed device action,
+then selects a page of immutable references under the tenant lock. The API fetches
+the objects outside the transaction and verifies their size, SHA-256 digest and
+envelope generation. Before returning the complete page, it rechecks the session,
+scope, device and signed epoch under the tenant lock. This final check orders
+disclosure against authority changes. A revocation committed before it denies the
+whole page. A revocation ordered after it applies to subsequent requests and can
+race delivery of the already-authorized response. The page retains its original
+head so an unrelated append during the fetch can be read on a subsequent pull.
+
+An object-backed push commits its staging reservation first, then uploads and
+verifies the immutable object outside the transaction. The publication transaction
+rechecks authority, the signed epoch and generation, the expected head and revision,
+and the live reservation. It commits the reference and receipt and clears the
+reservation atomically. A retry uses the same staged key while its reservation
+is live, or receives the committed receipt. An expired reservation remains charged
+until the abandoned object has been deleted.
+
 [`OpaqueSync.read` and `write`](../../../apps/web/api/src/db/opaque.ts),
 [`createVaultWatch`](../../../apps/web/api/src/db/vault-watch.ts),
 [`attachVaultWatch`](../../../apps/web/realtime/src/vault/watch.ts).

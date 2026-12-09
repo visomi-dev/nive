@@ -1,6 +1,15 @@
 import { z } from 'zod';
 
-import { dataEnvelopeSchema, encodedBytes, serializeDataEnvelope, type DataEnvelope } from './crypto-contract';
+import {
+  CryptoContractError,
+  dataAad,
+  dataEnvelopeSchema,
+  encodedBytes,
+  serializeDataEnvelope,
+  type CryptoScope,
+  type DataEnvelope,
+  type KeyDomain,
+} from './crypto-contract';
 import { deviceActionSchema } from './device-contract';
 import { operationIdSchema } from './operations';
 
@@ -30,6 +39,7 @@ export const syncHeadSchema = z
   .strictObject({ cursor: z.number().int().min(0).max(2_147_483_647), checkpoint: encodedBytes(32).nullable() })
   .refine((value) => (value.cursor === 0) === (value.checkpoint === null));
 export type SyncHead = z.infer<typeof syncHeadSchema>;
+export type SyncPin = SyncHead & { generation: number; epoch: number };
 
 const syncReadFields = z.strictObject({
   head: syncHeadSchema,
@@ -102,4 +112,91 @@ export type SyncPage = z.infer<typeof syncPageSchema>;
 /** Hash input only. Runtime adapters supply SHA-256; an unkeyed hash alone is not authenticity. */
 export function syncCheckpointMessage(cursor: number, previous: string | null, envelope: DataEnvelope): string {
   return JSON.stringify(['visomi.sync-checkpoint', 1, cursor, previous, serializeDataEnvelope(envelope)]);
+}
+
+/** SHA-256 over the UTF-8 message, returned as unpadded base64url. */
+export type SyncCheckpointDigest = (message: string) => Promise<string>;
+
+/** Verify one page against its trusted pin. The caller owns pagination and commits verified events. */
+export async function verifySyncPage(
+  raw: unknown,
+  {
+    pin,
+    key,
+    target,
+    minimumEpoch,
+    digest,
+    authenticate,
+  }: {
+    pin: SyncPin;
+    key: KeyDomain;
+    target: CryptoScope;
+    minimumEpoch: number;
+    digest: SyncCheckpointDigest;
+    authenticate: (envelope: DataEnvelope) => Promise<void>;
+  },
+): Promise<{ page: SyncPage; next: SyncPin }> {
+  const result = syncPageSchema.safeParse(raw);
+
+  if (!result.success) {
+    throw new CryptoContractError('malformed');
+  }
+
+  const page = result.data;
+
+  if (
+    page.generation < Math.max(pin.generation, key.generation) ||
+    page.epoch < Math.max(pin.epoch, minimumEpoch) ||
+    page.head.cursor < pin.cursor
+  ) {
+    throw new CryptoContractError('context-mismatch');
+  }
+
+  let { cursor, checkpoint } = pin;
+
+  for (const event of page.events) {
+    const context = event.envelope.context;
+
+    if (
+      event.cursor !== cursor + 1 ||
+      event.previousCheckpoint !== checkpoint ||
+      context.previousCheckpoint !== checkpoint ||
+      context.key.generation > page.generation
+    ) {
+      throw new CryptoContractError('context-mismatch');
+    }
+
+    const expected = { ...context, key: { ...key, generation: context.key.generation }, target };
+
+    if (dataAad(expected) !== dataAad(context)) {
+      throw new CryptoContractError('context-mismatch');
+    }
+
+    const computed = await digest(syncCheckpointMessage(event.cursor, checkpoint, event.envelope));
+
+    if (computed !== event.checkpoint) {
+      throw new CryptoContractError('integrity-failure');
+    }
+
+    // An unkeyed checkpoint does not authenticate ciphertext. The caller supplies the generation's AEAD verifier.
+    await authenticate(event.envelope);
+
+    cursor = event.cursor;
+    checkpoint = event.checkpoint;
+  }
+
+  requirePageComplete(page, cursor, checkpoint);
+
+  return { page, next: { cursor, checkpoint, generation: page.generation, epoch: page.epoch } };
+}
+
+function requirePageComplete(page: SyncPage, cursor: number, checkpoint: SyncHead['checkpoint']): void {
+  if (
+    cursor > page.head.cursor ||
+    page.more !== cursor < page.head.cursor ||
+    (!page.more && checkpoint !== page.head.checkpoint) ||
+    (page.more && page.events.length === 0)
+  ) {
+    throw new CryptoContractError('context-mismatch');
+  }
 }

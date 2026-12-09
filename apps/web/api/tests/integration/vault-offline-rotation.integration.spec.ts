@@ -1,0 +1,297 @@
+import { randomUUID } from 'node:crypto';
+
+import { expect, it } from 'vitest';
+import { syncHeadSchema } from '@visomi-stack/shared-db';
+
+import { fixture } from './support/persistence';
+import { browserServer, type FixtureHost, type ProtocolBrowser } from './support/browser-server';
+import { connectBrowserReplica, initializeBrowserVault, installBrowserDelivery } from './support/browser-vault';
+import { boot, deliver, digest, identity, membershipHead, push, request, transition, vaultBase } from './support/vault';
+
+it('keeps an offline survivor write through rotation until an explicit rebase commits', async () => {
+  const f = await fixture();
+  const signer = identity();
+  const first = await boot(f, signer);
+  const path = vaultBase(f.target);
+  const objectId = randomUUID();
+  const seed = await f.owner.call(`${path}/sync/push`, 'POST', push(signer, first, { id: objectId }));
+
+  expect(seed.status).toBe(200);
+  const firstHead = syncHeadSchema.parse(seed.body);
+  const temporary = await request(f.owner, f.target, identity());
+  const approve = async (proof: typeof first) => {
+    const previous = await membershipHead(f.owner, f.target);
+    const approval = await transition(signer, previous, {
+      kind: 'approve',
+      memberKind: 'device',
+      proof,
+      delivery: deliver(proof),
+    });
+
+    await expect(f.owner.call(`${path}/devices/approve`, 'POST', approval)).resolves.toMatchObject({ status: 200 });
+
+    return { previous: previous.pin, pin: { epoch: approval.payload.epoch, checkpoint: approval.next } };
+  };
+
+  await approve(temporary);
+
+  const server = await browserServer();
+
+  try {
+    const member = await server.client(f.owner.browserAuth.cookie);
+    const { proof } = await initializeBrowserVault(member, {
+      key: first.key,
+      ownerId: first.ownerId,
+      csrf: f.owner.browserAuth.csrf,
+      path: `/api${path}`,
+      bootstrap: false,
+      usePin: false,
+    });
+    const approval = await approve(proof);
+    const signerPin = { deviceId: first.deviceId, signing: first.keys.signing, membership: approval.previous };
+    const epoch = await installBrowserDelivery(member, digest(JSON.stringify([first.ownerId, signerPin])));
+    const pull = () => member.page.evaluate(() => (globalThis as FixtureHost).client.replica!.pull());
+    const flush = () => member.page.evaluate(() => (globalThis as FixtureHost).client.replica!.flush());
+    const state = () =>
+      member.page.evaluate(async (object) => {
+        const {
+          client,
+          modules: { api },
+        } = globalThis as FixtureHost;
+        const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
+
+        const pin = await client.storage.pin(id);
+        const pending = await client.storage.pending(id);
+        const unit = await client.storage.unit(id, object);
+
+        return { pin, pending, unit };
+      }, objectId);
+
+    expect(epoch).toBe(approval.pin.epoch);
+
+    await connectBrowserReplica(member, epoch);
+
+    await pull();
+
+    await member.context.setOffline(true);
+
+    const pending = await stageBrowserWrite(member, objectId, 'Synthetic survivor offline edit');
+
+    await expect(flush()).rejects.toThrow('Failed to fetch');
+
+    const offline = await state();
+
+    expect(offline.pin).toEqual({ ...firstHead, generation: 1, epoch });
+    expect(offline.pending).toEqual(pending);
+    expect(pending).toMatchObject({ head: firstHead, envelope: { context: { key: { generation: 1 }, revision: 2 } } });
+
+    const beforeRevocation = await membershipHead(f.owner, f.target);
+    const revoke = await transition(signer, beforeRevocation, {
+      kind: 'revoke',
+      deviceIds: [temporary.deviceId],
+    });
+
+    await expect(f.owner.call(`${path}/devices/revoke`, 'POST', revoke)).resolves.toMatchObject({ status: 200 });
+
+    const generationKey = Buffer.alloc(32, 23);
+    const beforeRotation = await membershipHead(f.owner, f.target);
+    const rotation = await transition(signer, beforeRotation, {
+      kind: 'rotate',
+      deliveries: [deliver(first, 2, generationKey), deliver(proof, 2, generationKey)],
+    });
+
+    await expect(f.owner.call(`${path}/devices/rotate`, 'POST', rotation)).resolves.toMatchObject({ status: 200 });
+
+    const remote = await f.owner.call(
+      `${path}/sync/push`,
+      'POST',
+      push(signer, first, {
+        head: firstHead,
+        epoch: rotation.payload.epoch,
+        revision: 2,
+        id: objectId,
+        generation: 2,
+        rawDataKey: generationKey,
+        plaintext: Buffer.from('Synthetic concurrent generation two edit'),
+      }),
+    );
+
+    expect(remote.status).toBe(200);
+    const remoteHead = syncHeadSchema.parse(remote.body);
+
+    await member.context.setOffline(false);
+
+    await expect(flush()).rejects.toThrow('synthetic_sync_rejected 409 envelope_context_invalid');
+
+    const afterRejection = await state();
+
+    expect(afterRejection).toEqual(offline);
+
+    const current = await member.page.evaluate(async (pin) => {
+      const {
+        client,
+        modules: { api, contracts },
+      } = globalThis as FixtureHost;
+      const response = await fetch(`${client.path}/devices`);
+      const roster = await response.json();
+      const log = contracts.membershipLogSchema.parse(roster.membership);
+      const { generation } = contracts.keyDomainSchema.parse(roster.key);
+      const verified = await contracts.verifyMembershipLog(
+        api.membershipCrypto(crypto),
+        log,
+        pin,
+        client.binding.ownerId,
+        { ...client.binding.key, generation },
+      );
+      const change = log.records.at(-1)?.payload.change;
+      const grant =
+        change?.kind === 'rotate' &&
+        change.deliveries.find(({ binding }) => binding.deviceId === client.binding.deviceId);
+
+      if (!verified.members.has(client.binding.deviceId) || !grant) {
+        throw new Error('synthetic_surviving_device_required');
+      }
+
+      const binding = { ...client.binding, key: verified.key };
+      const raw = await client.custody.openMembership(grant.binding, grant);
+
+      try {
+        await client.vault.advanceGeneration(binding, raw, true);
+      } finally {
+        raw.fill(0);
+      }
+
+      client.binding = binding;
+
+      return verified.pin.epoch;
+    }, approval.pin);
+
+    expect(current).toBe(rotation.payload.epoch);
+
+    await connectBrowserReplica(member, current);
+
+    await pull();
+
+    const synchronized = await state();
+
+    expect(synchronized.pin).toEqual({ ...remoteHead, generation: 2, epoch: current });
+    expect(synchronized.pending).toEqual(pending);
+    expect(synchronized.unit?.context).toMatchObject({ key: { generation: 2 }, revision: 2 });
+
+    const replacement = await stageBrowserWrite(member, objectId);
+
+    expect(replacement.operationId).not.toBe(pending.operationId);
+    expect(replacement.envelope.nonce).not.toBe(pending.envelope.nonce);
+    expect(replacement).toMatchObject({
+      head: remoteHead,
+      expectedRevision: 2,
+      authorization: { epoch: current, key: { generation: 2 } },
+      envelope: {
+        context: { objectId, key: { generation: 2 }, revision: 3, previousCheckpoint: remoteHead.checkpoint },
+      },
+    });
+    const rebased = await state();
+
+    expect(rebased.pending).toEqual(replacement);
+
+    await flush();
+
+    const after = await state();
+
+    expect(after.pin).toMatchObject({ cursor: remoteHead.cursor + 1, generation: 2, epoch: current });
+    expect(after.pending).toBeUndefined();
+    expect(after.unit).toEqual(replacement.envelope);
+
+    const cleartext = await member.page.evaluate(async (envelope) => {
+      const { client } = globalThis as FixtureHost;
+      const clear = await client.vault.decrypt(envelope.context, envelope);
+
+      try {
+        return new TextDecoder().decode(clear);
+      } finally {
+        clear.fill(0);
+      }
+    }, replacement.envelope);
+
+    expect(cleartext).toBe('Synthetic survivor offline edit');
+  } finally {
+    await server.close();
+  }
+}, 120_000);
+
+function stageBrowserWrite(member: ProtocolBrowser, objectId: string, text?: string) {
+  return member.page.evaluate(
+    async ({ objectId: targetObjectId, text: content }) => {
+      const {
+        client,
+        modules: { api, contracts },
+      } = globalThis as FixtureHost;
+      const replica = client.replica!;
+      const id = api.replicaId(client.binding.ownerId, client.binding.key, client.binding.key.scope);
+      const pin = await client.storage.pin(id);
+      const unit = await client.storage.unit(id, targetObjectId);
+      const pending = await client.storage.pending(id);
+
+      if (content === undefined ? pending?.envelope.context.objectId !== targetObjectId : pending !== undefined) {
+        throw new Error('synthetic_pending_write_mismatch');
+      }
+
+      let clear: Uint8Array;
+
+      if (pending) {
+        const decrypted = await client.vault.decrypt(pending.envelope.context, pending.envelope);
+
+        clear = decrypted;
+      } else {
+        clear = new TextEncoder().encode(content);
+      }
+
+      const revision = (unit?.context.revision ?? 0) + 1;
+      const head = { cursor: pin.cursor, checkpoint: pin.checkpoint };
+
+      try {
+        const envelope = await client.vault.encrypt(
+          {
+            key: client.binding.key,
+            target: client.binding.key.scope,
+            objectId: targetObjectId,
+            schemaVersion: 1,
+            revision,
+            kind: 'record',
+            previousCheckpoint: pin.checkpoint,
+          },
+          clear,
+        );
+        const operationId = contracts.createOperationId(crypto);
+        const body = contracts.syncWriteBody({
+          protocol: 1,
+          operationId,
+          expectedRevision: revision - 1,
+          head,
+          envelope,
+        });
+        const bodyHash = await api.webCryptoDigest(crypto)(JSON.stringify(body));
+        const authorization = await client.custody.sign({
+          key: client.binding.key,
+          deviceId: client.binding.deviceId,
+          operationId,
+          epoch: pin.epoch,
+          action: 'sync',
+          bodyHash,
+        });
+        const value = contracts.syncWriteSchema.parse({ ...body, authorization });
+
+        if (pending) {
+          await replica.resolve(pending.operationId, value);
+        } else {
+          await replica.enqueue(value);
+        }
+
+        return value;
+      } finally {
+        clear.fill(0);
+      }
+    },
+    { objectId, text },
+  );
+}

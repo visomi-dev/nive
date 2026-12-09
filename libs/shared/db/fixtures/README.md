@@ -36,6 +36,41 @@ rejection class. Wrapper and delivery schema rejection is recorded as
 `malformed` at the adapter boundary. `open` gives the reference error code for
 data open, local unwrap or device open.
 
+## Sync transcripts
+
+`sync-v1.json` contains fixed, synthetic v1 wire exchanges and ordered replica
+steps. Start each `transcripts` entry with an empty replica. Use the key domain,
+target and object ID from `events.first.envelope.context`, and import the AES
+keys in `dataKeys` as raw hex by generation. `signing` is the device's base64url
+SPKI and `csrf` is the synthetic session value used to sign pulls. Operation
+IDs have fixed timestamps. HTTP replay needs a fixture clock within their
+validity window.
+
+- `pushes` contains complete negotiated requests and receipts. An `enqueue`
+  step stages the named request without its transport-only `protocols`. A
+  `push` step flushes that pending write. `lostReceipt` drops the recorded
+  response after the push so the next flush retries the same signed write.
+- `pulls` pairs a named signed request in `requests` with an HTTP status and
+  response body. If the exchange supplies `protocols`, replace the request's
+  offer with that array and retain the original signature. For a successful
+  response, replace each name in `body.events` with its full entry in `events`.
+  A step's `pulls` lists responses in request order. `complete: true` requests
+  one atomic multi-page pull. With a `push`, those pulls happen during flush.
+- After each step, `expected` gives the error code or `null` for success, the
+  resulting `pin` by name in `pins`, the stored `unit` by event name, and the
+  `pending` write by push name. A `null` unit or pending write means it is absent.
+
+The transcripts cover legacy and negotiated signed pulls, negotiated pushes,
+unsupported and modified offers, duplicate pushes after receipt loss, stale
+history before acknowledgement, invalid checkpoints, AEAD tampering, replayed
+events, reordering, rollback, tombstones, and generation and epoch advances.
+The frontend DB suite replays all steps through the production replica, shared
+page verifier, WebCrypto and Chromium IndexedDB. The API suite checks the
+recorded requests with the production signature verifier and version selector.
+The transcripts are prepared for native client implementation and verification.
+
+## Running the checks
+
 `NX_NO_CLOUD=true pnpm nx run web-frontend-db:vectors-check` checks the committed
 Node reference vectors, including the data matrix, along with the fixed device
 and PIN vectors. `cipher.spec.ts` and `devices.spec.ts` exercise the public matrix

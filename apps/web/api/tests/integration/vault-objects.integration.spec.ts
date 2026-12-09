@@ -616,9 +616,7 @@ it('stores ciphertext privately and publishes only verified references for the c
     const payloads = new BackupPayloads(backupObjects);
 
     await expect(
-      access.withScope(f.owner.actor, scoped.target, 'write', (context) =>
-        payloads.publish(context, { id: abandoned.id, retry: true }, interrupted.envelope, '', 1),
-      ),
+      payloads.upload(scoped.target.scopeId, { id: abandoned.id, expiresAt: new Date(0) }, interrupted.envelope, '', 1),
     ).rejects.toMatchObject({ status: 503 });
 
     await expect(f.outsider.call(maintenance, 'POST', { limit: 1 })).resolves.toMatchObject({ status: 403 });

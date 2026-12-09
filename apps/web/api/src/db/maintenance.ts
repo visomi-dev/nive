@@ -93,23 +93,28 @@ export class PersistenceMaintenance {
       throw new HttpError(409, 'domain_adapter_incompatible');
     }
 
-    return this.access.withScope(actor, target, 'delete', async (context) => {
-      if (context.tenant.vaultKind === 'family') {
-        requireFullBrowser(actor.principal);
-      }
+    const owned = <T>(work: (context: ScopeAccess) => Promise<T>) =>
+      this.access.withScope(actor, target, 'delete', async (context) => {
+        if (context.tenant.vaultKind === 'family') {
+          requireFullBrowser(actor.principal);
+        }
 
-      if (!context.membership.owner || context.scope.kind !== policy.authorization.scope) {
-        throw new HttpError(403, 'scope_access_denied');
-      }
+        if (!context.membership.owner || context.scope.kind !== policy.authorization.scope) {
+          throw new HttpError(403, 'scope_access_denied');
+        }
 
+        return work(context);
+      });
+
+    const result = await owned(async (context) => {
       if (context.scope.objectBackup) {
         if (policy.readers !== 'client-keys-only') {
           throw new HttpError(409, 'domain_adapter_incompatible');
         }
 
-        const abandonedObjects = await this.backups.cleanup(context);
+        const id = await this.backups.expiredId(context);
 
-        return { receipts: 0, scrubbed: 0, purged: 0, events: 0, tombstones: 0, challenges: 0, abandonedObjects };
+        return { expired: { scope: context.scope.id, id } };
       }
 
       if (objectOnly) {
@@ -120,15 +125,32 @@ export class PersistenceMaintenance {
       const receipts = await this.expireReceipts(context, policy, limit, now);
 
       if (policy.readers === 'server-authorized') {
-        const result = await this.saas(context, policy, limit, now);
+        const retained = await this.saas(context, policy, limit, now);
 
-        return { receipts, ...result, events: 0, tombstones: 0, challenges: 0 };
+        return { receipts, ...retained, events: 0, tombstones: 0, challenges: 0 };
       }
 
-      const result = await this.opaque(context, policy, limit, now);
+      const compacted = await this.opaque(context, policy, limit, now);
 
-      return { receipts, ...result, scrubbed: 0, purged: 0 };
+      return { receipts, ...compacted, scrubbed: 0, purged: 0 };
     });
+
+    if (result.expired) {
+      const { scope, id } = result.expired;
+      let abandonedObjects = 0;
+
+      if (id) {
+        await this.backups.deleteStaged(scope, id);
+
+        const cleared = await owned((context) => this.backups.clear(context, id));
+
+        abandonedObjects = cleared;
+      }
+
+      return { receipts: 0, scrubbed: 0, purged: 0, events: 0, tombstones: 0, challenges: 0, abandonedObjects };
+    }
+
+    return result;
   }
 
   private predicate(
