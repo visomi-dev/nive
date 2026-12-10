@@ -4,8 +4,10 @@ export {
   applications,
   browserErrorCodes,
   browserErrorKinds,
+  browserPerformanceLimits,
   browserPerformanceMetrics,
   browserRouteMetrics,
+  maximumBrowserLocationCoordinate,
   screens,
 } from './lib/contract';
 export type {
