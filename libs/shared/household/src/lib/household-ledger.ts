@@ -1,4 +1,4 @@
-import { currency, positiveMinor, type Currency } from '@nive/finance';
+import { currency, period, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
 import type { HouseholdParticipants } from './household-access';
@@ -32,7 +32,7 @@ export const householdRecurringExpenseSchema = z.strictObject({
   dayOfMonth: dayOfMonthSchema,
   active: z.boolean(),
 });
-export const householdMonthSchema = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
+export const householdMonthSchema = period;
 
 function uniqueIds(records: { id: string }[]): boolean {
   return new Set(records.map(({ id }) => id)).size === records.length;
@@ -222,9 +222,10 @@ export function recurringExpenseDate(month: string, dayOfMonth: number): string 
 }
 
 export function dueRecurring(ledger: HouseholdLedger, month: string): HouseholdRecurringExpense[] {
-  const prefix = `${householdMonthSchema.parse(month)}-`;
   const posted = new Set(
-    ledger.expenses.filter((entry) => !entry.voided && entry.date.startsWith(prefix)).map((entry) => entry.recurringId),
+    householdEntriesForMonth(ledger, month)
+      .expenses.filter((entry) => !entry.voided)
+      .map((entry) => entry.recurringId),
   );
 
   return (ledger.recurring ?? []).filter(({ id, active }) => active && !posted.has(id));
@@ -234,11 +235,17 @@ function sum(entries: { amountMinor: string }[]): string {
   return entries.reduce((total, entry) => total + BigInt(entry.amountMinor), BigInt(0)).toString();
 }
 
-export function householdMonth(ledger: HouseholdLedger, month: string) {
+export function householdEntriesForMonth(ledger: HouseholdLedger, month: string) {
   const prefix = `${householdMonthSchema.parse(month)}-`;
-  const active = (entry: { date: string; voided?: boolean }) => entry.date.startsWith(prefix) && !entry.voided;
-  const expenses = ledger.expenses.filter(active);
-  const contributions = ledger.contributions.filter(active);
+  const inMonth = ({ date }: { date: string }) => date.startsWith(prefix);
+
+  return { expenses: ledger.expenses.filter(inMonth), contributions: ledger.contributions.filter(inMonth) };
+}
+
+export function householdMonth(ledger: HouseholdLedger, month: string) {
+  const entries = householdEntriesForMonth(ledger, month);
+  const expenses = entries.expenses.filter(({ voided }) => !voided);
+  const contributions = entries.contributions.filter(({ voided }) => !voided);
 
   return {
     spentMinor: sum(expenses),

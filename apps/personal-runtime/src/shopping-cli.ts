@@ -1,4 +1,4 @@
-import { formatMoney, safeTerminalText } from '@nive/finance';
+import { formatMoney, safeTerminalText, shoppingEstimateOver } from '@nive/finance';
 import type { z } from 'zod';
 
 import { InvalidFinanceInput } from './finance-errors';
@@ -47,6 +47,10 @@ export function formatShopping({
   return [
     ...shoppingLists.flatMap((list) => {
       const money = (amount: string) => `${list.currency} ${formatMoney(amount, list.currency)}`;
+      const over = shoppingEstimateOver(list);
+      const budget = list.budget
+        ? `${money(list.budget.availableMinor)} available (${list.budget.period.start} to ${list.budget.period.end})`
+        : 'No budget for this period';
       const items = (entries: typeof list.pendingItems) =>
         entries.map(({ id, name, estimateMinor }) =>
           [id, safeTerminalText(name), estimateMinor && money(estimateMinor)].filter(Boolean).join(' · '),
@@ -55,7 +59,7 @@ export function formatShopping({
       return [
         `${list.id} · ${safeTerminalText(list.name)}${list.archived ? ' (archived)' : ''}`,
         `${safeTerminalText(list.accountName)} · ${safeTerminalText(list.category)}`,
-        `Estimated ${money(list.estimateMinor)} · ${list.budget ? `${money(list.budget.availableMinor)} available (${list.budget.period.start} to ${list.budget.period.end})` : 'No budget for this period'}`,
+        `Estimated ${money(list.estimateMinor)} · ${budget}${over ? ` · Estimate over by ${money(over)}` : ''}`,
         ...items(list.pendingItems),
         ...list.purchases.flatMap(({ movement: { id, movement }, items: purchased }) => [
           `Purchase · ${movement.date} · ${money(movement.amountMinor)} · ${id}`,

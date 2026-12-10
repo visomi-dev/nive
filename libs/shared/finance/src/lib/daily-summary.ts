@@ -47,10 +47,10 @@ export const dailySummarySchema = z.strictObject({
 });
 export type DailySummary = z.infer<typeof dailySummarySchema>;
 
-function balancesByCurrency(ledger: Ledger): DailySummary['balances'] {
+function balancesByCurrency(ledger: Ledger, today: string): DailySummary['balances'] {
   const totals = new Map<Currency, bigint>();
 
-  for (const { currency, balanceMinor, archived } of accountBalances(ledger)) {
+  for (const { currency, balanceMinor, archived } of accountBalances(ledger, today)) {
     if (!archived) {
       totals.set(currency, (totals.get(currency) ?? 0n) + BigInt(balanceMinor));
     }
@@ -66,6 +66,10 @@ function availableByCurrency(ledger: Ledger, today: string): DailySummary['avail
     const period = budgetPeriodContaining(kind, today);
 
     for (const line of budgetsForPeriod(ledger, period)) {
+      if (line.archived) {
+        continue;
+      }
+
       const row = totals.get(line.currency) ?? {
         planned: 0n,
         carryover: 0n,
@@ -96,12 +100,12 @@ function availableByCurrency(ledger: Ledger, today: string): DailySummary['avail
   });
 }
 
-function recentMovements(ledger: Ledger): DailySummary['recent'] {
+function recentMovements(ledger: Ledger, today: string): DailySummary['recent'] {
   const accounts = new Map(ledger.accounts.map((account) => [account.id, account]));
 
   // The stable sort preserves reverse insertion order for movements with the same date.
   return listMovements(ledger)
-    .filter(({ voided }) => !voided)
+    .filter(({ movement, voided }) => !voided && movement.date <= today)
     .reverse()
     .sort((left, right) => right.movement.date.localeCompare(left.movement.date, 'en'))
     .slice(0, 5)
@@ -116,9 +120,9 @@ export async function dailySummary(ledger: Ledger, today: string): Promise<Daily
   const proposals = await proposeCarryovers(ledger, today);
 
   return {
-    balances: balancesByCurrency(ledger),
+    balances: balancesByCurrency(ledger, today),
     available: availableByCurrency(ledger, today),
     pending: proposals.length,
-    recent: recentMovements(ledger),
+    recent: recentMovements(ledger, today),
   };
 }

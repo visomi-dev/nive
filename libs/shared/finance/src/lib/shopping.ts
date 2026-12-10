@@ -297,6 +297,17 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
   });
 }
 
+export function shoppingEstimateOver({ estimateMinor, budget }: ShoppingListView): string | null {
+  if (!budget) {
+    return null;
+  }
+
+  const available = BigInt(budget.availableMinor);
+  const over = BigInt(estimateMinor) - (available > 0n ? available : 0n);
+
+  return over > 0n ? over.toString() : null;
+}
+
 export function shoppingSuggestions(ledger: Ledger, prefix = ''): z.infer<typeof shoppingSuggestionSchema>[] {
   const search = shoppingPrefix.parse(prefix).toLowerCase();
   const confirmed = confirmedMovements(ledger);

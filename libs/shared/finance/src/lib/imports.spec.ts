@@ -8,11 +8,21 @@ import {
   importMatches,
   reviewImport,
   reviewGroup,
+  stageVaultImport,
   type ImportBatch,
   type ImportRow,
   type ReviewedGroup,
 } from './imports';
-import { addAccount, categorySpending, emptyLedger, ledgerSchema, postMovement, summarize } from './ledger';
+import {
+  addAccount,
+  categorizeMovement,
+  categorySpending,
+  emptyLedger,
+  ledgerSchema,
+  postMovement,
+  summarize,
+  voidMovement,
+} from './ledger';
 
 function fixture() {
   const account = { name: 'Test account', currency: 'MXN' as const, openingMinor: '0' };
@@ -132,7 +142,75 @@ describe('reviewed import plans', () => {
 
     expect(linked.movements).toHaveLength(2);
     expect(linked.movements[0]).toMatchObject({ movement: charge, sources: [invoice.source] });
+    expect(linked.movements[0].revisions).toMatchObject([{ revision: 0, movement: charge }]);
     expect(withRefund.movements[0].sources).toBeUndefined();
+
+    const voided = voidMovement(withRefund, chargeId);
+
+    expect(importMatches(voided, accountId, invoice)).toEqual([]);
+    expect(() =>
+      reviewGroup(
+        voided,
+        { account: { id: accountId }, rows: [invoice], budgets: [] },
+        {
+          ...review,
+          account: null,
+          rows: [{ ...review.rows[0], row: invoice }],
+          budgets: [],
+        },
+      ),
+    ).toThrow('match_invalid');
+  });
+
+  it('keeps same-day refunds and distinct references while skipping a repeated bank reference', async () => {
+    const { bank, review, batch } = fixture();
+    const refund = { ...bank, kind: 'income' as const, source: { ...bank.source, reference: 'REFUND' } };
+    const second = { ...bank, source: { ...bank.source, reference: 'TEST-2' } };
+    const rows = [bank, refund, second, { ...bank, source: { ...bank.source, row: 5 } }];
+    const request = { ...batch, groups: [{ account: review.account, rows, budgets: [] }] };
+    const staged = await stageVaultImport(emptyLedger(), request, randomUUID);
+
+    expect(staged.status).toBe('prepared');
+
+    if (staged.status !== 'prepared') {
+      throw new Error('Synthetic import was not prepared');
+    }
+
+    expect(staged.plan.skipped).toEqual([[4]]);
+    expect(summarize(staged.ledger, '2026-10').totals).toEqual([
+      { currency: 'MXN', incomeMinor: '851', expenseMinor: '1702' },
+    ]);
+  });
+
+  it('distinguishes unreferenced refunds and ignores voids when matching unrelated rows', async () => {
+    const { bank, review, batch } = fixture();
+    const account = { id: review.accountId };
+    const ledger = addAccount(emptyLedger(), account.id, review.account!);
+    const before = postMovement(
+      ledger,
+      review.rows[1].id,
+      {
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: bank.amountMinor!,
+        date: bank.date!,
+        note: bank.note,
+      },
+      bank.category!,
+    );
+    const row = { ...bank, source: { format: 'csv' as const, row: 2 } };
+    const refund = { ...row, kind: 'income' as const };
+
+    expect(importMatches(before, account.id, refund)).toEqual([]);
+    expect(importMatches(voidMovement(before, review.rows[1].id), account.id, row)).toEqual([]);
+    const corrected = categorizeMovement(before, review.rows[1].id, 'Synthetic corrected category');
+    const staged = await stageVaultImport(
+      corrected,
+      { ...batch, groups: [{ account, rows: [row, refund], budgets: [] }] },
+      randomUUID,
+    );
+
+    expect(staged).toMatchObject({ status: 'prepared', plan: { skipped: [[1]] } });
   });
 
   it('rejects unknown currency, missing values, unmatched evidence and unsupported budget lines atomically', async () => {

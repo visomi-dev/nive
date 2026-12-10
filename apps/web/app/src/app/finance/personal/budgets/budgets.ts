@@ -1,9 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   LOCALE_ID,
-  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
@@ -37,8 +35,9 @@ import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
+import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, localDate } from '../ledger-view';
+import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
 
 type BudgetRow = ReturnType<typeof budgetsForPeriod>[number];
 const emptyDraft = { accountId: '', category: '', amount: '' };
@@ -54,12 +53,11 @@ export class Budgets {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly today = inject(LedgerDay).today;
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
   private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
-  private readonly today = signal(localDate());
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
   private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
@@ -111,7 +109,6 @@ export class Budgets {
   protected readonly spending = categorySpending;
 
   protected chooseKind(value: string): void {
-    this.today.set(localDate());
     this.kind.set(budgetPeriodKind.parse(value));
     this.resetForm();
   }
@@ -305,21 +302,6 @@ export class Budgets {
     this.draft.set(emptyDraft);
     this.clearMessages();
   }
-
-  private readonly trackLocalDay = afterNextRender(() => {
-    let timer: number;
-    const updateDay = () => {
-      const now = new Date();
-      const midnight = new Date(now);
-
-      this.today.set(localDate(now));
-      midnight.setHours(24, 0, 0, 0);
-      timer = window.setTimeout(updateDay, midnight.getTime() - now.getTime());
-    };
-
-    updateDay();
-    this.destroyRef.onDestroy(() => window.clearTimeout(timer));
-  });
 
   private readonly focusControl = afterRenderEffect({
     write: () => {

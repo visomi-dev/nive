@@ -5,6 +5,7 @@ import {
   currency,
   formatMoney,
   importMatches,
+  matchesImportMovement,
   parseMoney,
   reviewGroup,
   categorySpending,
@@ -134,14 +135,15 @@ export class ImportAccount {
         .filter(Boolean)
         .join(' · '),
     }));
-    const earlier = this.draft().rows.filter(
-      (candidate, otherIndex) =>
-        index !== otherIndex &&
-        candidate.choice === 'post' &&
-        candidate.code === row.code &&
-        this.rowValue(candidate).amountMinor === value.amountMinor &&
-        value.amountMinor !== null,
-    );
+    const earlier = this.draft().rows.filter((candidate, otherIndex) => {
+      if (index === otherIndex || candidate.choice !== 'post' || candidate.code !== row.code) {
+        return false;
+      }
+
+      const other = this.rowValue(candidate);
+
+      return matchesImportMovement(value, other, other.category ?? undefined);
+    });
 
     return [
       ...saved,

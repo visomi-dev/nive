@@ -4,6 +4,7 @@ import {
   changeHouseholdLedger,
   createHouseholdLedger,
   dueRecurring,
+  householdEntriesForMonth,
   householdLedgerSchema,
   householdMonth,
 } from './household-ledger';
@@ -86,6 +87,30 @@ describe('household ledger', () => {
     expect(householdMonth(voided, '2026-06')).toMatchObject({ spentMinor: '0', contributedMinor: '0' });
     expect(() => changeHouseholdLedger(voided, { kind: 'edit-expense', value: expense })).toThrow();
     expect(() => changeHouseholdLedger(voided, { kind: 'rename-member', id: other.id, name: 'Sample' })).toThrow();
+  });
+
+  it('reconciles monthly rows and totals when a leap-day expense moves to March', () => {
+    const leapDay = { ...expense, date: '2024-02-29' };
+    const march = { ...expense, id: recurring.id, date: '2024-03-01', amountMinor: '1', payerId: other.id };
+    const deposit = { ...contribution, date: '2024-02-29' };
+    const ledger = householdLedgerSchema.parse({
+      ...createHouseholdLedger('KWD', owner),
+      members: [owner, other],
+      expenses: [leapDay, march],
+      contributions: [deposit],
+    });
+    const edited = changeHouseholdLedger(ledger, { kind: 'edit-expense', value: { ...leapDay, date: march.date } });
+    const voided = changeHouseholdLedger(edited, { kind: 'void-expense', id: march.id });
+
+    expect(householdEntriesForMonth(ledger, '2024-02')).toEqual({ expenses: [leapDay], contributions: [deposit] });
+    expect(householdMonth(ledger, '2024-02')).toMatchObject({
+      spentMinor: leapDay.amountMinor,
+      contributedMinor: '1800',
+    });
+    expect(householdMonth(edited, '2024-02')).toMatchObject({ spentMinor: '0', contributedMinor: '1800' });
+    expect(householdMonth(edited, '2024-03')).toMatchObject({ spentMinor: '9007199254740994', contributedMinor: '0' });
+    expect(householdMonth(voided, '2024-03')).toMatchObject({ spentMinor: leapDay.amountMinor, contributedMinor: '0' });
+    expect(householdEntriesForMonth(voided, '2024-03').expenses[1]).toEqual({ ...march, voided: true });
   });
 
   it('enforces membership references, bounded collections and private domain fields', () => {

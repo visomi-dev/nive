@@ -69,7 +69,7 @@ const tools = new Map(
         write(requestId, { kind: 'categorize_transaction', movementId, category }),
     ),
     nive_summary: financeTool(
-      'Read vault balances and income and expense totals by currency for a month (current local month by default).',
+      'Read month-end vault balances and income and expense totals by currency for a month (current local month by default).',
       z.strictObject({ month: period.optional() }),
       true,
       ({ month }) => ({ kind: 'finance-read', read: { query: 'summary', month } }),

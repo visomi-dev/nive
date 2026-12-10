@@ -17,7 +17,7 @@ import {
   voidMovement,
   type Ledger,
 } from './ledger';
-import { shoppingListsView, shoppingSuggestions } from './shopping';
+import { shoppingEstimateOver, shoppingListsView, shoppingSuggestions } from './shopping';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
 const listId = '10000000-0000-4000-8000-000000000002';
@@ -79,6 +79,17 @@ async function withList() {
 }
 
 describe('shopping lists', () => {
+  it('compares the pending estimate with usable budget after an overspend', async () => {
+    const ledger = await withList();
+    const overspent = await apply(ledger, { ...purchase, amountMinor: '5100' });
+    const [remaining] = shoppingListsView(overspent, today);
+    const completed = await apply(ledger, { ...purchase, itemIds: [firstId, secondId], amountMinor: '5100' });
+
+    expect(remaining.budget?.availableMinor).toBe('-100');
+    expect(shoppingEstimateOver(remaining)).toBe('500');
+    expect(shoppingEstimateOver(shoppingListsView(completed, today)[0])).toBeNull();
+  });
+
   it('reads a version 1 ledger without shopping lists', () => {
     const ledger = ledgerSchema.parse({ version: 1, accounts: [], movements: [] });
 

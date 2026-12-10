@@ -1,11 +1,12 @@
-import { formatDate } from '@angular/common';
 import { Component, LOCALE_ID, afterRenderEffect, computed, inject, input, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
-import { formatMoney, parseMoney } from '@nive/finance';
+import { budgetPeriodContaining, formatMoney, localCalendarDate, parseMoney } from '@nive/finance';
 import {
   changeHouseholdLedger,
   dueRecurring,
+  householdEntriesForMonth,
   householdMonth,
+  householdMonthSchema,
   recurringExpenseDate,
   type HouseholdChange,
   type HouseholdContribution,
@@ -24,10 +25,12 @@ type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: EntryKind; entry: Entry; memberId: string; text: string };
 type Edit = {
   kind: EntryKind;
+  date: string;
   entry?: Entry;
-  draft?: Pick<HouseholdExpense, 'date' | 'amountMinor' | 'description'>;
+  draft?: Pick<HouseholdExpense, 'amountMinor' | 'description'>;
 };
 type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense };
+type EntrySnapshot = Pick<Edit, 'kind' | 'entry'> | RecurringEdit;
 type RecurringReview = { entry: HouseholdRecurringExpense; month: string; date: string };
 
 @Component({
@@ -60,8 +63,7 @@ export class HouseholdLedgerView {
 
   protected readonly store = inject(HouseholdStore);
 
-  protected readonly today = formatDate(new Date(), 'yyyy-MM-dd', 'en-US');
-  protected readonly month = signal(this.today.slice(0, 7));
+  protected readonly month = signal(localCalendarDate(new Date()).slice(0, 7));
   protected readonly edit = signal<Edit | null>(null);
   protected readonly recurringEdit = signal<RecurringEdit | null>(null);
   protected readonly confirmingPost = signal<RecurringReview | null>(null);
@@ -80,19 +82,16 @@ export class HouseholdLedgerView {
       return null;
     }
 
-    const min = `${entry.date.slice(0, 7)}-01`;
-    const lastDay = new Date(`${min}T00:00:00Z`);
+    const { start, end } = budgetPeriodContaining('monthly', entry.date);
 
-    lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
-
-    return { min, max: lastDay.toISOString().slice(0, 10) };
+    return { min: start, max: end };
   });
   protected readonly totals = computed(() => householdMonth(this.ledger(), this.month()));
   protected readonly due = computed(() => dueRecurring(this.ledger(), this.month()));
   protected readonly owner = computed(() => this.ledger().members[0]);
   protected readonly names = computed(() => new Map(this.ledger().members.map(({ id, name }) => [id, name])));
   protected readonly rows = computed(() => {
-    const { expenses, contributions } = this.ledger();
+    const { expenses, contributions } = householdEntriesForMonth(this.ledger(), this.month());
     const rows: ListedEntry[] = [
       ...expenses.map((entry) => ({
         kind: 'expense' as const,
@@ -135,8 +134,8 @@ export class HouseholdLedgerView {
     this.setMonth(draft.date.slice(0, 7));
     this.edit.set({
       kind: 'expense',
+      date: draft.date,
       draft: {
-        date: draft.date,
         amountMinor: draft.amount.minor,
         description: draft.note || $localize`:@@householdSharedExpense:Shared expense`,
       },
@@ -146,7 +145,7 @@ export class HouseholdLedgerView {
   }
 
   protected setMonth(value: string): void {
-    if (/^[0-9]{4}-(0[1-9]|1[0-2])$/.test(value)) {
+    if (householdMonthSchema.safeParse(value).success) {
       this.month.set(value);
     }
   }
@@ -183,8 +182,11 @@ export class HouseholdLedgerView {
   }
 
   protected startEntry(kind: EntryKind, entry?: Entry): void {
+    const today = localCalendarDate();
+    const fallback = today.startsWith(this.month()) ? today : `${this.month()}-01`;
+
     this.clearEditor();
-    this.edit.set({ kind, entry });
+    this.edit.set({ kind, entry, date: entry?.date ?? fallback });
     this.focus.set('entry');
   }
 
@@ -318,7 +320,7 @@ export class HouseholdLedgerView {
     this.message.set('');
   }
 
-  private async apply(change: () => HouseholdChange, original?: Edit | RecurringEdit): Promise<void> {
+  private async apply(change: () => HouseholdChange, original?: EntrySnapshot): Promise<void> {
     if (!this.store.canWrite()) {
       return;
     }
@@ -327,13 +329,19 @@ export class HouseholdLedgerView {
     this.message.set('');
 
     try {
+      const operation = change();
+
       await this.store.save((ledger) => {
         if (!ledger || !this.entryMatches(ledger, original)) {
           throw new Error('household_ledger_changed');
         }
 
-        return changeHouseholdLedger(ledger, change());
+        return changeHouseholdLedger(ledger, operation);
       });
+
+      if ('value' in operation && 'date' in operation.value) {
+        this.setMonth(operation.value.date.slice(0, 7));
+      }
 
       this.cancel();
       this.message.set($localize`:@@householdSaved:Household ledger updated.`);
@@ -358,7 +366,7 @@ export class HouseholdLedgerView {
     }
   }
 
-  private entryMatches(ledger: HouseholdLedger, original?: Edit | RecurringEdit): boolean {
+  private entryMatches(ledger: HouseholdLedger, original?: EntrySnapshot): boolean {
     const entry = original?.entry;
 
     if (!original || !entry) {

@@ -50,7 +50,7 @@ describe('personal ledger', () => {
 
     const summary = summarize(ledger, '2024-02');
 
-    expect(summary.accounts.map((account) => account.balanceMinor)).toEqual(['9007199254740975', '7']);
+    expect(summary.accounts.map((account) => account.balanceMinor)).toEqual(['9007199254740962', '7']);
     expect(summary.totals).toEqual([{ currency: 'MXN', incomeMinor: '0', expenseMinor: '24' }]);
     expect(summarize(ledger, '2024-03').totals[0]?.incomeMinor).toBe('13');
   });
@@ -68,9 +68,10 @@ describe('personal ledger', () => {
   });
 
   it('only replays an operation ID when the exact normalized movement matches', () => {
-    const ledger = postMovement(addAccount(emptyLedger(), first, opening), movementId, movement);
+    const ledger = postMovement(addAccount(emptyLedger(), first, opening), movementId, movement, 'Books');
 
     expect(postMovement(ledger, movementId, { ...movement, note: 'Synthetic record ' })).toBe(ledger);
+    expect(postMovement(ledger, movementId, movement, ' Books ')).toBe(ledger);
     expect(() => postMovement(ledger, movementId, { ...movement, amountMinor: '25' })).toThrow('movement_conflict');
     expect(ledger.movements).toHaveLength(1);
   });
