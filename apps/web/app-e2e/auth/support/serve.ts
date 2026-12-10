@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse, type Server } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
 import { workspaceRoot } from '@nx/devkit';
@@ -36,6 +37,30 @@ function forwardGatewayOutput(source: Readable, destination: Writable, capture: 
       destination.write(chunk, noop);
     }
   });
+}
+
+async function stopGateway(child: ChildProcess, closed: Promise<void>): Promise<boolean> {
+  const deadline = new AbortController();
+
+  try {
+    if (child.pid && child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+    }
+
+    // Leave time to stop Compose within Playwright's 60-second grace period.
+    const stopped = await Promise.race([closed.then(() => true), delay(20_000, false, { signal: deadline.signal })]);
+
+    if (!stopped) {
+      child.kill('SIGKILL');
+    }
+
+    return stopped;
+  } finally {
+    deadline.abort();
+    child.stdout?.destroy();
+    child.stderr?.destroy();
+    child.unref();
+  }
 }
 
 async function serve(): Promise<void> {
@@ -254,21 +279,24 @@ async function serve(): Promise<void> {
     }
   } finally {
     try {
-      if (child?.pid && child.exitCode === null && child.signalCode === null) {
-        child.kill('SIGTERM');
-      }
-
-      await childClosed;
-
-      const cleanup = await Promise.allSettled([
+      const gatewayStopped = await (child && childClosed ? stopGateway(child, childClosed).catch(() => false) : true);
+      const composeCleanup = Promise.allSettled([postgres?.stop()]);
+      const receivers = await Promise.allSettled([
         smtp && new Promise<void>((resolve) => smtp!.close(resolve)),
-        otlp && new Promise<void>((resolve) => otlp!.close(() => resolve())),
-        postgres?.stop(),
+        otlp &&
+          new Promise<void>((resolve) => {
+            otlp!.close(() => resolve());
+            otlp!.closeAllConnections();
+          }),
       ]);
       const closed = await Promise.allSettled(captures.map((capture) => capture.close()));
       const removed = await Promise.allSettled(temporaryCaptures.map((path) => rm(path, { force: true })));
+      const compose = await composeCleanup;
 
-      if ([...cleanup, ...closed, ...removed].some(({ status }) => status === 'rejected')) {
+      if (
+        !gatewayStopped ||
+        [...compose, ...receivers, ...closed, ...removed].some(({ status }) => status === 'rejected')
+      ) {
         process.stderr.write('isolated_auth_ui_cleanup_failed\n');
         process.exitCode = 1;
       }

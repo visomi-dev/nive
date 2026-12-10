@@ -8,6 +8,7 @@ import {
   accountRecord,
   budgetPeriodLine,
   formatMoney,
+  importPlanSchema,
   movementRecord,
   type ImportBatch,
   type MovementInput,
@@ -18,7 +19,7 @@ import { wrappingContextSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { captureVaultResponses, waitForJourneyTelemetry } from './support/journey-telemetry';
+import { captureVaultResponses, expectPrivateTelemetry, waitForJourneyTelemetry } from './support/journey-telemetry';
 import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
 
@@ -82,6 +83,11 @@ async function connectRuntime(env: NodeJS.ProcessEnv, review?: Review) {
 
   const stderr: Buffer[] = [];
   const notifications: string[] = [];
+  let closed = false;
+
+  transport.onclose = () => {
+    closed = true;
+  };
 
   transport.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
   client.setNotificationHandler(LoggingMessageNotificationSchema, ({ params }) => {
@@ -110,6 +116,11 @@ async function connectRuntime(env: NodeJS.ProcessEnv, review?: Review) {
   return {
     client,
     transport,
+    close: async () => {
+      await client.close();
+
+      await expect.poll(() => closed, { message: 'MCP stdio process exited' }).toBe(true);
+    },
     diagnostics: () => [Buffer.concat(stderr).toString('utf8'), ...notifications].join('\n'),
     call,
     apply: (batch: ImportBatch) => call('nive_prepare_import', batch),
@@ -163,20 +174,6 @@ function reviewDigest(message: string, budget: string) {
   expect(digest).toBeDefined();
 
   return digest!;
-}
-
-function expectPrivateTelemetry(name: string, captured: Buffer, identifiers: string[], amounts: string[]) {
-  // Compare numeric tokens so a timing sample or opaque trace ID cannot match by substring.
-  const tokens = new Set(captured.toString().match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f.])/gi));
-
-  expect(
-    identifiers.filter((value) => captured.includes(value)),
-    name,
-  ).toEqual([]);
-  expect(
-    amounts.filter((amount) => tokens.has(amount) || tokens.has(money(amount))),
-    name,
-  ).toEqual([]);
 }
 
 test.use({ actionTimeout: 15_000, timezoneId: 'UTC' });
@@ -311,9 +308,16 @@ test(
 
         expect(prompts).toHaveLength(0);
 
-        await expect(withoutElicitation.apply(batch)).resolves.toMatchObject({
-          structuredContent: { status: 'exported', command: expect.stringContaining('nive apply --plan') },
-        });
+        const exported = await withoutElicitation.apply(batch);
+        const { path, command } = z
+          .object({ status: z.literal('exported'), path: z.string().min(1), command: z.string() })
+          .parse(exported.structuredContent);
+
+        expect(command).toBe(`nive apply --plan '${path.replaceAll("'", "'\\''")}'`);
+        const planContents = await readFile(path, 'utf8');
+        const plan = importPlanSchema.parse(JSON.parse(planContents));
+
+        expect(plan.batch).toEqual(batch);
 
         await expect(declined.apply(batch)).resolves.toMatchObject({ structuredContent: { status: 'decline' } });
 
@@ -509,13 +513,18 @@ test(
       });
 
       await test.step('Inspect runtime diagnostics and the API telemetry exported by the auth fixture', async () => {
-        const { logs, traces } = await waitForJourneyTelemetry(browser.responses, local.directory);
+        const cookies = await page.context().cookies();
 
-        await Promise.all(clients.map(({ client }) => client.close()));
+        await Promise.all([page.context().close(), ...clients.map((mcp) => mcp.close())]);
+
+        await local.stopAgent();
+
+        browser.stop();
+
+        const { logs, traces, decodedValues } = await waitForJourneyTelemetry(browser.responses, local.directory);
 
         const agentDiagnostics = local.diagnostics();
         const mcpDiagnostics = clients.map((mcp) => mcp.diagnostics());
-        const cookies = await page.context().cookies();
 
         expect(
           agentDiagnostics.split('\n').filter((line) => line === `${local.diagnosticsMarker} agent.mjs`),
@@ -559,9 +568,10 @@ test(
         ].filter((value) => value !== '0');
 
         for (const [name, captured] of [
-          ['runtime diagnostics', Buffer.from([agentDiagnostics, ...mcpDiagnostics].join('\n'))],
-          ['gateway logs', Buffer.from(logs)],
+          ['runtime diagnostics', [agentDiagnostics, ...mcpDiagnostics].join('\n')],
+          ['gateway logs', logs],
           ...traces.map((trace) => ['API traces', trace] as const),
+          ['Decoded API trace attributes', decodedValues],
         ] as const) {
           expectPrivateTelemetry(name, captured, identifiers, amounts);
         }
@@ -570,7 +580,7 @@ test(
       browser.stop();
 
       try {
-        await Promise.all(clients.map(({ client }) => client.close()));
+        await Promise.all(clients.map((mcp) => mcp.close()));
       } finally {
         await local.stop();
       }

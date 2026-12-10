@@ -1,6 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
+import { formatMoney } from '@nive/finance';
 import { BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { expect, type Page, type Response } from '@playwright/test';
 import { z } from 'zod';
@@ -139,8 +141,10 @@ const resourceMetadata = z.strictObject({
 });
 const scopeMetadata = z.strictObject({ name: z.literal('visomi-stack.operational'), version });
 
-function approvedSpans(payload: Buffer) {
-  return decodeTraceExport(payload).flatMap((group) => {
+type TraceExport = ReturnType<typeof decodeTraceExport>;
+
+function approvedSpans(groups: TraceExport) {
+  return groups.flatMap((group) => {
     resourceMetadata.parse(group.resource);
 
     return group.scopes.flatMap(({ spans, ...metadata }) => {
@@ -157,6 +161,34 @@ function approvedSpans(payload: Buffer) {
   });
 }
 
+function decodedTraceAttributes(groups: TraceExport): string {
+  return groups
+    .flatMap(({ resource, scopes }) => [
+      ...Object.values(resource),
+      ...scopes.flatMap(({ spans }) => spans.flatMap(({ attributes }) => Object.values(attributes))),
+    ])
+    .join('\n');
+}
+
+export function expectPrivateTelemetry(
+  name: string,
+  captured: Buffer | string,
+  identifiers: string[],
+  amounts: string[],
+) {
+  // Compare numeric tokens so a timing sample or opaque trace ID cannot match by substring.
+  const tokens = new Set(captured.toString().match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f.])/gi));
+
+  expect(
+    identifiers.some((value) => captured.includes(value)),
+    `${name} contains a private identifier`,
+  ).toBe(false);
+  expect(
+    amounts.some((amount) => tokens.has(amount) || tokens.has(formatMoney(amount, 'MXN'))),
+    `${name} contains a private amount`,
+  ).toBe(false);
+}
+
 // The fixture can append another record while this reader is taking a snapshot.
 const completeLines = (capture: string) => capture.split('\n').slice(0, -1).filter(Boolean);
 
@@ -166,21 +198,22 @@ async function readRuntimeSync(directory: string): Promise<VaultResponse[]> {
   return completeLines(capture).map((line) => vaultResponse.parse(JSON.parse(line)));
 }
 
-async function readJourneyTelemetry() {
-  const directory = process.env['E2E_TELEMETRY_DIR']!;
-  const [stdout, stderr, exports] = await Promise.all([
-    readFile(join(directory, gatewayCaptureFiles.stdout), 'utf8'),
-    readFile(join(directory, gatewayCaptureFiles.stderr), 'utf8'),
-    readFile(join(directory, gatewayCaptureFiles.traces), 'utf8'),
-  ]);
-  const traces = completeLines(exports).map((line) => Buffer.from(z.string().parse(JSON.parse(line)), 'base64'));
-  const records = [
-    ...completeLines(stdout),
-    ...completeLines(stderr).filter((line) => line.trimStart().startsWith('{')),
-  ].map((line) => gatewayLog.parse(JSON.parse(line)));
-  const spans = traces.flatMap(approvedSpans);
+async function readJourneyTelemetry(files: string[]) {
+  const [stdout, stderr, exports] = await Promise.all(files.map((file) => readFile(file, 'utf8')));
 
-  return { logs: `${stdout}\n${stderr}`, traces, records, spans };
+  try {
+    const traces = completeLines(exports).map((line) => Buffer.from(z.string().parse(JSON.parse(line)), 'base64'));
+    const records = [
+      ...completeLines(stdout),
+      ...completeLines(stderr).filter((line) => line.trimStart().startsWith('{')),
+    ].map((line) => gatewayLog.parse(JSON.parse(line)));
+    const decoded = traces.flatMap(decodeTraceExport);
+
+    return { logs: `${stdout}\n${stderr}`, traces, records, spans: approvedSpans(decoded), decoded };
+  } catch {
+    // Parse errors can include untrusted attribute keys or log fields.
+    throw new Error('Gateway capture does not match the telemetry schema');
+  }
 }
 
 function missingGatewayTelemetry(
@@ -231,6 +264,9 @@ export function captureVaultResponses(page: Page, origin: string) {
 }
 
 export async function waitForJourneyTelemetry(browserResponses: VaultResponse[], runtimeDirectory: string) {
+  // Allow the journey's final spans to drain the gateway's 1-second batch delay and 750ms export timeout.
+  await delay(2000);
+
   const runtimeResponses = await readRuntimeSync(runtimeDirectory);
   const expected = [...browserResponses, ...runtimeResponses].map((response) => vaultResponse.parse(response));
   const successes = (responses: VaultResponse[]) =>
@@ -240,39 +276,58 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
   expect(successes(runtimeResponses)).toEqual(new Set(['vault.sync.push', 'vault.sync.pull']));
   expect(new Set(expected.map(({ requestId }) => requestId)).size).toBe(expected.length);
 
-  let capture: Awaited<ReturnType<typeof readJourneyTelemetry>>;
+  const directory = process.env['E2E_TELEMETRY_DIR']!;
+  const files = [gatewayCaptureFiles.stdout, gatewayCaptureFiles.stderr, gatewayCaptureFiles.traces].map((name) =>
+    join(directory, name),
+  );
+  let snapshot: Awaited<ReturnType<typeof readJourneyTelemetry>>;
 
   await expect
     .poll(
       async () => {
-        const snapshot = await readJourneyTelemetry();
+        const capture = await readJourneyTelemetry(files);
 
-        capture = snapshot;
+        snapshot = capture;
 
         return missingGatewayTelemetry(capture, expected);
       },
-      { timeout: 10_000 },
+      { timeout: 15_000, message: 'Gateway telemetry for journey responses' },
     )
     .toEqual([]);
 
-  const log = capture!.records.find((record) => 'requestId' in record && record.requestId === expected[0].requestId);
-  const integer = new BinaryWriter().tag(3, WireType.Varint).int64(743291).finish();
-  const forbidden = new BinaryWriter()
-    .tag(1, WireType.LengthDelimited)
-    .string('amount')
-    .tag(2, WireType.LengthDelimited)
-    .bytes(integer)
-    .finish();
-  const attribute = new BinaryWriter().tag(9, WireType.LengthDelimited).bytes(forbidden).finish();
+  const { records, logs, traces, decoded } = snapshot!;
+  const log = records.find((record) => 'requestId' in record && record.requestId === expected[0].requestId);
+  const seededAmount = '743291';
+  const httpAttributes = { operation: 'vault.sync.push', outcome: 'success' };
+  const performanceTrace = sampleTrace('frontend.performance', {
+    operation: 'frontend.performance',
+    outcome: 'success',
+    'frontend.application': 'web-app',
+    'frontend.screen': 'dashboard',
+    'frontend.performance.load': Number(seededAmount),
+  });
+  const decodedPerformance = decodeTraceExport(performanceTrace);
 
-  expect(approvedSpans(traceWithAttributes())).toHaveLength(1);
-  expect(() => approvedSpans(traceWithAttributes([attribute]))).toThrow(/"keys":\s*\[\s*"amount"/);
+  expect(approvedSpans(decodeTraceExport(sampleTrace('http.request', httpAttributes)))).toHaveLength(1);
+  expect(() =>
+    approvedSpans(decodeTraceExport(sampleTrace('http.request', { ...httpAttributes, amount: Number(seededAmount) }))),
+  ).toThrow(/"keys":\s*\[\s*"amount"/);
   expect(() => gatewayLog.parse({ ...log, anotherField: 'session=synthetic-session-cookie' })).toThrow(/anotherField/);
+  expect(approvedSpans(decodedPerformance)).toHaveLength(1);
+  expectPrivateTelemetry('Sample API trace bytes', performanceTrace, [], [seededAmount]);
+  expect(() =>
+    expectPrivateTelemetry(
+      'Decoded API trace attributes',
+      decodedTraceAttributes(decodedPerformance),
+      [],
+      [seededAmount],
+    ),
+  ).toThrow('Decoded API trace attributes contains a private amount');
 
-  return { logs: capture!.logs, traces: capture!.traces };
+  return { logs, traces, decodedValues: decodedTraceAttributes(decoded) };
 }
 
-function traceWithAttributes(extra: Uint8Array[] = []) {
+function sampleTrace(name: keyof typeof spanAttributes, attributes: Record<string, string | number>) {
   const field = (number: number, value: string | Uint8Array) => {
     const writer = new BinaryWriter().tag(number, WireType.LengthDelimited);
 
@@ -289,11 +344,15 @@ function traceWithAttributes(extra: Uint8Array[] = []) {
   const span = Buffer.concat([
     field(1, Buffer.alloc(16, 1)),
     field(2, Buffer.alloc(8, 1)),
-    field(5, 'http.request'),
-    attribute(9, 'operation', field(1, 'vault.sync.push')),
-    attribute(9, 'outcome', field(1, 'success')),
+    field(5, name),
+    ...Object.entries(attributes).map(([key, value]) =>
+      attribute(
+        9,
+        key,
+        typeof value === 'string' ? field(1, value) : new BinaryWriter().tag(3, WireType.Varint).int64(value).finish(),
+      ),
+    ),
     field(15, new Uint8Array()),
-    ...extra,
   ]);
 
   return Buffer.from(

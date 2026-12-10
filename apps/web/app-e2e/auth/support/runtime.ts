@@ -130,39 +130,46 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
       controller.abort();
     }
   };
+  const stopAgent = async () => {
+    if (!running) {
+      return;
+    }
+
+    const { child, finished } = running;
+
+    child.kill('SIGTERM');
+    const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+
+    try {
+      await finished;
+
+      running = undefined;
+    } finally {
+      clearTimeout(force);
+    }
+
+    const stillListening = await acceptsConnections(socketPath, AbortSignal.timeout(1000));
+
+    if (stillListening) {
+      throw new Error('Runtime socket still accepts connections after fixture agent teardown');
+    }
+  };
   const stop = async () => {
     try {
-      if (running) {
-        const { child, finished } = running;
-
-        child.kill('SIGTERM');
-        const force = setTimeout(() => child.kill('SIGKILL'), 3000);
-
-        try {
-          await finished;
-        } finally {
-          clearTimeout(force);
-        }
-
-        const stillListening = await acceptsConnections(socketPath, AbortSignal.timeout(1000));
-
-        if (stillListening) {
-          throw new Error('Runtime socket still accepts connections after fixture agent teardown');
-        }
-      }
+      await stopAgent();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
   };
 
   try {
-    // The agent binds the canonical path. Linux reserves one of its 108 bytes for the terminator.
+    // The agent binds the canonical path. Reserve a byte for the terminator in macOS's 104-byte socket path.
     const canonicalDirectory = await realpath(directory);
 
     socketPath = join(canonicalDirectory, 'agent.sock');
 
-    if (Buffer.byteLength(socketPath) > 107) {
-      throw new Error('Fixture runtime socket path exceeds 107 bytes');
+    if (Buffer.byteLength(socketPath) >= 104) {
+      throw new Error('Fixture runtime socket path exceeds 103 bytes');
     }
 
     running = start();
@@ -189,10 +196,16 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
 
       expect(result).toEqual([null, 'SIGKILL']);
 
+      // Other platforms lack the Linux startup guard that lets the runtime reclaim a stale socket.
+      if (process.platform !== 'linux') {
+        await rm(socketPath, { force: true });
+      }
+
       running = start();
 
       await waitUntilReady();
     },
+    stopAgent,
     stop,
   };
 }
