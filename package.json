@@ -81,6 +81,7 @@
     "@angular/compiler-cli": "22.2.3",
     "@angular/localize": "22.2.3",
     "@astrojs/check": "^0.9.12",
+    "@bufbuild/protobuf": "2.16.0",
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
     "@eslint/js": "^10.0.1",

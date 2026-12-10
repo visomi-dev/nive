@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { appendFileSync } from 'node:fs';
-import { open, writeFile, type FileHandle } from 'node:fs/promises';
+import { open, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { gunzipSync } from 'node:zlib';
 
 import { workspaceRoot } from '@nx/devkit';
 import { SMTPServer } from 'smtp-server';
@@ -13,26 +14,28 @@ import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 
-import { authFixtureSessionSecret } from './auth-fixture-config';
+import { authFixtureSessionSecret, gatewayCaptureFiles } from './auth-fixture-config';
 
 const noop = () => undefined;
 
-async function forwardGatewayOutput(source: Readable, destination: Writable, capture: FileHandle): Promise<void> {
-  for await (const chunk of source) {
-    appendFileSync(capture.fd, chunk);
+// Playwright can close either console pipe before the fixture receives its shutdown signal.
+process.stdout.on('error', noop);
+process.stderr.on('error', noop);
 
-    await new Promise<void>((resolve, reject) => {
-      destination.write(chunk, (error) => {
-        if (error) {
-          reject(error);
+function forwardGatewayOutput(source: Readable, destination: Writable, capture: FileHandle, failed: () => void) {
+  source.on('error', failed);
+  source.on('data', (chunk: Buffer) => {
+    try {
+      appendFileSync(capture.fd, chunk);
+    } catch {
+      failed();
+    }
 
-          return;
-        }
-
-        resolve();
-      });
-    });
-  }
+    if (destination.writable) {
+      // Keep draining the gateway even when forwarding to the runner stalls or fails.
+      destination.write(chunk, noop);
+    }
+  });
 }
 
 async function serve(): Promise<void> {
@@ -46,14 +49,19 @@ async function serve(): Promise<void> {
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
   let childClosed: Promise<void> | undefined;
-  let gatewayOutput = Promise.resolve<PromiseSettledResult<void>[]>([]);
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
   const captures: FileHandle[] = [];
-  const openCapture = async (name: string) => {
-    const file = await open(join(directory, name), 'a');
+  const temporaryCaptures: string[] = [];
+  const openCapture = async (name: string, temporary = false) => {
+    const path = join(directory, name);
+    const file = await open(path, 'ax', 0o600);
 
     captures.push(file);
+
+    if (temporary) {
+      temporaryCaptures.push(path);
+    }
 
     return file;
   };
@@ -90,8 +98,9 @@ async function serve(): Promise<void> {
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
 
     const capture = await openCapture('mailbox.jsonl');
-    const gatewayLog = await openCapture('gateway.log');
-    const traceCapture = await openCapture('otlp-traces.jsonl');
+    const gatewayLog = await openCapture(gatewayCaptureFiles.stdout, true);
+    const gatewayErrors = await openCapture(gatewayCaptureFiles.stderr, true);
+    const traceCapture = await openCapture(gatewayCaptureFiles.traces, true);
 
     smtp = new SMTPServer({
       logger: false,
@@ -145,7 +154,8 @@ async function serve(): Promise<void> {
         chunks.push(chunk);
       }
 
-      const payload = Buffer.concat(chunks);
+      const bytes = Buffer.concat(chunks);
+      const payload = request.headers['content-encoding'] === 'gzip' ? gunzipSync(bytes) : bytes;
 
       // Keep each real export intact for privacy assertions in the isolated auth fixture.
       appendFileSync(traceCapture.fd, `${JSON.stringify(payload.toString('base64'))}\n`);
@@ -223,10 +233,14 @@ async function serve(): Promise<void> {
       child!.once('error', noop);
       child!.once('close', () => resolve());
     });
-    gatewayOutput = Promise.allSettled([
-      forwardGatewayOutput(child.stdout!, process.stdout, gatewayLog),
-      forwardGatewayOutput(child.stderr!, process.stderr, gatewayLog),
-    ]);
+    const captureFailed = () => {
+      process.stderr.write('isolated_auth_gateway_capture_failed\n');
+      process.exitCode = 1;
+      stop();
+    };
+
+    forwardGatewayOutput(child.stdout!, process.stdout, gatewayLog, captureFailed);
+    forwardGatewayOutput(child.stderr!, process.stderr, gatewayErrors, captureFailed);
 
     await Promise.race([stopped, childClosed]);
 
@@ -246,15 +260,15 @@ async function serve(): Promise<void> {
 
       await childClosed;
 
-      const output = await gatewayOutput;
       const cleanup = await Promise.allSettled([
         smtp && new Promise<void>((resolve) => smtp!.close(resolve)),
         otlp && new Promise<void>((resolve) => otlp!.close(() => resolve())),
         postgres?.stop(),
       ]);
       const closed = await Promise.allSettled(captures.map((capture) => capture.close()));
+      const removed = await Promise.allSettled(temporaryCaptures.map((path) => rm(path, { force: true })));
 
-      if ([...output, ...cleanup, ...closed].some(({ status }) => status === 'rejected')) {
+      if ([...cleanup, ...closed, ...removed].some(({ status }) => status === 'rejected')) {
         process.stderr.write('isolated_auth_ui_cleanup_failed\n');
         process.exitCode = 1;
       }

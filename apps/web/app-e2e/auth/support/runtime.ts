@@ -1,7 +1,11 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { createConnection } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -51,23 +55,42 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
   };
 }
 
-export async function runtime(origin: string) {
-  const temporaryRoot = join(workspaceRoot, 'tmp');
+async function acceptsConnections(path: string, signal: AbortSignal): Promise<boolean> {
+  const socket = createConnection({ path, signal });
 
-  await mkdir(temporaryRoot, { recursive: true });
+  try {
+    await once(socket, 'connect');
 
-  // Keep the private Unix socket path inside the checkout and short enough for bind().
-  const directory = await mkdtemp(join(temporaryRoot, 'nv-'));
+    return true;
+  } catch (error) {
+    if (['ENOENT', 'ECONNREFUSED'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      return false;
+    }
+
+    throw error;
+  } finally {
+    socket.destroy();
+  }
+}
+
+export async function runtime(origin: string, { captureTelemetry = false } = {}) {
+  const directory = await mkdtemp(join(process.platform === 'linux' ? '/tmp' : tmpdir(), 'nive-e2e-'));
+  const diagnosticsMarker = captureTelemetry ? `nive-fixture-diagnostics-${randomUUID()}` : '';
   const env = {
     ...process.env,
     NIVE_RUNTIME_DIR: directory,
     NIVE_WEB_ORIGIN: origin,
     E2E_RUNTIME_ADDRESS: authClientHeaders()['x-forwarded-for'],
+    E2E_RUNTIME_DIAGNOSTICS_MARKER: diagnosticsMarker,
+    E2E_RUNTIME_OWNED_AGENT: '',
     NODE_OPTIONS: [process.env['NODE_OPTIONS'], `--import=${network.href}`].filter(Boolean).join(' '),
   };
   let diagnostics = '';
   const start = () => {
-    const child = spawn(process.execPath, [agent], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, [agent], {
+      env: { ...env, E2E_RUNTIME_OWNED_AGENT: 'true' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
 
     for (const output of [child.stdout, child.stderr]) {
       output.setEncoding('utf8').on('data', (chunk: string) => (diagnostics += chunk));
@@ -75,7 +98,81 @@ export async function runtime(origin: string) {
 
     return { child, finished: once(child, 'close') };
   };
-  let running = start();
+  let running: ReturnType<typeof start> | undefined;
+  let socketPath: string;
+  const waitUntilReady = async () => {
+    const { child, finished } = running!;
+    const controller = new AbortController();
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]);
+
+    try {
+      await Promise.race([
+        finished.then(([code, reason]) => {
+          throw new Error(`Fixture runtime agent exited before readiness (${reason ?? code})`);
+        }),
+        (async () => {
+          for (;;) {
+            const connected = await acceptsConnections(socketPath, signal);
+
+            if (connected) {
+              break;
+            }
+
+            await delay(25, undefined, { signal });
+          }
+
+          if (child.exitCode !== null || child.signalCode !== null) {
+            throw new Error('Fixture runtime agent exited before readiness');
+          }
+        })(),
+      ]);
+    } finally {
+      controller.abort();
+    }
+  };
+  const stop = async () => {
+    try {
+      if (running) {
+        const { child, finished } = running;
+
+        child.kill('SIGTERM');
+        const force = setTimeout(() => child.kill('SIGKILL'), 3000);
+
+        try {
+          await finished;
+        } finally {
+          clearTimeout(force);
+        }
+
+        const stillListening = await acceptsConnections(socketPath, AbortSignal.timeout(1000));
+
+        if (stillListening) {
+          throw new Error('Runtime socket still accepts connections after fixture agent teardown');
+        }
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  };
+
+  try {
+    // The agent binds the canonical path. Linux reserves one of its 108 bytes for the terminator.
+    const canonicalDirectory = await realpath(directory);
+
+    socketPath = join(canonicalDirectory, 'agent.sock');
+
+    if (Buffer.byteLength(socketPath) > 107) {
+      throw new Error('Fixture runtime socket path exceeds 107 bytes');
+    }
+
+    running = start();
+
+    await waitUntilReady();
+  } catch (error) {
+    await stop();
+
+    throw error;
+  }
 
   return {
     directory,
@@ -83,22 +180,20 @@ export async function runtime(origin: string) {
     command: (args: string[]) => runtimeProcess(env, args, true),
     status: () => execute(process.execPath, [cli, 'vault-status'], { env, timeout: 15_000 }),
     diagnostics: () => diagnostics,
+    diagnosticsMarker,
+    waitUntilReady,
     restart: async () => {
-      running.child.kill('SIGKILL');
+      running!.child.kill('SIGKILL');
 
-      const result = await running.finished;
+      const result = await running!.finished;
 
       expect(result).toEqual([null, 'SIGKILL']);
 
       running = start();
-    },
-    stop: async () => {
-      running.child.kill('SIGTERM');
 
-      await running.finished;
-
-      await rm(directory, { recursive: true, force: true });
+      await waitUntilReady();
     },
+    stop,
   };
 }
 

@@ -18,6 +18,7 @@ import { wrappingContextSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
+import { captureVaultResponses, waitForJourneyTelemetry } from './support/journey-telemetry';
 import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
 
@@ -67,7 +68,7 @@ type Review = (message: string) =>
       action: 'cancel';
     }>;
 
-async function connectRuntime(env: NodeJS.ProcessEnv, diagnostics: string[], review?: Review) {
+async function connectRuntime(env: NodeJS.ProcessEnv, review?: Review) {
   const client = new Client(
     { name: 'nive-agent-journey', version: '1.0.0' },
     review ? { capabilities: { elicitation: { form: {} } } } : {},
@@ -79,9 +80,12 @@ async function connectRuntime(env: NodeJS.ProcessEnv, diagnostics: string[], rev
     stderr: 'pipe',
   });
 
-  transport.stderr?.on('data', (chunk: Buffer) => diagnostics.push(chunk.toString('utf8')));
+  const stderr: Buffer[] = [];
+  const notifications: string[] = [];
+
+  transport.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
   client.setNotificationHandler(LoggingMessageNotificationSchema, ({ params }) => {
-    diagnostics.push(JSON.stringify(params));
+    notifications.push(JSON.stringify(params));
   });
 
   if (review) {
@@ -106,6 +110,7 @@ async function connectRuntime(env: NodeJS.ProcessEnv, diagnostics: string[], rev
   return {
     client,
     transport,
+    diagnostics: () => [Buffer.concat(stderr).toString('utf8'), ...notifications].join('\n'),
     call,
     apply: (batch: ImportBatch) => call('nive_prepare_import', batch),
   };
@@ -160,21 +165,6 @@ function reviewDigest(message: string, budget: string) {
   return digest!;
 }
 
-async function telemetryFiles() {
-  const directory = process.env['E2E_TELEMETRY_DIR']!;
-  const [logs, exports] = await Promise.all([
-    readFile(join(directory, 'gateway.log'), 'utf8'),
-    readFile(join(directory, 'otlp-traces.jsonl'), 'utf8'),
-  ]);
-  const traces = exports
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => Buffer.from(JSON.parse(line) as string, 'base64'));
-
-  return { logs, traces };
-}
-
 function expectPrivateTelemetry(name: string, captured: Buffer, identifiers: string[], amounts: string[]) {
   // Compare numeric tokens so a timing sample or opaque trace ID cannot match by substring.
   const tokens = new Set(captured.toString().match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f.])/gi));
@@ -197,11 +187,10 @@ test(
   async ({ page, baseURL }) => {
     test.slow();
 
-    const local = await runtime(baseURL!);
+    const local = await runtime(baseURL!, { captureTelemetry: true });
     const clients: JourneyClient[] = [];
-    const diagnostics: string[] = [];
     const connect = async (review?: Review) => {
-      const mcp = await connectRuntime(local.env, diagnostics, review);
+      const mcp = await connectRuntime(local.env, review);
 
       clients.push(mcp);
 
@@ -215,6 +204,8 @@ test(
     const movements = page.getByRole('region', { name: 'Movements', exact: true });
     const movementRows = movements.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
     const budgetRows = page.getByRole('list', { name: 'Budget lines' }).locator(':scope > li');
+
+    const browser = captureVaultResponses(page, baseURL!);
 
     try {
       const email = await test.step('Seed a personal vault in the browser and pair the runtime', async () => {
@@ -353,6 +344,8 @@ test(
       });
 
       await test.step('Kill both runtime processes with approval pending', async () => {
+        await waitForRequestWindow();
+
         let prompt = '';
         let cancelReview: (() => void) | undefined;
         const interrupted = await connect((message) => {
@@ -400,6 +393,8 @@ test(
           structuredContent: { error: 'locked' },
         });
 
+        await local.waitUntilReady();
+
         const unlock = local.command(['unlock']);
 
         try {
@@ -445,14 +440,14 @@ test(
           return ledger;
         });
 
-      const revocation = await test.step('Revoke the runtime and refuse its next read and write', async () => {
+      await test.step('Revoke the runtime and refuse its next read and write', async () => {
         await waitForRequestWindow();
 
         await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
 
         await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
 
-        const [response] = await Promise.all([
+        await Promise.all([
           page.waitForResponse((candidate) => candidate.url().endsWith('/devices/revoke') && candidate.ok()),
           page
             .getByRole('dialog', { name: 'Secure this vault', exact: true })
@@ -479,8 +474,6 @@ test(
           isError: true,
           structuredContent: { error: 'revoked' },
         });
-
-        return response;
       });
 
       await test.step('See each account, movement and budget once in the browser', async () => {
@@ -516,32 +509,20 @@ test(
       });
 
       await test.step('Inspect runtime diagnostics and the API telemetry exported by the auth fixture', async () => {
-        const requestId = revocation.headers()['x-request-id'];
+        const { logs, traces } = await waitForJourneyTelemetry(browser.responses, local.directory);
 
-        expect(requestId).toBeTruthy();
+        await Promise.all(clients.map(({ client }) => client.close()));
 
-        await expect
-          .poll(
-            async () => {
-              const { logs, traces } = await telemetryFiles();
-              const completion = logs.split('\n').find((line) => line.includes(requestId));
+        const agentDiagnostics = local.diagnostics();
+        const mcpDiagnostics = clients.map((mcp) => mcp.diagnostics());
+        const cookies = await page.context().cookies();
 
-              if (!completion) {
-                return false;
-              }
-
-              const record = JSON.parse(completion) as { traceId: string };
-
-              return traces.some((trace) => trace.includes(Buffer.from(record.traceId, 'hex')));
-            },
-            { timeout: 10_000 },
-          )
-          .toBe(true);
-
-        const { logs, traces } = await telemetryFiles();
-
-        expect(traces.some((trace) => trace.includes('vault.sync.push'))).toBe(true);
-        expect(traces.some((trace) => trace.includes('vault.sync.pull'))).toBe(true);
+        expect(
+          agentDiagnostics.split('\n').filter((line) => line === `${local.diagnosticsMarker} agent.mjs`),
+        ).toHaveLength(2);
+        for (const output of mcpDiagnostics) {
+          expect(output).toContain(`${local.diagnosticsMarker} main.mjs\n`);
+        }
 
         const values = [seed, history, ...purchases, daily, refused];
         const identifiers = [
@@ -560,7 +541,6 @@ test(
           ...final.movements.map(({ id }) => id),
           ...batch.groups[0].rows.map(({ source }) => source.reference!),
           ...values.map(({ note }) => note),
-          // These field names also catch numerically encoded OTLP attributes.
           'amountMinor',
           'limitMinor',
           'balanceMinor',
@@ -568,6 +548,7 @@ test(
           'openingMinor',
           'movementId',
           'accountId',
+          ...cookies.map(({ value }) => value).filter((value) => value.length >= 16),
         ];
         const amounts = [
           limitMinor,
@@ -578,7 +559,7 @@ test(
         ].filter((value) => value !== '0');
 
         for (const [name, captured] of [
-          ['runtime diagnostics', Buffer.from([local.diagnostics(), ...diagnostics].join('\n'))],
+          ['runtime diagnostics', Buffer.from([agentDiagnostics, ...mcpDiagnostics].join('\n'))],
           ['gateway logs', Buffer.from(logs)],
           ...traces.map((trace) => ['API traces', trace] as const),
         ] as const) {
@@ -586,6 +567,8 @@ test(
         }
       });
     } finally {
+      browser.stop();
+
       try {
         await Promise.all(clients.map(({ client }) => client.close()));
       } finally {
