@@ -6,7 +6,6 @@ import {
   accountInput,
   addAccount,
   budgetLine,
-  categorizeMovement,
   categoryMovements,
   currency,
   importSource,
@@ -102,7 +101,7 @@ export function importDigest(batch: ImportBatch): Promise<string> {
   return sha256(JSON.stringify(importInput.parse(batch).groups));
 }
 
-export function sameImportReference(left: ImportSource, right: ImportSource): boolean {
+function sameReference(left: ImportSource, right: ImportSource): boolean {
   return Boolean(
     left.reference &&
     left.reference.toLowerCase() === right.reference?.toLowerCase() &&
@@ -110,53 +109,28 @@ export function sameImportReference(left: ImportSource, right: ImportSource): bo
   );
 }
 
-export function matchesImportMovement(
-  row: ImportRow,
-  movement: { kind: ImportRow['kind'] | 'transfer'; amountMinor: string | null; date: string | null },
-  sources: readonly ImportSource[] = [],
-): boolean {
-  const invoice = row.source.format === 'cfdi';
-  const compatibleReference =
-    invoice ||
-    !row.source.reference ||
-    sources.every((source) => source.format === 'cfdi' || !source.reference) ||
-    sources.some((source) => sameImportReference(row.source, source));
-  const compatibleDate = invoice || movement.date === row.date;
-
-  return (
-    row.kind !== null &&
-    row.amountMinor !== null &&
-    row.date !== null &&
-    movement.date !== null &&
-    movement.kind === row.kind &&
-    movement.amountMinor === row.amountMinor &&
-    compatibleDate &&
-    compatibleReference
-  );
-}
-
 export function importMatches(ledger: Ledger, accountId: string, row: ImportRow) {
   const account = ledger.accounts.find((item) => item.id === accountId);
 
-  if (row.currency !== account?.currency) {
-    return [];
-  }
+  return ledger.movements.filter(({ movement, sources, category }) => {
+    if (movement.accountId !== accountId) {
+      return false;
+    }
 
-  return ledger.movements.filter(
-    ({ movement, sources, voided }) =>
-      !voided && movement.accountId === accountId && matchesImportMovement(row, movement, sources),
-  );
-}
+    if (row.source.format === 'cfdi') {
+      return (
+        row.currency === account?.currency &&
+        movement.kind === row.kind &&
+        movement.amountMinor === row.amountMinor &&
+        (!row.category || !category || row.category === category)
+      );
+    }
 
-function findImportReference(ledger: Ledger, accountId: string, source: ImportSource) {
-  return ledger.movements.find(
-    (entry) =>
-      entry.movement.accountId === accountId && entry.sources?.some((other) => sameImportReference(other, source)),
-  );
-}
-
-export function hasImportReference(ledger: Ledger, accountId: string, source: ImportSource): boolean {
-  return findImportReference(ledger, accountId, source) !== undefined;
+    return (
+      Boolean(sources?.some((source) => sameReference(source, row.source))) ||
+      (movement.kind !== 'transfer' && movement.amountMinor === row.amountMinor && movement.date === row.date)
+    );
+  });
 }
 
 export type ImportDecision = { action: 'post' | 'skip' | 'link'; targetId?: string };
@@ -226,71 +200,69 @@ export async function stageVaultImport(ledger: Ledger, batch: ImportBatch, newId
     } as const;
   }
 
-  const groups = batch.groups.map((group) => stageImportGroup(ledger, group, newId));
-  const unresolved = groups.flatMap((group, index) =>
-    'unresolved' in group ? [{ group: index + 1, ...group.unresolved }] : [],
-  );
+  const unresolved = batch.groups.flatMap(({ account, rows }, index) => {
+    const needsAccount = !account || ('name' in account && !accountInput.safeParse(account).success);
+    const needsRows = rows.flatMap((row, i) => {
+      const incomplete = !row.kind || !row.date || !row.currency || !row.amountMinor || !row.category;
+
+      return row.needsReview || incomplete ? [i + 1] : [];
+    });
+
+    return needsAccount || needsRows.length ? [{ group: index + 1, account: needsAccount, rows: needsRows }] : [];
+  });
 
   if (unresolved.length) {
     return { status: 'needs_review', unresolved } as const;
   }
 
-  const reviewed = groups.flatMap((group) => ('reviewed' in group ? [group.reviewed] : []));
-  const skipped = reviewed.map(({ rows }) =>
+  const groups = batch.groups.map((group) => stageImportGroup(ledger, group, newId));
+  const unlinked = groups.flatMap((group, index) =>
+    group.unlinked.length ? [{ group: index + 1, account: false, rows: group.unlinked }] : [],
+  );
+
+  if (unlinked.length) {
+    return { status: 'needs_review', unresolved: unlinked } as const;
+  }
+
+  const skipped = groups.map(({ rows }) =>
     rows.flatMap(({ decision }, index) => (decision.action === 'skip' ? [index + 1] : [])),
   );
 
   return {
     status: 'prepared',
     plan: { batch, baseDigest, skipped, receiptOnly },
-    ledger: reviewImport(ledger, batch, digest, reviewed),
+    ledger: reviewImport(ledger, batch, digest, groups),
   } as const;
-}
-
-function incompleteImportRow(row: ImportRow): boolean {
-  return row.needsReview || !row.kind || !row.date || !row.currency || !row.amountMinor || !row.category;
 }
 
 function stageImportGroup(
   ledger: Ledger,
   group: ImportGroup,
   newId: () => string,
-): { reviewed: ReviewedGroup } | { unresolved: { account: boolean; rows: number[] } } {
+): ReviewedGroup & { unlinked: number[] } {
   const reference = group.account;
-  const existing = reference && 'id' in reference ? reference : undefined;
-  const account = existing ? null : accountInput.safeParse(reference).data;
-
-  if (!existing && !account) {
-    const rows = group.rows.flatMap((row, index) => (incompleteImportRow(row) ? [index + 1] : []));
-
-    return { unresolved: { account: true, rows } };
-  }
-
+  const existing = reference && 'id' in reference ? reference : null;
+  const account = existing ? null : accountInput.parse(reference);
   const accountId = existing?.id ?? newId();
   let staged = account ? addAccount(ledger, accountId, account) : ledger;
   const destination = ledgerAccount(staged, accountId);
-  const unresolved: number[] = [];
-  const rows = group.rows.flatMap((row, index): ReviewedRow[] => {
-    if (hasImportReference(staged, accountId, row.source)) {
-      return [{ id: newId(), row, decision: { action: 'skip' } }];
+  const rows = group.rows.map((row): ReviewedRow => {
+    checkImportCurrency(row, destination.currency);
+    const duplicate = importMatches(staged, accountId, row).length > 0;
+    const invoice = row.source.format === 'cfdi';
+    const reviewed: ReviewedRow = { id: newId(), row, decision: { action: duplicate || invoice ? 'skip' : 'post' } };
+
+    if (reviewed.decision.action === 'post') {
+      staged = applyImportRow(staged, destination, reviewed, row.source);
     }
 
-    if (incompleteImportRow(row) || row.source.format === 'cfdi' || importMatches(staged, accountId, row).length) {
-      unresolved.push(index + 1);
-
-      return [];
-    }
-
-    const reviewed: ReviewedRow = { id: newId(), row, decision: { action: 'post' } };
-
-    staged = applyImportRow(staged, destination, reviewed, row.source);
-
-    return [reviewed];
+    return reviewed;
   });
+  const unlinked = group.rows.flatMap((row, index) =>
+    row.source.format === 'cfdi' && !importMatches(staged, accountId, row).length ? [index + 1] : [],
+  );
 
-  return unresolved.length
-    ? { unresolved: { account: false, rows: unresolved } }
-    : { reviewed: { accountId, account: account ?? null, rows, budgets: group.budgets } };
+  return { accountId, account, rows, budgets: group.budgets, unlinked };
 }
 
 export function reviewGroup(ledger: Ledger, batch: ImportGroup, group: ReviewedGroup): Ledger {
@@ -306,26 +278,22 @@ export function reviewGroup(ledger: Ledger, batch: ImportGroup, group: ReviewedG
   const ordered = [...rows.entries()].sort(
     ([, left], [, right]) => Number(left.decision.action === 'link') - Number(right.decision.action === 'link'),
   );
-  const linkedBankTargets = new Set<string>();
 
   for (const [index, reviewed] of ordered) {
-    const { source } = batch.rows[index];
-    const { action, targetId } = reviewed.decision;
-
-    if (action === 'link' && source.format !== 'cfdi' && targetId) {
-      if (linkedBankTargets.has(targetId)) {
-        throw new Error('match_invalid');
-      }
-
-      linkedBankTargets.add(targetId);
-    }
-
     if (reviewed.decision.action !== 'skip') {
-      next = applyImportRow(next, destination, reviewed, source);
+      next = applyImportRow(next, destination, reviewed, batch.rows[index].source);
     }
   }
 
   return ledgerSchema.parse(applyImportBudgets(next, accountId, budgets));
+}
+
+function matchesMovement(actual: Ledger['movements'][number]['movement'], expected: z.infer<typeof movementInput>) {
+  return (
+    actual.accountId === expected.accountId &&
+    actual.kind === expected.kind &&
+    actual.amountMinor === expected.amountMinor
+  );
 }
 
 function checkImportCurrency(row: ImportRow, destination: Ledger['accounts'][number]['currency']): void {
@@ -340,6 +308,8 @@ function applyImportRow(
   { id, row, decision }: ReviewedRow,
   source: ImportSource,
 ): Ledger {
+  let next = ledger;
+
   checkImportCurrency(row, accountCurrency);
 
   const movement = movementInput.parse({
@@ -349,52 +319,54 @@ function applyImportRow(
     date: row.date,
     note: row.note,
   });
-  const existing = findImportReference(ledger, accountId, source);
+  const existing = next.movements.find(
+    (entry) => entry.movement.accountId === accountId && entry.sources?.some((other) => sameReference(other, source)),
+  );
 
   if (existing && (decision.action !== 'link' || existing.id !== decision.targetId)) {
     throw new Error('duplicate_reference');
   }
 
-  const next = decision.action === 'post' ? postMovement(ledger, id, movement, row.category ?? undefined) : ledger;
+  if (decision.action === 'post') {
+    next = postMovement(next, id, movement);
+  }
+
   const targetId = decision.action === 'link' ? decision.targetId : id;
   const target = next.movements.find((entry) => entry.id === targetId);
 
-  if (
-    !target ||
-    target.voided ||
-    target.movement.accountId !== accountId ||
-    !matchesImportMovement({ ...row, source }, target.movement, target.sources)
-  ) {
+  if (!target || !matchesMovement(target.movement, movement)) {
     throw new Error('match_invalid');
   }
 
-  return attachImportSource(next, target, source, row.category);
+  return attachImportSource(next, target, row, decision, source);
 }
 
 function attachImportSource(
   ledger: Ledger,
   target: Ledger['movements'][number],
+  row: ImportRow,
+  decision: ImportDecision,
   source: ImportSource,
-  category: string | null,
 ): Ledger {
-  if (target.category && category && target.category !== category) {
+  const sources = target.sources ?? [];
+
+  if (decision.action === 'link' && row.category && target.category && row.category !== target.category) {
     throw new Error('category_conflict');
   }
 
-  const categorized = !target.category && category ? categorizeMovement(ledger, target.id, category) : ledger;
-  const sources = target.sources ?? [];
   const linked = sources.some((item) => JSON.stringify(item) === JSON.stringify(source));
 
-  if (linked) {
-    return categorized;
+  if (!linked || (!target.category && row.category)) {
+    const updated = {
+      ...target,
+      ...(row.category ? { category: row.category } : {}),
+      sources: linked ? sources : [...sources, source],
+    };
+
+    return { ...ledger, movements: ledger.movements.map((entry) => (entry === target ? updated : entry)) };
   }
 
-  return {
-    ...categorized,
-    movements: categorized.movements.map((entry) =>
-      entry.id === target.id ? { ...entry, sources: [...sources, source] } : entry,
-    ),
-  };
+  return ledger;
 }
 
 function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGroup['budgets']): Ledger {

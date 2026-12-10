@@ -79,15 +79,15 @@ async function withList() {
 }
 
 describe('shopping lists', () => {
-  it('compares the pending estimate with usable budget after an overspend', async () => {
+  it('includes the existing budget deficit with or without pending items', async () => {
     const ledger = await withList();
-    const overspent = await apply(ledger, { ...purchase, amountMinor: '5100' });
+    const overspent = await apply(ledger, { ...purchase, amountMinor: '6000' });
     const [remaining] = shoppingListsView(overspent, today);
-    const completed = await apply(ledger, { ...purchase, itemIds: [firstId, secondId], amountMinor: '5100' });
+    const completed = await apply(ledger, { ...purchase, itemIds: [firstId, secondId], amountMinor: '6000' });
 
-    expect(remaining.budget?.availableMinor).toBe('-100');
-    expect(remaining.estimateDifferenceMinor).toBe('500');
-    expect(shoppingListsView(completed, today)[0].estimateDifferenceMinor).toBe('0');
+    expect(remaining.budget?.availableMinor).toBe('-1000');
+    expect(remaining.estimateDifferenceMinor).toBe('1500');
+    expect(shoppingListsView(completed, today)[0].estimateDifferenceMinor).toBe('1000');
   });
 
   it('reads a version 1 ledger without shopping lists', () => {

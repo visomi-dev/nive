@@ -329,7 +329,6 @@ export function formatFinanceResult(result: Result, json: boolean): string {
           .filter(Boolean)
           .join(' · '),
       ),
-      'Use the browser importer to post, skip, or link overlapping charges and new invoice evidence.',
     ].join('\n');
   }
 

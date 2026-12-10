@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { addAccount, emptyLedger, localCalendarDate, setBudget, type Ledger } from '@nive/finance';
+import {
+  addAccount,
+  emptyLedger,
+  localCalendarDate,
+  postMovement,
+  setBudget,
+  voidMovement,
+  type Ledger,
+} from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
@@ -33,11 +41,12 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   const listId = randomUUID();
   const itemId = randomUUID();
   const date = '2024-01-05';
+  const today = localCalendarDate();
   let ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
 
   ledger = setBudget(ledger, {
     accountId,
-    month: localCalendarDate().slice(0, 7),
+    month: today.slice(0, 7),
     category: 'Books',
     limitMinor: '500',
     basisMonths: [],
@@ -172,6 +181,33 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
 
   expect(formatFinanceResult(result, false)).toContain('Purchase · 2024-01-05 · MXN 6.75');
   expect(formatFinanceResult(result, false)).toContain('Estimate under by MXN 5.00');
+
+  ledger = postMovement(
+    ledger,
+    randomUUID(),
+    { accountId, kind: 'expense', date: today, amountMinor: '1500', note: '' },
+    'Books',
+  );
+  const deficit = await vault.query(query);
+
+  expect(deficit).toMatchObject({
+    data: { shoppingLists: [{ pendingItems: [], estimateDifferenceMinor: '1000' }] },
+  });
+  expect(formatFinanceResult(deficit, false)).toContain('Estimate over by MXN 10.00');
+  expect(JSON.parse(formatFinanceResult(deficit, true))).toEqual(deficit);
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(deficit);
+
+  ledger = voidMovement(ledger, movementId);
+  const projectedDeficit = await vault.query(query);
+
+  expect(projectedDeficit).toMatchObject({
+    data: { shoppingLists: [{ pendingItems: [{ id: itemId }], estimateDifferenceMinor: '1700' }] },
+  });
+  expect(formatFinanceResult(projectedDeficit, false)).toContain('Estimate over by MXN 17.00');
+  expect(JSON.parse(formatFinanceResult(projectedDeficit, true))).toEqual(projectedDeficit);
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(projectedDeficit);
 });
 
 it.each([

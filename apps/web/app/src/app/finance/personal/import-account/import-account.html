@@ -223,35 +223,29 @@
             <input appUI [(ngModel)]="row.category" maxlength="80" />
           </label>
 
-          @if (alreadyImported(row, i)) {
-            <p i18n="@@importSkip">Skip row</p>
-          } @else {
-            @let matches = candidates(row, i);
+          <label>
+            <span i18n="@@importDecision">Row decision</span>
 
-            <label>
-              <span i18n="@@importDecision">Row decision</span>
+            <select appUI [(ngModel)]="row.choice" required>
+              <option value=""></option>
 
-              <select appUI [(ngModel)]="row.choice" required>
-                <option value=""></option>
+              <option value="post" i18n="@@importPost">Add movement</option>
 
-                <option value="post" i18n="@@importPost">Add movement</option>
+              <option value="skip" i18n="@@importSkip">Skip row</option>
 
-                <option value="skip" i18n="@@importSkip">Skip row</option>
+              @for (match of candidates(row, i); track match.id) {
+                <option [value]="match.id">
+                  <ng-container i18n="@@importLink">Link evidence to movement</ng-container>
+                  · {{ match.label }}
+                </option>
+              }
+            </select>
+          </label>
 
-                @for (match of matches; track match.id) {
-                  <option [value]="match.id">
-                    <ng-container i18n="@@importLink">Link evidence to movement</ng-container>
-                    · {{ match.label }}
-                  </option>
-                }
-              </select>
-            </label>
-
-            @if (matches.length) {
-              <p class="sm:col-span-3" i18n="@@importPossibleMatch">
-                Possible match. Check whether this is evidence for an existing charge.
-              </p>
-            }
+          @if (candidates(row, i).length) {
+            <p class="sm:col-span-3" i18n="@@importPossibleMatch">
+              Possible match. Check whether this is evidence for an existing charge.
+            </p>
           }
         </fieldset>
       }

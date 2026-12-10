@@ -18,7 +18,7 @@ export class LedgerDay {
       this.date.set(localCalendarDate(now));
       midnight.setHours(24, 0, 0, 0);
       window.clearTimeout(timer);
-      timer = window.setTimeout(updateDay, midnight.getTime() - now.getTime());
+      timer = window.setTimeout(updateDay, Math.min(60_000, midnight.getTime() - now.getTime()));
     };
 
     updateDay();

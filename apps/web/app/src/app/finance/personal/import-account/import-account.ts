@@ -4,12 +4,9 @@ import {
   budgetLinePeriod,
   currency,
   formatMoney,
-  hasImportReference,
   importMatches,
-  matchesImportMovement,
   parseMoney,
   reviewGroup,
-  sameImportReference,
   categorySpending,
   type ReviewedGroup,
   type ImportGroup,
@@ -121,7 +118,7 @@ export class ImportAccount {
   protected candidates(row: DraftRow, index: number) {
     const ledger = this.store.ledger();
 
-    if (!ledger || !row.code || row.code !== this.destinationCurrency()) {
+    if (!ledger) {
       return [];
     }
 
@@ -137,46 +134,19 @@ export class ImportAccount {
         .filter(Boolean)
         .join(' · '),
     }));
-    const inBatch = this.draft().rows.filter((candidate, otherIndex) => {
-      if (index === otherIndex || candidate.choice !== 'post' || candidate.code !== row.code) {
-        return false;
-      }
-
-      const other = this.rowValue(candidate);
-
-      return !this.alreadyImported(candidate, otherIndex) && matchesImportMovement(value, other, [other.source]);
-    });
-
-    const candidates = [
-      ...saved,
-      ...inBatch.map((item) => ({ id: item.id, label: `${this.sourceLabel(item.original)} · ${item.note}` })),
-    ];
-
-    return value.source.format === 'cfdi'
-      ? candidates
-      : candidates.filter(({ id }) =>
-          this.draft().rows.every(
-            (other) => other === row || other.original.source.format === 'cfdi' || other.choice !== id,
-          ),
-        );
-  }
-
-  protected alreadyImported(row: DraftRow, index: number): boolean {
-    const ledger = this.store.ledger();
-    const { source } = row.original;
-
-    return (
-      (ledger !== null && hasImportReference(ledger, this.account(), source)) ||
-      this.draft()
-        .rows.slice(0, index)
-        .some(
-          (other) =>
-            other.choice &&
-            other.choice !== 'skip' &&
-            other.choice !== row.id &&
-            sameImportReference(source, other.original.source),
-        )
+    const earlier = this.draft().rows.filter(
+      (candidate, otherIndex) =>
+        index !== otherIndex &&
+        candidate.choice === 'post' &&
+        candidate.code === row.code &&
+        this.rowValue(candidate).amountMinor === value.amountMinor &&
+        value.amountMinor !== null,
     );
+
+    return [
+      ...saved,
+      ...earlier.map((item) => ({ id: item.id, label: `${this.sourceLabel(item.original)} · ${item.note}` })),
+    ];
   }
 
   protected needsReview(row: ImportRow): boolean {
@@ -186,7 +156,10 @@ export class ImportAccount {
   }
 
   protected displayMinor(amount: string): string {
-    const code = this.destinationCurrency();
+    const code =
+      this.account() === 'new'
+        ? this.draft().code
+        : this.store.ledger()?.accounts.find(({ id }) => id === this.account())?.currency;
 
     return code ? `${code} ${formatMoney(amount, code)}` : amount;
   }
@@ -212,16 +185,14 @@ export class ImportAccount {
               openingMinor: parseMoney(draft.opening, currency.parse(draft.code)),
             }
           : null;
-      const rows = draft.rows.map((item, index): ReviewedRow => {
-        const choice = this.alreadyImported(item, index) ? 'skip' : item.choice;
-
-        if (!choice) {
+      const rows = draft.rows.map((item): ReviewedRow => {
+        if (!item.choice) {
           throw new Error('decision_required');
         }
 
-        const action = choice === 'post' || choice === 'skip' ? choice : 'link';
+        const action = item.choice === 'post' || item.choice === 'skip' ? item.choice : 'link';
 
-        return { id: item.id, row: this.rowValue(item), decision: { action, targetId: choice } };
+        return { id: item.id, row: this.rowValue(item), decision: { action, targetId: item.choice } };
       });
       const budgets = draft.budgets
         .filter((line) => line.include)
@@ -250,12 +221,6 @@ export class ImportAccount {
   protected edit(): void {
     this.preview.set(null);
     this.reviewed.emit(null);
-  }
-
-  private destinationCurrency(): Currency | '' | undefined {
-    return this.account() === 'new'
-      ? this.draft().code
-      : this.store.ledger()?.accounts.find(({ id }) => id === this.account())?.currency;
   }
 
   private rowValue(item: DraftRow): ImportRow {

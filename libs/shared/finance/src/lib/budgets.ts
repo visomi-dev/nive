@@ -26,7 +26,7 @@ type BudgetSlot = {
   outgoing?: CarryoverProposal;
 };
 
-function budgetSlots(ledger: Ledger, closedBefore?: string): BudgetSlot[] {
+function budgetSlots(ledger: Ledger): BudgetSlot[] {
   const slots = new Map<string, BudgetSlot>();
   const slot = (accountId: string, category: string, period: BudgetPeriod) => {
     const key = JSON.stringify([accountId, category, period.kind, period.start]);
@@ -44,10 +44,6 @@ function budgetSlots(ledger: Ledger, closedBefore?: string): BudgetSlot[] {
   for (const approved of ledger.carryovers ?? []) {
     slot(approved.accountId, approved.category, approved.source).outgoing = approved;
     slot(approved.accountId, approved.category, approved.destination).incoming = approved;
-  }
-
-  if (!closedBefore) {
-    return [...slots.values()];
   }
 
   const starts = new Map<string, BudgetPeriod>();
@@ -72,11 +68,7 @@ function budgetSlots(ledger: Ledger, closedBefore?: string): BudgetSlot[] {
       continue;
     }
 
-    const period = budgetPeriodContaining(first.kind, movement.date);
-
-    if (period.end < closedBefore) {
-      slot(movement.accountId, category, period);
-    }
+    slot(movement.accountId, category, budgetPeriodContaining(first.kind, movement.date));
   }
 
   return [...slots.values()];
@@ -145,7 +137,7 @@ async function pendingCarryovers(ledger: Ledger, today: string, onlyChain?: stri
   // An unresolved predecessor can change the next period's balance. Review each chain oldest first.
   const first = new Map<string, { slot: BudgetSlot; details: NonNullable<ReturnType<typeof budgetDetails>> }>();
 
-  for (const slot of budgetSlots(ledger, today)) {
+  for (const slot of budgetSlots(ledger)) {
     if (slot.outgoing || slot.period.end >= today) {
       continue;
     }

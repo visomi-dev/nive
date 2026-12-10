@@ -13,11 +13,11 @@ out of the batch. Financial details shared with the agent may be visible to its 
 Each group may specify weekly, biweekly or monthly category limits. Supply the first date
 of the period as `periodStart` with `periodKind`, or use `month` for a monthly limit. Use the
 destination account's currency and unique earlier `basisMonths` with observed expenses in the
-category. Nive skips rows whose source reference already identifies a movement in the
-destination account. Matching amounts, dates and movement types without a shared reference
-require a decision, even when the descriptions agree. The runtime reports these rows and new
-CFDI evidence for review. Use the browser importer to choose whether to post, skip or link
-each row. A CFDI invoice alone does not establish payment.
+category. Nive checks
+duplicates against saved movements and earlier rows in the same group. The review lists the
+rows it will skip and the budgets it will set. A CFDI invoice alone does not establish payment.
+The runtime skips invoice rows that match a charge and reports unmatched invoice rows for
+review. Use the browser importer to confirm settlement or link invoice evidence to a charge.
 
 If a destination is missing or incomplete, or a row has `needsReview` or a null field, the
 tool returns `needs_review` with one-based group and row positions. Resolve these with the person

@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { addAccount, emptyLedger, setBudget, voidMovement } from '@nive/finance';
+import { addAccount, emptyLedger, postMovement, setBudget, voidMovement } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
@@ -119,12 +119,26 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   expect(list.querySelector<HTMLDataListElement>('#shopping-item-suggestions')?.options[0].value).toBe('Notebook');
 
   button('Cancel', list).click();
+  ledger.update((current) =>
+    postMovement(
+      current,
+      '10000000-0000-4000-8000-000000000002',
+      { accountId, kind: 'expense', date, amountMinor: '6000', note: '' },
+      'Books',
+    ),
+  );
+
+  await fixture.whenStable();
+
+  expect(list.textContent).toMatch(/Estimate over by MXN\s10\.00/);
+
   ledger.update((current) => voidMovement(current, current.movements[0].id));
 
   await fixture.whenStable();
 
   expect(list.querySelector('[aria-label="Pending items"]')?.textContent).toContain('Notebook');
   expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
+  expect(list.textContent).toMatch(/Estimate over by MXN\s22\.00/);
   expect(list.querySelector('a')).toBeNull();
 });
 

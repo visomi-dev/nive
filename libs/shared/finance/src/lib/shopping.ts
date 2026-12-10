@@ -298,7 +298,7 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
       currency: account.currency,
       pendingItems,
       estimateMinor: estimate.toString(),
-      estimateDifferenceMinor: budget ? (estimate - (available > 0n ? available : 0n)).toString() : null,
+      estimateDifferenceMinor: budget ? (estimate - available).toString() : null,
       budget,
       purchases,
     };

@@ -158,8 +158,12 @@ describe('reviewed carryover', () => {
     const [zero] = await proposeCarryovers(january, '2024-02-01');
     const approved = await applyCarryover(january, zero, '2024-02-01');
     const march = expense(approved, '2024-03-15', '25');
+    const marchPeriod = budgetPeriodContaining('monthly', '2024-03-15');
 
     expect(zero.availableMinor).toBe('0');
+    expect(budgetsForPeriod(march, marchPeriod)).toMatchObject([
+      { period: marchPeriod, plannedMinor: '0', carryoverMinor: '0', spentMinor: '25', availableMinor: '-25' },
+    ]);
 
     await expect(proposeCarryovers(march, '2024-03-31')).resolves.toEqual([]);
 
