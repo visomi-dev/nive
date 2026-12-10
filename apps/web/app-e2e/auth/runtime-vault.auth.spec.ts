@@ -6,7 +6,6 @@ import { promisify } from 'node:util';
 import { householdLedgerObjectId } from '@nive/household/access';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
-import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
@@ -17,7 +16,7 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
-import { runtime, runtimeProcess } from './support/runtime';
+import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
 import {
   addExpense,
   createHousehold,
@@ -34,27 +33,6 @@ const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
 const execute = promisify(execFile);
 const pin = '208146';
 
-async function approveAccount(page: Page, env: NodeJS.ProcessEnv, email: string) {
-  const command = runtimeProcess(env, ['login', '--email', email]);
-
-  try {
-    await expect.poll(() => command.output()).toMatch(/^Approve at: .+$/m);
-
-    const code = /^Pairing code: (\d{6})$/m.exec(command.output())![1];
-    const url = /^Approve at: (.+)$/m.exec(command.output())![1];
-
-    await page.goto(url);
-
-    await page.getByLabel('Pairing code', { exact: true }).fill(code);
-
-    await page.getByRole('button', { name: 'Approve request', exact: true }).click();
-
-    await command.success();
-  } finally {
-    command.child.kill();
-  }
-}
-
 test(
   'the runtime initializes its signed vault, bootstraps once, and pairs a browser that reads the ledger',
   { tag: '@runtime' },
@@ -70,7 +48,7 @@ test(
 
       const email = await signup(page);
 
-      await approveAccount(page, local.env, email);
+      await approveRuntimeAccount(page, local.env, email);
 
       const recovery = join(local.directory, 'recovery.txt');
       const init = local.command(['init', '--recovery', recovery]);
@@ -321,40 +299,12 @@ test(
       const review = await page.context().newPage();
 
       try {
-        await approveAccount(review, local.env, email);
+        await approveRuntimeAccount(review, local.env, email);
       } finally {
         await review.close();
       }
 
-      const joinCommand = local.command(['join']);
-
-      try {
-        await joinCommand.respond('New vault PIN: ', pin);
-
-        await joinCommand.respond('Confirm new vault PIN: ', pin);
-
-        await expect.poll(joinCommand.output).toMatch(/^Approve at: .+$/m);
-
-        const code = /^Vault pairing code: (\d{8})$/m.exec(joinCommand.output())![1];
-
-        await page.goBack();
-
-        await page.getByRole('link', { name: 'Link a device', exact: true }).click();
-
-        await page.getByRole('link', { name: 'Review request', exact: true }).click();
-
-        await page.getByLabel('Pairing code', { exact: true }).fill(code);
-
-        await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
-
-        await page.getByRole('button', { name: 'Approve this device', exact: true }).click();
-
-        await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
-
-        await joinCommand.success();
-      } finally {
-        joinCommand.child.kill();
-      }
+      await joinRuntimeVault(page, local, pin, '048261');
 
       await expect(local.status()).resolves.toMatchObject({
         stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
@@ -496,7 +446,7 @@ test(
       const approval = await memberContext.newPage();
 
       try {
-        await approveAccount(approval, local.env, email);
+        await approveRuntimeAccount(approval, local.env, email);
       } finally {
         await approval.close();
       }

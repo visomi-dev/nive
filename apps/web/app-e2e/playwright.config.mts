@@ -93,6 +93,7 @@ export default defineConfig(
             timeout: 120000,
             reuseExistingServer: false,
             gracefulShutdown: { signal: 'SIGTERM', timeout: 60_000 },
+            stdout: 'pipe',
             env: {
               TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
               E2E_TELEMETRY_DIR: process.env['E2E_TELEMETRY_DIR']!,

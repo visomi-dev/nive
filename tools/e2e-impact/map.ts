@@ -69,6 +69,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': ['@personal', '@sync', '@session', '@i18n'],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],
+  'apps/web/app-e2e/auth/agent-journey.auth.spec.ts': ['@runtime', '@personal-import', '@telemetry'],
   'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts': ['@runtime', '@household'],
 };
 

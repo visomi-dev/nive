@@ -5,6 +5,7 @@ import { open, writeFile, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
+import type { Readable, Writable } from 'node:stream';
 
 import { workspaceRoot } from '@nx/devkit';
 import { SMTPServer } from 'smtp-server';
@@ -15,6 +16,24 @@ import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 import { authFixtureSessionSecret } from './auth-fixture-config';
 
 const noop = () => undefined;
+
+async function forwardGatewayOutput(source: Readable, destination: Writable, capture: FileHandle): Promise<void> {
+  for await (const chunk of source) {
+    appendFileSync(capture.fd, chunk);
+
+    await new Promise<void>((resolve, reject) => {
+      destination.write(chunk, (error) => {
+        if (error) {
+          reject(error);
+
+          return;
+        }
+
+        resolve();
+      });
+    });
+  }
+}
 
 async function serve(): Promise<void> {
   const directory = process.env['E2E_TELEMETRY_DIR'];
@@ -27,9 +46,17 @@ async function serve(): Promise<void> {
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
   let childClosed: Promise<void> | undefined;
+  let gatewayOutput = Promise.resolve<PromiseSettledResult<void>[]>([]);
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
-  let mailbox: FileHandle | undefined;
+  const captures: FileHandle[] = [];
+  const openCapture = async (name: string) => {
+    const file = await open(join(directory, name), 'a');
+
+    captures.push(file);
+
+    return file;
+  };
   const controller = new AbortController();
   const { signal } = controller;
   let stage = 'postgres';
@@ -62,9 +89,9 @@ async function serve(): Promise<void> {
 
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
 
-    const capture = await open(join(directory, 'mailbox.jsonl'), 'a');
-
-    mailbox = capture;
+    const capture = await openCapture('mailbox.jsonl');
+    const gatewayLog = await openCapture('gateway.log');
+    const traceCapture = await openCapture('otlp-traces.jsonl');
 
     smtp = new SMTPServer({
       logger: false,
@@ -118,7 +145,12 @@ async function serve(): Promise<void> {
         chunks.push(chunk);
       }
 
-      if (!recorded && Buffer.concat(chunks).includes('http.request')) {
+      const payload = Buffer.concat(chunks);
+
+      // Keep each real export intact for privacy assertions in the isolated auth fixture.
+      appendFileSync(traceCapture.fd, `${JSON.stringify(payload.toString('base64'))}\n`);
+
+      if (!recorded && payload.includes('http.request')) {
         await writeFile(join(directory, 'otlp-http-span.txt'), 'http.request');
 
         recorded = true;
@@ -151,7 +183,7 @@ async function serve(): Promise<void> {
     stage = 'gateway';
     child = spawn(process.execPath, gatewayArgs, {
       cwd: workspaceRoot,
-      stdio: ['ignore', 'inherit', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
         NODE_OPTIONS: '',
@@ -191,6 +223,10 @@ async function serve(): Promise<void> {
       child!.once('error', noop);
       child!.once('close', () => resolve());
     });
+    gatewayOutput = Promise.allSettled([
+      forwardGatewayOutput(child.stdout!, process.stdout, gatewayLog),
+      forwardGatewayOutput(child.stderr!, process.stderr, gatewayLog),
+    ]);
 
     await Promise.race([stopped, childClosed]);
 
@@ -210,14 +246,15 @@ async function serve(): Promise<void> {
 
       await childClosed;
 
+      const output = await gatewayOutput;
       const cleanup = await Promise.allSettled([
         smtp && new Promise<void>((resolve) => smtp!.close(resolve)),
         otlp && new Promise<void>((resolve) => otlp!.close(() => resolve())),
         postgres?.stop(),
       ]);
-      const closed = await Promise.allSettled([mailbox?.close()]);
+      const closed = await Promise.allSettled(captures.map((capture) => capture.close()));
 
-      if ([...cleanup, ...closed].some(({ status }) => status === 'rejected')) {
+      if ([...output, ...cleanup, ...closed].some(({ status }) => status === 'rejected')) {
         process.stderr.write('isolated_auth_ui_cleanup_failed\n');
         process.exitCode = 1;
       }
