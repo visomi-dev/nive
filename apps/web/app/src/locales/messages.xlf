@@ -5646,10 +5646,17 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingOver" datatype="html">
-        <source>Estimate over by <x id="INTERPOLATION" equiv-text="{{ over | ledgerMoney: list.currency }}"/></source>
+        <source>Estimate over by <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/shopping/shopping.html</context>
-          <context context-type="linenumber">91,92</context>
+          <context context-type="linenumber">97,98</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shoppingUnder" datatype="html">
+        <source> Estimate under by <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/shopping/shopping.html</context>
+          <context context-type="linenumber">92,94</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingNoBudget" datatype="html">

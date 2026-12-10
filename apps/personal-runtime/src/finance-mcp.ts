@@ -93,7 +93,7 @@ const tools = new Map(
       ({ requestId, budget }) => write(requestId, { kind: 'set_budget', budget }),
     ),
     nive_list_shopping: financeTool(
-      'Read personal shopping lists, pending items, today’s budget availability, purchases and local item suggestions. Optional prefix filters suggestion names.',
+      'Read personal shopping lists, pending items, budgets, purchases and local item suggestions. The estimateDifferenceMinor is positive over budget, negative under budget, zero at budget, or null without a budget. Optional prefix filters suggestions.',
       shoppingSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'shopping', ...selection } }),

@@ -78,6 +78,7 @@ function generatedLedger(seed: number): Ledger {
 function reconcile(ledger: Ledger, month: string, start: string, end: string): void {
   const active = ledger.movements.filter(({ voided }) => !voided);
   const inMonth = active.filter(({ movement }) => movement.date >= start && movement.date <= end);
+  const beforeMonth = active.filter(({ movement }) => movement.date < start);
   const { accounts, totals } = summarize(ledger, month);
   const budget = budgetsForPeriod(ledger, budgetPeriodContaining('monthly', start));
   const movementTotals = movementBalances(ledger, { month });
@@ -86,26 +87,25 @@ function reconcile(ledger: Ledger, month: string, start: string, end: string): v
   expect(accounts).toEqual(closingBalances(ledger, month));
 
   for (const [index, account] of ledger.accounts.entries()) {
-    const closing = active.reduce((balance, { movement }) => {
-      if (movement.date > end) {
-        return balance;
-      }
-
+    const delta = ({ movement }: (typeof active)[number]) => {
       const amount = BigInt(movement.amountMinor);
 
       if (movement.kind === 'transfer' && movement.destinationId === account.id) {
-        return balance + amount;
+        return amount;
       }
 
       if (movement.accountId !== account.id) {
-        return balance;
+        return 0n;
       }
 
-      return movement.kind === 'income' ? balance + amount : balance - amount;
-    }, BigInt(account.openingMinor));
+      return movement.kind === 'income' ? amount : -amount;
+    };
+    const opening = beforeMonth.reduce((balance, entry) => balance + delta(entry), BigInt(account.openingMinor));
+    const change = inMonth.reduce((balance, entry) => balance + delta(entry), 0n);
 
-    expect(accounts[index].balanceMinor).toBe(closing.toString());
-    expect(BigInt(movementTotals[index].opening) + BigInt(movementTotals[index].change)).toBe(closing);
+    expect(movementTotals[index].opening).toBe(opening.toString());
+    expect(movementTotals[index].change).toBe(change.toString());
+    expect(accounts[index].balanceMinor).toBe((opening + change).toString());
   }
 
   for (const { currency, incomeMinor, expenseMinor } of totals) {

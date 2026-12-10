@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { addAccount, emptyLedger, type Ledger } from '@nive/finance';
+import { addAccount, emptyLedger, localCalendarDate, setBudget, type Ledger } from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
@@ -34,6 +34,14 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   const itemId = randomUUID();
   const date = '2024-01-05';
   let ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+
+  ledger = setBudget(ledger, {
+    accountId,
+    month: localCalendarDate().slice(0, 7),
+    category: 'Books',
+    limitMinor: '500',
+    basisMonths: [],
+  });
 
   vi.spyOn(vault, 'read').mockImplementation(async () => ledger);
   const write = vi
@@ -121,8 +129,18 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
 
   expect(pending).toMatchObject({
     status: 'ok',
-    data: { shoppingLists: [{ id: listId, pendingItems: [{ id: itemId }], estimateMinor: '700' }], suggestions: [] },
+    data: {
+      shoppingLists: [
+        { id: listId, pendingItems: [{ id: itemId }], estimateMinor: '700', estimateDifferenceMinor: '200' },
+      ],
+      suggestions: [],
+    },
   });
+  const pendingReply = await vault.query(query);
+
+  expect(pending).toEqual(pendingReply);
+  expect(formatFinanceResult(pendingReply, false)).toContain('Estimate over by MXN 2.00');
+  expect(JSON.parse(formatFinanceResult(pendingReply, true))).toEqual(pendingReply);
 
   const receipt = { status: 'applied', data: { results: [{ movementId }] } };
 
@@ -138,7 +156,14 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   expect(result).toMatchObject({
     status: 'ok',
     data: {
-      shoppingLists: [{ id: listId, pendingItems: [], purchases: [{ movement: { id: movementId } }] }],
+      shoppingLists: [
+        {
+          id: listId,
+          pendingItems: [],
+          estimateDifferenceMinor: '-500',
+          purchases: [{ movement: { id: movementId } }],
+        },
+      ],
       suggestions: [{ name: 'Notebook', currency: 'MXN', estimateMinor: '675' }],
     },
   });
@@ -146,6 +171,7 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(result);
 
   expect(formatFinanceResult(result, false)).toContain('Purchase · 2024-01-05 · MXN 6.75');
+  expect(formatFinanceResult(result, false)).toContain('Estimate under by MXN 5.00');
 });
 
 it.each([

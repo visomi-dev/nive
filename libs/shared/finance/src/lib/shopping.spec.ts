@@ -17,7 +17,7 @@ import {
   voidMovement,
   type Ledger,
 } from './ledger';
-import { shoppingEstimateOver, shoppingListsView, shoppingSuggestions } from './shopping';
+import { shoppingListsView, shoppingSuggestions } from './shopping';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
 const listId = '10000000-0000-4000-8000-000000000002';
@@ -86,8 +86,8 @@ describe('shopping lists', () => {
     const completed = await apply(ledger, { ...purchase, itemIds: [firstId, secondId], amountMinor: '5100' });
 
     expect(remaining.budget?.availableMinor).toBe('-100');
-    expect(shoppingEstimateOver(remaining)).toBe('500');
-    expect(shoppingEstimateOver(shoppingListsView(completed, today)[0])).toBeNull();
+    expect(remaining.estimateDifferenceMinor).toBe('500');
+    expect(shoppingListsView(completed, today)[0].estimateDifferenceMinor).toBe('0');
   });
 
   it('reads a version 1 ledger without shopping lists', () => {
@@ -103,9 +103,10 @@ describe('shopping lists', () => {
 
     expect(shoppingListsView(ledger, today)[0]).toMatchObject({
       estimateMinor: '2600',
+      estimateDifferenceMinor: '-2400',
       budget: { availableMinor: '5000', period: { kind: 'weekly', start: '2026-12-07' } },
     });
-    expect(shoppingListsView(ledger, '2026-12-14')[0].budget).toBeUndefined();
+    expect(shoppingListsView(ledger, '2026-12-14')[0]).toMatchObject({ estimateDifferenceMinor: null });
     expect(ledger.movements).toEqual([]);
 
     const purchased = await apply(ledger, purchase);

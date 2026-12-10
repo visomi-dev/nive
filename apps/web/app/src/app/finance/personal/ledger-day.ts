@@ -10,17 +10,24 @@ export class LedgerDay {
   readonly today = this.date.asReadonly();
 
   private readonly trackLocalDay = afterNextRender(() => {
-    let timer: number;
+    let timer: number | undefined;
     const updateDay = () => {
       const now = new Date();
       const midnight = new Date(now);
 
       this.date.set(localCalendarDate(now));
       midnight.setHours(24, 0, 0, 0);
+      window.clearTimeout(timer);
       timer = window.setTimeout(updateDay, midnight.getTime() - now.getTime());
     };
 
     updateDay();
-    this.destroyRef.onDestroy(() => window.clearTimeout(timer));
+    window.addEventListener('focus', updateDay);
+    document.addEventListener('visibilitychange', updateDay);
+    this.destroyRef.onDestroy(() => {
+      window.removeEventListener('focus', updateDay);
+      document.removeEventListener('visibilitychange', updateDay);
+      window.clearTimeout(timer);
+    });
   });
 }

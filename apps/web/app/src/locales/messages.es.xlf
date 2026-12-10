@@ -2927,8 +2927,12 @@
         <target><x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}"/> disponibles en este presupuesto</target>
       </trans-unit>
       <trans-unit id="shoppingOver" datatype="html">
-        <source>Estimate over by <x id="INTERPOLATION" equiv-text="{{ over | ledgerMoney: list.currency }}"/></source>
-        <target>El estimado excede lo disponible por <x id="INTERPOLATION" equiv-text="{{ over | ledgerMoney: list.currency }}"/></target>
+        <source>Estimate over by <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/></source>
+        <target>El estimado excede lo disponible por <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/></target>
+      </trans-unit>
+      <trans-unit id="shoppingUnder" datatype="html">
+        <source> Estimate under by <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/> </source>
+        <target>El estimado está por debajo de lo disponible por <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/></target>
       </trans-unit>
       <trans-unit id="shoppingNoBudget" datatype="html">
         <source>No budget for this period</source>

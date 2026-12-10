@@ -86,9 +86,16 @@
               {{ budget.availableMinor | ledgerMoney: list.currency }} available in this budget
             </span>
 
-            @if (estimateOver(list); as over) {
-              ·
-              <span i18n="@@shoppingOver">Estimate over by {{ over | ledgerMoney: list.currency }}</span>
+            @if (list.estimateDifferenceMinor; as difference) {
+              @if (difference.startsWith('-')) {
+                ·
+                <span i18n="@@shoppingUnder">
+                  Estimate under by {{ difference.slice(1) | ledgerMoney: list.currency }}
+                </span>
+              } @else if (difference !== '0') {
+                ·
+                <span i18n="@@shoppingOver">Estimate over by {{ difference | ledgerMoney: list.currency }}</span>
+              }
             }
           } @else {
             ·

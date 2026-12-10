@@ -17,7 +17,6 @@ import {
   formatMoney,
   parseMoney,
   positiveMinor,
-  shoppingEstimateOver,
   shoppingListsView,
   shoppingSuggestions,
   type FinanceOperation,
@@ -107,7 +106,6 @@ export class Shopping {
   });
 
   protected readonly selected = signal<ReadonlySet<string>>(new Set());
-  protected readonly estimateOver = shoppingEstimateOver;
 
   protected suggestionsFor(currency: ShoppingListView['currency']) {
     return this.suggestions().filter((suggestion) => suggestion.currency === currency);

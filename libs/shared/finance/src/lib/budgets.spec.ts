@@ -148,6 +148,41 @@ describe('reviewed carryover', () => {
     expect(next).toMatchObject({ source: deficit.destination, carryoverMinor: '-3', availableMinor: '7' });
   });
 
+  it('carries a later deficit across an empty unplanned period after an approved zero', async () => {
+    const january = postMovement(
+      planMonth(createLedger(), '2024-01', '100'),
+      requestId,
+      { kind: 'expense', accountId, date: '2024-01-31', amountMinor: '100', note: '' },
+      'Books',
+    );
+    const [zero] = await proposeCarryovers(january, '2024-02-01');
+    const approved = await applyCarryover(january, zero, '2024-02-01');
+    const march = expense(approved, '2024-03-15', '25');
+
+    expect(zero.availableMinor).toBe('0');
+
+    await expect(proposeCarryovers(march, '2024-03-31')).resolves.toEqual([]);
+
+    const april = '2024-04-01';
+    const proposals = await proposeCarryovers(march, april);
+
+    expect(proposals).toMatchObject([
+      {
+        source: { start: '2024-03-01' },
+        destination: { start: april },
+        plannedMinor: '0',
+        carryoverMinor: '0',
+        spentMinor: '25',
+        availableMinor: '-25',
+      },
+    ]);
+
+    const next = await applyCarryover(march, proposals[0], april);
+
+    expect(next.carryovers).toEqual([zero, proposals[0]]);
+    expect(budgetsForPeriod(next, proposals[0].destination)).toMatchObject([{ carryoverMinor: '-25' }]);
+  });
+
   it.each([
     ['700', '300'],
     ['1300', '-300'],

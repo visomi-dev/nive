@@ -84,6 +84,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   await submit('shopping-item-name');
 
   expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
+  expect(list.textContent).toMatch(/Estimate under by MXN\s38\.00/);
   expect(ledger().movements).toEqual([]);
 
   button('Record purchase', list).click();
