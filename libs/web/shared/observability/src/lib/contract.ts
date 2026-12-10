@@ -17,6 +17,7 @@ export const screens = ['home', 'ui', 'dashboard', 'unknown'] as const;
 export const browserRouteMetrics = ['route_completed', 'route_cancelled', 'route_failed'] as const;
 export type BrowserRouteMetric = (typeof browserRouteMetrics)[number];
 export const maximumBrowserLocationCoordinate = 1_000_000;
+// Keep these values in sync with the literals in performance.ts, which keep the site within its JS budget.
 export const browserPerformanceLimits = { durationMs: 300_000, cls: 10 } as const;
 export const browserPerformanceMetrics = [
   'cls',
