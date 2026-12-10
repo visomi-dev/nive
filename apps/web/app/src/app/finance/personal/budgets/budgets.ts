@@ -58,6 +58,7 @@ export class Budgets {
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
   private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
+  private readonly editPeriod = signal<BudgetPeriod | null>(null);
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
   private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
@@ -77,17 +78,17 @@ export class Budgets {
 
   protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
   protected readonly draft = signal(emptyDraft);
-  protected readonly editing = signal(false);
   protected readonly feedback = signal('');
   protected readonly error = signal('');
   protected readonly amountError = signal('');
   protected readonly categoryError = signal('');
 
+  protected readonly editing = computed(() => this.editPeriod() !== null);
   protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
   protected readonly rows = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger ? budgetsForPeriod(ledger, this.period()) : [];
+    return ledger ? budgetsForPeriod(ledger, this.period(), this.today()) : [];
   });
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
@@ -122,7 +123,7 @@ export class Budgets {
 
   protected edit(row: BudgetRow): void {
     this.resetForm();
-    this.editing.set(true);
+    this.editPeriod.set(row.period);
     this.draft.set({
       accountId: row.accountId,
       category: row.category,
@@ -160,7 +161,8 @@ export class Budgets {
 
     this.clearMessages();
     const category = ledgerLabel.safeParse(draft.category);
-    const period = this.period();
+    const editPeriod = this.editPeriod();
+    const period = editPeriod ?? this.period();
 
     if (!category.success) {
       this.categoryError.set($localize`:@@budgetCategoryRequired:Enter a budget category.`);
@@ -188,8 +190,12 @@ export class Budgets {
       return;
     }
 
-    const existing = this.rows().find((row) => row.accountId === account.id && row.category === category.data);
-    const wasEditing = this.editing();
+    const existing = ledger.budgets.find(
+      (budget) =>
+        budget.accountId === account.id &&
+        budget.category === category.data &&
+        budgetLinePeriod(budget).start === period.start,
+    );
 
     try {
       const saved = await this.changes.save({
@@ -200,7 +206,7 @@ export class Budgets {
           periodKind: period.kind,
           periodStart: period.start,
           limitMinor,
-          basisMonths: existing?.budget?.basisMonths ?? [],
+          basisMonths: existing?.basisMonths ?? [],
         },
       });
 
@@ -208,7 +214,7 @@ export class Budgets {
         this.resetForm();
         this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
 
-        if (wasEditing) {
+        if (editPeriod) {
           this.focusTarget.set('heading');
         }
       }
@@ -298,7 +304,7 @@ export class Budgets {
   }
 
   private resetForm(): void {
-    this.editing.set(false);
+    this.editPeriod.set(null);
     this.draft.set(emptyDraft);
     this.clearMessages();
   }

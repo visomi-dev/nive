@@ -274,7 +274,7 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
   const confirmed = confirmedMovements(ledger);
   const budgets = new Map(
     budgetPeriodKind.options.flatMap((kind) =>
-      budgetsForPeriod(ledger, budgetPeriodContaining(kind, today)).map(
+      budgetsForPeriod(ledger, budgetPeriodContaining(kind, today), today).map(
         (row) =>
           [
             budgetChainKey(row.accountId, row.category),

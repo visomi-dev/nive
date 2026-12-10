@@ -71,6 +71,8 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   expect(list.querySelector('h3')).toBe(document.activeElement);
   expect(host.querySelector('#shopping-create-category')?.getAttribute('list')).toBe('shopping-categories');
+  expect(list.textContent).toMatch(/MXN\s50\.00 available/);
+  expect(list.textContent).not.toContain('Estimate');
 
   button('Add item', list).click();
 
@@ -130,7 +132,8 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   await fixture.whenStable();
 
-  expect(list.textContent).toMatch(/Estimate over by MXN\s10\.00/);
+  expect(list.textContent).toMatch(/Over budget by MXN\s10\.00/);
+  expect(list.textContent).not.toContain('Estimate');
 
   ledger.update((current) => voidMovement(current, current.movements[0].id));
 

@@ -180,7 +180,8 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(result);
 
   expect(formatFinanceResult(result, false)).toContain('Purchase · 2024-01-05 · MXN 6.75');
-  expect(formatFinanceResult(result, false)).toContain('Estimate under by MXN 5.00');
+  expect(formatFinanceResult(result, false)).toContain('MXN 5.00 available');
+  expect(formatFinanceResult(result, false)).not.toContain('Estimate');
 
   ledger = postMovement(
     ledger,
@@ -193,7 +194,8 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   expect(deficit).toMatchObject({
     data: { shoppingLists: [{ pendingItems: [], estimateDifferenceMinor: '1000' }] },
   });
-  expect(formatFinanceResult(deficit, false)).toContain('Estimate over by MXN 10.00');
+  expect(formatFinanceResult(deficit, false)).toContain('Over budget by MXN 10.00');
+  expect(formatFinanceResult(deficit, false)).not.toContain('Estimate');
   expect(JSON.parse(formatFinanceResult(deficit, true))).toEqual(deficit);
 
   await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(deficit);

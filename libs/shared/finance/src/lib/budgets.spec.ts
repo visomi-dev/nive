@@ -4,6 +4,7 @@ import {
   addAccount,
   applyCarryover,
   applyChangePlan,
+  applyShoppingOperation,
   archiveAccount,
   budgetLinePeriod,
   budgetPeriodContaining,
@@ -11,6 +12,7 @@ import {
   changePlanDigest,
   changePlanListing,
   classifyFinanceChange,
+  dailySummary,
   emptyLedger,
   editMovement,
   ledgerSchema,
@@ -19,6 +21,7 @@ import {
   previousBudgetPeriod,
   proposeCarryovers,
   setBudget,
+  shoppingListsView,
   voidMovement,
   type BudgetLine,
   type BudgetPeriodKind,
@@ -98,6 +101,52 @@ describe('budget periods', () => {
 });
 
 describe('reviewed carryover', () => {
+  it('counts only expenses dated through today in expense-only periods across budgets, Today, and Shopping', async () => {
+    const today = '2024-03-10';
+    const future = '2024-03-25';
+    const period = budgetPeriodContaining('monthly', today);
+    const january = planMonth(createLedger(), '2024-01', '100');
+    const [carryover] = await proposeCarryovers(january, today);
+    const approved = await applyCarryover(january, carryover, today);
+    const { ledger } = applyShoppingOperation(
+      expense(approved, future, '25'),
+      { kind: 'create_shopping_list', list: { name: 'Synthetic list', accountId, category: 'Books' } },
+      () => requestId,
+    );
+
+    expect(budgetsForPeriod(ledger, period, today)).toEqual([]);
+
+    await expect(dailySummary(ledger, today)).resolves.toMatchObject({
+      balances: [{ currency: 'MXN', balanceMinor: '0' }],
+      available: [],
+      recent: [],
+    });
+
+    expect(shoppingListsView(ledger, today)[0]).toMatchObject({ budget: undefined, estimateDifferenceMinor: null });
+
+    const withCurrentExpense = postMovement(
+      ledger,
+      yenId,
+      { kind: 'expense', accountId, date: today, amountMinor: '10', note: '' },
+      'Books',
+    );
+
+    expect(budgetsForPeriod(withCurrentExpense, period, today)).toMatchObject([{ spentMinor: '10' }]);
+
+    await expect(dailySummary(withCurrentExpense, today)).resolves.toMatchObject({
+      available: [{ spentMinor: '10', overspentMinor: '10' }],
+    });
+
+    expect(shoppingListsView(withCurrentExpense, today)[0].budget?.availableMinor).toBe('-10');
+    expect(budgetsForPeriod(ledger, period, future)).toMatchObject([{ spentMinor: '25' }]);
+    expect(budgetsForPeriod(planMonth(ledger, '2024-03', '40'), period, today)).toMatchObject([{ spentMinor: '25' }]);
+
+    const [february] = await proposeCarryovers(ledger, today);
+    const withIncoming = await applyCarryover(ledger, february, today);
+
+    expect(budgetsForPeriod(withIncoming, period, today)).toMatchObject([{ spentMinor: '25' }]);
+  });
+
   it('closes an unplanned period when spending uses its full incoming carryover', async () => {
     const january = planMonth(createLedger(), '2024-01', '100');
     const [remainder] = await proposeCarryovers(january, '2024-02-01');
@@ -144,7 +193,7 @@ describe('reviewed carryover', () => {
     const [next] = await proposeCarryovers(corrected, '2024-04-01');
 
     expect(corrected.carryovers).toEqual([zero, deficit]);
-    expect(budgetsForPeriod(corrected, deficit.source)[0].spentMinor).toBe('4');
+    expect(budgetsForPeriod(corrected, deficit.source, '2024-04-01')[0].spentMinor).toBe('4');
     expect(next).toMatchObject({ source: deficit.destination, carryoverMinor: '-3', availableMinor: '7' });
   });
 
@@ -161,7 +210,7 @@ describe('reviewed carryover', () => {
     const marchPeriod = budgetPeriodContaining('monthly', '2024-03-15');
 
     expect(zero.availableMinor).toBe('0');
-    expect(budgetsForPeriod(march, marchPeriod)).toMatchObject([
+    expect(budgetsForPeriod(march, marchPeriod, '2024-03-15')).toMatchObject([
       { period: marchPeriod, plannedMinor: '0', carryoverMinor: '0', spentMinor: '25', availableMinor: '-25' },
     ]);
 
@@ -184,7 +233,7 @@ describe('reviewed carryover', () => {
     const next = await applyCarryover(march, proposals[0], april);
 
     expect(next.carryovers).toEqual([zero, proposals[0]]);
-    expect(budgetsForPeriod(next, proposals[0].destination)).toMatchObject([{ carryoverMinor: '-25' }]);
+    expect(budgetsForPeriod(next, proposals[0].destination, april)).toMatchObject([{ carryoverMinor: '-25' }]);
   });
 
   it.each([
@@ -210,12 +259,12 @@ describe('reviewed carryover', () => {
 
     await expect(proposeCarryovers(ledger, '2025-02-02')).resolves.toEqual([proposal]);
 
-    expect(budgetsForPeriod(ledger, february)).toEqual([]);
+    expect(budgetsForPeriod(ledger, february, '2025-02-01')).toEqual([]);
 
     const saved = await applyCarryover(ledger, proposal, '2025-02-01');
 
     expect(saved.movements).toBe(ledger.movements);
-    expect(budgetsForPeriod(saved, february)).toMatchObject([
+    expect(budgetsForPeriod(saved, february, '2025-02-01')).toMatchObject([
       { plannedMinor: '0', spentMinor: '0', carryoverMinor: remainder, availableMinor: remainder, incoming: proposal },
     ]);
 
@@ -258,7 +307,7 @@ describe('reviewed carryover', () => {
     const afterThird = await applyCarryover(afterSecond, third[0], today);
     const april = budgetPeriodContaining('monthly', today);
 
-    expect(budgetsForPeriod(afterThird, april)).toMatchObject([{ availableMinor: '1800', incoming: third[0] }]);
+    expect(budgetsForPeriod(afterThird, april, today)).toMatchObject([{ availableMinor: '1800', incoming: third[0] }]);
     expect(afterThird.carryovers).toEqual([first[0], second[0], third[0]]);
     expect(ledgerSchema.parse(JSON.parse(JSON.stringify(afterThird)))).toEqual(afterThird);
   });
@@ -303,7 +352,7 @@ describe('reviewed carryover', () => {
       { currency: 'MXN', availableMinor: '98' },
     ]);
 
-    expect(budgetsForPeriod(archived, budgetPeriodContaining('monthly', '2025-01-01'))).toMatchObject([
+    expect(budgetsForPeriod(archived, budgetPeriodContaining('monthly', '2025-01-01'), today)).toMatchObject([
       { currency: 'MXN', spentMinor: '900719925474099301', archived: false },
       { currency: 'JPY', spentMinor: '0', archived: true },
     ]);

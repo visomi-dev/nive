@@ -47,10 +47,20 @@ export function formatShopping({
   return [
     ...shoppingLists.flatMap((list) => {
       const money = (amount: string) => `${list.currency} ${formatMoney(amount, list.currency)}`;
-      const difference = list.estimateDifferenceMinor;
-      const budget = list.budget
-        ? `${money(list.budget.availableMinor)} available (${list.budget.period.start} to ${list.budget.period.end})`
-        : 'No budget for this period';
+      const hasPending = list.pendingItems.length > 0;
+      const difference = hasPending ? list.estimateDifferenceMinor : null;
+      let budget = 'No budget for this period';
+
+      if (list.budget) {
+        const { availableMinor, period } = list.budget;
+        const position =
+          !hasPending && availableMinor.startsWith('-')
+            ? `Over budget by ${money(availableMinor.slice(1))}`
+            : `${money(availableMinor)} available`;
+
+        budget = `${position} (${period.start} to ${period.end})`;
+      }
+
       const items = (entries: typeof list.pendingItems) =>
         entries.map(({ id, name, estimateMinor }) =>
           [id, safeTerminalText(name), estimateMinor && money(estimateMinor)].filter(Boolean).join(' · '),
@@ -66,7 +76,7 @@ export function formatShopping({
       return [
         `${list.id} · ${safeTerminalText(list.name)}${list.archived ? ' (archived)' : ''}`,
         `${safeTerminalText(list.accountName)} · ${safeTerminalText(list.category)}`,
-        `Estimated ${money(list.estimateMinor)} · ${budget}${comparison}`,
+        hasPending ? `Estimated ${money(list.estimateMinor)} · ${budget}${comparison}` : budget,
         ...items(list.pendingItems),
         ...list.purchases.flatMap(({ movement: { id, movement }, items: purchased }) => [
           `Purchase · ${movement.date} · ${money(movement.amountMinor)} · ${id}`,

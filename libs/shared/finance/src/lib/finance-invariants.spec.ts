@@ -80,7 +80,7 @@ function reconcile(ledger: Ledger, month: string, start: string, end: string): v
   const inMonth = active.filter(({ movement }) => movement.date >= start && movement.date <= end);
   const beforeMonth = active.filter(({ movement }) => movement.date < start);
   const { accounts, totals } = summarize(ledger, month);
-  const budget = budgetsForPeriod(ledger, budgetPeriodContaining('monthly', start));
+  const budget = budgetsForPeriod(ledger, budgetPeriodContaining('monthly', start), end);
   const movementTotals = movementBalances(ledger, { month });
 
   expect(accounts).toEqual(accountBalances(ledger, end));
@@ -200,8 +200,8 @@ it('edits and voids only one movement and its dependent balances and budgets', (
   ]) {
     reconcile(edited, month, `${month}-01`, end);
     expect(summarize(voided, month)).toEqual(summarize(base, month));
-    expect(budgetsForPeriod(voided, budgetPeriodContaining('monthly', end))).toEqual(
-      budgetsForPeriod(base, budgetPeriodContaining('monthly', end)),
+    expect(budgetsForPeriod(voided, budgetPeriodContaining('monthly', end), end)).toEqual(
+      budgetsForPeriod(base, budgetPeriodContaining('monthly', end), end),
     );
   }
 

@@ -5638,6 +5638,13 @@
           <context context-type="linenumber">81,83</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="shoppingOverBudget" datatype="html">
+        <source> Over budget by <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency }}"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/shopping/shopping.html</context>
+          <context context-type="linenumber">90,91</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="shoppingAvailable" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}"/> available in this budget </source>
         <context-group purpose="location">

@@ -65,7 +65,7 @@ function availableByCurrency(ledger: Ledger, today: string): DailySummary['avail
   for (const kind of budgetPeriodKind.options) {
     const period = budgetPeriodContaining(kind, today);
 
-    for (const line of budgetsForPeriod(ledger, period)) {
+    for (const line of budgetsForPeriod(ledger, period, today)) {
       if (line.archived) {
         continue;
       }

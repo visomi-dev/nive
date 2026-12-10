@@ -26,7 +26,7 @@ type BudgetSlot = {
   outgoing?: CarryoverProposal;
 };
 
-function budgetSlots(ledger: Ledger): BudgetSlot[] {
+function budgetSlots(ledger: Ledger, today: string): BudgetSlot[] {
   const slots = new Map<string, BudgetSlot>();
   const slot = (accountId: string, category: string, period: BudgetPeriod) => {
     const key = JSON.stringify([accountId, category, period.kind, period.start]);
@@ -58,7 +58,7 @@ function budgetSlots(ledger: Ledger): BudgetSlot[] {
   }
 
   for (const { movement, category, voided } of ledger.movements) {
-    if (voided || movement.kind !== 'expense' || !category) {
+    if (voided || movement.kind !== 'expense' || !category || movement.date > today) {
       continue;
     }
 
@@ -74,16 +74,17 @@ function budgetSlots(ledger: Ledger): BudgetSlot[] {
   return [...slots.values()];
 }
 
-function budgetDetails(ledger: Ledger, slot: BudgetSlot) {
-  const { accountId, category, period, budget, incoming } = slot;
+function budgetDetails(ledger: Ledger, slot: BudgetSlot, today: string) {
+  const { accountId, category, period, budget, incoming, outgoing } = slot;
   const account = ledger.accounts.find(({ id }) => id === accountId);
 
   if (!account) {
     return undefined;
   }
 
+  const end = budget || incoming || outgoing || period.end <= today ? period.end : today;
   const expenses = categoryExpenses(ledger, accountId, category)
-    .filter(({ movement: { date } }) => date >= period.start && date <= period.end)
+    .filter(({ movement: { date } }) => date >= period.start && date <= end)
     .map(({ id, movement }) => ({ id, date: movement.date, amountMinor: movement.amountMinor }));
   const planned = BigInt(budget?.limitMinor ?? '0');
   const carryover = BigInt(incoming?.availableMinor ?? '0');
@@ -105,11 +106,11 @@ function budgetDetails(ledger: Ledger, slot: BudgetSlot) {
   };
 }
 
-export function budgetsForPeriod(ledger: Ledger, period: BudgetPeriod) {
-  return budgetSlots(ledger)
+export function budgetsForPeriod(ledger: Ledger, period: BudgetPeriod, today: string) {
+  return budgetSlots(ledger, today)
     .filter((slot) => slot.period.kind === period.kind && slot.period.start === period.start)
     .flatMap((slot) => {
-      const details = budgetDetails(ledger, slot);
+      const details = budgetDetails(ledger, slot, today);
 
       return details ? [{ ...slot, ...details.amounts, archived: details.archived }] : [];
     });
@@ -137,7 +138,7 @@ async function pendingCarryovers(ledger: Ledger, today: string, onlyChain?: stri
   // An unresolved predecessor can change the next period's balance. Review each chain oldest first.
   const first = new Map<string, { slot: BudgetSlot; details: NonNullable<ReturnType<typeof budgetDetails>> }>();
 
-  for (const slot of budgetSlots(ledger)) {
+  for (const slot of budgetSlots(ledger, today)) {
     if (slot.outgoing || slot.period.end >= today) {
       continue;
     }
@@ -150,7 +151,7 @@ async function pendingCarryovers(ledger: Ledger, today: string, onlyChain?: stri
       slot.period.start > (closedThrough.get(key) ?? '') &&
       (!previous || slot.period.start < previous.slot.period.start)
     ) {
-      const details = budgetDetails(ledger, slot);
+      const details = budgetDetails(ledger, slot, today);
 
       if (
         details &&
