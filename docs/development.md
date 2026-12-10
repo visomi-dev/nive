@@ -21,21 +21,38 @@ Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-site`,
 `web-realtime` and `personal-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
+## Database migrations
+
 Drizzle configuration lives at `libs/backend/db/drizzle.config.ts`, alongside
 `src/`. Domain schemas and migrations live in
-`libs/backend/db/src/lib/`. Use the database project's explicit
-commands from the workspace root:
+`libs/backend/db/src/lib/`. Generate migrations from the workspace root:
 
 ```sh
 pnpm nx run backend-db:db-generate -- --name describe-schema-change
-pnpm nx run backend-db:db-migrate
 ```
 
-Supply `DATABASE_URL` for the intended local Compose database when migrating from
-the host. API integration and E2E suites create their own PostgreSQL projects
-and apply the same migration history. Application imports and startup do
-not run migrations. See the [API guide](../apps/web/api/README.md) for configuration
-and resource ownership.
+With the [Compose settings](#container-database-initialization) in place, use
+the initializer to migrate the checkout's PostgreSQL service. The final command
+clears `APP_DATABASE_URL` to select that service's database.
+
+```sh
+pnpm dev:compose up -d postgres
+pnpm dev:compose build database-init
+APP_DATABASE_URL= pnpm dev:compose run --rm database-init
+```
+
+To migrate from the host, verify the target and set `MIGRATION_DATABASE_URL` to
+its connection URL in your private shell. The command requires that value and
+disables Nx dotenv loading.
+
+```sh
+DATABASE_URL="${MIGRATION_DATABASE_URL:?Select the database to migrate}" \
+  NX_LOAD_DOT_ENV_FILES=false pnpm nx run backend-db:db-migrate
+```
+
+API integration and E2E suites create their own PostgreSQL projects and apply
+the same migration history. Application imports and startup do not run migrations.
+See the [API guide](../apps/web/api/README.md) for configuration and resource ownership.
 
 ## Local agent tooling
 
@@ -102,10 +119,12 @@ It installs one auth chain in the host and uses inherited mode for the mounted A
 Its shutdown uses the same three-second HTTP drain, one-second telemetry flush
 budget and five-second total deadline as the standalone API.
 
-The container runtime defaults to `web-gateway`. Its build includes the API,
-Angular application, Astro website and realtime adapter. Use `APP_NAME=web-api`
-for the standalone API or `APP_NAME=web-realtime` for the split realtime
-executable with its required broker configuration. The local Compose launcher
+`APP_NAME` selects the Nx project built into the runtime image and the image's
+entrypoint. It defaults to `web-gateway`, which includes the API, Angular application, Astro website
+and realtime adapter. Select `web-api` for the standalone API or `web-realtime`
+for the split realtime executable. To run the split service, use a launcher or
+Compose overlay that passes both `DATABASE_URL` and `REALTIME_REDIS_URL`, with
+the same database and auth settings as the API. The local Compose launcher
 supplies the published port and matching `AUTH_ORIGIN`.
 
 ## Template formatting and editor linting
@@ -210,8 +229,9 @@ database connection to the published local PostgreSQL port and the credentials
 used by Compose. Set `DATABASE_URL` explicitly for a different Compose database.
 An explicitly empty `DATABASE_URL` allows a preview with authentication disabled.
 
-If a Compose application is running, stop it to release the public port. Start
-only dependencies and apply migrations when needed:
+For Vault onboarding, configure the [private bucket](#private-bucket-for-local-vault)
+before starting the host gateway. If a Compose application is running, stop it
+to release the public port. Start only dependencies and apply migrations when needed:
 
 ```sh
 pnpm dev:compose stop app
@@ -220,15 +240,33 @@ pnpm dev:compose run --rm database-init
 pnpm dev
 ```
 
-For object-backed Vault, start the optional bucket with
-`pnpm dev:compose up -d minio minio-init` and set the host gateway's
-[private S3 configuration](configuration.md#compose-and-verification-inputs).
-The [MVP restore drill](mvp-verification.md#local-restore-drill) uses the
-pinned SeaweedFS fixture that the integration suites use.
-
 If the checkout database is already running and migrated, run `pnpm dev` directly.
 Stop development with Ctrl+C. Use the `serve` targets and their matching service
 ports when working on one application.
+
+#### Private bucket for local Vault
+
+Vault initialization requires a private S3-compatible bucket. Before starting
+the host gateway, create the bucket or select an existing private development
+bucket. To create one with local Compose, run the MinIO initializer and wait for
+it to exit successfully.
+
+```sh
+pnpm dev:compose up -d minio
+pnpm dev:compose run --rm minio-init
+```
+
+Set all four `PRIVATE_S3_*` settings in your private shell or the gateway's
+private root `.env`.
+For Compose MinIO, use `http://127.0.0.1` with the port from
+`pnpm --silent ports minio` as `PRIVATE_S3_ENDPOINT`. Set `PRIVATE_S3_BUCKET`
+to the bucket initialized by `minio-init` (`visomi-opaque-sync` by default, or
+your `OPAQUE_SYNC_S3_BUCKET` value). Match `PRIVATE_S3_ACCESS_KEY` and
+`PRIVATE_S3_SECRET_KEY` to the MinIO credentials. If the MinIO image is
+unavailable, use the endpoint, bucket name and scoped credentials for an
+existing private development bucket. Start or restart `pnpm dev` after
+setting these values. See the [S3 settings](configuration.md#application-settings)
+for the required permissions.
 
 ### Gateway inside Podman
 
@@ -352,17 +390,10 @@ fixtures are inserted. If a capability later needs reference data, its idempoten
 seed belongs in this explicit initialization workflow after migrations, with a
 failure preventing application startup.
 
-To apply pending migrations explicitly against an existing local database:
-
-```sh
-pnpm dev:compose build database-init
-pnpm dev:compose run --rm database-init
-```
-
-Migration history makes successful reruns safe. Restarting the API alone does not
-apply new migrations; rebuilding the initializer and running it is an explicit
-step when schema changes. Coordinate schema changes with existing application
-instances: the startup dependency does not stop an already running API. Do not
+Use the [Compose initializer commands](#database-migrations) to apply pending
+migrations explicitly. Migration history makes successful reruns safe. Restarting
+the API alone does not apply new migrations. Coordinate schema changes with
+existing application instances: the startup dependency does not stop an already running API. Do not
 delete volumes to rerun initialization or point test runs at developer data.
 
 ## Compose-backed tests

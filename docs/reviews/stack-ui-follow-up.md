@@ -131,7 +131,7 @@ upstream review custody ·
 upstream review lifecycle ·
 upstream review product composition
 
-The [rendered browser journey](../../apps/web/app-e2e/auth/persistence.auth.spec.ts)
+The [rendered browser journey at the historical revision](https://github.com/visomi-dev/nive/blob/98bdd7bff6f7b54f6fea805b51d7bde24884a79a/apps/web/app-e2e/auth/persistence.auth.spec.ts)
 uses the actual authenticated app in independent Chromium profiles. It covers
 email OTP sign-in, PIN initialization on the first device, an emulated PRF
 credential and simulated cancellation on the second, rejection of each

@@ -12,8 +12,10 @@ import { agentAvailable, callVault } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
 const usage = [
-  'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
-  'nive household status|link|unlock|lock [--scope <id>] [--for <15m|8h>]',
+  'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
+  'nive household status|link|lock [--scope <id>]',
+  'nive household unlock [--scope <id>] [--for <duration>]',
+  'Unlock duration: whole minutes (1m–480m) or whole hours (1h–8h).',
   householdUsage,
   financeUsage,
 ].join('\n');

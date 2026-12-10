@@ -15,7 +15,9 @@ nive() { node "$nive_root/dist/apps/personal-runtime/cli.mjs" "$@"; }
 export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"
 ```
 
-For local development, use the [gateway Compose setup](development.md#gateway-inside-podman).
+For local development, run the [gateway on the host](development.md#gateway-on-the-host)
+and configure its [private Vault bucket](development.md#private-bucket-for-local-vault)
+before initializing a vault.
 Use the same origin as the browser and `AUTH_ORIGIN`. Set `NIVE_WEB_ORIGIN` to
 the HTTPS origin when connecting to a hosted Nive. Run `nive` without arguments
 to print usage to stderr and exit with status 1. Use `nive --help` or `nive -h`
@@ -58,8 +60,9 @@ client if you use one, and run `nive login --email you@example.com`. Paste the p
 link into Nive, then enter the six-digit code from the terminal. Nive may ask you to confirm
 your identity again. When the agent signs in, setup advances.
 
-Run `nive init` and save your recovery file. If you already have a browser-created vault, run
-`nive join` and approve the runtime from an unlocked browser through **Link a device → Review request**.
+With the gateway's private bucket configured, [initialize the vault and save your recovery file](#initialize-or-join-a-vault).
+If you already have a browser-created vault, run `nive join` and approve the runtime
+from an unlocked browser through **Link a device → Review request**.
 If the runtime is already linked, unlock it and run `nive accounts list` to confirm the connection.
 
 To link this browser, request pairing in setup, run `nive pair --request <requestId>` in the
@@ -104,12 +107,20 @@ stale credential.
 
 ## Initialize or join a vault
 
-- Run `nive init` to create the vault and its empty personal ledger. Enter a new six-digit PIN
-  twice in the terminal. Choose a recovery file location or accept `./nive-recovery-key.txt`.
-  Use `--recovery /path/to/key.txt` to specify the location on the command line. The command
-  writes a mode `0600` v3 recovery file with the header `# Nive recovery key`. Copy it somewhere
-  safe outside the device, then type `saved` to publish the signed enrollment. An existing vault
-  requires `nive join`.
+Before creating a vault, confirm the gateway has a
+[private S3 bucket configured](development.md#private-bucket-for-local-vault).
+Choose a private directory outside the checkout and pass an absolute recovery
+file path. Use this example if `$HOME/.nive-recovery` is outside the checkout:
+
+```sh
+install -d -m 700 "$HOME/.nive-recovery"
+nive init --recovery "$HOME/.nive-recovery/nive-recovery-key.txt"
+```
+
+Enter a new six-digit PIN twice in the terminal. The command writes a mode
+`0600` v3 recovery file with the header `# Nive recovery key`. Copy it to safe
+storage outside the device, then type `saved` to publish the signed enrollment.
+
 - Run `nive join` to enroll the runtime in an existing vault. Enter a new local PIN twice.
   On an already enrolled browser, unlock the vault and open **Link a device → Review request**.
   Enter the eight-digit code printed in the terminal and approve the new member.
@@ -130,7 +141,8 @@ nive lock
 
 The CLI reads the PIN through the terminal with echo suppressed. The MCP tool never asks for a
 PIN. The agent locks after 15 minutes of idle time by default. `--for` accepts whole minutes
-or hours up to eight hours. Vault use renews the idle window. Realtime events do not renew it.
+from `1m` through `480m` or whole hours from `1h` through `8h`. Vault use renews
+the idle window. Realtime events do not renew it.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
 One process owns the unlocked vaults per runtime directory. The CLI and MCP talk to its Unix socket
@@ -235,8 +247,9 @@ its own approval and an empty ledger.
 
 ## Daily finance and reviewed changes
 
-The runtime must be signed in, enrolled and unlocked. Use `nive login`, `nive init` or
-`nive join`, and `nive unlock` as needed. The socket checks membership before reading or
+The runtime must be signed in, enrolled and unlocked. Use `nive login`,
+[initialize or join the vault](#initialize-or-join-a-vault), and run `nive unlock`
+as needed. The socket checks membership before reading or
 writing. Successful writes go through the signed sync outbox and appear in the browser after
 vault sync. The browser labels archived accounts and void transactions. Both remain in
 history, and void transactions contribute zero to balances and spending.
