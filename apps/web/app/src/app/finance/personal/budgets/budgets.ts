@@ -1,9 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   LOCALE_ID,
-  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
@@ -37,8 +35,9 @@ import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
+import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, localDate } from '../ledger-view';
+import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
 
 type BudgetRow = ReturnType<typeof budgetsForPeriod>[number];
 const emptyDraft = { accountId: '', category: '', amount: '' };
@@ -54,12 +53,11 @@ export class Budgets {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly today = inject(LedgerDay).today;
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
   private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
-  private readonly today = signal(localDate());
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
   private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
@@ -78,18 +76,19 @@ export class Budgets {
   private readonly initialKind = this.savedPeriodKind();
 
   protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
+  protected readonly formTarget = signal<{ period: BudgetPeriod; editing: boolean } | null>(null);
   protected readonly draft = signal(emptyDraft);
-  protected readonly editing = signal(false);
   protected readonly feedback = signal('');
   protected readonly error = signal('');
   protected readonly amountError = signal('');
   protected readonly categoryError = signal('');
 
+  protected readonly editing = computed(() => this.formTarget()?.editing ?? false);
   protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
   protected readonly rows = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger ? budgetsForPeriod(ledger, this.period()) : [];
+    return ledger ? budgetsForPeriod(ledger, this.period(), this.today()) : [];
   });
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
@@ -111,7 +110,6 @@ export class Budgets {
   protected readonly spending = categorySpending;
 
   protected chooseKind(value: string): void {
-    this.today.set(localDate());
     this.kind.set(budgetPeriodKind.parse(value));
     this.resetForm();
   }
@@ -125,7 +123,7 @@ export class Budgets {
 
   protected edit(row: BudgetRow): void {
     this.resetForm();
-    this.editing.set(true);
+    this.formTarget.set({ period: row.period, editing: true });
     this.draft.set({
       accountId: row.accountId,
       category: row.category,
@@ -135,12 +133,13 @@ export class Budgets {
     this.focusTarget.set('amount');
   }
 
-  protected cancelEdit(): void {
+  protected cancel(): void {
     this.resetForm();
     this.focusTarget.set('heading');
   }
 
   protected setDraft(field: keyof typeof emptyDraft, value: string): void {
+    this.formTarget.update((target) => target ?? { period: this.period(), editing: false });
     this.draft.update((draft) => ({ ...draft, [field]: value }));
 
     if (field === 'amount') {
@@ -156,14 +155,15 @@ export class Budgets {
     const ledger = this.store.ledger();
     const draft = this.draft();
     const account = this.accounts().find(({ id }) => id === draft.accountId);
+    const target = this.formTarget();
 
-    if (!ledger || !account || !this.canWrite()) {
+    if (!ledger || !account || !target || !this.canWrite()) {
       return;
     }
 
     this.clearMessages();
     const category = ledgerLabel.safeParse(draft.category);
-    const period = this.period();
+    const { period, editing } = target;
 
     if (!category.success) {
       this.categoryError.set($localize`:@@budgetCategoryRequired:Enter a budget category.`);
@@ -191,8 +191,12 @@ export class Budgets {
       return;
     }
 
-    const existing = this.rows().find((row) => row.accountId === account.id && row.category === category.data);
-    const wasEditing = this.editing();
+    const existing = ledger.budgets.find(
+      (budget) =>
+        budget.accountId === account.id &&
+        budget.category === category.data &&
+        budgetLinePeriod(budget).start === period.start,
+    );
 
     try {
       const saved = await this.changes.save({
@@ -203,7 +207,7 @@ export class Budgets {
           periodKind: period.kind,
           periodStart: period.start,
           limitMinor,
-          basisMonths: existing?.budget?.basisMonths ?? [],
+          basisMonths: existing?.basisMonths ?? [],
         },
       });
 
@@ -211,7 +215,7 @@ export class Budgets {
         this.resetForm();
         this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
 
-        if (wasEditing) {
+        if (editing) {
           this.focusTarget.set('heading');
         }
       }
@@ -301,25 +305,10 @@ export class Budgets {
   }
 
   private resetForm(): void {
-    this.editing.set(false);
+    this.formTarget.set(null);
     this.draft.set(emptyDraft);
     this.clearMessages();
   }
-
-  private readonly trackLocalDay = afterNextRender(() => {
-    let timer: number;
-    const updateDay = () => {
-      const now = new Date();
-      const midnight = new Date(now);
-
-      this.today.set(localDate(now));
-      midnight.setHours(24, 0, 0, 0);
-      timer = window.setTimeout(updateDay, midnight.getTime() - now.getTime());
-    };
-
-    updateDay();
-    this.destroyRef.onDestroy(() => window.clearTimeout(timer));
-  });
 
   private readonly focusControl = afterRenderEffect({
     write: () => {

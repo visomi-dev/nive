@@ -237,12 +237,13 @@ export class VaultLedger {
           },
         });
       case 'budgets': {
-        const date = query.month ? `${query.month}-01` : (query.date ?? localCalendarDate(new Date()));
+        const today = localCalendarDate(new Date());
+        const date = query.month ? `${query.month}-01` : (query.date ?? today);
         const period = budgetPeriodContaining(query.periodKind ?? 'monthly', date);
 
         return financeReply.parse({
           status: 'ok',
-          data: { period, budgets: budgetsForPeriod(ledger, period) },
+          data: { period, budgets: budgetsForPeriod(ledger, period, today) },
         });
       }
       case 'carryovers': {

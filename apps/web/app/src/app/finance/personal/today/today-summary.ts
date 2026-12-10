@@ -4,8 +4,9 @@ import { dailySummary } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Card, Heading, Link, Text } from '../../../ui';
+import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, localDate, movementName } from '../ledger-view';
+import { LedgerDate, LedgerMoney, movementName } from '../ledger-view';
 
 @Component({
   selector: 'app-today-summary',
@@ -16,11 +17,16 @@ import { LedgerDate, LedgerMoney, localDate, movementName } from '../ledger-view
 export class TodaySummary {
   private readonly store = inject(LedgerStore);
   private readonly workspace = inject(VaultWorkspace);
+  private readonly today = inject(LedgerDay).today;
 
   protected readonly pendingBackup = this.workspace.privateResource.pending;
   protected readonly movementName = movementName;
   protected readonly summary = resource({
-    params: () => this.store.ledger() ?? undefined,
-    loader: ({ params }) => dailySummary(params, localDate()),
+    params: () => {
+      const ledger = this.store.ledger();
+
+      return ledger ? { ledger, today: this.today() } : undefined;
+    },
+    loader: ({ params }) => dailySummary(params.ledger, params.today),
   });
 }

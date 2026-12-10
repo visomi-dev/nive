@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { Router } from '@angular/router';
-import { accountBalances, ledgerMovement, listMovements, type FinanceOperation, type Ledger } from '@nive/finance';
+import { ledgerMovement, listMovements, movementBalances, type FinanceOperation, type Ledger } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import type { SharedExpenseDraft } from '../../../household/ledger/shared-expense-draft';
@@ -88,29 +88,7 @@ export class Movements {
   protected readonly totals = computed(() => {
     const ledger = this.ledger();
 
-    if (!ledger?.accounts.length) {
-      return [];
-    }
-
-    const month = this.month();
-    const opening = month ? ledger.movements.filter(({ movement }) => movement.date.slice(0, 7) < month) : [];
-    const through = month
-      ? ledger.movements.filter(({ movement }) => movement.date.slice(0, 7) <= month)
-      : ledger.movements;
-    const openingBalances = accountBalances({ ...ledger, movements: opening });
-    const endingBalances = accountBalances({ ...ledger, movements: through });
-    const accounts = ledger.accounts.map((account) => ({ ...account, openingMinor: '0' }));
-    const matched = this.filtered() ? accountBalances({ ...ledger, accounts, movements: this.rowsInView() }) : [];
-    const selectedAccount = this.selection().accountId;
-
-    return endingBalances
-      .map((account, index) => ({
-        ...account,
-        opening: openingBalances[index].balanceMinor,
-        change: (BigInt(account.balanceMinor) - BigInt(openingBalances[index].balanceMinor)).toString(),
-        matched: matched[index]?.balanceMinor,
-      }))
-      .filter(({ id }) => !selectedAccount || id === selectedAccount);
+    return ledger ? movementBalances(ledger, { ...this.selection(), month: this.month() || undefined }) : [];
   });
 
   protected readonly movementName = movementName;
