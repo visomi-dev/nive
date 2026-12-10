@@ -1,14 +1,13 @@
 # Development
 
-Work from the current Visomi Stack repository root. The previous stack and Nive
-are references; commands and completion claims from those repositories must be
-checked against this workspace before reuse.
+Run workspace commands from the Nive repository root. Start with the
+[locked installation](../README.md#install).
 
 ## Toolchain and project discovery
 
 Use `.node-version` for Node, `package.json#devEngines` for runtime and package
 manager requirements, `package.json` for declared dependencies, and `pnpm-lock.yaml`
-for resolved versions. See the [README](../README.md#local-development) for setup.
+for resolved versions. See the [README](../README.md#install) for setup.
 
 Run Nx through pnpm. Inspect the resolved project configuration, including targets
 inferred by plugins, before choosing commands:
@@ -18,29 +17,42 @@ NX_DAEMON=false pnpm nx show projects --json
 NX_DAEMON=false pnpm nx show project web-api --json
 ```
 
-The web applications are `web-api`, `web-gateway`, `web-app`, and `web-site`, with
-supporting libraries and test projects listed by `nx show projects`. Use these
-Nx project names rather than the legacy name `api` or directory names such as
-`app` and `site`.
-Template initialization, doctor and smoke scripts from the previous stack are not
-available here. Check command help before using unfamiliar
-flags. Agents should follow the Nx skill guidance in [AGENTS.md](../AGENTS.md).
+Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-site`,
+`web-realtime` and `personal-runtime`. Follow the Nx skill guidance in
+[AGENTS.md](../AGENTS.md).
+
+## Database migrations
 
 Drizzle configuration lives at `libs/backend/db/drizzle.config.ts`, alongside
 `src/`. Domain schemas and migrations live in
-`libs/backend/db/src/lib/`. Use the database project's explicit
-commands from the workspace root:
+`libs/backend/db/src/lib/`. Generate migrations from the workspace root:
 
 ```sh
 pnpm nx run backend-db:db-generate -- --name describe-schema-change
-DATABASE_URL=postgresql://localhost/visomi_stack_dev pnpm nx run backend-db:db-migrate
 ```
 
-The example database must be created separately. Do not use a developer database
-for tests: the API integration and E2E suites create isolated PostgreSQL clusters
-and apply this same shared migration history. Application imports and startup do
-not run migrations. See the [API guide](../apps/web/api/README.md) for configuration
-and resource ownership.
+With the [Compose settings](#container-database-initialization) in place, use
+the initializer to migrate the checkout's PostgreSQL service. The final command
+clears `APP_DATABASE_URL` to select that service's database.
+
+```sh
+pnpm dev:compose up -d postgres
+pnpm dev:compose build database-init
+APP_DATABASE_URL= pnpm dev:compose run --rm database-init
+```
+
+To migrate from the host, verify the target and set `MIGRATION_DATABASE_URL` to
+its connection URL in your private shell. The command requires that value and
+disables Nx dotenv loading.
+
+```sh
+DATABASE_URL="${MIGRATION_DATABASE_URL:?Select the database to migrate}" \
+  NX_LOAD_DOT_ENV_FILES=false pnpm nx run backend-db:db-migrate
+```
+
+API integration and E2E suites create their own PostgreSQL projects and apply
+the same migration history. Application imports and startup do not run migrations.
+See the [API guide](../apps/web/api/README.md) for configuration and resource ownership.
 
 ## Local agent tooling
 
@@ -98,8 +110,8 @@ independent of the working directory. Explicit overrides must point to these
 compiled application exports; relative overrides resolve from the working directory.
 
 The gateway emits ESM with matching package metadata; the API retains CommonJS.
-Deploy all four complete output directories as siblings with their runtime
-dependencies. `node dist/apps/web/gateway/main.js` owns the public listener.
+Keep the complete gateway, API, Astro, Angular and realtime outputs as siblings
+with their runtime dependencies. `node dist/apps/web/gateway/main.js` owns the public listener.
 Importing either `app.js` only exposes a factory, without listening, connecting
 to PostgreSQL or initializing telemetry. The gateway uses the API's existing
 database/auth environment settings, with `AUTH_ORIGIN` matching its public origin.
@@ -107,10 +119,12 @@ It installs one auth chain in the host and uses inherited mode for the mounted A
 Its shutdown uses the same three-second HTTP drain, one-second telemetry flush
 budget and five-second total deadline as the standalone API.
 
-The container runtime defaults to `web-gateway`. Its build includes the API,
-Angular application, and Astro website, and the runtime starts the gateway's
-`main.js` with all four compiled outputs. Set `APP_NAME=web-api` only when running
-the standalone API, which serves its greeting at `/`. The local Compose launcher
+`APP_NAME` selects the Nx project built into the runtime image and the image's
+entrypoint. It defaults to `web-gateway`, which includes the API, Angular application, Astro website
+and realtime adapter. Select `web-api` for the standalone API or `web-realtime`
+for the split realtime executable. To run the split service, use a launcher or
+Compose overlay that passes both `DATABASE_URL` and `REALTIME_REDIS_URL`, with
+the same database and auth settings as the API. The local Compose launcher
 supplies the published port and matching `AUTH_ORIGIN`.
 
 ## Template formatting and editor linting
@@ -212,15 +226,16 @@ Use Node and pnpm from this workspace. Keep a private root `.env` with a unique
 `SESSION_SECRET`; `.env.example` documents the local defaults. The supervisor
 loads `.env` without overriding existing process variables. It defaults the
 database connection to the published local PostgreSQL port and the credentials
-used by Compose; set `DATABASE_URL` explicitly for a native or different database.
+used by Compose. Set `DATABASE_URL` explicitly for a different Compose database.
 An explicitly empty `DATABASE_URL` allows a preview with authentication disabled.
 
-If a Compose application is running, stop it to release the public port. Start
-only dependencies and apply migrations when needed:
+For Vault onboarding, configure the [private bucket](#private-bucket-for-local-vault)
+before starting the host gateway. If a Compose application is running, stop it
+to release the public port. Start only dependencies and apply migrations when needed:
 
 ```sh
 pnpm dev:compose stop app
-pnpm dev:compose up -d postgres redis minio minio-init
+pnpm dev:compose up -d postgres
 pnpm dev:compose run --rm database-init
 pnpm dev
 ```
@@ -228,6 +243,30 @@ pnpm dev
 If the checkout database is already running and migrated, run `pnpm dev` directly.
 Stop development with Ctrl+C. Use the `serve` targets and their matching service
 ports when working on one application.
+
+#### Private bucket for local Vault
+
+Vault initialization requires a private S3-compatible bucket. Before starting
+the host gateway, create the bucket or select an existing private development
+bucket. To create one with local Compose, run the MinIO initializer and wait for
+it to exit successfully.
+
+```sh
+pnpm dev:compose up -d minio
+pnpm dev:compose run --rm minio-init
+```
+
+Set all four `PRIVATE_S3_*` settings in your private shell or the gateway's
+private root `.env`.
+For Compose MinIO, use `http://127.0.0.1` with the port from
+`pnpm --silent ports minio` as `PRIVATE_S3_ENDPOINT`. Set `PRIVATE_S3_BUCKET`
+to the bucket initialized by `minio-init` (`visomi-opaque-sync` by default, or
+your `OPAQUE_SYNC_S3_BUCKET` value). Match `PRIVATE_S3_ACCESS_KEY` and
+`PRIVATE_S3_SECRET_KEY` to the MinIO credentials. If the MinIO image is
+unavailable, use the endpoint, bucket name and scoped credentials for an
+existing private development bucket. Start or restart `pnpm dev` after
+setting these values. See the [S3 settings](configuration.md#application-settings)
+for the required permissions.
 
 ### Gateway inside Podman
 
@@ -299,9 +338,10 @@ pnpm dev:compose up --build app
 Compose starts PostgreSQL, waits for its health check, then runs the one-shot
 `database-init` service. It executes `node libs/backend/db/tools/migrate.mjs` and
 exits. `app` requires `service_completed_successfully`; a failed migration blocks
-its startup. Redis and MinIO remain available as separate services but are not
-dependencies of the current API. Use `up app` for this slice; starting every
-service also includes those legacy integrations.
+its startup. For account access, `up app` only needs PostgreSQL. For local
+object-backed Vault, configure the host gateway with the private bucket settings
+in [Configuration and secrets](#configuration-and-secrets). The base Compose
+app does not pass through the private S3 settings.
 
 Use a Compose provider with support for these dependency conditions. `podman-compose`
 providers, including 1.6.0, can fail to start the application after the one-shot
@@ -350,17 +390,10 @@ fixtures are inserted. If a capability later needs reference data, its idempoten
 seed belongs in this explicit initialization workflow after migrations, with a
 failure preventing application startup.
 
-To apply pending migrations explicitly against an existing local database:
-
-```sh
-pnpm dev:compose build database-init
-pnpm dev:compose run --rm database-init
-```
-
-Migration history makes successful reruns safe. Restarting the API alone does not
-apply new migrations; rebuilding the initializer and running it is an explicit
-step when schema changes. Coordinate schema changes with existing application
-instances: the startup dependency does not stop an already running API. Do not
+Use the [Compose initializer commands](#database-migrations) to apply pending
+migrations explicitly. Migration history makes successful reruns safe. Restarting
+the API alone does not apply new migrations. Coordinate schema changes with
+existing application instances: the startup dependency does not stop an already running API. Do not
 delete volumes to rerun initialization or point test runs at developer data.
 
 ## Compose-backed tests
@@ -372,7 +405,7 @@ local Compose, with an independent project, volume, credentials and random
 loopback database port for each run. These disposable databases use asynchronous
 commit to avoid waiting on host disk flushes in every test transaction. Native
 PostgreSQL and Redis are unnecessary.
-The default suites skip Redis and the inherited MinIO service. The Vault object backup API and authenticated browser fixtures start a dedicated SeaweedFS service in their disposable Compose project.
+The default suites skip Redis and the development MinIO service. The Vault object backup API and authenticated browser fixtures start a dedicated SeaweedFS service in their disposable Compose project.
 
 Tests default to `podman compose` locally. Use `PODMAN_COMPOSE_PROVIDER` to choose
 its provider. Hosted CI sets `TEST_COMPOSE_CLI=docker`. The E2E wrapper explicitly
@@ -396,8 +429,9 @@ fixture images. Add `--force` to include running test projects with no live owne
 
 ## Verification
 
-Choose checks relevant to the change and report the command, result, and any
-remaining limitation. Focused checks for the API boundary and shared infrastructure are:
+Use the [MVP verification checklist](mvp-verification.md) for the full clean-clone
+sequence and the synthetic evidence each suite supplies. Focused checks for the
+API boundary and shared infrastructure are:
 
 ```sh
 NX_DAEMON=false pnpm nx run-many -t lint typecheck typecheck-tests test build -p web-api web-gateway web-backend-shared backend-shared dev-testing
@@ -500,33 +534,13 @@ The hooks use the Node version in `.node-version` when fnm is available. Otherwi
 they use the Node and pnpm available on `PATH`. The API owns its Playwright E2E
 configuration and directory; no separate E2E project is needed.
 
-## Configuration and data hygiene
+## Configuration and secrets
 
-The current API uses `HOST` and `PORT` from its process environment for networking;
-standalone startup validates the port. `NODE_ENV` maps to the controlled labels
-`development`, `test`, `production`, or `unknown` for telemetry. It does not load `.env`. PostgreSQL authentication requires `DATABASE_URL`,
-`AUTH_ORIGIN`, `AUTH_RP_ID` and `SESSION_SECRET`; migration and trust-proxy settings
-are explicit. See the [API guide](../apps/web/api/README.md) for configuration and isolated tests.
-Container configuration describes additional variables for integrations that
-have not been implemented.
-
-Keep credentials, private environment values, customer data, and reference-project
-resource identifiers out of source, documentation, examples, logs, and reports.
-The current `.gitignore` does not exclude `.env` files; check ignore rules and
-staged paths before creating any private configuration. Public metadata must
-contain only values safe to expose to a browser.
-
-When an integration is added, document only its implemented configuration: variable
-names, purpose, defaults, validation, and public/private boundary. Use synthetic
-examples and report diagnostic field names or safe error codes instead of values.
-
-Use the shared telemetry facade rather than raw logger objects or SDK spans in
-feature code. Add operational names and fields deliberately to its allowlist;
-never pass request objects, payloads, raw errors, or customer identifiers to a sink.
-Keep a job's technical context separate from its payload. External trace context
-and baggage are untrusted and are not accepted at the public HTTP boundary.
-See [observability ownership and privacy](architecture.md#observability-ownership-and-privacy)
-for the current contract and exporter limitations.
+The [environment inventory](configuration.md) lists the variables read by the
+executables and their adapters, the Compose inputs, and credential rotation
+requirements. `pnpm dev` and `pnpm dev:compose` load the private root `.env`
+without overriding exported values. Supply variables explicitly to built
+executables, migrations and CI.
 
 ## Maintenance
 
