@@ -57,6 +57,7 @@
   @for (list of lists(); track list.id) {
     @let edit = editor();
     @let hasPending = list.pendingItems.length > 0;
+    @let unpricedCount = list.unpricedCount;
     <article
       appUI="card"
       padding="sm"
@@ -79,7 +80,12 @@
         </p>
 
         <p appUI class="tabular-nums">
-          @if (hasPending) {
+          @if (unpricedCount) {
+            <span i18n="@@shoppingUnpriced">
+              {unpricedCount, plural, =1 {1 item has no estimate} other {{{ unpricedCount }} items have no estimate}}
+            </span>
+            ·
+          } @else if (hasPending) {
             <span i18n="@@shoppingEstimated">Estimated {{ list.estimateMinor | ledgerMoney: list.currency }}</span>
             ·
           }
@@ -95,7 +101,7 @@
               </span>
             }
 
-            @if (hasPending && list.estimateDifferenceMinor; as difference) {
+            @if (hasPending && !unpricedCount && list.estimateDifferenceMinor; as difference) {
               @if (difference.startsWith('-')) {
                 ·
                 <span i18n="@@shoppingUnder">

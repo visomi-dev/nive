@@ -2746,6 +2746,10 @@
         <source>Set a budget</source>
         <target>Crear un presupuesto</target>
       </trans-unit>
+      <trans-unit id="budgetFormPeriod" datatype="html">
+        <source> This budget covers <x id="INTERPOLATION" equiv-text="{{ target.start | ledgerDate }}"/> to <x id="INTERPOLATION_1" equiv-text="{{ target.end | ledgerDate }}"/>. </source>
+        <target>Este presupuesto abarca del <x id="INTERPOLATION" equiv-text="{{ target.start | ledgerDate }}"/> al <x id="INTERPOLATION_1" equiv-text="{{ target.end | ledgerDate }}"/>.</target>
+      </trans-unit>
       <trans-unit id="budgetAccount" datatype="html">
         <source>Budget account</source>
         <target>Cuenta del presupuesto</target>
@@ -2917,6 +2921,14 @@
       <trans-unit id="shoppingAccountArchived" datatype="html">
         <source>Account archived</source>
         <target>Cuenta archivada</target>
+      </trans-unit>
+      <trans-unit id="shoppingUnpriced" datatype="html">
+        <source> <x id="ICU" equiv-text="{unpricedCount, plural, =1 {1 item has no estimate} other {{{ unpricedCount }} items have no estimate}}" xid="385511271601676910"/> </source>
+        <target><x id="ICU" equiv-text="{unpricedCount, plural, =1 {1 item has no estimate} other {{{ unpricedCount }} items have no estimate}}" xid="385511271601676910"/></target>
+      </trans-unit>
+      <trans-unit id="2821029899139755490" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 item has no estimate} other {<x id="INTERPOLATION"/> items have no estimate}}</source>
+        <target>{VAR_PLURAL, plural, =1 {1 artículo sin precio estimado} other {<x id="INTERPOLATION"/> artículos sin precio estimado}}</target>
       </trans-unit>
       <trans-unit id="shoppingEstimated" datatype="html">
         <source>Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></source>

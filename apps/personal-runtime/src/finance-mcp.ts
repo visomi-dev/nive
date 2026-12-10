@@ -93,7 +93,7 @@ const tools = new Map(
       ({ requestId, budget }) => write(requestId, { kind: 'set_budget', budget }),
     ),
     nive_list_shopping: financeTool(
-      'Read personal shopping lists, pending items, budgets, purchases and local item suggestions. The estimateDifferenceMinor is the pending estimate minus signed budget availability. A positive result is the projected shortfall, including any existing deficit even with no pending items. A negative result is under budget, zero is at budget, and null means no budget. Optional prefix filters suggestions.',
+      'Read personal shopping lists, pending items, budgets, purchases and local item suggestions. The estimateDifferenceMinor is the subtotal for priced pending items only, minus signed budget availability. A positive result is the projected shortfall for that subtotal, including any existing deficit even with no pending items. A negative result means the subtotal is below availability, zero means it matches availability, and null means no budget. Optional prefix filters suggestions.',
       shoppingSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'shopping', ...selection } }),

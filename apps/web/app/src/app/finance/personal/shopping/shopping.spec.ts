@@ -80,10 +80,34 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   expect(input('shopping-item-name')).toBe(document.activeElement);
 
+  enter('shopping-item-name', 'Bookmark');
+
+  await submit('shopping-item-name');
+
+  expect(list.textContent).toContain('1 item has no estimate');
+  expect(list.textContent).toMatch(/MXN\s50\.00 available/);
+  expect(list.textContent).not.toMatch(/Estimated|Estimate (?:under|over)/);
+
+  button('Add item', list).click();
+
+  await fixture.whenStable();
+
   enter('shopping-item-name', 'Notebook');
   enter('shopping-item-estimate', '12');
 
   await submit('shopping-item-name');
+
+  expect(list.textContent).toContain('1 item has no estimate');
+  expect(list.textContent).not.toMatch(/Estimated|Estimate (?:under|over)/);
+
+  const bookmark = [...list.querySelectorAll('li')].find((item) => item.textContent?.includes('Bookmark'))!;
+  const removeBookmark = [...bookmark.querySelectorAll('button')].find((entry) =>
+    entry.textContent?.trimStart().startsWith('Remove'),
+  )!;
+
+  removeBookmark.click();
+
+  await fixture.whenStable();
 
   expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
   expect(list.textContent).toMatch(/Estimate under by MXN\s38\.00/);

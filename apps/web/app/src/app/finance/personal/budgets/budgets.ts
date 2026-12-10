@@ -58,7 +58,6 @@ export class Budgets {
   private readonly confirmation = viewChild.required(LedgerConfirmation);
 
   private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
-  private readonly editPeriod = signal<BudgetPeriod | null>(null);
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
   private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
@@ -77,13 +76,14 @@ export class Budgets {
   private readonly initialKind = this.savedPeriodKind();
 
   protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
+  protected readonly formTarget = signal<{ period: BudgetPeriod; editing: boolean } | null>(null);
   protected readonly draft = signal(emptyDraft);
   protected readonly feedback = signal('');
   protected readonly error = signal('');
   protected readonly amountError = signal('');
   protected readonly categoryError = signal('');
 
-  protected readonly editing = computed(() => this.editPeriod() !== null);
+  protected readonly editing = computed(() => this.formTarget()?.editing ?? false);
   protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
   protected readonly rows = computed(() => {
     const ledger = this.store.ledger();
@@ -123,7 +123,7 @@ export class Budgets {
 
   protected edit(row: BudgetRow): void {
     this.resetForm();
-    this.editPeriod.set(row.period);
+    this.formTarget.set({ period: row.period, editing: true });
     this.draft.set({
       accountId: row.accountId,
       category: row.category,
@@ -133,12 +133,13 @@ export class Budgets {
     this.focusTarget.set('amount');
   }
 
-  protected cancelEdit(): void {
+  protected cancel(): void {
     this.resetForm();
     this.focusTarget.set('heading');
   }
 
   protected setDraft(field: keyof typeof emptyDraft, value: string): void {
+    this.formTarget.update((target) => target ?? { period: this.period(), editing: false });
     this.draft.update((draft) => ({ ...draft, [field]: value }));
 
     if (field === 'amount') {
@@ -154,15 +155,15 @@ export class Budgets {
     const ledger = this.store.ledger();
     const draft = this.draft();
     const account = this.accounts().find(({ id }) => id === draft.accountId);
+    const target = this.formTarget();
 
-    if (!ledger || !account || !this.canWrite()) {
+    if (!ledger || !account || !target || !this.canWrite()) {
       return;
     }
 
     this.clearMessages();
     const category = ledgerLabel.safeParse(draft.category);
-    const editPeriod = this.editPeriod();
-    const period = editPeriod ?? this.period();
+    const { period, editing } = target;
 
     if (!category.success) {
       this.categoryError.set($localize`:@@budgetCategoryRequired:Enter a budget category.`);
@@ -214,7 +215,7 @@ export class Budgets {
         this.resetForm();
         this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
 
-        if (editPeriod) {
+        if (editing) {
           this.focusTarget.set('heading');
         }
       }
@@ -304,7 +305,7 @@ export class Budgets {
   }
 
   private resetForm(): void {
-    this.editPeriod.set(null);
+    this.formTarget.set(null);
     this.draft.set(emptyDraft);
     this.clearMessages();
   }

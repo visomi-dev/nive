@@ -114,7 +114,13 @@
   }
 
   @if (accounts().length) {
-    <form class="grid gap-3" (submit)="save($event)" aria-labelledby="budget-form-title">
+    @let target = formTarget()?.period ?? selected;
+    <form
+      class="grid gap-3"
+      (submit)="save($event)"
+      aria-labelledby="budget-form-title"
+      aria-describedby="budget-form-period"
+    >
       <h3 appUI uiSize="sm" id="budget-form-title">
         @if (editing()) {
           <ng-container i18n="@@budgetEdit">Edit budget</ng-container>
@@ -122,6 +128,10 @@
           <ng-container i18n="@@budgetSet">Set a budget</ng-container>
         }
       </h3>
+
+      <p appUI tone="muted" id="budget-form-period" i18n="@@budgetFormPeriod">
+        This budget covers {{ target.start | ledgerDate }} to {{ target.end | ledgerDate }}.
+      </p>
 
       <div class="grid items-start gap-3 sm:grid-cols-3">
         <app-field control-id="budget-account" label="Budget account" i18n-label="@@budgetAccount">
@@ -190,8 +200,8 @@
       <div class="flex flex-wrap gap-2">
         <button appUI type="submit" [disabled]="!canWrite()" i18n="@@budgetSave">Save budget</button>
 
-        @if (editing()) {
-          <button appUI type="button" variant="secondary" (click)="cancelEdit()" i18n="@@personalCancel">Cancel</button>
+        @if (formTarget()) {
+          <button appUI type="button" variant="secondary" (click)="cancel()" i18n="@@personalCancel">Cancel</button>
         }
       </div>
     </form>

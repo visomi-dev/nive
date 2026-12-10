@@ -210,6 +210,25 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   expect(JSON.parse(formatFinanceResult(projectedDeficit, true))).toEqual(projectedDeficit);
 
   await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(projectedDeficit);
+
+  await expect(
+    call('nive_update_shopping_list', {
+      requestId: randomUUID(),
+      listId,
+      change: { action: 'add_item', item: { name: 'Bookmark' } },
+    }),
+  ).resolves.toMatchObject({ status: 'applied' });
+
+  const incomplete = await vault.query(query);
+  const formatted = formatFinanceResult(incomplete, false);
+
+  expect(formatted).toContain('1 item has no estimate');
+  expect(formatted).not.toMatch(/Estimated|Estimate (?:under|over)/);
+  expect(incomplete).toMatchObject({
+    data: { shoppingLists: [{ estimateMinor: '700', estimateDifferenceMinor: '1700' }] },
+  });
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(incomplete);
 });
 
 it.each([

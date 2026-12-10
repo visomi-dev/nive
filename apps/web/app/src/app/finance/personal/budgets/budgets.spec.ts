@@ -11,7 +11,7 @@ import { Budgets } from './budgets';
 const ready = () => true;
 const guardReady = () => ready;
 
-it('saves an open edit to its original period when the local date rolls into the next month', async () => {
+it.each(['edit', 'new draft'])('saves an open %s to its original period after a month rollover', async (mode) => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 5, 30, 23, 59));
 
@@ -24,7 +24,8 @@ it('saves an open edit to its original period when the local date rolls into the
       currency: 'MXN',
       openingMinor: '0',
     });
-    const ledger = signal(setBudget(setBudget(account, june), july));
+    const editing = mode === 'edit';
+    const ledger = signal(setBudget(editing ? setBudget(account, june) : account, july));
 
     TestBed.configureTestingModule({
       providers: [
@@ -49,13 +50,17 @@ it('saves an open edit to its original period when the local date rolls into the
 
     await fixture.whenStable();
 
-    host.querySelector<HTMLButtonElement>('[aria-label="Budget lines"] button')!.click();
+    if (editing) {
+      host.querySelector<HTMLButtonElement>('[aria-label="Budget lines"] button')!.click();
 
-    await fixture.whenStable();
+      await fixture.whenStable();
+    }
 
     const input = host.querySelector<HTMLInputElement>('#budget-amount')!;
+    const form = input.form!;
+    const description = host.querySelector(`#${form.getAttribute('aria-describedby')}`);
 
-    expect(input.value).toBe('50.00');
+    expect(input.value).toBe(editing ? '50.00' : '');
     input.value = '65.00';
     input.dispatchEvent(new Event('input', { bubbles: true }));
 
@@ -65,8 +70,20 @@ it('saves an open edit to its original period when the local date rolls into the
     await fixture.whenStable();
 
     expect(host.querySelector('[aria-label="Budget lines"]')?.textContent).toMatch(/MXN\s90\.00/);
+    expect(description?.textContent?.trim()).toBe('This budget covers Jun 1, 2026 to Jun 30, 2026.');
     expect(input.value).toBe('65.00');
-    input.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    if (!editing) {
+      const accountInput = host.querySelector<HTMLSelectElement>('#budget-account')!;
+      const categoryInput = host.querySelector<HTMLInputElement>('#budget-category')!;
+
+      accountInput.value = accountId;
+      accountInput.dispatchEvent(new Event('change', { bubbles: true }));
+      categoryInput.value = 'Books';
+      categoryInput.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
     await fixture.whenStable();
 
@@ -78,9 +95,11 @@ it('saves an open edit to its original period when the local date rolls into the
         periodKind: 'monthly',
         periodStart: '2026-06-01',
         limitMinor: '6500',
-        basisMonths: june.basisMonths,
+        basisMonths: editing ? june.basisMonths : [],
       },
     ]);
+
+    expect(description?.textContent?.trim()).toBe('This budget covers Jul 1, 2026 to Jul 31, 2026.');
   } finally {
     vi.useRealTimers();
   }

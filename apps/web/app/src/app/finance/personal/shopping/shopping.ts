@@ -89,7 +89,12 @@ export class Shopping {
   protected readonly lists = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger ? shoppingListsView(ledger, this.today()) : [];
+    return ledger
+      ? shoppingListsView(ledger, this.today()).map((list) => ({
+          ...list,
+          unpricedCount: list.pendingItems.filter(({ estimateMinor }) => estimateMinor === undefined).length,
+        }))
+      : [];
   });
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly categories = computed(() => {
