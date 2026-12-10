@@ -22,6 +22,7 @@ import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
   captureVaultResponses,
   expectPrivateDecodedTraceAttributes,
+  expectPrivateIdentifiers,
   expectPrivateTelemetry,
   waitForJourneyTelemetry,
 } from './support/journey-telemetry';
@@ -591,9 +592,12 @@ test(
         for (const [name, captured] of [
           ['runtime diagnostics', [agentDiagnostics, ...mcpDiagnostics].join('\n')],
           ['gateway logs', logs],
-          ...traces.map((trace) => ['API traces', trace] as const),
         ] as const) {
           expectPrivateTelemetry(name, captured, identifiers, amounts);
+        }
+
+        for (const trace of traces) {
+          expectPrivateIdentifiers('API traces', trace, identifiers);
         }
 
         expectPrivateDecodedTraceAttributes(decoded, identifiers, amounts);

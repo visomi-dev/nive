@@ -3,7 +3,7 @@ import { NavigationTimingInstrumentation } from '@opentelemetry/browser-instrume
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { LoggerProvider } from '@opentelemetry/sdk-logs';
 
-import { browserPerformanceMetrics } from './contract';
+import { browserPerformanceLimits, browserPerformanceMetrics } from './contract';
 import type {
   BrowserApplication,
   BrowserScreen,
@@ -102,7 +102,7 @@ export function performanceMeasurements(record: {
       typeof value === 'number' &&
       Number.isFinite(value) &&
       value >= 0 &&
-      value <= (approved === 'cls' ? 10 : 300000)
+      value <= (approved === 'cls' ? browserPerformanceLimits.cls : browserPerformanceLimits.durationMs)
       ? [{ name: approved, value: Number(value.toFixed(approved === 'cls' ? 4 : 2)) }]
       : [];
   });

@@ -14,8 +14,10 @@ import {
   applications,
   browserErrorCodes,
   browserErrorKinds,
+  browserPerformanceLimits,
   browserPerformanceMetrics,
   isBrowserActivity,
+  maximumBrowserLocationCoordinate,
   screens,
 } from '@visomi-stack/web-shared-observability';
 import type { BrowserErrorReport } from '@visomi-stack/web-shared-observability';
@@ -28,8 +30,8 @@ const reportSchema = z.strictObject({
   location: z
     .strictObject({
       asset: z.string().regex(/^[a-f0-9]{64}$/),
-      line: z.number().int().min(1).max(1000000),
-      column: z.number().int().min(1).max(1000000),
+      line: z.number().int().min(1).max(maximumBrowserLocationCoordinate),
+      column: z.number().int().min(1).max(maximumBrowserLocationCoordinate),
     })
     .optional(),
   correlation: z.string().max(1024).optional(),
@@ -52,7 +54,7 @@ const performanceSchema = z.strictObject({
     .array(
       z.strictObject({
         name: z.enum(browserPerformanceMetrics),
-        value: z.number().min(0).max(300000),
+        value: z.number().min(0).max(browserPerformanceLimits.durationMs),
       }),
     )
     .min(1)
@@ -60,7 +62,7 @@ const performanceSchema = z.strictObject({
     .refine(
       (measurements) =>
         new Set(measurements.map(({ name }) => name)).size === measurements.length &&
-        measurements.every(({ name, value }) => name !== 'cls' || value <= 10),
+        measurements.every(({ name, value }) => name !== 'cls' || value <= browserPerformanceLimits.cls),
     ),
 });
 

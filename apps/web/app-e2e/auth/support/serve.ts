@@ -78,15 +78,12 @@ async function serve(): Promise<void> {
   let otlp: Server | undefined;
   const captures: FileHandle[] = [];
   const temporaryCaptures: string[] = [];
-  const openCapture = async (name: string, temporary = false) => {
+  const openGatewayCapture = async (name: string) => {
     const path = join(directory, name);
     const file = await open(path, 'ax', 0o600);
 
     captures.push(file);
-
-    if (temporary) {
-      temporaryCaptures.push(path);
-    }
+    temporaryCaptures.push(path);
 
     return file;
   };
@@ -122,10 +119,13 @@ async function serve(): Promise<void> {
 
     await writeFile(join(directory, 'database.json'), JSON.stringify({ url: postgres.url }));
 
-    const capture = await openCapture('mailbox.jsonl');
-    const gatewayLog = await openCapture(gatewayCaptureFiles.stdout, true);
-    const gatewayErrors = await openCapture(gatewayCaptureFiles.stderr, true);
-    const traceCapture = await openCapture(gatewayCaptureFiles.traces, true);
+    const mailbox = await open(join(directory, 'mailbox.jsonl'), 'a', 0o600);
+
+    captures.push(mailbox);
+
+    const gatewayLog = await openGatewayCapture(gatewayCaptureFiles.stdout);
+    const gatewayErrors = await openGatewayCapture(gatewayCaptureFiles.stderr);
+    const traceCapture = await openGatewayCapture(gatewayCaptureFiles.traces);
 
     smtp = new SMTPServer({
       logger: false,
@@ -141,7 +141,7 @@ async function serve(): Promise<void> {
 
           try {
             // Publish the message before acknowledging SMTP. The pre-opened fixture file avoids a separate async open.
-            appendFileSync(capture.fd, entry);
+            appendFileSync(mailbox.fd, entry);
           } catch {
             callback(new Error('synthetic_mail_unavailable'));
 

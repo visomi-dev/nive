@@ -16,6 +16,8 @@ export const browserErrorKinds = [
 export const screens = ['home', 'ui', 'dashboard', 'unknown'] as const;
 export const browserRouteMetrics = ['route_completed', 'route_cancelled', 'route_failed'] as const;
 export type BrowserRouteMetric = (typeof browserRouteMetrics)[number];
+export const maximumBrowserLocationCoordinate = 1_000_000;
+export const browserPerformanceLimits = { durationMs: 300_000, cls: 10 } as const;
 export const browserPerformanceMetrics = [
   'cls',
   'fcp',
