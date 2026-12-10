@@ -36,6 +36,7 @@ const savings = 'Synthetic journey savings';
 const category = 'Synthetic journey groceries';
 const seed = { note: 'Synthetic opening deposit', amountMinor: '743291' };
 const history = { note: 'Synthetic prior grocery order', amountMinor: '28719' };
+const initialBalanceMinor = '714572';
 const purchases = [
   { note: 'Synthetic produce market', amountMinor: '31741' },
   { note: 'Synthetic bakery order', amountMinor: '12683' },
@@ -274,7 +275,7 @@ test(
         const ledger = await readLedger(declined, month);
 
         expect(ledger.accounts).toMatchObject([
-          { name: checking, balanceMinor: '714572' },
+          { name: checking, balanceMinor: initialBalanceMinor },
           { name: savings, balanceMinor: '0' },
         ]);
         expect(ledger.movements).toMatchObject([
@@ -582,6 +583,7 @@ test(
           ...runtimeSessionIdentifiers,
         ];
         const amounts = [
+          initialBalanceMinor,
           limitMinor,
           changedLimitMinor,
           ...values.map(({ amountMinor }) => amountMinor),

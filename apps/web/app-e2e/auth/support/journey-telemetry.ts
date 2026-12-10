@@ -179,7 +179,7 @@ export function expectPrivateIdentifiers(name: string, captured: Buffer | string
 function expectPrivateAmounts(name: string, captured: string, amounts: string[]) {
   // Normalize grouped numbers before matching whole tokens.
   const contents = captured.replaceAll(/(?<!\d)\d{1,3}(?:,\d{3})+(?!\d)/g, (grouped) => grouped.replaceAll(',', ''));
-  const tokens = new Set(contents.match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f.])/gi));
+  const tokens = new Set(contents.match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f]|\.\d)/gi));
 
   expect(
     amounts.some((amount) => {
@@ -378,6 +378,10 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
     );
     expectPrivateTelemetry('Sample runtime diagnostics', `MXN ${grouped}`, [], [partial]);
   }
+
+  expect(() =>
+    expectPrivateTelemetry('Sample runtime diagnostics', 'Balance is MXN 7,432.91.', [], [seededAmount]),
+  ).toThrow('Sample runtime diagnostics contains a private amount');
 
   return { logs, traces, decoded };
 }

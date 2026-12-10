@@ -80,7 +80,7 @@ async function serve(): Promise<void> {
   const temporaryCaptures: string[] = [];
   const openGatewayCapture = async (name: string) => {
     const path = join(directory, name);
-    const file = await open(path, 'ax', 0o600);
+    const file = await open(path, 'w', 0o600);
 
     captures.push(file);
     temporaryCaptures.push(path);
