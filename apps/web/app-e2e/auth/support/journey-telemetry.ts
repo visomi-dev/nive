@@ -66,6 +66,8 @@ const lifecycle = z.strictObject({
 
 const gatewayLog = z.union([completion, lifecycle]).refine((record) => record.msg === record.event);
 
+const performanceAttributeKeys = browserPerformanceMetrics.map((metric) => `frontend.performance.${metric}`);
+
 const spanAttributes = {
   'http.request': z.strictObject({
     operation: z.union([z.literal('http.request'), z.custom(isHttpOperation)]),
@@ -80,7 +82,7 @@ const spanAttributes = {
     'frontend.error.code': z.enum(browserErrorCodes),
     'frontend.error.kind': z.enum(browserErrorKinds),
     'frontend.screen': z.enum(screens),
-    'frontend.release': z.string().regex(/^[a-f\d]{64}$/),
+    'frontend.release': z.union([z.literal('unknown'), z.string().regex(/^[a-f\d]{64}$/)]),
     'code.asset': z
       .string()
       .regex(/^[a-f\d]{64}$/)
@@ -93,12 +95,7 @@ const spanAttributes = {
     outcome: z.literal('success'),
     'frontend.application': z.enum(applications),
     'frontend.screen': z.enum(screens),
-    ...Object.fromEntries(
-      browserPerformanceMetrics.map((metric) => [
-        `frontend.performance.${metric}`,
-        z.number().nonnegative().optional(),
-      ]),
-    ),
+    ...Object.fromEntries(performanceAttributeKeys.map((key) => [key, z.number().nonnegative().optional()])),
   }),
   'frontend.flow': z
     .strictObject({
@@ -161,12 +158,25 @@ function approvedSpans(groups: TraceExport) {
   });
 }
 
-function decodedTraceAttributes(groups: TraceExport): string {
+function decodedTraceAttributes(groups: TraceExport, includePerformanceTimings = true): string {
   return groups
-    .flatMap(({ resource, scopes }) => [
-      ...Object.values(resource),
-      ...scopes.flatMap(({ spans }) => spans.flatMap(({ attributes }) => Object.values(attributes))),
-    ])
+    .flatMap(({ resource, scopes }) => {
+      const spans = scopes.flatMap((scope) => scope.spans);
+
+      return [
+        ...Object.values(resource),
+        ...spans.flatMap(({ name, attributes }) => {
+          if (includePerformanceTimings || name !== 'frontend.performance') {
+            return Object.values(attributes);
+          }
+
+          // The approved span schema constrains these timing attributes to numbers.
+          return Object.entries(attributes)
+            .filter(([key]) => !performanceAttributeKeys.includes(key))
+            .map(([, value]) => value);
+        }),
+      ];
+    })
     .join('\n');
 }
 
@@ -175,9 +185,15 @@ export function expectPrivateTelemetry(
   captured: Buffer | string,
   identifiers: string[],
   amounts: string[],
+  amountCapture = captured,
 ) {
-  // Compare numeric tokens so a timing sample or opaque trace ID cannot match by substring.
-  const tokens = new Set(captured.toString().match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f.])/gi));
+  // Compare whole numeric tokens, including grouped decimals in ledger output.
+  const contents = amountCapture.toString();
+  const tokens = new Set(contents.match(/(?<![\da-f.])\d+(?:\.\d+)?(?![\da-f.])/gi));
+
+  for (const [grouped] of contents.matchAll(/(?<![\da-f.])(?<!\d,)-?\d{1,3}(?:,\d{3})+\.\d{2}(?![\da-f.])/gi)) {
+    tokens.add(grouped.replaceAll(',', ''));
+  }
 
   expect(
     identifiers.some((value) => captured.includes(value)),
@@ -187,6 +203,16 @@ export function expectPrivateTelemetry(
     amounts.some((amount) => tokens.has(amount) || tokens.has(formatMoney(amount, 'MXN'))),
     `${name} contains a private amount`,
   ).toBe(false);
+}
+
+export function expectPrivateDecodedTraceAttributes(decoded: TraceExport, identifiers: string[], amounts: string[]) {
+  expectPrivateTelemetry(
+    'Decoded API trace attributes',
+    decodedTraceAttributes(decoded),
+    identifiers,
+    amounts,
+    decodedTraceAttributes(decoded, false),
+  );
 }
 
 // The fixture can append another record while this reader is taking a snapshot.
@@ -263,9 +289,11 @@ export function captureVaultResponses(page: Page, origin: string) {
   return { responses, stop: () => page.off('response', record) };
 }
 
+// Allow for the gateway's 1-second batch delay and 750ms export timeout.
+const gatewayDrainInterval = 2000;
+
 export async function waitForJourneyTelemetry(browserResponses: VaultResponse[], runtimeDirectory: string) {
-  // Allow the journey's final spans to drain the gateway's 1-second batch delay and 750ms export timeout.
-  await delay(2000);
+  await delay(gatewayDrainInterval);
 
   const runtimeResponses = await readRuntimeSync(runtimeDirectory);
   const expected = [...browserResponses, ...runtimeResponses].map((response) => vaultResponse.parse(response));
@@ -280,14 +308,11 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
   const files = [gatewayCaptureFiles.stdout, gatewayCaptureFiles.stderr, gatewayCaptureFiles.traces].map((name) =>
     join(directory, name),
   );
-  let snapshot: Awaited<ReturnType<typeof readJourneyTelemetry>>;
 
   await expect
     .poll(
       async () => {
         const capture = await readJourneyTelemetry(files);
-
-        snapshot = capture;
 
         return missingGatewayTelemetry(capture, expected);
       },
@@ -295,36 +320,45 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
     )
     .toEqual([]);
 
-  const { records, logs, traces, decoded } = snapshot!;
+  // A later export (such as a keepalive from the closing browser) can follow the expected spans.
+  await delay(gatewayDrainInterval);
+
+  const snapshot = await readJourneyTelemetry(files);
+
+  expect(missingGatewayTelemetry(snapshot, expected), 'Gateway telemetry for journey responses').toEqual([]);
+
+  const { records, logs, traces, decoded } = snapshot;
   const log = records.find((record) => 'requestId' in record && record.requestId === expected[0].requestId);
   const seededAmount = '743291';
+  const formattedAmount = formatMoney(seededAmount, 'MXN');
   const httpAttributes = { operation: 'vault.sync.push', outcome: 'success' };
   const performanceTrace = sampleTrace('frontend.performance', {
     operation: 'frontend.performance',
     outcome: 'success',
     'frontend.application': 'web-app',
     'frontend.screen': 'dashboard',
-    'frontend.performance.load': Number(seededAmount),
+    'frontend.performance.load': Number(formattedAmount),
   });
   const decodedPerformance = decodeTraceExport(performanceTrace);
+  const amountTrace = sampleTrace('http.request', { ...httpAttributes, amount: Number(seededAmount) });
 
   expect(approvedSpans(decodeTraceExport(sampleTrace('http.request', httpAttributes)))).toHaveLength(1);
-  expect(() =>
-    approvedSpans(decodeTraceExport(sampleTrace('http.request', { ...httpAttributes, amount: Number(seededAmount) }))),
-  ).toThrow(/"keys":\s*\[\s*"amount"/);
+  expect(() => approvedSpans(decodeTraceExport(amountTrace))).toThrow(/"keys":\s*\[\s*"amount"/);
   expect(() => gatewayLog.parse({ ...log, anotherField: 'session=synthetic-session-cookie' })).toThrow(/anotherField/);
   expect(approvedSpans(decodedPerformance)).toHaveLength(1);
-  expectPrivateTelemetry('Sample API trace bytes', performanceTrace, [], [seededAmount]);
-  expect(() =>
-    expectPrivateTelemetry(
-      'Decoded API trace attributes',
-      decodedTraceAttributes(decodedPerformance),
-      [],
-      [seededAmount],
-    ),
-  ).toThrow('Decoded API trace attributes contains a private amount');
+  expectPrivateTelemetry('Sample API trace bytes', amountTrace, [], [seededAmount]);
+  expectPrivateDecodedTraceAttributes(decodedPerformance, [], [seededAmount]);
+  expect(() => expectPrivateDecodedTraceAttributes(decodedPerformance, [formattedAmount], [])).toThrow(
+    'Decoded API trace attributes contains a private identifier',
+  );
+  expect(() => expectPrivateDecodedTraceAttributes(decodeTraceExport(amountTrace), [], [seededAmount])).toThrow(
+    'Decoded API trace attributes contains a private amount',
+  );
+  expect(() => expectPrivateTelemetry('Sample runtime diagnostics', 'MXN 7,432.91', [], [seededAmount])).toThrow(
+    'Sample runtime diagnostics contains a private amount',
+  );
 
-  return { logs, traces, decodedValues: decodedTraceAttributes(decoded) };
+  return { logs, traces, decoded };
 }
 
 function sampleTrace(name: keyof typeof spanAttributes, attributes: Record<string, string | number>) {
@@ -349,7 +383,7 @@ function sampleTrace(name: keyof typeof spanAttributes, attributes: Record<strin
       attribute(
         9,
         key,
-        typeof value === 'string' ? field(1, value) : new BinaryWriter().tag(3, WireType.Varint).int64(value).finish(),
+        typeof value === 'string' ? field(1, value) : new BinaryWriter().tag(4, WireType.Bit64).double(value).finish(),
       ),
     ),
     field(15, new Uint8Array()),

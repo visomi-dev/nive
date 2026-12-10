@@ -19,7 +19,12 @@ import { wrappingContextSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
 
 import { expect, signup, test, waitForRequestWindow } from './support/fixtures';
-import { captureVaultResponses, expectPrivateTelemetry, waitForJourneyTelemetry } from './support/journey-telemetry';
+import {
+  captureVaultResponses,
+  expectPrivateDecodedTraceAttributes,
+  expectPrivateTelemetry,
+  waitForJourneyTelemetry,
+} from './support/journey-telemetry';
 import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
 
@@ -39,6 +44,20 @@ const refused = { note: 'Synthetic forbidden groceries', amountMinor: '19753' };
 const limitMinor = '89527';
 const changedLimitMinor = '96283';
 const money = (minor: string) => formatMoney(minor, 'MXN');
+
+const runtimeSession = z.object({ credential: z.string().regex(/^[^=]+=s%3A.+$/), accountId: z.uuid() });
+
+async function readRuntimeSessionIdentifiers(directory: string) {
+  try {
+    const contents = await readFile(join(directory, 'account-session.json'), 'utf8');
+    const { credential, accountId } = runtimeSession.parse(JSON.parse(contents));
+    const cookieValue = credential.slice(credential.indexOf('=') + 1);
+
+    return [accountId, cookieValue, decodeURIComponent(cookieValue)];
+  } catch {
+    throw new Error('Unable to read the runtime account session credential');
+  }
+}
 
 async function seedMovement(
   movements: Locator,
@@ -514,6 +533,7 @@ test(
 
       await test.step('Inspect runtime diagnostics and the API telemetry exported by the auth fixture', async () => {
         const cookies = await page.context().cookies();
+        const runtimeSessionIdentifiers = await readRuntimeSessionIdentifiers(local.directory);
 
         await Promise.all([page.context().close(), ...clients.map((mcp) => mcp.close())]);
 
@@ -521,7 +541,7 @@ test(
 
         browser.stop();
 
-        const { logs, traces, decodedValues } = await waitForJourneyTelemetry(browser.responses, local.directory);
+        const { logs, traces, decoded } = await waitForJourneyTelemetry(browser.responses, local.directory);
 
         const agentDiagnostics = local.diagnostics();
         const mcpDiagnostics = clients.map((mcp) => mcp.diagnostics());
@@ -558,6 +578,7 @@ test(
           'movementId',
           'accountId',
           ...cookies.map(({ value }) => value).filter((value) => value.length >= 16),
+          ...runtimeSessionIdentifiers,
         ];
         const amounts = [
           limitMinor,
@@ -571,10 +592,11 @@ test(
           ['runtime diagnostics', [agentDiagnostics, ...mcpDiagnostics].join('\n')],
           ['gateway logs', logs],
           ...traces.map((trace) => ['API traces', trace] as const),
-          ['Decoded API trace attributes', decodedValues],
         ] as const) {
           expectPrivateTelemetry(name, captured, identifiers, amounts);
         }
+
+        expectPrivateDecodedTraceAttributes(decoded, identifiers, amounts);
       });
     } finally {
       browser.stop();
