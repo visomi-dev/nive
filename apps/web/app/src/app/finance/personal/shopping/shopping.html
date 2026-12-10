@@ -56,6 +56,8 @@
 
   @for (list of lists(); track list.id) {
     @let edit = editor();
+    @let hasPending = list.pendingItems.length > 0;
+    @let unpricedCount = list.unpricedCount;
     <article
       appUI="card"
       padding="sm"
@@ -78,26 +80,45 @@
         </p>
 
         <p appUI class="tabular-nums">
-          <span i18n="@@shoppingEstimated">Estimated {{ list.estimateMinor | ledgerMoney: list.currency }}</span>
+          @if (unpricedCount) {
+            <span i18n="@@shoppingUnpriced">
+              {unpricedCount, plural, =1 {1 item has no estimate} other {{{ unpricedCount }} items have no estimate}}
+            </span>
+            ·
+          } @else if (hasPending) {
+            <span i18n="@@shoppingEstimated">Estimated {{ list.estimateMinor | ledgerMoney: list.currency }}</span>
+            ·
+          }
 
           @if (list.budget; as budget) {
-            ·
-            <span i18n="@@shoppingAvailable">
-              {{ budget.availableMinor | ledgerMoney: list.currency }} available in this budget
-            </span>
+            @if (!hasPending && budget.availableMinor.startsWith('-')) {
+              <span i18n="@@shoppingOverBudget">
+                Over budget by {{ budget.availableMinor.slice(1) | ledgerMoney: list.currency }}
+              </span>
+            } @else {
+              <span i18n="@@shoppingAvailable">
+                {{ budget.availableMinor | ledgerMoney: list.currency }} available in this budget
+              </span>
+            }
 
-            @if (estimateOver(list); as over) {
-              ·
-              <span i18n="@@shoppingOver">Estimate over by {{ over | ledgerMoney: list.currency }}</span>
+            @if (hasPending && !unpricedCount && list.estimateDifferenceMinor; as difference) {
+              @if (difference.startsWith('-')) {
+                ·
+                <span i18n="@@shoppingUnder">
+                  Estimate under by {{ difference.slice(1) | ledgerMoney: list.currency }}
+                </span>
+              } @else if (difference !== '0') {
+                ·
+                <span i18n="@@shoppingOver">Estimate over by {{ difference | ledgerMoney: list.currency }}</span>
+              }
             }
           } @else {
-            ·
             <span i18n="@@shoppingNoBudget">No budget for this period</span>
           }
         </p>
       </div>
 
-      @if (list.pendingItems.length) {
+      @if (hasPending) {
         <ul class="grid gap-2" aria-label="Pending items" i18n-aria-label="@@shoppingPending">
           @for (item of list.pendingItems; track item.id) {
             <li class="flex flex-wrap items-center justify-between gap-2">

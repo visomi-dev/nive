@@ -124,3 +124,31 @@ it('returns an empty summary for an empty ledger', async () => {
     recent: [],
   });
 });
+
+it('uses today for balances and recent movements and retains archived budgets in period history', async () => {
+  let ledger = addAccount(emptyLedger(), cash, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '20' });
+
+  ledger = addAccount(ledger, archived, { name: 'Synthetic archive', currency: 'MXN', openingMinor: '30' });
+  ledger = setBudget(ledger, {
+    accountId: archived,
+    category: 'Books',
+    month: '2026-02',
+    limitMinor: '30',
+    basisMonths: [],
+  });
+  ledger = archiveAccount(ledger, archived);
+  ledger = postMovement(ledger, id(5), { accountId: cash, kind: 'expense', amountMinor: '5', date: today, note: '' });
+  ledger = postMovement(ledger, id(6), {
+    accountId: cash,
+    kind: 'income',
+    amountMinor: '50',
+    date: '2026-02-13',
+    note: '',
+  });
+
+  await expect(dailySummary(ledger, today)).resolves.toMatchObject({
+    balances: [{ currency: 'MXN', balanceMinor: '15' }],
+    available: [],
+    recent: [{ id: id(5) }],
+  });
+});

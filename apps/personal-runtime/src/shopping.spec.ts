@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
-import { addAccount, emptyLedger, type Ledger } from '@nive/finance';
+import {
+  addAccount,
+  emptyLedger,
+  localCalendarDate,
+  postMovement,
+  setBudget,
+  voidMovement,
+  type Ledger,
+} from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
@@ -33,7 +41,16 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   const listId = randomUUID();
   const itemId = randomUUID();
   const date = '2024-01-05';
+  const today = localCalendarDate();
   let ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+
+  ledger = setBudget(ledger, {
+    accountId,
+    month: today.slice(0, 7),
+    category: 'Books',
+    limitMinor: '500',
+    basisMonths: [],
+  });
 
   vi.spyOn(vault, 'read').mockImplementation(async () => ledger);
   const write = vi
@@ -121,8 +138,18 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
 
   expect(pending).toMatchObject({
     status: 'ok',
-    data: { shoppingLists: [{ id: listId, pendingItems: [{ id: itemId }], estimateMinor: '700' }], suggestions: [] },
+    data: {
+      shoppingLists: [
+        { id: listId, pendingItems: [{ id: itemId }], estimateMinor: '700', estimateDifferenceMinor: '200' },
+      ],
+      suggestions: [],
+    },
   });
+  const pendingReply = await vault.query(query);
+
+  expect(pending).toEqual(pendingReply);
+  expect(formatFinanceResult(pendingReply, false)).toContain('Estimate over by MXN 2.00');
+  expect(JSON.parse(formatFinanceResult(pendingReply, true))).toEqual(pendingReply);
 
   const receipt = { status: 'applied', data: { results: [{ movementId }] } };
 
@@ -138,7 +165,14 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   expect(result).toMatchObject({
     status: 'ok',
     data: {
-      shoppingLists: [{ id: listId, pendingItems: [], purchases: [{ movement: { id: movementId } }] }],
+      shoppingLists: [
+        {
+          id: listId,
+          pendingItems: [],
+          estimateDifferenceMinor: '-500',
+          purchases: [{ movement: { id: movementId } }],
+        },
+      ],
       suggestions: [{ name: 'Notebook', currency: 'MXN', estimateMinor: '675' }],
     },
   });
@@ -146,6 +180,55 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
   await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(result);
 
   expect(formatFinanceResult(result, false)).toContain('Purchase · 2024-01-05 · MXN 6.75');
+  expect(formatFinanceResult(result, false)).toContain('MXN 5.00 available');
+  expect(formatFinanceResult(result, false)).not.toContain('Estimate');
+
+  ledger = postMovement(
+    ledger,
+    randomUUID(),
+    { accountId, kind: 'expense', date: today, amountMinor: '1500', note: '' },
+    'Books',
+  );
+  const deficit = await vault.query(query);
+
+  expect(deficit).toMatchObject({
+    data: { shoppingLists: [{ pendingItems: [], estimateDifferenceMinor: '1000' }] },
+  });
+  expect(formatFinanceResult(deficit, false)).toContain('Over budget by MXN 10.00');
+  expect(formatFinanceResult(deficit, false)).not.toContain('Estimate');
+  expect(JSON.parse(formatFinanceResult(deficit, true))).toEqual(deficit);
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(deficit);
+
+  ledger = voidMovement(ledger, movementId);
+  const projectedDeficit = await vault.query(query);
+
+  expect(projectedDeficit).toMatchObject({
+    data: { shoppingLists: [{ pendingItems: [{ id: itemId }], estimateDifferenceMinor: '1700' }] },
+  });
+  expect(formatFinanceResult(projectedDeficit, false)).toContain('Estimate over by MXN 17.00');
+  expect(JSON.parse(formatFinanceResult(projectedDeficit, true))).toEqual(projectedDeficit);
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(projectedDeficit);
+
+  await expect(
+    call('nive_update_shopping_list', {
+      requestId: randomUUID(),
+      listId,
+      change: { action: 'add_item', item: { name: 'Bookmark' } },
+    }),
+  ).resolves.toMatchObject({ status: 'applied' });
+
+  const incomplete = await vault.query(query);
+  const formatted = formatFinanceResult(incomplete, false);
+
+  expect(formatted).toContain('1 item has no estimate');
+  expect(formatted).not.toMatch(/Estimated|Estimate (?:under|over)/);
+  expect(incomplete).toMatchObject({
+    data: { shoppingLists: [{ estimateMinor: '700', estimateDifferenceMinor: '1700' }] },
+  });
+
+  await expect(call('nive_list_shopping', { prefix: 'Note' })).resolves.toEqual(incomplete);
 });
 
 it.each([

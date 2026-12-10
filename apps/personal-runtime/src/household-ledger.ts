@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 
-import { canonicalFinanceInput, localCalendarDate, safeTerminalText } from '@nive/finance';
+import { canonicalFinanceInput, inCurrentOrPreviousMonth, localCalendarDate, safeTerminalText } from '@nive/finance';
 import {
   changeHouseholdLedger,
   dueRecurring,
+  householdEntriesForMonth,
   householdLedgerSchema,
   householdMonth,
   householdParticipantsBody,
@@ -90,7 +91,6 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
   }
 
   const totals = householdMonth(ledger, month);
-  const inMonth = ({ date }: Entry) => date.startsWith(`${month}-`);
 
   return householdReply.parse({
     status: 'ok',
@@ -98,18 +98,9 @@ export function queryHousehold({ ledger, active }: HouseholdSnapshot, query: Hou
       month,
       currency,
       totals: { ...totals, members: totals.members.map((member) => ({ ...member, active: active.has(member.id) })) },
-      expenses: ledger.expenses.filter(inMonth),
-      contributions: ledger.contributions.filter(inMonth),
+      ...householdEntriesForMonth(ledger, month),
     },
   });
-}
-
-const monthNumber = (date: string) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7));
-
-function recent(date: string, today: string) {
-  const gap = monthNumber(today) - monthNumber(date);
-
-  return gap === 0 || gap === 1;
 }
 
 function requireParticipant(active: ReadonlySet<string>, id: string, previous?: string) {
@@ -152,7 +143,7 @@ function editEntry(
         id: before.id,
         before,
         change: { kind: operation.kind, value },
-        reviewed: !recent(before.date, today) || !recent(value.date, today),
+        reviewed: !inCurrentOrPreviousMonth(before.date, today) || !inCurrentOrPreviousMonth(value.date, today),
       };
     }
     case 'edit-contribution': {
@@ -166,7 +157,7 @@ function editEntry(
         id: before.id,
         before,
         change: { kind: operation.kind, value },
-        reviewed: !recent(before.date, today) || !recent(value.date, today),
+        reviewed: !inCurrentOrPreviousMonth(before.date, today) || !inCurrentOrPreviousMonth(value.date, today),
       };
     }
   }

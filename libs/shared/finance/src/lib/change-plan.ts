@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
+import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
 import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
@@ -158,18 +159,6 @@ export async function reviewDetails(review: ReviewPlan) {
   };
 }
 
-export function localCalendarDate(now: Date): string {
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
-    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
-    .join('-');
-}
-
-function calendarMonthIndex(date: string): number {
-  const [year, month] = date.split('-').map(Number);
-
-  return year * 12 + month;
-}
-
 export function classifyFinanceChange(
   ledger: Ledger,
   operations: readonly FinanceOperation[],
@@ -197,13 +186,10 @@ export function classifyFinanceChange(
         return 'daily';
       }
 
-      const currentMonth = calendarMonthIndex(z.iso.date().parse(today));
-      const previousMonth = currentMonth - 1;
       const originalDate = ledgerMovement(ledger, operation.movementId).movement.date;
-      const originalMonth = calendarMonthIndex(originalDate);
-      const proposedMonth = calendarMonthIndex(date ?? originalDate);
-      const originalInWindow = originalMonth >= previousMonth && originalMonth <= currentMonth;
-      const proposedInWindow = proposedMonth >= previousMonth && proposedMonth <= currentMonth;
+      const localDate = z.iso.date().parse(today);
+      const originalInWindow = inCurrentOrPreviousMonth(originalDate, localDate);
+      const proposedInWindow = inCurrentOrPreviousMonth(date ?? originalDate, localDate);
 
       return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
     }

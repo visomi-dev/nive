@@ -62,6 +62,10 @@ export const shoppingListViewSchema = shoppingList.omit({ items: true }).extend(
   currency: currencySchema,
   pendingItems: z.array(visibleItem),
   estimateMinor: z.string().regex(/^(0|[1-9][0-9]*)$/),
+  estimateDifferenceMinor: z
+    .string()
+    .regex(/^(0|-?[1-9][0-9]*)$/)
+    .nullable(),
   budget: budgetPeriodLine.pick({ period: true, availableMinor: true }).optional(),
   purchases: z.array(
     z.strictObject({
@@ -270,7 +274,7 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
   const confirmed = confirmedMovements(ledger);
   const budgets = new Map(
     budgetPeriodKind.options.flatMap((kind) =>
-      budgetsForPeriod(ledger, budgetPeriodContaining(kind, today)).map(
+      budgetsForPeriod(ledger, budgetPeriodContaining(kind, today), today).map(
         (row) =>
           [
             budgetChainKey(row.accountId, row.category),
@@ -283,6 +287,9 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
   return lists.map(({ items, ...list }) => {
     const account = ledgerAccount(ledger, list.accountId);
     const { pendingItems, purchases } = listItems({ ...list, items }, confirmed);
+    const estimate = pendingItems.reduce((sum, item) => sum + BigInt(item.estimateMinor ?? '0'), 0n);
+    const budget = budgets.get(budgetChainKey(list.accountId, list.category));
+    const available = BigInt(budget?.availableMinor ?? '0');
 
     return {
       ...list,
@@ -290,8 +297,9 @@ export function shoppingListsView(ledger: Ledger, today: string): ShoppingListVi
       accountArchived: account.archived ?? false,
       currency: account.currency,
       pendingItems,
-      estimateMinor: pendingItems.reduce((sum, item) => sum + BigInt(item.estimateMinor ?? '0'), 0n).toString(),
-      budget: budgets.get(budgetChainKey(list.accountId, list.category)),
+      estimateMinor: estimate.toString(),
+      estimateDifferenceMinor: budget ? (estimate - available).toString() : null,
+      budget,
       purchases,
     };
   });

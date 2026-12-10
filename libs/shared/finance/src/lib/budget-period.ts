@@ -10,6 +10,24 @@ export const budgetPeriodSchema = z.strictObject({
 });
 export type BudgetPeriod = z.infer<typeof budgetPeriodSchema>;
 
+export function localCalendarDate(now = new Date()): string {
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
+    .join('-');
+}
+
+function calendarMonthIndex(date: string): number {
+  const [year, month] = date.split('-').map(Number);
+
+  return year * 12 + month;
+}
+
+export function inCurrentOrPreviousMonth(date: string, today: string): boolean {
+  const gap = calendarMonthIndex(today) - calendarMonthIndex(date);
+
+  return gap === 0 || gap === 1;
+}
+
 function shiftDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);
 

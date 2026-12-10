@@ -2,9 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  DestroyRef,
   LOCALE_ID,
-  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
@@ -29,6 +27,7 @@ import {
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Checkbox, Field, Heading, Input, Link, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
+import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, localDate } from '../ledger-view';
 
@@ -63,10 +62,9 @@ export class Shopping {
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
   private readonly locale = inject(LOCALE_ID);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly today = inject(LedgerDay).today;
 
   private readonly focusTarget = signal<Focus | null>(null);
-  private readonly today = signal(localDate());
 
   private readonly suggestions = computed(() => {
     const ledger = this.store.ledger();
@@ -91,7 +89,12 @@ export class Shopping {
   protected readonly lists = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger ? shoppingListsView(ledger, this.today()) : [];
+    return ledger
+      ? shoppingListsView(ledger, this.today()).map((list) => ({
+          ...list,
+          unpricedCount: list.pendingItems.filter(({ estimateMinor }) => estimateMinor === undefined).length,
+        }))
+      : [];
   });
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly categories = computed(() => {
@@ -134,16 +137,6 @@ export class Shopping {
   protected setItemEstimate(value: string): void {
     this.amountError.set('');
     this.itemEstimate.set({ value, suggested: false });
-  }
-
-  protected estimateOver(list: ShoppingListView): string | null {
-    if (!list.budget) {
-      return null;
-    }
-
-    const over = BigInt(list.estimateMinor) - BigInt(list.budget.availableMinor);
-
-    return over > 0n ? over.toString() : null;
   }
 
   protected openEditor(editor: Editor): void {
@@ -343,21 +336,6 @@ export class Shopping {
     this.amountError.set('');
     this.status.set('');
   }
-
-  private readonly trackLocalDay = afterNextRender(() => {
-    let timer: number;
-    const updateDay = () => {
-      const now = new Date();
-      const midnight = new Date(now);
-
-      this.today.set(localDate(now));
-      midnight.setHours(24, 0, 0, 0);
-      timer = window.setTimeout(updateDay, midnight.getTime() - now.getTime());
-    };
-
-    updateDay();
-    this.destroyRef.onDestroy(() => window.clearTimeout(timer));
-  });
 
   private readonly focusControl = afterRenderEffect({
     write: () => {

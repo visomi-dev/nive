@@ -79,6 +79,17 @@ async function withList() {
 }
 
 describe('shopping lists', () => {
+  it('includes the existing budget deficit with or without pending items', async () => {
+    const ledger = await withList();
+    const overspent = await apply(ledger, { ...purchase, amountMinor: '6000' });
+    const [remaining] = shoppingListsView(overspent, today);
+    const completed = await apply(ledger, { ...purchase, itemIds: [firstId, secondId], amountMinor: '6000' });
+
+    expect(remaining.budget?.availableMinor).toBe('-1000');
+    expect(remaining.estimateDifferenceMinor).toBe('1500');
+    expect(shoppingListsView(completed, today)[0].estimateDifferenceMinor).toBe('1000');
+  });
+
   it('reads a version 1 ledger without shopping lists', () => {
     const ledger = ledgerSchema.parse({ version: 1, accounts: [], movements: [] });
 
@@ -92,9 +103,10 @@ describe('shopping lists', () => {
 
     expect(shoppingListsView(ledger, today)[0]).toMatchObject({
       estimateMinor: '2600',
+      estimateDifferenceMinor: '-2400',
       budget: { availableMinor: '5000', period: { kind: 'weekly', start: '2026-12-07' } },
     });
-    expect(shoppingListsView(ledger, '2026-12-14')[0].budget).toBeUndefined();
+    expect(shoppingListsView(ledger, '2026-12-14')[0]).toMatchObject({ estimateDifferenceMinor: null });
     expect(ledger.movements).toEqual([]);
 
     const purchased = await apply(ledger, purchase);

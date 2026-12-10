@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   budgetLinePeriod,
+  budgetPeriodContaining,
   budgetPeriodKind,
   budgetPeriodSchema,
   validBudgetPeriod,
@@ -270,11 +271,15 @@ function sameMovement(left: MovementInput, right: MovementInput): boolean {
 }
 
 export function postMovement(ledger: Ledger, id: string, input: MovementInput, category?: string): Ledger {
-  const movement = movementInput.parse(input);
-  const existing = ledger.movements.find((record) => record.id === id);
+  const record = movementRecord.parse({ id, movement: input, category });
+  const { movement } = record;
+  const existing = ledger.movements.find((entry) => entry.id === id);
 
   if (existing) {
-    if (!sameMovement(existing.movement, movement) || (category !== undefined && category !== existing.category)) {
+    if (
+      !sameMovement(existing.movement, movement) ||
+      (record.category !== undefined && record.category !== existing.category)
+    ) {
       throw new Error('movement_conflict');
     }
 
@@ -285,7 +290,7 @@ export function postMovement(ledger: Ledger, id: string, input: MovementInput, c
 
   return ledgerSchema.parse({
     ...ledger,
-    movements: [...ledger.movements, movementRecord.parse({ id, movement, category })],
+    movements: [...ledger.movements, record],
   });
 }
 
@@ -454,6 +459,46 @@ export function accountBalances(ledger: Ledger, asOf?: string): z.infer<typeof b
   }));
 }
 
+function monthlyPeriod(month: string) {
+  return budgetPeriodContaining('monthly', `${period.parse(month)}-01`);
+}
+
+export function closingBalances(ledger: Ledger, month?: string): z.infer<typeof balance>[] {
+  return accountBalances(ledger, month === undefined ? undefined : monthlyPeriod(month).end);
+}
+
+export function movementBalances(ledger: Ledger, filters: z.infer<typeof movementFilters> = {}) {
+  const { month, ...selection } = movementFilters.parse(filters);
+  const start = month === undefined ? undefined : monthlyPeriod(month).start;
+  const prior = start ? ledger.movements.filter(({ movement }) => movement.date < start) : [];
+  const starting = accountBalances({ ...ledger, movements: prior });
+  const ending = closingBalances(ledger, month);
+  const matched = Object.values(selection).some(Boolean)
+    ? accountBalances({
+        ...ledger,
+        accounts: ledger.accounts.map((account) => ({ ...account, openingMinor: '0' })),
+        movements: listMovements(ledger, filters),
+      })
+    : [];
+
+  return ending.flatMap((account, index) => {
+    if (selection.accountId && account.id !== selection.accountId) {
+      return [];
+    }
+
+    const opening = starting[index].balanceMinor;
+
+    return [
+      {
+        ...account,
+        opening,
+        change: (BigInt(account.balanceMinor) - BigInt(opening)).toString(),
+        matched: matched[index]?.balanceMinor,
+      },
+    ];
+  });
+}
+
 export function summarize(ledger: Ledger, month: string): z.infer<typeof summarySchema> {
   const totals = new Map<Currency, { income: bigint; expense: bigint }>(
     ledger.accounts.map((account) => [account.currency, { income: BigInt(0), expense: BigInt(0) }]),
@@ -476,7 +521,7 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
 
   return summarySchema.parse({
     month,
-    accounts: accountBalances(ledger),
+    accounts: closingBalances(ledger, month),
     totals: [...totals].map(([code, { income, expense }]) => ({
       currency: code,
       incomeMinor: income.toString(),
@@ -485,14 +530,19 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
   });
 }
 
-export function categoryMovements(ledger: Ledger, accountId: string, category: string, months: readonly string[]) {
+export function categoryExpenses(ledger: Ledger, accountId: string, category: string) {
   return ledger.movements.filter(
     (entry) =>
       !entry.voided &&
       entry.category === category &&
       entry.movement.accountId === accountId &&
-      entry.movement.kind === 'expense' &&
-      months.includes(entry.movement.date.slice(0, 7)),
+      entry.movement.kind === 'expense',
+  );
+}
+
+export function categoryMovements(ledger: Ledger, accountId: string, category: string, months: readonly string[]) {
+  return categoryExpenses(ledger, accountId, category).filter(({ movement }) =>
+    months.includes(movement.date.slice(0, 7)),
   );
 }
 

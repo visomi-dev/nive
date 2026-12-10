@@ -2,9 +2,7 @@ import { LOCALE_ID, Pipe, inject } from '@angular/core';
 import type { PipeTransform } from '@angular/core';
 import { formatMoney, type Currency, type ImportSource, type MovementInput } from '@nive/finance';
 
-export function localDate(now = new Date()): string {
-  return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
-}
+export { localCalendarDate as localDate } from '@nive/finance';
 
 export function movementName(kind: MovementInput['kind']): string {
   switch (kind) {

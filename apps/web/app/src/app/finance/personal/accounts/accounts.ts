@@ -15,6 +15,7 @@ import { FormField, form, maxLength, required, type SchemaFn } from '@angular/fo
 import {
   accountBalances,
   accountInput,
+  closingBalances,
   currency,
   ledgerLabel,
   parseMoney,
@@ -80,11 +81,7 @@ export class Accounts {
       return [];
     }
 
-    const movements = month
-      ? ledger.movements.filter(({ movement }) => movement.date.slice(0, 7) <= month)
-      : ledger.movements;
-
-    return accountBalances({ ...ledger, movements });
+    return closingBalances(ledger, month || undefined);
   });
 
   protected readonly currencies = currency.options;
