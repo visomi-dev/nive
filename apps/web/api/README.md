@@ -64,13 +64,11 @@ that uses the installed Drizzle ORM migrator, without development dependencies:
 node libs/backend/db/tools/migrate.mjs
 ```
 
-The current Railway profile retains the previous `libs/backend/shared/tools/database/migrate.mjs`
-command. The runtime image supplies a symlink to the new entrypoint; no provider change
-is needed for this extraction. A future separately authorized configuration update
-can use the canonical command above, with `DATABASE_URL` available. It applies pending migrations before the listener starts
-and exits nonzero with a controlled message on failure. Deploy an image containing
-the command before applying this setting. The local `backend-db:db-migrate`
-target uses the same executable. Application imports and startup never migrate.
+The checked-in Railway profile and local `backend-db:db-migrate` target use
+this entrypoint. It applies pending migrations and exits nonzero with a
+controlled message on failure. Application imports and startup never migrate.
+See the [configuration inventory](../../../docs/configuration.md) for secret
+sources and rotation.
 
 Before enabling the deployment, confirm any new database/storage charges and
 verify the ingress proxy configuration. The checked-in Railway profile and
@@ -394,13 +392,25 @@ continue through the owning HTTP error boundary. The dependency is pinned to
 
 ```sh
 pnpm nx run backend-db:db-generate -- --name describe-schema-change
-DATABASE_URL=postgresql://localhost/visomi_stack_dev pnpm nx run backend-db:db-migrate
 pnpm nx run backend-shared:emails-build
 pnpm nx run backend-shared:emails-check
 ```
 
-Use an explicitly provisioned development database for migrations; tests never
-use developer `DATABASE_URL`. `backend-shared` owns the SMTP adapter, authentication email content, MJML
+With the [local Compose settings](../../../docs/development.md#container-database-initialization)
+in place, migrate the checkout's PostgreSQL service:
+
+```sh
+pnpm dev:compose up -d postgres
+pnpm dev:compose build database-init
+APP_DATABASE_URL= pnpm dev:compose run --rm database-init
+```
+
+For host migration, set `MIGRATION_DATABASE_URL` to the intended database and
+run the [host migration command](../../../docs/development.md#database-migrations).
+It requires that URL and disables dotenv loading with `NX_LOAD_DOT_ENV_FILES=false`.
+The tests supply their own isolated database configuration.
+
+`backend-shared` owns the SMTP adapter, authentication email content, MJML
 templates, rendering and generation tooling. Auth selects typed message purposes
 and translates delivery failures into controlled HTTP responses. MJML is a
 development-only dependency. Its strict compiler embeds HTML in generated

@@ -11,6 +11,14 @@ import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault } from './vault-socket';
 
 const output = (message: string) => process.stdout.write(`${message}\n`);
+const usage = [
+  'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
+  'nive household status|link|lock [--scope <id>]',
+  'nive household unlock [--scope <id>] [--for <duration>]',
+  'Unlock duration: whole minutes (1m–480m) or whole hours (1h–8h).',
+  householdUsage,
+  financeUsage,
+].join('\n');
 
 async function accountEmail(given: string | undefined, cancel: AbortController): Promise<string> {
   if (given !== undefined) {
@@ -171,6 +179,13 @@ async function lockAgent(directory: string, signal: AbortSignal) {
 
 async function run(cancel: AbortController): Promise<number> {
   const args = process.argv.slice(2);
+
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+    output(usage);
+
+    return 0;
+  }
+
   const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
 
   if (financeCommands.has(args[0])) {
@@ -265,12 +280,7 @@ async function runHousehold(
 }
 
 const messages = new Map([
-  [
-    'usage',
-    `Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <15m|8h>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>\nnive household status|link|unlock|lock [--scope <id>] [--for <15m|8h>]\n${householdUsage}\n${
-      financeUsage
-    }`,
-  ],
+  ['usage', usage],
   [
     'account_mismatch',
     'This vault belongs to another account or origin. Use the original account and runtime directory.',

@@ -1,6 +1,6 @@
 # Persistence server adapter and provisional decisions
 
-Status: implemented in branch for upstream review/upstream review, subject to milestone acceptance.
+The adapter is implemented. Independent protocol acceptance and provider recovery remain separate.
 The [ADR](../adr/persistence-saas-zk-hybrid.md) and [review](../../reviews/persistence-milestone.md)
 separate implemented behavior from independent acceptance and provider operations. See also the [key/sync contract](persistence-keys-sync.md).
 
@@ -74,9 +74,8 @@ ZK or unknown domains fail with `domain_adapter_incompatible`, even for admins.
 
 ## Migration, retention and recovery operations
 
-The generated `persistence_*` schema migration is additive and was applied only
-by the isolated test harness. Do not run it against live databases as part of
-this implementation. RLS is not enabled and no RLS guarantee is claimed; current
+The generated `persistence_*` schema migration is additive. The MVP drill applies
+the checked-in migrations only to isolated synthetic databases. RLS is not enabled and no RLS guarantee is claimed; current
 isolation depends on scoped queries plus the service transaction boundary.
 
 The policy's active retention window excludes expired records from reads/list/
@@ -88,9 +87,9 @@ bounded transactions. There is no automatic scheduler. Provider backup expiry,
 WAL/disk erasure and live invocation remain separate operations; filtering or
 physical row deletion alone must not be advertised as complete provider erasure.
 
-For restore, use an isolated database, apply the same migrations, validate the
-manifest hash, memberships, revision/command constraints and tombstones, and run
-the negative access checks before any promotion. A fresh connection test proves
+Follow the [database and bucket restore procedure](../../persistence.md#backup-and-restore).
+Check the restored migration history, manifest hash, memberships, revision and
+command constraints, tombstones, and negative access cases in the isolated target. A fresh connection test proves
 state is durable across clients. An additional test performs a real SQL dump and
 restore into another isolated database with matching container PostgreSQL clients,
 then checks ACLs, revisions, idempotency and tombstones. This is synthetic SaaS

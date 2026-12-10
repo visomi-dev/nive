@@ -161,6 +161,25 @@ afterEach(async () => {
   await rm(resolve(directory, '..'), { recursive: true, force: true });
 });
 
+it.each(['--help', '-h'])('prints the bare invocation usage to stdout and succeeds for %s', async (flag) => {
+  const { stdout, stderr } = await run(flag);
+
+  const lines = stdout.split('\n');
+
+  expect(lines[0]).toMatch(/^Usage: nive /);
+  expect(lines[0]).toContain('unlock [--for <duration>]');
+  expect(lines.filter((line) => line.startsWith('nive household ') && line.includes('[--for'))).toEqual([
+    'nive household unlock [--scope <id>] [--for <duration>]',
+  ]);
+  expect(lines).toContain('nive household status|link|lock [--scope <id>]');
+  expect(lines).toContain('Unlock duration: whole minutes (1m–480m) or whole hours (1h–8h).');
+  expect(stderr).toBe('');
+
+  await expect(run()).rejects.toMatchObject({ code: 1, stdout: '', stderr: stdout });
+
+  await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it('logs in through the polling fallback, persists only private session data and revokes on logout', async () => {
   const result = await login();
 
