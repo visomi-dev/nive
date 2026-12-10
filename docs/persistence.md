@@ -223,26 +223,91 @@ Envelope/schema changes must negotiate versions, preserve old decode support onl
 where explicitly reviewed, and publish new cross-runtime vectors. Unknown versions
 are rejected; the server cannot bridge them by decrypting.
 
-There is no implicit consent for a third party or AI processor to see ZK plaintext.
-The current adapters provide no such disclosure endpoint. A future product flow must
-name the recipient, exact selected content, purpose, retention and consequences,
-require an explicit user action, and preserve a cancellation path before disclosure.
-Enabling a server AI flag or using a hybrid product is not that consent.
+## Privacy limits
+
+- **Vault.** The browser and enrolled local runtime decrypt Personal and Household
+  ledger content. The server sees account and membership data, public device keys,
+  encrypted key deliveries, scope and revision metadata, object sizes and traffic
+  timing. It receives signed ciphertext and has no vault data key, PIN, PRF output
+  or recovery private key. The client authenticates the context and ciphertext
+  before accepting a replica. Zero-knowledge describes this vault storage and sync
+  boundary. [Client encryption][cipher-policy], [server authority][server-policy],
+  [opaque sync][opaque-policy].
+- **Server-readable data.** The authentication service handles account identity,
+  verified email, password input during password authentication, and TOTP while
+  verifying it. Sessions, SaaS records, grants and operational database rows have
+  server-side access controls. Hosting and ingress can observe connection metadata.
+  SMTP receives the intended email recipient and message, Google handles its own
+  sign-in flow, and the bucket provider sees ciphertext, object names, sizes and
+  request metadata. [API authentication](../apps/web/api/README.md),
+  [object storage adapter][s3-policy].
+- **Telemetry.** Backend logs and traces use allowlisted operations, statuses and
+  random operation correlation. Request and response bodies, credentials, cookies,
+  customer identifiers, IPs, raw URLs and raw exceptions are excluded from captured
+  records. Browser automatic reporting requires local consent. Browser visits
+  contain allowlisted page category and language. A configured private OTLP receiver
+  receives allowlisted traces. [Server capture policy][telemetry-policy],
+  [browser consent][consent-policy], [visit analytics](visit-analytics.md).
+- **Agent and device boundary.** An unlocked browser or runtime has plaintext
+  access. MCP clients may receive plaintext tool arguments and results, and an
+  agent or model provider can retain what the client sends. Plan export is plaintext.
+  The local OS account can reach the agent socket. Keep trusted code, devices and
+  clients in this boundary. Account reset alone cannot recover the ledger. [Runtime
+  approvals](personal-runtime.md#approve-the-initial-ledger),
+  [client trust and revocation](architecture/contracts/persistence-keys-sync.md#security-review).
+
+[cipher-policy]: ../libs/web/frontend/db/src/lib/crypto/cipher.ts
+[server-policy]: architecture/contracts/persistence-server.md#composition-and-authority
+[opaque-policy]: ../apps/web/api/src/db/opaque.ts
+[s3-policy]: ../apps/web/api/src/db/s3-backup.ts
+[telemetry-policy]: ../libs/web/backend/shared/src/lib/observability/lib/policy.ts
+[consent-policy]: ../libs/web/shared/observability/src/lib/consent.ts
+
+## Backup and restore
+
+A usable server recovery set includes a consistent PostgreSQL dump and copies of
+the private bucket objects referenced by that dump. PostgreSQL holds auth and
+session state, grants, device membership, signed history and checkpoints, inline
+ciphertext, and object references and digests. Copy the private bucket inventory
+with original object keys and bytes, including every referenced `vault-backups/`
+revision needed by retained checkpoints. The code configures one private Vault
+bucket per gateway. Inventory any other buckets separately according to their
+owners and retention. Redis carries realtime hints. Asynchronous local drafts and
+outbox changes that have yet to sync remain on their originating devices.
+
+1. Quiesce writes, staging, deletion and compaction while capturing the coordinated
+   database and bucket set. Use matching PostgreSQL clients for `pg_dump` and restore.
+   Record the app revision, migration state, bucket inventory, versions if used and
+   object checksums alongside the backup. Store the set privately with a retention
+   policy. Database backups contain readable account and operational data.
+2. Restore exact object keys and ciphertext into a new private bucket, and restore
+   the dump into an empty, isolated PostgreSQL database. Restore or re-provision the
+   matching runtime configuration separately, including the TOTP encryption key if
+   existing enrollments need it. Keep the gateway stopped until both stores are
+   available. Check migrations against the restored migration history before starting
+   the compatible app. Reconcile session and device revocations before any reuse of
+   a restored environment.
+3. Verify referenced objects against the stored size and digest. Check with an
+   enrolled synthetic device or a saved synthetic recovery file. Confirm a signed
+   pull and decoded ledger, denial for an unrelated account, and failure for a
+   missing or corrupt object. A surviving newer device checkpoint rejects rollback.
+   Account recovery and server snapshots cannot replace a surviving device key or
+   an enrolled recovery identity.
+
+The [Vault guide](vault.md#back-up-and-restore-the-personal-ledger) covers user recovery of the
+encrypted ledger in a fresh browser. The [MVP checklist](mvp-verification.md#local-restore-drill)
+records a synthetic database and object-storage round trip and the app-level tests
+that exercise enrollment, decryption and rollback. Provider backup schedules,
+bucket version retention and live recovery require separate operational evidence.
 
 ## Operations and release limits
 
-Schema migrations are additive generated artifacts. They were applied only to
-isolated synthetic test databases. The explicit owner-only [retention adapter](architecture/contracts/persistence-retention.md)
+Schema migrations are generated and applied through the explicit migration command.
+The MVP verification ran them against isolated synthetic databases. The explicit owner-only [retention adapter](architecture/contracts/persistence-retention.md)
 implements bounded SaaS purge, receipt/challenge expiry and opaque prefix
-compaction with checkpoint floors and revision gravestones. No scheduler or live
-invocation is enabled. Provider backups/erasure, a trusted expired-history recovery
-path where needed, an enforceable global multi-device encryption budget, monitoring
-capture policy and independent crypto review remain explicit release work. A retention number in a manifest does not implement a provider's
-backup deletion. Backups of SaaS domains contain readable content; backups of ZK
-domains contain ciphertext plus readable metadata.
-
-Read the branch evidence before enabling anything. No merge, deployment, publication,
-live migration or product-specific recovery actor was authorized by this work.
+compaction with checkpoint floors and revision gravestones. Maintenance runs on explicit owner request. Provider backup expiry and independent
+crypto review still require separate evidence. The [protocol contract](architecture/contracts/persistence-v1.md#key-lifecycle-and-nonce-accounting)
+describes the server admission limit and the offline encryption limit.
 
 Recovery of a data key does not itself grant cloud device-administration authority.
 If every authorized signing identity is lost, a surviving independently encrypted

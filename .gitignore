@@ -13,6 +13,10 @@ node_modules
 .env.*
 !.env.example
 
+# Local recovery keys
+nive-recovery-key.txt
+*recovery-key*.txt
+
 # IDEs and editors
 /.idea
 .project

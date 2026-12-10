@@ -1,8 +1,13 @@
-# Vault
+# Web and Vault
+
+Open the app at `/app/en/` or `/app/es/` on your Nive origin. Sign up or sign in,
+then complete email verification when prompted. In the onboarding screen, choose
+**Set up on the web** to create the vault in this browser, or **Connect my agent**
+to start with the [local runtime](personal-runtime.md#onboarding).
 
 Open **Vault** in Nive at `/app/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
 
-The gateway serves the Vault API at `/api/vault`. The standalone API serves it at `/vault`. Both require a verified session.
+The gateway serves the Vault API at `/api/vault`. The standalone API serves it at `/vault`. Both require a verified session. See [backup and restore](persistence.md#backup-and-restore) for the database and bucket recovery procedure.
 
 ## Storage availability
 
@@ -39,7 +44,7 @@ Initial Vault setup obtains the active WebAuthn credential IDs for the verified 
 
 The browser asks for the resource and device PRF outputs in one assertion. If the authenticator returns only the first output, setup obtains the second in a separate assertion before saving either wrapper. Both outputs stay in the browser and are consumed only by their original wrappers. Previously configured vaults use their stored credential or PIN, including dedicated vault credentials created by older versions. A synced passkey alone cannot restore the encrypted device identity or data-key wrapper held in the original profile. A new profile needs an authorized delivery. Pairing prefers a registered account credential and remembers the scoped request across reloads. A separate action creates a new credential. A local PIN is available even when the browser advertises PRF. The vault locks after five minutes without interaction, on page exit, and when the account session ends. The account menu also offers immediate locking. [WebAuthn PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension).
 
-Object-backed requests check the current account and private scope. The existing signed `sync` action authorizes each pull against the current device roster and the verified session. The recipient still needs the approved device delivery to decrypt the ledger. The bucket stays private. The API reads the object server-side and checks its size, SHA-256 digest and envelope version before returning it. A prefix provides organization. Scope and device checks provide authorization. Plaintext, raw decryption keys, the PIN, and PRF output stay in the browser. The server uses the MIT-licensed S3 Lite Client’s public signing API and sends the short-lived signed request through native fetch. Credentials and signed URLs stay on the server. Fetch rejects redirects and aborts on a four-second deadline that also covers streamed reads.
+Object-backed requests check the current account and private scope. The existing signed `sync` action authorizes each pull against the current device roster and the verified session. The recipient still needs the approved device delivery to decrypt the ledger. The bucket stays private. The API reads the object server-side and checks its size, SHA-256 digest and envelope version before returning it. A prefix provides organization. Scope and device checks provide authorization. The browser or enrolled local runtime holds ledger plaintext and raw decryption keys. The web PIN and PRF output stay in the browser. The server uses the MIT-licensed S3 Lite Client’s public signing API and sends the short-lived signed request through native fetch. Credentials and signed URLs stay on the server. Fetch rejects redirects and aborts on a four-second deadline that also covers streamed reads.
 
 The browser verifies every page through one pinned head before committing it to IndexedDB. It waits and retries the current request on a rate limit, keeping verified pages in memory until the final transaction. A missing, truncated or corrupt object aborts the restore and keeps existing local data and the pending encrypted outbox. Existing PostgreSQL retention and replay fences still apply. Losing all usable keys can permanently lose access to the backup workspace.
 
@@ -61,11 +66,8 @@ only sees tracked reservations. Older untracked objects require an independently
 verified inventory before any cleanup. The disposable fixture clears its bucket
 at teardown.
 
-The [authenticated browser test](../apps/web/app-e2e/auth/vault-object-backup.auth.spec.ts) compares the original outbox envelope with the upload, the stored object and restored IndexedDB bytes. It checks reference-only PostgreSQL rows, same-account and unrelated-account denial, retry after a truncated download, a live update in a second profile without navigation, unchanged data during a delayed pull, a missed update while locked, and the fixed-size sync indicator. It uses Chromium and a virtual authenticator for recipient PRF. The [Vault setup tests](../apps/web/app-e2e/auth/vault-demo.auth.spec.ts) cover explicit PIN setup and reopen in Chromium, Firefox and WebKit. Chromium also covers reuse of the signup credential without increasing the authenticator’s credential count, rejection of a different account’s credential at the same RP, and cancellation. The no-PRF tests cover a passkey registered using the older options on a PRF-capable authenticator and a new passkey on an authenticator without PRF.
-
-The Chromium virtual-passkey test hard reloads Vault after verified signup, before setup and after canceling the picker. On the baseline merged from PR #44 (`463ab0b`), the synthetic browser retained its session cookie, SSR rendered the Vault route with full access, and the session endpoint confirmed a verified account. No login redirect was reproduced with a full session. The anonymous and expired session controls redirected to sign-in with a safe return address, and passkey sign-in returned to the same unconfigured workspace.
-
-Physical iPhone Safari validation is pending. Start with the existing account and passkey before validating fresh signup. The account holder can perform the check without resetting credentials or browser data. To narrow a repeat login redirect report, record the iOS version, whether email verification had finished, the first document’s status and redirect path, and whether the session endpoint reports full access before and after reload. If checking the session cookie, record only whether it was present and sent, with no cookie values, account addresses, or workspace IDs.
+The [MVP checklist](mvp-verification.md) maps synthetic Vault coverage and tracks
+the pending physical iPhone checks.
 
 ### Recovery, revocation, and deletion
 
@@ -95,19 +97,11 @@ the signed outbox stay in client storage during maintenance and checkpoint impor
 
 ### Configured vault reload and unlock
 
-The tests start with a synthetic account and a saved ledger. They open the configured vault with its existing passkey or PIN before reloading the protected document. On the merged baseline `bedc97b`, the browser retained its session cookie and the first response with a valid session was HTTP 200. SSR rendered the authenticated shell with full access. Hydration revalidated the session with HTTP 200, and a separate browser request confirmed full and verified access. The Vault policy request followed the document response. That baseline displayed an unlock card inline. The reported sign-in redirect did not reproduce. [Configured Vault reload tests](../apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts).
-
-The gateway resolves session context before Angular renders the document. The authenticated route runs the full-session guard before activating Vault. After browser rendering, a configured local binding that needs unlocking opens the localized page at `/vault/unlock` within the authenticated shell. The route carries three validated workspace identifiers. Canceling stays on that page. Explicit unlock returns to the workspace URL for those same identifiers. A session that expires or is absent first receives HTTP 302 to sign-in with that canonical return path. [Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/app/src/app/vault/vault-routes.ts), [Vault workspace](../apps/web/app/src/app/db/vault-workspace.ts).
-
-The fixture uses loopback HTTP, virtual Chromium PRF, and real PIN wrapping in Playwright Chromium, Firefox and WebKit. The iPhone Safari session-loss report still needs physical evidence. A first document returning HTTP 302 would identify a server-side redirect, while HTTP 200 with full SSR access followed by sign-in would place the transition after that response. Share only status, route type, session classification and cookie-presence booleans from a physical check.
-
-On the PR #47 baseline (`1e89b7f9`), the fixture also reloaded a configured vault while locked, immediately after explicit unlock, and on Home after navigating there from an open vault. In all three ordinary reloads the first document returned HTTP 200 without a redirect, SSR transferred full verified access, and the first session fetch during hydration confirmed full verified access with HTTP 200. The session cookie was present in the browser's cookie jar. Reloading the open workspace locked it and showed the dedicated unlock page. Reloading Home stayed on Home. Expired and anonymous Home controls received HTTP 302 with a safe Home return path and then hydrated with anonymous access. The physical post-unlock redirect remains unexplained.
-
-Combining ordinary reloads, a hard reload and an offline check in one rapid PIN test also produced HTTP 429 on Home's hydration request after HTTP 200/full on the document. The browser remained on Home in that observation. The regression suite exercises these journeys with separate accounts so their requests do not accumulate across scenarios.
-
-The sign-in screen has three distinct actions relevant to a one-click return. **Continue** can use a session already verified on focus. **Try again** retries an unavailable session read. **Sign in with a passkey** starts a WebAuthn assertion and submits it for verification. The [sign-in controls](../apps/web/app-e2e/auth/access.auth.spec.ts) exercise the first two separately with a valid session. The expired Vault control exercises the third with a virtual authenticator.
-
-If the redirect recurs on an iPhone, the most useful observations are the iOS version, the screen immediately before reload (locked Vault, open workspace or Home), the exact button label on return, and whether a system passkey dialog appeared. If Web Inspector is available, record the first document status and destination category, whether the return path denotes Home or Vault, and the status and access classification of the first session response. Cookie presence can be recorded as a boolean. These observations require no account identifiers, full addresses or credential values.
+The gateway resolves the session before SSR. After hydration, a configured vault
+that needs unlocking opens the localized unlock page inside the authenticated
+shell. Cancel stays there, and unlock returns to the same workspace. An expired
+or absent session redirects to sign-in with the original safe return path.
+[Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/app/src/app/vault/vault-routes.ts).
 
 ## Household
 

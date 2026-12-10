@@ -1,9 +1,7 @@
 # Architecture
 
-Visomi Stack is a reusable application foundation. The reboot proceeds through
-small, agreed changes; this document records the current state separately from
-the intended architecture. It is not an implementation plan or a feature inventory
-for the previous stack.
+Nive builds on Visomi Stack. The gateway is the common origin for the public
+site, authenticated app, API and realtime notifications.
 
 ## What exists today
 
@@ -13,6 +11,9 @@ apps/
     api/          # web-api: application factory and standalone startup
     gateway/      # web-gateway: ESM host for compiled API, Angular and Astro
     app/          # web-app: import-safe Angular SSR factory and independent executable
+    site/         # web-site: localized Astro public site
+    realtime/     # web-realtime: socket adapter and optional split executable
+  personal-runtime/ # personal-runtime: CLI, stdio MCP and local vault agent
 libs/
   backend/
     shared/       # backend-shared: HTTP-independent database and email capabilities
@@ -115,14 +116,17 @@ and routes, then installs the shared error handler last. Domain-specific failure
 translation stays with auth. The same observability instance crosses both bundles,
 with one completion record per request. Shutdown drains HTTP work, closes the
 owned pool, and flushes telemetry. Auth routes fail closed without a configured
-database. The gateway also serves compiled Astro public pages at `/en/` and `/es/`,
-with `/` redirecting to English. `/app` remains reserved until Angular integration. Process integration tests
-exercise the actual compiled gateway and API, including real PostgreSQL and
-cryptographically valid WebAuthn; the API's own import harness remains separate.
-Angular SSR now runs independently. Background workers and realtime delivery remain unimplemented.
-The container runtime starts the standalone API. Compose applies versioned
-migrations through a separate one-shot database initializer before starting it;
-the API does not own schema migration or seed execution.
+database. The gateway serves Astro at `/en/` and `/es/`, and redirects `/` to
+`/es/`. It mounts Angular SSR under `/app` and Socket.IO at `/socket.io`.
+Realtime uses in-process delivery by default or Redis for shared delivery.
+Clients use WebSocket notifications first and reconcile against authorized HTTP
+reads and signed sync history after missed notifications. The optional split
+realtime executable shares PostgreSQL auth and uses the Redis broker. Background
+worker and queue processing remain outside this runtime.
+
+The container runtime defaults to the gateway. The `APP_NAME` build argument
+also supports `web-api` and `web-realtime`. Compose applies migrations through
+a one-shot database initializer. The HTTP executables own startup and shutdown.
 
 ## Screaming Architecture and Domain-Driven Design
 
@@ -138,10 +142,8 @@ is the current concrete example. The library's `src/lib/observability/lib/` owns
 the facade and privacy policy; `middleware/` contains its Express adapter.
 There is no duplicate API-local telemetry implementation or empty feature hierarchy.
 
-The current repository is evidence for runtime composition and shared infrastructure,
-not for completed business domains. Introduce aggregates, repositories, interfaces,
-or additional layers only when current requirements justify them. Neither the
-legacy stack's domain model nor Nive's product behavior establishes a requirement here.
+The Personal and Household ledgers use shared domain contracts. Introduce
+aggregates, repositories and interfaces when their owners have a concrete need.
 
 ## Observability ownership and privacy
 
@@ -208,27 +210,16 @@ telemetry must independently satisfy the [capture policy](deployment.md#observab
 Shutdown is idempotent and bounded (one second by default, at most
 five seconds); failures cannot rewrite application results or expose raw errors.
 
-## Intended direction
+## Runtime boundaries
 
-Angular SSR, Astro, Express, and separate gateway, worker, and realtime
-responsibilities are the agreed direction for the reboot. The following paths
-and public mounts describe the intended organization. The API and gateway
-directories exist, and the gateway composes the API and Astro site. Angular runs
-independently; its gateway mount, worker and realtime composition remain future work.
-Future Nx project names must be checked when projects are created.
-
-| Boundary    | Intended location   | Responsibility                                                                        |
-| ----------- | ------------------- | ------------------------------------------------------------------------------------- |
-| Public site | `apps/web/site`     | Astro public pages, served at `/`.                                                    |
-| Application | `apps/web/app`      | Angular application with server-side rendering, served at `/app`.                     |
-| API         | `apps/web/api`      | Express HTTP endpoints, mounted at `/api` by the gateway.                             |
-| Gateway     | `apps/web/gateway`  | Public HTTP entry point composing the site, application, API, and realtime transport. |
-| Worker      | `apps/worker`       | Background processing, with feature handlers owned by their domains.                  |
-| Realtime    | `apps/web/realtime` | Connection authorization, subscriptions, and delivery of authorized events.           |
-
-The gateway provides a common public origin while keeping feature logic in its
-own boundary. The standalone API serves `/`; the gateway mounts it at `/api`. Realtime protocol and path, worker startup, process management,
-and scaling remain implementation decisions for later steps.
+| Boundary    | Location                | Responsibility                                                                        |
+| ----------- | ----------------------- | ------------------------------------------------------------------------------------- |
+| Public site | `apps/web/site`         | Localized Astro public pages served at the root.                                      |
+| Application | `apps/web/app`          | Localized Angular SSR and browser app under `/app`.                                   |
+| API         | `apps/web/api`          | Express endpoints mounted at `/api` by the gateway.                                   |
+| Gateway     | `apps/web/gateway`      | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
+| Realtime    | `apps/web/realtime`     | Connection auth, subscriptions and authorized notification delivery.                  |
+| Local agent | `apps/personal-runtime` | CLI, stdio MCP host and custody process for signed client Vault operations.           |
 
 As shared code is introduced, keep browser utilities free of backend dependencies
 and browser-only operations out of SSR execution. Platform-neutral contracts
@@ -251,35 +242,13 @@ supports local file import, with mapping and review on the device.
 
 See [Personal runtime](personal-runtime.md) and [Personal finance imports](personal-import.md).
 
-## Decisions still open
+## Release evidence
 
-The topology does not select:
-
-- Authentication beyond the implemented passkey/session slice, recovery, and domain authorization policy.
-- Tenant boundaries, domain database isolation, and storage beyond the implemented PostgreSQL/Drizzle authentication slice.
-- Queue and realtime libraries, delivery guarantees, or event contracts.
-- UI components and PWA behavior beyond the shared Tailwind foundations and English/Spanish localization.
-- Hosting, ingress, deployment composition, external telemetry exporters/providers, or release controls.
-
-PostgreSQL now backs authentication through explicit Drizzle migrations. Redis and
-MinIO still only appear in inherited container configuration; their presence does
-not establish working integrations or settle these decisions.
-
-## Reference boundaries
-
-The previous Visomi Stack provides historical requirements and design rationale.
-Its implementation descriptions, accepted ADRs, test results, and production
-claims do not automatically apply to this reboot. Conflicting or superseded
-documents require a fresh decision before adoption.
-
-Nive is an important implementation reference for later work. Reusable platform
-behavior should be assessed individually; its financial, shopping, household,
-and other product-specific behavior is outside the stack unless explicitly agreed.
-Both reference projects remain read-only for this reboot step.
-
-Update these documents as capabilities land. Add a separate decision record only
-when a consequential choice needs lasting rationale; routine work does not require
-a spec collection.
+Use the [MVP checklist](mvp-verification.md) for current synthetic and physical
+verification status. [Persistence](persistence.md#privacy-limits) describes
+the boundaries for readable account data, encrypted ledgers, telemetry and
+agent clients. Independent crypto review and provider recovery are separate
+from local verification.
 
 Shared styling, themes and the current frontend runtime boundaries are documented
 in [Web foundations](web-foundations.md).
