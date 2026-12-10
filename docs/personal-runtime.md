@@ -6,20 +6,26 @@ the initial ledger. It can also join a vault created in the browser. Both device
 
 ## Build and connect
 
-Use Node 24 and the repository's locked dependencies.
+Follow the [locked installation](../README.md#install) before building.
 
 ```sh
 pnpm nx build personal-runtime
-alias nive='node /absolute/path/to/nive/dist/apps/personal-runtime/cli.mjs'
+nive_root="$PWD"
+nive() { node "$nive_root/dist/apps/personal-runtime/cli.mjs" "$@"; }
 export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"
 ```
 
 For local development, use the [gateway Compose setup](development.md#gateway-inside-podman).
-Set `AUTH_ORIGIN` to the same origin if you override the Compose default. Use HTTPS for a hosted Nive.
+Use the same origin as the browser and `AUTH_ORIGIN`. Set `NIVE_WEB_ORIGIN` to
+the HTTPS origin when connecting to a hosted Nive. Run `nive` without arguments
+to print usage to stderr and exit with status 1. Use `nive --help` or `nive -h`
+to print the same usage to stdout and exit with status 0.
 
 Configure your MCP client to launch the stdio entrypoint. If you set `NIVE_RUNTIME_DIR`, give
 the CLI and MCP client the same directory so both use the same vault agent. The CLI uses
-`NIVE_WEB_ORIGIN` to sign in and start the agent.
+`NIVE_WEB_ORIGIN` to sign in and start the agent. The client starts `main.mjs`
+and discovers the 30 tool schemas over MCP `tools/list`. Run `nive unlock` in
+a trusted terminal before calling tools that read or write the ledger.
 
 Use this example for clients that accept the JSON `mcpServers` format.
 
@@ -43,6 +49,9 @@ args = ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
 ```
 
 ## Onboarding
+
+The agent harness consists of the browser onboarding and Security review, the
+local vault-agent process, and the CLI or stdio client that calls it.
 
 After registering, choose **Connect my agent**. Build the runtime, configure your stdio MCP
 client if you use one, and run `nive login --email you@example.com`. Paste the printed approval
@@ -81,7 +90,8 @@ socket is unavailable or disconnects. The request ends when the code expires. Pr
 Ctrl+C to cancel.
 
 The runtime has its own session, shown as **Nive local agent** in **Security → Sessions**.
-It can call the vault and finance APIs under their usual access rules. Account-security
+It calls the Vault API under its usual access rules. Finance logic and ledger
+decryption run in the local agent. Account-security
 changes require a full browser session. Signing in is separate from pairing the runtime
 with a vault.
 
@@ -217,8 +227,7 @@ The exported file contains the plan in plaintext, so keep it private.
 
 Sensitive operations ask for approval through the CLI's TTY prompt or the MCP client's
 elicitation dialog. Any process running as the same OS user, including an agent with shell
-access, can call the runtime's Unix socket directly and bypass that approval. The owner
-accepted this trade-off for convenience.
+access, can call the runtime's Unix socket directly and bypass that approval. Keep shell access and the MCP client within the same trusted local boundary.
 
 Bootstrap writes one encrypted ledger revision through the signed sync outbox. Applying the same
 digest again returns the original outcome without duplicating entries. A different plan needs
@@ -393,15 +402,18 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | `nive_prepare_import`         | Structured batch with `requestId`, up to eight account groups, and optional `exportPlan`. See [Personal finance imports](personal-import.md).     |
 | `nive_apply_plan`             | `plan` in the generic format above, with optional `exportPlan`                                                                                    |
 
-If a daily tool returns `approval_required`, send the same UUID and operation in a plan to
-`nive_apply_plan`. Only the MCP client's human form response can approve from MCP. Declining
-or canceling leaves the ledger untouched. If the client lacks form elicitation, the tool
-exports an owner-only plan file and returns the `nive apply --plan …` command. Use
-`exportPlan: true` to explicitly request that handoff.
+If a daily Personal tool returns `approval_required`, send the same UUID and operation
+in a plan to `nive_apply_plan`. The client must advertise form elicitation and present
+the review to a human. Declining or canceling leaves the ledger untouched. Without form
+elicitation, Personal plan apply and import export an owner-only plan file and return the
+`nive apply --plan …` command. Use `exportPlan: true` to request that handoff explicitly.
+Bootstrap needs an explicit export request. For a Household review without elicitation,
+run the corresponding Household command in a terminal.
 
 ## Revoke a runtime member
 
-From an enrolled browser, open **Vault access**, select the runtime under **Another device**, and
+To end the account session, use `nive logout` or revoke **Nive local agent** in
+**Security → Sessions**. To remove the installation's vault membership, use an enrolled browser. Open **Vault access**, select the runtime under **Another device**, and
 confirm **Revoke device**. After verifying the signed removal on the next reconciliation, the
 runtime reports `revoked` and removes its local wrappers and ciphertext replica. Reconciliation
 uses WebSocket hints and checks status when the connection is unavailable. The server also checks

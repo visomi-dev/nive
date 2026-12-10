@@ -8,9 +8,9 @@ operational records rather than public documentation.
 ## Build and runtime
 
 The repository-root `Dockerfile` defaults to `APP_NAME=web-gateway`. Its Nx build
-also builds the API, Angular app and Astro site. Production dependencies are
+also builds the API, Angular app, Astro site and realtime adapter. Production dependencies are
 installed in a separate build stage. The final image preserves
-`dist/apps/web/{gateway,api,app,site}` together, runs as the unprivileged `node`
+`dist/apps/web/{gateway,api,app,site,realtime}` together, runs as the unprivileged `node`
 user, and contains neither pnpm nor the root development tooling. The Node base
 is pinned by version and multi-platform image digest. Update the version and
 digest together and verify both images after updating. Compose defaults to
@@ -35,7 +35,7 @@ bytes and HTTP behavior. See [email branding and BIMI](email-branding.md) for th
 mail-origin configuration, immutable URLs, rollback constraints and separate BIMI
 activation requirements.
 
-## CI and automatic deployments
+## Continuous integration
 
 `.github/workflows/ci.yml` runs on every PR and push to `main`:
 
@@ -52,6 +52,7 @@ activation requirements.
    and CSS, runs it with a read-only filesystem and temporary `/tmp`, verifies
    its unprivileged user and absence of build tools, and checks SIGTERM exit.
 
+CI verifies the revision. Any deployment is a separate release operation.
 Manual `workflow_dispatch` runs use `run-many` for a full workspace check and
 select every E2E project and the container. Actions are pinned to verified
 upstream commit SHAs; update those SHAs deliberately with their version comments.
@@ -138,9 +139,8 @@ Railway edge tracing stays disabled and automatic browser capture continues to
 require consent.
 
 1. Confirm the exact GitHub `main` SHA has a successful CI run with a successful
-   `required` job. Investigate missing push runs before enabling automatic
-   deployment. Confirm Railway's GitHub installation can access the repository
-   and its check suites. The gateway source uses `main` with **Wait for CI**.
+   `required` job. Confirm the approved revision and the provider settings with
+   the release operator.
 2. Install workspace dependencies with `pnpm install --frozen-lockfile` and link
    the Nive production environment. Use Railway CLI 5.74 or later. Save the
    redacted plan for review, keeping the JSON artifact in a private directory
@@ -215,13 +215,12 @@ upstream fields. An edge routing header identifies the POP that handled a
 request and is insufficient for attributing the rejection.
 [Railway HTTP logs](https://docs.railway.com/cli/logs#http-logs)
 
-For later releases, let Railway deploy the CI-verified push to `main` and
-repeat the smoke check. If a release must be rolled back, select the previous
+For later releases, deploy the approved, CI-verified revision through the
+provider and repeat the smoke check. If a release must be rolled back, select the previous
 successful gateway deployment in Railway after checking compatibility with the
 applied database migrations. An image rollback leaves the database schema and
 volume in place. On the first release there is no prior Nive deployment to
-restore. Pause gateway autodeploys and restore the saved Nive DNS records if
-the cutover must be undone.
+restore. Restore the saved Nive DNS records if the cutover must be undone.
 
 #### Railway service credentials
 

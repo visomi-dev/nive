@@ -161,6 +161,17 @@ afterEach(async () => {
   await rm(resolve(directory, '..'), { recursive: true, force: true });
 });
 
+it.each(['--help', '-h'])('prints the bare invocation usage to stdout and succeeds for %s', async (flag) => {
+  const { stdout, stderr } = await run(flag);
+
+  expect(stdout).toMatch(/^Usage: nive /);
+  expect(stderr).toBe('');
+
+  await expect(run()).rejects.toMatchObject({ code: 1, stdout: '', stderr: stdout });
+
+  await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it('logs in through the polling fallback, persists only private session data and revokes on logout', async () => {
   const result = await login();
 
