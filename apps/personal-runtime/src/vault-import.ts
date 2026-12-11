@@ -6,6 +6,7 @@ import {
   hasImportEffects,
   importDigest,
   importReconciliationTargets,
+  importReplayDigest,
   validateImportReconciliation,
   type ImportBatch,
   type ImportReconciliationPlan,
@@ -38,20 +39,24 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
   const previous = ledger.imports.find(({ id }) => id === batch.requestId);
 
   if (previous) {
-    const matchesFiles = rowOptions.every(({ file }, index) => {
-      const saved = previous.rowOutcomes?.[index]?.sourceIdentity;
+    if (previous.digest === digest) {
+      const matchesFiles = rowOptions.every(({ file }, index) => {
+        const saved = previous.rowOutcomes?.[index]?.sourceIdentity;
 
-      return !file || saved?.kind !== 'file' || canonicalFinanceInput(file) === canonicalFinanceInput(saved);
-    });
+        return !file || saved?.kind !== 'file' || canonicalFinanceInput(file) === canonicalFinanceInput(saved);
+      });
 
-    if (previous.digest !== digest || !matchesFiles) {
-      throw new Error('import_conflict');
+      if (!matchesFiles) {
+        throw new Error('import_conflict');
+      }
+    } else {
+      const replayDigest = await importReplayDigest(digest, rowOptions);
+
+      if (previous.digest !== replayDigest) {
+        throw new Error('import_conflict');
+      }
     }
 
-    return { status: 'already_applied' } as const;
-  }
-
-  if (ledger.imports.some((receipt) => receipt.digest === digest && !receipt.rowOutcomes)) {
     return { status: 'already_applied' } as const;
   }
 

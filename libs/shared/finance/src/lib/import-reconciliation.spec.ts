@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
-  applyImportReconciliation,
   classifyImportReconciliation,
   importReconciliationPlanDigest,
   validateImportReconciliation,
   type ImportReconciliationDecision,
   type ImportReconciliationPlan,
 } from './import-reconciliation';
+import { applyImportReconciliation } from './import-reconciliation-apply';
 import { importReconciliationTargets } from './import-reconciliation-targets';
 import { importDigest, type ImportBatch, type ImportRow } from './imports';
 import { addAccount, editMovement, emptyLedger, ledgerSchema, postMovement, voidMovement, type Ledger } from './ledger';
@@ -75,6 +75,39 @@ describe('import reconciliation', () => {
     const refund = await classifyImportReconciliation(ledger, batch({ ...withoutReference, kind: 'income' }));
 
     expect(refund.rows[0]).toMatchObject({ reason: 'new', candidateIds: [] });
+  });
+
+  it('claims each recorded movement for the first matching row and requires choices for other rows with its reference', async () => {
+    const ledger = testLedger('synthetic-1');
+    const differentDate = { ...bank, date: '2026-11-02' };
+    const differentAmount = { ...bank, amountMinor: '925' };
+    const replacementId = randomUUID();
+    const plan = await classifyImportReconciliation(ledger, batch(differentDate, bank, bank, differentAmount), [
+      { position: { group: 1, row: 1 }, movementId: replacementId },
+    ]);
+
+    expect(plan.rows.map(({ allowedChoices, decision }) => [allowedChoices, decision])).toEqual([
+      [['post', 'skip'], undefined],
+      [['skip'], { action: 'skip' }],
+      [['post', 'skip'], undefined],
+      [['post', 'skip'], undefined],
+    ]);
+
+    await expect(validateImportReconciliation(ledger, plan)).rejects.toThrow('import_decision_required');
+
+    await expect(
+      validateImportReconciliation(ledger, decide(plan, { action: 'post' }, { action: 'post' })),
+    ).rejects.toThrow('import_decision_invalid');
+
+    const reviewed = decide(plan, { action: 'post' }, undefined, { action: 'skip' }, { action: 'skip' });
+    const approved = await validateImportReconciliation(ledger, reviewed);
+    const updated = await applyImportReconciliation(ledger, approved, [accountId]);
+
+    expect(updated.movements).toMatchObject([
+      { id: chargeId },
+      { id: replacementId, movement: { date: differentDate.date } },
+    ]);
+    expect(updated.imports[0].rowOutcomes?.map(({ outcome }) => outcome)).toEqual(['post', 'skip', 'skip', 'skip']);
   });
 
   it('keeps distinct bank references separate even when their values match', async () => {
@@ -388,7 +421,7 @@ describe('import reconciliation', () => {
     const draft = await classifyImportReconciliation(ledger, input, [
       { position: { group: 1, row: 1 }, file: { kind: 'file', digest: 'c'.repeat(64), position: { row: 3 } } },
     ]);
-    const approved = await validateImportReconciliation(ledger, decide(draft, { action: 'post' }));
+    const approved = await validateImportReconciliation(ledger, draft);
 
     await expect(applyImportReconciliation(ledger, approved, [accountId])).resolves.toBe(ledger);
   });

@@ -95,7 +95,8 @@ export function financeInput<T>(schema: z.ZodType<T>, input: unknown): T {
 
   if (!result.success) {
     const [issue] = result.error.issues;
-    const field = issue?.path.join('.') || 'input';
+    // A record key rejected by Zod can appear in the issue path.
+    const field = issue?.code === 'invalid_key' ? 'input' : issue?.path.join('.') || 'input';
 
     throw new InvalidFinanceInput(field);
   }

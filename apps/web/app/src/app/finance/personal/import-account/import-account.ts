@@ -238,7 +238,6 @@ export class ImportAccount {
       const draft = this.draft();
       const before = this.before();
       const destination = this.account() === 'new' ? draft.id : this.account();
-      const accountId = hasImportEffects(plan, 1) ? destination || null : null;
       const group: ImportGroup = {
         ...plan.batch.groups[0],
         budgets: draft.budgets
@@ -253,10 +252,6 @@ export class ImportAccount {
           })),
       };
 
-      if (hasImportEffects(plan, 1) && !group.account) {
-        throw new Error('account_missing');
-      }
-
       const approved = await validateImportReconciliation(before, {
         ...plan,
         batch: { ...plan.batch, groups: [group] },
@@ -265,6 +260,7 @@ export class ImportAccount {
           decision: this.decision(draft.rows[index], entry),
         })),
       });
+      const accountId = hasImportEffects(approved, 1) && group.account ? destination || null : null;
       const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
       const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
 

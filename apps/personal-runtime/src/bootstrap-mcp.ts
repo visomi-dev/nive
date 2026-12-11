@@ -193,7 +193,13 @@ async function elicitPlan(
     }
 
     if (review.kind === 'import') {
-      const importSelections = financeInput(importSelectionsSchema, answer.content ?? {});
+      const selections = importSelectionsSchema.safeParse(answer.content ?? {});
+
+      if (!selections.success) {
+        throw new Error('import_decision_invalid');
+      }
+
+      const importSelections = selections.data;
 
       selectImportDecisions(review.plan, importSelections);
       const approvalDigest = await importApprovalDigest(digest, importSelections);

@@ -1,5 +1,10 @@
 # Personal finance imports
 
+## Upgrading
+
+Update the web app and the `nive` runtime together. After the first import made by the new
+version, a device still running the previous version cannot read the ledger.
+
 ## Import through the signed vault runtime
 
 Sign in, enroll and unlock the [personal runtime](personal-runtime.md) before importing. The
@@ -24,8 +29,10 @@ visible to its model provider.
 Each group may specify weekly, biweekly or monthly category limits. Supply the first date
 of the period as `periodStart` with `periodKind`, or use `month` for a monthly limit. Use the
 destination account's currency and unique earlier `basisMonths` with observed expenses in the
-category. Nive proposes posting clearly new bank rows, skips recorded bank references for the
-same account and direction, and shows saved outcomes for replayed source rows. Record refunds as
+category. Nive proposes posting clearly new bank rows and shows saved outcomes for replayed source
+rows. A recorded bank movement automatically skips only the first row with the same account,
+direction, reference, amount, and booked date. Other rows with that reference require a post or
+skip decision. Record refunds as
 income and charges as expenses, both with positive amounts. The owner chooses whether to post,
 skip, or link ambiguous rows. A bank link requires an active movement in the destination account
 with matching currency, direction, amount and booked date, and a compatible reference and category.
@@ -87,8 +94,9 @@ ledger changes before apply, prepare a fresh plan. To replace an older export, s
 `batch` as a JSON file and prepare it with `nive import --batch`. Exports contain plaintext financial
 details and are created with owner-only permissions.
 
-The vault stores the request UUID, batch digest, approved plan digest, and each row's outcome
-in the same encrypted write as the approved changes. Retrying the identical approved plan or
+The vault stores the request UUID and digest in the same encrypted write as the approved changes.
+It also stores the approved plan digest with new row outcomes and newly learned file identities.
+Retrying the identical approved plan or
 preparing the same input with the same request ID returns `already_applied`. A recorded request
 ID with changed input or choices returns `import_conflict`. A new runtime request for the same
 source rows can add a request receipt while the original row outcomes stay final.

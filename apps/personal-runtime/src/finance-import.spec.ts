@@ -3,173 +3,34 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import {
-  addAccount,
-  editMovement,
-  emptyLedger,
-  importDigest,
-  importInput,
-  importPlanSchema,
-  ledgerSchema,
-  postMovement,
-  sha256,
-  voidMovement,
-  type Ledger,
-} from '@nive/finance';
-import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
+import { editMovement, importDigest, importPlanSchema, sha256, voidMovement } from '@nive/finance';
 import { expect, it, vi } from 'vitest';
 
 import { reviewMcpImport } from './bootstrap-mcp';
 import { readFinancePlan } from './finance-cli';
-import { financeFailure } from './finance-errors';
-import { financePlanDigest } from './finance-protocol';
+import { financeFailure, financeInput } from './finance-errors';
+import {
+  accountId,
+  addMatchingMovement,
+  ambiguousBatch,
+  batch,
+  file,
+  importFixture,
+  importRow,
+  movementId,
+  referenceLess,
+  repeatedChoices,
+  request,
+  requestId,
+} from './finance-import.fixture';
 import {
   importApprovalDigest,
+  importSelectionsSchema,
   runtimeImportPlanDigest,
   selectImportDecisions,
-  type ImportSelections,
   type RuntimeImportBatch,
-  type RuntimeImportPlan,
 } from './import-plan';
 import { reviewInTerminal } from './terminal';
-import type { RuntimeCustody } from './vault-custody';
-import type { VaultHttp } from './vault-http';
-import { VaultLedger } from './vault-ledger';
-import { type callVault } from './vault-socket';
-import type { FileVaultStorage } from './vault-storage';
-
-const accountId = '10000000-0000-4000-8000-000000000001';
-const movementId = '10000000-0000-4000-8000-000000000002';
-const requestId = '10000000-0000-4000-8000-000000000003';
-const signal = new AbortController().signal;
-const request = { requestId: 4, signal };
-
-const importRow = {
-  source: { format: 'csv' as const, row: 2, reference: 'synthetic-1' },
-  kind: 'expense' as const,
-  date: '2026-10-12',
-  currency: 'MXN' as const,
-  amountMinor: '725',
-  note: 'Synthetic books',
-  category: 'Books',
-  needsReview: false,
-};
-
-const batch = importInput.parse({
-  requestId,
-  groups: [
-    {
-      account: { id: accountId },
-      rows: [importRow, { ...importRow, source: { ...importRow.source, row: 3 } }],
-      budgets: [{ month: '2026-11', category: 'Books', limitMinor: '1000', basisMonths: ['2026-10'] }],
-    },
-  ],
-});
-
-function importFixture() {
-  const head: MembershipHead = {
-    ownerId: accountId,
-    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
-    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
-    members: new Map(),
-    previouslyEnrolled: new Set(),
-    rotating: false,
-  };
-  const custody = { binding: { key: head.key }, vault: { writer: { begin: vi.fn() } } } as unknown as RuntimeCustody;
-  let stored = JSON.stringify(
-    addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }),
-  );
-  let revision = 1;
-  const ledger = () => ledgerSchema.parse(JSON.parse(stored));
-  const save = (next: Ledger) => {
-    stored = JSON.stringify(next);
-    revision++;
-  };
-  const write = vi.fn(async (_head: MembershipHead, next: unknown, expectedRevision?: number) => {
-    expect(expectedRevision).toBe(revision);
-    save(ledgerSchema.parse(next));
-  });
-  const restart = () => {
-    const vault = new VaultLedger({} as FileVaultStorage, custody, { head, records: [] }, {} as VaultHttp, signal);
-
-    vi.spyOn(vault, 'readObject').mockImplementation(async () => ({ value: JSON.parse(stored) as unknown, revision }));
-    vi.spyOn(vault, 'writeObject').mockImplementation(write);
-
-    return vault;
-  };
-  let vault = restart();
-  const client = {
-    getClientCapabilities: vi.fn().mockReturnValue({ elicitation: { form: {} } }),
-    elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
-  };
-  const receivedApproval = vi.fn<(digest: string) => void>();
-  const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
-    if (command.kind === 'prepare-import') {
-      return vault.prepareImport(command.batch);
-    }
-
-    if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
-      throw new Error('unexpected_command');
-    }
-
-    const digest = await financePlanDigest(command.plan, command.importSelections);
-    const approval = await approve?.({ approvalDigest: digest });
-
-    expect(approval).toBe(digest);
-    receivedApproval(digest);
-
-    await expect(approve?.({ approvalDigest: '0'.repeat(64) })).rejects.toThrow('plan_changed');
-
-    return vault.applyImport(head, command.plan, digest, command.importSelections);
-  });
-  const prepare = async (input: RuntimeImportBatch = batch) => {
-    const result = await vault.prepareImport(input);
-
-    if (result.status !== 'prepared') {
-      throw new Error('expected_draft');
-    }
-
-    return result.plan;
-  };
-
-  return {
-    client,
-    invoke,
-    receivedApproval,
-    ledger,
-    save,
-    write,
-    prepare,
-    restart: () => {
-      vault = restart();
-    },
-    apply: async (plan: RuntimeImportPlan, digest?: string, selections?: ImportSelections) => {
-      const planDigest = await financePlanDigest(plan, selections);
-
-      return vault.applyImport(head, plan, digest ?? planDigest, selections);
-    },
-  };
-}
-
-const repeatedChoices = { group_1_row_1: 'post', group_1_row_2: 'skip' };
-const file = { digest: 'a'.repeat(64), position: { sheet: 'Statement', row: 17 } };
-const referenceLess = {
-  ...importRow,
-  source: { format: 'xlsx' as const },
-  file,
-};
-const ambiguousBatch = {
-  ...batch,
-  groups: [{ ...batch.groups[0], rows: [referenceLess], budgets: [] }],
-};
-const addMatchingMovement = (ledger: Ledger, id = movementId, note = 'Synthetic matching purchase') =>
-  postMovement(ledger, id, {
-    accountId,
-    note,
-    kind: referenceLess.kind,
-    date: referenceLess.date,
-    amountMinor: referenceLess.amountMinor,
-  });
 
 it('requires one valid MCP choice per repeated row and commits only after approval', async () => {
   const { client, invoke, ledger, write, receivedApproval } = importFixture();
@@ -266,6 +127,22 @@ it('approves exactly the MCP digest shown for an uncategorized import with no un
   });
   expect(receivedApproval).toHaveBeenCalledWith(finalPlanDigest);
   expect(ledger().movements[0].category).toBeUndefined();
+});
+
+it('returns a generic error for an MCP selection with an unexpected bank reference as a key', async () => {
+  const { client, invoke, write } = importFixture();
+  const content = { ...repeatedChoices, 'SYNTHETIC-BANK-REFERENCE': 'SYNTHETIC-EXTRA-VALUE' };
+
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept', content });
+
+  await expect(reviewMcpImport(batch, client, '/synthetic', request, invoke)).resolves.toEqual({
+    error: 'import_decision_invalid',
+    message: 'Choose one of the actions shown for each row.',
+  });
+
+  expect(() => financeInput(importSelectionsSchema, content)).toThrow(expect.objectContaining({ field: 'input' }));
+  expect(invoke.mock.calls.map(([, command]) => command.kind)).toEqual(['prepare-import']);
+  expect(write).not.toHaveBeenCalled();
 });
 
 it('exports the draft privately and collects unresolved choices and final approval when it is loaded', async () => {
@@ -454,8 +331,11 @@ it('checks the final digest and saved receipt before staleness, including after 
 
   await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
 
-  expect(ledger()).toEqual(revised);
-  expect(write).toHaveBeenCalledOnce();
+  expect(ledger()).toEqual({
+    ...revised,
+    imports: [...revised.imports, { id: replay.batch.requestId, digest: expect.any(String) }],
+  });
+  expect(write).toHaveBeenCalledTimes(2);
 });
 
 it('requests fresh review for a changed candidate or a concurrent revision conflict', async () => {
@@ -481,50 +361,6 @@ it('requests fresh review for a changed candidate or a concurrent revision confl
   await expect(apply(refreshed)).rejects.toThrow('sync_conflict');
 
   expect(ledger()).toMatchObject({ movements: [{ id: movementId }], budgets: [], imports: [] });
-});
-
-it('honors legacy receipts and saved skips when file metadata is added or omitted', async () => {
-  const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
-  const { file: _file, ...row } = referenceLess;
-  const group = { ...ambiguousBatch.groups[0], rows: [row] };
-  const withoutFile = { ...ambiguousBatch, groups: [group] };
-
-  save(addMatchingMovement(ledger()));
-  const draft = await prepare(ambiguousBatch);
-  const selections = { group_1_row_1: 'skip' };
-
-  await expect(apply(draft, undefined, selections)).resolves.toEqual({ status: 'applied' });
-
-  save(voidMovement(ledger(), movementId));
-  const before = ledger();
-  const replay = await prepare({ ...withoutFile, requestId: randomUUID() });
-
-  expect(replay.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
-
-  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
-
-  await expect(reviewMcpImport(withoutFile, client, '/synthetic', request, invoke)).resolves.toEqual({
-    status: 'already_applied',
-  });
-
-  expect(ledger()).toEqual(before);
-  expect(write).toHaveBeenCalledOnce();
-
-  const batchDigest = await importDigest(withoutFile);
-  const legacy = { id: randomUUID(), digest: batchDigest };
-
-  save({ ...before, imports: [legacy] });
-
-  for (const id of [legacy.id, randomUUID()]) {
-    await expect(
-      reviewMcpImport({ ...ambiguousBatch, requestId: id }, client, '/synthetic', request, invoke),
-    ).resolves.toEqual({
-      status: 'already_applied',
-    });
-  }
-
-  expect(client.elicitInput).not.toHaveBeenCalled();
-  expect(write).toHaveBeenCalledOnce();
 });
 
 it('links invoice evidence to a bank movement posted by the same plan in a new account', async () => {

@@ -9,7 +9,9 @@ import {
   changePlanSummary,
   classifyFinanceChange,
   dailySummary,
+  hasImportEffects,
   importDigest,
+  importReplayDigest,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
@@ -339,16 +341,17 @@ export class VaultLedger {
     const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
 
     if (receipt) {
-      if (!receipt.rowOutcomes) {
-        const batchDigest = await importDigest(plan.batch);
-
-        if (receipt.digest === batchDigest) {
-          return { status: 'already_applied' };
+      if (receipt.rowOutcomes) {
+        if (receipt.finalPlanDigest !== finalPlanDigest) {
+          throw new Error('import_conflict');
         }
-      }
+      } else {
+        const batchDigest = await importDigest(plan.batch);
+        const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
 
-      if (receipt.finalPlanDigest !== finalPlanDigest) {
-        throw new Error('import_conflict');
+        if (receipt.digest !== batchDigest && receipt.digest !== replayDigest) {
+          throw new Error('import_conflict');
+        }
       }
 
       return { status: 'already_applied' };
@@ -359,14 +362,22 @@ export class VaultLedger {
     }
 
     const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest);
+    const effects = plan.batch.groups.some((_, index) => hasImportEffects(plan, index + 1));
 
     if (updated === ledger) {
-      return { status: 'already_applied' };
+      const batchDigest = await importDigest(plan.batch);
+      const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
+      const receiptOnly = ledgerSchema.parse({
+        ...ledger,
+        imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest }],
+      });
+
+      await this.writeObject(head, receiptOnly, revision);
+    } else {
+      await this.writeObject(head, updated, revision);
     }
 
-    await this.writeObject(head, updated, revision);
-
-    return { status: 'applied' };
+    return { status: effects ? 'applied' : 'already_applied' };
   }
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {
