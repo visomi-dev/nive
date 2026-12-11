@@ -1,0 +1,344 @@
+import { randomUUID } from 'node:crypto';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  classifyImportReconciliation,
+  importReconciliationPlanDigest,
+  validateImportReconciliation,
+  type ImportReconciliationDecision,
+  type ImportReconciliationPlan,
+} from './import-reconciliation';
+import { importDigest, type ImportBatch, type ImportRow } from './imports';
+import { addAccount, editMovement, emptyLedger, ledgerSchema, postMovement, voidMovement, type Ledger } from './ledger';
+
+const accountId = randomUUID();
+const chargeId = randomUUID();
+const account = { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' };
+
+const bank: ImportRow = {
+  source: { format: 'csv', reference: 'SYNTHETIC-1' },
+  kind: 'expense',
+  date: '2026-10-02',
+  currency: 'MXN',
+  amountMinor: '851',
+  note: 'Synthetic stationery',
+  category: 'Stationery',
+  needsReview: false,
+};
+const withoutReference: ImportRow = { ...bank, source: { format: 'csv' } };
+const invoice: ImportRow = { ...bank, source: { format: 'cfdi', reference: 'INVOICE-1' }, date: '2026-10-01' };
+
+function batch(...rows: ImportRow[]): ImportBatch {
+  return { requestId: randomUUID(), groups: [{ account: { id: accountId }, rows, budgets: [] }] };
+}
+
+function testLedger(reference?: string): Ledger {
+  const ledger = postMovement(addAccount(emptyLedger(), accountId, account), chargeId, {
+    accountId,
+    kind: 'expense',
+    amountMinor: bank.amountMinor!,
+    date: bank.date!,
+    note: bank.note,
+  });
+
+  if (reference) {
+    ledger.movements[0].sources = [{ format: 'pdf', reference }];
+  }
+
+  return ledger;
+}
+
+function decide(plan: ImportReconciliationPlan, ...decisions: (ImportReconciliationDecision | undefined)[]) {
+  return {
+    ...plan,
+    rows: plan.rows.map((entry, index) => ({ ...entry, decision: decisions[index] ?? entry.decision })),
+  };
+}
+
+describe('import reconciliation', () => {
+  it('only auto-skips a recorded bank reference in the same account and direction', async () => {
+    const ledger = testLedger('synthetic-1');
+    const otherAccountId = randomUUID();
+    const input = batch(bank, { ...bank, kind: 'income' });
+
+    input.groups.push({ account: { id: otherAccountId }, rows: [bank], budgets: [] });
+    const plan = await classifyImportReconciliation(addAccount(ledger, otherAccountId, account), input);
+
+    expect(plan.rows.map(({ reason, candidateIds, decision }) => ({ reason, candidateIds, decision }))).toEqual([
+      { reason: 'recorded_bank_reference', candidateIds: [], decision: { action: 'skip' } },
+      { reason: 'new', candidateIds: [], decision: { action: 'post' } },
+      { reason: 'new', candidateIds: [], decision: { action: 'post' } },
+    ]);
+    const refund = await classifyImportReconciliation(ledger, batch({ ...withoutReference, kind: 'income' }));
+
+    expect(refund.rows[0]).toMatchObject({ reason: 'new', candidateIds: [] });
+  });
+
+  it('keeps distinct bank references separate even when their values match', async () => {
+    const other = { ...bank, source: { format: 'xlsx' as const, reference: 'SYNTHETIC-2' } };
+    const ledger = testLedger('SYNTHETIC-3');
+    const plan = await classifyImportReconciliation(ledger, batch(bank, other));
+
+    expect(plan.rows.map(({ reason, candidateIds }) => [reason, candidateIds])).toEqual([
+      ['new', []],
+      ['new', []],
+    ]);
+
+    await expect(validateImportReconciliation(ledger, plan)).resolves.toMatchObject({ rows: plan.rows });
+  });
+
+  it('requires a decision for each repeated reference and permits only one row to record it', async () => {
+    const ledger = addAccount(emptyLedger(), accountId, account);
+    const second = { ...bank, source: { format: 'xlsx' as const, reference: 'synthetic-1' } };
+    const plan = await classifyImportReconciliation(ledger, batch(bank, second));
+
+    expect(plan.rows).toMatchObject([
+      { reason: 'repeated_reference', competingPositions: [{ group: 1, row: 2 }] },
+      { reason: 'repeated_reference', competingPositions: [{ group: 1, row: 1 }] },
+    ]);
+
+    await expect(validateImportReconciliation(ledger, plan)).rejects.toThrow('import_decision_required');
+
+    await expect(
+      validateImportReconciliation(ledger, decide(plan, { action: 'post' }, { action: 'post' })),
+    ).rejects.toThrow('duplicate_reference');
+
+    await expect(
+      validateImportReconciliation(ledger, decide(plan, { action: 'skip' }, { action: 'post' })),
+    ).resolves.toBeDefined();
+  });
+
+  it('requires an explicit post or skip for a reference found only on a voided movement', async () => {
+    const ledger = voidMovement(testLedger('synthetic-1'), chargeId);
+    const plan = await classifyImportReconciliation(ledger, batch(bank));
+
+    expect(plan.rows[0]).toMatchObject({
+      reason: 'voided_bank_reference',
+      allowedChoices: ['post', 'skip'],
+      candidateIds: [],
+    });
+    expect(plan.rows[0].decision).toBeUndefined();
+
+    await expect(validateImportReconciliation(ledger, plan)).rejects.toThrow('import_decision_required');
+
+    await expect(validateImportReconciliation(ledger, decide(plan, { action: 'post' }))).resolves.toBeDefined();
+
+    await expect(validateImportReconciliation(ledger, decide(plan, { action: 'skip' }))).resolves.toBeDefined();
+  });
+
+  it('surfaces all rows competing to link an existing movement and rejects a second claim', async () => {
+    const ledger = testLedger();
+    const input = batch(withoutReference);
+
+    input.groups.push({ ...input.groups[0] });
+    const plan = await classifyImportReconciliation(ledger, input);
+    const link = { action: 'link', targetId: chargeId } as const;
+
+    expect(plan.rows).toMatchObject([
+      { reason: 'competing_match', candidateIds: [chargeId], competingPositions: [{ group: 2, row: 1 }] },
+      { reason: 'competing_match', candidateIds: [chargeId], competingPositions: [{ group: 1, row: 1 }] },
+    ]);
+    expect(plan.rows[0].decision).toBeUndefined();
+
+    await expect(validateImportReconciliation(ledger, decide(plan, link, link))).rejects.toThrow(
+      'import_target_claimed',
+    );
+
+    const firstLink = await validateImportReconciliation(ledger, decide(plan, link, { action: 'skip' }));
+    const secondLink = await validateImportReconciliation(ledger, decide(plan, { action: 'skip' }, link));
+    const firstDigest = await importReconciliationPlanDigest(firstLink);
+    const secondDigest = await importReconciliationPlanDigest(secondLink);
+
+    expect(firstDigest).not.toBe(secondDigest);
+  });
+
+  it('permits cross-date links for CFDI and rejects a forged bank candidate', async () => {
+    const ledger = testLedger();
+    const plan = await classifyImportReconciliation(ledger, batch(invoice, { ...bank, date: invoice.date }));
+    const link = { action: 'link', targetId: chargeId } as const;
+
+    expect(plan.rows[0]).toMatchObject({ reason: 'cfdi_evidence', candidateIds: [chargeId] });
+    expect(plan.rows[0].decision).toBeUndefined();
+    expect(plan.rows[1]).toMatchObject({ reason: 'new', candidateIds: [] });
+
+    await expect(validateImportReconciliation(ledger, decide(plan, link))).resolves.toBeDefined();
+
+    const forged = decide(plan, { action: 'skip' }, link);
+
+    forged.rows[1].candidateIds = [chargeId];
+    forged.rows[1].allowedChoices = ['post', 'skip', 'link'];
+
+    await expect(validateImportReconciliation(ledger, forged)).rejects.toThrow('import_decision_invalid');
+  });
+
+  it('lets an invoice link to a proposed bank post only when that post is approved', async () => {
+    const ledger = addAccount(emptyLedger(), accountId, account);
+    const plan = await classifyImportReconciliation(ledger, batch(invoice, bank), [
+      { position: { group: 1, row: 2 }, movementId: chargeId },
+    ]);
+    const link = { action: 'link', targetId: chargeId } as const;
+
+    expect(plan.rows[0].candidateIds).toEqual([chargeId]);
+
+    await expect(validateImportReconciliation(ledger, decide(plan, link))).resolves.toBeDefined();
+
+    await expect(validateImportReconciliation(ledger, decide(plan, link, { action: 'skip' }))).rejects.toThrow(
+      'match_invalid',
+    );
+  });
+
+  it('requires an explicit skip for a recorded CFDI reference from a different occurrence', async () => {
+    const ledger = testLedger();
+
+    ledger.movements[0].sources = [invoice.source];
+    const plan = await classifyImportReconciliation(ledger, batch(invoice));
+
+    expect(plan.rows[0]).toMatchObject({
+      reason: 'recorded_cfdi_reference',
+      allowedChoices: ['skip'],
+      candidateIds: [],
+    });
+
+    await expect(validateImportReconciliation(ledger, plan)).rejects.toThrow('import_decision_required');
+
+    await expect(validateImportReconciliation(ledger, decide(plan, { action: 'post' }))).rejects.toThrow(
+      'import_decision_invalid',
+    );
+  });
+
+  it('assigns distinct batch identities to identical reference-less rows', async () => {
+    const ledger = addAccount(emptyLedger(), accountId, account);
+    const input = batch(withoutReference, withoutReference);
+    const plan = await classifyImportReconciliation(ledger, input);
+    const digest = await importDigest(input);
+
+    expect(plan.rows.map(({ sourceIdentity, decision }) => ({ sourceIdentity, decision }))).toEqual([
+      { sourceIdentity: { kind: 'batch', digest, position: { group: 1, row: 1 } }, decision: { action: 'post' } },
+      { sourceIdentity: { kind: 'batch', digest, position: { group: 1, row: 2 } }, decision: { action: 'post' } },
+    ]);
+    const replay = await classifyImportReconciliation(ledger, { ...input, requestId: randomUUID() });
+
+    expect(replay.rows).toEqual(plan.rows);
+  });
+
+  it('returns saved file outcomes after editing and regrouping, and rejects reopening', async () => {
+    const ledger = testLedger();
+    const original = batch(withoutReference, withoutReference);
+    const digest = await importDigest(original);
+    const file = { kind: 'file' as const, digest: 'a'.repeat(64), position: { sheet: 'Synthetic', row: 8 } };
+    const skipped = { ...file, position: { ...file.position, row: 9 } };
+
+    ledger.imports.push({
+      id: original.requestId,
+      digest,
+      finalPlanDigest: 'b'.repeat(64),
+      rowOutcomes: [
+        { sourceIdentity: file, outcome: 'post', movementId: chargeId },
+        { sourceIdentity: skipped, outcome: 'skip' },
+      ],
+    });
+    const edited = editMovement(ledger, chargeId, { date: '2026-10-03', note: 'Edited synthetic note' });
+    const regrouped = batch(withoutReference);
+
+    regrouped.groups.push({ ...regrouped.groups[0] });
+    const plan = await classifyImportReconciliation(edited, regrouped, [
+      { position: { group: 1, row: 1 }, file: skipped },
+      { position: { group: 2, row: 1 }, file: { ...file, digest: file.digest.toUpperCase() }, movementId: chargeId },
+    ]);
+
+    expect(plan.rows).toMatchObject([
+      { reason: 'replay', allowedChoices: [], recordedOutcome: { sourceIdentity: skipped, outcome: 'skip' } },
+      {
+        reason: 'replay',
+        allowedChoices: [],
+        recordedOutcome: { sourceIdentity: file, outcome: 'post', movementId: chargeId },
+      },
+    ]);
+
+    expect(plan.rows.every(({ decision }) => decision === undefined)).toBe(true);
+
+    await expect(validateImportReconciliation(edited, plan)).resolves.toMatchObject({ rows: plan.rows });
+
+    await expect(validateImportReconciliation(edited, decide(plan, { action: 'post' }))).rejects.toThrow(
+      'import_decision_invalid',
+    );
+
+    await expect(validateImportReconciliation(edited, decide(plan, undefined, { action: 'post' }))).rejects.toThrow(
+      'import_decision_invalid',
+    );
+  });
+
+  it('uses structured-batch receipts for replay and sends a historical match to review for an overlapping batch', async () => {
+    const ledger = testLedger();
+    const input = batch(withoutReference);
+    const digest = await importDigest(input);
+    const initial = await classifyImportReconciliation(ledger, input);
+    const [row] = initial.rows;
+
+    ledger.imports.push({
+      id: input.requestId,
+      digest,
+      rowOutcomes: [{ sourceIdentity: row.sourceIdentity, outcome: 'link', movementId: chargeId }],
+    });
+    const edited = editMovement(ledger, chargeId, { date: '2026-10-03' });
+    const replay = await classifyImportReconciliation(edited, { ...input, requestId: randomUUID() });
+    const overlap = await classifyImportReconciliation(edited, batch(withoutReference, bank));
+
+    expect(replay.rows[0]).toMatchObject({
+      reason: 'replay',
+      recordedOutcome: { outcome: 'link', movementId: chargeId },
+    });
+    expect(overlap.rows[0]).toMatchObject({
+      reason: 'historical_match',
+      allowedChoices: ['post', 'skip'],
+      candidateIds: [],
+    });
+    expect(overlap.rows[0].decision).toBeUndefined();
+  });
+
+  it('reads legacy and extended receipts and requires a movement ID on recorded links and posts', () => {
+    const legacy = { id: randomUUID(), digest: '1'.repeat(64) };
+    const sourceIdentity = { kind: 'batch', digest: legacy.digest, position: { group: 1, row: 1 } };
+    const updated = {
+      id: randomUUID(),
+      digest: legacy.digest,
+      finalPlanDigest: '2'.repeat(64),
+      rowOutcomes: [{ sourceIdentity, outcome: 'post', movementId: chargeId }],
+    };
+
+    expect(ledgerSchema.parse({ ...emptyLedger(), imports: [legacy, updated] }).imports).toEqual([legacy, updated]);
+    expect(
+      ledgerSchema.safeParse({
+        ...emptyLedger(),
+        imports: [{ ...updated, rowOutcomes: [{ sourceIdentity, outcome: 'link' }] }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects a non-candidate, a target voided since review, and a link without a target ID', async () => {
+    const ledger = testLedger();
+    const plan = await classifyImportReconciliation(ledger, batch(withoutReference));
+    const wrongId = randomUUID();
+    const forged = decide(plan, { action: 'link', targetId: wrongId });
+
+    forged.rows[0].candidateIds = [wrongId];
+
+    expect(plan.rows[0]).toMatchObject({ reason: 'possible_match', candidateIds: [chargeId] });
+
+    await expect(validateImportReconciliation(ledger, plan)).rejects.toThrow('import_decision_required');
+
+    await expect(validateImportReconciliation(ledger, forged)).rejects.toThrow('match_invalid');
+
+    await expect(
+      validateImportReconciliation(
+        voidMovement(ledger, chargeId),
+        decide(plan, { action: 'link', targetId: chargeId }),
+      ),
+    ).rejects.toThrow('import_decision_invalid');
+
+    await expect(
+      validateImportReconciliation(ledger, { ...plan, rows: [{ ...plan.rows[0], decision: { action: 'link' } }] }),
+    ).rejects.toThrow('import_plan_invalid');
+  });
+});
