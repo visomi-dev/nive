@@ -80,7 +80,12 @@ export default defineConfig(
         fullyParallel: false,
         timeout: 60000,
         // Tests using network routes need the browser's direct requests. Worker specs opt in.
-        use: { baseURL: authOrigin, trace: 'off', serviceWorkers: 'block' },
+        // CI keeps a trace of each test's first failed attempt, which a passing retry would not show.
+        use: {
+          baseURL: authOrigin,
+          trace: process.env['CI'] ? 'retain-on-first-failure' : 'off',
+          serviceWorkers: 'block',
+        },
         // Playwright only supports graceful webServer signals on Unix.
         ...(windows ? { globalTeardown: './auth/support/teardown.ts' } : {}),
         webServer: [
