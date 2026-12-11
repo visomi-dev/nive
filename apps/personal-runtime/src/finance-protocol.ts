@@ -19,7 +19,14 @@ import {
 } from '@nive/finance';
 import { z } from 'zod';
 
-import { importBatchInput, runtimeImportPlanDigest, runtimeImportPlanSchema } from './import-plan';
+import {
+  importApprovalDigest,
+  importBatchInput,
+  importSelectionsSchema,
+  runtimeImportPlanDigest,
+  runtimeImportPlanSchema,
+  type ImportSelections,
+} from './import-plan';
 
 export const budgetSelection = z
   .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
@@ -47,10 +54,27 @@ export const writeFinanceCommand = z.strictObject({
 });
 export const prepareImportCommand = z.strictObject({ kind: z.literal('prepare-import'), batch: importBatchInput });
 export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
-export const applyFinanceCommand = z.strictObject({ kind: z.literal('apply-plan'), plan: financePlan });
+export const applyFinanceCommand = z.strictObject({
+  kind: z.literal('apply-plan'),
+  plan: financePlan,
+  importSelections: importSelectionsSchema.optional(),
+});
 
-export function financePlanDigest(plan: z.infer<typeof financePlan>): Promise<string> {
-  return 'batch' in plan ? runtimeImportPlanDigest(plan) : changePlanDigest(plan);
+export async function financePlanDigest(
+  plan: z.infer<typeof financePlan>,
+  selections?: ImportSelections,
+): Promise<string> {
+  if ('batch' in plan) {
+    const digest = await runtimeImportPlanDigest(plan);
+
+    return importApprovalDigest(digest, selections);
+  }
+
+  if (selections) {
+    throw new Error('import_decision_invalid');
+  }
+
+  return changePlanDigest(plan);
 }
 
 export const publicTransaction = movementRecord.omit({ sources: true });

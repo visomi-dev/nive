@@ -6851,6 +6851,27 @@
           <context context-type="linenumber">142</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="importReasonInvoiceVoided" datatype="html">
+        <source>This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">144</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importBankReference" datatype="html">
+        <source>Bank reference</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">193</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importCfdiUuid" datatype="html">
+        <source>CFDI UUID</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">194</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="importReasonRepeated" datatype="html">
         <source>Reference repeated in this batch</source>
         <context-group purpose="location">

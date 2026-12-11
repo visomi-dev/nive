@@ -8,7 +8,6 @@ import {
   reviewDetails,
   serializeBootstrap,
   serializeChangePlan,
-  sha256,
   type ReviewPlan,
 } from '@nive/finance';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -17,8 +16,10 @@ import { z } from 'zod';
 
 import { financeFailure, financeInput } from './finance-errors';
 import {
+  importApprovalDigest,
   importBatchInput,
   importReview,
+  importSelectionsSchema,
   runtimeImportPlanDigest,
   selectImportDecisions,
   serializeRuntimeImportPlan,
@@ -171,10 +172,13 @@ async function elicitPlan(
       requestedSchema?: ElicitRequestFormParams['requestedSchema'];
     } = await (review.kind === 'import' ? importElicitation(review.plan) : reviewDetails(review));
     const { digest, listing, summary, requestedSchema } = details;
+    const approvalText = requestedSchema
+      ? `Draft SHA-256 ${digest}\nAccepting approves this draft digest together with your exact selections.`
+      : `SHA-256 ${digest}`;
     const answer = await client.elicitInput(
       {
         mode: 'form',
-        message: `Apply this ${description} plan?\n${summary}\n${requestedSchema ? 'Draft ' : ''}SHA-256 ${digest}\n\n${listing.join('\n')}`,
+        message: `Apply this ${description} plan?\n${summary}\n${approvalText}\n\n${listing.join('\n')}`,
         requestedSchema: requestedSchema ?? { type: 'object', properties: {} },
       },
       { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
@@ -189,11 +193,15 @@ async function elicitPlan(
     }
 
     if (review.kind === 'import') {
-      const plan = selectImportDecisions(review.plan, answer.content);
-      const finalDigest = await runtimeImportPlanDigest(plan);
+      const importSelections = financeInput(importSelectionsSchema, answer.content ?? {});
 
-      const result = await apply(directory, { kind: 'apply-plan', plan }, request.signal, async (notice) =>
-        approveReviewedPlan(notice, finalDigest),
+      selectImportDecisions(review.plan, importSelections);
+      const approvalDigest = await importApprovalDigest(digest, importSelections);
+      const result = await apply(
+        directory,
+        { kind: 'apply-plan', plan: review.plan, importSelections },
+        request.signal,
+        async (notice) => approveReviewedPlan(notice, approvalDigest),
       );
 
       return result;
@@ -216,7 +224,7 @@ async function elicitPlan(
 
 async function importElicitation(plan: RuntimeImportPlan) {
   const { selections, listing, summary } = importReview(plan);
-  const digest = await sha256(serializeRuntimeImportPlan(plan));
+  const digest = await runtimeImportPlanDigest(plan);
   const properties = Object.fromEntries(
     selections.map(({ key, label, choices }) => [
       key,
@@ -232,7 +240,9 @@ async function importElicitation(plan: RuntimeImportPlan) {
     listing,
     summary,
     digest,
-    requestedSchema: { type: 'object' as const, properties, required: selections.map(({ key }) => key) },
+    requestedSchema: selections.length
+      ? { type: 'object' as const, properties, required: selections.map(({ key }) => key) }
+      : undefined,
   };
 }
 

@@ -9,6 +9,7 @@ import {
   changePlanSummary,
   classifyFinanceChange,
   dailySummary,
+  importDigest,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
@@ -42,8 +43,14 @@ import {
   webCryptoDigest,
 } from '@visomi-stack/web-frontend-db';
 
-import { financeReply, type FinanceQuery } from './finance-protocol';
-import { runtimeImportPlanDigest, type RuntimeImportBatch, type RuntimeImportPlan } from './import-plan';
+import { financePlanDigest, financeReply, type FinanceQuery } from './finance-protocol';
+import {
+  runtimeImportPlanDigest,
+  selectImportDecisions,
+  type ImportSelections,
+  type RuntimeImportBatch,
+  type RuntimeImportPlan,
+} from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
@@ -316,18 +323,31 @@ export class VaultLedger {
     return prepareVaultImport(snapshot, batch);
   }
 
-  async applyImport(head: MembershipHead, plan: RuntimeImportPlan, digest: string) {
-    const planDigest = await runtimeImportPlanDigest(plan);
+  async applyImport(head: MembershipHead, draft: RuntimeImportPlan, digest: string, selections?: ImportSelections) {
+    const approvalDigest = await financePlanDigest(draft, selections);
 
-    if (digest !== planDigest) {
+    if (digest !== approvalDigest) {
       throw new Error('plan_changed');
     }
 
+    // Derive the final plan inside the vault from the approved draft and selections.
+    const plan = selectImportDecisions(draft, selections);
+    const finalPlanDigest = await (selections && Object.keys(selections).length
+      ? runtimeImportPlanDigest(plan)
+      : digest);
     const { ledger, revision } = await this.readImportSnapshot();
     const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
 
     if (receipt) {
-      if (receipt.finalPlanDigest !== digest) {
+      if (!receipt.rowOutcomes) {
+        const batchDigest = await importDigest(plan.batch);
+
+        if (receipt.digest === batchDigest) {
+          return { status: 'already_applied' };
+        }
+      }
+
+      if (receipt.finalPlanDigest !== finalPlanDigest) {
         throw new Error('import_conflict');
       }
 
@@ -338,11 +358,15 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const updated = await reconcileVaultImport(ledger, plan, digest);
+    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest);
+
+    if (updated === ledger) {
+      return { status: 'already_applied' };
+    }
 
     await this.writeObject(head, updated, revision);
 
-    return { status: plan.rows.every(({ recordedOutcome }) => recordedOutcome) ? 'already_applied' : 'applied' };
+    return { status: 'applied' };
   }
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {

@@ -39,14 +39,18 @@
                 <span i18n="@@importSkip">Skip row</span>
               }
               @case ('post') {
-                <span i18n="@@importPost">Add movement</span>
+                @if (row.source.format === 'cfdi') {
+                  <span i18n="@@importConfirmSettlement">Confirm settlement and add movement</span>
+                } @else {
+                  <span i18n="@@importPost">Add movement</span>
+                }
               }
               @case ('link') {
                 <span i18n="@@importLink">Link evidence to movement</span>
 
                 @for (target of targets(); track target.id) {
                   @if (target.id === decision.targetId) {
-                    · {{ target.date }} · {{ target.note }}
+                    · {{ targetLabel(target) }}
                   }
                 }
               }
@@ -59,7 +63,11 @@
               } @else {
                 <span i18n="@@personalMovementIncome">Income</span>
               }
-              · {{ row.category }} · {{ displayMinor(row.amountMinor!) }} · {{ row.note }}
+
+              @if (row.category) {
+                · {{ row.category }}
+              }
+              · {{ displayMinor(row.amountMinor!) }} · {{ row.note }}
             }
           }
         </li>
@@ -269,7 +277,7 @@
                   <span i18n="@@importSkip">Skip row</span>
                 </label>
 
-                @for (target of candidates(entry, plan); track target.id) {
+                @for (target of candidates(entry, plan); track target.id; let number = $index) {
                   <label>
                     <input
                       type="radio"
@@ -280,7 +288,7 @@
                     />
 
                     <span i18n="@@importLink">Link evidence to movement</span>
-                    · {{ target.date }} · {{ target.note }}
+                    {{ number + 1 }} · {{ targetLabel(target) }}
                   </label>
                 }
               </fieldset>

@@ -3862,6 +3862,18 @@
         <source>Invoice reference already recorded</source>
         <target>La referencia de la factura ya está registrada.</target>
       </trans-unit>
+      <trans-unit id="importReasonInvoiceVoided" datatype="html">
+        <source>This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.</source>
+        <target>Esta referencia de factura solo aparece en movimientos anulados. Confirma la liquidación para agregar esta fila u omítela.</target>
+      </trans-unit>
+      <trans-unit id="importBankReference" datatype="html">
+        <source>Bank reference</source>
+        <target>Referencia bancaria</target>
+      </trans-unit>
+      <trans-unit id="importCfdiUuid" datatype="html">
+        <source>CFDI UUID</source>
+        <target>UUID del CFDI</target>
+      </trans-unit>
       <trans-unit id="importReasonRepeated" datatype="html">
         <source>Reference repeated in this batch</source>
         <target>La referencia se repite en este lote.</target>

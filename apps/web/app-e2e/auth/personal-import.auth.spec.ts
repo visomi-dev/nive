@@ -196,7 +196,7 @@ test(
     await expect(postRow.getByRole('radio', { checked: true })).toHaveCount(0);
 
     await linkRow
-      .getByRole('radio', { name: /Link evidence to movement · 2026-10-06 · Edited synthetic pens/ })
+      .getByRole('radio', { name: /Link evidence to movement 1 · 2026-10-06 · Edited synthetic pens/ })
       .check();
 
     await skipRow.getByRole('radio', { name: 'Skip row' }).check();

@@ -205,6 +205,13 @@ export class LocalImport {
       const planDigest = await sha256(canonicalFinanceInput({ revision, accountIds, reconciliationDigest }));
       const after = await applyImportReconciliation(before, plan, accountIds, planDigest);
 
+      if (before === after) {
+        this.clear();
+        this.duplicate.set(true);
+
+        return;
+      }
+
       await this.store.update(
         (ledger) => {
           // An unsynced draft can change while the server revision stays the same.

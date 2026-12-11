@@ -7,9 +7,9 @@ import {
   importInput,
   importReconciliationPlanDigest,
   importReconciliationPlanSchema,
+  importReconciliationTarget,
   importRow,
   ledgerLabel,
-  movementNote,
   safeTerminalText,
   sha256,
   type FinalizedImportReconciliationPlan,
@@ -39,24 +39,30 @@ export const runtimeImportPlanSchema = importReconciliationPlanSchema.extend({
     .array(z.strictObject({ id: z.uuid(), name: ledgerLabel }).nullable())
     .min(1)
     .max(8),
-  targets: z.array(z.strictObject({ id: z.uuid(), date: z.iso.date(), note: movementNote })).max(1050),
+  targets: z.array(importReconciliationTarget).max(1050),
 });
 export type RuntimeImportPlan = z.infer<typeof runtimeImportPlanSchema>;
+
+export const importSelectionsSchema = z.record(
+  z.string().regex(/^group_[1-8]_row_(?:[1-9]|[1-4][0-9]|50)$/),
+  z.string().max(9),
+);
+export type ImportSelections = z.infer<typeof importSelectionsSchema>;
 
 export const serializeRuntimeImportPlan = (plan: RuntimeImportPlan) =>
   canonicalFinanceInput(runtimeImportPlanSchema.parse(plan));
 
 export async function runtimeImportPlanDigest(plan: RuntimeImportPlan): Promise<string> {
   const { baseRevision, accounts, targets, ...reconciliation } = plan;
-  const rows = reconciliation.rows.filter(isResolved);
-
-  if (rows.length !== reconciliation.rows.length) {
-    throw new Error('import_decision_required');
-  }
-
-  const reconciliationDigest = await importReconciliationPlanDigest({ ...reconciliation, rows });
+  const reconciliationDigest = await importReconciliationPlanDigest(reconciliation);
 
   return sha256(canonicalFinanceInput({ baseRevision, accounts, targets, reconciliationDigest }));
+}
+
+export function importApprovalDigest(draftDigest: string, selections: ImportSelections = {}): Promise<string> {
+  return Object.keys(selections).length
+    ? sha256(canonicalFinanceInput({ draftDigest, selections }))
+    : Promise.resolve(draftDigest);
 }
 
 function isResolved(row: ImportReconciliationRow): row is FinalizedImportReconciliationPlan['rows'][number] {
@@ -68,6 +74,7 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   recorded_bank_reference: 'bank reference already recorded',
   voided_bank_reference: 'bank reference found only on voided movements',
   recorded_cfdi_reference: 'invoice reference already recorded',
+  voided_cfdi_reference: 'invoice reference found only on voided movements',
   repeated_reference: 'reference repeated in this batch',
   possible_match: 'possible match',
   historical_match: 'matches an earlier movement revision',
@@ -94,7 +101,19 @@ function targetLabel(targets: Map<string, string>, id: string) {
 }
 
 export function importReview(plan: RuntimeImportPlan) {
-  const targets = new Map(plan.targets.map(({ id, date, note }) => [id, `${date} · ${safeTerminalText(note)}`]));
+  const targets = new Map(
+    plan.targets.map(({ id, date, note, bankReferences, cfdiReferences }) => [
+      id,
+      safeTerminalText(
+        [
+          date,
+          note,
+          ...(bankReferences ?? []).map((reference) => `Bank reference ${reference}`),
+          ...(cfdiReferences ?? []).map((reference) => `CFDI UUID ${reference}`),
+        ].join(' · '),
+      ),
+    ]),
+  );
   const selections = plan.rows.flatMap((entry) => {
     if (isResolved(entry)) {
       return [];
@@ -111,12 +130,7 @@ export function importReview(plan: RuntimeImportPlan) {
         }));
       }
 
-      const label =
-        action === 'post' && plan.batch.groups[group - 1].rows[row - 1].source.format === 'cfdi'
-          ? 'Post and confirm settlement'
-          : actions[action];
-
-      return [{ value: action, label, decision: { action } }];
+      return [{ value: action, label: actionLabel(plan, position, action), decision: { action } }];
     });
 
     return [{ position, key: `group_${group}_row_${row}`, label: rowLabel(plan, entry), choices }];
@@ -153,7 +167,7 @@ export function importReview(plan: RuntimeImportPlan) {
             action =
               selected.action === 'link'
                 ? `Link · ${targetLabel(targets, selected.targetId)}`
-                : actions[selected.action];
+                : actionLabel(plan, row.position, selected.action);
           } else if (row.recordedOutcome) {
             action = `Replay · recorded ${row.recordedOutcome.outcome}`;
           }
@@ -166,6 +180,16 @@ export function importReview(plan: RuntimeImportPlan) {
   const summary = `Post ${posted} · Link ${linked} · Skip ${skipped} · Replay ${replayed} · Review ${selections.length} · Create ${created} accounts · Set ${budgets} budgets`;
 
   return { listing, selections, summary };
+}
+
+function actionLabel(
+  plan: RuntimeImportPlan,
+  { group, row }: ImportReconciliationRow['position'],
+  action: 'post' | 'skip',
+) {
+  return action === 'post' && plan.batch.groups[group - 1].rows[row - 1].source.format === 'cfdi'
+    ? 'Post and confirm settlement'
+    : actions[action];
 }
 
 function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason }: ImportReconciliationRow) {

@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import {
   addAccount,
   emptyLedger,
+  importDigest,
   postMovement,
   type ImportGroup,
   type ImportReconciliationRowOptions,
@@ -66,16 +67,136 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
     .query(By.css('form'))
     .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
 
+  await vi.waitFor(() =>
+    expect(reviewed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rows: [
+          expect.objectContaining({ decision: { action: 'link', targetId: bankId } }),
+          expect.objectContaining({ decision: { action: 'post' } }),
+        ],
+      }),
+    ),
+  );
+});
+
+it('names each link radio with its bank and CFDI references and shows the selected reference in the preview', async () => {
+  const otherId = crypto.randomUUID();
+  const movement = {
+    accountId,
+    kind: 'expense' as const,
+    date: bank.date!,
+    amountMinor: bank.amountMinor!,
+    note: bank.note,
+  };
+  const ledger = postMovement(postMovement(accountLedger(), bankId, movement), otherId, movement);
+
+  ledger.movements[0].sources = [bank.source, { format: 'cfdi', reference: 'SYNTHETIC-CFDI' }];
+  ledger.movements[1].sources = [{ ...bank.source, reference: 'TEST-2' }];
+  const { fixture, host } = setup(ledger, [{ ...bank, source: { format: 'csv' } }], []);
+
   await fixture.whenStable();
 
-  expect(reviewed).toHaveBeenCalledWith(
-    expect.objectContaining({
-      rows: [
-        expect.objectContaining({ decision: { action: 'link', targetId: bankId } }),
-        expect.objectContaining({ decision: { action: 'post' } }),
-      ],
-    }),
+  const radios = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].slice(-2);
+  const name = (radio: HTMLInputElement) => radio.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim();
+
+  expect(radios.map(name)).toEqual([
+    'Link evidence to movement 1 · 2026-11-04 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
+    'Link evidence to movement 2 · 2026-11-04 · Synthetic purchase · Bank reference TEST-2',
+  ]);
+
+  radios[1].click();
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(host.querySelector('li')?.textContent).toContain('Bank reference TEST-2');
+  });
+});
+
+it('prefills Add movement for complete CSV values with an empty category', async () => {
+  const { fixture, reviewed, host } = setup(
+    accountLedger(),
+    [{ ...bank, category: null }],
+    [{ position: { group: 1, row: 1 }, movementId: bankId }],
   );
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('input:checked')?.parentElement?.textContent?.trim()).toBe('Add movement');
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() =>
+    expect(reviewed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        group: expect.objectContaining({ rows: [expect.objectContaining({ category: null })] }),
+        rows: [expect.objectContaining({ decision: { action: 'post' } })],
+      }),
+    ),
+  );
+});
+
+it('requires explicit settlement confirmation for a CFDI reference found on a voided movement', async () => {
+  const ledger = postMovement(accountLedger(), bankId, {
+    accountId,
+    kind: 'expense',
+    date: bank.date!,
+    amountMinor: bank.amountMinor!,
+    note: bank.note,
+  });
+  const invoice = { ...bank, source: { format: 'cfdi' as const, reference: 'SYNTHETIC-CFDI' } };
+
+  ledger.movements[0] = { ...ledger.movements[0], voided: true, sources: [invoice.source] };
+  const { fixture, labels, reviewed, host } = setup(
+    ledger,
+    [invoice],
+    [{ position: { group: 1, row: 1 }, movementId: crypto.randomUUID() }],
+  );
+
+  await fixture.whenStable();
+
+  expect(host.textContent).toContain('This invoice reference appears only on voided movements');
+  expect(host.querySelector('input:checked')).toBeNull();
+  expect(labels().map((label) => label.textContent?.trim())).toEqual([
+    'Confirm settlement and add movement',
+    'Skip row',
+  ]);
+
+  labels()[0].querySelector('input')!.click();
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() =>
+    expect(reviewed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rows: [expect.objectContaining({ decision: { action: 'post' } })],
+      }),
+    ),
+  );
+});
+
+it('locks a saved file outcome when the same batch arrives without file metadata', async () => {
+  const ledger = accountLedger();
+  const group = { account: { id: accountId }, rows: [bank], budgets: [] };
+  const digest = await importDigest({ requestId, groups: [group] });
+
+  ledger.imports.push({
+    id: crypto.randomUUID(),
+    digest,
+    rowOutcomes: [{ sourceIdentity: { kind: 'file', digest: 'a'.repeat(64), position: { row: 2 } }, outcome: 'skip' }],
+  });
+
+  const { fixture, host, labels } = setup(ledger, [bank], []);
+
+  await fixture.whenStable();
+
+  expect(host.textContent).toContain('Already imported');
+  expect(labels()).toEqual([]);
 });
 
 it('offers only explicit post or skip for a voided reference and locks a saved skip from the same file', async () => {

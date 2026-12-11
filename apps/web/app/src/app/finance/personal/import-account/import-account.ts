@@ -19,6 +19,7 @@ import {
   type ImportReconciliationPlan,
   type ImportReconciliationRow,
   type ImportReconciliationRowOptions,
+  type ImportReconciliationTarget,
   type ImportRow,
   type Ledger,
 } from '@nive/finance';
@@ -140,6 +141,7 @@ export class ImportAccount {
     recorded_bank_reference: $localize`:@@importReasonBankRecorded:Bank reference already recorded for this account and movement type`,
     voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
     recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
+    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.`,
     repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
@@ -185,6 +187,20 @@ export class ImportAccount {
       ({ id }) =>
         entry.candidateIds.includes(id) && (posted.has(id) || this.before().movements.some((m) => m.id === id)),
     );
+  }
+
+  protected targetLabel({ date, note, bankReferences, cfdiReferences }: ImportReconciliationTarget): string {
+    const bank = $localize`:@@importBankReference:Bank reference`;
+    const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
+
+    return [
+      date,
+      note,
+      ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),
+      ...(cfdiReferences ?? []).map((reference) => `${cfdi} ${reference}`),
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   protected choice(row: DraftRow, entry: ImportReconciliationRow): string {

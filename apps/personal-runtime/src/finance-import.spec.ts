@@ -12,6 +12,7 @@ import {
   importPlanSchema,
   ledgerSchema,
   postMovement,
+  sha256,
   voidMovement,
   type Ledger,
 } from '@nive/finance';
@@ -21,9 +22,12 @@ import { expect, it, vi } from 'vitest';
 import { reviewMcpImport } from './bootstrap-mcp';
 import { readFinancePlan } from './finance-cli';
 import { financeFailure } from './finance-errors';
+import { financePlanDigest } from './finance-protocol';
 import {
+  importApprovalDigest,
   runtimeImportPlanDigest,
   selectImportDecisions,
+  type ImportSelections,
   type RuntimeImportBatch,
   type RuntimeImportPlan,
 } from './import-plan';
@@ -98,6 +102,7 @@ function importFixture() {
     getClientCapabilities: vi.fn().mockReturnValue({ elicitation: { form: {} } }),
     elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
   };
+  const receivedApproval = vi.fn<(digest: string) => void>();
   const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
     if (command.kind === 'prepare-import') {
       return vault.prepareImport(command.batch);
@@ -107,14 +112,15 @@ function importFixture() {
       throw new Error('unexpected_command');
     }
 
-    const digest = await runtimeImportPlanDigest(command.plan);
+    const digest = await financePlanDigest(command.plan, command.importSelections);
     const approval = await approve?.({ approvalDigest: digest });
 
     expect(approval).toBe(digest);
+    receivedApproval(digest);
 
     await expect(approve?.({ approvalDigest: '0'.repeat(64) })).rejects.toThrow('plan_changed');
 
-    return vault.applyImport(head, command.plan, digest);
+    return vault.applyImport(head, command.plan, digest, command.importSelections);
   });
   const prepare = async (input: RuntimeImportBatch = batch) => {
     const result = await vault.prepareImport(input);
@@ -129,6 +135,7 @@ function importFixture() {
   return {
     client,
     invoke,
+    receivedApproval,
     ledger,
     save,
     write,
@@ -136,10 +143,10 @@ function importFixture() {
     restart: () => {
       vault = restart();
     },
-    apply: async (plan: RuntimeImportPlan, digest?: string) => {
-      const planDigest = await runtimeImportPlanDigest(plan);
+    apply: async (plan: RuntimeImportPlan, digest?: string, selections?: ImportSelections) => {
+      const planDigest = await financePlanDigest(plan, selections);
 
-      return vault.applyImport(head, plan, digest ?? planDigest);
+      return vault.applyImport(head, plan, digest ?? planDigest, selections);
     },
   };
 }
@@ -165,7 +172,7 @@ const addMatchingMovement = (ledger: Ledger, id = movementId, note = 'Synthetic 
   });
 
 it('requires one valid MCP choice per repeated row and commits only after approval', async () => {
-  const { client, invoke, ledger, write } = importFixture();
+  const { client, invoke, ledger, write, receivedApproval } = importFixture();
   const review = () => reviewMcpImport(batch, client, '/synthetic', request, invoke);
 
   await expect(review()).resolves.toEqual({ status: 'decline' });
@@ -211,6 +218,19 @@ it('requires one valid MCP choice per repeated row and commits only after approv
 
   await expect(review()).resolves.toEqual({ status: 'applied' });
 
+  const displayed = /Draft SHA-256 ([a-f0-9]{64})/.exec(client.elicitInput.mock.lastCall?.[0].message)?.[1];
+  const [, command] = invoke.mock.lastCall!;
+
+  if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
+    throw new Error('expected_import_plan');
+  }
+
+  const draftDigest = await runtimeImportPlanDigest(command.plan);
+  const expectedApproval = await sha256(JSON.stringify({ draftDigest: displayed, selections: repeatedChoices }));
+
+  expect(displayed).toBe(draftDigest);
+  expect(command.importSelections).toEqual(repeatedChoices);
+  expect(receivedApproval).toHaveBeenLastCalledWith(expectedApproval);
   expect(ledger().movements).toHaveLength(1);
   expect(ledger().movements[0].sources).toEqual([importRow.source]);
   expect(ledger().budgets).toEqual([{ ...batch.groups[0].budgets[0], accountId }]);
@@ -225,6 +245,27 @@ it('requires one valid MCP choice per repeated row and commits only after approv
     },
   ]);
   expect(write).toHaveBeenCalledOnce();
+});
+
+it('approves exactly the MCP digest shown for an uncategorized import with no unresolved rows', async () => {
+  const { client, invoke, ledger, receivedApproval } = importFixture();
+  const group = { ...batch.groups[0], rows: [{ ...importRow, category: null }], budgets: [] };
+
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept' });
+
+  await expect(reviewMcpImport({ ...batch, groups: [group] }, client, '/synthetic', request, invoke)).resolves.toEqual({
+    status: 'applied',
+  });
+
+  const { finalPlanDigest } = ledger().imports[0];
+
+  expect(finalPlanDigest).toMatch(/^[a-f0-9]{64}$/);
+  expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({
+    message: expect.stringContaining(`\nSHA-256 ${finalPlanDigest}\n`),
+    requestedSchema: { type: 'object', properties: {} },
+  });
+  expect(receivedApproval).toHaveBeenCalledWith(finalPlanDigest);
+  expect(ledger().movements[0].category).toBeUndefined();
 });
 
 it('exports the draft privately and collects unresolved choices and final approval when it is loaded', async () => {
@@ -276,10 +317,15 @@ it('exports the draft privately and collects unresolved choices and final approv
       throw new Error('expected_approval');
     }
 
-    expect(approved.plan.rows[0].decision).toEqual({ action: 'link', targetId: movementId });
-    expect(output.mock.calls.flat().join('')).toContain(`SHA-256 ${approved.digest}`);
+    const draftDigest = await runtimeImportPlanDigest(draft);
+    const selections = { group_1_row_1: 'link_1' };
+    const digest = await importApprovalDigest(draftDigest, selections);
 
-    await expect(apply(approved.plan, approved.digest)).resolves.toEqual({ status: 'applied' });
+    expect(approved).toEqual({ draft, digest, selections });
+    expect(output.mock.calls.flat().join('')).toContain(`Draft SHA-256 ${draftDigest}`);
+    expect(output.mock.calls.flat().join('')).toContain(`Draft and selections SHA-256 ${approved.digest}`);
+
+    await expect(apply(approved.draft, approved.digest, approved.selections)).resolves.toEqual({ status: 'applied' });
 
     expect(ledger().movements).toMatchObject([{ id: movementId, sources: [referenceLess.source] }]);
     expect(ledger().imports[0].rowOutcomes).toMatchObject([
@@ -292,6 +338,27 @@ it('exports the draft privately and collects unresolved choices and final approv
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it('rejects substituted draft values, selections, and an independently finalized plan', async () => {
+  const { prepare, apply, write } = importFixture();
+  const draft = await prepare();
+  const draftDigest = await runtimeImportPlanDigest(draft);
+  const digest = await importApprovalDigest(draftDigest, repeatedChoices);
+  const edited = {
+    ...draft,
+    batch: { ...draft.batch, groups: [{ ...draft.batch.groups[0], budgets: [] }] },
+  };
+
+  await expect(apply(edited, digest, repeatedChoices)).rejects.toThrow('plan_changed');
+
+  await expect(apply(draft, digest, { group_1_row_1: 'skip', group_1_row_2: 'post' })).rejects.toThrow('plan_changed');
+
+  await expect(apply(selectImportDecisions(draft, repeatedChoices), digest, repeatedChoices)).rejects.toThrow(
+    'plan_changed',
+  );
+
+  expect(write).not.toHaveBeenCalled();
 });
 
 it('rejects a legacy export with instructions to prepare its embedded batch again', () => {
@@ -387,8 +454,8 @@ it('checks the final digest and saved receipt before staleness, including after 
 
   await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
 
-  expect(ledger().movements).toEqual(revised.movements);
-  expect(ledger().imports[1].rowOutcomes).toEqual(saved.imports[0].rowOutcomes);
+  expect(ledger()).toEqual(revised);
+  expect(write).toHaveBeenCalledOnce();
 });
 
 it('requests fresh review for a changed candidate or a concurrent revision conflict', async () => {
@@ -414,6 +481,50 @@ it('requests fresh review for a changed candidate or a concurrent revision confl
   await expect(apply(refreshed)).rejects.toThrow('sync_conflict');
 
   expect(ledger()).toMatchObject({ movements: [{ id: movementId }], budgets: [], imports: [] });
+});
+
+it('honors legacy receipts and saved skips when file metadata is added or omitted', async () => {
+  const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
+  const { file: _file, ...row } = referenceLess;
+  const group = { ...ambiguousBatch.groups[0], rows: [row] };
+  const withoutFile = { ...ambiguousBatch, groups: [group] };
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare(ambiguousBatch);
+  const selections = { group_1_row_1: 'skip' };
+
+  await expect(apply(draft, undefined, selections)).resolves.toEqual({ status: 'applied' });
+
+  save(voidMovement(ledger(), movementId));
+  const before = ledger();
+  const replay = await prepare({ ...withoutFile, requestId: randomUUID() });
+
+  expect(replay.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  await expect(reviewMcpImport(withoutFile, client, '/synthetic', request, invoke)).resolves.toEqual({
+    status: 'already_applied',
+  });
+
+  expect(ledger()).toEqual(before);
+  expect(write).toHaveBeenCalledOnce();
+
+  const batchDigest = await importDigest(withoutFile);
+  const legacy = { id: randomUUID(), digest: batchDigest };
+
+  save({ ...before, imports: [legacy] });
+
+  for (const id of [legacy.id, randomUUID()]) {
+    await expect(
+      reviewMcpImport({ ...ambiguousBatch, requestId: id }, client, '/synthetic', request, invoke),
+    ).resolves.toEqual({
+      status: 'already_applied',
+    });
+  }
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+  expect(write).toHaveBeenCalledOnce();
 });
 
 it('links invoice evidence to a bank movement posted by the same plan in a new account', async () => {
@@ -478,4 +589,40 @@ it('asks for post or skip when a reference is voided and prefills skip for a rec
     { voided: true, sources: [importRow.source] },
     { sources: [importRow.source] },
   ]);
+});
+
+it('offers to confirm settlement and post a standalone CFDI found only on a voided movement', async () => {
+  const { ledger, save, prepare, apply, invoke, client } = importFixture();
+  const source = { format: 'cfdi' as const, reference: 'SYNTHETIC-CFDI' };
+  const invoice = { ...importRow, source, file };
+  const group = { ...batch.groups[0], rows: [invoice], budgets: [] };
+  const first = await prepare({ ...batch, groups: [group] });
+
+  const selections = { group_1_row_1: 'post' };
+
+  await expect(apply(first, undefined, selections)).resolves.toEqual({ status: 'applied' });
+
+  const current = ledger();
+
+  save(voidMovement(current, current.movements[0].id));
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: selections });
+
+  await expect(
+    reviewMcpImport(
+      {
+        requestId: randomUUID(),
+        groups: [{ ...group, rows: [{ ...invoice, file: { ...file, digest: 'b'.repeat(64) } }] }],
+      },
+      client,
+      '/synthetic',
+      request,
+      invoke,
+    ),
+  ).resolves.toEqual({ status: 'applied' });
+
+  expect(client.elicitInput.mock.lastCall?.[0].requestedSchema.properties.group_1_row_1.oneOf).toEqual([
+    { const: 'post', title: 'Post and confirm settlement' },
+    { const: 'skip', title: 'Skip' },
+  ]);
+  expect(ledger().movements).toMatchObject([{ voided: true, sources: [source] }, { sources: [source] }]);
 });

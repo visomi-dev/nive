@@ -435,8 +435,11 @@ async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan
       return { status: 'declined' };
     }
 
-    return callVault(directory, { kind: 'apply-plan', plan: approved.plan }, signal, async (notice) =>
-      approveReviewedPlan(notice, approved.digest),
+    return callVault(
+      directory,
+      { kind: 'apply-plan', plan: approved.draft, importSelections: approved.selections },
+      signal,
+      async (notice) => approveReviewedPlan(notice, approved.digest),
     );
   }
 

@@ -41,7 +41,7 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
     const matchesFiles = rowOptions.every(({ file }, index) => {
       const saved = previous.rowOutcomes?.[index]?.sourceIdentity;
 
-      return canonicalFinanceInput(file) === canonicalFinanceInput(saved?.kind === 'file' ? saved : undefined);
+      return !file || saved?.kind !== 'file' || canonicalFinanceInput(file) === canonicalFinanceInput(saved);
     });
 
     if (previous.digest !== digest || !matchesFiles) {
@@ -51,10 +51,7 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
     return { status: 'already_applied' } as const;
   }
 
-  if (
-    rowOptions.every(({ file }) => !file) &&
-    ledger.imports.some((receipt) => receipt.digest === digest && !receipt.rowOutcomes)
-  ) {
+  if (ledger.imports.some((receipt) => receipt.digest === digest && !receipt.rowOutcomes)) {
     return { status: 'already_applied' } as const;
   }
 

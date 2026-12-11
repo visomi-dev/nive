@@ -3,7 +3,14 @@ import { Writable } from 'node:stream';
 
 import { reviewDetails, type ReviewPlan } from '@nive/finance';
 
-import { importReview, runtimeImportPlanDigest, selectImportDecisions, type RuntimeImportPlan } from './import-plan';
+import {
+  importApprovalDigest,
+  importReview,
+  runtimeImportPlanDigest,
+  selectImportDecisions,
+  type ImportSelections,
+  type RuntimeImportPlan,
+} from './import-plan';
 
 export function requireTerminal(input = process.stdin) {
   if (!input.isTTY) {
@@ -56,7 +63,7 @@ export async function terminalQuestion(
 
 type OtherReview = Exclude<ReviewPlan, { kind: 'import' }>;
 type ImportReview = { kind: 'import'; plan: RuntimeImportPlan };
-type ApprovedImport = { digest: string; plan: RuntimeImportPlan };
+type ApprovedImport = { digest: string; draft: RuntimeImportPlan; selections: ImportSelections };
 
 export function reviewInTerminal(review: OtherReview, terminal: ReviewTerminal): Promise<string | undefined>;
 export function reviewInTerminal(review: ImportReview, terminal: ReviewTerminal): Promise<ApprovedImport | undefined>;
@@ -77,7 +84,12 @@ async function reviewImportInTerminal(draft: RuntimeImportPlan, terminal: Review
   }
 
   const { selections } = importReview(draft);
-  const content: Record<string, string> = {};
+  const draftDigest = await runtimeImportPlanDigest(draft);
+  const content: ImportSelections = {};
+
+  if (selections.length) {
+    terminal.write(`Draft SHA-256 ${draftDigest}\nApproval covers this draft digest and your exact selections.\n`);
+  }
 
   for (const {
     key,
@@ -107,10 +119,16 @@ async function reviewImportInTerminal(draft: RuntimeImportPlan, terminal: Review
 
   const plan = selectImportDecisions(draft, content);
   const { summary, listing } = importReview(plan);
-  const digest = await runtimeImportPlanDigest(plan);
-  const approved = await reviewLinesInTerminal(summary, digest, listing, terminal);
+  const digest = await importApprovalDigest(draftDigest, content);
+  const approved = await reviewLinesInTerminal(
+    summary,
+    digest,
+    listing,
+    terminal,
+    selections.length ? 'Draft and selections SHA-256' : 'SHA-256',
+  );
 
-  return approved ? { plan, digest: approved } : undefined;
+  return approved ? { draft, selections: content, digest: approved } : undefined;
 }
 
 export function reviewTerminal(signal: AbortSignal, output: NodeJS.WriteStream): ReviewTerminal {
@@ -136,6 +154,7 @@ export async function reviewLinesInTerminal(
   digest: string,
   lines: string[],
   terminal: ReviewTerminal,
+  digestLabel = 'SHA-256',
 ) {
   if (!terminal.isTTY) {
     throw new Error('terminal_required');
@@ -143,7 +162,7 @@ export async function reviewLinesInTerminal(
 
   const pageSize = Math.max(5, (terminal.rows ?? 24) - 4);
 
-  terminal.write(`${summary}\nSHA-256 ${digest}\n`);
+  terminal.write(`${summary}\n${digestLabel} ${digest}\n`);
   for (let index = 0; index < lines.length; index += pageSize) {
     terminal.write(`${lines.slice(index, index + pageSize).join('\n')}\n`);
 
