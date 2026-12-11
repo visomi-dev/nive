@@ -201,7 +201,16 @@
         <button appUI type="submit" [disabled]="!canWrite()" i18n="@@budgetSave">Save budget</button>
 
         @if (formTarget()) {
-          <button appUI type="button" variant="secondary" (click)="cancel()" i18n="@@personalCancel">Cancel</button>
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="busy()"
+            (click)="cancel()"
+            i18n="@@personalCancel"
+          >
+            Cancel
+          </button>
         }
       </div>
     </form>
