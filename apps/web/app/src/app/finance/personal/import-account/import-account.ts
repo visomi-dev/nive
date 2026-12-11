@@ -7,6 +7,7 @@ import {
   categorySpending,
   classifyImportReconciliation,
   currency,
+  DuplicateImportReferenceError,
   formatMoney,
   hasImportEffects,
   importReconciliationTargets,
@@ -110,6 +111,7 @@ export class ImportAccount {
   });
   protected readonly preview = signal<{ plan: ReviewedImportAccount; after: Ledger } | null>(null);
   protected readonly invalid = signal(false);
+  protected readonly repeatedReference = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
   protected readonly classification = resource({
@@ -232,6 +234,7 @@ export class ImportAccount {
     }
 
     this.invalid.set(false);
+    this.repeatedReference.set(null);
     this.reviewing.set(true);
 
     try {
@@ -268,8 +271,20 @@ export class ImportAccount {
         this.preview.set({ plan: reviewed, after });
         this.reviewed.emit(reviewed);
       }
-    } catch {
-      this.invalid.set(true);
+    } catch (error) {
+      if (error instanceof DuplicateImportReferenceError) {
+        const { rows } = this.draft();
+        const first = rows[error.first.row - 1];
+        const second = rows[error.second.row - 1];
+        const firstRow = first.original.source.row ?? error.first.row;
+        const secondRow = second.original.source.row ?? error.second.row;
+
+        this.repeatedReference.set(
+          $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: (${first.date}:firstDate:) and ${secondRow}:secondRow: (${second.date}:secondDate:) share the same reference. Choose Skip row for one of them, then review again.`,
+        );
+      } else {
+        this.invalid.set(true);
+      }
     } finally {
       this.reviewing.set(false);
     }

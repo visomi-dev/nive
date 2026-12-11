@@ -214,7 +214,7 @@ export class VaultAgent {
     }
 
     if (value.kind === 'prepare-import') {
-      return ledger.prepareImport(value.batch);
+      return ledger.prepareImport(head, value.batch);
     }
 
     const saved = await ledger.read();

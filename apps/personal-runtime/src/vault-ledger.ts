@@ -16,6 +16,7 @@ import {
   localCalendarDate,
   previousFinanceWrite,
   proposeCarryovers,
+  recordImportReplay,
   shoppingListsView,
   shoppingSuggestions,
   summarize,
@@ -319,10 +320,19 @@ export class VaultLedger {
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
 
-  async prepareImport(batch: RuntimeImportBatch) {
+  async prepareImport(head: MembershipHead, batch: RuntimeImportBatch) {
     const snapshot = await this.readImportSnapshot();
+    const prepared = await prepareVaultImport(snapshot, batch);
 
-    return prepareVaultImport(snapshot, batch);
+    if (prepared.status !== 'already_applied') {
+      return prepared;
+    }
+
+    if (prepared.updated !== snapshot.ledger) {
+      await this.writeObject(head, prepared.updated, snapshot.revision);
+    }
+
+    return { status: 'already_applied' } as const;
   }
 
   async applyImport(head: MembershipHead, draft: RuntimeImportPlan, digest: string, selections?: ImportSelections) {
@@ -341,7 +351,7 @@ export class VaultLedger {
     const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
 
     if (receipt) {
-      if (receipt.rowOutcomes) {
+      if (receipt.finalPlanDigest !== undefined || receipt.rowOutcomes) {
         if (receipt.finalPlanDigest !== finalPlanDigest) {
           throw new Error('import_conflict');
         }
@@ -352,6 +362,12 @@ export class VaultLedger {
         if (receipt.digest !== batchDigest && receipt.digest !== replayDigest) {
           throw new Error('import_conflict');
         }
+      }
+
+      const updated = await recordImportReplay(ledger, plan.batch, plan.rowOptions);
+
+      if (updated !== ledger) {
+        await this.writeObject(head, updated, revision);
       }
 
       return { status: 'already_applied' };
@@ -369,7 +385,7 @@ export class VaultLedger {
       const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
       const receiptOnly = ledgerSchema.parse({
         ...ledger,
-        imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest }],
+        imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest, finalPlanDigest }],
       });
 
       await this.writeObject(head, receiptOnly, revision);

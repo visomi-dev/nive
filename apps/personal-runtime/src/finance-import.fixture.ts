@@ -78,7 +78,7 @@ export function importFixture() {
   const receivedApproval = vi.fn<(digest: string) => void>();
   const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
     if (command.kind === 'prepare-import') {
-      return vault.prepareImport(command.batch);
+      return vault.prepareImport(head, command.batch);
     }
 
     if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
@@ -96,7 +96,7 @@ export function importFixture() {
     return vault.applyImport(head, command.plan, digest, command.importSelections);
   });
   const prepare = async (input: RuntimeImportBatch = batch) => {
-    const result = await vault.prepareImport(input);
+    const result = await vault.prepareImport(head, input);
 
     if (result.status !== 'prepared') {
       throw new Error('expected_draft');

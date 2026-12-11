@@ -1,9 +1,13 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { addAccount, importDigest, voidMovement } from '@nive/finance';
 import { expect, it } from 'vitest';
 
 import { reviewMcpImport } from './bootstrap-mcp';
+import { readFinancePlan } from './finance-cli';
 import {
   accountId,
   addMatchingMovement,
@@ -16,6 +20,7 @@ import {
   referenceLess,
   request,
 } from './finance-import.fixture';
+import { runtimeImportPlanDigest } from './import-plan';
 
 it('reserves request IDs for replays of saved file outcomes and legacy receipts', async () => {
   const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
@@ -41,7 +46,12 @@ it('reserves request IDs for replays of saved file outcomes and legacy receipts'
     status: 'already_applied',
   });
 
-  const compact = { id: replay.batch.requestId, digest: expect.stringMatching(/^[a-f0-9]{64}$/) };
+  const finalPlanDigest = await runtimeImportPlanDigest(replay);
+  const compact = {
+    id: replay.batch.requestId,
+    digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+    finalPlanDigest,
+  };
 
   expect(ledger()).toEqual({ ...before, imports: [...before.imports, compact] });
 
@@ -80,8 +90,123 @@ it('reserves request IDs for replays of saved file outcomes and legacy receipts'
 
   await expect(apply(legacyReplay)).resolves.toEqual({ status: 'already_applied' });
 
-  expect(ledger().imports).toEqual([legacy, { ...compact, id: legacyReplay.batch.requestId }]);
+  const legacyPlanDigest = await runtimeImportPlanDigest(legacyReplay);
+
+  expect(ledger().imports).toEqual([
+    legacy,
+    { ...compact, id: legacyReplay.batch.requestId, finalPlanDigest: legacyPlanDigest },
+  ]);
   expect(write).toHaveBeenCalledTimes(3);
+});
+
+it('records a file alias when retrying a saved Skip under the same request ID', async () => {
+  const { ledger, save, prepare, apply, client, invoke, write } = importFixture();
+  const { file: _file, ...row } = referenceLess;
+  const group = { ...ambiguousBatch.groups[0], rows: [row] };
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare({ ...ambiguousBatch, groups: [group] });
+
+  await expect(apply(draft, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+  const retry = () => reviewMcpImport(ambiguousBatch, client, '/synthetic', request, invoke);
+
+  await expect(retry()).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().imports[1].rowOutcomes).toEqual([{ sourceIdentity: { kind: 'file', ...file }, outcome: 'skip' }]);
+
+  await expect(retry()).resolves.toEqual({ status: 'already_applied' });
+
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(client.elicitInput).not.toHaveBeenCalled();
+
+  save(voidMovement(ledger(), movementId));
+  const extracted = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...referenceLess, note: 'Synthetic updated extraction' }] }],
+  });
+
+  expect(extracted.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+  expect(extracted.rows[0].decision).toBeUndefined();
+});
+
+it('recognizes a re-extracted Skip without file metadata after an approved replay', async () => {
+  const { ledger, save, prepare, apply } = importFixture();
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare(ambiguousBatch);
+
+  await expect(apply(draft, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+  save(voidMovement(ledger(), movementId));
+  const group = ambiguousBatch.groups[0];
+  const { file: _file, ...row } = referenceLess;
+  const extracted = { ...row, note: 'Synthetic updated extraction' };
+  const replay = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...extracted, file }] }],
+  });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  const withoutFile = { requestId: randomUUID(), groups: [{ ...group, rows: [extracted] }] };
+  const digest = await importDigest(withoutFile);
+
+  expect(ledger().imports[1].rowOutcomes).toEqual([
+    { sourceIdentity: { kind: 'batch', digest, position: { group: 1, row: 1 } }, outcome: 'skip' },
+  ]);
+
+  const replayWithoutFile = await prepare(withoutFile);
+
+  expect(replayWithoutFile.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+  expect(replayWithoutFile.rows[0].decision).toBeUndefined();
+});
+
+it('rejects approving Post from an older export after reserving its request ID for a replay', async () => {
+  const { client, invoke, ledger, save, prepare, apply, write } = importFixture();
+  const directory = await mkdtemp(join(tmpdir(), 'nive-import-replay-test-'));
+
+  try {
+    save(addMatchingMovement(ledger()));
+    const exported = await reviewMcpImport({ ...ambiguousBatch, exportPlan: true }, client, directory, request, invoke);
+
+    if (!('path' in exported) || typeof exported.path !== 'string') {
+      throw new Error('expected_export');
+    }
+
+    const other = await prepare({ ...ambiguousBatch, requestId: randomUUID() });
+
+    await expect(apply(other, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+    const replay = await prepare(ambiguousBatch);
+
+    await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+    const finalPlanDigest = await runtimeImportPlanDigest(replay);
+
+    expect(ledger().imports[1]).toEqual({
+      id: ambiguousBatch.requestId,
+      digest: expect.any(String),
+      finalPlanDigest,
+    });
+
+    const contents = await readFile(exported.path, 'utf8');
+    const previous = readFinancePlan(JSON.parse(contents));
+
+    if (!('batch' in previous)) {
+      throw new Error('expected_import_plan');
+    }
+
+    expect(previous.rows[0].reason).toBe('possible_match');
+    expect(previous.rows[0].decision).toBeUndefined();
+
+    await expect(apply(previous, undefined, { group_1_row_1: 'post' })).rejects.toThrow('import_conflict');
+
+    expect(ledger().movements).toHaveLength(1);
+    expect(write).toHaveBeenCalledTimes(2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
 
 it('saves only missing file aliases for batch outcomes and replays them after re-extraction', async () => {

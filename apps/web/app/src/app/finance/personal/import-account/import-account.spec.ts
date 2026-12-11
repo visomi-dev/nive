@@ -140,6 +140,47 @@ it('prefills Add movement for complete CSV values with an empty category', async
   );
 });
 
+it('announces which rows share a reference and how to fix the choices', async () => {
+  const other = { ...bank, date: '2026-11-06', source: { ...bank.source, row: 5, reference: 'test-1' } };
+  const { fixture, host, labels, reviewed } = setup(
+    accountLedger(),
+    [bank, other],
+    [
+      { position: { group: 1, row: 1 }, movementId: bankId },
+      { position: { group: 1, row: 2 }, movementId: crypto.randomUUID() },
+    ],
+  );
+  const submit = () =>
+    fixture.debugElement
+      .query(By.css('form'))
+      .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await fixture.whenStable();
+
+  for (const label of labels().filter((item) => item.textContent?.trim() === 'Add movement')) {
+    label.querySelector('input')!.click();
+  }
+
+  submit();
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(host.querySelector('[role=alert]')?.textContent).toContain(
+      'Rows 2 (2026-11-04) and 5 (2026-11-06) share the same reference. Choose Skip row for one of them, then review again.',
+    );
+  });
+
+  expect(reviewed).not.toHaveBeenCalled();
+
+  labels().at(-1)!.querySelector('input')!.click();
+  submit();
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  fixture.detectChanges();
+  expect(host.querySelector('[role=alert]')).toBeNull();
+});
+
 it('requires explicit settlement confirmation for a CFDI reference found on a voided movement', async () => {
   const ledger = postMovement(accountLedger(), bankId, {
     accountId,

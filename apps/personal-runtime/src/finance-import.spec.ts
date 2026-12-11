@@ -331,9 +331,26 @@ it('checks the final digest and saved receipt before staleness, including after 
 
   await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
 
+  const finalPlanDigest = await runtimeImportPlanDigest(replay);
+  const batchDigest = await importDigest(replay.batch);
+
   expect(ledger()).toEqual({
     ...revised,
-    imports: [...revised.imports, { id: replay.batch.requestId, digest: expect.any(String) }],
+    imports: [
+      ...revised.imports,
+      {
+        id: replay.batch.requestId,
+        digest: expect.any(String),
+        finalPlanDigest,
+        rowOutcomes: [
+          {
+            sourceIdentity: { kind: 'batch', digest: batchDigest, position: { group: 1, row: 1 } },
+            outcome: 'link',
+            movementId,
+          },
+        ],
+      },
+    ],
   });
   expect(write).toHaveBeenCalledTimes(2);
 });

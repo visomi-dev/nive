@@ -297,7 +297,9 @@
         </fieldset>
       }
 
-      @if (invalid() || classification.error()) {
+      @if (repeatedReference(); as message) {
+        <p role="alert">{{ message }}</p>
+      } @else if (invalid() || classification.error()) {
         <p role="alert" i18n="@@importAccountInvalid">
           Check the account details and choose an available action for each row.
         </p>

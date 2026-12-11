@@ -7,6 +7,7 @@ import {
   importDigest,
   importReconciliationTargets,
   importReplayDigest,
+  recordImportReplay,
   validateImportReconciliation,
   type ImportBatch,
   type ImportReconciliationPlan,
@@ -57,7 +58,9 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
       }
     }
 
-    return { status: 'already_applied' } as const;
+    const updated = await recordImportReplay(ledger, batch, rowOptions);
+
+    return { status: 'already_applied', updated } as const;
   }
 
   const reconciliation = await classifyImportReconciliation(ledger, batch, rowOptions);

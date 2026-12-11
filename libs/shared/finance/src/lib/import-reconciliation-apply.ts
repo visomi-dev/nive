@@ -1,11 +1,14 @@
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
+  classifyImportReconciliation,
   importReconciliationPlanDigest,
+  occurrenceKey,
+  readRecordedOutcomes,
   type FinalizedImportReconciliationPlan,
   type ImportReconciliationPlan,
   type ImportReconciliationRowOptions,
 } from './import-reconciliation';
-import { applyImportBudgets, attachImportSource, importDigest } from './imports';
+import { applyImportBudgets, attachImportSource, importDigest, type ImportBatch } from './imports';
 import {
   accountInput,
   addAccount,
@@ -14,6 +17,7 @@ import {
   movementInput,
   postMovement,
   type ImportRowOutcome,
+  type ImportSourceIdentity,
   type Ledger,
 } from './ledger';
 
@@ -125,15 +129,12 @@ export async function applyImportReconciliation(
   const { ledger: next, rowOutcomes } = effects
     ? applyImportDecisions(ledger, approved, accountIds)
     : { ledger, rowOutcomes: [] };
+  // Full receipts already represent batch identities through their ordered rows.
   const outcomes = fullBatch
     ? rowOutcomes
     : [
         ...rowOutcomes.filter((_, index) => !approved.rows[index].recordedOutcome),
-        ...approved.rows.flatMap(({ sourceIdentity, recordedOutcome }) =>
-          sourceIdentity.kind === 'file' && recordedOutcome?.sourceIdentity.kind === 'batch'
-            ? [{ ...recordedOutcome, sourceIdentity }]
-            : [],
-        ),
+        ...missingImportAliases(ledger, approved, digest),
       ];
 
   if (!outcomes.length) {
@@ -149,6 +150,50 @@ export async function applyImportReconciliation(
       ...next.imports,
       { id: approved.batch.requestId, digest: receiptDigest, finalPlanDigest: planDigest, rowOutcomes: outcomes },
     ],
+  });
+}
+
+export async function recordImportReplay(
+  ledger: Ledger,
+  batch: ImportBatch,
+  rowOptions: readonly ImportReconciliationRowOptions[],
+): Promise<Ledger> {
+  const digest = await importDigest(batch);
+  const replay = await classifyImportReconciliation(
+    ledger,
+    batch,
+    rowOptions.map(({ position, file }) => ({ position, file })),
+  );
+  const aliases = missingImportAliases(ledger, replay, digest);
+
+  if (!aliases.length) {
+    return ledger;
+  }
+
+  const receiptDigest = await importReplayDigest(digest, rowOptions);
+
+  // Keep the original request receipt and its approval binding intact.
+  return ledgerSchema.parse({
+    ...ledger,
+    imports: [...ledger.imports, { id: crypto.randomUUID(), digest: receiptDigest, rowOutcomes: aliases }],
+  });
+}
+
+function missingImportAliases(ledger: Ledger, { batch, rows }: ImportReconciliationPlan, digest: string) {
+  const { outcomes } = readRecordedOutcomes(ledger, batch, digest);
+
+  return rows.flatMap(({ position, sourceIdentity, recordedOutcome }): ImportRowOutcome[] => {
+    if (!recordedOutcome) {
+      return [];
+    }
+
+    const batchIdentity = { kind: 'batch' as const, digest, position };
+    const identities: ImportSourceIdentity[] =
+      sourceIdentity.kind === 'file' ? [sourceIdentity, batchIdentity] : [batchIdentity];
+
+    return identities.flatMap((identity) =>
+      outcomes.has(occurrenceKey(identity)) ? [] : [{ ...recordedOutcome, sourceIdentity: identity }],
+    );
   });
 }
 

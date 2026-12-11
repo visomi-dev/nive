@@ -3874,6 +3874,10 @@
         <source>CFDI UUID</source>
         <target>UUID del CFDI</target>
       </trans-unit>
+      <trans-unit id="importRepeatedReferenceError" datatype="html">
+        <source>Rows <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) and <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) share the same reference. Choose Skip row for one of them, then review again.</source>
+        <target>Las filas <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) y <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) comparten la misma referencia. Elige Omitir fila en una de ellas y vuelve a revisar.</target>
+      </trans-unit>
       <trans-unit id="importReasonRepeated" datatype="html">
         <source>Reference repeated in this batch</source>
         <target>La referencia se repite en este lote.</target>

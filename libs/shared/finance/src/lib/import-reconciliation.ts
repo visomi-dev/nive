@@ -87,7 +87,16 @@ type Classification = Pick<ImportReconciliationRow, 'reason' | 'allowedChoices' 
 
 const positionKey = ({ group, row }: z.infer<typeof importPlanPosition>) => `${group}:${row}`;
 
-function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
+export class DuplicateImportReferenceError extends Error {
+  constructor(
+    readonly first: ImportReconciliationRow['position'],
+    readonly second: ImportReconciliationRow['position'],
+  ) {
+    super('duplicate_reference');
+  }
+}
+
+export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
   return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
 }
 
@@ -99,20 +108,50 @@ function referenceKey({ account, row }: Pick<RowContext, 'account' | 'row'>): st
     : undefined;
 }
 
-function readRecordedOutcomes(ledger: Ledger) {
+export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest: string) {
   const outcomes = new Map<string, ImportRowOutcome>();
+  const batchFileFallbacks = new Map<string, ImportRowOutcome>();
+  const batchKeys = batch.groups.flatMap(({ rows }, group) =>
+    rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
+  );
+  let batchEffectsRecorded = false;
+  let legacyReplay = false;
 
   for (const receipt of ledger.imports) {
-    for (const outcome of receipt.rowOutcomes ?? []) {
+    const fullBatch = receipt.digest === digest;
+
+    if (fullBatch) {
+      batchEffectsRecorded = true;
+      legacyReplay ||= !receipt.rowOutcomes;
+    }
+
+    for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
       const key = occurrenceKey(outcome.sourceIdentity);
 
       if (!outcomes.has(key)) {
         outcomes.set(key, outcome);
       }
+
+      if (!fullBatch) {
+        continue;
+      }
+
+      // Full receipts also record the batch identity through the row's position.
+      const batchKey = batchKeys[index];
+
+      if (batchKey && !outcomes.has(batchKey)) {
+        outcomes.set(batchKey, outcome);
+      }
+
+      // A batch alias for a known file allows omitted metadata. Only an outcome
+      // originally recorded without a file can identify a new file.
+      if (outcome.sourceIdentity.kind === 'batch' && !batchFileFallbacks.has(key)) {
+        batchFileFallbacks.set(key, outcome);
+      }
     }
   }
 
-  return outcomes;
+  return { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks };
 }
 
 function matchingValues(row: ImportRow, movement: MovementInput, account: RowContext['account']) {
@@ -255,13 +294,13 @@ export async function classifyImportReconciliation(
   }
 
   const digest = await importDigest(batch);
-  const outcomes = readRecordedOutcomes(ledger);
-  const batchReceipts = ledger.imports.filter((receipt) => receipt.digest === digest);
-  const batchOutcomes = batchReceipts.find(({ rowOutcomes }) => rowOutcomes)?.rowOutcomes;
-  const legacyReplay = batchReceipts.some(({ rowOutcomes }) => !rowOutcomes);
+  const { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks } = readRecordedOutcomes(
+    ledger,
+    batch,
+    digest,
+  );
   const seenOccurrences = new Set<string>();
   const reservedIds = new Set(ledger.movements.map(({ id }) => id));
-  let batchIndex = 0;
 
   const contexts = batch.groups.flatMap(({ account, rows }, index) => {
     const group = index + 1;
@@ -277,13 +316,12 @@ export async function classifyImportReconciliation(
       const batchIdentity = { kind: 'batch' as const, digest, position };
       const sourceIdentity = option?.file ?? batchIdentity;
       const identityKey = occurrenceKey(sourceIdentity);
-      // Full batch receipts store one outcome per row in order, including file identities.
       // Identical parsed rows from explicitly different files are distinct occurrences.
-      const savedOutcome = option?.file ? outcomes.get(identityKey) : batchOutcomes?.[batchIndex];
-      const recordedOutcome = savedOutcome ?? outcomes.get(occurrenceKey(batchIdentity));
+      const batchKey = occurrenceKey(batchIdentity);
+      const recordedOutcome = option?.file
+        ? (outcomes.get(identityKey) ?? batchFileFallbacks.get(batchKey))
+        : outcomes.get(batchKey);
       const movementId = recordedOutcome || legacyReplay ? undefined : option?.movementId;
-
-      batchIndex++;
 
       if (seenOccurrences.has(identityKey)) {
         throw new Error('import_source_conflict');
@@ -356,7 +394,7 @@ export async function classifyImportReconciliation(
   return {
     version: 1,
     batch,
-    ...(batchReceipts.length && { batchEffectsRecorded: true }),
+    ...(batchEffectsRecorded && { batchEffectsRecorded: true }),
     rowOptions: configuredRows,
     rows: rows.map((entry, index) => {
       const reference = references[index];
@@ -443,7 +481,7 @@ export async function validateImportReconciliation(
 
   const postedIds = new Set<string>();
   const claimedIds = new Set<string>();
-  const recordedReferences = new Set<string>();
+  const recordedReferences = new Map<string, ImportReconciliationRow['position']>();
   const optionsByPosition = new Map(rowOptions.map((item) => [positionKey(item.position), item]));
   const finalized = current.rows.map((entry, index) => {
     const finalizedRow = validateChoice(entry, rows[index]);
@@ -459,11 +497,13 @@ export async function validateImportReconciliation(
     const reference = referenceKey({ row: source.rows[row - 1], account });
 
     if (selected.action !== 'skip' && reference) {
-      if (recordedReferences.has(reference)) {
-        throw new Error('duplicate_reference');
+      const first = recordedReferences.get(reference);
+
+      if (first) {
+        throw new DuplicateImportReferenceError(first, entry.position);
       }
 
-      recordedReferences.add(reference);
+      recordedReferences.set(reference, entry.position);
     }
 
     if (selected.action === 'link') {
