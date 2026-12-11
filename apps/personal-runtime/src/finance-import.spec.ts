@@ -1,0 +1,481 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import {
+  addAccount,
+  editMovement,
+  emptyLedger,
+  importDigest,
+  importInput,
+  importPlanSchema,
+  ledgerSchema,
+  postMovement,
+  voidMovement,
+  type Ledger,
+} from '@nive/finance';
+import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
+import { expect, it, vi } from 'vitest';
+
+import { reviewMcpImport } from './bootstrap-mcp';
+import { readFinancePlan } from './finance-cli';
+import { financeFailure } from './finance-errors';
+import {
+  runtimeImportPlanDigest,
+  selectImportDecisions,
+  type RuntimeImportBatch,
+  type RuntimeImportPlan,
+} from './import-plan';
+import { reviewInTerminal } from './terminal';
+import type { RuntimeCustody } from './vault-custody';
+import type { VaultHttp } from './vault-http';
+import { VaultLedger } from './vault-ledger';
+import { type callVault } from './vault-socket';
+import type { FileVaultStorage } from './vault-storage';
+
+const accountId = '10000000-0000-4000-8000-000000000001';
+const movementId = '10000000-0000-4000-8000-000000000002';
+const requestId = '10000000-0000-4000-8000-000000000003';
+const signal = new AbortController().signal;
+const request = { requestId: 4, signal };
+
+const importRow = {
+  source: { format: 'csv' as const, row: 2, reference: 'synthetic-1' },
+  kind: 'expense' as const,
+  date: '2026-10-12',
+  currency: 'MXN' as const,
+  amountMinor: '725',
+  note: 'Synthetic books',
+  category: 'Books',
+  needsReview: false,
+};
+
+const batch = importInput.parse({
+  requestId,
+  groups: [
+    {
+      account: { id: accountId },
+      rows: [importRow, { ...importRow, source: { ...importRow.source, row: 3 } }],
+      budgets: [{ month: '2026-11', category: 'Books', limitMinor: '1000', basisMonths: ['2026-10'] }],
+    },
+  ],
+});
+
+function importFixture() {
+  const head: MembershipHead = {
+    ownerId: accountId,
+    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
+    members: new Map(),
+    previouslyEnrolled: new Set(),
+    rotating: false,
+  };
+  const custody = { binding: { key: head.key }, vault: { writer: { begin: vi.fn() } } } as unknown as RuntimeCustody;
+  let stored = JSON.stringify(
+    addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' }),
+  );
+  let revision = 1;
+  const ledger = () => ledgerSchema.parse(JSON.parse(stored));
+  const save = (next: Ledger) => {
+    stored = JSON.stringify(next);
+    revision++;
+  };
+  const write = vi.fn(async (_head: MembershipHead, next: unknown, expectedRevision?: number) => {
+    expect(expectedRevision).toBe(revision);
+    save(ledgerSchema.parse(next));
+  });
+  const restart = () => {
+    const vault = new VaultLedger({} as FileVaultStorage, custody, { head, records: [] }, {} as VaultHttp, signal);
+
+    vi.spyOn(vault, 'readObject').mockImplementation(async () => ({ value: JSON.parse(stored) as unknown, revision }));
+    vi.spyOn(vault, 'writeObject').mockImplementation(write);
+
+    return vault;
+  };
+  let vault = restart();
+  const client = {
+    getClientCapabilities: vi.fn().mockReturnValue({ elicitation: { form: {} } }),
+    elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
+  };
+  const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
+    if (command.kind === 'prepare-import') {
+      return vault.prepareImport(command.batch);
+    }
+
+    if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
+      throw new Error('unexpected_command');
+    }
+
+    const digest = await runtimeImportPlanDigest(command.plan);
+    const approval = await approve?.({ approvalDigest: digest });
+
+    expect(approval).toBe(digest);
+
+    await expect(approve?.({ approvalDigest: '0'.repeat(64) })).rejects.toThrow('plan_changed');
+
+    return vault.applyImport(head, command.plan, digest);
+  });
+  const prepare = async (input: RuntimeImportBatch = batch) => {
+    const result = await vault.prepareImport(input);
+
+    if (result.status !== 'prepared') {
+      throw new Error('expected_draft');
+    }
+
+    return result.plan;
+  };
+
+  return {
+    client,
+    invoke,
+    ledger,
+    save,
+    write,
+    prepare,
+    restart: () => {
+      vault = restart();
+    },
+    apply: async (plan: RuntimeImportPlan, digest?: string) => {
+      const planDigest = await runtimeImportPlanDigest(plan);
+
+      return vault.applyImport(head, plan, digest ?? planDigest);
+    },
+  };
+}
+
+const repeatedChoices = { group_1_row_1: 'post', group_1_row_2: 'skip' };
+const file = { digest: 'a'.repeat(64), position: { sheet: 'Statement', row: 17 } };
+const referenceLess = {
+  ...importRow,
+  source: { format: 'xlsx' as const },
+  file,
+};
+const ambiguousBatch = {
+  ...batch,
+  groups: [{ ...batch.groups[0], rows: [referenceLess], budgets: [] }],
+};
+const addMatchingMovement = (ledger: Ledger, id = movementId, note = 'Synthetic matching purchase') =>
+  postMovement(ledger, id, {
+    accountId,
+    note,
+    kind: referenceLess.kind,
+    date: referenceLess.date,
+    amountMinor: referenceLess.amountMinor,
+  });
+
+it('requires one valid MCP choice per repeated row and commits only after approval', async () => {
+  const { client, invoke, ledger, write } = importFixture();
+  const review = () => reviewMcpImport(batch, client, '/synthetic', request, invoke);
+
+  await expect(review()).resolves.toEqual({ status: 'decline' });
+
+  expect(invoke.mock.calls.map(([, command]) => command.kind)).toEqual(['prepare-import']);
+  expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({
+    mode: 'form',
+    message: expect.stringMatching(/Draft SHA-256 [a-f0-9]{64}[\s\S]*reference repeated in this batch/),
+    requestedSchema: {
+      required: ['group_1_row_1', 'group_1_row_2'],
+      properties: {
+        group_1_row_1: {
+          oneOf: [
+            { const: 'post', title: 'Post' },
+            { const: 'skip', title: 'Skip' },
+          ],
+        },
+      },
+    },
+  });
+
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: { group_1_row_1: 'post' } });
+
+  await expect(review()).resolves.toMatchObject({ error: 'import_decision_required' });
+
+  client.elicitInput.mockResolvedValueOnce({
+    action: 'accept',
+    content: { ...repeatedChoices, group_1_row_2: 'link_1' },
+  });
+
+  await expect(review()).resolves.toMatchObject({ error: 'import_decision_invalid' });
+
+  client.elicitInput.mockResolvedValueOnce({
+    action: 'accept',
+    content: { ...repeatedChoices, group_1_row_2: 'post' },
+  });
+
+  await expect(review()).resolves.toMatchObject({ error: 'duplicate_reference' });
+
+  expect(write).not.toHaveBeenCalled();
+
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: repeatedChoices });
+
+  await expect(review()).resolves.toEqual({ status: 'applied' });
+
+  expect(ledger().movements).toHaveLength(1);
+  expect(ledger().movements[0].sources).toEqual([importRow.source]);
+  expect(ledger().budgets).toEqual([{ ...batch.groups[0].budgets[0], accountId }]);
+  const digest = await importDigest(batch);
+
+  expect(ledger().imports).toMatchObject([
+    {
+      id: requestId,
+      digest,
+      finalPlanDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
+      rowOutcomes: [{ outcome: 'post', movementId: ledger().movements[0].id }, { outcome: 'skip' }],
+    },
+  ]);
+  expect(write).toHaveBeenCalledOnce();
+});
+
+it('exports the draft privately and collects unresolved choices and final approval when it is loaded', async () => {
+  const { client, invoke, ledger, save, apply } = importFixture();
+  const directory = await mkdtemp(join(tmpdir(), 'nive-import-test-'));
+
+  save(addMatchingMovement(ledger()));
+  client.getClientCapabilities.mockReturnValue({});
+
+  try {
+    const result = await reviewMcpImport(ambiguousBatch, client, directory, request, invoke);
+
+    expect(result).toMatchObject({ status: 'exported', command: expect.stringContaining('nive apply --plan') });
+
+    if (!('path' in result) || typeof result.path !== 'string') {
+      throw new Error('expected_export');
+    }
+
+    const info = await stat(result.path);
+    const contents = await readFile(result.path, 'utf8');
+    const draft = readFinancePlan(JSON.parse(contents));
+
+    expect(info.mode & 0o777).toBe(0o600);
+    expect(client.elicitInput).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([, command]) => command.kind)).toEqual(['prepare-import']);
+    expect(draft).toMatchObject({
+      rows: [{ candidateIds: [movementId], reason: 'possible_match' }],
+      targets: [{ id: movementId, date: referenceLess.date, note: 'Synthetic matching purchase' }],
+    });
+
+    if (!('batch' in draft)) {
+      throw new Error('expected_import_plan');
+    }
+
+    const output = vi.fn();
+    const question = vi.fn().mockResolvedValueOnce('3').mockResolvedValueOnce('n');
+    const terminal = { isTTY: true, write: output, question };
+
+    await expect(reviewInTerminal({ kind: 'import', plan: draft }, terminal)).resolves.toBeUndefined();
+
+    expect(ledger().imports).toEqual([]);
+    expect(output.mock.calls.flat().join('')).toContain('sheet Statement row 17');
+    expect(output.mock.calls.flat().join('')).toContain('Link 1 · 2026-10-12 · Synthetic matching purchase');
+
+    question.mockResolvedValueOnce('invalid').mockResolvedValueOnce('3').mockResolvedValueOnce('y');
+    const approved = await reviewInTerminal({ kind: 'import', plan: draft }, terminal);
+
+    if (!approved) {
+      throw new Error('expected_approval');
+    }
+
+    expect(approved.plan.rows[0].decision).toEqual({ action: 'link', targetId: movementId });
+    expect(output.mock.calls.flat().join('')).toContain(`SHA-256 ${approved.digest}`);
+
+    await expect(apply(approved.plan, approved.digest)).resolves.toEqual({ status: 'applied' });
+
+    expect(ledger().movements).toMatchObject([{ id: movementId, sources: [referenceLess.source] }]);
+    expect(ledger().imports[0].rowOutcomes).toMatchObject([
+      {
+        sourceIdentity: { ...file, kind: 'file' },
+        outcome: 'link',
+        movementId,
+      },
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('rejects a legacy export with instructions to prepare its embedded batch again', () => {
+  const legacy = importPlanSchema.parse({ batch, baseDigest: 'b'.repeat(64), skipped: [[2]], receiptOnly: false });
+
+  expect(() => readFinancePlan(legacy)).toThrow('import_plan_legacy');
+  expect(financeFailure(new Error('import_plan_legacy')).message).toContain('embedded batch');
+});
+
+it('reports a missing account, allows incomplete rows to be skipped and rejects model-supplied approval', async () => {
+  const { client, invoke, ledger } = importFixture();
+  const review = (input: unknown) => reviewMcpImport(input, client, '/synthetic', request, invoke);
+
+  await expect(review({ ...batch, approved: true })).resolves.toMatchObject({ error: 'invalid_input' });
+
+  expect(invoke).not.toHaveBeenCalled();
+
+  const group = { ...batch.groups[0], rows: [{ ...importRow, date: null }], budgets: [] };
+
+  await expect(review({ ...batch, groups: [{ ...group, account: null }] })).resolves.toMatchObject({
+    status: 'needs_review',
+    unresolved: [{ group: 1, account: true }],
+    message: expect.stringContaining('destination account'),
+  });
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: { group_1_row_1: 'skip' } });
+
+  await expect(review({ ...batch, groups: [group] })).resolves.toEqual({ status: 'applied' });
+
+  expect(ledger().movements).toEqual([]);
+  expect(ledger().imports[0].rowOutcomes).toMatchObject([{ outcome: 'skip' }]);
+});
+
+it('checks the final digest and saved receipt before staleness, including after restart', async () => {
+  const { ledger, save, write, prepare, apply, restart, invoke, client } = importFixture();
+  const other = randomUUID();
+
+  save(addMatchingMovement(addMatchingMovement(ledger()), other, 'Synthetic second match'));
+  const draft = await prepare(ambiguousBatch);
+  const approved = selectImportDecisions(draft, { group_1_row_1: 'link_1' });
+  const changedTarget = selectImportDecisions(draft, { group_1_row_1: 'link_2' });
+  const changedAction = selectImportDecisions(draft, { group_1_row_1: 'skip' });
+  const digest = await runtimeImportPlanDigest(approved);
+
+  await expect(apply(changedTarget, digest)).rejects.toThrow('plan_changed');
+
+  await expect(apply(approved, digest)).resolves.toEqual({ status: 'applied' });
+
+  const saved = ledger();
+
+  restart();
+
+  await expect(apply(approved, digest)).resolves.toEqual({ status: 'already_applied' });
+
+  await expect(apply(changedTarget)).rejects.toThrow('import_conflict');
+
+  await expect(apply(changedAction)).rejects.toThrow('import_conflict');
+
+  const review = (input: RuntimeImportBatch) => reviewMcpImport(input, client, '/synthetic', request, invoke);
+
+  await expect(review(ambiguousBatch)).resolves.toEqual({ status: 'already_applied' });
+
+  const group = ambiguousBatch.groups[0];
+
+  await expect(
+    review({ ...batch, groups: [{ ...group, rows: [{ ...referenceLess, amountMinor: '726' }] }] }),
+  ).resolves.toMatchObject({ error: 'import_conflict' });
+
+  await expect(
+    review({
+      ...batch,
+      groups: [{ ...group, rows: [{ ...referenceLess, file: { ...file, digest: 'b'.repeat(64) } }] }],
+    }),
+  ).resolves.toMatchObject({ error: 'import_conflict' });
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+  expect(ledger()).toEqual(saved);
+  expect(write).toHaveBeenCalledOnce();
+
+  save(editMovement(saved, movementId, { date: '2026-10-13', note: 'Synthetic revised purchase' }));
+  const revised = ledger();
+  const replay = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...referenceLess, note: 'Synthetic alternate extraction' }] }],
+  });
+
+  expect(replay.rows[0]).toMatchObject({
+    reason: 'replay',
+    recordedOutcome: { outcome: 'link', movementId },
+  });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().movements).toEqual(revised.movements);
+  expect(ledger().imports[1].rowOutcomes).toEqual(saved.imports[0].rowOutcomes);
+});
+
+it('requests fresh review for a changed candidate or a concurrent revision conflict', async () => {
+  const { ledger, save, prepare, apply, write } = importFixture();
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare(ambiguousBatch);
+  const approved = selectImportDecisions(draft, { group_1_row_1: 'link_1' });
+
+  save(editMovement(ledger(), movementId, { date: '2026-10-13' }));
+
+  await expect(apply(approved)).rejects.toThrow('plan_changed');
+
+  expect(write).not.toHaveBeenCalled();
+
+  const historical = await prepare(ambiguousBatch);
+
+  expect(historical.rows[0]).toMatchObject({ reason: 'historical_match', allowedChoices: ['post', 'skip'] });
+  const refreshed = selectImportDecisions(historical, { group_1_row_1: 'post' });
+
+  write.mockRejectedValueOnce(new Error('sync_conflict'));
+
+  await expect(apply(refreshed)).rejects.toThrow('sync_conflict');
+
+  expect(ledger()).toMatchObject({ movements: [{ id: movementId }], budgets: [], imports: [] });
+});
+
+it('links invoice evidence to a bank movement posted by the same plan in a new account', async () => {
+  const { ledger, prepare, apply } = importFixture();
+  const account = { name: 'Synthetic card', currency: 'MXN' as const, openingMinor: '1500' };
+  const invoice = {
+    ...importRow,
+    source: { format: 'cfdi' as const, reference: 'synthetic-invoice' },
+    date: '2026-10-11',
+  };
+  const draft = await prepare({ ...batch, groups: [{ account, rows: [invoice, importRow], budgets: [] }] });
+  const postedId = draft.rowOptions[1].movementId;
+
+  expect(draft.rows).toMatchObject([
+    { reason: 'cfdi_evidence', candidateIds: [postedId] },
+    { reason: 'new', decision: { action: 'post' } },
+  ]);
+  const approved = selectImportDecisions(draft, { group_1_row_1: 'link_1' });
+
+  await expect(apply(approved)).resolves.toEqual({ status: 'applied' });
+
+  expect(ledger().accounts[1]).toEqual({ ...account, id: draft.accounts[0]?.id });
+  expect(ledger().movements).toMatchObject([
+    {
+      id: postedId,
+      category: importRow.category,
+      movement: { accountId: draft.accounts[0]?.id, date: importRow.date },
+      sources: [importRow.source, invoice.source],
+    },
+  ]);
+});
+
+it('asks for post or skip when a reference is voided and prefills skip for a recorded active reference', async () => {
+  const { ledger, save, prepare, apply } = importFixture();
+  const group = { account: { id: accountId }, rows: [importRow], budgets: [] };
+  const first = await prepare({ ...batch, groups: [group] });
+
+  await expect(apply(first)).resolves.toEqual({ status: 'applied' });
+
+  const earlier = ledger();
+  const active = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...importRow, note: 'Synthetic overlap' }] }],
+  });
+
+  expect(active.rows[0]).toMatchObject({ reason: 'recorded_bank_reference', decision: { action: 'skip' } });
+
+  save(voidMovement(earlier, earlier.movements[0].id));
+  const voided = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...importRow, note: 'Synthetic replacement' }] }],
+  });
+
+  expect(voided.rows[0]).toMatchObject({ reason: 'voided_bank_reference', allowedChoices: ['post', 'skip'] });
+  expect(voided.rows[0].decision).toBeUndefined();
+
+  const approved = selectImportDecisions(voided, { group_1_row_1: 'post' });
+
+  await expect(apply(approved)).resolves.toEqual({ status: 'applied' });
+
+  expect(ledger().movements).toMatchObject([
+    { voided: true, sources: [importRow.source] },
+    { sources: [importRow.source] },
+  ]);
+});

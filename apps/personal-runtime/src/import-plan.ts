@@ -1,0 +1,236 @@
+import {
+  canonicalFinanceInput,
+  fileImportIdentity,
+  formatMoney,
+  importGroup,
+  importInput,
+  importReconciliationPlanDigest,
+  importReconciliationPlanSchema,
+  importRow,
+  ledgerLabel,
+  movementNote,
+  safeTerminalText,
+  sha256,
+  type FinalizedImportReconciliationPlan,
+  type ImportReconciliationDecision,
+  type ImportReconciliationRow,
+} from '@nive/finance';
+import { z } from 'zod';
+
+export const importBatchInput = importInput.safeExtend({
+  groups: z
+    .array(
+      importGroup.extend({
+        rows: z
+          .array(importRow.extend({ file: fileImportIdentity.omit({ kind: true }).optional() }))
+          .min(1)
+          .max(50),
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+export type RuntimeImportBatch = z.infer<typeof importBatchInput>;
+
+export const runtimeImportPlanSchema = importReconciliationPlanSchema.extend({
+  baseRevision: z.number().int().nonnegative(),
+  accounts: z
+    .array(z.strictObject({ id: z.uuid(), name: ledgerLabel }).nullable())
+    .min(1)
+    .max(8),
+  targets: z.array(z.strictObject({ id: z.uuid(), date: z.iso.date(), note: movementNote })).max(1050),
+});
+export type RuntimeImportPlan = z.infer<typeof runtimeImportPlanSchema>;
+
+export const serializeRuntimeImportPlan = (plan: RuntimeImportPlan) =>
+  canonicalFinanceInput(runtimeImportPlanSchema.parse(plan));
+
+export async function runtimeImportPlanDigest(plan: RuntimeImportPlan): Promise<string> {
+  const { baseRevision, accounts, targets, ...reconciliation } = plan;
+  const rows = reconciliation.rows.filter(isResolved);
+
+  if (rows.length !== reconciliation.rows.length) {
+    throw new Error('import_decision_required');
+  }
+
+  const reconciliationDigest = await importReconciliationPlanDigest({ ...reconciliation, rows });
+
+  return sha256(canonicalFinanceInput({ baseRevision, accounts, targets, reconciliationDigest }));
+}
+
+function isResolved(row: ImportReconciliationRow): row is FinalizedImportReconciliationPlan['rows'][number] {
+  return Boolean(row.decision ?? row.recordedOutcome);
+}
+
+export function hasImportEffects(plan: Pick<RuntimeImportPlan, 'rows'>, group: number) {
+  return plan.rows.some((row) => row.position.group === group && !row.recordedOutcome);
+}
+
+const reasons: Record<ImportReconciliationRow['reason'], string> = {
+  new: 'new row',
+  recorded_bank_reference: 'bank reference already recorded',
+  voided_bank_reference: 'bank reference found only on voided movements',
+  recorded_cfdi_reference: 'invoice reference already recorded',
+  repeated_reference: 'reference repeated in this batch',
+  possible_match: 'possible match',
+  historical_match: 'matches an earlier movement revision',
+  competing_match: 'another row may claim the same movement',
+  cfdi_evidence: 'invoice evidence requires a matching payment or confirmed settlement',
+  account_unavailable: 'destination account unavailable',
+  currency_mismatch: 'currency differs from the destination account',
+  incomplete: 'correct missing or uncertain values before posting or linking',
+  replay: 'source row already imported',
+};
+
+const actions = { post: 'Post', skip: 'Skip', link: 'Link' };
+
+type ImportChoice = { value: string; label: string; decision: ImportReconciliationDecision };
+
+function targetLabel(targets: Map<string, string>, id: string) {
+  const label = targets.get(id);
+
+  if (!label) {
+    throw new Error('import_plan_invalid');
+  }
+
+  return label;
+}
+
+export function importReview(plan: RuntimeImportPlan) {
+  const targets = new Map(plan.targets.map(({ id, date, note }) => [id, `${date} · ${safeTerminalText(note)}`]));
+  const selections = plan.rows.flatMap((entry) => {
+    if (isResolved(entry)) {
+      return [];
+    }
+
+    const { position, allowedChoices, candidateIds } = entry;
+    const { group, row } = position;
+    const choices = allowedChoices.flatMap((action): ImportChoice[] => {
+      if (action === 'link') {
+        return candidateIds.map((targetId, index) => ({
+          value: `link_${index + 1}`,
+          label: `Link ${index + 1} · ${targetLabel(targets, targetId)}`,
+          decision: { action, targetId },
+        }));
+      }
+
+      const label =
+        action === 'post' && plan.batch.groups[group - 1].rows[row - 1].source.format === 'cfdi'
+          ? 'Post and confirm settlement'
+          : actions[action];
+
+      return [{ value: action, label, decision: { action } }];
+    });
+
+    return [{ position, key: `group_${group}_row_${row}`, label: rowLabel(plan, entry), choices }];
+  });
+
+  const posted = plan.rows.filter((row) => row.decision?.action === 'post').length;
+  const skipped = plan.rows.filter((row) => row.decision?.action === 'skip').length;
+  const linked = plan.rows.filter((row) => row.decision?.action === 'link').length;
+  const replayed = plan.rows.filter((row) => row.recordedOutcome).length;
+  let created = 0;
+  let budgets = 0;
+
+  const listing = plan.batch.groups.flatMap(({ account, budgets: lines }, index) => {
+    const group = index + 1;
+    const name = safeTerminalText(plan.accounts[index]?.name ?? 'Unavailable account');
+    const effects = hasImportEffects(plan, group);
+    const create = account && 'name' in account && effects;
+    const accountLine = create
+      ? `Create account ${name} · ${account.currency} · opening minor units ${account.openingMinor}`
+      : `Destination account ${name}`;
+
+    created += Number(Boolean(create));
+    budgets += effects ? lines.length : 0;
+
+    return [
+      `Group ${group} · ${accountLine}`,
+      ...plan.rows
+        .filter((row) => row.position.group === group)
+        .map((row) => {
+          const selected = row.decision;
+          let action = 'Choose an action';
+
+          if (selected) {
+            action =
+              selected.action === 'link'
+                ? `Link · ${targetLabel(targets, selected.targetId)}`
+                : actions[selected.action];
+          } else if (row.recordedOutcome) {
+            action = `Replay · recorded ${row.recordedOutcome.outcome}`;
+          }
+
+          return `${action} · ${rowLabel(plan, row)}`;
+        }),
+      ...(effects ? lines.map((line) => `Set budget · ${safeTerminalText(JSON.stringify(line))}`) : []),
+    ];
+  });
+  const summary = `Post ${posted} · Link ${linked} · Skip ${skipped} · Replay ${replayed} · Review ${selections.length} · Create ${created} accounts · Set ${budgets} budgets`;
+
+  return { listing, selections, summary };
+}
+
+function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason }: ImportReconciliationRow) {
+  const { group, row } = position;
+  const { source, currency, amountMinor, date, kind, note, category } = plan.batch.groups[group - 1].rows[row - 1];
+  const locator = sourceIdentity.kind === 'file' ? sourceIdentity.position : source;
+  const sourcePosition = [
+    source.format.toUpperCase(),
+    source.document && `document ${source.document}`,
+    locator.sheet && `sheet ${locator.sheet}`,
+    locator.page && `page ${locator.page}`,
+    locator.row && `row ${locator.row}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  return safeTerminalText(
+    [
+      `Group ${group}, row ${row}`,
+      sourcePosition,
+      plan.accounts[group - 1]?.name ?? 'Unavailable account',
+      date ?? 'Unknown date',
+      kind ?? 'Unknown direction',
+      currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount',
+      source.reference ? `Reference ${source.reference}` : 'No reference',
+      reasons[reason],
+      note,
+      category,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+}
+
+export function selectImportDecisions(
+  plan: RuntimeImportPlan,
+  content: Record<string, unknown> = {},
+): RuntimeImportPlan {
+  const { selections } = importReview(plan);
+  const decisions = new Map(
+    selections.map(({ key, choices }) => {
+      const value = content[key];
+      const choice = choices.find((option) => option.value === value);
+
+      if (!choice) {
+        throw new Error(value === undefined ? 'import_decision_required' : 'import_decision_invalid');
+      }
+
+      return [key, choice.decision];
+    }),
+  );
+
+  if (Object.keys(content).length !== decisions.size) {
+    throw new Error('import_decision_invalid');
+  }
+
+  return {
+    ...plan,
+    rows: plan.rows.map((entry) => {
+      const selected = decisions.get(`group_${entry.position.group}_row_${entry.position.row}`);
+
+      return selected ? { ...entry, decision: selected } : entry;
+    }),
+  };
+}

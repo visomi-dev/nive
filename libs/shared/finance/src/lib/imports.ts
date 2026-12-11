@@ -341,11 +341,11 @@ function applyImportRow(
   return attachImportSource(next, target, row, decision, source);
 }
 
-function attachImportSource(
+export function attachImportSource(
   ledger: Ledger,
   target: Ledger['movements'][number],
   row: ImportRow,
-  decision: ImportDecision,
+  decision: Pick<ImportDecision, 'action'>,
   source: ImportSource,
 ): Ledger {
   const sources = target.sources ?? [];
@@ -369,7 +369,7 @@ function attachImportSource(
   return ledger;
 }
 
-function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGroup['budgets']): Ledger {
+export function applyImportBudgets(ledger: Ledger, accountId: string, budgets: ImportGroup['budgets']): Ledger {
   const seen = new Set<string>();
   let next = ledger;
 

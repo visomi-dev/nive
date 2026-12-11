@@ -229,14 +229,40 @@ test(
         needsReview: false,
       };
 
+      const refund = {
+        ...row,
+        kind: 'income',
+        source: { ...row.source, row: 4 },
+        note: 'Synthetic book refund',
+      };
+      const file = { digest: 'b'.repeat(64), position: { row: 2 } };
+
       await writeFile(
         batch,
         JSON.stringify({
           requestId: crypto.randomUUID(),
-          groups: [{ account: { id: data.accounts[0].id }, rows: [row, row], budgets: [] }],
+          groups: [
+            {
+              account: { id: data.accounts[0].id },
+              rows: [{ ...row, file }, { ...row, source: { ...row.source, row: 3 } }, refund],
+              budgets: [],
+            },
+          ],
         }),
         { mode: 0o600 },
       );
+
+      const decline = local.command(['import', '--batch', batch]);
+
+      try {
+        await decline.respond('Group 1, row 1. Select 1-2 or q to cancel. ', 'q');
+
+        await decline.success();
+
+        expect(decline.output()).toContain('Plan declined.');
+      } finally {
+        decline.child.kill();
+      }
 
       const prepare = [cli, 'import', '--batch', batch, '--plan-out', exportPath, '--json'];
 
@@ -250,20 +276,27 @@ test(
 
       try {
         await completeVaultPull(page, async () => {
+          await apply.respond('Group 1, row 1. Select 1-2 or q to cancel. ', '1');
+
+          await apply.respond('Group 1, row 2. Select 1-2 or q to cancel. ', '2');
+
           await apply.respond('Apply this plan? [y/N] ', 'y');
 
           await apply.success();
         });
 
-        expect(apply.output()).toContain('Skip duplicate');
+        expect(apply.output()).toContain('Post 2 · Link 0 · Skip 1');
+        expect(apply.output()).toMatch(/SHA-256 [a-f0-9]{64}/);
         expect(apply.output()).toContain('Import applied.');
       } finally {
         apply.child.kill();
       }
 
-      await expect(accounts.getByText(`${account} · MXN 68.25`, { exact: true })).toBeVisible();
+      await expect(accounts.getByText(`${account} · MXN 75.50`, { exact: true })).toBeVisible();
 
       await expect(movements.getByRole('listitem').filter({ hasText: importedNote })).toHaveCount(1);
+
+      await expect(movements.getByRole('listitem').filter({ hasText: refund.note })).toHaveCount(1);
 
       await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
         stdout: '{"status":"already_applied"}\n',

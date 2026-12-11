@@ -9,4 +9,4 @@ export * from './lib/import-reconciliation';
 export * from './lib/bootstrap';
 
 export * from './lib/change-plan';
-export { canonicalFinanceInput, safeTerminalText } from './lib/digest';
+export { canonicalFinanceInput, safeTerminalText, sha256 } from './lib/digest';

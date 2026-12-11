@@ -3,6 +3,8 @@ import { Writable } from 'node:stream';
 
 import { reviewDetails, type ReviewPlan } from '@nive/finance';
 
+import { importReview, runtimeImportPlanDigest, selectImportDecisions, type RuntimeImportPlan } from './import-plan';
+
 export function requireTerminal(input = process.stdin) {
   if (!input.isTTY) {
     throw new Error('terminal_required');
@@ -52,10 +54,74 @@ export async function terminalQuestion(
   }
 }
 
-export async function reviewInTerminal(plan: ReviewPlan, terminal: ReviewTerminal) {
-  const { digest, listing, summary } = await reviewDetails(plan);
+type OtherReview = Exclude<ReviewPlan, { kind: 'import' }>;
+type ImportReview = { kind: 'import'; plan: RuntimeImportPlan };
+type ApprovedImport = { digest: string; plan: RuntimeImportPlan };
+
+export function reviewInTerminal(review: OtherReview, terminal: ReviewTerminal): Promise<string | undefined>;
+export function reviewInTerminal(review: ImportReview, terminal: ReviewTerminal): Promise<ApprovedImport | undefined>;
+
+export async function reviewInTerminal(review: OtherReview | ImportReview, terminal: ReviewTerminal) {
+  if (review.kind === 'import') {
+    return reviewImportInTerminal(review.plan, terminal);
+  }
+
+  const { digest, listing, summary } = await reviewDetails(review);
 
   return reviewLinesInTerminal(summary, digest, listing, terminal);
+}
+
+async function reviewImportInTerminal(draft: RuntimeImportPlan, terminal: ReviewTerminal) {
+  if (!terminal.isTTY) {
+    throw new Error('terminal_required');
+  }
+
+  const { selections } = importReview(draft);
+  const content: Record<string, string> = {};
+
+  for (const {
+    key,
+    position: { group, row },
+    label,
+    choices,
+  } of selections) {
+    terminal.write(`${label}\n${choices.map((choice, index) => `  ${index + 1}. ${choice.label}`).join('\n')}\n`);
+
+    while (!content[key]) {
+      const response = await terminal.question(
+        `Group ${group}, row ${row}. Select 1-${choices.length} or q to cancel. `,
+      );
+      const answer = response.trim();
+
+      if (answer === 'q') {
+        return undefined;
+      }
+
+      const choice = /^[1-9][0-9]*$/.test(answer) ? choices[Number(answer) - 1] : undefined;
+
+      if (choice) {
+        content[key] = choice.value;
+      }
+    }
+  }
+
+  const plan = selectImportDecisions(draft, content);
+  const { summary, listing } = importReview(plan);
+  const digest = await runtimeImportPlanDigest(plan);
+  const approved = await reviewLinesInTerminal(summary, digest, listing, terminal);
+
+  return approved ? { plan, digest: approved } : undefined;
+}
+
+export function reviewTerminal(signal: AbortSignal, output: NodeJS.WriteStream): ReviewTerminal {
+  return {
+    isTTY: process.stdin.isTTY,
+    rows: output.rows,
+    write: (text) => {
+      output.write(text);
+    },
+    question: (label) => terminalQuestion(label, signal, false, output),
+  };
 }
 
 type ReviewTerminal = {

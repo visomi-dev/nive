@@ -5,27 +5,35 @@ import {
   bootstrapSummary,
   changePlanSchema,
   changePlanSummary,
-  importInput,
-  importPlanSummary,
   reviewDetails,
   serializeBootstrap,
   serializeChangePlan,
-  serializeImportPlan,
+  sha256,
   type ReviewPlan,
 } from '@nive/finance';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ElicitRequestFormParams } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 
 import { financeFailure, financeInput } from './finance-errors';
+import {
+  importBatchInput,
+  importReview,
+  runtimeImportPlanDigest,
+  selectImportDecisions,
+  serializeRuntimeImportPlan,
+  type RuntimeImportPlan,
+} from './import-plan';
 import { writePrivateFile } from './vault-storage';
 import { approveReviewedPlan, callVault, type CallPersonalVault } from './vault-socket';
 
 export const bootstrapInput = z.strictObject({ plan: bootstrapPlanSchema, exportPlan: z.boolean().optional() });
 export const applyPlanInput = z.strictObject({ plan: changePlanSchema, exportPlan: z.boolean().optional() });
-export const prepareImportInput = importInput.safeExtend({ exportPlan: z.boolean().optional() });
+export const prepareImportInput = importBatchInput.safeExtend({ exportPlan: z.boolean().optional() });
 
 type ApprovalClient = Pick<McpServer['server'], 'getClientCapabilities' | 'elicitInput'>;
 export type McpRequest = { requestId: string | number; signal: AbortSignal };
+type McpReview = Exclude<ReviewPlan, { kind: 'import' }> | { kind: 'import'; plan: RuntimeImportPlan };
 
 export async function reviewMcpBootstrap(
   input: unknown,
@@ -101,14 +109,15 @@ type ReviewContext = {
   apply: CallPersonalVault;
 };
 
-async function reviewMcpPlan(review: ReviewPlan, exportPlan: boolean | undefined, context: ReviewContext) {
+async function reviewMcpPlan(review: McpReview, exportPlan: boolean | undefined, context: ReviewContext) {
   const { client, directory, request } = context;
   const bootstrap = review.kind === 'bootstrap';
   const form = client.getClientCapabilities()?.elicitation?.form;
   const command = bootstrap ? 'nive bootstrap --plan' : 'nive apply --plan';
-  const { description, summary, contents } = planExport(review);
+  const description = review.kind === 'changes' ? 'change' : review.kind;
 
   if (exportPlan || (!form && !bootstrap)) {
+    const { summary, contents } = planExport(review);
     // The generated path is inside the owner's private runtime directory.
     const path = join(directory, `${description}-${crypto.randomUUID()}.json`);
 
@@ -121,10 +130,10 @@ async function reviewMcpPlan(review: ReviewPlan, exportPlan: boolean | undefined
     return { status: 'exported', summary, path, command: `${command} ${shellArgument(path)}` };
   }
 
-  if (!form) {
+  if (!form && review.kind === 'bootstrap') {
     return {
       status: 'approval_required',
-      summary,
+      summary: bootstrapSummary(review.plan),
       message: `This plan needs approval. Run ${command} <file.json> in a terminal or request an owner-only plan export.`,
     };
   }
@@ -132,23 +141,20 @@ async function reviewMcpPlan(review: ReviewPlan, exportPlan: boolean | undefined
   return elicitPlan(review, description, context);
 }
 
-function planExport(review: ReviewPlan) {
+function planExport(review: McpReview) {
   switch (review.kind) {
     case 'bootstrap':
       return {
-        description: 'bootstrap',
         summary: bootstrapSummary(review.plan),
         contents: serializeBootstrap(review.plan),
       };
     case 'import':
       return {
-        description: 'import',
-        summary: importPlanSummary(review.plan),
-        contents: serializeImportPlan(review.plan),
+        summary: importReview(review.plan).summary,
+        contents: serializeRuntimeImportPlan(review.plan),
       };
     case 'changes':
       return {
-        description: 'change',
         summary: changePlanSummary(review.plan),
         contents: serializeChangePlan(review.plan),
       };
@@ -156,17 +162,20 @@ function planExport(review: ReviewPlan) {
 }
 
 async function elicitPlan(
-  review: ReviewPlan,
+  review: McpReview,
   description: string,
   { client, directory, request, apply }: ReviewContext,
 ) {
   try {
-    const { digest, listing, summary } = await reviewDetails(review);
+    const details: Awaited<ReturnType<typeof reviewDetails>> & {
+      requestedSchema?: ElicitRequestFormParams['requestedSchema'];
+    } = await (review.kind === 'import' ? importElicitation(review.plan) : reviewDetails(review));
+    const { digest, listing, summary, requestedSchema } = details;
     const answer = await client.elicitInput(
       {
         mode: 'form',
-        message: `Apply this ${description} plan?\n${summary}\nSHA-256 ${digest}\n\n${listing.join('\n')}`,
-        requestedSchema: { type: 'object', properties: {} },
+        message: `Apply this ${description} plan?\n${summary}\n${requestedSchema ? 'Draft ' : ''}SHA-256 ${digest}\n\n${listing.join('\n')}`,
+        requestedSchema: requestedSchema ?? { type: 'object', properties: {} },
       },
       { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },
     );
@@ -179,19 +188,52 @@ async function elicitPlan(
       return { status: answer.action };
     }
 
-    const result = await apply(
-      directory,
+    if (review.kind === 'import') {
+      const plan = selectImportDecisions(review.plan, answer.content);
+      const finalDigest = await runtimeImportPlanDigest(plan);
+
+      const result = await apply(directory, { kind: 'apply-plan', plan }, request.signal, async (notice) =>
+        approveReviewedPlan(notice, finalDigest),
+      );
+
+      return result;
+    }
+
+    const command =
       review.kind === 'bootstrap'
-        ? { kind: 'bootstrap', plan: review.plan }
-        : { kind: 'apply-plan', plan: review.plan },
-      request.signal,
-      async (notice) => approveReviewedPlan(notice, digest),
+        ? { kind: 'bootstrap' as const, plan: review.plan }
+        : { kind: 'apply-plan' as const, plan: review.plan };
+
+    const result = await apply(directory, command, request.signal, async (notice) =>
+      approveReviewedPlan(notice, digest),
     );
 
     return result;
   } catch (error) {
     return request.signal.aborted ? { status: 'cancelled' } : financeFailure(error);
   }
+}
+
+async function importElicitation(plan: RuntimeImportPlan) {
+  const { selections, listing, summary } = importReview(plan);
+  const digest = await sha256(serializeRuntimeImportPlan(plan));
+  const properties = Object.fromEntries(
+    selections.map(({ key, label, choices }) => [
+      key,
+      {
+        type: 'string' as const,
+        title: label,
+        oneOf: choices.map(({ value, label: title }) => ({ const: value, title })),
+      },
+    ]),
+  );
+
+  return {
+    listing,
+    summary,
+    digest,
+    requestedSchema: { type: 'object' as const, properties, required: selections.map(({ key }) => key) },
+  };
 }
 
 function shellArgument(value: string) {

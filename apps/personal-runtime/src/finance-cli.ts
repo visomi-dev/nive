@@ -5,15 +5,12 @@ import {
   changePlanSchema,
   changePlanSummary,
   formatMoney,
-  importInput,
-  importPlanSummary,
+  importPlanSchema,
   period,
   safeTerminalText,
   serializeChangePlan,
-  serializeImportPlan,
   type ChangePlan,
   type DailySummary,
-  type ImportPlan,
 } from '@nive/finance';
 import { z } from 'zod';
 
@@ -25,8 +22,9 @@ import {
   type financeData,
   type FinanceQuery,
 } from './finance-protocol';
+import { importBatchInput, importReview, serializeRuntimeImportPlan, type RuntimeImportPlan } from './import-plan';
 import { formatShopping, shoppingWriteOperation } from './shopping-cli';
-import { requireTerminal } from './terminal';
+import { requireTerminal, reviewInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reviewVaultPlan } from './vault-cli';
 import { approveReviewedPlan, callVault } from './vault-socket';
 import { writePrivateFile } from './vault-storage';
@@ -323,7 +321,7 @@ export function formatFinanceResult(result: Result, json: boolean): string {
 
   if ('unresolved' in result) {
     return [
-      'Resolve the following import groups before review.',
+      result.message,
       ...result.unresolved.map(({ group, account, rows }) =>
         [`Group ${group}`, account && 'destination account', rows.length && `rows ${rows.join(', ')}`]
           .filter(Boolean)
@@ -425,11 +423,24 @@ function formatFinanceData(data: z.infer<typeof financeData>): string {
   return ['Applied.', ...data.results.map((entry) => Object.values(entry)[0])].join('\n');
 }
 
-async function applyPlan(directory: string, plan: ChangePlan | ImportPlan, signal: AbortSignal, json: boolean) {
+async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan, signal: AbortSignal, json: boolean) {
   requireTerminal();
 
-  const review = 'batch' in plan ? { kind: 'import' as const, plan } : { kind: 'changes' as const, plan };
-  const digest = await reviewVaultPlan(review, signal, json ? process.stderr : process.stdout);
+  const output = json ? process.stderr : process.stdout;
+
+  if ('batch' in plan) {
+    const approved = await reviewInTerminal({ kind: 'import', plan }, reviewTerminal(signal, output));
+
+    if (!approved) {
+      return { status: 'declined' };
+    }
+
+    return callVault(directory, { kind: 'apply-plan', plan: approved.plan }, signal, async (notice) =>
+      approveReviewedPlan(notice, approved.digest),
+    );
+  }
+
+  const digest = await reviewVaultPlan({ kind: 'changes', plan }, signal, output);
 
   if (!digest) {
     return { status: 'declined' };
@@ -438,6 +449,14 @@ async function applyPlan(directory: string, plan: ChangePlan | ImportPlan, signa
   return callVault(directory, { kind: 'apply-plan', plan }, signal, async (notice) =>
     approveReviewedPlan(notice, digest),
   );
+}
+
+export function readFinancePlan(value: unknown) {
+  if (importPlanSchema.safeParse(value).success) {
+    throw new Error('import_plan_legacy');
+  }
+
+  return financeInput(financePlan, value);
 }
 
 export async function runFinanceCommand(args: string[], directory: string, signal: AbortSignal) {
@@ -481,10 +500,8 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
   }
 
   if ('path' in parsed) {
-    requireTerminal();
-
     const value = await readPlan(parsed.path);
-    const plan = financeInput(financePlan, value);
+    const plan = readFinancePlan(value);
 
     return applyPlan(directory, plan, signal, parsed.json);
   }
@@ -495,7 +512,7 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
     }
 
     const value = await readPlan(parsed.batchPath);
-    const batch = financeInput(importInput, value);
+    const batch = financeInput(importBatchInput, value);
     const prepared = await callVault(directory, { kind: 'prepare-import', batch }, signal);
 
     if (!('plan' in prepared)) {
@@ -503,7 +520,7 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
     }
 
     if (parsed.planOut !== undefined) {
-      return exportPlan(parsed.planOut, serializeImportPlan(prepared.plan), importPlanSummary(prepared.plan));
+      return exportPlan(parsed.planOut, serializeRuntimeImportPlan(prepared.plan), importReview(prepared.plan).summary);
     }
 
     return applyPlan(directory, prepared.plan, signal, parsed.json);
