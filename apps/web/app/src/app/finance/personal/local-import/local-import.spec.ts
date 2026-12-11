@@ -1,0 +1,90 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { classifyImportReconciliation, emptyLedger, validateImportReconciliation } from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
+
+import { ImportReview } from '../import-review/import-review';
+import { LedgerStore } from '../ledger-store';
+
+import { LocalImport } from './local-import';
+
+const ready = () => true;
+
+it('hashes the original file bytes and requires a new review when the vault revision changes', async () => {
+  const ledger = signal(emptyLedger());
+  const revision = signal(4);
+  const update = vi.fn(async () => {
+    ledger.set(emptyLedger());
+    revision.set(5);
+
+    throw new VaultError('revision-conflict');
+  });
+
+  TestBed.configureTestingModule({
+    providers: [{ provide: LedgerStore, useValue: { ready, ledger, revision, update, guardReady: () => ready } }],
+  });
+
+  const fixture = TestBed.createComponent(LocalImport);
+  const saved = vi.fn();
+
+  fixture.componentInstance.applied.subscribe(saved);
+
+  await fixture.whenStable();
+
+  const bytes = new TextEncoder().encode(
+    '\uFEFFdate,kind,amount,currency,note,reference\r\n2026-11-04,expense,24.50,MXN,Synthetic purchase,',
+  );
+  const file = { name: 'statement.csv', size: bytes.length, arrayBuffer: async () => bytes.buffer };
+
+  fixture.debugElement.query(By.css('input[type=file]')).triggerEventHandler('change', {
+    isTrusted: true,
+    target: { files: [file], value: file.name },
+  });
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(fixture.debugElement.query(By.css('form'))).not.toBeNull();
+  });
+
+  const form = fixture.debugElement.query(By.css('form'));
+
+  form.triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  const review = () =>
+    fixture.debugElement.query(By.directive(ImportReview))?.componentInstance as ImportReview | undefined;
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect(review()).toBeDefined();
+  });
+
+  const draft = review()!;
+  const [{ file: identity }] = draft.options();
+
+  expect(identity).toEqual({
+    kind: 'file',
+    digest: '01304ee0113b075ab8bd8a9ee5e88b563d9ef61e5546080dbbf4b734cfd033ed',
+    position: { row: 2 },
+  });
+
+  const classified = await classifyImportReconciliation(draft.before(), draft.batch(), draft.options());
+  const plan = await validateImportReconciliation(draft.before(), {
+    ...classified,
+    rows: classified.rows.map((entry) => ({ ...entry, decision: { action: 'skip' } })),
+  });
+
+  draft.approved.emit({ plan, accountIds: ['10000000-0000-4000-8000-000000000001'] });
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')?.textContent).toContain(
+      'The vault changed. Review the rows again before saving.',
+    );
+  });
+
+  expect(update).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), 4);
+  expect(saved).not.toHaveBeenCalled();
+  expect(review()?.before()).toBe(ledger());
+  expect(review()?.options()[0].file).toEqual(identity);
+});

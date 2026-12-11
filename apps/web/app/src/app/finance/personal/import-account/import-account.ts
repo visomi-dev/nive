@@ -1,23 +1,31 @@
-import { Component, inject, input, linkedSignal, output, signal, untracked } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, resource, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
+  accountInput,
+  applyImportDecisions,
   budgetLinePeriod,
-  currency,
-  formatMoney,
-  importMatches,
-  parseMoney,
-  reviewGroup,
   categorySpending,
-  type ReviewedGroup,
-  type ImportGroup,
+  classifyImportReconciliation,
+  currency,
+  DuplicateImportReferenceError,
+  formatMoney,
+  hasImportEffects,
+  importReconciliationTargets,
+  parseMoney,
+  positiveMinor,
+  validateImportReconciliation,
   type Currency,
+  type ImportGroup,
+  type ImportReconciliationDecision,
+  type ImportReconciliationPlan,
+  type ImportReconciliationRow,
+  type ImportReconciliationRowOptions,
+  type ImportReconciliationTarget,
   type ImportRow,
   type Ledger,
-  type ReviewedRow,
 } from '@nive/finance';
 
 import { Button, Card, Input, Select } from '../../../ui';
-import { LedgerStore } from '../ledger-store';
 
 type DraftRow = {
   id: string;
@@ -28,7 +36,14 @@ type DraftRow = {
   kind: ImportRow['kind'];
   category: string;
   note: string;
+  confirmed: boolean;
   choice: string;
+};
+
+export type ReviewedImportAccount = {
+  accountId: string | null;
+  group: ImportGroup;
+  rows: ImportReconciliationRow[];
 };
 
 @Component({
@@ -37,12 +52,15 @@ type DraftRow = {
   templateUrl: './import-account.html',
 })
 export class ImportAccount {
-  protected readonly store = inject(LedgerStore);
+  private readonly edits = signal(0);
+
+  readonly before = input.required<Ledger>();
+  protected readonly accounts = computed(() => this.before().accounts.filter(({ archived }) => !archived));
 
   readonly group = input.required<ImportGroup>();
   protected readonly account = linkedSignal(() => {
     const proposed = this.group().account;
-    const existing = untracked(() => this.store.ledger()?.accounts ?? []);
+    const existing = this.accounts();
 
     if (proposed && 'id' in proposed) {
       return existing.find((item) => item.id === proposed.id)?.id ?? '';
@@ -82,23 +100,65 @@ export class ImportAccount {
         category: original.category ?? '',
         note: original.note,
         kind: original.kind,
+        confirmed: false,
         choice: '',
       })),
     };
   });
-  protected readonly preview = signal<{ before: Ledger; after: Ledger; rows: ReviewedRow[]; accountId: string } | null>(
-    null,
-  );
+  protected readonly displayedRows = linkedSignal({
+    source: () => this.matched(),
+    computation: (plan, previous): ImportReconciliationRow[] => plan?.rows ?? previous?.value ?? [],
+  });
+  protected readonly preview = signal<{ plan: ReviewedImportAccount; after: Ledger } | null>(null);
   protected readonly invalid = signal(false);
+  protected readonly repeatedReference = signal<string | null>(null);
+  protected readonly reviewing = signal(false);
 
-  protected readonly positive = /^[1-9][0-9]{0,17}$/;
+  protected readonly classification = resource({
+    params: () => {
+      this.edits();
+      const batch = { requestId: this.request(), groups: [this.groupValue()] };
+
+      return { before: this.before(), batch, options: this.options() };
+    },
+    loader: ({ params: { before, batch, options } }) => classifyImportReconciliation(before, batch, options),
+  });
+  protected readonly matched = computed(() => (this.classification.hasValue() ? this.classification.value() : null));
+  protected readonly targets = computed(() => {
+    const plan = this.matched();
+
+    return plan ? importReconciliationTargets(this.before(), plan) : [];
+  });
+  protected readonly replayOnly = computed(
+    () => this.displayedRows().length > 0 && this.displayedRows().every(({ recordedOutcome }) => recordedOutcome),
+  );
+
+  protected readonly positive = positiveMinor;
   protected readonly currencies = currency.options;
   protected readonly format = formatMoney;
   protected readonly spending = categorySpending;
   protected readonly budgetPeriod = budgetLinePeriod;
+  protected readonly reasons: Record<ImportReconciliationRow['reason'], string> = {
+    new: $localize`:@@importReasonNew:New movement`,
+    recorded_bank_reference: $localize`:@@importReasonBankRecorded:Bank reference already recorded for this account and movement type`,
+    voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
+    recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
+    voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.`,
+    repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
+    possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
+    historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
+    competing_match: $localize`:@@importReasonCompeting:Another row in this batch may claim the same movement`,
+    cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
+    account_unavailable: $localize`:@@importReasonAccount:Choose an active destination account or complete the new account details.`,
+    currency_mismatch: $localize`:@@importReasonCurrency:The row and destination account have different currencies.`,
+    incomplete: $localize`:@@importReasonIncomplete:Complete and confirm the source values before adding or linking.`,
+    replay: $localize`:@@importReasonReplay:Already imported`,
+  };
 
-  readonly reviewed = output<{ before: Ledger; group: ReviewedGroup } | null>();
+  readonly request = input.required<string>();
+  readonly options = input.required<ImportReconciliationRowOptions[]>();
   readonly busy = input(false);
+  readonly reviewed = output<ReviewedImportAccount | null>();
 
   protected sourceLabel(row: ImportRow): string {
     const source = row.source;
@@ -115,102 +175,118 @@ export class ImportAccount {
       .join(' · ');
   }
 
-  protected candidates(row: DraftRow, index: number) {
-    const ledger = this.store.ledger();
+  protected candidates(entry: ImportReconciliationRow, plan: ImportReconciliationPlan) {
+    const pending = this.draft().rows;
+    const posted = new Set(
+      plan.rowOptions.flatMap(({ position, movementId }) => {
+        const row = plan.rows[position.row - 1];
 
-    if (!ledger) {
-      return [];
-    }
-
-    const value = this.rowValue(row);
-    const saved = importMatches(ledger, this.account(), value).map(({ id, movement, sources }) => ({
-      id,
-      label: [
-        movement.date,
-        movement.note,
-        this.displayMinor(movement.amountMinor),
-        ...(sources ?? []).map((s) => s.reference),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    }));
-    const earlier = this.draft().rows.filter(
-      (candidate, otherIndex) =>
-        index !== otherIndex &&
-        candidate.choice === 'post' &&
-        candidate.code === row.code &&
-        this.rowValue(candidate).amountMinor === value.amountMinor &&
-        value.amountMinor !== null,
+        return movementId && this.choice(pending[position.row - 1], row) === 'post' ? [movementId] : [];
+      }),
     );
 
-    return [
-      ...saved,
-      ...earlier.map((item) => ({ id: item.id, label: `${this.sourceLabel(item.original)} · ${item.note}` })),
-    ];
+    return this.targets().filter(
+      ({ id }) =>
+        entry.candidateIds.includes(id) && (posted.has(id) || this.before().movements.some((m) => m.id === id)),
+    );
   }
 
-  protected needsReview(row: ImportRow): boolean {
-    return (
-      row.needsReview || row.source.format === 'cfdi' || !row.kind || !row.amountMinor || !row.date || !row.currency
-    );
+  protected targetLabel({ date, note, bankReferences, cfdiReferences }: ImportReconciliationTarget): string {
+    const bank = $localize`:@@importBankReference:Bank reference`;
+    const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
+
+    return [
+      date,
+      note,
+      ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),
+      ...(cfdiReferences ?? []).map((reference) => `${cfdi} ${reference}`),
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  protected choice(row: DraftRow, entry: ImportReconciliationRow): string {
+    const postOrSkip = row.choice === 'post' || row.choice === 'skip';
+    const allowed = postOrSkip
+      ? entry.allowedChoices.some((action) => action === row.choice)
+      : entry.candidateIds.includes(row.choice);
+
+    if (allowed) {
+      return row.choice;
+    }
+
+    return entry.decision?.action ?? '';
   }
 
   protected displayMinor(amount: string): string {
     const code =
-      this.account() === 'new'
-        ? this.draft().code
-        : this.store.ledger()?.accounts.find(({ id }) => id === this.account())?.currency;
+      this.account() === 'new' ? this.draft().code : this.accounts().find(({ id }) => id === this.account())?.currency;
 
     return code ? `${code} ${formatMoney(amount, code)}` : amount;
   }
 
-  protected review(event: Event): void {
+  protected async review(event: Event): Promise<void> {
     event.preventDefault();
-    const before = this.store.ledger();
+    const plan = this.matched();
 
-    if (!event.isTrusted || !before) {
+    if (!event.isTrusted || !plan || this.reviewing() || this.busy()) {
       return;
     }
 
     this.invalid.set(false);
+    this.repeatedReference.set(null);
+    this.reviewing.set(true);
 
     try {
       const draft = this.draft();
-      const accountId = this.account() === 'new' ? draft.id : this.account();
-      const account =
-        this.account() === 'new'
-          ? {
-              name: draft.name,
-              currency: currency.parse(draft.code),
-              openingMinor: parseMoney(draft.opening, currency.parse(draft.code)),
-            }
-          : null;
-      const rows = draft.rows.map((item): ReviewedRow => {
-        if (!item.choice) {
-          throw new Error('decision_required');
-        }
+      const before = this.before();
+      const destination = this.account() === 'new' ? draft.id : this.account();
+      const group: ImportGroup = {
+        ...plan.batch.groups[0],
+        budgets: draft.budgets
+          .filter((line) => line.include)
+          .map(({ month, periodKind, periodStart, category, limitMinor, months }) => ({
+            month,
+            periodKind: periodStart === undefined ? undefined : periodKind,
+            periodStart,
+            category,
+            limitMinor,
+            basisMonths: this.basis(months),
+          })),
+      };
 
-        const action = item.choice === 'post' || item.choice === 'skip' ? item.choice : 'link';
-
-        return { id: item.id, row: this.rowValue(item), decision: { action, targetId: item.choice } };
+      const approved = await validateImportReconciliation(before, {
+        ...plan,
+        batch: { ...plan.batch, groups: [group] },
+        rows: plan.rows.map((entry, index) => ({
+          ...entry,
+          decision: this.decision(draft.rows[index], entry),
+        })),
       });
-      const budgets = draft.budgets
-        .filter((line) => line.include)
-        .map(({ month, periodKind, periodStart, category, limitMinor, months }) => ({
-          month,
-          periodKind: periodStart === undefined ? undefined : periodKind,
-          periodStart,
-          category,
-          limitMinor,
-          basisMonths: this.basis(months),
-        }));
-      const group = { accountId, account, rows, budgets };
-      const after = reviewGroup(before, this.group(), group);
+      const accountId = hasImportEffects(approved, 1) && group.account ? destination || null : null;
+      const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
+      const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
 
-      this.reviewed.emit({ before, group });
-      this.preview.set({ before, after, rows, accountId });
-    } catch {
-      this.invalid.set(true);
+      if (this.matched() === plan) {
+        this.preview.set({ plan: reviewed, after });
+        this.reviewed.emit(reviewed);
+      }
+    } catch (error) {
+      if (error instanceof DuplicateImportReferenceError) {
+        const { rows } = this.draft();
+        const first = rows[error.first.row - 1];
+        const second = rows[error.second.row - 1];
+        const firstRow = first.original.source.row ?? error.first.row;
+        const secondRow = second.original.source.row ?? error.second.row;
+
+        this.repeatedReference.set(
+          $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: (${first.date}:firstDate:) and ${secondRow}:secondRow: (${second.date}:secondDate:) share the same reference. Choose Skip row for one of them, then review again.`,
+        );
+      } else {
+        this.invalid.set(true);
+      }
+    } finally {
+      this.reviewing.set(false);
     }
   }
 
@@ -223,17 +299,46 @@ export class ImportAccount {
     this.reviewed.emit(null);
   }
 
-  private rowValue(item: DraftRow): ImportRow {
-    let amountMinor: string | null = null;
+  protected reclassify(): void {
+    this.edits.update((edits) => edits + 1);
+  }
 
-    try {
-      if (item.code) {
-        amountMinor = parseMoney(item.amount, item.code);
-      }
-    } catch {
-      // Keep an incomplete edit visible until review validates it.
+  private decision(row: DraftRow, entry: ImportReconciliationRow): ImportReconciliationDecision | undefined {
+    const value = this.choice(row, entry);
+
+    if (!value) {
+      return undefined;
     }
 
+    return value === 'post' || value === 'skip' ? { action: value } : { action: 'link', targetId: value };
+  }
+
+  private groupValue(): ImportGroup {
+    const id = this.account();
+    const draft = this.draft();
+    let destination: ImportGroup['account'] = id ? { id } : null;
+
+    if (id === 'new') {
+      destination =
+        accountInput.safeParse({
+          name: draft.name,
+          currency: draft.code,
+          openingMinor: this.minor(draft.opening, draft.code),
+        }).data ?? null;
+    }
+
+    return { account: destination, rows: draft.rows.map((row) => this.rowValue(row)), budgets: [] };
+  }
+
+  private minor(amount: string, code: Currency | ''): string | null {
+    try {
+      return code ? parseMoney(amount, code) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private rowValue(item: DraftRow): ImportRow {
     return {
       ...item.original,
       currency: item.code || null,
@@ -241,7 +346,8 @@ export class ImportAccount {
       kind: item.kind,
       category: item.category.trim() || null,
       note: item.note,
-      amountMinor,
+      amountMinor: positiveMinor.safeParse(this.minor(item.amount, item.code)).data ?? null,
+      needsReview: item.original.needsReview && !item.confirmed,
     };
   }
 }

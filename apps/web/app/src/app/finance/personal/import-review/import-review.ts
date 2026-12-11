@@ -1,10 +1,16 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import { reviewImport, type Ledger, type ImportBatch, type ReviewedGroup } from '@nive/finance';
+import {
+  validateImportReconciliation,
+  type FinalizedImportReconciliationPlan,
+  type ImportBatch,
+  type ImportReconciliationRowOptions,
+  type Ledger,
+} from '@nive/finance';
 
 import { Button, Heading } from '../../../ui';
-import { ImportAccount } from '../import-account/import-account';
+import { ImportAccount, type ReviewedImportAccount } from '../import-account/import-account';
 
-type Plan = { before: Ledger; group: ReviewedGroup };
+export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountIds: (string | null)[] };
 
 @Component({
   selector: 'app-import-review',
@@ -14,16 +20,29 @@ type Plan = { before: Ledger; group: ReviewedGroup };
       <h2 appUI uiSize="md" i18n="@@importHeading">Review import and budget plan</h2>
 
       @for (group of batch().groups; track group; let i = $index) {
-        <app-import-account [group]="group" [busy]="busy()" (reviewed)="record(i, $event)" />
+        <app-import-account
+          [group]="group"
+          [request]="batch().requestId"
+          [options]="optionsByGroup()[i]"
+          [before]="before()"
+          [busy]="busy() || validating()"
+          (reviewed)="record(i, $event)"
+        />
       }
 
       @if (invalid()) {
-        <p role="alert" i18n="@@importStale">
-          Review each account again. Use one group per account and check for changes in the vault.
+        <p role="alert" i18n="@@importBatchInvalid">
+          Check the row choices across the batch. Use each destination account and each link target only once.
         </p>
       }
 
-      <button appUI type="button" [disabled]="busy() || !complete()" (click)="approve($event)" i18n="@@importApprove">
+      <button
+        appUI
+        type="button"
+        [disabled]="busy() || validating() || !complete()"
+        (click)="approve($event)"
+        i18n="@@importApprove"
+      >
         Approve and save batch
       </button>
 
@@ -31,7 +50,7 @@ type Plan = { before: Ledger; group: ReviewedGroup };
         appUI
         variant="secondary"
         type="button"
-        [disabled]="busy()"
+        [disabled]="busy() || validating()"
         (click)="reject($event)"
         i18n="@@personalReject"
       >
@@ -42,17 +61,28 @@ type Plan = { before: Ledger; group: ReviewedGroup };
 })
 export class ImportReview {
   readonly batch = input.required<ImportBatch>();
-  protected readonly plans = linkedSignal(() => this.batch().groups.map((): Plan | null => null));
+  protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
   protected readonly invalid = signal(false);
+  protected readonly validating = signal(false);
 
-  protected readonly complete = computed(() => this.plans().every((plan) => plan !== null));
+  readonly options = input.required<ImportReconciliationRowOptions[]>();
+  protected readonly optionsByGroup = computed(() =>
+    this.batch().groups.map((_, index) =>
+      this.options()
+        .filter(({ position }) => position.group === index + 1)
+        .map((option) => ({ ...option, position: { ...option.position, group: 1 } })),
+    ),
+  );
+  protected readonly complete = computed(
+    () => this.plans().every((plan) => plan !== null) && this.plans().some((plan) => Boolean(plan?.accountId)),
+  );
 
-  readonly digest = input.required<string>();
+  readonly before = input.required<Ledger>();
   readonly busy = input(false);
-  readonly approved = output<{ before: Ledger; after: Ledger }>();
+  readonly approved = output<ApprovedImport>();
   readonly rejected = output<void>();
 
-  protected record(index: number, plan: Plan | null): void {
+  protected record(index: number, plan: ReviewedImportAccount | null): void {
     this.plans.update((plans) => plans.map((item, i) => (i === index ? plan : item)));
     this.invalid.set(false);
   }
@@ -63,31 +93,40 @@ export class ImportReview {
     }
   }
 
-  protected approve(event: Event): void {
-    const pending = this.plans();
-    const plans = pending.filter((plan) => plan !== null);
-
-    if (!event.isTrusted || plans.length !== pending.length) {
+  protected async approve(event: Event): Promise<void> {
+    if (!event.isTrusted || this.busy() || this.validating() || !this.complete()) {
       return;
     }
 
-    try {
-      const before = plans[0].before;
+    const pending = this.plans();
+    const plans = pending.filter((plan) => plan !== null);
 
-      if (plans.some((plan) => plan.before !== before && JSON.stringify(plan.before) !== JSON.stringify(before))) {
-        throw new Error('stale_review');
+    this.validating.set(true);
+
+    try {
+      const accountIds = plans.map(({ accountId }) => accountId);
+      const destinations = accountIds.filter((id) => id !== null);
+
+      if (new Set(destinations).size !== destinations.length) {
+        throw new Error('account_conflict');
       }
 
-      const after = reviewImport(
-        before,
-        this.batch(),
-        this.digest(),
-        plans.map((plan) => plan.group),
-      );
+      const plan = await validateImportReconciliation(this.before(), {
+        version: 1,
+        batch: { requestId: this.batch().requestId, groups: plans.map(({ group }) => group) },
+        rowOptions: this.options(),
+        rows: plans.flatMap(({ rows }, index) =>
+          rows.map((entry) => ({ ...entry, position: { ...entry.position, group: index + 1 } })),
+        ),
+      });
 
-      this.approved.emit({ before, after });
+      if (this.plans() === pending) {
+        this.approved.emit({ plan, accountIds });
+      }
     } catch {
       this.invalid.set(true);
+    } finally {
+      this.validating.set(false);
     }
   }
 }

@@ -4,8 +4,11 @@ export * from './lib/budgets';
 export * from './lib/daily-summary';
 export * from './lib/shopping';
 export * from './lib/imports';
+export * from './lib/import-reconciliation';
+export * from './lib/import-reconciliation-apply';
+export * from './lib/import-reconciliation-targets';
 
 export * from './lib/bootstrap';
 
 export * from './lib/change-plan';
-export { canonicalFinanceInput, safeTerminalText } from './lib/digest';
+export { canonicalFinanceInput, safeTerminalText, sha256 } from './lib/digest';

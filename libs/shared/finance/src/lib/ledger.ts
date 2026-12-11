@@ -67,6 +67,42 @@ export const importSource = z.strictObject({
     .optional(),
 });
 export type ImportSource = z.infer<typeof importSource>;
+
+export const importPlanPosition = z.strictObject({
+  group: z.number().int().min(1).max(8),
+  row: z.number().int().min(1).max(50),
+});
+
+export const fileImportIdentity = z.strictObject({
+  kind: z.literal('file'),
+  digest: z.hash('sha256'),
+  position: importSource.pick({ sheet: true, page: true }).extend({ row: importSource.shape.row.unwrap() }),
+});
+
+export const importSourceIdentity = z.discriminatedUnion('kind', [
+  fileImportIdentity,
+  z.strictObject({ kind: z.literal('batch'), digest: z.hash('sha256'), position: importPlanPosition }),
+]);
+export type ImportSourceIdentity = z.infer<typeof importSourceIdentity>;
+
+export const importRowOutcome = z.discriminatedUnion('outcome', [
+  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.literal('skip') }),
+  z.strictObject({
+    sourceIdentity: importSourceIdentity,
+    outcome: z.enum(['post', 'link']),
+    movementId: z.uuid(),
+  }),
+]);
+export type ImportRowOutcome = z.infer<typeof importRowOutcome>;
+
+export const importReceipt = z.strictObject({
+  id: z.uuid(),
+  digest: z.hash('sha256'),
+  finalPlanDigest: z.hash('sha256').optional(),
+  rowOutcomes: z.array(importRowOutcome).max(50).optional(),
+});
+export type ImportReceipt = z.infer<typeof importReceipt>;
+
 const movementRevision = z.strictObject({
   revision: z.number().int().nonnegative(),
   movement: movementInput,
@@ -162,10 +198,7 @@ export const ledgerSchema = z.strictObject({
   budgets: z.array(periodBudget).max(1200).default([]),
   carryovers: z.array(carryoverProposal).optional(),
   shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
-  imports: z
-    .array(z.strictObject({ id: z.uuid(), digest: z.hash('sha256') }))
-    .max(1000)
-    .default([]),
+  imports: z.array(importReceipt).max(1000).default([]),
 });
 export type Ledger = z.infer<typeof ledgerSchema>;
 export const emptyLedger = (): Ledger => ledgerSchema.parse({ version: 1, accounts: [], movements: [] });
