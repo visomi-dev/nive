@@ -104,6 +104,7 @@ export class Budgets {
     ),
   );
 
+  protected readonly busy = this.changes.busy;
   protected readonly proposalError = this.proposals.error;
   protected readonly ledger = this.store.ledger;
   protected readonly evidence = categoryMovements;
@@ -211,14 +212,20 @@ export class Budgets {
         },
       });
 
-      if (saved) {
+      if (!saved) {
+        return;
+      }
+
+      // Changing the form's target also replaces the draft.
+      if (this.draft() === draft) {
         this.resetForm();
-        this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
 
         if (editing) {
           this.focusTarget.set('heading');
         }
       }
+
+      this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
     } catch (error) {
       this.error.set(ledgerChangeError(error));
     }
