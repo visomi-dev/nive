@@ -77,7 +77,13 @@ jobs:
         # Vault integration executes native WebCrypto/PRF/IndexedDB in Chromium.
         # The later E2E job has a separate filesystem and cannot install it here.
         # This uses the workspace's existing pinned Playwright version.
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Chromium install failed on attempt $attempt"
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Build applications and run unit and isolated PostgreSQL integration tests
         run: pnpm nx "$NX_TASK_COMMAND" -t build test --parallel=2
 
@@ -102,7 +108,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Install Chromium
         if: matrix.project == 'web-site'
-        run: pnpm exec playwright install --with-deps chromium
+        run: |
+          for attempt in 1 2 3; do
+            pnpm exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Chromium install failed on attempt $attempt"
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Start the app browser server
         id: app-browsers
         if: matrix.project == 'web-app-e2e'
@@ -111,9 +123,16 @@ jobs:
           port=$(pnpm --silent ports browser)
           pnpm --silent ports --check browser
           version=$(node -p "require('@playwright/test/package.json').version")
+          image="mcr.microsoft.com/playwright:v$version-noble"
+          for attempt in 1 2 3; do
+            docker pull --quiet "$image" && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "::warning::Playwright image pull failed on attempt $attempt"
+            sleep $((attempt * 20))
+          done
           container=$(docker run --detach --init --network host --ipc host --user pwuser \
             --mount "type=bind,source=$GITHUB_WORKSPACE/node_modules,target=/work/node_modules,readonly" \
-            "mcr.microsoft.com/playwright:v$version-noble" \
+            "$image" \
             node /work/node_modules/@playwright/test/cli.js run-server --host 127.0.0.1 --port "$port")
           echo "container=$container" >> "$GITHUB_OUTPUT"
           echo "endpoint=ws://127.0.0.1:$port/" >> "$GITHUB_OUTPUT"
