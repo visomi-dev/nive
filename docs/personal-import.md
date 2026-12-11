@@ -7,20 +7,31 @@ agent reads the files you share with it and sends a structured batch to `nive_pr
 Nive accepts up to 50 rows across up to eight account groups. Name each destination by its
 existing account UUID or provide the name, currency and opening amount for a new account. Use
 exact minor-unit strings, such as `"725"` for MXN 7.25. Source locators can include an attachment
-position, sheet, row, page or transaction reference. When available, provide each row's `file.digest`
-as the SHA-256 of the original file and `file.position` with the source row and, when applicable, its
-sheet or page. Without file identity, Nive uses the exact structured batch and the row's position
-in it. Keep original files, paths and credentials out of the batch. Financial details shared with
-the agent may be visible to its model provider.
+position, sheet, row, page or transaction reference. For file-based CLI and MCP imports, provide
+each row's `file.digest` as the SHA-256 of the original bytes and `file.position` as follows.
+
+- CSV uses the one-based logical record number, including the header as record 1. A quoted
+  field spanning several lines is still part of one record.
+- XLSX uses the sheet name and one-based sheet row.
+- PDF uses the one-based page and the one-based transaction ordinal on that page.
+- A CFDI XML file contains one invoice, with position `{"row":1}`.
+
+Use the same file identity even when splitting a file across account groups. Without file
+identity, the runtime uses the exact structured batch and the row's position in it. Keep original
+files, paths and credentials out of the batch. Financial details shared with the agent may be
+visible to its model provider.
 
 Each group may specify weekly, biweekly or monthly category limits. Supply the first date
 of the period as `periodStart` with `periodKind`, or use `month` for a monthly limit. Use the
 destination account's currency and unique earlier `basisMonths` with observed expenses in the
 category. Nive proposes posting clearly new bank rows, skips recorded bank references for the
-same account and direction, and shows saved outcomes for replayed source rows. The owner chooses
-whether to post, skip, or link ambiguous rows to eligible movements. A bank reference found
-only on voided movements requires a post or skip decision. For CFDI evidence, the owner can
-link the invoice to a payment or confirm settlement before posting it as a movement.
+same account and direction, and shows saved outcomes for replayed source rows. Record refunds as
+income and charges as expenses, both with positive amounts. The owner chooses whether to post,
+skip, or link ambiguous rows. A bank link requires an active movement in the destination account
+with matching currency, direction, amount and booked date, and a compatible reference and category.
+A bank reference found only on voided movements requires an explicit post or skip. Each target
+can receive one link per batch. CFDI evidence can link across dates, including to a bank payment
+posted by the same batch. Posting a standalone CFDI requires settlement confirmation.
 
 If a destination is missing, incomplete, or unavailable, the tool returns `needs_review` with
 the affected group positions. A row with uncertain or missing values can be skipped in review.
@@ -79,16 +90,26 @@ details and are created with owner-only permissions.
 The vault stores the request UUID, batch digest, approved plan digest, and each row's outcome
 in the same encrypted write as the approved changes. Retrying the identical approved plan or
 preparing the same input with the same request ID returns `already_applied`. A recorded request
-ID with changed input or choices returns `import_conflict`. A new request ID for the same source
-rows can be reviewed to add a receipt while keeping their saved outcomes.
+ID with changed input or choices returns `import_conflict`. A new runtime request for the same
+source rows can add a request receipt while the original row outcomes stay final.
 
 ## Import CSV or CFDI in the browser
 
 Open **Personal finances**, unlock the vault, and choose **Import CSV or CFDI on this device**.
-For a UTF-8 comma-delimited statement, map the header columns by position. Correct ambiguous
-fields and choose what to post, skip or link. A CFDI 4.0 XML supplies its total, currency, issue
-date and stamped UUID when present. Confirm settlement or link it to a saved charge. Approve
-the reviewed batch to save it to the encrypted vault. The browser reads the file locally.
+For a UTF-8 comma-delimited statement, map the header columns by position. Choose the destination
+account and supply a category for each row you want to add or link. A CFDI 4.0 XML supplies its
+total, currency, issue date and stamped UUID when present. Check uncertain values against the
+source. The review explains each row's status and lists eligible link targets by date and note.
+Choose an action for each ambiguous row, review the exact values, and approve the batch to save
+it to the encrypted vault. If the ledger changes before saving, review the refreshed plan.
+
+The browser hashes the original file locally and records each outcome with its source position.
+Uploading the same file again shows **Already imported** for each recorded row, including saved
+skips and rows whose movements were edited later. Replay choices are locked, and a browser
+batch containing only replays leaves the vault unchanged. A paired browser and runtime recognize
+each other's saved outcomes once the vault has synced and the runtime batch supplies the same
+file digest and positions. Imported receipts created before row outcomes were available retain
+their original batch digest.
 
 A synthetic statement for the browser flow is available in
 [the import fixtures](fixtures/personal-import/statement.csv).

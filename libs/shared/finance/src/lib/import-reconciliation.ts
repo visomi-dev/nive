@@ -1,13 +1,25 @@
 import { z } from 'zod';
 
 import { canonicalFinanceInput, sha256 } from './digest';
-import { importDigest, importInput, type ImportBatch, type ImportRow } from './imports';
+import {
+  applyImportBudgets,
+  attachImportSource,
+  importDigest,
+  importInput,
+  type ImportBatch,
+  type ImportRow,
+} from './imports';
 import {
   accountInput,
+  addAccount,
   fileImportIdentity,
   importPlanPosition,
   importRowOutcome,
   importSourceIdentity,
+  ledgerMovement,
+  ledgerSchema,
+  movementInput,
+  postMovement,
   type Currency,
   type ImportRowOutcome,
   type ImportSourceIdentity,
@@ -15,12 +27,12 @@ import {
   type MovementInput,
 } from './ledger';
 
-const decision = z.discriminatedUnion('action', [
+const importDecision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['post', 'skip']) }),
   z.strictObject({ action: z.literal('link'), targetId: z.uuid() }),
 ]);
 
-export type ImportReconciliationDecision = z.infer<typeof decision>;
+export type ImportReconciliationDecision = z.infer<typeof importDecision>;
 
 const rowOptionsSchema = z.strictObject({
   position: importPlanPosition,
@@ -52,7 +64,7 @@ const planRow = z.strictObject({
   allowedChoices: z.array(z.enum(['post', 'skip', 'link'])).max(3),
   candidateIds: z.array(z.uuid()).max(1050),
   competingPositions: z.array(importPlanPosition).max(49),
-  decision: decision.optional(),
+  decision: importDecision.optional(),
   recordedOutcome: importRowOutcome.optional(),
 });
 
@@ -439,4 +451,150 @@ export async function validateImportReconciliation(
 
 export function importReconciliationPlanDigest(plan: FinalizedImportReconciliationPlan): Promise<string> {
   return sha256(canonicalFinanceInput(importReconciliationPlanSchema.parse(plan)));
+}
+
+export function hasImportEffects(plan: Pick<ImportReconciliationPlan, 'rows'>, group: number) {
+  return plan.rows.some((row) => row.position.group === group && !row.recordedOutcome);
+}
+
+export function importReconciliationTargets(ledger: Ledger, plan: ImportReconciliationPlan) {
+  const candidates = new Set(plan.rows.flatMap(({ candidateIds }) => candidateIds));
+  const targets = ledger.movements.flatMap(({ id, movement: { date, note } }) =>
+    candidates.has(id) ? [{ id, date, note }] : [],
+  );
+
+  for (const {
+    position: { group, row },
+    movementId,
+  } of plan.rowOptions) {
+    if (movementId && candidates.has(movementId)) {
+      const { date, note } = plan.batch.groups[group - 1].rows[row - 1];
+
+      if (date) {
+        targets.push({ id: movementId, date, note });
+      }
+    }
+  }
+
+  return targets;
+}
+
+export function applyImportDecisions(
+  ledger: Ledger,
+  approved: FinalizedImportReconciliationPlan,
+  accountIds: readonly (string | null)[],
+) {
+  const { batch, rows, rowOptions } = approved;
+  const activeGroups = batch.groups.flatMap((group, index) => {
+    if (!hasImportEffects(approved, index + 1)) {
+      return [];
+    }
+
+    const destination = accountIds[index];
+
+    if (!destination) {
+      throw new Error('account_missing');
+    }
+
+    return [{ ...group, accountId: destination }];
+  });
+
+  if (new Set(activeGroups.map(({ accountId }) => accountId)).size !== activeGroups.length) {
+    throw new Error('account_conflict');
+  }
+
+  let next = ledger;
+
+  for (const { account, accountId } of activeGroups) {
+    if (account && 'name' in account) {
+      next = addAccount(next, accountId, accountInput.parse(account));
+    }
+  }
+
+  const rowOutcomes = rows.map((entry): ImportRowOutcome => {
+    const outcome = reconciliationOutcome(entry, rowOptions);
+
+    if (entry.decision?.action === 'post' && 'movementId' in outcome) {
+      const { group, row } = entry.position;
+      const { kind, date, amountMinor, note } = batch.groups[group - 1].rows[row - 1];
+      const movement = movementInput.parse({ kind, date, amountMinor, note, accountId: accountIds[group - 1] });
+
+      next = postMovement(next, outcome.movementId, movement);
+    }
+
+    return outcome;
+  });
+
+  // Post and categorize bank movements before attaching any linked evidence.
+  for (const action of ['post', 'link'] as const) {
+    for (const [
+      index,
+      {
+        position: { group, row },
+        decision,
+      },
+    ] of rows.entries()) {
+      const outcome = rowOutcomes[index];
+
+      if (decision?.action === action && 'movementId' in outcome) {
+        const input = batch.groups[group - 1].rows[row - 1];
+
+        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, input.source);
+      }
+    }
+  }
+
+  for (const { accountId, budgets } of activeGroups) {
+    next = applyImportBudgets(next, accountId, budgets);
+  }
+
+  return { ledger: next, rowOutcomes };
+}
+
+export async function applyImportReconciliation(
+  ledger: Ledger,
+  approved: FinalizedImportReconciliationPlan,
+  accountIds: readonly (string | null)[],
+  finalPlanDigest?: string,
+): Promise<Ledger> {
+  const { ledger: next, rowOutcomes } = applyImportDecisions(ledger, approved, accountIds);
+  const [digest, planDigest] = await Promise.all([
+    importDigest(approved.batch),
+    finalPlanDigest ?? importReconciliationPlanDigest(approved),
+  ]);
+
+  return ledgerSchema.parse({
+    ...next,
+    imports: [...next.imports, { id: approved.batch.requestId, digest, finalPlanDigest: planDigest, rowOutcomes }],
+  });
+}
+
+function reconciliationOutcome(
+  entry: FinalizedImportReconciliationPlan['rows'][number],
+  rowOptions: readonly ImportReconciliationRowOptions[],
+): ImportRowOutcome {
+  if (entry.recordedOutcome) {
+    return entry.recordedOutcome;
+  }
+
+  const { position, sourceIdentity, decision } = entry;
+
+  if (!decision) {
+    throw new Error('import_decision_required');
+  }
+
+  if (decision.action === 'skip') {
+    return { sourceIdentity, outcome: 'skip' };
+  }
+
+  const movementId =
+    decision.action === 'link'
+      ? decision.targetId
+      : rowOptions.find((option) => positionKey(option.position) === positionKey(position))?.movementId;
+
+  if (!movementId) {
+    throw new Error('import_plan_invalid');
+  }
+
+  return { sourceIdentity, outcome: decision.action, movementId };
 }

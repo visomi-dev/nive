@@ -1,24 +1,19 @@
 import {
   accountInput,
-  addAccount,
-  applyImportBudgets,
-  attachImportSource,
   canonicalFinanceInput,
+  applyImportReconciliation,
   classifyImportReconciliation,
+  hasImportEffects,
   importDigest,
-  ledgerMovement,
-  ledgerSchema,
-  movementInput,
-  postMovement,
+  importReconciliationTargets,
   validateImportReconciliation,
   type ImportBatch,
   type ImportReconciliationPlan,
   type ImportReconciliationRowOptions,
-  type ImportRowOutcome,
   type Ledger,
 } from '@nive/finance';
 
-import { hasImportEffects, type RuntimeImportBatch, type RuntimeImportPlan } from './import-plan';
+import type { RuntimeImportBatch, RuntimeImportPlan } from './import-plan';
 
 export type ImportSnapshot = { ledger: Ledger; revision: number };
 
@@ -81,7 +76,12 @@ export async function prepareVaultImport({ ledger, revision }: ImportSnapshot, i
 
   return {
     status: 'prepared',
-    plan: { ...reconciliation, baseRevision: revision, accounts, targets: importTargets(ledger, reconciliation) },
+    plan: {
+      ...reconciliation,
+      baseRevision: revision,
+      accounts,
+      targets: importReconciliationTargets(ledger, reconciliation),
+    },
   } as const;
 }
 
@@ -93,104 +93,19 @@ export async function reconcileVaultImport(ledger: Ledger, plan: RuntimeImportPl
   if (
     canonicalFinanceInput(approved) !== canonicalFinanceInput(reviewed) ||
     canonicalFinanceInput(currentAccounts) !== canonicalFinanceInput(accounts) ||
-    canonicalFinanceInput(importTargets(ledger, approved)) !== canonicalFinanceInput(targets)
+    canonicalFinanceInput(importReconciliationTargets(ledger, approved)) !== canonicalFinanceInput(targets)
   ) {
     throw new Error('plan_changed');
   }
 
   checkDestinations(approved, accounts);
 
-  const { batch, rows, rowOptions } = approved;
-  const activeGroups = batch.groups.flatMap((group, index) => {
-    if (!hasImportEffects(approved, index + 1)) {
-      return [];
-    }
-
-    const destination = accounts[index];
-
-    if (!destination) {
-      throw new Error('account_missing');
-    }
-
-    return [{ ...group, accountId: destination.id }];
-  });
-  let next = ledger;
-
-  for (const { account, accountId } of activeGroups) {
-    if (account && 'name' in account) {
-      next = addAccount(next, accountId, accountInput.parse(account));
-    }
-  }
-
-  const rowOutcomes = rows.map((entry): ImportRowOutcome => {
-    if (entry.recordedOutcome) {
-      return entry.recordedOutcome;
-    }
-
-    const { position, sourceIdentity, decision } = entry;
-
-    if (!decision) {
-      throw new Error('import_decision_required');
-    }
-
-    if (decision.action === 'skip') {
-      return { sourceIdentity, outcome: 'skip' };
-    }
-
-    const movementId =
-      decision.action === 'link'
-        ? decision.targetId
-        : rowOptions.find((option) => samePosition(option.position, position))?.movementId;
-
-    if (!movementId) {
-      throw new Error('import_plan_invalid');
-    }
-
-    if (decision.action === 'post') {
-      const { group, row } = position;
-      const { kind, date, amountMinor, note } = batch.groups[group - 1].rows[row - 1];
-      const movement = movementInput.parse({ kind, date, amountMinor, note, accountId: accounts[group - 1]?.id });
-
-      next = postMovement(next, movementId, movement);
-    }
-
-    return { sourceIdentity, outcome: decision.action, movementId };
-  });
-
-  // Post and categorize bank movements before attaching any linked evidence.
-  for (const action of ['post', 'link'] as const) {
-    for (const [
-      index,
-      {
-        position: { group, row },
-        decision,
-      },
-    ] of rows.entries()) {
-      const outcome = rowOutcomes[index];
-
-      if (decision?.action === action && 'movementId' in outcome) {
-        const input = batch.groups[group - 1].rows[row - 1];
-
-        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, input.source);
-      }
-    }
-  }
-
-  for (const { accountId, budgets } of activeGroups) {
-    next = applyImportBudgets(next, accountId, budgets);
-  }
-
-  const digest = await importDigest(batch);
-  const receipt = { id: batch.requestId, digest, finalPlanDigest, rowOutcomes };
-
-  return ledgerSchema.parse({ ...next, imports: [...next.imports, receipt] });
-}
-
-function samePosition(
-  left: ImportReconciliationRowOptions['position'],
-  right: ImportReconciliationRowOptions['position'],
-) {
-  return left.group === right.group && left.row === right.row;
+  return applyImportReconciliation(
+    ledger,
+    approved,
+    accounts.map((account) => account?.id ?? null),
+    finalPlanDigest,
+  );
 }
 
 function checkDestinations(plan: ImportReconciliationPlan, accounts: RuntimeImportPlan['accounts']) {
@@ -218,26 +133,4 @@ function importAccounts(
 
     return proposed.success && id ? { id, name: proposed.data.name } : null;
   });
-}
-
-function importTargets(ledger: Ledger, plan: ImportReconciliationPlan): RuntimeImportPlan['targets'] {
-  const candidates = new Set(plan.rows.flatMap(({ candidateIds }) => candidateIds));
-  const targets: RuntimeImportPlan['targets'] = ledger.movements.flatMap(({ id, movement: { date, note } }) =>
-    candidates.has(id) ? [{ id, date, note }] : [],
-  );
-
-  for (const {
-    position: { group, row },
-    movementId,
-  } of plan.rowOptions) {
-    if (movementId && candidates.has(movementId)) {
-      const { date, note } = plan.batch.groups[group - 1].rows[row - 1];
-
-      if (date) {
-        targets.push({ id: movementId, date, note });
-      }
-    }
-  }
-
-  return targets;
 }

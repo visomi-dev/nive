@@ -3,6 +3,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
+import type { ImportRow } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household/access';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
@@ -17,6 +18,7 @@ import {
   vaultSync,
 } from './support/ledger';
 import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
+import { expectPairedImportReplay, writeRuntimeCsv } from './support/import';
 import {
   addExpense,
   createHousehold,
@@ -218,7 +220,7 @@ test(
       const batch = join(local.directory, 'import-batch.json');
       const exportPath = join(local.directory, 'import-review.json');
       const importedNote = 'Synthetic imported books';
-      const row = {
+      const row: ImportRow = {
         source: { format: 'csv', row: 2, reference: 'synthetic-books' },
         kind: 'expense',
         date: '2026-10-22',
@@ -229,28 +231,18 @@ test(
         needsReview: false,
       };
 
-      const refund = {
+      const refund: ImportRow = {
         ...row,
         kind: 'income',
         source: { ...row.source, row: 4 },
         note: 'Synthetic book refund',
       };
-      const file = { digest: 'b'.repeat(64), position: { row: 2 } };
+      const runtimeRows = [row, { ...row, source: { ...row.source, row: 3 } }, refund];
+      const statement = join(local.directory, 'runtime-statement.csv');
+      const accountId = data.accounts[0].id;
+      const input = await writeRuntimeCsv(statement, accountId, runtimeRows);
 
-      await writeFile(
-        batch,
-        JSON.stringify({
-          requestId: crypto.randomUUID(),
-          groups: [
-            {
-              account: { id: data.accounts[0].id },
-              rows: [{ ...row, file }, { ...row, source: { ...row.source, row: 3 } }, refund],
-              budgets: [],
-            },
-          ],
-        }),
-        { mode: 0o600 },
-      );
+      await writeFile(batch, JSON.stringify(input), { mode: 0o600 });
 
       const decline = local.command(['import', '--batch', batch]);
 
@@ -301,6 +293,8 @@ test(
       await expect(execute(process.execPath, prepare, { env: local.env, timeout: 15_000 })).resolves.toMatchObject({
         stdout: '{"status":"already_applied"}\n',
       });
+
+      await expectPairedImportReplay(page, local, statement, { id: accountId, name: account }, runtimeRows.length);
     } finally {
       await local.stop();
     }

@@ -183,3 +183,20 @@ it('publishes a remote ledger applied by the shared vault sync hint', async () =
   expect(store.ledger()?.accounts.map(({ name }) => name)).toEqual(['Remote account']);
   expect(readObject).not.toHaveBeenCalled();
 });
+
+it('rejects an approved import revision before transforming the refreshed ledger', async () => {
+  const { store, replace, saveObject } = setup();
+
+  await store.open();
+
+  const revision = store.revision()!;
+  const transform = vi.fn(add);
+
+  replace('Concurrent account');
+
+  await expect(store.update(transform, () => true, revision)).rejects.toMatchObject({ code: 'revision-conflict' });
+
+  expect(transform).not.toHaveBeenCalled();
+  expect(saveObject).not.toHaveBeenCalled();
+  expect(store.ledger()?.accounts.map(({ name }) => name)).toEqual(['Concurrent account']);
+});

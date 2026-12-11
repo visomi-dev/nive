@@ -80,7 +80,11 @@ export class LedgerStore {
     return { ledger, revision };
   }
 
-  async update(transform: (ledger: Ledger) => Ledger, authorized = () => true): Promise<void> {
+  async update(
+    transform: (ledger: Ledger) => Ledger,
+    authorized = () => true,
+    expectedRevision?: number,
+  ): Promise<void> {
     const current = this.guardReady();
     const target = this.target();
     const allowed = () => {
@@ -92,6 +96,10 @@ export class LedgerStore {
     const { ledger, revision, object } = await this.refreshSnapshot();
 
     allowed();
+
+    if (expectedRevision !== undefined && revision !== expectedRevision) {
+      throw new VaultError('revision-conflict');
+    }
 
     const updated = transform(ledger);
 

@@ -1,3 +1,4 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { workspaceRoot } from '@nx/devkit';
@@ -36,7 +37,8 @@ async function unlock(page: Page, method: 'passkey' | 'pin') {
 test(
   'applies only the reviewed local batch and keeps returning vaults out of first use',
   { tag: '@personal-import' },
-  async ({ page, browserName }) => {
+  async ({ page, browserName }, info) => {
+    test.slow();
     const method = importUnlockMethod(browserName);
 
     await signUpForImport(page, method);
@@ -51,7 +53,13 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Import in Nive' })).toBeVisible();
 
-    const file = join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv');
+    const statement = await readFile(join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv'), 'utf8');
+    const file = info.outputPath('statement.csv');
+
+    await mkdir(info.outputDir, { recursive: true });
+
+    await writeFile(file, statement.replace('Synthetic notebooks,TEST-PAPER-10', 'Synthetic pens,'));
+
     const importer = page.locator('app-local-import');
     const input = importer.locator('input[type=file]');
 
@@ -75,11 +83,13 @@ test(
 
     await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('0');
 
-    const decisions = await review.getByRole('combobox', { name: 'Row decision' }).all();
+    const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
-    for (const decision of decisions) {
-      await decision.selectOption('post');
+    for (const category of categories) {
+      await category.fill('Supplies');
     }
+
+    await expect(review.getByRole('radio', { name: 'Add movement', checked: true })).toHaveCount(3);
 
     await review.getByRole('button', { name: 'Review exact values' }).click();
 
@@ -110,15 +120,102 @@ test(
 
     await expect(movements).toHaveCount(3);
 
+    await movements.filter({ hasText: 'Synthetic pens' }).getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const editor = page
+      .locator('app-movement-editor')
+      .filter({ has: page.getByRole('heading', { name: 'Edit movement' }) });
+
+    await editor.getByLabel('Date', { exact: true }).fill('2026-10-06');
+
+    await editor.getByLabel('Note', { exact: true }).fill('Edited synthetic pens');
+
+    await editor.getByRole('button', { name: 'Save changes' }).click();
+
+    await page
+      .getByRole('dialog', { name: 'Confirm movement edit' })
+      .getByRole('button', { name: 'Save changes' })
+      .click();
+
+    await expect(movements.filter({ hasText: 'Edited synthetic pens' })).toHaveCount(1);
+
     await importer.locator('summary').click();
 
     await input.setInputFiles(file);
 
     await importer.getByRole('button', { name: 'Review mapped rows' }).click();
 
-    await expect(importer.getByText('This batch is already in the vault.')).toBeVisible();
+    await expect(review.getByText('Already imported', { exact: true })).toHaveCount(3);
+
+    await expect(review.getByRole('radio')).toHaveCount(0);
+
+    await expect(review.getByRole('button', { name: 'Approve and save batch' })).toBeDisabled();
 
     await expect(movements).toHaveCount(3);
+
+    await review.getByRole('button', { name: 'Reject proposal' }).click();
+
+    const overlap = info.outputPath('overlap.csv');
+
+    await writeFile(
+      overlap,
+      [
+        'date,kind,amount,currency,note,reference',
+        '2026-10-06,expense,20,MXN,Synthetic evidence,TEST-LINK',
+        '2026-11-04,income,24.50,MXN,Refund of synthetic charge,TEST-PAPER-04',
+        '2026-10-06,expense,20,MXN,Synthetic skipped row,',
+        '2026-10-06,expense,20,MXN,Synthetic additional charge,',
+      ].join('\n'),
+    );
+
+    await input.setInputFiles(overlap);
+
+    await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+
+    await review
+      .getByRole('combobox', { name: 'Account', exact: true })
+      .selectOption({ label: 'Synthetic local account (MXN)' });
+
+    const overlapCategories = await review.getByRole('textbox', { name: 'Budget category' }).all();
+
+    for (const category of overlapCategories) {
+      await category.fill('Supplies');
+    }
+
+    const linkRow = review.getByRole('group', { name: /CSV · Row 2/ });
+    const refundRow = review.getByRole('group', { name: /CSV · Row 3/ });
+    const skipRow = review.getByRole('group', { name: /CSV · Row 4/ });
+    const postRow = review.getByRole('group', { name: /CSV · Row 5/ });
+
+    await expect(linkRow.getByRole('radio', { checked: true })).toHaveCount(0);
+
+    await expect(refundRow.getByRole('radio', { name: 'Add movement' })).toBeChecked();
+
+    await expect(refundRow.getByRole('radio', { name: /Link evidence/ })).toHaveCount(0);
+
+    await expect(postRow.getByRole('radio', { checked: true })).toHaveCount(0);
+
+    await linkRow
+      .getByRole('radio', { name: /Link evidence to movement · 2026-10-06 · Edited synthetic pens/ })
+      .check();
+
+    await skipRow.getByRole('radio', { name: 'Skip row' }).check();
+
+    await postRow.getByRole('radio', { name: 'Add movement' }).check();
+
+    await review.getByRole('button', { name: 'Review exact values' }).click();
+
+    await review.getByRole('button', { name: 'Approve and save batch' }).click();
+
+    await expect(movements).toHaveCount(5);
+
+    await expect(movements.filter({ hasText: 'Edited synthetic pens' })).toContainText('TEST-LINK');
+
+    await expect(movements.filter({ hasText: 'Refund of synthetic charge' })).toContainText('Income');
+
+    await expect(movements.filter({ hasText: 'Synthetic additional charge' })).toHaveCount(1);
+
+    await expect(movements.filter({ hasText: 'Synthetic skipped row' })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Lock vault' }).click();
 
@@ -130,7 +227,7 @@ test(
 
     await unlock(page, method);
 
-    await expect(movements).toHaveCount(3);
+    await expect(movements).toHaveCount(5);
 
     await expect(page.getByRole('heading', { name: 'Import in Nive', exact: true })).toHaveCount(0);
   },

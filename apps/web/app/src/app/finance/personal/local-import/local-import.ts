@@ -1,11 +1,31 @@
 import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
-import { importDigest, importInput, type ImportBatch, type ImportRow, type Ledger } from '@nive/finance';
+import {
+  applyImportReconciliation,
+  canonicalFinanceInput,
+  importDigest,
+  importInput,
+  importReconciliationPlanDigest,
+  sha256,
+  type ImportBatch,
+  type ImportReconciliationRowOptions,
+  type ImportRow,
+  type Ledger,
+} from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
 
 import { Button, Select } from '../../../ui';
-import { ImportReview } from '../import-review/import-review';
+import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
 
 import { columns, mapCsv, readCfdi, readCsv, type Mapping } from './import-files';
+
+type Proposal = {
+  batch: ImportBatch;
+  rowOptions: ImportReconciliationRowOptions[];
+  before: Ledger;
+  revision: number;
+  current: () => boolean;
+};
 
 @Component({
   selector: 'app-local-import',
@@ -17,7 +37,8 @@ import { columns, mapCsv, readCfdi, readCsv, type Mapping } from './import-files
       @if (proposal(); as value) {
         <app-import-review
           [batch]="value.batch"
-          [digest]="value.digest"
+          [options]="value.rowOptions"
+          [before]="value.before"
           [busy]="busy()"
           (approved)="save($event)"
           (rejected)="clear()"
@@ -55,6 +76,10 @@ import { columns, mapCsv, readCfdi, readCsv, type Mapping } from './import-files
         <p role="alert" i18n="@@importLocalError">Check the file format, the 50-row limit and your open vault.</p>
       }
 
+      @if (stale()) {
+        <p role="alert" i18n="@@importReviewChanged">The vault changed. Review the rows again before saving.</p>
+      }
+
       @if (duplicate()) {
         <p role="status" i18n="@@importAlreadyApplied">This batch is already in the vault.</p>
       }
@@ -69,11 +94,14 @@ export class LocalImport {
   private readonly store = inject(LedgerStore);
   private readonly destroyRef = inject(DestroyRef);
 
+  private fileDigest: string | null = null;
+
   protected readonly records = signal<string[][] | null>(null);
-  protected readonly proposal = signal<{ batch: ImportBatch; digest: string } | null>(null);
+  protected readonly proposal = signal<Proposal | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal(false);
   protected readonly duplicate = signal(false);
+  protected readonly stale = signal(false);
   protected readonly saved = signal(false);
 
   protected readonly fields = columns;
@@ -108,15 +136,17 @@ export class LocalImport {
 
       const buffer = await file.arrayBuffer();
       const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      const digest = await sha256(buffer);
 
       if (this.destroyRef.destroyed || !this.store.ready()) {
         return;
       }
 
       if (file.name.toLowerCase().endsWith('.csv')) {
+        this.fileDigest = digest;
         this.records.set(readCsv(text));
       } else {
-        await this.prepare([readCfdi(text)]);
+        await this.prepare([readCfdi(text)], digest);
       }
     } catch {
       this.error.set(true);
@@ -128,53 +158,19 @@ export class LocalImport {
   protected async map(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
     const records = this.records();
+    const digest = this.fileDigest;
 
-    if (!records || !event.isTrusted) {
+    if (!records || !digest || !event.isTrusted || this.busy()) {
       return;
     }
 
     const data = new FormData(form);
     const mapping = Object.fromEntries(columns.map((field) => [field, Number(data.get(field))])) as Mapping;
 
-    try {
-      await this.prepare(mapCsv(records, mapping));
-    } catch {
-      this.error.set(true);
-    }
-  }
-
-  protected clear(): void {
-    this.proposal.set(null);
-    this.records.set(null);
-    this.error.set(false);
-    this.saved.set(false);
-    this.duplicate.set(false);
-  }
-
-  protected async save(value: { before: Ledger; after: Ledger }): Promise<void> {
-    const active = this.proposal();
-
-    if (!active || this.busy()) {
-      return;
-    }
-
     this.busy.set(true);
 
     try {
-      await this.store.update(
-        (ledger) => {
-          if (JSON.stringify(ledger) !== JSON.stringify(value.before)) {
-            throw new Error('stale_review');
-          }
-
-          return value.after;
-        },
-        () => !this.destroyRef.destroyed && this.proposal() === active,
-      );
-
-      this.clear();
-      this.saved.set(true);
-      this.applied.emit(value);
+      await this.prepare(mapCsv(records, mapping), digest);
     } catch {
       this.error.set(true);
     } finally {
@@ -182,7 +178,65 @@ export class LocalImport {
     }
   }
 
-  private async prepare(rows: ImportRow[]): Promise<void> {
+  protected clear(): void {
+    this.proposal.set(null);
+    this.records.set(null);
+    this.fileDigest = null;
+    this.error.set(false);
+    this.saved.set(false);
+    this.duplicate.set(false);
+    this.stale.set(false);
+  }
+
+  protected async save({ plan, accountIds }: ApprovedImport): Promise<void> {
+    const active = this.proposal();
+
+    if (!active || this.busy()) {
+      return;
+    }
+
+    this.busy.set(true);
+    this.error.set(false);
+    this.stale.set(false);
+
+    try {
+      const { before, revision } = active;
+      const reconciliationDigest = await importReconciliationPlanDigest(plan);
+      const planDigest = await sha256(canonicalFinanceInput({ revision, accountIds, reconciliationDigest }));
+      const after = await applyImportReconciliation(before, plan, accountIds, planDigest);
+
+      await this.store.update(
+        (ledger) => {
+          // An unsynced draft can change while the server revision stays the same.
+          if (ledger !== before) {
+            throw new VaultError('revision-conflict');
+          }
+
+          return after;
+        },
+        () => !this.destroyRef.destroyed && this.proposal() === active && active.current(),
+        revision,
+      );
+
+      this.clear();
+      this.saved.set(true);
+      this.applied.emit({ before, after });
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
+        const { batch, rowOptions } = active;
+        const refreshed = { ...batch, groups: batch.groups.map((group) => ({ ...group })) };
+
+        this.setProposal(refreshed, rowOptions);
+        this.stale.set(true);
+      } else {
+        this.error.set(true);
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async prepare(rows: ImportRow[], fileDigest: string): Promise<void> {
     const batch = importInput.parse({ requestId: crypto.randomUUID(), groups: [{ account: null, rows, budgets: [] }] });
     const digest = await importDigest(batch);
 
@@ -191,12 +245,35 @@ export class LocalImport {
     }
 
     this.records.set(null);
-    const duplicate = this.store.ledger()?.imports.some((entry) => entry.digest === digest) ?? false;
+    this.fileDigest = null;
+    const duplicate =
+      this.store.ledger()?.imports.some((entry) => entry.digest === digest && !entry.rowOutcomes) ?? false;
 
     this.duplicate.set(duplicate);
 
-    if (!duplicate) {
-      this.proposal.set({ batch, digest });
+    if (duplicate) {
+      return;
     }
+
+    const rowOptions = batch.groups[0].rows.map(
+      ({ source: { row, sheet, page } }, index): ImportReconciliationRowOptions => ({
+        position: { group: 1, row: index + 1 },
+        file: { kind: 'file', digest: fileDigest, position: { row: row ?? index + 1, sheet, page } },
+        movementId: crypto.randomUUID(),
+      }),
+    );
+
+    this.setProposal(batch, rowOptions);
+  }
+
+  private setProposal(batch: ImportBatch, rowOptions: ImportReconciliationRowOptions[]): void {
+    const before = this.store.ledger();
+    const revision = this.store.revision();
+
+    if (!before || revision === undefined || this.destroyRef.destroyed) {
+      return;
+    }
+
+    this.proposal.set({ batch, rowOptions, before, revision, current: this.store.guardReady() });
   }
 }

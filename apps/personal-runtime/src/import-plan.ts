@@ -2,6 +2,7 @@ import {
   canonicalFinanceInput,
   fileImportIdentity,
   formatMoney,
+  hasImportEffects,
   importGroup,
   importInput,
   importReconciliationPlanDigest,
@@ -60,10 +61,6 @@ export async function runtimeImportPlanDigest(plan: RuntimeImportPlan): Promise<
 
 function isResolved(row: ImportReconciliationRow): row is FinalizedImportReconciliationPlan['rows'][number] {
   return Boolean(row.decision ?? row.recordedOutcome);
-}
-
-export function hasImportEffects(plan: Pick<RuntimeImportPlan, 'rows'>, group: number) {
-  return plan.rows.some((row) => row.position.group === group && !row.recordedOutcome);
 }
 
 const reasons: Record<ImportReconciliationRow['reason'], string> = {

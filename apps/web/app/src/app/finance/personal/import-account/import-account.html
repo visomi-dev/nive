@@ -1,7 +1,7 @@
 <section appUI="card" padding="sm" layout="plain" class="space-y-4">
   @if (preview(); as review) {
     @for (destination of review.after.accounts; track destination.id) {
-      @if (destination.id === review.accountId) {
+      @if (destination.id === review.plan.accountId) {
         <p>
           {{ destination.name }} · {{ destination.currency }}
           @if (account() === 'new') {
@@ -13,55 +13,54 @@
       }
     }
 
-    @for (line of draft().budgets; track $index) {
-      @if (line.include) {
-        <p>
-          <span i18n="@@budgetPlanned">Planned</span>
-          · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·
-          {{ displayMinor(line.limitMinor) }}
-          @if (line.months.trim()) {
-            ·
-            <span i18n="@@importObserved">Observed spending</span>
-            ({{ line.months }}) ·
-            {{ displayMinor(spending(review.after, review.accountId, line.category, basis(line.months))) }}
-          }
-        </p>
-      }
+    @for (line of review.plan.group.budgets; track $index) {
+      <p>
+        <span i18n="@@budgetPlanned">Planned</span>
+        · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·
+        {{ displayMinor(line.limitMinor) }}
+        @if (review.plan.accountId && line.basisMonths.length) {
+          ·
+          <span i18n="@@importObserved">Observed spending</span>
+          ({{ line.basisMonths.join(', ') }}) ·
+          {{ displayMinor(spending(review.after, review.plan.accountId, line.category, line.basisMonths)) }}
+        }
+      </p>
     }
 
     <ul class="space-y-2">
-      @for (entry of review.rows; track entry.id) {
+      @for (entry of review.plan.rows; track entry.position.row; let i = $index) {
+        @let row = review.plan.group.rows[i];
         <li>
-          {{ sourceLabel(entry.row) }} ·
-          @switch (entry.decision.action) {
-            @case ('skip') {
-              <span i18n="@@importSkip">Skip row</span>
-            }
-            @case ('post') {
-              <span i18n="@@importPost">Add movement</span>
-            }
-            @case ('link') {
-              <span i18n="@@importLink">Link evidence to movement</span>
+          {{ sourceLabel(row) }} · {{ reasons[entry.reason] }}
+          @if (entry.decision; as decision) {
+            ·
+            @switch (decision.action) {
+              @case ('skip') {
+                <span i18n="@@importSkip">Skip row</span>
+              }
+              @case ('post') {
+                <span i18n="@@importPost">Add movement</span>
+              }
+              @case ('link') {
+                <span i18n="@@importLink">Link evidence to movement</span>
 
-              @for (target of review.after.movements; track target.id) {
-                @if (target.id === entry.decision.targetId) {
-                  · {{ target.movement.date }} · {{ target.movement.note }}
-                  @for (item of target.sources; track $index) {
-                    {{ item.reference }}
+                @for (target of targets(); track target.id) {
+                  @if (target.id === decision.targetId) {
+                    · {{ target.date }} · {{ target.note }}
                   }
                 }
               }
             }
-          }
 
-          @if (entry.decision.action !== 'skip') {
-            · {{ entry.row.date }} ·
-            @if (entry.row.kind === 'expense') {
-              <span i18n="@@personalMovementExpense">Expense</span>
-            } @else {
-              <span i18n="@@personalMovementIncome">Income</span>
+            @if (decision.action !== 'skip') {
+              · {{ row.date }} ·
+              @if (row.kind === 'expense') {
+                <span i18n="@@personalMovementExpense">Expense</span>
+              } @else {
+                <span i18n="@@personalMovementIncome">Income</span>
+              }
+              · {{ row.category }} · {{ displayMinor(row.amountMinor!) }} · {{ row.note }}
             }
-            · {{ entry.row.category }} · {{ displayMinor(entry.row.amountMinor!) }} · {{ entry.row.note }}
           }
         </li>
       }
@@ -73,190 +72,232 @@
   } @else {
     @let data = draft();
     <form (submit)="review($event)" ngNoForm class="grid gap-4">
-      <label>
-        <span i18n="@@personalConfirmAccount">Account</span>
+      @if (!replayOnly()) {
+        <label>
+          <span i18n="@@personalConfirmAccount">Account</span>
 
-        <select appUI [(ngModel)]="account" required>
-          <option value="" i18n="@@personalSelectAccount">Select an account</option>
+          <select appUI [(ngModel)]="account" required>
+            <option value="" i18n="@@personalSelectAccount">Select an account</option>
 
-          @for (item of store.ledger()?.accounts; track item.id) {
-            <option [value]="item.id">{{ item.name }} ({{ item.currency }})</option>
-          }
-
-          <option value="new" i18n="@@importNewAccount">Create account</option>
-        </select>
-      </label>
-
-      @if (account() === 'new') {
-        <div class="grid gap-2 sm:grid-cols-3">
-          <label>
-            <span i18n="@@personalAccountName">Account name</span>
-
-            <input appUI [(ngModel)]="data.name" required maxlength="80" />
-          </label>
-
-          <label>
-            <span i18n="@@personalAccountCurrency">Currency</span>
-
-            <select appUI [(ngModel)]="data.code" required>
-              <option value=""></option>
-
-              @for (c of currencies; track c) {
-                <option>{{ c }}</option>
-              }
-            </select>
-          </label>
-
-          <label>
-            <span i18n="@@personalAccountOpening">Opening amount</span>
-
-            <input appUI [(ngModel)]="data.opening" required inputmode="decimal" />
-          </label>
-        </div>
-      }
-
-      @for (line of data.budgets; track $index) {
-        <fieldset class="grid gap-2 sm:grid-cols-3">
-          <legend i18n="@@importSavedBudget">Budget plan</legend>
-
-          <label>
-            <input type="checkbox" [(ngModel)]="line.include" />
-
-            <span i18n="@@importInclude">Include in plan</span>
-          </label>
-
-          @if (line.include) {
-            <label>
-              <span i18n="@@importCategory">Budget category</span>
-
-              <input appUI [(ngModel)]="line.category" required />
-            </label>
-
-            @if (line.periodStart !== undefined) {
-              <label>
-                <span i18n="@@budgetPeriodStart">Period start</span>
-
-                <input appUI type="date" [(ngModel)]="line.periodStart" required />
-              </label>
-            } @else {
-              <label>
-                <span i18n="@@personalSummaryMonth">Summary month</span>
-
-                <input appUI type="month" [(ngModel)]="line.month" required />
-              </label>
+            @for (item of accounts(); track item.id) {
+              <option [value]="item.id">{{ item.name }} ({{ item.currency }})</option>
             }
 
+            <option value="new" i18n="@@importNewAccount">Create account</option>
+          </select>
+        </label>
+
+        @if (account() === 'new') {
+          <div class="grid gap-2 sm:grid-cols-3">
             <label>
-              <span i18n="@@importLimitMinor">Period limit in minor units (replaces the current limit)</span>
+              <span i18n="@@personalAccountName">Account name</span>
 
-              <input appUI [(ngModel)]="line.limitMinor" required inputmode="numeric" />
+              <input appUI [(ngModel)]="data.name" (ngModelChange)="reclassify()" required maxlength="80" />
+            </label>
 
-              @if (line.limitMinor && positive.test(line.limitMinor)) {
-                <small>{{ displayMinor(line.limitMinor) }}</small>
+            <label>
+              <span i18n="@@personalAccountCurrency">Currency</span>
+
+              <select appUI [(ngModel)]="data.code" (ngModelChange)="reclassify()" required>
+                <option value=""></option>
+
+                @for (c of currencies; track c) {
+                  <option>{{ c }}</option>
+                }
+              </select>
+            </label>
+
+            <label>
+              <span i18n="@@personalAccountOpening">Opening amount</span>
+
+              <input appUI [(ngModel)]="data.opening" (ngModelChange)="reclassify()" required inputmode="decimal" />
+            </label>
+          </div>
+        }
+
+        @for (line of data.budgets; track $index) {
+          <fieldset class="grid gap-2 sm:grid-cols-3">
+            <legend i18n="@@importSavedBudget">Budget plan</legend>
+
+            <label>
+              <input type="checkbox" [(ngModel)]="line.include" />
+
+              <span i18n="@@importInclude">Include in plan</span>
+            </label>
+
+            @if (line.include) {
+              <label>
+                <span i18n="@@importCategory">Budget category</span>
+
+                <input appUI [(ngModel)]="line.category" required />
+              </label>
+
+              @if (line.periodStart !== undefined) {
+                <label>
+                  <span i18n="@@budgetPeriodStart">Period start</span>
+
+                  <input appUI type="date" [(ngModel)]="line.periodStart" required />
+                </label>
+              } @else {
+                <label>
+                  <span i18n="@@personalSummaryMonth">Summary month</span>
+
+                  <input appUI type="month" [(ngModel)]="line.month" required />
+                </label>
               }
-            </label>
 
-            <label>
-              <span i18n="@@importBasis">Historical months, separated by commas</span>
+              <label>
+                <span i18n="@@importLimitMinor">Period limit in minor units (replaces the current limit)</span>
 
-              <input appUI [(ngModel)]="line.months" required />
-            </label>
-          }
-        </fieldset>
+                <input appUI [(ngModel)]="line.limitMinor" required inputmode="numeric" />
+
+                @if (line.limitMinor && positive.safeParse(line.limitMinor).success) {
+                  <small>{{ displayMinor(line.limitMinor) }}</small>
+                }
+              </label>
+
+              <label>
+                <span i18n="@@importBasis">Historical months, separated by commas</span>
+
+                <input appUI [(ngModel)]="line.months" required />
+              </label>
+            }
+          </fieldset>
+        }
       }
 
       @for (row of data.rows; track row.id; let i = $index) {
+        @let plan = matched();
+        @let entry = displayedRows()[i];
         <fieldset class="grid gap-2 sm:grid-cols-3">
           <legend>{{ sourceLabel(row.original) }}</legend>
 
-          @if (needsReview(row.original)) {
-            <p class="sm:col-span-3" i18n="@@importUncertain">
-              Check the source and confirm the missing or uncertain values.
-            </p>
+          @if (entry) {
+            <p class="sm:col-span-3">{{ reasons[entry.reason] }}</p>
           }
 
-          <label>
-            <span i18n="@@personalMovementDate">Date</span>
+          @if (entry?.recordedOutcome) {
+            <p class="sm:col-span-3">{{ row.date }} · {{ row.note }}</p>
+          } @else if (entry || classification.error()) {
+            <label>
+              <span i18n="@@personalMovementDate">Date</span>
 
-            <input appUI type="date" [(ngModel)]="row.date" />
-          </label>
+              <input appUI type="date" [(ngModel)]="row.date" (ngModelChange)="reclassify()" />
+            </label>
 
-          <label>
-            <span i18n="@@personalMovementAmount">Amount</span>
+            <label>
+              <span i18n="@@personalMovementAmount">Amount</span>
 
-            <input appUI inputmode="decimal" [(ngModel)]="row.amount" />
-          </label>
+              <input appUI inputmode="decimal" [(ngModel)]="row.amount" (ngModelChange)="reclassify()" />
+            </label>
 
-          <label>
-            <span i18n="@@personalAccountCurrency">Currency</span>
+            <label>
+              <span i18n="@@personalAccountCurrency">Currency</span>
 
-            <select appUI [(ngModel)]="row.code">
-              <option value=""></option>
+              <select appUI [(ngModel)]="row.code" (ngModelChange)="reclassify()">
+                <option value=""></option>
 
-              @for (c of currencies; track c) {
-                <option>{{ c }}</option>
-              }
-            </select>
-          </label>
+                @for (c of currencies; track c) {
+                  <option>{{ c }}</option>
+                }
+              </select>
+            </label>
 
-          <label>
-            <span i18n="@@personalMovementKind">Movement type</span>
+            <label>
+              <span i18n="@@personalMovementKind">Movement type</span>
 
-            <select appUI [(ngModel)]="row.kind">
-              <option [ngValue]="null"></option>
+              <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify()">
+                <option [ngValue]="null"></option>
 
-              <option value="expense" i18n="@@personalMovementExpense">Expense</option>
+                <option value="expense" i18n="@@personalMovementExpense">Expense</option>
 
-              <option value="income" i18n="@@personalMovementIncome">Income</option>
-            </select>
-          </label>
+                <option value="income" i18n="@@personalMovementIncome">Income</option>
+              </select>
+            </label>
 
-          <label>
-            <span i18n="@@personalMovementNote">Note</span>
+            <label>
+              <span i18n="@@personalMovementNote">Note</span>
 
-            <input appUI [(ngModel)]="row.note" maxlength="140" />
-          </label>
+              <input appUI [(ngModel)]="row.note" (ngModelChange)="reclassify()" maxlength="140" />
+            </label>
 
-          <label>
-            <span i18n="@@importCategory">Budget category</span>
+            <label>
+              <span i18n="@@importCategory">Budget category</span>
 
-            <input appUI [(ngModel)]="row.category" maxlength="80" />
-          </label>
+              <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
+            </label>
 
-          <label>
-            <span i18n="@@importDecision">Row decision</span>
+            @if (row.original.needsReview) {
+              <label class="sm:col-span-3">
+                <input type="checkbox" [(ngModel)]="row.confirmed" (ngModelChange)="reclassify()" />
 
-            <select appUI [(ngModel)]="row.choice" required>
-              <option value=""></option>
+                <span i18n="@@importConfirmSource">I checked the source values for this row.</span>
+              </label>
+            }
 
-              <option value="post" i18n="@@importPost">Add movement</option>
+            @if (plan && entry && entry.reason !== 'account_unavailable') {
+              <fieldset class="grid gap-2 sm:col-span-3">
+                <legend i18n="@@importDecision">Row decision</legend>
 
-              <option value="skip" i18n="@@importSkip">Skip row</option>
+                @if (entry.allowedChoices.includes('post')) {
+                  <label>
+                    <input
+                      type="radio"
+                      [name]="row.id"
+                      [checked]="choice(row, entry) === 'post'"
+                      (change)="row.choice = 'post'"
+                      required
+                    />
 
-              @for (match of candidates(row, i); track match.id) {
-                <option [value]="match.id">
-                  <ng-container i18n="@@importLink">Link evidence to movement</ng-container>
-                  · {{ match.label }}
-                </option>
-              }
-            </select>
-          </label>
+                    @if (row.original.source.format === 'cfdi') {
+                      <span i18n="@@importConfirmSettlement">Confirm settlement and add movement</span>
+                    } @else {
+                      <span i18n="@@importPost">Add movement</span>
+                    }
+                  </label>
+                }
 
-          @if (candidates(row, i).length) {
-            <p class="sm:col-span-3" i18n="@@importPossibleMatch">
-              Possible match. Check whether this is evidence for an existing charge.
-            </p>
+                <label>
+                  <input
+                    type="radio"
+                    [name]="row.id"
+                    [checked]="choice(row, entry) === 'skip'"
+                    (change)="row.choice = 'skip'"
+                    required
+                  />
+
+                  <span i18n="@@importSkip">Skip row</span>
+                </label>
+
+                @for (target of candidates(entry, plan); track target.id) {
+                  <label>
+                    <input
+                      type="radio"
+                      [name]="row.id"
+                      [checked]="choice(row, entry) === target.id"
+                      (change)="row.choice = target.id"
+                      required
+                    />
+
+                    <span i18n="@@importLink">Link evidence to movement</span>
+                    · {{ target.date }} · {{ target.note }}
+                  </label>
+                }
+              </fieldset>
+            }
           }
         </fieldset>
       }
 
-      @if (invalid()) {
-        <p role="alert" i18n="@@importInvalid">
-          Check the account, currencies, dates, amounts and row decisions. Link or skip a repeated reference.
+      @if (invalid() || classification.error()) {
+        <p role="alert" i18n="@@importAccountInvalid">
+          Check the account details and choose an available action for each row.
         </p>
       }
 
-      <button appUI type="submit" i18n="@@personalReviewValues">Review exact values</button>
+      <button appUI type="submit" [disabled]="!matched() || busy() || reviewing()" i18n="@@personalReviewValues">
+        Review exact values
+      </button>
     </form>
   }
 </section>
