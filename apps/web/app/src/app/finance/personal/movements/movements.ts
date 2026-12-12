@@ -173,8 +173,8 @@ export class Movements {
     }
 
     const edited = movementFacts(after, ledgerMovement(after, entry.id), this.locale);
-    const lines = facts.flatMap(({ label, value }, index) =>
-      value === edited[index].value
+    const lines = facts.flatMap(({ label, value, referenceId }, index) =>
+      (referenceId ?? value) === (edited[index].referenceId ?? edited[index].value)
         ? []
         : [$localize`:@@personalConfirmDifference:${label}:label:: ${value}:before: → ${edited[index].value}:after:`],
     );

@@ -14,6 +14,7 @@ import {
 import type { ElementRef } from '@angular/core';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
 import {
+  distinctLedgerLabel,
   formatMoney,
   ledgerLabel,
   movementInput,
@@ -153,6 +154,10 @@ export class MovementEditor {
   readonly cancelled = output();
 
   readonly save = input.required<(operation: FinanceOperation) => Promise<boolean>>();
+
+  protected goalLabel(goal: NonNullable<Ledger['goals']>[number]): string {
+    return distinctLedgerLabel(this.ledger()?.goals ?? [], goal);
+  }
 
   protected archivedDestination(id: string): boolean {
     const original = this.original()?.movement;

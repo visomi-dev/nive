@@ -51,8 +51,10 @@ const tools = new Map(
       ({ requestId, account }) => write(requestId, { kind: 'add_account', account }),
     ),
     nive_record_valuation: financeTool(
-      'Record a savings or investment account value at the end of a date. A value for the same date is replaced. Requires approval through nive_apply_plan. Use a UUID requestId and reuse it on retry. valueMinor is an exact minor-unit string.',
-      financeOperations.record_valuation.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      'Prepare a dated savings or investment account valuation. Submit the returned plan to nive_apply_plan for approval. Use a UUID requestId and reuse it on retry. valueMinor is an exact minor-unit string.',
+      financeOperations.record_valuation
+        .omit({ kind: true, expectedPreviousMinor: true })
+        .extend({ requestId: z.uuid() }),
       false,
       ({ requestId, valuation }) => write(requestId, { kind: 'record_valuation', valuation }),
     ),
@@ -202,7 +204,9 @@ export async function runFinanceTool(
     if (result.status === 'approval_required' && 'summary' in result) {
       return {
         ...result,
-        message: 'Call nive_apply_plan with the same requestId and operation to request human approval.',
+        message: result.plan
+          ? 'Pass the returned plan to nive_apply_plan to request human approval.'
+          : 'Call nive_apply_plan with the same requestId and operation to request human approval.',
       };
     }
 

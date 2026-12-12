@@ -118,9 +118,18 @@ function formatBudget(data: Extract<FinanceData, { budgets: unknown }>): string 
     }),
     ...data.goalContributions.map((line) => {
       const money = (amount: string) => `${line.currency} ${formatMoney(amount, line.currency)}`;
-      const review = line.needsReview ? ' · Needs a new review after the debt plan changed' : '';
+      const review = [
+        ...(line.suspended ? ['Contributions suspended because the destination account is archived'] : []),
+        ...(line.unfundedMinor === '0'
+          ? []
+          : [`Scheduled contributions ended with ${money(line.unfundedMinor)} still unfunded`]),
+        ...(line.needsReview ? ['Needs a new review'] : []),
+      ];
 
-      return `${safeTerminalText(line.goalName)} · Goal contribution · Planned ${money(line.plannedMinor)} · Deposited ${money(line.depositedMinor)} · Remaining ${money(line.remainingMinor)} · Goal progress ${money(line.progressMinor)} of ${money(line.targetMinor)}${review}`;
+      return [
+        `${safeTerminalText(line.goalName)} · Goal contribution · Planned ${money(line.plannedMinor)} · Deposited ${money(line.depositedMinor)} · Remaining ${money(line.remainingMinor)} · Goal progress ${money(line.progressMinor)} of ${money(line.targetMinor)}`,
+        ...review,
+      ].join(' · ');
     }),
     ...(data.budgets.length || data.debtPayments.length || data.goalContributions.length ? [] : ['No budgets.']),
   ].join('\n');

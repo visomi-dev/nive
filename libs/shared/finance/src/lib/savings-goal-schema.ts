@@ -35,19 +35,28 @@ export const goalContributionInput = z.strictObject({
   monthlyFloorMinor: nonnegativeMinor.optional(),
 });
 
-export const goalContributionPlan = goalContributionInput.pick({ currency: true, startMonth: true }).extend({
-  allocations: z.array(
-    z.strictObject({
-      goalId: z.uuid(),
-      monthlyMinor: nonnegativeMinor,
-      remainingTargetMinor: nonnegativeMinor,
-    }),
-  ),
+const contributionRevision = goalContributionInput.pick({ currency: true, startMonth: true }).extend({
   reviewFromMonth: month.optional(),
 });
+const contributionSchedule = z.array(
+  z.strictObject({
+    startMonth: month,
+    months: z.number().int().positive().max(120000),
+    installments: z.array(z.strictObject({ goalId: z.uuid(), monthlyMinor: nonnegativeMinor })),
+  }),
+);
+
+export const goalContributionPlan = z.union([
+  contributionRevision.extend({ schedule: contributionSchedule }),
+  contributionRevision.extend({
+    allocations: z.array(
+      z.strictObject({ goalId: z.uuid(), monthlyMinor: nonnegativeMinor, remainingTargetMinor: nonnegativeMinor }),
+    ),
+  }),
+]);
 
 export const goalContributionEstimate = z.strictObject({
-  status: z.enum(['ready', 'insufficient_history', 'zero_surplus', 'no_goals']),
+  status: z.enum(['ready', 'insufficient_history', 'zero_surplus', 'no_goals', 'no_plan_to_pause']),
   observation: z
     .strictObject({
       fromDate: z.iso.date(),
@@ -63,14 +72,17 @@ export const goalContributionEstimate = z.strictObject({
   residualMinor: nonnegativeMinor,
   recommendedFloorMinor: nonnegativeMinor,
   monthlyFloorMinor: nonnegativeMinor,
+  pausesContributions: z.boolean(),
+  supersededStartMonths: z.array(month),
+  schedule: contributionSchedule,
   allocations: z.array(
     z.strictObject({
       goalId: z.uuid(),
       goalName: ledgerLabel,
       targetDate: z.iso.date(),
+      preservedInstallmentsMinor: nonnegativeMinor,
       remainingTargetMinor: nonnegativeMinor,
       monthlyNeedMinor: nonnegativeMinor,
-      monthlyMinor: nonnegativeMinor,
       targetDateShortfallMinor: nonnegativeMinor,
     }),
   ),
@@ -92,6 +104,8 @@ export const goalContributionLine = z.strictObject({
   remainingMinor: nonnegativeMinor,
   progressMinor: calculatedMinor,
   needsReview: z.boolean(),
+  suspended: z.boolean(),
+  unfundedMinor: nonnegativeMinor,
 });
 
 export const accountSavingsView = z.strictObject({

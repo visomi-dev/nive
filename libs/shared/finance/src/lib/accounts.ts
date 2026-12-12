@@ -70,11 +70,35 @@ export const legacyAccount = z.strictObject({
   archived: z.boolean().optional(),
 });
 
-export const accountRecord = legacyAccount.extend({ profile: accountProfile.optional() });
-export const accountInput = accountRecord.omit({ id: true, archived: true });
+export const accountRecord = legacyAccount.extend({
+  profile: accountProfile.optional(),
+  archivedOn: z.iso.date().optional(),
+});
+export const accountInput = accountRecord.omit({ id: true, archived: true, archivedOn: true });
 
 export function isSavingsDestination(profile: AccountProfile | null | undefined): boolean {
   return profile?.kind === 'savings' || profile?.kind === 'investment';
+}
+
+type NamedRecord = { id: string; name: string };
+
+export function distinctLedgerLabel(records: readonly NamedRecord[], record: NamedRecord): string {
+  const name = record.name.toLowerCase();
+  const peers = records.filter((other) => other.id !== record.id && other.name.toLowerCase() === name);
+
+  if (!peers.length) {
+    return record.name;
+  }
+
+  const id = record.id.replaceAll('-', '');
+  const peerIds = peers.map((other) => other.id.replaceAll('-', ''));
+  let length = 6;
+
+  while (length < id.length && peerIds.some((other) => other.endsWith(id.slice(-length)))) {
+    length++;
+  }
+
+  return `${record.name} (${id.slice(-length)})`;
 }
 
 export function parseMoney(decimal: string, code: Currency): string {

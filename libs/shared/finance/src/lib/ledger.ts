@@ -46,6 +46,7 @@ export {
   accountProfile,
   accountRecord,
   currency,
+  distinctLedgerLabel,
   formatMoney,
   isSavingsDestination,
   ledgerLabel,
@@ -146,6 +147,7 @@ export const writeReference = z.union([...legacyWriteReference.options, ...savin
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
+  valuationIntentDigest: z.hash('sha256').optional(),
   results: z.array(writeReference),
 });
 
@@ -251,9 +253,9 @@ export function renameAccount(ledger: Ledger, id: string, name: string): Ledger 
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }
 
-export function archiveAccount(ledger: Ledger, id: string): Ledger {
-  const account = ledgerAccount(ledger, id);
-  const updated = { ...account, archived: true };
+export function archiveAccount(ledger: Ledger, id: string, today?: string): Ledger {
+  const { archivedOn = today, ...account } = ledgerAccount(ledger, id);
+  const updated = { ...account, archived: true, ...(archivedOn && { archivedOn }) };
 
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }

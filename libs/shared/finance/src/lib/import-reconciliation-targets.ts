@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { distinctLedgerLabel } from './accounts';
 import type { ImportReconciliationPlan } from './import-reconciliation';
 import { importSource, movementNote, type ImportSource, type Ledger, type MovementInput } from './ledger';
 
@@ -13,22 +14,7 @@ export function importAccountLabel(
   accounts: Ledger['accounts'],
   account: Pick<Ledger['accounts'][number], 'name' | 'id'>,
 ) {
-  const name = account.name.toLowerCase();
-  const peers = accounts.filter((other) => other.id !== account.id && other.name.toLowerCase() === name);
-
-  if (!peers.length) {
-    return account.name;
-  }
-
-  const id = account.id.replaceAll('-', '');
-  const peerIds = peers.map((other) => other.id.replaceAll('-', ''));
-  let length = 6;
-
-  while (length < id.length && peerIds.some((other) => other.endsWith(id.slice(-length)))) {
-    length++;
-  }
-
-  return `${account.name} (${id.slice(-length)})`;
+  return distinctLedgerLabel(accounts, account);
 }
 
 export const importReconciliationTarget = z.strictObject({

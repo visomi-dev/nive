@@ -125,7 +125,7 @@
                 }
 
                 @for (goal of goals(); track goal.id) {
-                  <option [value]="goal.id">{{ goal.name }}</option>
+                  <option [value]="goal.id">{{ goalLabel(goal) }}</option>
                 }
               </select>
             </app-field>

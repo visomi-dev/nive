@@ -5,6 +5,7 @@ export * from './lib/debt-plan-schema';
 export * from './lib/debt-plans';
 export * from './lib/savings-goal-schema';
 export * from './lib/savings-goals';
+export * from './lib/goal-contributions';
 export * from './lib/daily-summary';
 export * from './lib/shopping';
 export * from './lib/imports';

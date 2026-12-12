@@ -2710,6 +2710,14 @@
         <source>Remaining</source>
         <target>Pendiente</target>
       </trans-unit>
+      <trans-unit id="budgetGoalContributionSuspended" datatype="html">
+        <source> Contributions are suspended because the destination account is archived. Review this contribution again. </source>
+        <target>Las aportaciones están suspendidas porque la cuenta de destino está archivada. Vuelve a revisar esta aportación.</target>
+      </trans-unit>
+      <trans-unit id="budgetGoalContributionUnfunded" datatype="html">
+        <source> Scheduled contributions ended with <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> still unfunded. Review this contribution again. </source>
+        <target>Las aportaciones programadas terminaron y aún faltan <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> para alcanzar la meta. Vuelve a revisar esta aportación.</target>
+      </trans-unit>
       <trans-unit id="budgetGoalContributionReview" datatype="html">
         <source> The debt plan changed. Review this contribution again. </source>
         <target>El plan de deuda cambió. Revisa esta aportación de nuevo.</target>
@@ -4282,9 +4290,13 @@
         <source><x id="account" equiv-text="account.name" /> · <x id="date" equiv-text="date(valuation.date)" /> · <x id="value" equiv-text="money(valuation.valueMinor)" /></source>
         <target><x id="account" equiv-text="account.name" /> · <x id="date" equiv-text="date(valuation.date)" /> · <x id="value" equiv-text="money(valuation.valueMinor)" /></target>
       </trans-unit>
+      <trans-unit id="personalValuationFirstForDate" datatype="html">
+        <source>There is no saved value for this date.</source>
+        <target>No hay ningún valor guardado para esta fecha.</target>
+      </trans-unit>
       <trans-unit id="personalValuationReplace" datatype="html">
-        <source>Replaces the previous value of <x id="value" equiv-text="money(previous.valueMinor)" /> for this date.</source>
-        <target>Reemplaza el valor anterior de <x id="value" equiv-text="money(previous.valueMinor)" /> para esta fecha.</target>
+        <source>Replaces the previous value of <x id="value" equiv-text="money(expectedPreviousMinor)" /> for this date.</source>
+        <target>Reemplaza el valor anterior de <x id="value" equiv-text="money(expectedPreviousMinor)" /> para esta fecha.</target>
       </trans-unit>
       <trans-unit id="personalValuationReviewTitle" datatype="html">
         <source>Save this account value?</source>

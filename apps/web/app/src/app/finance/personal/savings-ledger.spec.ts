@@ -1,4 +1,4 @@
-import { addSavingsGoal, setAccountProfile } from '@nive/finance';
+import { addSavingsGoal, postMovement, setAccountProfile } from '@nive/finance';
 
 import { Accounts } from './accounts/accounts';
 import { localDate } from './ledger-view';
@@ -29,6 +29,7 @@ it('reviews dated values and goals next to their destination account', async () 
   await fixture.whenStable();
 
   expect(dialog()?.textContent).toContain('Synthetic savings');
+  expect(dialog()?.textContent).toContain('There is no saved value for this date.');
   button('Cancel', dialog()!).click();
 
   await fixture.whenStable();
@@ -125,4 +126,57 @@ it('offers goals for the selected transfer accounts and can clear goal attributi
 
   expect(ledger().movements.at(-1)?.movement).not.toHaveProperty('goalId');
   expect(ledger().movements.at(-1)?.revisions?.[0].movement).toMatchObject({ goalId });
+});
+
+it('distinguishes same-name goals in the picker and confirms reassignment of an older deposit', async () => {
+  const date = '2024-01-20';
+  const { fixture, host, button, fill, submit, ledger, dialog, update } = setup(Movements, date);
+  const from = '10000000-0000-4000-8000-000000000001';
+  const to = '10000000-0000-4000-8000-000000000002';
+  const depositId = crypto.randomUUID();
+  const goal = {
+    name: 'Travel',
+    accountId: savingsId,
+    currency: 'MXN' as const,
+    startDate: date,
+    targetDate: date,
+    targetMinor: '2000',
+  };
+
+  ledger.update((current) => {
+    const savings = setAccountProfile(current, savingsId, { kind: 'savings' });
+    const goals = addSavingsGoal(addSavingsGoal(savings, from, goal), to, goal);
+
+    return postMovement(goals, depositId, {
+      kind: 'transfer',
+      accountId,
+      destinationId: savingsId,
+      date,
+      amountMinor: '100',
+      note: '',
+      goalId: from,
+    });
+  });
+
+  await fixture.whenStable();
+
+  button('Edit', host.querySelector(`[id="${depositId}"]`)!).click();
+
+  await fixture.whenStable();
+
+  const options = [...host.querySelectorAll('#personal-edit-goal option')].map((option) => option.textContent?.trim());
+
+  expect(options).toEqual(['No goal', 'Travel (000001)', 'Travel (000002)']);
+  fill('personal-edit-goal', to);
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('Savings goal: Travel (000001) → Travel (000002)');
+  expect(update).not.toHaveBeenCalled();
+  button('Save changes', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().movements.find(({ id }) => id === depositId)?.movement).toMatchObject({ goalId: to });
 });

@@ -2943,103 +2943,110 @@
         <source>Enter a valid account value for this currency.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">102</context>
+          <context context-type="linenumber">103</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalInvalidDate" datatype="html">
         <source>Enter a valid date.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">104</context>
+          <context context-type="linenumber">105</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">135</context>
+          <context context-type="linenumber">146</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.ts</context>
-          <context context-type="linenumber">320</context>
+          <context context-type="linenumber">325</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalNameError" datatype="html">
         <source>Enter a goal name of up to 80 characters.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">139</context>
+          <context context-type="linenumber">150</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalInvalidAmount" datatype="html">
         <source>Enter a positive amount for this currency.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">142</context>
+          <context context-type="linenumber">153</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.ts</context>
-          <context context-type="linenumber">306</context>
+          <context context-type="linenumber">311</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalDateOrder" datatype="html">
         <source>Choose a target date on or after the start date.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">153</context>
+          <context context-type="linenumber">164</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationReview" datatype="html">
         <source><x id="account" equiv-text="account.name"/> · <x id="date" equiv-text="date(valuation.date)"/> · <x id="value" equiv-text="money(valuation.valueMinor)"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">209</context>
+          <context context-type="linenumber">217</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalValuationFirstForDate" datatype="html">
+        <source>There is no saved value for this date.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
+          <context context-type="linenumber">219</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationReplace" datatype="html">
-        <source>Replaces the previous value of <x id="value" equiv-text="money(previous.valueMinor)"/> for this date.</source>
+        <source>Replaces the previous value of <x id="value" equiv-text="money(expectedPreviousMinor)"/> for this date.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">214</context>
+          <context context-type="linenumber">220</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationReviewTitle" datatype="html">
         <source>Save this account value?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">219</context>
+          <context context-type="linenumber">224</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalValuationSave" datatype="html">
         <source>Save account value</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">221</context>
+          <context context-type="linenumber">226</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalReviewTitle" datatype="html">
         <source>Create this goal?</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">228</context>
+          <context context-type="linenumber">233</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalReview" datatype="html">
         <source><x id="goal" equiv-text="goal.name"/> · <x id="account" equiv-text="account.name"/> · <x id="target" equiv-text="money(goal.targetMinor)"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">230</context>
+          <context context-type="linenumber">235</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalReviewDates" datatype="html">
         <source>Starts <x id="start" equiv-text="date(goal.startDate)"/> · Due <x id="target" equiv-text="date(goal.targetDate)"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">231</context>
+          <context context-type="linenumber">236</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalGoalCreate" datatype="html">
         <source>Create goal</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-savings/account-savings.ts</context>
-          <context context-type="linenumber">233</context>
+          <context context-type="linenumber">238</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccounts" datatype="html">
@@ -3078,7 +3085,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">93,95</context>
+          <context context-type="linenumber">102,104</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
@@ -3144,7 +3151,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">257,259</context>
+          <context context-type="linenumber">266,268</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/ledger-confirmation.ts</context>
@@ -3438,11 +3445,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">64,66</context>
+          <context context-type="linenumber">73,75</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">98,100</context>
+          <context context-type="linenumber">107,109</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
@@ -3467,46 +3474,60 @@
           <context context-type="linenumber">46,48</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="budgetGoalContributionSuspended" datatype="html">
+        <source> Contributions are suspended because the destination account is archived. Review this contribution again. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">59,61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="budgetGoalContributionUnfunded" datatype="html">
+        <source> Scheduled contributions ended with <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}"/> still unfunded. Review this contribution again. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">63,65</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="budgetGoalContributionReview" datatype="html">
         <source> The debt plan changed. Review this contribution again. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">59,61</context>
+          <context context-type="linenumber">68,70</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalDeposited" datatype="html">
         <source>Deposited</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">68,70</context>
+          <context context-type="linenumber">77,79</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalRemaining" datatype="html">
         <source>Remaining</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">72,74</context>
+          <context context-type="linenumber">81,83</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalProgress" datatype="html">
         <source>Goal progress</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">76,78</context>
+          <context context-type="linenumber">85,87</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetGoalProgressAmount" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">79,80</context>
+          <context context-type="linenumber">88,89</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSpent" datatype="html">
         <source>Spent</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">102,104</context>
+          <context context-type="linenumber">111,113</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/today/today-summary.html</context>
@@ -3517,7 +3538,7 @@
         <source>Carryover</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">106,108</context>
+          <context context-type="linenumber">115,117</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/today/today-summary.html</context>
@@ -3528,28 +3549,28 @@
         <source>Available</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">110,112</context>
+          <context context-type="linenumber">119,121</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetApprovedCarryover" datatype="html">
         <source>Approved for the next period</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">121,123</context>
+          <context context-type="linenumber">130,132</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importEvidence" datatype="html">
         <source>Source movements</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">130,132</context>
+          <context context-type="linenumber">139,141</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importObserved" datatype="html">
         <source>Observed spending</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">133,134</context>
+          <context context-type="linenumber">142,143</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
@@ -3560,46 +3581,46 @@
         <source> Edit budget </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">158,159</context>
+          <context context-type="linenumber">167,168</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">179,180</context>
+          <context context-type="linenumber">188,189</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetEmpty" datatype="html">
         <source>No budget lines for this period.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">165,169</context>
+          <context context-type="linenumber">174,178</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetSet" datatype="html">
         <source>Set a budget</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">181,182</context>
+          <context context-type="linenumber">190,191</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetFormPeriod" datatype="html">
         <source> This budget covers <x id="INTERPOLATION" equiv-text="{{ target.start | ledgerDate }}"/> to <x id="INTERPOLATION_1" equiv-text="{{ target.end | ledgerDate }}"/>. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">186,189</context>
+          <context context-type="linenumber">195,198</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetAccount" datatype="html">
         <source>Budget account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">190</context>
+          <context context-type="linenumber">199</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalSelectAccount" datatype="html">
         <source>Select an account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">200,202</context>
+          <context context-type="linenumber">209,211</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
@@ -3622,7 +3643,7 @@
         <source>Budget category</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">210,211</context>
+          <context context-type="linenumber">219,220</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
@@ -3637,49 +3658,49 @@
         <source>Planned amount</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">232,233</context>
+          <context context-type="linenumber">241,242</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetSave" datatype="html">
         <source>Save budget</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">254,256</context>
+          <context context-type="linenumber">263,265</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetPendingCarryover" datatype="html">
         <source>Pending carryover</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">265,268</context>
+          <context context-type="linenumber">274,277</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetCarryoverApprove" datatype="html">
         <source> Approve carryover </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">280,281</context>
+          <context context-type="linenumber">289,290</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetCarryoverDismiss" datatype="html">
         <source> Dismiss </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">290,291</context>
+          <context context-type="linenumber">299,300</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetShowDismissed" datatype="html">
         <source> Show dismissed proposals </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">299,301</context>
+          <context context-type="linenumber">308,310</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetProposalError" datatype="html">
         <source>Carryover proposals could not be calculated.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
-          <context context-type="linenumber">306,309</context>
+          <context context-type="linenumber">315,318</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetCategoryRequired" datatype="html">
@@ -4320,7 +4341,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.ts</context>
-          <context context-type="linenumber">183</context>
+          <context context-type="linenumber">188</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingListLimit" datatype="html">
@@ -4499,7 +4520,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-facts.ts</context>
-          <context context-type="linenumber">31</context>
+          <context context-type="linenumber">33</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalTransferNoGoal" datatype="html">
@@ -4568,21 +4589,21 @@
         <source>Enter a category of up to 80 characters.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.ts</context>
-          <context context-type="linenumber">177</context>
+          <context context-type="linenumber">182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalInvalidSource" datatype="html">
         <source>Select an active source account.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.ts</context>
-          <context context-type="linenumber">290</context>
+          <context context-type="linenumber">295</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalInvalidDestination" datatype="html">
         <source>Select a different active account in the same currency.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.ts</context>
-          <context context-type="linenumber">294</context>
+          <context context-type="linenumber">299</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalEmptyValue" datatype="html">

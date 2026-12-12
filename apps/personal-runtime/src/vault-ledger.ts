@@ -19,6 +19,7 @@ import {
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
+  previousValuationMinor,
   proposeCarryovers,
   proposeDebtPlan,
   proposeGoalContributions,
@@ -306,7 +307,13 @@ export class VaultLedger {
       throw new Error('plan_changed');
     }
 
-    const previous = previousFinanceWrite(ledger, plan.requestId, digest);
+    const [operation] = plan.operations;
+    const valuationIntent =
+      approvedDigest === undefined &&
+      plan.operations.length === 1 &&
+      operation.kind === 'record_valuation' &&
+      operation.expectedPreviousMinor === undefined;
+    const previous = previousFinanceWrite(ledger, plan.requestId, digest, valuationIntent);
 
     if (previous) {
       return financeReply.parse({ status: 'applied', data: { results: previous } });
@@ -316,7 +323,16 @@ export class VaultLedger {
     const sensitive = classifyFinanceChange(ledger, plan.operations, today) === 'sensitive';
 
     if (sensitive && !approvedDigest) {
-      return financeReply.parse({ status: 'approval_required', summary: changePlanSummary(plan) });
+      return financeReply.parse({
+        status: 'approval_required',
+        summary: changePlanSummary(plan),
+        ...(valuationIntent && {
+          plan: {
+            requestId: plan.requestId,
+            operations: [{ ...operation, expectedPreviousMinor: previousValuationMinor(ledger, operation.valuation) }],
+          },
+        }),
+      });
     }
 
     const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);

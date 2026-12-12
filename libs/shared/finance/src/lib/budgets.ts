@@ -19,7 +19,7 @@ import {
   type Currency,
   type Ledger,
 } from './ledger';
-import { goalContributionsForPeriod } from './savings-goals';
+import { goalContributionsForPeriod } from './goal-contributions';
 
 type BudgetSlot = {
   accountId: string;
@@ -205,7 +205,7 @@ export function budgetViewForPeriod(ledger: Ledger, period: BudgetPeriod, today:
     period,
     budgets: budgetsForPeriod(ledger, period, today),
     debtPayments: debtPaymentsForPeriod(ledger, period),
-    goalContributions: goalContributionsForPeriod(ledger, period),
+    goalContributions: goalContributionsForPeriod(ledger, period, today),
   };
 }
 

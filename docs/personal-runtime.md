@@ -317,9 +317,10 @@ or `nive accounts add-goal --account <id> --name <name> --currency <code> --targ
 --start-date YYYY-MM-DD --target-date YYYY-MM-DD`. Both commands require review. Use
 `--plan-out <file.json>` and `nive apply --plan <file.json>` to review an exported plan.
 Over MCP, `nive_record_valuation` accepts `valuation` with `accountId`, `date` and `valueMinor`.
+Pass the returned plan to `nive_apply_plan`. The review shows the expected previous value for
+that date or its absence. If the value changes before approval is applied, prepare a fresh plan.
 `nive_add_goal` accepts `goal` with `accountId`, `name`, `currency`, `targetMinor`, `startDate`
-and `targetDate`. Use the same request ID in a reviewed `record_valuation` or `add_goal` operation
-via `nive_apply_plan`.
+and `targetDate`. Use the same request ID in a reviewed `add_goal` operation via `nive_apply_plan`.
 
 Use `--goal <id>` on a transfer or set its `goalId` over MCP. Deposits into the goal account
 increase progress, and withdrawals decrease it. Progress counts tagged transfers from the start
@@ -369,8 +370,9 @@ nive apply --plan goal-plan.json
 Omit `--monthly-floor-minor` to export the recommendation. Over MCP, call
 `nive_propose_goal_contributions` with `currency` and a future `startMonth`, optionally adding
 `monthlyFloorMinor` as an exact minor-unit string. Review the estimate and pass its returned
-`plan` to `nive_apply_plan` for approval. If there is insufficient history, no surplus after
-the debt reserve, or no active goals needing funding, the estimate returns no plan.
+`plan` to `nive_apply_plan` for approval. Positive floors require income history, surplus after
+the debt reserve, and eligible goals needing funding. To pause approved contributions from a
+future month, select a floor of `0` and approve the replacement.
 
 The estimate includes up to three completed calendar months from the earliest qualifying
 movement in the window. It needs at least one month with recorded same-currency income.
@@ -379,19 +381,22 @@ scheduled monthly payment among the already approved debt plans effective from t
 start month onward, so a fixed floor can run alongside debt payoff. It assumes no new borrowing.
 
 The recommendation is capped by the available residual and the goals' monthly needs. A chosen
-floor can accelerate funding within the residual and outstanding goal balances. Allocation
-prioritizes earlier target dates and uses goal IDs to break ties. The estimate shows when the
-planned month-end contributions fall short of a goal's target date.
+floor can accelerate funding within the residual and outstanding goal balances. The reviewed
+schedule allocates each month among goals that have started by month-end. It prioritizes earlier
+target dates and uses goal IDs to break ties. The estimate shows projected target-date shortfalls.
 
 Approval checks the current cash-flow history, debt plans, goals and prior contribution
-revisions. Retrying the same approved plan uses its original receipt. A replacement starts
-prospectively, and a later debt plan change flags affected commitments for a new review from
-the month when the debt plan changes. The budget keeps the approved amounts visible for review.
+revisions. Retrying the same approved plan uses its original receipt. A replacement lists the
+effective months it supersedes and assumes that preserved installments before the replacement
+start are funded. A later debt plan change flags affected commitments for review from the month
+when the debt plan changes. The budget keeps the approved amounts visible for review.
 
 Budget lines show planned contributions in the periods containing their month-end due dates.
 Goal-tagged deposits appear on their booked dates. Remaining contributions account for deposits
 in the selected period. Cumulative progress through the period end includes deposits and
-withdrawals. Record a tagged transfer to fund a goal. Approval schedules amounts without moving
+withdrawals. Archiving a destination suspends upcoming installments. If installments end with
+an unfunded balance, the budget flags it for review. Record a tagged transfer to fund a goal.
+Approval schedules amounts without moving
 money, and these lines stay outside category budgets, carryover, shopping and the daily summary.
 
 ### Budgets and shopping lists

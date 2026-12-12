@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
 import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
+import { applyGoalContributions, goalContributionReview } from './goal-contributions';
 import { debtPlanProposal } from './debt-plan-schema';
 import { applyDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
 import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
@@ -29,7 +30,7 @@ import {
   type writeReference,
 } from './ledger';
 import { accountValuation, goalContributionProposal, savingsGoalInput } from './savings-goal-schema';
-import { addSavingsGoal, applyGoalContributions, goalContributionReview, recordValuation } from './savings-goals';
+import { addSavingsGoal, previousValuationMinor, recordValuation } from './savings-goals';
 import { applyShoppingOperation, shoppingOperations } from './shopping';
 
 export const financeOperations = {
@@ -45,7 +46,11 @@ export const financeOperations = {
     accountId: z.uuid(),
     profile: accountProfile.nullable(),
   }),
-  record_valuation: z.strictObject({ kind: z.literal('record_valuation'), valuation: accountValuation }),
+  record_valuation: z.strictObject({
+    kind: z.literal('record_valuation'),
+    valuation: accountValuation,
+    expectedPreviousMinor: accountValuation.shape.valueMinor.nullable().optional(),
+  }),
   add_goal: z.strictObject({ kind: z.literal('add_goal'), goal: savingsGoalInput, goalId: z.uuid().optional() }),
   add_transaction: z.strictObject({
     kind: z.literal('add_transaction'),
@@ -163,6 +168,16 @@ export function changePlanListing(plan: ChangePlan): string[] {
       return goalContributionReview(terms, estimate);
     }
 
+    if (operation.kind === 'record_valuation') {
+      const { valuation, expectedPreviousMinor } = operation;
+      const previous = expectedPreviousMinor === null ? 'none for this date' : expectedPreviousMinor;
+
+      return [
+        `${labels[operation.kind]} ${reviewLine(valuation)}`,
+        `Expected previous value (minor units): ${previous ?? 'review required'}`,
+      ];
+    }
+
     const { kind, ...details } = operation;
 
     return `${labels[kind]} ${reviewLine(details)}`;
@@ -252,10 +267,10 @@ function classifyMovementEdit(
   return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
 }
 
-export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: string) {
+export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: string, valuationIntent = false) {
   const existing = ledger.history?.find((entry) => entry.requestId === requestId);
 
-  if (existing && existing.digest !== digest) {
+  if (existing && existing.digest !== digest && !(valuationIntent && existing.valuationIntentDigest === digest)) {
     throw new Error('request_conflict');
   }
 
@@ -283,7 +298,10 @@ export async function applyFinanceOperation(
         reference: { accountId: operation.accountId },
       };
     case 'archive_account':
-      return { ledger: archiveAccount(ledger, operation.accountId), reference: { accountId: operation.accountId } };
+      return {
+        ledger: archiveAccount(ledger, operation.accountId, today),
+        reference: { accountId: operation.accountId },
+      };
     case 'set_account_profile':
       return {
         ledger: setAccountProfile(ledger, operation.accountId, operation.profile),
@@ -331,6 +349,10 @@ async function applyPlanningOperation(
 ) {
   switch (operation.kind) {
     case 'record_valuation':
+      if (operation.expectedPreviousMinor !== previousValuationMinor(ledger, operation.valuation)) {
+        throw new Error('valuation_stale');
+      }
+
       return {
         ledger: recordValuation(ledger, operation.valuation),
         reference: { accountId: operation.valuation.accountId },
@@ -401,8 +423,27 @@ export async function applyChangePlan(
     results.push(applied.reference);
   }
 
+  const [operation] = plan.operations;
+  let valuationIntentDigest: string | undefined;
+
+  if (plan.operations.length === 1 && operation.kind === 'record_valuation') {
+    const intentDigest = await changePlanDigest({
+      requestId: plan.requestId,
+      operations: [{ kind: operation.kind, valuation: operation.valuation }],
+    });
+
+    valuationIntentDigest = intentDigest;
+  }
+
+  const receipt = {
+    requestId: plan.requestId,
+    digest,
+    results,
+    ...(valuationIntentDigest && { valuationIntentDigest }),
+  };
+
   return {
-    ledger: { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
+    ledger: { ...updated, history: [...(updated.history ?? []), receipt] },
     results,
   };
 }

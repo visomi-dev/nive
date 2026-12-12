@@ -124,7 +124,7 @@ export const financeData = z.union([
 
 export const financeReply = z.union([
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
-  z.strictObject({ status: z.literal('approval_required'), summary: z.string() }),
+  z.strictObject({ status: z.literal('approval_required'), summary: z.string(), plan: changePlanSchema.optional() }),
   z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),
   z.strictObject({
     status: z.literal('needs_review'),

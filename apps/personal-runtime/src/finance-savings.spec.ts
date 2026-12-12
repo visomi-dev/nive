@@ -1,7 +1,15 @@
-import { addAccount, changePlanDigest, emptyLedger, parseLedger, type ChangePlan } from '@nive/finance';
+import {
+  addAccount,
+  changePlanDigest,
+  emptyLedger,
+  parseLedger,
+  recordValuation,
+  type ChangePlan,
+} from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
+import { reviewMcpChanges } from './bootstrap-mcp';
 import { formatFinanceResult, parseFinanceArgs } from './finance-cli';
 import { runFinanceTool } from './finance-mcp';
 import type { RuntimeCustody } from './vault-custody';
@@ -16,9 +24,8 @@ const requestId = '10000000-0000-4000-8000-000000000003';
 const parse = (...args: string[]) => parseFinanceArgs(args, () => requestId);
 const signal = new AbortController().signal;
 
-it('reviews valuation and goal writes and reads goal attribution through the runtime protocol', async () => {
+function savingsVault() {
   const savingsId = crypto.randomUUID();
-  const goalId = crypto.randomUUID();
   const head: MembershipHead = {
     ownerId: accountId,
     key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
@@ -43,6 +50,20 @@ it('reviews valuation and goal writes and reads goal attribution through the run
     stored = parseLedger(ledger);
   });
 
+  return {
+    head,
+    vault,
+    savingsId,
+    write,
+    correct: (valuation: Parameters<typeof recordValuation>[1]) => {
+      stored = recordValuation(stored, valuation);
+    },
+  };
+}
+
+it('reviews valuation and goal writes and reads goal attribution through the runtime protocol', async () => {
+  const { head, vault, savingsId, write } = savingsVault();
+  const goalId = crypto.randomUUID();
   const valuation = { accountId: savingsId, date: '2026-09-01', valueMinor: '500' };
   const goal = {
     accountId: savingsId,
@@ -52,7 +73,10 @@ it('reviews valuation and goal writes and reads goal attribution through the run
     targetDate: '2026-12-01',
     targetMinor: '1500',
   } as const;
-  const valued: ChangePlan = { requestId, operations: [{ kind: 'record_valuation', valuation }] };
+  const valued: ChangePlan = {
+    requestId,
+    operations: [{ kind: 'record_valuation', valuation, expectedPreviousMinor: null }],
+  };
   const created: ChangePlan = { requestId: crypto.randomUUID(), operations: [{ kind: 'add_goal', goalId, goal }] };
 
   const invoke = vi.fn<typeof callVault>().mockImplementation(async (_directory, command) => {
@@ -161,6 +185,85 @@ it('reviews valuation and goal writes and reads goal attribution through the run
     message: 'Invalid input for movement.goalId.',
   });
 });
+
+it.each([null, '0'])(
+  'binds the prior value %s in MCP review and checks exact retries before staleness',
+  async (expected) => {
+    const { head, vault, savingsId, write, correct } = savingsVault();
+    const valuation = { accountId: savingsId, date: '2026-09-01', valueMinor: '100' };
+
+    if (expected !== null) {
+      correct({ ...valuation, valueMinor: expected });
+    }
+
+    const invoke = vi.fn<typeof callVault>().mockImplementation(async (_directory, command) => {
+      if (command.kind === 'finance-write') {
+        return vault.change(head, { requestId: command.requestId, operations: [command.operation] });
+      }
+
+      if (command.kind === 'apply-plan' && !('batch' in command.plan)) {
+        const digest = await changePlanDigest(command.plan);
+
+        return vault.change(head, command.plan, digest);
+      }
+
+      throw new Error('Unexpected command');
+    });
+    const prepare = (id: string, value = valuation) =>
+      runFinanceTool('nive_record_valuation', { requestId: id, valuation: value }, '/synthetic', signal, invoke);
+    const prepared = await prepare(requestId);
+    const plan = {
+      requestId,
+      operations: [{ kind: 'record_valuation', valuation, expectedPreviousMinor: expected }],
+    } satisfies ChangePlan;
+
+    expect(prepared).toMatchObject({ status: 'approval_required', plan });
+
+    const client = {
+      getClientCapabilities: () => ({ elicitation: { form: {} } }),
+      elicitInput: vi.fn(async ({ message }: { message: string }) => {
+        expect(message).toContain(`Expected previous value (minor units): ${expected ?? 'none for this date'}`);
+
+        correct({ ...valuation, valueMinor: '200' });
+
+        return { action: 'accept' as const };
+      }),
+    };
+
+    await expect(
+      reviewMcpChanges({ plan }, client, '/synthetic', { requestId, signal }, invoke),
+    ).resolves.toMatchObject({
+      error: 'valuation_stale',
+    });
+
+    expect(client.elicitInput).toHaveBeenCalledTimes(1);
+    expect(write).not.toHaveBeenCalled();
+
+    const fresh = {
+      ...plan,
+      operations: [{ kind: 'record_valuation', valuation, expectedPreviousMinor: '200' }],
+    } satisfies ChangePlan;
+    const digest = await changePlanDigest(fresh);
+
+    await expect(vault.change(head, fresh, digest)).resolves.toMatchObject({ status: 'applied' });
+
+    correct({ ...valuation, valueMinor: '400' });
+
+    await expect(vault.change(head, fresh, digest)).resolves.toMatchObject({ status: 'applied' });
+
+    await expect(prepare(requestId)).resolves.toMatchObject({ status: 'applied' });
+
+    await expect(prepare(requestId, { ...valuation, valueMinor: '300' })).resolves.toMatchObject({
+      error: 'request_conflict',
+    });
+
+    await expect(vault.query({ query: 'accounts' })).resolves.toMatchObject({
+      data: { accounts: [expect.anything(), { savings: { valuations: [{ ...valuation, valueMinor: '400' }] } }] },
+    });
+
+    expect(write).toHaveBeenCalledTimes(1);
+  },
+);
 
 it('parses CLI valuation and goal commands and attaches or clears a goal on transfers', () => {
   const destination = crypto.randomUUID();

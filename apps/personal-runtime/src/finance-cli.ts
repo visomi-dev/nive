@@ -471,7 +471,7 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
     const batch = financeInput(importBatchInput, value);
     const prepared = await callVault(directory, { kind: 'prepare-import', batch }, signal);
 
-    if (!('plan' in prepared)) {
+    if (prepared.status !== 'prepared' || !('plan' in prepared)) {
       return prepared;
     }
 
@@ -500,17 +500,26 @@ async function runFinanceWrite(
   json: boolean,
   signal: AbortSignal,
 ): Promise<Result> {
-  if (planOut !== undefined) {
+  const [operation] = plan.operations;
+  const prepareValuation = plan.operations.length === 1 && operation.kind === 'record_valuation';
+
+  if (planOut !== undefined && !prepareValuation) {
     return exportPlan(planOut, serializeChangePlan(plan), changePlanSummary(plan));
   }
-
-  const [operation] = plan.operations;
 
   if (plan.operations.length === 1) {
     const result = await callVault(directory, { kind: 'finance-write', requestId: plan.requestId, operation }, signal);
 
     if (result.status !== 'approval_required') {
       return result;
+    }
+
+    if ('summary' in result && result.plan) {
+      if (planOut !== undefined) {
+        return exportPlan(planOut, serializeChangePlan(result.plan), result.summary);
+      }
+
+      return applyPlan(directory, result.plan, signal, json);
     }
   }
 

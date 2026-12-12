@@ -13,6 +13,7 @@ import {
   accountSavings,
   accountValuation,
   parseMoney,
+  previousValuationMinor,
   savingsGoalInput,
   type FinanceOperation,
   type Ledger,
@@ -107,7 +108,17 @@ export class AccountSavings {
       return;
     }
 
-    const saved = await this.save({ kind: 'record_valuation', valuation: parsed.data });
+    const ledger = this.store.ledger();
+
+    if (!ledger) {
+      return;
+    }
+
+    const saved = await this.save({
+      kind: 'record_valuation',
+      valuation: parsed.data,
+      expectedPreviousMinor: previousValuationMinor(ledger, parsed.data),
+    });
 
     if (saved) {
       this.valuation().reset({ date, value: '' });
@@ -182,7 +193,7 @@ export class AccountSavings {
     this.saved.set(null);
 
     try {
-      const result = await this.changes.save(operation, (ledger) => this.review(ledger, operation));
+      const result = await this.changes.save(operation, () => this.review(operation));
 
       this.saved.set(result ? operation.kind : null);
 
@@ -194,26 +205,20 @@ export class AccountSavings {
     }
   }
 
-  private review(ledger: Ledger, operation: Extract<FinanceOperation, { kind: 'record_valuation' | 'add_goal' }>) {
+  private review(operation: Extract<FinanceOperation, { kind: 'record_valuation' | 'add_goal' }>) {
     const confirmation = this.confirmation()!;
     const account = this.account();
     const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale);
     const date = (value: string) => formatLedgerDate(value, this.locale);
 
     if (operation.kind === 'record_valuation') {
-      const valuation = operation.valuation;
-      const previous = ledger.valuations?.find(
-        (entry) => entry.accountId === account.id && entry.date === valuation.date,
-      );
+      const { valuation, expectedPreviousMinor } = operation;
       const lines = [
         $localize`:@@personalValuationReview:${account.name}:account: · ${date(valuation.date)}:date: · ${money(valuation.valueMinor)}:value:`,
+        expectedPreviousMinor == null
+          ? $localize`:@@personalValuationFirstForDate:There is no saved value for this date.`
+          : $localize`:@@personalValuationReplace:Replaces the previous value of ${money(expectedPreviousMinor)}:value: for this date.`,
       ];
-
-      if (previous) {
-        lines.push(
-          $localize`:@@personalValuationReplace:Replaces the previous value of ${money(previous.valueMinor)}:value: for this date.`,
-        );
-      }
 
       return confirmation.request({
         title: $localize`:@@personalValuationReviewTitle:Save this account value?`,
