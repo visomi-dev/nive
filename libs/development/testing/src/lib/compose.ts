@@ -191,6 +191,8 @@ export function runTestCompose(
   validateTestCompose(owner);
   const { ports } = resolvePorts();
   const port = owner.app === 'web-api' ? ports.e2eApi : ports.e2eGateway;
+  const down = args[0] === 'down';
+  const commandTimeout = args[0] === 'build' ? 600_000 : 300_000;
 
   return execute(
     testEngine(owner.provider),
@@ -209,8 +211,9 @@ export function runTestCompose(
     {
       cwd: workspaceRoot,
       signal,
-      // Match the HTTP readiness window for cold builds; keep routine Compose commands bounded.
-      timeout: args[0] === 'build' ? 600000 : 300000,
+      // Leave time for engine fallback within the auth fixture's shutdown window.
+      timeout: down ? 15_000 : commandTimeout,
+      ...(down ? { killSignal: 'SIGKILL' } : {}),
       maxBuffer: 10 * 1024 * 1024,
       env: {
         ...process.env,
