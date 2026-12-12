@@ -58,8 +58,6 @@ async function stop(exitCode: number): Promise<void> {
   }
 
   stopping = true;
-  process.off('SIGINT', onSignal);
-  process.off('SIGTERM', onSignal);
   const deadline = setTimeout(() => {
     observability.event('runtime.failed', 'shutdown_timeout');
     process.exit(1);
@@ -120,8 +118,9 @@ function onSignal(): void {
   void stop(0);
 }
 
-process.once('SIGINT', onSignal);
-process.once('SIGTERM', onSignal);
+// Keep the handlers active while shutdown drains connections and flushes telemetry.
+process.on('SIGINT', onSignal);
+process.on('SIGTERM', onSignal);
 server.once('error', () => void stop(1));
 
 const host = process.env.HOST ?? 'localhost';

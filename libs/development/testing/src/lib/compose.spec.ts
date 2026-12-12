@@ -250,7 +250,11 @@ describe('test Compose command ownership', () => {
     expect(execFile).toHaveBeenCalledWith(
       'podman',
       expect.arrayContaining(['compose', '-p', owner.project, 'down', '--volumes']),
-      expect.objectContaining({ env: expect.objectContaining({ PODMAN_COMPOSE_PROVIDER: 'podman-compose' }) }),
+      expect.objectContaining({
+        env: expect.objectContaining({ PODMAN_COMPOSE_PROVIDER: 'podman-compose' }),
+        timeout: 15_000,
+        killSignal: 'SIGKILL',
+      }),
       expect.any(Function),
     );
   });

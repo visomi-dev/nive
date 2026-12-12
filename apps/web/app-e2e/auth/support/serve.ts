@@ -39,7 +39,7 @@ function forwardGatewayOutput(source: Readable, destination: Writable, capture: 
   });
 }
 
-async function stopGateway(child: ChildProcess, closed: Promise<void>): Promise<boolean> {
+async function stopGateway(child: ChildProcess, closed: Promise<boolean>): Promise<boolean> {
   const deadline = new AbortController();
 
   try {
@@ -48,13 +48,13 @@ async function stopGateway(child: ChildProcess, closed: Promise<void>): Promise<
     }
 
     // Leave time to stop Compose within Playwright's 60-second grace period.
-    const stopped = await Promise.race([closed.then(() => true), delay(20_000, false, { signal: deadline.signal })]);
+    const cleanExit = await Promise.race([closed, delay(10_000, undefined, { signal: deadline.signal })]);
 
-    if (!stopped) {
+    if (cleanExit === undefined) {
       child.kill('SIGKILL');
     }
 
-    return stopped;
+    return cleanExit === true;
   } finally {
     deadline.abort();
     child.stdout?.destroy();
@@ -73,7 +73,7 @@ async function serve(): Promise<void> {
   const { ports } = resolvePorts();
   let postgres: Awaited<ReturnType<typeof testPostgres>> | undefined;
   let child: ChildProcess | undefined;
-  let childClosed: Promise<void> | undefined;
+  let childClosed: Promise<boolean> | undefined;
   let smtp: SMTPServer | undefined;
   let otlp: Server | undefined;
   const captures: FileHandle[] = [];
@@ -254,9 +254,9 @@ async function serve(): Promise<void> {
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
       },
     });
-    childClosed = new Promise<void>((resolve) => {
+    childClosed = new Promise<boolean>((resolve) => {
       child!.once('error', noop);
-      child!.once('close', () => resolve());
+      child!.once('close', (code, terminationSignal) => resolve(code === 0 && terminationSignal === null));
     });
     const captureFailed = () => {
       process.stderr.write('isolated_auth_gateway_capture_failed\n');
