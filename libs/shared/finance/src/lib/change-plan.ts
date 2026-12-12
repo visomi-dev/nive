@@ -7,6 +7,7 @@ import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './d
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
   accountInput,
+  accountProfile,
   addAccount,
   archiveAccount,
   carryoverProposal,
@@ -20,6 +21,7 @@ import {
   postMovement,
   renameAccount,
   setBudget,
+  setAccountProfile,
   voidMovement,
   type Ledger,
   type writeReference,
@@ -34,6 +36,11 @@ export const financeOperations = {
   }),
   rename_account: z.strictObject({ kind: z.literal('rename_account'), accountId: z.uuid(), name: ledgerLabel }),
   archive_account: z.strictObject({ kind: z.literal('archive_account'), accountId: z.uuid() }),
+  set_account_profile: z.strictObject({
+    kind: z.literal('set_account_profile'),
+    accountId: z.uuid(),
+    profile: accountProfile.nullable(),
+  }),
   add_transaction: z.strictObject({
     kind: z.literal('add_transaction'),
     movementId: z.uuid().optional(),
@@ -60,6 +67,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.add_account,
   financeOperations.rename_account,
   financeOperations.archive_account,
+  financeOperations.set_account_profile,
   financeOperations.add_transaction,
   financeOperations.edit_transaction,
   financeOperations.categorize_transaction,
@@ -94,6 +102,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   add_account: 'Add account',
   rename_account: 'Rename account',
   archive_account: 'Archive account',
+  set_account_profile: 'Set account profile',
   add_transaction: 'Add transaction',
   edit_transaction: 'Edit transaction',
   categorize_transaction: 'Categorize transaction',
@@ -175,7 +184,10 @@ export function classifyFinanceChange(
   }
 
   switch (operation.kind) {
+    case 'add_account':
+      return operation.account.profile ? 'sensitive' : 'daily';
     case 'archive_account':
+    case 'set_account_profile':
     case 'void_transaction':
     case 'apply_carryover':
       return 'sensitive';
@@ -230,6 +242,11 @@ export async function applyFinanceOperation(
       };
     case 'archive_account':
       return { ledger: archiveAccount(ledger, operation.accountId), reference: { accountId: operation.accountId } };
+    case 'set_account_profile':
+      return {
+        ledger: setAccountProfile(ledger, operation.accountId, operation.profile),
+        reference: { accountId: operation.accountId },
+      };
     case 'add_transaction': {
       const movementId = operation.movementId ?? newId();
 

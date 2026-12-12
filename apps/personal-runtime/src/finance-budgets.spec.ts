@@ -34,7 +34,7 @@ it('reads an expense-only historical budget period through the CLI and MCP', asy
     'Books',
   );
 
-  vi.spyOn(vault, 'read').mockResolvedValue(ledger);
+  vi.spyOn(vault, 'readObject').mockResolvedValue({ value: ledger, revision: 1 });
   const month = '2024-03';
   const query = { query: 'budgets', month } as const;
   const reply = await vault.query(query);

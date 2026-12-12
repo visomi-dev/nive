@@ -121,7 +121,9 @@
       <p appUI role="status" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>
     }
 
-    @if (vaultNotice() || workspace.notice(); as notice) {
+    @if (store.upgradeRequired()) {
+      <p appUI role="alert">{{ ledgerUpgradeMessage() }}</p>
+    } @else if (vaultNotice() || workspace.notice(); as notice) {
       <p appUI role="alert">{{ notice }}</p>
     }
   </section>

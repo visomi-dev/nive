@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { addAccount, emptyLedger } from '@nive/finance';
+import { addAccount, emptyLedger, LedgerUpgradeRequired } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { personalLedgerObjectId } from '../../db/vault-contracts';
@@ -53,6 +53,9 @@ function setup() {
     workspace,
     readObject,
     saveObject,
+    replacePayload: (payload: unknown, revision: number) => {
+      stored = { text: JSON.stringify(payload), revision };
+    },
     replace: (name: string) => {
       stored = {
         text: JSON.stringify(addAccount(emptyLedger(), crypto.randomUUID(), { ...account, name })),
@@ -62,6 +65,61 @@ function setup() {
     syncHint: () => object.set(stored),
   };
 }
+
+it('keeps the legacy revision on read and writes v2 for an ordinary edit', async () => {
+  const { store, saveObject, replacePayload } = setup();
+
+  replacePayload({ version: 1, accounts: [], movements: [] }, 4);
+
+  await store.open();
+
+  await expect(store.runtimeSnapshot()).resolves.toEqual({ ledger: emptyLedger(), revision: 4 });
+
+  expect(saveObject).not.toHaveBeenCalled();
+
+  await store.update(add);
+
+  expect(saveObject).toHaveBeenCalledWith(JSON.stringify(add(emptyLedger())), 4, expect.any(Function));
+  expect(store.revision()).toBe(5);
+});
+
+it('rejects a write reviewed against v1 after a v2 revision syncs', async () => {
+  const { store, saveObject, replacePayload } = setup();
+
+  replacePayload({ version: 1, accounts: [], movements: [] }, 4);
+
+  await store.open();
+
+  const revision = store.revision();
+  const updated = addAccount(emptyLedger(), crypto.randomUUID(), { ...account, profile: { kind: 'savings' } });
+
+  replacePayload(updated, 5);
+
+  await expect(store.update(add, () => true, revision)).rejects.toMatchObject({ code: 'revision-conflict' });
+
+  expect(saveObject).not.toHaveBeenCalled();
+  expect(store.ledger()).toEqual(updated);
+});
+
+it('reports an unsupported payload separately from malformed data and refuses to write either', async () => {
+  const { store, replacePayload, syncHint, saveObject } = setup();
+
+  replacePayload({ version: 3, syntheticField: [] }, 5);
+
+  await expect(store.open()).rejects.toBeInstanceOf(LedgerUpgradeRequired);
+
+  expect(store.upgradeRequired()).toBe(true);
+  expect(store.ledger()).toBeNull();
+
+  await expect(store.update(add)).rejects.toBeInstanceOf(LedgerUpgradeRequired);
+
+  replacePayload({ version: 2, accounts: null }, 6);
+  syncHint();
+
+  expect(store.upgradeRequired()).toBe(false);
+  expect(() => store.requireReady()).toThrow(expect.objectContaining({ code: 'corrupt' }));
+  expect(saveObject).not.toHaveBeenCalled();
+});
 
 it('detects and opens the shared vault, creates the ledger on the first update, and reopens it', async () => {
   const { store, workspace, readObject, saveObject } = setup();

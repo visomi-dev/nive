@@ -1,12 +1,20 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import {
+  accountProfile,
   addAccount,
+  editMovement,
   emptyLedger,
   formatMoney,
   parseMoney,
+  parseLedger,
   postMovement,
+  renameAccount,
+  setBudget,
   summarize,
+  LedgerUpgradeRequired,
+  type AccountProfile,
   type MovementInput,
 } from './ledger';
 
@@ -26,6 +34,70 @@ const movement = {
 } satisfies MovementInput;
 
 describe('personal ledger', () => {
+  it('upgrades a strict v1 snapshot while preserving its existing records and replay evidence', () => {
+    const digest = '1'.repeat(64);
+    const finalPlanDigest = '2'.repeat(64);
+    const account = addAccount(emptyLedger(), first, opening);
+    const posted = postMovement(account, movementId, movement, 'Books');
+    const revised = editMovement(posted, movementId, { note: 'Synthetic correction' });
+    const ledger = setBudget(revised, {
+      accountId: first,
+      category: 'Books',
+      month: '2024-01',
+      limitMinor: '52',
+      basisMonths: [],
+    });
+    const budget = { kind: 'monthly', start: '2024-01-01', end: '2024-01-31' };
+    const legacy = {
+      ...ledger,
+      version: 1,
+      bootstrapDigest: digest,
+      history: [{ requestId: second, digest, results: [{ movementId }] }],
+      carryovers: [
+        {
+          accountId: first,
+          accountName: opening.name,
+          currency: opening.currency,
+          category: 'Books',
+          plannedMinor: '52',
+          spentMinor: '0',
+          carryoverMinor: '0',
+          availableMinor: '52',
+          digest,
+          source: budget,
+          destination: { ...budget, start: '2024-02-01', end: '2024-02-29' },
+        },
+      ],
+      imports: [
+        {
+          id: third,
+          digest,
+          finalPlanDigest,
+          rowOutcomes: [
+            { sourceIdentity: { kind: 'file', digest, position: { row: 1 } }, outcome: 'link', movementId },
+          ],
+        },
+      ],
+    };
+    const read = parseLedger(JSON.parse(JSON.stringify(legacy)));
+
+    expect(read).toEqual({ ...legacy, version: 2 });
+
+    const written = renameAccount(read, first, 'Renamed account');
+    const reopened = parseLedger(JSON.parse(JSON.stringify(written)));
+
+    expect(reopened).toEqual({ ...legacy, version: 2, accounts: [{ ...legacy.accounts[0], name: 'Renamed account' }] });
+    const oldVersionGate = z.object({ version: z.literal(1) });
+
+    expect(oldVersionGate.safeParse(legacy).success).toBe(true);
+    expect(oldVersionGate.safeParse(reopened).success).toBe(false);
+    expect(() => parseLedger({ ...legacy, version: 3 })).toThrow(LedgerUpgradeRequired);
+    expect(() => parseLedger({ ...legacy, version: '3' })).toThrow(z.ZodError);
+    expect(() =>
+      parseLedger({ ...legacy, accounts: [{ ...legacy.accounts[0], profile: { kind: 'savings' } }] }),
+    ).toThrow();
+  });
+
   it('parses and formats exact amounts with currency precision', () => {
     expect(parseMoney('90071992547409.93', 'MXN')).toBe('9007199254740993');
     expect(formatMoney('-9007199254740993', 'MXN')).toBe('-90071992547409.93');
@@ -74,5 +146,56 @@ describe('personal ledger', () => {
     expect(postMovement(ledger, movementId, movement, ' Books ')).toBe(ledger);
     expect(() => postMovement(ledger, movementId, { ...movement, amountMinor: '25' })).toThrow('movement_conflict');
     expect(ledger.movements).toHaveLength(1);
+  });
+});
+
+describe('account profile validation', () => {
+  const installment = { totalMinor: '10000', months: 3, installmentMinor: '3333', firstDueMonth: '2027-01' };
+  const card = {
+    kind: 'debt',
+    subtype: 'credit_card',
+    annualRateBps: 0,
+    minimumPaymentMinor: '1000',
+    paymentDay: 31,
+    statementCutDay: 1,
+    installments: [installment],
+  } satisfies AccountProfile;
+  const loan = {
+    kind: 'debt',
+    subtype: 'fixed_loan',
+    annualRateBps: 1145,
+    fixedPaymentMinor: '900',
+    paymentDay: 28,
+    termMonths: 12,
+  } satisfies AccountProfile;
+
+  it.each([card, { ...card, minimumPaymentMinor: '0' }, loan, { kind: 'savings' }, { kind: 'investment' }])(
+    'accepts each supported profile',
+    (profile) => {
+      expect(accountProfile.parse(profile)).toEqual(profile);
+    },
+  );
+
+  it.each([
+    { ...card, annualRateBps: -1 },
+    { ...card, annualRateBps: 50.5 },
+    { ...card, statementCutDay: 32 },
+    { ...card, paymentDay: 0 },
+    { ...card, minimumPaymentMinor: '-1' },
+    { ...card, fixedPaymentMinor: '100' },
+    { ...loan, installments: [] },
+    { ...loan, termMonths: 0 },
+    { kind: 'savings', goal: '123' },
+    { kind: 'investment', currentValue: '40000' },
+    ...[
+      { firstDueMonth: '2027-13' },
+      { firstDueMonth: '0000-12' },
+      { months: 1 },
+      { totalMinor: '6666' },
+      { totalMinor: '10002' },
+      { installmentMinor: 'no amount' },
+    ].map((fields) => ({ ...card, installments: [{ ...installment, ...fields }] })),
+  ])('rejects invalid terms, installments and additional profile fields', (profile) => {
+    expect(accountProfile.safeParse(profile).success).toBe(false);
   });
 });

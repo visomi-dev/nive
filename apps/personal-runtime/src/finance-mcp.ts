@@ -32,13 +32,13 @@ const write = (requestId: string, operation: FinanceOperation): VaultCommand => 
 const tools = new Map(
   Object.entries({
     nive_list_accounts: financeTool(
-      'List vault accounts and balances. Supply asOf (YYYY-MM-DD) to calculate balances through that date.',
+      'List vault accounts, their profiles when present, and balances. Supply asOf (YYYY-MM-DD) to calculate balances through that date.',
       z.strictObject({ asOf: z.iso.date().optional() }),
       true,
       ({ asOf }) => ({ kind: 'finance-read', read: { query: 'accounts', asOf } }),
     ),
     nive_add_account: financeTool(
-      'Add one account to the unlocked vault. Use a UUID requestId and reuse it with the same input on retry. Amounts are exact minor-unit strings.',
+      'Add one account to the unlocked vault. Accounts with a profile require approval through nive_apply_plan. Use a UUID requestId and reuse it with the same input on retry. Amounts are exact minor-unit strings.',
       financeOperations.add_account.omit({ kind: true, accountId: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, account }) => write(requestId, { kind: 'add_account', account }),

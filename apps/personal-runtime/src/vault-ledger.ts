@@ -22,6 +22,7 @@ import {
   summarize,
   emptyLedger,
   ledgerSchema,
+  parseLedger,
   personalLedgerObjectId,
   type BootstrapPlan,
   type ChangePlan,
@@ -171,7 +172,7 @@ export class VaultLedger {
   async read(): Promise<Ledger | undefined> {
     const saved = await this.readObject();
 
-    return saved && ledgerSchema.parse(saved.value);
+    return saved && parseLedger(saved.value);
   }
 
   async readObject(): Promise<{ revision: number; value: unknown } | undefined> {
@@ -203,25 +204,25 @@ export class VaultLedger {
     const current = await this.storage.unit(this.id, personalLedgerObjectId);
 
     if (!current) {
-      await this.write(head, emptyLedger());
+      await this.writeObject(head, emptyLedger(), 0);
     }
   }
 
   async bootstrap(head: MembershipHead, plan: BootstrapPlan, digest: string) {
-    const before = await this.requireLedger();
-    const updated = await applyBootstrap(before, plan, digest, () => crypto.randomUUID());
+    const { ledger, revision } = await this.readPersonalSnapshot();
+    const updated = await applyBootstrap(ledger, plan, digest, () => crypto.randomUUID());
 
-    if (updated === before) {
+    if (updated === ledger) {
       return 'already_applied';
     }
 
-    await this.write(head, updated);
+    await this.writeObject(head, updated, revision);
 
     return 'applied';
   }
 
   async query(query: FinanceQuery) {
-    const ledger = await this.requireLedger();
+    const { ledger } = await this.readPersonalSnapshot();
 
     switch (query.query) {
       case 'accounts': {
@@ -293,7 +294,7 @@ export class VaultLedger {
   }
 
   async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string) {
-    const ledger = await this.requireLedger();
+    const { ledger, revision } = await this.readPersonalSnapshot();
     const digest = await changePlanDigest(plan);
 
     if (approvedDigest !== undefined && digest !== approvedDigest) {
@@ -315,13 +316,13 @@ export class VaultLedger {
 
     const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);
 
-    await this.write(head, applied.ledger);
+    await this.writeObject(head, applied.ledger, revision);
 
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
 
   async prepareImport(head: MembershipHead, batch: RuntimeImportBatch) {
-    const snapshot = await this.readImportSnapshot();
+    const snapshot = await this.readPersonalSnapshot();
     const prepared = await prepareVaultImport(snapshot, batch);
 
     if (prepared.status !== 'already_applied') {
@@ -347,7 +348,7 @@ export class VaultLedger {
     const finalPlanDigest = await (selections && Object.keys(selections).length
       ? runtimeImportPlanDigest(plan)
       : digest);
-    const { ledger, revision } = await this.readImportSnapshot();
+    const { ledger, revision } = await this.readPersonalSnapshot();
     const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
 
     if (receipt) {
@@ -409,7 +410,8 @@ export class VaultLedger {
 
     const binding = { ...custody.binding, key: head.key };
     const current = () => signal.throwIfAborted();
-    const plaintext = new TextEncoder().encode(JSON.stringify(ledger));
+    const valueToWrite = objectId === personalLedgerObjectId ? parseLedger(ledger) : ledger;
+    const plaintext = new TextEncoder().encode(JSON.stringify(valueToWrite));
 
     try {
       current();
@@ -446,11 +448,11 @@ export class VaultLedger {
     }
   }
 
-  private async readImportSnapshot(): Promise<ImportSnapshot> {
+  private async readPersonalSnapshot(): Promise<ImportSnapshot> {
     const saved = await this.readObject();
 
     if (saved) {
-      return { ledger: ledgerSchema.parse(saved.value), revision: saved.revision };
+      return { ledger: parseLedger(saved.value), revision: saved.revision };
     }
 
     const envelope = await this.storage.unit(this.id, this.objectId);
@@ -460,22 +462,6 @@ export class VaultLedger {
     }
 
     return { ledger: emptyLedger(), revision: 0 };
-  }
-
-  private async requireLedger() {
-    const ledger = await this.read();
-
-    if (ledger) {
-      return ledger;
-    }
-
-    const saved = await this.storage.unit(this.id, personalLedgerObjectId);
-
-    if (saved) {
-      throw new Error('ledger_missing');
-    }
-
-    return emptyLedger();
   }
 
   private async reconcilePending(operationId: string) {
@@ -521,9 +507,5 @@ export class VaultLedger {
 
       await this.replica.resolve(operationId, null);
     }
-  }
-
-  private async write(head: MembershipHead, ledger: Ledger) {
-    return this.writeObject(head, ledger);
   }
 }

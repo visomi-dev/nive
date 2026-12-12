@@ -3934,6 +3934,194 @@
         <source>The vault changed. Review the rows again before saving.</source>
         <target>La bóveda cambió. Vuelve a revisar las filas antes de guardar.</target>
       </trans-unit>
+      <trans-unit id="personalAccountType" datatype="html">
+        <source>Account type</source>
+        <target>Tipo de cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalDebtTerms" datatype="html">
+        <source>Debt terms</source>
+        <target>Condiciones de la deuda</target>
+      </trans-unit>
+      <trans-unit id="personalCardInstallments" datatype="html">
+        <source>Interest-free installments (MSI)</source>
+        <target>Meses sin intereses (MSI)</target>
+      </trans-unit>
+      <trans-unit id="personalCardInstallmentsHelp" datatype="html">
+        <source> The card balance already includes these purchases. Enter their payment schedules here. </source>
+        <target>El saldo de la tarjeta ya incluye estas compras. Registra aquí su calendario de pagos.</target>
+      </trans-unit>
+      <trans-unit id="personalInstallmentPurchase" datatype="html">
+        <source>Purchase <x id="INTERPOLATION" equiv-text="{{ number + 1 }}"/></source>
+        <target>Compra <x id="INTERPOLATION" equiv-text="{{ number + 1 }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalRemoveInstallment" datatype="html">
+        <source> Remove purchase <x id="INTERPOLATION" equiv-text="{{ number + 1 }}"/> </source>
+        <target> Quitar compra <x id="INTERPOLATION" equiv-text="{{ number + 1 }}"/> </target>
+      </trans-unit>
+      <trans-unit id="personalAddInstallment" datatype="html">
+        <source> Add installment purchase </source>
+        <target> Agregar compra a meses </target>
+      </trans-unit>
+      <trans-unit id="personalStandardAccount" datatype="html">
+        <source>Standard account</source>
+        <target>Cuenta estándar</target>
+      </trans-unit>
+      <trans-unit id="personalCreditCard" datatype="html">
+        <source>Credit card</source>
+        <target>Tarjeta de crédito</target>
+      </trans-unit>
+      <trans-unit id="personalFixedLoan" datatype="html">
+        <source>Fixed-payment loan</source>
+        <target>Préstamo de pago fijo</target>
+      </trans-unit>
+      <trans-unit id="personalSavingsAccount" datatype="html">
+        <source>Savings</source>
+        <target>Ahorro</target>
+      </trans-unit>
+      <trans-unit id="personalInvestmentAccount" datatype="html">
+        <source>Investment</source>
+        <target>Inversión</target>
+      </trans-unit>
+      <trans-unit id="personalAnnualRate" datatype="html">
+        <source>Annual rate (%)</source>
+        <target>Tasa anual (%)</target>
+      </trans-unit>
+      <trans-unit id="personalAnnualRateHelp" datatype="html">
+        <source>Used only for payoff estimates.</source>
+        <target>Se usa solo para estimar la liquidación de la deuda.</target>
+      </trans-unit>
+      <trans-unit id="personalMinimumPayment" datatype="html">
+        <source>Minimum monthly payment</source>
+        <target>Pago mínimo mensual</target>
+      </trans-unit>
+      <trans-unit id="personalFixedPayment" datatype="html">
+        <source>Fixed monthly payment</source>
+        <target>Pago fijo mensual</target>
+      </trans-unit>
+      <trans-unit id="personalPaymentDay" datatype="html">
+        <source>Payment day of month</source>
+        <target>Día de pago del mes</target>
+      </trans-unit>
+      <trans-unit id="personalStatementDay" datatype="html">
+        <source>Statement cut day of month</source>
+        <target>Día de corte del mes</target>
+      </trans-unit>
+      <trans-unit id="personalLoanTerm" datatype="html">
+        <source>Loan term in months (optional)</source>
+        <target>Plazo del préstamo en meses (opcional)</target>
+      </trans-unit>
+      <trans-unit id="personalInstallmentTotal" datatype="html">
+        <source>Purchase total</source>
+        <target>Total de la compra</target>
+      </trans-unit>
+      <trans-unit id="personalInstallmentMonths" datatype="html">
+        <source>Number of months</source>
+        <target>Número de meses</target>
+      </trans-unit>
+      <trans-unit id="personalInstallmentAmount" datatype="html">
+        <source>Amount per installment</source>
+        <target>Importe de cada mensualidad</target>
+      </trans-unit>
+      <trans-unit id="personalFirstDueMonth" datatype="html">
+        <source>First due month (YYYY-MM)</source>
+        <target>Mes del primer pago (AAAA-MM)</target>
+      </trans-unit>
+      <trans-unit id="personalInstallmentScheduleInvalid" datatype="html">
+        <source>Check the installment amount and number of months against the purchase total.</source>
+        <target>Verifica el importe de la mensualidad y el número de meses con el total de la compra.</target>
+      </trans-unit>
+      <trans-unit id="personalAnnualRateInvalid" datatype="html">
+        <source>Enter a nonnegative percentage with up to two decimal places.</source>
+        <target>Ingresa un porcentaje mayor o igual a cero con hasta dos decimales.</target>
+      </trans-unit>
+      <trans-unit id="personalMonthDayInvalid" datatype="html">
+        <source>Enter a day from 1 to 31.</source>
+        <target>Ingresa un día del 1 al 31.</target>
+      </trans-unit>
+      <trans-unit id="personalLoanTermInvalid" datatype="html">
+        <source>Enter a whole number of months greater than zero.</source>
+        <target>Ingresa un número entero de meses mayor que cero.</target>
+      </trans-unit>
+      <trans-unit id="personalInstallmentMonthsInvalid" datatype="html">
+        <source>Enter at least two whole months.</source>
+        <target>Ingresa al menos dos meses completos.</target>
+      </trans-unit>
+      <trans-unit id="personalFirstDueMonthInvalid" datatype="html">
+        <source>Enter a valid month in YYYY-MM format.</source>
+        <target>Ingresa un mes válido con el formato AAAA-MM.</target>
+      </trans-unit>
+      <trans-unit id="personalPositiveDebtAmount" datatype="html">
+        <source>Enter a positive amount for this currency.</source>
+        <target>Ingresa un importe positivo para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalRecordedOwed" datatype="html">
+        <source>· Amount owed <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}"/></source>
+        <target> · Monto adeudado <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalEditAccountType" datatype="html">
+        <source> Edit account type </source>
+        <target> Editar tipo de cuenta </target>
+      </trans-unit>
+      <trans-unit id="personalProfileSave" datatype="html">
+        <source>Save account type</source>
+        <target> Guardar tipo de cuenta </target>
+      </trans-unit>
+      <trans-unit id="personalDebtOpeningHelp" datatype="html">
+        <source>Enter a negative opening amount for debt you already owe.</source>
+        <target>Ingresa un importe inicial negativo para la deuda que ya tienes.</target>
+      </trans-unit>
+      <trans-unit id="personalProfileEditLabel" datatype="html">
+        <source>Edit account type for <x id="account" equiv-text="name"/></source>
+        <target>Editar tipo de cuenta de <x id="account" equiv-text="name"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewAccount" datatype="html">
+        <source><x id="account" equiv-text="account.name"/> · <x id="type" equiv-text="type"/> · <x id="balance" equiv-text="balance"/></source>
+        <target><x id="account" equiv-text="account.name"/> · <x id="type" equiv-text="type"/> · <x id="balance" equiv-text="balance"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileRemoveSchedules" datatype="html">
+        <source>This change removes the saved installment schedules.</source>
+        <target>Este cambio elimina los calendarios de pago guardados.</target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewRate" datatype="html">
+        <source>Annual rate for estimates <x id="rate" equiv-text="rate"/>% · Payment day <x id="day" equiv-text="profile.paymentDay"/></source>
+        <target>Tasa anual para estimaciones <x id="rate" equiv-text="rate"/>% · Día de pago <x id="day" equiv-text="profile.paymentDay"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewFixed" datatype="html">
+        <source>Fixed monthly payment <x id="payment" equiv-text="payment"/></source>
+        <target>Pago fijo mensual <x id="payment" equiv-text="payment"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewTerm" datatype="html">
+        <source>Loan term in months <x id="months" equiv-text="profile.termMonths"/></source>
+        <target>Plazo del préstamo en meses <x id="months" equiv-text="profile.termMonths"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewMinimum" datatype="html">
+        <source>Minimum monthly payment <x id="payment" equiv-text="payment"/> · Statement cut day <x id="day" equiv-text="profile.statementCutDay"/></source>
+        <target>Pago mínimo mensual <x id="payment" equiv-text="payment"/> · Día de corte <x id="day" equiv-text="profile.statementCutDay"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewInstallment" datatype="html">
+        <source>Purchase <x id="total" equiv-text="total"/> · <x id="months" equiv-text="entry.months"/> months · <x id="amount" equiv-text="installment"/> per installment · First due <x id="date" equiv-text="month"/></source>
+        <target>Compra de <x id="total" equiv-text="total"/> · <x id="months" equiv-text="entry.months"/> meses · <x id="amount" equiv-text="installment"/> por mensualidad · Primer pago en <x id="date" equiv-text="month"/></target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewTitle" datatype="html">
+        <source>Save account type and terms?</source>
+        <target>¿Guardar el tipo de cuenta y sus condiciones?</target>
+      </trans-unit>
+      <trans-unit id="personalProfileAddTitle" datatype="html">
+        <source>Add this account?</source>
+        <target>¿Agregar esta cuenta?</target>
+      </trans-unit>
+      <trans-unit id="personalProfileReviewHelp" datatype="html">
+        <source>The recorded balance stays the same.</source>
+        <target>El saldo registrado se conserva.</target>
+      </trans-unit>
+      <trans-unit id="personalLedgerUpgradeRequired" datatype="html">
+        <source>This Personal ledger version requires an update. Update the Nive web app and runtime together.</source>
+        <target>Esta versión del registro personal requiere una actualización. Actualiza la aplicación web de Nive y el entorno de ejecución al mismo tiempo.</target>
+      </trans-unit>
+      <trans-unit id="personalMinimumPaymentInvalid" datatype="html">
+        <source>Enter zero or a positive amount for this currency.</source>
+        <target>Ingresa cero o un importe positivo para esta moneda.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

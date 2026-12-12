@@ -7,7 +7,7 @@ import {
   postMovement,
   setBudget,
   voidMovement,
-  type Ledger,
+  parseLedger,
 } from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
@@ -52,12 +52,10 @@ it('routes shopping through CLI and MCP and writes one backdated expense on retr
     basisMonths: [],
   });
 
-  vi.spyOn(vault, 'read').mockImplementation(async () => ledger);
-  const write = vi
-    .spyOn(vault as unknown as { write: (head: MembershipHead, ledger: Ledger) => Promise<void> }, 'write')
-    .mockImplementation(async (_head, updated) => {
-      ledger = updated;
-    });
+  vi.spyOn(vault, 'readObject').mockImplementation(async () => ({ value: ledger, revision: 1 }));
+  const write = vi.spyOn(vault, 'writeObject').mockImplementation(async (_head, updated) => {
+    ledger = parseLedger(updated);
+  });
   const invoke = vi.fn<typeof callVault>().mockImplementation(async (_directory, command) => {
     if (command.kind === 'finance-read') {
       return vault.query(command.read);

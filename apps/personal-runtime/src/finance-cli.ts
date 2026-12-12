@@ -9,7 +9,9 @@ import {
   period,
   safeTerminalText,
   serializeChangePlan,
+  type AccountProfile,
   type ChangePlan,
+  type Currency,
   type DailySummary,
 } from '@nive/finance';
 import { z } from 'zod';
@@ -337,14 +339,38 @@ export function formatFinanceResult(result: Result, json: boolean): string {
   return formatFinanceData(result.data);
 }
 
+function formatAccountProfile(profile: AccountProfile, currency: Currency): string[] {
+  if (profile.kind !== 'debt') {
+    return [profile.kind === 'savings' ? '  Savings' : '  Investment'];
+  }
+
+  const rate = `${Math.floor(profile.annualRateBps / 100)}.${String(profile.annualRateBps % 100).padStart(2, '0')}%`;
+  const money = (minor: string) => `${currency} ${formatMoney(minor, currency)}`;
+  const common = `payment day ${profile.paymentDay} · annual estimate rate ${rate}`;
+
+  if (profile.subtype === 'fixed_loan') {
+    const term = profile.termMonths === undefined ? '' : ` · term in months ${profile.termMonths}`;
+
+    return [`  Fixed-payment loan · ${money(profile.fixedPaymentMinor)} per month · ${common}${term}`];
+  }
+
+  return [
+    `  Credit card · ${money(profile.minimumPaymentMinor)} monthly minimum · ${common} · statement cut day ${profile.statementCutDay}`,
+    ...(profile.installments ?? []).map(
+      ({ totalMinor, months, installmentMinor, firstDueMonth }) =>
+        `  Interest-free purchase · ${money(totalMinor)} total · ${months} months · ${money(installmentMinor)} per installment · first due ${firstDueMonth}`,
+    ),
+  ];
+}
+
 function formatFinanceData(data: z.infer<typeof financeData>): string {
   if ('accounts' in data) {
     return (
       data.accounts
-        .map(
-          (entry) =>
-            `${entry.id} · ${safeTerminalText(entry.name)}${entry.archived ? ' (archived)' : ''} · ${entry.currency} ${formatMoney(entry.balanceMinor, entry.currency)}`,
-        )
+        .flatMap((entry) => [
+          `${entry.id} · ${safeTerminalText(entry.name)}${entry.archived ? ' (archived)' : ''} · ${entry.currency} ${formatMoney(entry.balanceMinor, entry.currency)}`,
+          ...(entry.profile ? formatAccountProfile(entry.profile, entry.currency) : []),
+        ])
         .join('\n') || 'No accounts.'
     );
   }

@@ -181,6 +181,117 @@ it('clears account entry fields, retains its selected currency, and announces an
   expect(document.activeElement?.id).toBe('personal-account-name');
 });
 
+it('validates and reviews card terms and edits installment schedules without changing the recorded balance', async () => {
+  const { fixture, host, fill, submit, ledger, dialog, button, value, update } = setup(Accounts, localDate());
+  const prefix = 'personal-create-profile';
+
+  fill('personal-account-name', 'Synthetic card');
+  fill('personal-account-opening', '-700.00');
+  fill(`${prefix}-type`, 'credit_card');
+
+  await fixture.whenStable();
+
+  fill(`${prefix}-annualRateBps`, '47.25');
+  fill(`${prefix}-paymentMinor`, '100.00');
+  fill(`${prefix}-paymentDay`, '15');
+  fill(`${prefix}-statementCutDay`, '30');
+  button('Add installment purchase').click();
+
+  await fixture.whenStable();
+
+  expect(document.activeElement?.id).toBe(`${prefix}-0-totalMinor`);
+  fill(`${prefix}-0-totalMinor`, '300.00');
+  fill(`${prefix}-0-months`, '3');
+  fill(`${prefix}-0-installmentMinor`, '200.00');
+  fill(`${prefix}-0-firstDueMonth`, '2027-01');
+  submit(`${prefix}-type`);
+
+  await fixture.whenStable();
+
+  const installment = host.querySelector(`#${prefix}-0-installmentMinor`);
+
+  expect(installment?.getAttribute('aria-invalid')).toBe('true');
+  expect(installment?.getAttribute('aria-describedby')).toBe(`${prefix}-0-installmentMinor-error`);
+  expect(dialog()).toBeNull();
+  expect(update).not.toHaveBeenCalled();
+
+  fill(`${prefix}-0-installmentMinor`, '100.00');
+  submit(`${prefix}-type`);
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('First due January 2027');
+  button('Cancel', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(value(`${prefix}-0-installmentMinor`)).toBe('100.00');
+  expect(update).not.toHaveBeenCalled();
+
+  submit(`${prefix}-type`);
+
+  await fixture.whenStable();
+
+  button('Add account', dialog()!).click();
+
+  await fixture.whenStable();
+
+  const card = ledger().accounts.at(-1)!;
+
+  expect(card).toMatchObject({
+    name: 'Synthetic card',
+    openingMinor: '-70000',
+    profile: {
+      kind: 'debt',
+      subtype: 'credit_card',
+      annualRateBps: 4725,
+      installments: [{ totalMinor: '30000', months: 3, installmentMinor: '10000', firstDueMonth: '2027-01' }],
+    },
+  });
+
+  expect(host.querySelector(`[id="${card.id}"]`)?.textContent).toContain('Amount owed');
+
+  const row = host.querySelector(`[id="${card.id}"]`)!;
+  const edit = `personal-edit-profile-${card.id}`;
+
+  button('Edit account type', row).click();
+
+  await fixture.whenStable();
+
+  expect(document.activeElement?.id).toBe(`${edit}-type`);
+  expect(value(`${edit}-0-installmentMinor`)).toBe('100.00');
+  button('Remove purchase 1', row).click();
+
+  await fixture.whenStable();
+
+  expect(document.activeElement?.id).toBe(`${edit}-add-installment`);
+  submit(`${edit}-type`);
+
+  await fixture.whenStable();
+
+  button('Save account type', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().accounts.at(-1)?.profile).not.toHaveProperty('installments');
+
+  button('Edit account type', row).click();
+
+  await fixture.whenStable();
+
+  fill(`${edit}-type`, 'ordinary');
+  submit(`${edit}-type`);
+
+  await fixture.whenStable();
+
+  button('Save account type', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().accounts.at(-1)).toEqual({ id: card.id, name: card.name, currency: 'MXN', openingMinor: '-70000' });
+  expect(ledger().movements).toHaveLength(1);
+});
+
 it.each([
   { error: new VaultError('locked'), message: 'Couldn’t save' },
   { error: new VaultError('revision-conflict'), message: 'The ledger changed on another device' },

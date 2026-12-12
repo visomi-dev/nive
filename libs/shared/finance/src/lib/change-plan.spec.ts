@@ -25,6 +25,7 @@ import {
   setBudget,
   summarize,
   voidMovement,
+  type AccountProfile,
 } from './ledger';
 
 const accountId = '10000000-0000-4000-8000-000000000001';
@@ -49,6 +50,63 @@ function accounts() {
 function posted(date = expense.date) {
   return postMovement(accounts(), movementId, { ...expense, date });
 }
+
+it('reviews debt registration and profile changes without posting movements or counting card installments twice', async () => {
+  const card = {
+    kind: 'debt',
+    subtype: 'credit_card',
+    annualRateBps: 4500,
+    paymentDay: 8,
+    statementCutDay: 29,
+    minimumPaymentMinor: '1000',
+    installments: [{ totalMinor: '6000', installmentMinor: '2000', months: 3, firstDueMonth: '2027-01' }],
+  } satisfies AccountProfile;
+  const withCard = { ...checking, name: 'Synthetic card', openingMinor: '-7000' };
+  const before = addAccount(addAccount(emptyLedger(), accountId, checking), savingsId, withCard);
+  const operation = { kind: 'set_account_profile', accountId: savingsId, profile: card } satisfies FinanceOperation;
+  const add = { kind: 'add_account', account: { ...withCard, profile: card } } satisfies FinanceOperation;
+  const remove = { ...operation, profile: null };
+  const plan = { requestId, operations: [operation] };
+  const digest = await changePlanDigest(plan);
+  const today = expense.date;
+
+  expect(classifyFinanceChange(before, [add], today)).toBe('sensitive');
+  expect(classifyFinanceChange(before, [operation], today)).toBe('sensitive');
+  expect(classifyFinanceChange(before, [remove], today)).toBe('sensitive');
+
+  await expect(changePlanDigest({ ...plan, operations: [remove] })).resolves.not.toBe(digest);
+
+  const { ledger, results } = await applyChangePlan(before, plan, digest, () => crypto.randomUUID());
+
+  expect(results).toEqual([{ accountId: savingsId }]);
+  expect(ledger.accounts[1]).toEqual({ ...withCard, id: savingsId, profile: card });
+  expect(ledger.movements).toHaveLength(0);
+  expect(accountBalances(ledger)[1].balanceMinor).toBe('-7000');
+
+  const paid = postMovement(ledger, movementId, {
+    ...expense,
+    kind: 'transfer',
+    destinationId: savingsId,
+    amountMinor: '2000',
+  });
+  const summary = summarize(paid, '2026-12');
+
+  expect(summary.accounts.map(({ balanceMinor }) => balanceMinor)).toEqual(['8000', '-5000']);
+  expect(summary.totals).toEqual([{ currency: 'MXN', incomeMinor: '0', expenseMinor: '0' }]);
+
+  const edited = await applyFinanceOperation(paid, { ...operation, profile: { ...card, installments: [] } }, () => '');
+
+  expect(edited.ledger.accounts[1].profile).toEqual({ ...card, installments: [] });
+
+  const unmarked = await applyFinanceOperation(edited.ledger, remove, () => '');
+
+  expect(unmarked.ledger.accounts[1]).toEqual(before.accounts[1]);
+  expect(unmarked.ledger.movements).toBe(paid.movements);
+
+  await expect(applyFinanceOperation(archiveAccount(paid, savingsId), remove, () => '')).rejects.toThrow(
+    'account_archived',
+  );
+});
 
 describe('ledger corrections', () => {
   it('renames and archives an account while retaining its balance and historical entries', () => {

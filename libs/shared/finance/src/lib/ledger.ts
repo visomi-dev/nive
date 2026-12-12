@@ -1,6 +1,17 @@
 import { z } from 'zod';
 
 import {
+  type accountInput,
+  accountProfile,
+  accountRecord,
+  currency,
+  ledgerLabel,
+  legacyAccount,
+  positiveMinor,
+  type AccountProfile,
+  type Currency,
+} from './accounts';
+import {
   budgetLinePeriod,
   budgetPeriodContaining,
   budgetPeriodKind,
@@ -11,28 +22,21 @@ import {
 
 export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
-// Nive v6 represents money as canonical signed minor-unit strings.
-export const currency = z.enum(['MXN', 'USD', 'EUR', 'JPY', 'KWD']);
-export type Currency = z.infer<typeof currency>;
-const precision: Record<Currency, number> = { MXN: 2, USD: 2, EUR: 2, JPY: 0, KWD: 3 };
-const signedMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,17})$/);
-
-export const positiveMinor = z.string().regex(/^[1-9][0-9]{0,17}$/);
-export const ledgerLabel = z.string().trim().min(1).max(80);
-export const movementNote = z.string().trim().max(140);
-
-export const period = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
-
-const accountSchema = z.strictObject({
-  id: z.uuid(),
-  name: ledgerLabel,
+export {
+  accountInput,
+  accountProfile,
+  accountRecord,
   currency,
-  openingMinor: signedMinor,
-  archived: z.boolean().optional(),
-});
+  formatMoney,
+  ledgerLabel,
+  parseMoney,
+  positiveMinor,
+  type AccountProfile,
+  type Currency,
+} from './accounts';
 
-export const accountInput = accountSchema.omit({ id: true, archived: true });
-export const accountRecord = accountSchema;
+export const movementNote = z.string().trim().max(140);
+export const period = z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/);
 
 const movementFields = {
   accountId: z.uuid(),
@@ -189,47 +193,48 @@ export const shoppingList = z.strictObject({
   items: z.array(shoppingItem).max(maxShoppingItems),
 });
 
-export const ledgerSchema = z.strictObject({
-  version: z.literal(1),
+const ledgerFields = {
   bootstrapDigest: z.hash('sha256').optional(),
   history: z.array(writeReceipt).optional(),
-  accounts: z.array(accountSchema).max(100),
   movements: z.array(movementRecord).max(1000),
   budgets: z.array(periodBudget).max(1200).default([]),
   carryovers: z.array(carryoverProposal).optional(),
   shoppingLists: z.array(shoppingList).max(maxShoppingLists).optional(),
   imports: z.array(importReceipt).max(1000).default([]),
+};
+const legacyLedger = z.strictObject({
+  ...ledgerFields,
+  version: z.literal(1),
+  accounts: z.array(legacyAccount).max(100),
 });
+const currentLedger = z.strictObject({
+  ...ledgerFields,
+  version: z.literal(2),
+  accounts: z.array(accountRecord).max(100),
+});
+
+export const ledgerSchema = z
+  .discriminatedUnion('version', [legacyLedger, currentLedger])
+  .transform((ledger): z.infer<typeof currentLedger> => (ledger.version === 1 ? { ...ledger, version: 2 } : ledger));
 export type Ledger = z.infer<typeof ledgerSchema>;
-export const emptyLedger = (): Ledger => ledgerSchema.parse({ version: 1, accounts: [], movements: [] });
+export const emptyLedger = (): Ledger => currentLedger.parse({ version: 2, accounts: [], movements: [] });
 
-export function parseMoney(decimal: string, code: Currency): string {
-  const digits = precision[code];
-
-  if (!/^-?(0|[1-9][0-9]{0,17})(\.[0-9]{1,3})?$/.test(decimal)) {
-    throw new Error('amount_invalid');
+export class LedgerUpgradeRequired extends Error {
+  constructor() {
+    super('ledger_upgrade_required');
   }
-
-  const negative = decimal.startsWith('-');
-  const [whole, fraction = ''] = (negative ? decimal.slice(1) : decimal).split('.');
-
-  if (fraction.length > digits) {
-    throw new Error('amount_invalid');
-  }
-
-  const value = BigInt(whole) * BigInt(`1${'0'.repeat(digits)}`) + BigInt(fraction.padEnd(digits, '0') || '0');
-
-  return signedMinor.parse((negative ? -value : value).toString());
 }
 
-export function formatMoney(amount: string, code: Currency): string {
-  const digits = precision[code];
-  const factor = BigInt(`1${'0'.repeat(digits)}`);
-  const value = BigInt(amount);
-  const absolute = value < BigInt(0) ? -value : value;
-  const fraction = digits ? `.${(absolute % factor).toString().padStart(digits, '0')}` : '';
+export function parseLedger(input: unknown): Ledger {
+  if (input && typeof input === 'object' && 'version' in input) {
+    const { version } = input;
 
-  return (value < BigInt(0) ? '-' : '') + (absolute / factor).toString() + fraction;
+    if (Number.isInteger(version) && version !== 1 && version !== 2) {
+      throw new LedgerUpgradeRequired();
+    }
+  }
+
+  return ledgerSchema.parse(input);
 }
 
 export function addAccount(ledger: Ledger, id: string, input: z.infer<typeof accountInput>): Ledger {
@@ -237,7 +242,7 @@ export function addAccount(ledger: Ledger, id: string, input: z.infer<typeof acc
     throw new Error('account_duplicate');
   }
 
-  return ledgerSchema.parse({ ...ledger, accounts: [...ledger.accounts, accountSchema.parse({ ...input, id })] });
+  return ledgerSchema.parse({ ...ledger, accounts: [...ledger.accounts, accountRecord.parse({ ...input, id })] });
 }
 
 export function ledgerAccount(ledger: Ledger, id: string) {
@@ -262,7 +267,7 @@ export function ledgerMovement(ledger: Ledger, id: string) {
 
 export function renameAccount(ledger: Ledger, id: string, name: string): Ledger {
   const account = ledgerAccount(ledger, id);
-  const updated = accountSchema.parse({ ...account, name });
+  const updated = accountRecord.parse({ ...account, name });
 
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }
@@ -270,6 +275,17 @@ export function renameAccount(ledger: Ledger, id: string, name: string): Ledger 
 export function archiveAccount(ledger: Ledger, id: string): Ledger {
   const account = ledgerAccount(ledger, id);
   const updated = { ...account, archived: true };
+
+  return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
+}
+
+export function setAccountProfile(ledger: Ledger, id: string, profile: AccountProfile | null): Ledger {
+  const account = ledgerAccount(ledger, id);
+
+  requireActiveAccount(account);
+
+  const { profile: _previous, ...base } = account;
+  const updated = profile === null ? base : { ...base, profile: accountProfile.parse(profile) };
 
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }
@@ -448,7 +464,7 @@ export function setBudget(ledger: Ledger, input: BudgetLine): Ledger {
   return ledgerSchema.parse({ ...ledger, budgets: [...budgets, budget] });
 }
 
-const balance = accountSchema.omit({ openingMinor: true }).extend({ balanceMinor: total });
+const balance = accountRecord.omit({ openingMinor: true }).extend({ balanceMinor: total });
 
 export const summarySchema = z.strictObject({
   month: period,

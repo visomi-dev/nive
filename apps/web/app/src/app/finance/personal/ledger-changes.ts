@@ -4,6 +4,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import {
   applyFinanceOperation,
   classifyFinanceChange,
+  LedgerUpgradeRequired,
   maxShoppingItems,
   maxShoppingLists,
   type FinanceOperation,
@@ -20,6 +21,10 @@ import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 
 export function ledgerChangeError(error: unknown): string {
+  if (error instanceof LedgerUpgradeRequired) {
+    return ledgerUpgradeMessage();
+  }
+
   if (vaultErrorCode(error) === 'revision-conflict') {
     return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
   }
@@ -45,6 +50,10 @@ export function ledgerChangeError(error: unknown): string {
   }
 
   return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
+}
+
+export function ledgerUpgradeMessage(): string {
+  return $localize`:@@personalLedgerUpgradeRequired:This Personal ledger version requires an update. Update the Nive web app and runtime together.`;
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];
