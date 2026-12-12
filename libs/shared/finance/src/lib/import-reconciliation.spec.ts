@@ -58,6 +58,37 @@ function decide(plan: ImportReconciliationPlan, ...decisions: (ImportReconciliat
   };
 }
 
+it('binds the approved transfer side and counterparty to the batch and plan digests', async () => {
+  const destinationId = randomUUID();
+  const ledger = addAccount(addAccount(emptyLedger(), accountId, account), destinationId, account);
+  const debit: ImportRow = {
+    ...bank,
+    kind: 'transfer',
+    category: null,
+    transfer: { side: 'debit', counterpartyAccountId: destinationId },
+  };
+  const input = batch(debit);
+  const plan = await classifyImportReconciliation(ledger, input);
+  const originalDigest = await importReconciliationPlanDigest(plan);
+  const batchDigest = await importDigest(input);
+
+  for (const transfer of [
+    { side: 'credit', counterpartyAccountId: destinationId },
+    { side: 'debit', counterpartyAccountId: randomUUID() },
+  ] as const) {
+    const changed = { ...input, groups: [{ ...input.groups[0], rows: [{ ...debit, transfer }] }] };
+    const changedPlan = await classifyImportReconciliation(ledger, changed);
+
+    await expect(importDigest(changed)).resolves.not.toBe(batchDigest);
+
+    await expect(importReconciliationPlanDigest(changedPlan)).resolves.not.toBe(originalDigest);
+
+    await expect(validateImportReconciliation(ledger, { ...plan, batch: changed })).rejects.toThrow(
+      'import_plan_invalid',
+    );
+  }
+});
+
 describe('import reconciliation', () => {
   it('only auto-skips a recorded bank reference in the same account and direction', async () => {
     const ledger = testLedger('synthetic-1');

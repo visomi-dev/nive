@@ -1,5 +1,5 @@
 import { Service, computed, inject } from '@angular/core';
-import { emptyLedger, ledgerSchema, type Ledger } from '@nive/finance';
+import { emptyLedger, LedgerUpgradeRequired, parseLedger, type Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -22,9 +22,9 @@ export class LedgerStore {
     }
 
     try {
-      return object.text === null ? emptyLedger() : ledgerSchema.parse(JSON.parse(object.text) as unknown);
-    } catch {
-      return null;
+      return object.text === null ? emptyLedger() : parseLedger(JSON.parse(object.text) as unknown);
+    } catch (error) {
+      return error instanceof LedgerUpgradeRequired ? error : null;
     }
   });
 
@@ -35,7 +35,12 @@ export class LedgerStore {
     return method === undefined ? null : method !== null;
   });
   readonly ready = computed(() => this.workspace.vaultReady() && this.resource.object() !== null);
-  readonly ledger = computed(() => (this.ready() ? this.parsedLedger() : null));
+  readonly upgradeRequired = computed(() => this.ready() && this.parsedLedger() instanceof LedgerUpgradeRequired);
+  readonly ledger = computed(() => {
+    const ledger = this.parsedLedger();
+
+    return this.ready() && !(ledger instanceof LedgerUpgradeRequired) ? ledger : null;
+  });
   readonly revision = computed(() => (this.ledger() ? this.versionedObject()?.revision : undefined));
 
   detect(): Promise<void> {
@@ -108,7 +113,7 @@ export class LedgerStore {
     }
 
     try {
-      await this.workspace.saveObject(JSON.stringify(ledgerSchema.parse(updated)), revision, () => {
+      await this.workspace.saveObject(JSON.stringify(parseLedger(updated)), revision, () => {
         allowed();
 
         if (this.resource.object() !== object) {
@@ -147,6 +152,10 @@ export class LedgerStore {
   private readSnapshot() {
     const object = this.resource.object();
     const ledger = this.parsedLedger();
+
+    if (ledger instanceof LedgerUpgradeRequired) {
+      throw ledger;
+    }
 
     if (!object || !ledger) {
       throw new VaultError('corrupt');

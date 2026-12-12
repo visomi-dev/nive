@@ -56,7 +56,7 @@
             [formField]="fields.accountId"
             [attr.aria-describedby]="sourceField.describedBy()"
             [attr.aria-invalid]="sourceError() ? 'true' : null"
-            (change)="sourceError.set(''); destinationError.set('')"
+            (change)="sourceError.set(''); destinationError.set(''); goalError.set('')"
           >
             <option value="" i18n="@@personalSelectAccount">Select an account</option>
 
@@ -87,7 +87,7 @@
               [formField]="fields.destinationId"
               [attr.aria-describedby]="destinationField.describedBy()"
               [attr.aria-invalid]="destinationError() ? 'true' : null"
-              (change)="destinationError.set('')"
+              (change)="destinationError.set(''); goalError.set('')"
             >
               <option value="" i18n="@@personalSelectAccount">Select an account</option>
 
@@ -98,6 +98,38 @@
               }
             </select>
           </app-field>
+
+          @if (goals().length || fields.goalId().value()) {
+            <app-field
+              [control-id]="prefix() + '-goal'"
+              label="Savings goal"
+              i18n-label="@@personalTransferGoal"
+              data-show-error
+              [manual-error]="goalError()"
+              #goalField="appField"
+            >
+              <select
+                appUI
+                [id]="prefix() + '-goal'"
+                [formField]="fields.goalId"
+                [attr.aria-describedby]="goalField.describedBy()"
+                [attr.aria-invalid]="goalError() ? 'true' : null"
+                (change)="goalError.set('')"
+              >
+                <option value="" i18n="@@personalTransferNoGoal">No goal</option>
+
+                @if (unavailableGoal()) {
+                  <option [value]="fields.goalId().value()" disabled i18n="@@personalTransferGoalUnavailable">
+                    Previous goal unavailable for these accounts
+                  </option>
+                }
+
+                @for (goal of goals(); track goal.id) {
+                  <option [value]="goal.id">{{ goalLabel(goal) }}</option>
+                }
+              </select>
+            </app-field>
+          }
         }
 
         <app-field

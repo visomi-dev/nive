@@ -37,8 +37,30 @@ income and charges as expenses, both with positive amounts. The owner chooses wh
 skip, or link ambiguous rows. A bank link requires an active movement in the destination account
 with matching currency, direction, amount and booked date, and a compatible reference and category.
 A bank reference found only on voided movements requires an explicit post or skip. Each target
-can receive one link per batch. CFDI evidence can link across dates, including to a bank payment
+can receive one link per batch for income and expenses. CFDI evidence can link across dates, including to a bank payment
 posted by the same batch. Posting a standalone CFDI requires settlement confirmation.
+
+### Debt payments as transfers
+
+For a payment from checking to a card or loan, set `kind` to `"transfer"`, `category` to `null`,
+and add `transfer: { "side": "debit", "counterpartyAccountId": "<card or loan UUID>" }`
+for a checking statement. For the card or loan statement, use `"side": "credit"` and the
+checking account's UUID. The group account is the account printed on the statement. The review
+shows the funding and receiving accounts in that order for either side. Accounts that share a name
+have a short ID suffix in the picker and review. New transfers require two different active
+accounts in the same currency. A link to an existing transfer can use an archived counterparty.
+
+Nive looks for the same account pair, currency and amount within four calendar days of the
+statement booking date. Exact dates appear first and nearby matches remain available. Voided
+transfers and earlier versions trigger review. Links go to active movements only. An exact source
+replay keeps its original outcome. A verified reference from the same
+statement account, side and booking date can skip automatically. Review any manual transfer,
+opposite statement side, or changed booking date and choose whether to post, link or skip. When
+both sides are in one batch, you can post one and link the other to it. Each side can claim the
+same transfer once per batch, including claims from replayed rows. Linking adds statement evidence
+and preserves the transfer's booked date, so debt progress counts one payment. Possible matches to
+income or expense require review. If the earlier movement also has the same reference on the same
+statement account, correct it before posting a transfer. CFDI settlement uses the invoice flow.
 
 If a destination is missing, incomplete, or unavailable, the tool returns `needs_review` with
 the affected group positions. A row with uncertain or missing values can be skipped in review.
@@ -105,7 +127,10 @@ source rows can add a request receipt while the original row outcomes stay final
 
 Open **Personal finances**, unlock the vault, and choose **Import CSV or CFDI on this device**.
 For a UTF-8 comma-delimited statement, map the header columns by position. Choose the destination
-account and supply a category for each row you want to add or link. A CFDI 4.0 XML supplies its
+account and review the row values. To import a card or loan payment, choose **Transfer**,
+select whether money left or entered the statement account, and select the other account. The
+review shows both accounts and labels the statement date and movement date for a transfer link.
+A CFDI 4.0 XML supplies its
 total, currency, issue date and stamped UUID when present. Check uncertain values against the
 source. The review explains each row's status and lists eligible link targets by date and note.
 Choose an action for each ambiguous row, review the exact values, and approve the batch to save
@@ -113,7 +138,7 @@ it to the encrypted vault. If the ledger changes before saving, review the refre
 
 The browser hashes the original file locally and records each outcome with its source position.
 Uploading the same file again shows **Already imported** for each recorded row, including saved
-skips and rows whose movements were edited later. Replay choices are locked, and a browser
+skips and rows whose movements were edited or voided later. Replay choices are locked, and a browser
 batch containing only replays leaves the vault unchanged. A paired browser and runtime recognize
 each other's saved outcomes once the vault has synced and the runtime batch supplies the same
 file digest and positions. Imported receipts created before row outcomes were available retain

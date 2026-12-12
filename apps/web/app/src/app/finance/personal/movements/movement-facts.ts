@@ -1,14 +1,20 @@
-import type { Ledger } from '@nive/finance';
+import { distinctLedgerLabel, type Ledger } from '@nive/finance';
 
 import { formatLedgerDate, formatLedgerMoney, movementName } from '../ledger-view';
 
 type Snapshot = Pick<Ledger['movements'][number], 'movement' | 'category'>;
 
-export function movementFacts(accounts: Ledger['accounts'], { movement, category }: Snapshot, locale: string) {
+export function movementFacts(
+  { accounts, goals = [] }: Pick<Ledger, 'accounts' | 'goals'>,
+  { movement, category }: Snapshot,
+  locale: string,
+): { label: string; value: string; referenceId?: string }[] {
   const source = accounts.find(({ id }) => id === movement.accountId)!;
   const destinationId = movement.kind === 'transfer' ? movement.destinationId : undefined;
   const destination = accounts.find(({ id }) => id === destinationId);
   const empty = $localize`:@@personalEmptyValue:None`;
+  const goalId = movement.kind === 'transfer' ? movement.goalId : undefined;
+  const goal = goals.find(({ id }) => id === goalId);
 
   return [
     { label: $localize`:@@personalConfirmKind:Type`, value: movementName(movement.kind) },
@@ -21,5 +27,14 @@ export function movementFacts(accounts: Ledger['accounts'], { movement, category
     { label: $localize`:@@personalMovementDate:Date`, value: formatLedgerDate(movement.date, locale) },
     { label: $localize`:@@personalCategory:Category`, value: category ?? empty },
     { label: $localize`:@@personalMovementNote:Note`, value: movement.note || empty },
+    ...(movement.kind === 'transfer'
+      ? [
+          {
+            label: $localize`:@@personalTransferGoal:Savings goal`,
+            value: goal ? distinctLedgerLabel(goals, goal) : empty,
+            referenceId: goalId ?? '',
+          },
+        ]
+      : []),
   ];
 }

@@ -1,127 +1,17 @@
-import { LOCALE_ID, signal } from '@angular/core';
+import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import {
-  accountBalances,
-  addAccount,
-  archiveAccount,
-  editMovement,
-  emptyLedger,
-  postMovement,
-  type Ledger,
-} from '@nive/finance';
+import { accountBalances, archiveAccount, editMovement, postMovement } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { PendingUploadError } from '../../db/vault-resource';
-import { VaultWorkspace } from '../../db/vault-workspace';
 
 import { Accounts } from './accounts/accounts';
 import { LedgerChanges } from './ledger-changes';
-import { LedgerStore } from './ledger-store';
 import { LedgerMoney, localDate } from './ledger-view';
+import { accountId, movementId, savingsId, setup } from './manual-ledger.fixture';
 import { Movements } from './movements/movements';
 
-const accountId = 'e4d07e45-d196-428f-8c84-d250994923ba';
-const movementId = 'c81ca8a4-75ac-43b2-ab80-a3b37179fdf9';
-const savingsId = '445d4b18-6a6b-49fb-af5f-cf6159c3ce25';
 const incomeId = '9135387c-1d45-42c2-89cf-7184beb9c607';
-
-const ready = () => true;
-const guardReady = () => ready;
-
-function setup(component: typeof Accounts | typeof Movements, date: string) {
-  const initial = addAccount(emptyLedger(), accountId, {
-    name: 'Synthetic account',
-    currency: 'MXN',
-    openingMinor: '10000',
-  });
-  const ledger = signal(
-    postMovement(
-      addAccount(initial, savingsId, { name: 'Synthetic savings', currency: 'MXN', openingMinor: '0' }),
-      movementId,
-      {
-        kind: 'expense',
-        date,
-        accountId,
-        amountMinor: '1200',
-        note: 'Synthetic note',
-      },
-    ),
-  );
-  const revision = signal(1);
-  const pending = signal(false);
-  const canWriteObject = signal(true);
-  const conflict = signal(false);
-  const write = async (transform: (before: Ledger) => Ledger) => {
-    ledger.set(transform(ledger()));
-    revision.update((value) => value + 1);
-  };
-  const update = vi.fn(write);
-  const navigate = vi.fn<Router['navigate']>().mockResolvedValue(true);
-  const queueWrite = () => {
-    update.mockImplementationOnce(async (transform) => {
-      pending.set(true);
-
-      await write(transform);
-    });
-  };
-
-  TestBed.configureTestingModule({
-    providers: [
-      LedgerChanges,
-      { provide: Router, useValue: { navigate } },
-      { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
-      { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
-    ],
-  });
-
-  const fixture = TestBed.createComponent<Accounts | Movements>(component);
-  const host = fixture.nativeElement as HTMLElement;
-  const button = (name: string, scope: ParentNode = host) =>
-    [...scope.querySelectorAll('button')].find((element) => element.textContent?.trim() === name)!;
-  const fill = (id: string, value: string) => {
-    const control = host.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)!;
-
-    control.value = value;
-    control.dispatchEvent(new Event('input', { bubbles: true }));
-    control.dispatchEvent(new Event('change', { bubbles: true }));
-  };
-  const submit = (id: string) =>
-    host
-      .querySelector(`#${id}`)!
-      .closest('form')!
-      .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-  const dialog = () => host.querySelector<HTMLDialogElement>('dialog[open]');
-
-  fixture.detectChanges();
-
-  const modal = host.querySelector<HTMLDialogElement>('dialog')!;
-
-  modal.showModal = () => modal.setAttribute('open', '');
-  modal.close = () => {
-    modal.removeAttribute('open');
-    modal.dispatchEvent(new Event('close'));
-  };
-
-  const value = (id: string) => host.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`)?.value;
-
-  return {
-    fixture,
-    host,
-    button,
-    fill,
-    submit,
-    dialog,
-    ledger,
-    navigate,
-    revision,
-    update,
-    pending,
-    canWriteObject,
-    queueWrite,
-    value,
-  };
-}
 
 it('shares only the date, currency-qualified amount and note of a personal expense', async () => {
   const date = localDate();
@@ -157,6 +47,8 @@ it('clears account entry fields, retains its selected currency, and announces an
   const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());
   const status = host.querySelector('[role="status"]');
 
+  expect(host.querySelector(`[id="${accountId}"]`)?.textContent).toContain('Synthetic account · MXN\u00a088.00');
+
   fill('personal-account-name', 'Synthetic dollars');
   fill('personal-account-currency', 'USD');
   fill('personal-account-opening', '24.50');
@@ -179,6 +71,119 @@ it('clears account entry fields, retains its selected currency, and announces an
   expect(value('personal-account-currency')).toBe('USD');
   expect(host.querySelector('[role="status"]')).toBe(status);
   expect(document.activeElement?.id).toBe('personal-account-name');
+});
+
+it('validates and reviews card terms and edits installment schedules without changing the recorded balance', async () => {
+  const { fixture, host, fill, submit, ledger, dialog, button, value, update } = setup(Accounts, localDate());
+  const prefix = 'personal-create-profile';
+
+  fill('personal-account-name', 'Synthetic card');
+  fill('personal-account-opening', '-700.00');
+  fill(`${prefix}-type`, 'credit_card');
+
+  await fixture.whenStable();
+
+  fill(`${prefix}-annualRateBps`, '47.25');
+  fill(`${prefix}-paymentMinor`, '100.00');
+  fill(`${prefix}-paymentDay`, '15');
+  fill(`${prefix}-statementCutDay`, '30');
+  button('Add installment purchase').click();
+
+  await fixture.whenStable();
+
+  expect(document.activeElement?.id).toBe(`${prefix}-0-totalMinor`);
+  fill(`${prefix}-0-totalMinor`, '300.00');
+  fill(`${prefix}-0-months`, '3');
+  fill(`${prefix}-0-installmentMinor`, '200.00');
+  fill(`${prefix}-0-firstDueMonth`, '2027-01');
+  submit(`${prefix}-type`);
+
+  await fixture.whenStable();
+
+  const installment = host.querySelector(`#${prefix}-0-installmentMinor`);
+
+  expect(installment?.getAttribute('aria-invalid')).toBe('true');
+  expect(installment?.getAttribute('aria-describedby')).toBe(`${prefix}-0-installmentMinor-error`);
+  expect(dialog()).toBeNull();
+  expect(update).not.toHaveBeenCalled();
+
+  fill(`${prefix}-0-installmentMinor`, '100.00');
+  submit(`${prefix}-type`);
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('First due January 2027');
+  button('Cancel', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(value(`${prefix}-0-installmentMinor`)).toBe('100.00');
+  expect(update).not.toHaveBeenCalled();
+
+  submit(`${prefix}-type`);
+
+  await fixture.whenStable();
+
+  button('Add account', dialog()!).click();
+
+  await fixture.whenStable();
+
+  const card = ledger().accounts.at(-1)!;
+
+  expect(card).toMatchObject({
+    name: 'Synthetic card',
+    openingMinor: '-70000',
+    profile: {
+      kind: 'debt',
+      subtype: 'credit_card',
+      annualRateBps: 4725,
+      installments: [{ totalMinor: '30000', months: 3, installmentMinor: '10000', firstDueMonth: '2027-01' }],
+    },
+  });
+
+  expect(host.querySelector(`[id="${card.id}"]`)?.textContent).toContain(
+    'Synthetic card · Amount owed MXN\u00a0700.00',
+  );
+
+  const row = host.querySelector(`[id="${card.id}"]`)!;
+  const edit = `personal-edit-profile-${card.id}`;
+
+  button('Edit account type', row).click();
+
+  await fixture.whenStable();
+
+  expect(document.activeElement?.id).toBe(`${edit}-type`);
+  expect(value(`${edit}-0-installmentMinor`)).toBe('100.00');
+  button('Remove purchase 1', row).click();
+
+  await fixture.whenStable();
+
+  expect(document.activeElement?.id).toBe(`${edit}-add-installment`);
+  submit(`${edit}-type`);
+
+  await fixture.whenStable();
+
+  button('Save account type', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().accounts.at(-1)?.profile).not.toHaveProperty('installments');
+
+  button('Edit account type', row).click();
+
+  await fixture.whenStable();
+
+  fill(`${edit}-type`, 'ordinary');
+  submit(`${edit}-type`);
+
+  await fixture.whenStable();
+
+  button('Save account type', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().accounts.at(-1)).toEqual({ id: card.id, name: card.name, currency: 'MXN', openingMinor: '-70000' });
+  expect(ledger().movements).toHaveLength(1);
 });
 
 it.each([

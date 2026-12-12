@@ -8,7 +8,13 @@ import {
   type ImportReconciliationPlan,
   type ImportReconciliationRowOptions,
 } from './import-reconciliation';
-import { applyImportBudgets, attachImportSource, importDigest, type ImportBatch } from './imports';
+import {
+  applyImportBudgets,
+  attachImportSource,
+  importDigest,
+  importTransferEndpoints,
+  type ImportBatch,
+} from './imports';
 import {
   accountInput,
   addAccount,
@@ -57,6 +63,10 @@ export function applyImportDecisions(
       throw new Error('account_missing');
     }
 
+    if (group.account && 'id' in group.account && group.account.id !== destination) {
+      throw new Error('account_conflict');
+    }
+
     return [{ ...group, accountId: destination }];
   });
 
@@ -73,14 +83,20 @@ export function applyImportDecisions(
   }
 
   const rowOutcomes = rows.map((entry): ImportRowOutcome => {
-    const outcome = reconciliationOutcome(entry, rowOptions);
+    const { group, row } = entry.position;
+    const { kind, date, amountMinor, note, transfer } = batch.groups[group - 1].rows[row - 1];
+    const outcome = reconciliationOutcome(entry, rowOptions, transfer?.side);
 
     if (entry.decision?.action === 'post' && 'movementId' in outcome) {
-      const { group, row } = entry.position;
-      const { kind, date, amountMinor, note } = batch.groups[group - 1].rows[row - 1];
-      const movement = movementInput.parse({ kind, date, amountMinor, note, accountId: accountIds[group - 1] });
+      const accountId = accountIds[group - 1];
+      const endpoints = accountId && transfer ? importTransferEndpoints(accountId, transfer) : { accountId };
+      const movement = movementInput.safeParse({ kind, date, amountMinor, note, ...endpoints });
 
-      next = postMovement(next, outcome.movementId, movement);
+      if (!movement.success) {
+        throw new Error('import_decision_invalid');
+      }
+
+      next = postMovement(next, outcome.movementId, movement.data);
     }
 
     return outcome;
@@ -99,8 +115,16 @@ export function applyImportDecisions(
 
       if (decision?.action === action && 'movementId' in outcome) {
         const input = batch.groups[group - 1].rows[row - 1];
+        const accountId = accountIds[group - 1];
+        const source =
+          input.transfer && input.date && input.amountMinor && accountId
+            ? {
+                ...input.source,
+                transfer: { ...input.transfer, accountId, date: input.date, amountMinor: input.amountMinor },
+              }
+            : input.source;
 
-        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, input.source);
+        next = attachImportSource(next, ledgerMovement(next, outcome.movementId), input, decision, source);
       }
     }
   }
@@ -200,6 +224,7 @@ function missingImportAliases(ledger: Ledger, { batch, rows }: ImportReconciliat
 function reconciliationOutcome(
   entry: FinalizedImportReconciliationPlan['rows'][number],
   rowOptions: readonly ImportReconciliationRowOptions[],
+  transferSide: Extract<ImportRowOutcome, { movementId: string }>['transferSide'],
 ): ImportRowOutcome {
   if (entry.recordedOutcome) {
     return { ...entry.recordedOutcome, sourceIdentity: entry.sourceIdentity };
@@ -212,7 +237,13 @@ function reconciliationOutcome(
   }
 
   if (decision.action === 'skip') {
-    return { sourceIdentity, outcome: 'skip' };
+    const movementId = entry.transferReferenceTargetId;
+
+    return {
+      sourceIdentity,
+      outcome: 'skip',
+      ...(movementId && transferSide && { transferClaim: { movementId, side: transferSide } }),
+    };
   }
 
   const movementId =
@@ -225,5 +256,5 @@ function reconciliationOutcome(
     throw new Error('import_plan_invalid');
   }
 
-  return { sourceIdentity, outcome: decision.action, movementId };
+  return { sourceIdentity, outcome: decision.action, movementId, ...(transferSide && { transferSide }) };
 }

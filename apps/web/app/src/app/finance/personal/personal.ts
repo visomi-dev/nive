@@ -23,7 +23,7 @@ import { Button, Card, Field, Heading, LinkButton, PinInput, Text } from '../../
 
 import { Accounts } from './accounts/accounts';
 import { Budgets } from './budgets/budgets';
-import { LedgerChanges } from './ledger-changes';
+import { LedgerChanges, ledgerUpgradeMessage } from './ledger-changes';
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
 import { LedgerStore } from './ledger-store';
@@ -130,6 +130,8 @@ export class PersonalFinance {
 
     return requested;
   });
+
+  protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
 
   protected open(event?: Event): void {
     event?.preventDefault();

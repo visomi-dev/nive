@@ -9,13 +9,15 @@ import {
   changePlanDigest,
   emptyLedger,
   localCalendarDate,
+  parseLedger,
+  personalLedgerObjectId,
   postMovement,
   proposeCarryovers,
   setBudget,
   type ChangePlan,
-  type Ledger,
 } from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
+import { WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 import { expect, it, vi } from 'vitest';
 
 import { reviewMcpChanges } from './bootstrap-mcp';
@@ -37,6 +39,62 @@ const request = { requestId: 4, signal };
 const changes = { amountMinor: '1200' };
 const plan: ChangePlan = { requestId, operations: [{ kind: 'edit_transaction', movementId, changes }] };
 
+it('round-trips a v2 ledger near the encrypted object limit and rejects the next oversized write', async () => {
+  const cipher = new WebCryptoCipher(crypto);
+  const key = await cipher.importDataKey(new Uint8Array(32));
+  const domain = { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 };
+  const context = {
+    key: domain,
+    target: domain.scope,
+    objectId: personalLedgerObjectId,
+    revision: 2,
+    schemaVersion: 1,
+    kind: 'record' as const,
+    previousCheckpoint: null,
+  };
+  const ledger = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic card',
+    openingMinor: '-200',
+    currency: 'MXN',
+    profile: {
+      kind: 'debt',
+      subtype: 'credit_card',
+      annualRateBps: 0,
+      paymentDay: 12,
+      statementCutDay: 23,
+      minimumPaymentMinor: '100',
+    },
+  });
+  const profile = ledger.accounts[0].profile!;
+
+  if (profile.kind !== 'debt' || profile.subtype !== 'credit_card') {
+    throw new Error('Expected a credit-card fixture');
+  }
+
+  const installment = { totalMinor: '200', months: 2, installmentMinor: '100', firstDueMonth: '2027-01' };
+
+  profile.installments = [];
+  const ceiling = 1_048_576;
+  const baseSize = Buffer.byteLength(JSON.stringify(ledger));
+  const rowSize = Buffer.byteLength(JSON.stringify(installment)) + 1;
+  const count = Math.floor((ceiling - baseSize + 1) / rowSize);
+  const encode = () => new TextEncoder().encode(JSON.stringify(parseLedger(ledger)));
+
+  profile.installments = Array.from({ length: count }, () => installment);
+  const payload = encode();
+  const envelope = await cipher.seal(key, context, payload);
+  const plaintext = await cipher.open(key, context, envelope);
+  const reopened = parseLedger(JSON.parse(new TextDecoder().decode(plaintext)));
+
+  expect(reopened.version).toBe(2);
+  expect(reopened.accounts[0].profile).toHaveProperty('installments.length', count);
+  expect(envelope.context.schemaVersion).toBe(1);
+
+  profile.installments.push(installment);
+
+  await expect(cipher.seal(key, context, encode())).rejects.toMatchObject({ code: 'quota-exceeded' });
+});
+
 it('writes a no-op plan receipt once and rejects a different plan with the same request ID', async () => {
   const head: MembershipHead = {
     ownerId: accountId,
@@ -52,14 +110,13 @@ it('writes a no-op plan receipt once and rejects a different plan with the same 
   const movement = { kind: 'expense' as const, accountId, amountMinor: '100', date: '2026-12-01', note: 'Synthetic' };
   let stored = postMovement(addAccount(emptyLedger(), accountId, account), movementId, movement);
 
-  vi.spyOn(vault, 'read').mockImplementation(async () => stored);
-  const write = vi.spyOn(
-    vault as unknown as { write: (head: MembershipHead, ledger: Ledger) => Promise<void> },
-    'write',
-  );
+  const read = vi.spyOn(vault, 'readObject').mockImplementation(async () => ({ value: stored, revision: 1 }));
+
+  read.mockResolvedValueOnce({ value: { ...stored, version: 1 }, revision: 1 });
+  const write = vi.spyOn(vault, 'writeObject');
 
   write.mockImplementation(async (_head, ledger) => {
-    stored = ledger;
+    stored = parseLedger(ledger);
   });
 
   const noOp: ChangePlan = { requestId, operations: [{ kind: 'add_transaction', movementId, movement }] };
@@ -70,12 +127,49 @@ it('writes a no-op plan receipt once and rejects a different plan with the same 
 
   expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
   expect(stored.movements).toHaveLength(1);
+  expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 2 }), 1);
 
   await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);
 
   await expect(vault.change(head, plan)).rejects.toThrow('request_conflict');
 
   expect(write).toHaveBeenCalledOnce();
+
+  const profile = {
+    kind: 'debt',
+    subtype: 'fixed_loan',
+    fixedPaymentMinor: '200',
+    paymentDay: 15,
+    annualRateBps: 1234,
+  } as const;
+  const register: ChangePlan = {
+    requestId: crypto.randomUUID(),
+    operations: [{ kind: 'set_account_profile', accountId, profile }],
+  };
+
+  await expect(vault.change(head, register)).resolves.toMatchObject({ status: 'approval_required' });
+
+  expect(write).toHaveBeenCalledOnce();
+  const registrationDigest = await changePlanDigest(register);
+
+  await expect(vault.change(head, register, registrationDigest)).resolves.toMatchObject({
+    status: 'applied',
+  });
+
+  expect(stored).toMatchObject({ accounts: [{ id: accountId, profile }] });
+
+  const reply = await vault.query({ query: 'accounts' });
+  const invoke = vi.fn<typeof callVault>().mockResolvedValue(reply);
+
+  expect(reply).toMatchObject({ data: { accounts: [{ profile, balanceMinor: '-100' }] } });
+  expect(formatFinanceResult(reply, false)).toContain('Fixed-payment loan · MXN 2.00 per month');
+
+  await expect(runFinanceTool('nive_list_accounts', {}, '/synthetic', signal, invoke)).resolves.toEqual(reply);
+
+  read.mockResolvedValueOnce({ value: { version: 3 }, revision: 3 });
+  const failure = await vault.query({ query: 'accounts' }).catch(financeFailure);
+
+  expect(failure).toMatchObject({ error: 'ledger_upgrade_required', message: expect.stringContaining('update') });
 });
 
 it('parses defaults, filters, exact amounts, exports and multi-month budgets', () => {
@@ -242,7 +336,7 @@ it('reads the same Today summary in the vault, CLI output and MCP without an app
     { accountId, month: date.slice(0, 7), category: 'Books', limitMinor: '200', basisMonths: [] },
   );
 
-  vi.spyOn(vault, 'read').mockResolvedValue(ledger);
+  vi.spyOn(vault, 'readObject').mockResolvedValue({ value: ledger, revision: 1 });
 
   const query = { query: 'daily-summary' } as const;
   const reply = await vault.query(query);

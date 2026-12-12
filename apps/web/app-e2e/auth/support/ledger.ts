@@ -11,9 +11,29 @@ export const openPersonal = (page: Page) =>
   page.locator('app-vault-page').getByRole('link', { name: /^(Open personal finances|Abrir finanzas personales)$/ });
 
 export const ledgerAccount = (page: Page, name: string) =>
-  page.locator('#personal-accounts').locator('..').getByText(`${name} · MXN 0.00`, { exact: true });
+  page
+    .locator('section[aria-labelledby="personal-accounts"]')
+    .getByRole('listitem')
+    .filter({ has: page.getByText(name, { exact: true }) })
+    .filter({ has: page.getByText('· MXN 0.00', { exact: true }) });
 
 export const vaultSync = (page: Page) => page.locator('app-vault-sync-indicator').getByRole('status');
+
+export async function setLedgerDay(page: Page, date: string): Promise<void> {
+  const wallClock = await page.evaluateHandle(() => Date.now);
+
+  try {
+    await page.clock.setFixedTime(new Date(`${date}T12:00:00`));
+
+    await wallClock.evaluate((now) => {
+      // Vault idle deadlines and signed operation IDs still use real time.
+      Date.now = now;
+      window.dispatchEvent(new Event('focus'));
+    });
+  } finally {
+    await wallClock.dispose();
+  }
+}
 
 async function submitLedgerAccount(page: Page, name: string): Promise<void> {
   const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });

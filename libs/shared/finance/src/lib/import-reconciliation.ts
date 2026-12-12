@@ -1,6 +1,20 @@
 import { z } from 'zod';
 
 import { canonicalFinanceInput, sha256 } from './digest';
+import { occurrenceKey, readRecordedOutcomes } from './import-evidence';
+import { importAccountLabel, importTransferReview } from './import-reconciliation-targets';
+import {
+  classifyTransferRow,
+  includePlannedTransfers,
+  oppositeTransfer,
+  recordedTransferClaims,
+  sameTransferReference,
+  transferClaim,
+  transferReview,
+  transferRowIssue,
+  verifiedTransferReference,
+  type StatementTransferContext,
+} from './import-transfer-reconciliation';
 import { importDigest, importInput, type ImportBatch, type ImportRow } from './imports';
 import {
   accountInput,
@@ -8,12 +22,12 @@ import {
   importPlanPosition,
   importRowOutcome,
   importSourceIdentity,
-  type Currency,
   type ImportRowOutcome,
-  type ImportSourceIdentity,
   type Ledger,
   type MovementInput,
 } from './ledger';
+
+export { occurrenceKey, readRecordedOutcomes } from './import-evidence';
 
 const importDecision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['post', 'skip']) }),
@@ -25,7 +39,7 @@ export type ImportReconciliationDecision = z.infer<typeof importDecision>;
 const rowOptionsSchema = z.strictObject({
   position: importPlanPosition,
   file: fileImportIdentity.optional(),
-  // A CFDI may link to the proposed ID if that bank row is approved for posting.
+  // Evidence may link to a proposed ID if that bank row is approved for posting.
   movementId: z.uuid().optional(),
 });
 
@@ -45,6 +59,8 @@ const planRow = z.strictObject({
     'historical_match',
     'competing_match',
     'cfdi_evidence',
+    'legacy_transfer_match',
+    'transfer_account_invalid',
     'account_unavailable',
     'currency_mismatch',
     'incomplete',
@@ -54,7 +70,9 @@ const planRow = z.strictObject({
   candidateIds: z.array(z.uuid()).max(1050),
   competingPositions: z.array(importPlanPosition).max(49),
   decision: importDecision.optional(),
+  transferReferenceTargetId: z.uuid().optional(),
   recordedOutcome: importRowOutcome.optional(),
+  transfer: importTransferReview.optional(),
 });
 
 export type ImportReconciliationRow = z.infer<typeof planRow>;
@@ -73,13 +91,10 @@ export type FinalizedImportReconciliationPlan = Omit<ImportReconciliationPlan, '
     ({ decision: ImportReconciliationDecision } | { recordedOutcome: ImportRowOutcome }))[];
 };
 
-type RowContext = Pick<ImportReconciliationRow, 'position' | 'sourceIdentity'> & {
-  account: string | number;
-  currency: Currency | undefined;
-  row: ImportRow;
-  movementId: string | undefined;
-  recordedOutcome: ImportRowOutcome | undefined;
-};
+type RowContext = StatementTransferContext &
+  Pick<ImportReconciliationRow, 'position' | 'sourceIdentity'> & {
+    movementId: string | undefined;
+  };
 
 type Classification = Pick<ImportReconciliationRow, 'reason' | 'allowedChoices' | 'decision' | 'recordedOutcome'> & {
   candidateIds?: string[];
@@ -96,62 +111,16 @@ export class DuplicateImportReferenceError extends Error {
   }
 }
 
-export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
-  return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
-}
-
 function referenceKey({ account, row }: Pick<RowContext, 'account' | 'row'>): string | undefined {
   const reference = row.source.reference?.toLowerCase();
 
   return reference && row.kind
-    ? JSON.stringify([account, row.kind, row.source.format === 'cfdi', reference])
+    ? JSON.stringify([account, row.kind, row.source.format === 'cfdi', reference, row.transfer?.side])
     : undefined;
 }
 
-export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest: string) {
-  const outcomes = new Map<string, ImportRowOutcome>();
-  const batchFileFallbacks = new Map<string, ImportRowOutcome>();
-  const batchKeys = batch.groups.flatMap(({ rows }, group) =>
-    rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
-  );
-  let batchEffectsRecorded = false;
-  let legacyReplay = false;
-
-  for (const receipt of ledger.imports) {
-    const fullBatch = receipt.digest === digest;
-
-    if (fullBatch) {
-      batchEffectsRecorded = true;
-      legacyReplay ||= !receipt.rowOutcomes;
-    }
-
-    for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
-      const key = occurrenceKey(outcome.sourceIdentity);
-
-      if (!outcomes.has(key)) {
-        outcomes.set(key, outcome);
-      }
-
-      if (!fullBatch) {
-        continue;
-      }
-
-      // Full receipts also record the batch identity through the row's position.
-      const batchKey = batchKeys[index];
-
-      if (batchKey && !outcomes.has(batchKey)) {
-        outcomes.set(batchKey, outcome);
-      }
-
-      // A batch alias for a known file allows omitted metadata. Only an outcome
-      // originally recorded without a file can identify a new file.
-      if (outcome.sourceIdentity.kind === 'batch' && !batchFileFallbacks.has(key)) {
-        batchFileFallbacks.set(key, outcome);
-      }
-    }
-  }
-
-  return { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks };
+function claimKey(id: string, row: ImportRow): string {
+  return row.kind === 'transfer' ? transferClaim(id, row.transfer?.side) : id;
 }
 
 function matchingValues(row: ImportRow, movement: MovementInput, account: RowContext['account']) {
@@ -166,17 +135,27 @@ function movementsWithReference(ledger: Ledger, account: RowContext['account'], 
     return [];
   }
 
+  if (row.kind === 'transfer') {
+    return ledger.movements.filter(({ sources }) =>
+      sources?.some((source) => sameTransferReference(source, account, row)),
+    );
+  }
+
   return ledger.movements.filter(
     ({ movement, sources }) =>
       movement.accountId === account &&
       movement.kind === row.kind &&
       sources?.some(
-        (source) => (source.format === 'cfdi') === invoice && source.reference?.toLowerCase() === reference,
+        (source) =>
+          !source.transfer && (source.format === 'cfdi') === invoice && source.reference?.toLowerCase() === reference,
       ),
   );
 }
 
-function rowIssue(row: ImportRow, currency: Currency | undefined): ImportReconciliationRow['reason'] | undefined {
+function rowIssue(
+  ledger: Ledger,
+  { row, account, currency }: RowContext,
+): ImportReconciliationRow['reason'] | undefined {
   if (!currency) {
     return 'account_unavailable';
   }
@@ -185,7 +164,15 @@ function rowIssue(row: ImportRow, currency: Currency | undefined): ImportReconci
     return 'incomplete';
   }
 
-  return row.currency === currency ? undefined : 'currency_mismatch';
+  if (row.currency !== currency) {
+    return 'currency_mismatch';
+  }
+
+  if (row.kind !== 'transfer') {
+    return row.transfer ? 'incomplete' : undefined;
+  }
+
+  return transferRowIssue(ledger, row, account, currency);
 }
 
 function classifyReference(active: boolean, invoice: boolean, incomplete: boolean, autoSkip: boolean): Classification {
@@ -205,11 +192,13 @@ function classifyReference(active: boolean, invoice: boolean, incomplete: boolea
 
 function classifyRow(
   ledger: Ledger,
-  { row, account, currency, recordedOutcome }: RowContext,
+  context: RowContext,
   recorded: Ledger['movements'],
   claimedIds: ReadonlySet<string>,
   autoSkip: boolean,
 ): Classification {
+  const { row, account, recordedOutcome } = context;
+
   if (recordedOutcome) {
     return { reason: 'replay', allowedChoices: [], recordedOutcome };
   }
@@ -217,7 +206,17 @@ function classifyRow(
   const invoice = row.source.format === 'cfdi';
   const reference = row.source.reference;
 
-  const issue = rowIssue(row, currency);
+  const issue = rowIssue(ledger, context);
+
+  if (row.kind === 'transfer') {
+    if (autoSkip) {
+      return classifyReference(true, false, false, true);
+    }
+
+    return issue
+      ? { reason: issue, allowedChoices: ['skip'] }
+      : classifyTransferRow(ledger, context, recorded, claimedIds);
+  }
 
   if (recorded.length) {
     return classifyReference(
@@ -265,7 +264,11 @@ function classifyRow(
   return { reason: 'new', allowedChoices: ['post', 'skip'], decision: { action: 'post' } };
 }
 
-function plannedCandidates(invoice: RowContext, contexts: RowContext[], rows: ImportReconciliationRow[]): string[] {
+function plannedInvoiceCandidates(
+  invoice: RowContext,
+  contexts: RowContext[],
+  rows: ImportReconciliationRow[],
+): string[] {
   return contexts.flatMap(({ account, row, movementId }, index) =>
     movementId &&
     row.source.format !== 'cfdi' &&
@@ -308,6 +311,8 @@ export async function classifyImportReconciliation(
     const existing = ledger.accounts.find(({ id }) => id === accountId);
     const newAccount = accountInput.safeParse(account);
     const currency = existing?.archived ? undefined : (existing?.currency ?? newAccount.data?.currency);
+    const accountName = existing ? importAccountLabel(ledger.accounts, existing) : newAccount.data?.name;
+    const statementAccount = accountId ?? group;
 
     return rows.map((row, rowIndex): RowContext => {
       const position = { group, row: rowIndex + 1 };
@@ -338,7 +343,16 @@ export async function classifyImportReconciliation(
         reservedIds.add(movementId);
       }
 
-      return { position, sourceIdentity, row, account: accountId ?? group, currency, movementId, recordedOutcome };
+      return {
+        position,
+        sourceIdentity,
+        row,
+        account: statementAccount,
+        currency,
+        movementId,
+        recordedOutcome,
+        accountName,
+      };
     });
   });
 
@@ -349,39 +363,67 @@ export async function classifyImportReconciliation(
   const referencesByRow = contexts.map(({ account, row, recordedOutcome }) =>
     recordedOutcome || legacyReplay ? [] : movementsWithReference(ledger, account, row),
   );
-  const claimedIds = new Set<string>();
+  const claimedIds = recordedTransferClaims(contexts);
   // Claim automatic skips before offering any links, including to rows earlier in the batch.
-  const autoSkips = contexts.map(({ row, currency }, index) => {
-    if (row.source.format === 'cfdi' || rowIssue(row, currency)) {
-      return false;
+  const autoMatches = contexts.map((context, index) => {
+    const { row, account } = context;
+
+    if (row.source.format === 'cfdi' || rowIssue(ledger, context)) {
+      return undefined;
     }
 
-    const match = referencesByRow[index].find(
-      ({ id, voided, movement }) =>
-        !voided && !claimedIds.has(id) && movement.amountMinor === row.amountMinor && movement.date === row.date,
-    );
+    const matches = referencesByRow[index].filter((entry) => {
+      if (row.kind === 'transfer') {
+        return verifiedTransferReference(entry, context);
+      }
+
+      const { movement, voided } = entry;
+
+      return !voided && matchingValues(row, movement, account) && movement.date === row.date;
+    });
+    const match =
+      row.kind === 'transfer' && matches.length !== 1
+        ? undefined
+        : matches.find(({ id }) => !claimedIds.has(claimKey(id, row)));
 
     if (match) {
-      claimedIds.add(match.id);
+      claimedIds.add(claimKey(match.id, row));
     }
 
-    return Boolean(match);
+    return match?.id;
   });
   const classified = contexts.map((context, index): ImportReconciliationRow => {
     const { position, sourceIdentity } = context;
+    const autoMatch = autoMatches[index];
     const match: Classification =
       legacyReplay && !context.recordedOutcome
         ? { reason: 'replay', allowedChoices: ['skip'], decision: { action: 'skip' } }
-        : classifyRow(ledger, context, referencesByRow[index], claimedIds, autoSkips[index]);
+        : classifyRow(ledger, context, referencesByRow[index], claimedIds, Boolean(autoMatch));
 
-    return { position, sourceIdentity, competingPositions: [], candidateIds: [], ...match };
+    const transfer = transferReview(ledger, context);
+
+    return {
+      position,
+      sourceIdentity,
+      competingPositions: [],
+      candidateIds: [],
+      ...match,
+      ...(transfer && { transfer }),
+      ...(autoMatch && context.row.kind === 'transfer' && { transferReferenceTargetId: autoMatch }),
+    };
   });
   const rows = classified.map((entry, index): ImportReconciliationRow => {
+    const context = contexts[index];
+
+    if (context.row.kind === 'transfer') {
+      return includePlannedTransfers(entry, context, contexts, classified);
+    }
+
     if (entry.reason !== 'cfdi_evidence') {
       return entry;
     }
 
-    const planned = plannedCandidates(contexts[index], contexts, classified);
+    const planned = plannedInvoiceCandidates(context, contexts, classified);
 
     return planned.length
       ? { ...entry, allowedChoices: ['post', 'skip', 'link'], candidateIds: [...entry.candidateIds, ...planned] }
@@ -407,7 +449,15 @@ export async function classifyImportReconciliation(
 
         const sameReference = reference !== undefined && reference === references[other];
 
-        return sameReference || candidateIds.some((id) => candidates.has(id)) ? [position] : [];
+        const otherId = contexts[other].movementId;
+        const ownId = contexts[index].movementId;
+        const opposite = oppositeTransfer(contexts[index], contexts[other]);
+        const offersOther = otherId !== undefined && candidates.has(otherId);
+        const offersOwn = ownId !== undefined && candidateIds.includes(ownId);
+        const plannedPair = opposite && (offersOther || offersOwn);
+        const sharedTarget = candidateIds.some((id) => candidates.has(id)) && !opposite;
+
+        return sameReference || sharedTarget || plannedPair ? [position] : [];
       });
 
       if (!competingPositions.length) {
@@ -416,7 +466,11 @@ export async function classifyImportReconciliation(
 
       let reason: ImportReconciliationRow['reason'] = 'competing_match';
 
-      if (entry.reason === 'voided_bank_reference' || entry.reason === 'voided_cfdi_reference') {
+      if (
+        entry.reason === 'voided_bank_reference' ||
+        entry.reason === 'voided_cfdi_reference' ||
+        entry.reason === 'legacy_transfer_match'
+      ) {
         reason = entry.reason;
       } else if (repeated) {
         reason = 'repeated_reference';
@@ -480,7 +534,8 @@ export async function validateImportReconciliation(
   }
 
   const postedIds = new Set<string>();
-  const claimedIds = new Set<string>();
+  const claimedIds = recordedTransferClaims(current.rows);
+  const linkedIds = new Set<string>();
   const recordedReferences = new Map<string, ImportReconciliationRow['position']>();
   const optionsByPosition = new Map(rowOptions.map((item) => [positionKey(item.position), item]));
   const finalized = current.rows.map((entry, index) => {
@@ -494,7 +549,8 @@ export async function validateImportReconciliation(
 
     const source = batch.groups[group - 1];
     const account = source.account && 'id' in source.account ? source.account.id : group;
-    const reference = referenceKey({ row: source.rows[row - 1], account });
+    const input = source.rows[row - 1];
+    const reference = referenceKey({ row: input, account });
 
     if (selected.action !== 'skip' && reference) {
       const first = recordedReferences.get(reference);
@@ -507,11 +563,14 @@ export async function validateImportReconciliation(
     }
 
     if (selected.action === 'link') {
-      if (claimedIds.has(selected.targetId)) {
+      const key = claimKey(selected.targetId, input);
+
+      if (claimedIds.has(key)) {
         throw new Error('import_target_claimed');
       }
 
-      claimedIds.add(selected.targetId);
+      claimedIds.add(key);
+      linkedIds.add(selected.targetId);
     }
 
     const movementId = optionsByPosition.get(positionKey(entry.position))?.movementId;
@@ -524,7 +583,7 @@ export async function validateImportReconciliation(
   });
   const existingIds = new Set(ledger.movements.map(({ id }) => id));
 
-  if ([...claimedIds].some((id) => !existingIds.has(id) && !postedIds.has(id))) {
+  if ([...linkedIds].some((id) => !existingIds.has(id) && !postedIds.has(id))) {
     throw new Error('match_invalid');
   }
 

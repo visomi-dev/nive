@@ -30,7 +30,7 @@ const tools = [
   {
     name: 'nive_prepare_import',
     description:
-      'Review up to 50 structured rows in the unlocked vault. Use an existing account ID or provide a complete new account. Include exact minor units, source references and any budgets with observed basis months. When available, include each row’s file.digest (SHA-256 of the original file) and file.position (row, plus sheet or page if applicable). Use needsReview and null for uncertain values. The owner reviews ambiguous rows and chooses post, skip, or an eligible link through MCP elicitation or a terminal plan file. Posting an invoice requires confirming settlement. Send only structured data. Retry the identical batch with the same requestId.',
+      'Review up to 50 structured rows in the unlocked vault. Use an existing statement account ID or provide a complete new account. For a transfer, set category to null and include transfer.side (debit if money left the statement account, credit if it entered) and transfer.counterpartyAccountId. Include exact minor units, source references and any budgets with observed basis months. When available, include each row’s file.digest (SHA-256 of the original file) and file.position (row, plus sheet or page if applicable). Use needsReview and null for uncertain values. The owner reviews ambiguous rows and chooses post, skip, or an eligible link through MCP elicitation or a terminal plan file. Posting an invoice requires confirming settlement. Send only structured data. Retry the identical batch with the same requestId.',
     inputSchema: z.toJSONSchema(prepareImportInput),
     annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },

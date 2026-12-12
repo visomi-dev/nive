@@ -85,3 +85,89 @@ it('validates competing selections across the approved batch and only emits a va
 
   expect(approved).toHaveBeenCalledWith(expect.objectContaining({ accountIds: [accountId] }));
 });
+
+it('shows a planned transfer in the opposite statement group and validates both choices together', async () => {
+  const fundingId = crypto.randomUUID();
+  const cardId = crypto.randomUUID();
+  const targetId = crypto.randomUUID();
+  const account = { name: 'Synthetic funding', currency: 'MXN' as const, openingMinor: '0' };
+  const ledger = addAccount(addAccount(emptyLedger(), fundingId, account), cardId, {
+    ...account,
+    name: 'Synthetic card',
+  });
+  const debit: ImportRow = {
+    source: { format: 'csv' },
+    kind: 'transfer',
+    date: '2026-11-04',
+    currency: 'MXN',
+    amountMinor: '2450',
+    note: 'Synthetic payment',
+    category: null,
+    needsReview: false,
+    transfer: { side: 'debit', counterpartyAccountId: cardId },
+  };
+  const credit: ImportRow = {
+    ...debit,
+    date: '2026-11-05',
+    transfer: { side: 'credit', counterpartyAccountId: fundingId },
+  };
+  const batch: ImportBatch = {
+    requestId: crypto.randomUUID(),
+    groups: [
+      { account: { id: fundingId }, rows: [debit], budgets: [] },
+      { account: { id: cardId }, rows: [credit], budgets: [] },
+    ],
+  };
+  const fixture = TestBed.createComponent(ImportReview);
+  const approved = vi.fn();
+
+  fixture.componentRef.setInput('batch', batch);
+  fixture.componentRef.setInput('before', ledger);
+  fixture.componentRef.setInput('options', [
+    { position: { group: 1, row: 1 }, movementId: targetId },
+    { position: { group: 2, row: 1 }, movementId: crypto.randomUUID() },
+  ]);
+
+  fixture.componentInstance.approved.subscribe(approved);
+
+  await fixture.whenStable();
+
+  const [first, second] = fixture.debugElement.queryAll(By.directive(ImportAccount));
+  const choose = (group: typeof first, text: string) => {
+    const host = group.nativeElement as HTMLElement;
+    const button = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')].find((input) =>
+      input.labels?.[0].textContent?.includes(text),
+    );
+
+    expect(button?.checked).toBe(false);
+    button!.click();
+    group.query(By.css('form')).triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+  };
+
+  choose(first, 'Add movement');
+  choose(second, 'Link evidence to movement');
+
+  await fixture.whenStable();
+
+  expect((second.nativeElement as HTMLElement).querySelector('li')?.textContent).toContain(
+    '2026-11-04 · Synthetic payment · Synthetic funding → Synthetic card',
+  );
+
+  fixture.debugElement
+    .queryAll(By.css('button'))
+    .find((button) => button.nativeElement.textContent.trim() === 'Approve and save batch')!
+    .triggerEventHandler('click', { isTrusted: true });
+
+  await vi.waitFor(() => expect(approved).toHaveBeenCalledOnce());
+
+  expect(approved).toHaveBeenCalledWith(
+    expect.objectContaining({
+      plan: expect.objectContaining({
+        rows: [
+          expect.objectContaining({ decision: { action: 'post' } }),
+          expect.objectContaining({ decision: { action: 'link', targetId } }),
+        ],
+      }),
+    }),
+  );
+});

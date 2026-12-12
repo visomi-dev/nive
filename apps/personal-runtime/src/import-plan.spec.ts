@@ -4,6 +4,7 @@ import { addAccount, emptyLedger, postMovement } from '@nive/finance';
 import { expect, it, vi } from 'vitest';
 
 import { reviewMcpImport } from './bootstrap-mcp';
+import { accountId as cashId, importFixture, importRow, request } from './finance-import.fixture';
 import { runtimeImportPlanDigest, type RuntimeImportBatch } from './import-plan';
 import { reviewInTerminal } from './terminal';
 import { prepareVaultImport } from './vault-import';
@@ -109,4 +110,59 @@ it('shows the bank references and CFDI UUIDs of otherwise identical candidates i
 
   expect(output).toContain(a);
   expect(output).toContain(b);
+});
+
+it('disambiguates same-name transfer accounts in MCP and terminal review', async () => {
+  const { client, invoke, ledger: readLedger, save, prepare } = importFixture();
+  const cardIds = ['10000000-0000-4000-8000-000000000004', '10000000-0000-4000-8000-000000000005'];
+  const statementRows = cardIds.map((counterpartyAccountId, index) => ({
+    ...importRow,
+    source: { ...importRow.source, reference: `SYNTHETIC-${index + 1}` },
+    kind: 'transfer' as const,
+    category: null,
+    transfer: { side: 'debit' as const, counterpartyAccountId },
+  }));
+  const before = cardIds.reduce(
+    (next, id) =>
+      postMovement(addAccount(next, id, { name: 'Synthetic card', currency: 'MXN', openingMinor: '0' }), randomUUID(), {
+        kind: 'transfer',
+        accountId: cashId,
+        destinationId: id,
+        date: importRow.date,
+        amountMinor: importRow.amountMinor,
+        note: importRow.note,
+      }),
+    readLedger(),
+  );
+  const input: RuntimeImportBatch = {
+    requestId: randomUUID(),
+    groups: [{ account: { id: cashId }, rows: statementRows, budgets: [] }],
+  };
+
+  save(before);
+
+  const output = vi.fn();
+  const question = vi.fn().mockResolvedValueOnce('3').mockResolvedValueOnce('3').mockResolvedValueOnce('y');
+
+  const plan = await prepare(input);
+
+  await reviewInTerminal({ kind: 'import', plan }, { isTTY: true, write: output, question });
+
+  await expect(reviewMcpImport(input, client, '/synthetic', request, invoke)).resolves.toEqual({ status: 'decline' });
+
+  const terminal = output.mock.calls.flat().join('');
+  const dialog = client.elicitInput.mock.lastCall?.[0];
+
+  for (const [index, id] of cardIds.entries()) {
+    const label = `Synthetic cash → Synthetic card (${id.slice(-6)})`;
+
+    expect(terminal).toContain(`Link 1 · ${importRow.date} · ${importRow.note} · ${label}`);
+    expect(dialog?.message).toContain(label);
+    expect(dialog?.requestedSchema.properties[`group_1_row_${index + 1}`].oneOf).toContainEqual({
+      const: 'link_1',
+      title: expect.stringContaining(label),
+    });
+    expect(terminal).not.toContain(id);
+    expect(dialog?.message).not.toContain(id);
+  }
 });

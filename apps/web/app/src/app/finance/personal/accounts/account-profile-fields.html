@@ -1,0 +1,108 @@
+<app-field [control-id]="prefix() + '-type'" label="Account type" i18n-label="@@personalAccountType">
+  <select #typeSelect appUI [id]="prefix() + '-type'" [formField]="fields.type" (change)="errors.set({})">
+    @for (type of accountTypes; track type) {
+      <option [value]="type">{{ accountTypeLabel(type) }}</option>
+    }
+  </select>
+</app-field>
+
+@if (debt()) {
+  <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2">
+    <legend class="mb-2 font-medium" i18n="@@personalDebtTerms">Debt terms</legend>
+
+    @for (term of termFields(); track term.key) {
+      @let id = prefix() + '-' + term.key;
+      @let error = errors()[term.key];
+
+      <app-field
+        class="min-w-0"
+        [control-id]="id"
+        [label]="term.label"
+        [description]="term.description"
+        [manual-error]="error || null"
+        data-show-error
+        #field="appField"
+      >
+        <input
+          #profileControl
+          appUI
+          [id]="id"
+          [formField]="fields[term.key]"
+          [attr.inputmode]="term.mode"
+          [attr.aria-describedby]="field.describedBy()"
+          [attr.aria-invalid]="error ? 'true' : null"
+          (input)="clearError(term.key)"
+        />
+      </app-field>
+    }
+  </fieldset>
+
+  @if (card()) {
+    <fieldset class="grid min-w-0 gap-3">
+      <legend class="mb-2 font-medium" i18n="@@personalCardInstallments">Interest-free installments (MSI)</legend>
+
+      <p appUI tone="muted" i18n="@@personalCardInstallmentsHelp">
+        The card balance already includes these purchases. Enter their payment schedules here.
+      </p>
+
+      @for (entry of fields.installments; track entry().value().key; let number = $index) {
+        @let key = entry().value().key;
+        <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2">
+          <legend class="mb-2 font-medium" i18n="@@personalInstallmentPurchase">Purchase {{ number + 1 }}</legend>
+
+          @for (item of installmentFields; track item.key) {
+            @let control = key + '-' + item.key;
+            @let id = prefix() + '-' + control;
+            @let error = errors()[control];
+
+            <app-field
+              class="min-w-0"
+              [control-id]="id"
+              [label]="item.label"
+              [manual-error]="error || null"
+              data-show-error
+              #field="appField"
+            >
+              <input
+                #profileControl
+                appUI
+                [id]="id"
+                [formField]="entry[item.key]"
+                [attr.inputmode]="item.mode"
+                [attr.aria-describedby]="field.describedBy()"
+                [attr.aria-invalid]="error ? 'true' : null"
+                (input)="clearError(control)"
+              />
+            </app-field>
+          }
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            size="sm"
+            class="justify-self-start"
+            (click)="removeInstallment(key)"
+            i18n="@@personalRemoveInstallment"
+          >
+            Remove purchase {{ number + 1 }}
+          </button>
+        </fieldset>
+      }
+
+      <button
+        #profileControl
+        appUI
+        type="button"
+        variant="secondary"
+        size="sm"
+        class="justify-self-start"
+        [id]="prefix() + '-add-installment'"
+        (click)="addInstallment()"
+        i18n="@@personalAddInstallment"
+      >
+        Add installment purchase
+      </button>
+    </fieldset>
+  }
+}

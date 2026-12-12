@@ -8,7 +8,7 @@
       <p appUI class="font-medium" i18n="@@personalRevisionNumber">Revision {{ record.revision }}</p>
 
       <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
-        @for (field of movementFacts(accounts(), record, locale); track field.label) {
+        @for (field of movementFacts(ledger(), record, locale); track field.label) {
           <dt>{{ field.label }}</dt>
 
           <dd>{{ field.value }}</dd>

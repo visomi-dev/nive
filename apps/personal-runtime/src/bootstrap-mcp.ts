@@ -86,7 +86,7 @@ export async function reviewMcpImport(
     const { exportPlan, ...batch } = financeInput(prepareImportInput, input);
     const prepared = await apply(directory, { kind: 'prepare-import', batch }, request.signal);
 
-    if ('plan' in prepared) {
+    if (prepared.status === 'prepared' && 'plan' in prepared) {
       const result = await reviewMcpPlan({ kind: 'import', plan: prepared.plan }, exportPlan, {
         client,
         directory,

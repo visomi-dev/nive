@@ -1,5 +1,7 @@
-import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, resource, signal, viewChildren } from '@angular/core';
 import {
+  applyImportDecisions,
+  classifyImportReconciliation,
   validateImportReconciliation,
   type FinalizedImportReconciliationPlan,
   type ImportBatch,
@@ -25,6 +27,7 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
           [request]="batch().requestId"
           [options]="optionsByGroup()[i]"
           [before]="before()"
+          [batch]="batchContexts()[i]"
           [busy]="busy() || validating()"
           (reviewed)="record(i, $event)"
         />
@@ -32,7 +35,8 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
 
       @if (invalid()) {
         <p role="alert" i18n="@@importBatchInvalid">
-          Check the row choices across the batch. Use each destination account and each link target only once.
+          Check the row choices across the batch. Use one group per statement account and one link per movement or
+          transfer side.
         </p>
       }
 
@@ -60,10 +64,42 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
   `,
 })
 export class ImportReview {
+  private readonly accounts = viewChildren(ImportAccount);
+
   readonly batch = input.required<ImportBatch>();
   protected readonly plans = linkedSignal(() => this.batch().groups.map((): ReviewedImportAccount | null => null));
   protected readonly invalid = signal(false);
   protected readonly validating = signal(false);
+
+  protected readonly classification = resource({
+    params: () => {
+      const batch = this.batch();
+      const accounts = this.accounts();
+
+      if (batch.groups.length < 2 || accounts.length !== batch.groups.length) {
+        return undefined;
+      }
+
+      return {
+        before: this.before(),
+        batch: { ...batch, groups: accounts.map((account) => account.statementGroup()) },
+        options: this.options(),
+      };
+    },
+    loader: ({ params: { before, batch, options } }) => classifyImportReconciliation(before, batch, options),
+  });
+  protected readonly batchContexts = computed(() => {
+    const { groups } = this.batch();
+
+    if (groups.length === 1) {
+      return [];
+    }
+
+    const plan = this.classification.hasValue() ? this.classification.value() : null;
+    const invalid = this.classification.error() !== undefined;
+
+    return groups.map((_, i) => ({ groupNumber: i + 1, plan, invalid }));
+  });
 
   readonly options = input.required<ImportReconciliationRowOptions[]>();
   protected readonly optionsByGroup = computed(() =>
@@ -121,6 +157,10 @@ export class ImportReview {
       });
 
       if (this.plans() === pending) {
+        if (plans.length > 1) {
+          applyImportDecisions(this.before(), plan, accountIds);
+        }
+
         this.approved.emit({ plan, accountIds });
       }
     } catch {

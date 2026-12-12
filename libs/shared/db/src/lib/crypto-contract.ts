@@ -90,6 +90,8 @@ export const dataContextSchema = z
     previousCheckpoint: encodedBytes(32).nullable(),
   })
   .refine((context) => scopeContains(context.key.scope, context.target));
+export const maxVaultPlaintextBytes = 1_048_576;
+
 export const dataEnvelopeSchema = z.strictObject({
   format: z.literal('visomi.data'),
   version: z.literal(1),
@@ -99,7 +101,7 @@ export const dataEnvelopeSchema = z.strictObject({
   ciphertext: z
     .string()
     .min(22)
-    .max(Math.ceil(((1_048_576 + 16) * 8) / 6))
+    .max(Math.ceil(((maxVaultPlaintextBytes + 16) * 8) / 6))
     .refine(canonicalBase64url),
 });
 export type KeyDomain = z.infer<typeof keyDomainSchema>;

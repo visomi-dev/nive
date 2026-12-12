@@ -7,6 +7,8 @@ import {
   nextBudgetPeriod,
   type BudgetPeriod,
 } from './budget-period';
+import type { debtPaymentLine, DebtPlanRevision } from './debt-plan-schema';
+import { approvedDebtPayments, debtDueDate } from './debt-plans';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   carryoverProposal,
@@ -14,8 +16,10 @@ import {
   formatMoney,
   type BudgetLine,
   type CarryoverProposal,
+  type Currency,
   type Ledger,
 } from './ledger';
+import { goalContributionsForPeriod } from './goal-contributions';
 
 type BudgetSlot = {
   accountId: string;
@@ -114,6 +118,100 @@ export function budgetsForPeriod(ledger: Ledger, period: BudgetPeriod, today: st
 
       return details ? [{ ...slot, ...details.amounts, archived: details.archived }] : [];
     });
+}
+
+function effectiveDebtPlans(ledger: Ledger, month: string) {
+  const effective = new Map<Currency, DebtPlanRevision>();
+
+  for (const plan of ledger.debtPlans ?? []) {
+    if (plan.startMonth <= month && plan.startMonth > (effective.get(plan.currency)?.startMonth ?? '')) {
+      effective.set(plan.currency, plan);
+    }
+  }
+
+  return effective.values();
+}
+
+function transfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string, today: string) {
+  const transfers = new Map<string, bigint>();
+  const end = today < period.end ? today : period.end;
+
+  for (const { movement, voided } of ledger.movements) {
+    if (
+      !voided &&
+      movement.kind === 'transfer' &&
+      movement.date.startsWith(month) &&
+      movement.date >= period.start &&
+      movement.date <= end
+    ) {
+      const previous = transfers.get(movement.destinationId) ?? 0n;
+
+      transfers.set(movement.destinationId, previous + BigInt(movement.amountMinor));
+    }
+  }
+
+  return transfers;
+}
+
+function monthlyDebtPayments(ledger: Ledger, period: BudgetPeriod, month: string, today: string) {
+  const plans = [...effectiveDebtPlans(ledger, month)].filter((plan) => 'debts' in plan);
+
+  if (!plans.length) {
+    return [];
+  }
+
+  const transfers = transfersInPeriod(ledger, period, month, today);
+
+  return plans.flatMap((plan) => {
+    const payments = approvedDebtPayments(plan).get(month);
+
+    return plan.debts.flatMap(({ accountId, accountName, profile }) => {
+      const due = debtDueDate(month, profile.paymentDay);
+      const planned = due >= period.start && due <= period.end ? (payments?.get(accountId) ?? 0n) : 0n;
+      const paid = transfers.get(accountId) ?? 0n;
+
+      return planned > 0n || paid > 0n ? [{ accountId, accountName, currency: plan.currency, planned, paid }] : [];
+    });
+  });
+}
+
+export function debtPaymentsForPeriod(
+  ledger: Ledger,
+  period: BudgetPeriod,
+  today: string,
+): z.infer<typeof debtPaymentLine>[] {
+  const rows = new Map<string, { accountName: string; currency: Currency; planned: bigint; paid: bigint }>();
+  const months = [...new Set([period.start.slice(0, 7), period.end.slice(0, 7)])];
+
+  for (const { accountId, planned, paid, ...account } of months.flatMap((month) =>
+    monthlyDebtPayments(ledger, period, month, today),
+  )) {
+    const previous = rows.get(accountId);
+
+    rows.set(accountId, {
+      ...account,
+      planned: (previous?.planned ?? 0n) + planned,
+      paid: (previous?.paid ?? 0n) + paid,
+    });
+  }
+
+  return [...rows].map(([accountId, { accountName, currency, planned, paid }]) => ({
+    accountId,
+    accountName,
+    currency,
+    plannedMinor: planned.toString(),
+    paidMinor: paid.toString(),
+    remainingMinor: (planned > paid ? planned - paid : 0n).toString(),
+  }));
+}
+
+export function budgetViewForPeriod(ledger: Ledger, period: BudgetPeriod, today: string) {
+  return {
+    period,
+    budgets: budgetsForPeriod(ledger, period, today),
+    debtPayments: debtPaymentsForPeriod(ledger, period, today),
+    goalContributions: goalContributionsForPeriod(ledger, period, today),
+  };
 }
 
 function closedBudgetChains(ledger: Ledger) {

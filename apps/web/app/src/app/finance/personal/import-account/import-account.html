@@ -1,16 +1,14 @@
 <section appUI="card" padding="sm" layout="plain" class="space-y-4">
   @if (preview(); as review) {
-    @for (destination of review.after.accounts; track destination.id) {
-      @if (destination.id === review.plan.accountId) {
-        <p>
-          {{ destination.name }} · {{ destination.currency }}
-          @if (account() === 'new') {
-            ·
-            <span i18n="@@personalAccountOpening">Opening amount</span>
-            {{ format(destination.openingMinor, destination.currency) }}
-          }
-        </p>
-      }
+    @if (previewAccount(); as destination) {
+      <p>
+        {{ destination.name }} · {{ destination.currency }}
+        @if (account() === 'new') {
+          ·
+          <span i18n="@@personalAccountOpening">Opening amount</span>
+          {{ format(destination.openingMinor, destination.currency) }}
+        }
+      </p>
     }
 
     @for (line of review.plan.group.budgets; track $index) {
@@ -18,7 +16,7 @@
         <span i18n="@@budgetPlanned">Planned</span>
         · {{ budgetPeriod(line).start }} – {{ budgetPeriod(line).end }} · {{ line.category }} ·
         {{ displayMinor(line.limitMinor) }}
-        @if (review.plan.accountId && line.basisMonths.length) {
+        @if (review.after && review.plan.accountId && line.basisMonths.length) {
           ·
           <span i18n="@@importObserved">Observed spending</span>
           ({{ line.basisMonths.join(', ') }}) ·
@@ -32,6 +30,12 @@
         @let row = review.plan.group.rows[i];
         <li>
           {{ sourceLabel(row) }} · {{ reasons[entry.reason] }}
+          @if (entry.transfer; as transfer) {
+            ·
+            <span i18n="@@personalMovementTransfer">Transfer</span>
+            · {{ transfer.from }} → {{ transfer.to }}
+          }
+
           @if (entry.decision; as decision) {
             ·
             @switch (decision.action) {
@@ -48,20 +52,28 @@
               @case ('link') {
                 <span i18n="@@importLink">Link evidence to movement</span>
 
-                @for (target of targets(); track target.id) {
-                  @if (target.id === decision.targetId) {
-                    · {{ targetLabel(target) }}
-                  }
+                @if (row.kind === 'transfer') {
+                  ·
+                  <span i18n="@@importLinkStatementDate">Statement date</span>
+                  {{ row.date }}
+                }
+
+                @if (targets().get(decision.targetId); as target) {
+                  · {{ targetLabel(target, row.kind === 'transfer') }}
                 }
               }
             }
 
             @if (decision.action !== 'skip') {
-              · {{ row.date }} ·
-              @if (row.kind === 'expense') {
-                <span i18n="@@personalMovementExpense">Expense</span>
-              } @else {
-                <span i18n="@@personalMovementIncome">Income</span>
+              @if (row.kind !== 'transfer') {
+                · {{ row.date }} ·
+                @if (row.kind === 'expense') {
+                  <span i18n="@@personalMovementExpense">Expense</span>
+                } @else {
+                  <span i18n="@@personalMovementIncome">Income</span>
+                }
+              } @else if (decision.action === 'post') {
+                · {{ row.date }}
               }
 
               @if (row.category) {
@@ -88,7 +100,7 @@
             <option value="" i18n="@@personalSelectAccount">Select an account</option>
 
             @for (item of accounts(); track item.id) {
-              <option [value]="item.id">{{ item.name }} ({{ item.currency }})</option>
+              <option [value]="item.id">{{ accountLabel(item) }} ({{ item.currency }})</option>
             }
 
             <option value="new" i18n="@@importNewAccount">Create account</option>
@@ -181,12 +193,17 @@
           <legend>{{ sourceLabel(row.original) }}</legend>
 
           @if (entry) {
-            <p class="sm:col-span-3">{{ reasons[entry.reason] }}</p>
+            <p class="sm:col-span-3">
+              {{ reasons[entry.reason] }}
+              @if (entry.transfer; as transfer) {
+                · {{ transfer.from }} → {{ transfer.to }}
+              }
+            </p>
           }
 
           @if (entry?.recordedOutcome) {
             <p class="sm:col-span-3">{{ row.date }} · {{ row.note }}</p>
-          } @else if (entry || classification.error()) {
+          } @else if (entry || classification.error() || batch()?.invalid) {
             <label>
               <span i18n="@@personalMovementDate">Date</span>
 
@@ -214,14 +231,57 @@
             <label>
               <span i18n="@@personalMovementKind">Movement type</span>
 
-              <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify()">
+              <select appUI [(ngModel)]="row.kind" (ngModelChange)="reclassify(row)">
                 <option [ngValue]="null"></option>
 
                 <option value="expense" i18n="@@personalMovementExpense">Expense</option>
 
                 <option value="income" i18n="@@personalMovementIncome">Income</option>
+
+                @if (row.original.source.format !== 'cfdi') {
+                  <option value="transfer" i18n="@@personalMovementTransfer">Transfer</option>
+                }
               </select>
             </label>
+
+            @if (row.kind === 'transfer') {
+              <app-field [control-id]="row.id + '-side'" label="Statement direction" i18n-label="@@importTransferSide">
+                <select appUI [id]="row.id + '-side'" [(ngModel)]="row.side" (ngModelChange)="reclassify(row)">
+                  <option value="" i18n="@@importSelectTransferSide">Select a direction</option>
+
+                  <option value="debit" i18n="@@importTransferDebit">Money left this account (debit)</option>
+
+                  <option value="credit" i18n="@@importTransferCredit">Money entered this account (credit)</option>
+                </select>
+              </app-field>
+
+              <app-field
+                [control-id]="row.id + '-counterparty'"
+                label="Other account"
+                i18n-label="@@importTransferCounterparty"
+              >
+                <select
+                  appUI
+                  [id]="row.id + '-counterparty'"
+                  [(ngModel)]="row.counterpartyAccountId"
+                  (ngModelChange)="reclassify(row)"
+                >
+                  <option value="" i18n="@@personalSelectAccount">Select an account</option>
+
+                  @for (item of before().accounts; track item.id) {
+                    @if (item.id !== account() && item.currency === row.code) {
+                      <option [value]="item.id">
+                        {{ accountLabel(item) }} ({{ item.currency }})
+                        @if (item.archived) {
+                          ·
+                          <ng-container i18n="@@personalAccountArchived">Archived</ng-container>
+                        }
+                      </option>
+                    }
+                  }
+                </select>
+              </app-field>
+            }
 
             <label>
               <span i18n="@@personalMovementNote">Note</span>
@@ -229,11 +289,13 @@
               <input appUI [(ngModel)]="row.note" (ngModelChange)="reclassify()" maxlength="140" />
             </label>
 
-            <label>
-              <span i18n="@@importCategory">Budget category</span>
+            @if (row.kind !== 'transfer') {
+              <label>
+                <span i18n="@@importCategory">Budget category</span>
 
-              <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
-            </label>
+                <input appUI [(ngModel)]="row.category" (ngModelChange)="reclassify()" maxlength="80" />
+              </label>
+            }
 
             @if (row.original.needsReview) {
               <label class="sm:col-span-3">
@@ -299,7 +361,7 @@
 
       @if (repeatedReference(); as message) {
         <p role="alert">{{ message }}</p>
-      } @else if (invalid() || classification.error()) {
+      } @else if (invalid() || classification.error() || batch()?.invalid) {
         <p role="alert" i18n="@@importAccountInvalid">
           Check the account details and choose an available action for each row.
         </p>

@@ -10,6 +10,7 @@ import {
   DuplicateImportReferenceError,
   formatMoney,
   hasImportEffects,
+  importAccountLabel,
   importReconciliationTargets,
   parseMoney,
   positiveMinor,
@@ -25,7 +26,7 @@ import {
   type Ledger,
 } from '@nive/finance';
 
-import { Button, Card, Input, Select } from '../../../ui';
+import { Button, Card, Field, Input, Select } from '../../../ui';
 
 type DraftRow = {
   id: string;
@@ -34,6 +35,8 @@ type DraftRow = {
   code: Currency | '';
   date: string;
   kind: ImportRow['kind'];
+  side: NonNullable<ImportRow['transfer']>['side'] | '';
+  counterpartyAccountId: string;
   category: string;
   note: string;
   confirmed: boolean;
@@ -46,9 +49,12 @@ export type ReviewedImportAccount = {
   rows: ImportReconciliationRow[];
 };
 
+type ImportAccountPreview = { plan: ReviewedImportAccount; after?: Ledger };
+type ImportBatchContext = { groupNumber: number; plan: ImportReconciliationPlan | null; invalid: boolean };
+
 @Component({
   selector: 'app-import-account',
-  imports: [FormsModule, Button, Card, Input, Select],
+  imports: [FormsModule, Button, Card, Field, Input, Select],
   templateUrl: './import-account.html',
 })
 export class ImportAccount {
@@ -100,34 +106,69 @@ export class ImportAccount {
         category: original.category ?? '',
         note: original.note,
         kind: original.kind,
+        side: original.transfer?.side ?? '',
+        counterpartyAccountId: original.transfer?.counterpartyAccountId ?? '',
         confirmed: false,
         choice: '',
       })),
     };
   });
   protected readonly displayedRows = linkedSignal({
-    source: () => this.matched(),
-    computation: (plan, previous): ImportReconciliationRow[] => plan?.rows ?? previous?.value ?? [],
+    source: () => this.matched()?.rows.filter(({ position }) => position.group === this.groupNumber()),
+    computation: (rows, previous): ImportReconciliationRow[] => rows ?? previous?.value ?? [],
   });
-  protected readonly preview = signal<{ plan: ReviewedImportAccount; after: Ledger } | null>(null);
+  protected readonly preview = signal<ImportAccountPreview | null>(null);
   protected readonly invalid = signal(false);
   protected readonly repeatedReference = signal<string | null>(null);
   protected readonly reviewing = signal(false);
 
+  protected readonly previewAccount = computed(() => {
+    const preview = this.preview();
+
+    if (!preview?.plan.accountId) {
+      return undefined;
+    }
+
+    const { account } = preview.plan.group;
+
+    if (account && 'name' in account) {
+      return accountInput.parse(account);
+    }
+
+    const existing = this.accounts().find(({ id }) => id === preview.plan.accountId);
+
+    return existing && { ...existing, name: this.accountLabel(existing) };
+  });
+
+  readonly batch = input<ImportBatchContext>();
+  protected readonly groupNumber = computed(() => this.batch()?.groupNumber ?? 1);
+
   protected readonly classification = resource({
     params: () => {
-      this.edits();
-      const batch = { requestId: this.request(), groups: [this.groupValue()] };
+      if (this.batch()) {
+        return undefined;
+      }
+
+      const batch = { requestId: this.request(), groups: [this.statementGroup()] };
 
       return { before: this.before(), batch, options: this.options() };
     },
     loader: ({ params: { before, batch, options } }) => classifyImportReconciliation(before, batch, options),
   });
-  protected readonly matched = computed(() => (this.classification.hasValue() ? this.classification.value() : null));
+
+  protected readonly matched = computed(() => {
+    const batch = this.batch();
+
+    if (batch) {
+      return batch.plan;
+    }
+
+    return this.classification.hasValue() ? this.classification.value() : null;
+  });
   protected readonly targets = computed(() => {
     const plan = this.matched();
 
-    return plan ? importReconciliationTargets(this.before(), plan) : [];
+    return new Map(plan && importReconciliationTargets(this.before(), plan).map((target) => [target.id, target]));
   });
   protected readonly replayOnly = computed(
     () => this.displayedRows().length > 0 && this.displayedRows().every(({ recordedOutcome }) => recordedOutcome),
@@ -149,6 +190,8 @@ export class ImportAccount {
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
     competing_match: $localize`:@@importReasonCompeting:Another row in this batch may claim the same movement`,
     cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
+    legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
+    transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,
     account_unavailable: $localize`:@@importReasonAccount:Choose an active destination account or complete the new account details.`,
     currency_mismatch: $localize`:@@importReasonCurrency:The row and destination account have different currencies.`,
     incomplete: $localize`:@@importReasonIncomplete:Complete and confirm the source values before adding or linking.`,
@@ -159,6 +202,16 @@ export class ImportAccount {
   readonly options = input.required<ImportReconciliationRowOptions[]>();
   readonly busy = input(false);
   readonly reviewed = output<ReviewedImportAccount | null>();
+
+  readonly statementGroup = computed(() => {
+    this.edits();
+
+    return this.groupValue();
+  });
+
+  protected accountLabel(account: Ledger['accounts'][number]): string {
+    return importAccountLabel(this.before().accounts, account);
+  }
 
   protected sourceLabel(row: ImportRow): string {
     const source = row.source;
@@ -179,25 +232,41 @@ export class ImportAccount {
     const pending = this.draft().rows;
     const posted = new Set(
       plan.rowOptions.flatMap(({ position, movementId }) => {
-        const row = plan.rows[position.row - 1];
+        if (!movementId) {
+          return [];
+        }
 
-        return movementId && this.choice(pending[position.row - 1], row) === 'post' ? [movementId] : [];
+        if (position.group !== this.groupNumber()) {
+          return [movementId];
+        }
+
+        const row = this.displayedRows()[position.row - 1];
+
+        return this.choice(pending[position.row - 1], row) === 'post' ? [movementId] : [];
       }),
     );
 
-    return this.targets().filter(
-      ({ id }) =>
-        entry.candidateIds.includes(id) && (posted.has(id) || this.before().movements.some((m) => m.id === id)),
-    );
+    const targets = this.targets();
+    const available = new Set([...posted, ...this.before().movements.map(({ id }) => id)]);
+
+    return entry.candidateIds.flatMap((id) => {
+      const target = targets.get(id);
+
+      return target && available.has(id) ? [target] : [];
+    });
   }
 
-  protected targetLabel({ date, note, bankReferences, cfdiReferences }: ImportReconciliationTarget): string {
+  protected targetLabel(
+    { date, note, bankReferences, cfdiReferences, transfer }: ImportReconciliationTarget,
+    labelDate = false,
+  ): string {
     const bank = $localize`:@@importBankReference:Bank reference`;
     const cfdi = $localize`:@@importCfdiUuid:CFDI UUID`;
 
     return [
-      date,
+      labelDate ? `${$localize`:@@importLinkMovementDate:Movement date`} ${date}` : date,
       note,
+      transfer && `${transfer.from} → ${transfer.to}`,
       ...(bankReferences ?? []).map((reference) => `${bank} ${reference}`),
       ...(cfdiReferences ?? []).map((reference) => `${cfdi} ${reference}`),
     ]
@@ -238,38 +307,11 @@ export class ImportAccount {
     this.reviewing.set(true);
 
     try {
-      const draft = this.draft();
-      const before = this.before();
-      const destination = this.account() === 'new' ? draft.id : this.account();
-      const group: ImportGroup = {
-        ...plan.batch.groups[0],
-        budgets: draft.budgets
-          .filter((line) => line.include)
-          .map(({ month, periodKind, periodStart, category, limitMinor, months }) => ({
-            month,
-            periodKind: periodStart === undefined ? undefined : periodKind,
-            periodStart,
-            category,
-            limitMinor,
-            basisMonths: this.basis(months),
-          })),
-      };
-
-      const approved = await validateImportReconciliation(before, {
-        ...plan,
-        batch: { ...plan.batch, groups: [group] },
-        rows: plan.rows.map((entry, index) => ({
-          ...entry,
-          decision: this.decision(draft.rows[index], entry),
-        })),
-      });
-      const accountId = hasImportEffects(approved, 1) && group.account ? destination || null : null;
-      const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
-      const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
+      const preview = await this.previewGroup(plan);
 
       if (this.matched() === plan) {
-        this.preview.set({ plan: reviewed, after });
-        this.reviewed.emit(reviewed);
+        this.preview.set(preview);
+        this.reviewed.emit(preview.plan);
       }
     } catch (error) {
       if (error instanceof DuplicateImportReferenceError) {
@@ -280,7 +322,7 @@ export class ImportAccount {
         const secondRow = second.original.source.row ?? error.second.row;
 
         this.repeatedReference.set(
-          $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: (${first.date}:firstDate:) and ${secondRow}:secondRow: (${second.date}:secondDate:) share the same reference. Choose Skip row for one of them, then review again.`,
+          $localize`:@@importRepeatedReferenceError:Rows ${firstRow}:firstRow: and ${secondRow}:secondRow: share the same reference. Choose Skip row for one of them, then review again.`,
         );
       } else {
         this.invalid.set(true);
@@ -299,8 +341,63 @@ export class ImportAccount {
     this.reviewed.emit(null);
   }
 
-  protected reclassify(): void {
+  protected reclassify(row?: DraftRow): void {
+    if (row) {
+      row.choice = '';
+    }
+
     this.edits.update((edits) => edits + 1);
+  }
+
+  private async previewGroup(plan: ImportReconciliationPlan): Promise<ImportAccountPreview> {
+    const draft = this.draft();
+    const before = this.before();
+    const destination = this.account() === 'new' ? draft.id : this.account();
+    const groupNumber = this.groupNumber();
+    const group: ImportGroup = {
+      ...plan.batch.groups[groupNumber - 1],
+      budgets: draft.budgets
+        .filter((line) => line.include)
+        .map(({ month, periodKind, periodStart, category, limitMinor, months }) => ({
+          month,
+          periodKind: periodStart === undefined ? undefined : periodKind,
+          periodStart,
+          category,
+          limitMinor,
+          basisMonths: this.basis(months),
+        })),
+    };
+    const reviewedRows = this.displayedRows().map((entry, index) => ({
+      ...entry,
+      decision: this.decision(draft.rows[index], entry),
+    }));
+    const withBudgets = {
+      ...plan.batch,
+      groups: plan.batch.groups.map((item, i) => (i + 1 === groupNumber ? group : item)),
+    };
+
+    if (this.batch()) {
+      if (reviewedRows.some(({ decision, recordedOutcome }) => !decision && !recordedOutcome)) {
+        throw new Error('import_decision_required');
+      }
+
+      // Cross-account links and budgets are validated together when the batch is approved.
+      const accountId = hasImportEffects({ ...plan, batch: withBudgets }, groupNumber) ? destination || null : null;
+      const reviewed = { group, rows: reviewedRows, accountId };
+
+      return { plan: reviewed };
+    }
+
+    const approved = await validateImportReconciliation(before, {
+      ...plan,
+      batch: withBudgets,
+      rows: reviewedRows,
+    });
+    const accountId = hasImportEffects(approved, 1) && group.account ? destination || null : null;
+    const { ledger: after } = applyImportDecisions(before, approved, [accountId]);
+    const reviewed = { group: approved.batch.groups[0], rows: approved.rows, accountId };
+
+    return { plan: reviewed, after };
   }
 
   private decision(row: DraftRow, entry: ImportReconciliationRow): ImportReconciliationDecision | undefined {
@@ -344,10 +441,14 @@ export class ImportAccount {
       currency: item.code || null,
       date: item.date || null,
       kind: item.kind,
-      category: item.category.trim() || null,
+      category: item.kind === 'transfer' ? null : item.category.trim() || null,
       note: item.note,
       amountMinor: positiveMinor.safeParse(this.minor(item.amount, item.code)).data ?? null,
       needsReview: item.original.needsReview && !item.confirmed,
+      transfer:
+        item.kind === 'transfer' && item.side && item.counterpartyAccountId
+          ? { side: item.side, counterpartyAccountId: item.counterpartyAccountId }
+          : undefined,
     };
   }
 }

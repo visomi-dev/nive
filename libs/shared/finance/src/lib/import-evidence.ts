@@ -1,0 +1,132 @@
+import { z } from 'zod';
+
+import { positiveMinor } from './accounts';
+import { canonicalFinanceInput } from './digest';
+import type { ImportBatch } from './imports';
+import type { Ledger } from './ledger';
+
+// Only structured locators and transaction references survive approval.
+export const importSource = z.strictObject({
+  format: z.enum(['csv', 'xlsx', 'pdf', 'cfdi']),
+  document: z.number().int().min(1).max(50).optional(),
+  row: z.number().int().min(1).max(1048576).optional(),
+  sheet: z
+    .string()
+    .trim()
+    .min(1)
+    .max(31)
+    .regex(/^[\p{L}\p{N} _.-]+$/u)
+    .optional(),
+  page: z.number().int().min(1).max(10000).optional(),
+  reference: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/)
+    .optional(),
+});
+export type ImportSource = z.infer<typeof importSource>;
+
+export const transferImportSide = z.enum(['debit', 'credit']);
+
+export const movementImportSource = importSource.extend({
+  transfer: z
+    .strictObject({
+      accountId: z.uuid(),
+      counterpartyAccountId: z.uuid(),
+      side: transferImportSide,
+      date: z.iso.date(),
+      amountMinor: positiveMinor,
+    })
+    .optional(),
+});
+export type MovementImportSource = z.infer<typeof movementImportSource>;
+
+export const importPlanPosition = z.strictObject({
+  group: z.number().int().min(1).max(8),
+  row: z.number().int().min(1).max(50),
+});
+
+export const fileImportIdentity = z.strictObject({
+  kind: z.literal('file'),
+  digest: z.hash('sha256'),
+  position: importSource.pick({ sheet: true, page: true }).extend({ row: importSource.shape.row.unwrap() }),
+});
+
+export const importSourceIdentity = z.discriminatedUnion('kind', [
+  fileImportIdentity,
+  z.strictObject({ kind: z.literal('batch'), digest: z.hash('sha256'), position: importPlanPosition }),
+]);
+export type ImportSourceIdentity = z.infer<typeof importSourceIdentity>;
+
+export const importRowOutcome = z.discriminatedUnion('outcome', [
+  z.strictObject({
+    sourceIdentity: importSourceIdentity,
+    outcome: z.literal('skip'),
+    transferClaim: z.strictObject({ movementId: z.uuid(), side: transferImportSide }).optional(),
+  }),
+  z.strictObject({
+    sourceIdentity: importSourceIdentity,
+    outcome: z.enum(['post', 'link']),
+    movementId: z.uuid(),
+    transferSide: transferImportSide.optional(),
+  }),
+]);
+export type ImportRowOutcome = z.infer<typeof importRowOutcome>;
+
+export const importReceipt = z.strictObject({
+  id: z.uuid(),
+  digest: z.hash('sha256'),
+  finalPlanDigest: z.hash('sha256').optional(),
+  rowOutcomes: z.array(importRowOutcome).max(50).optional(),
+});
+export type ImportReceipt = z.infer<typeof importReceipt>;
+
+export function occurrenceKey({ kind, digest, position }: ImportSourceIdentity): string {
+  return canonicalFinanceInput({ kind, digest: digest.toLowerCase(), position });
+}
+
+export function readRecordedOutcomes(ledger: Ledger, batch: ImportBatch, digest: string) {
+  const outcomes = new Map<string, ImportRowOutcome>();
+  const batchFileFallbacks = new Map<string, ImportRowOutcome>();
+  const batchKeys = batch.groups.flatMap(({ rows }, group) =>
+    rows.map((_, row) => occurrenceKey({ kind: 'batch', digest, position: { group: group + 1, row: row + 1 } })),
+  );
+  let batchEffectsRecorded = false;
+  let legacyReplay = false;
+
+  for (const receipt of ledger.imports) {
+    const fullBatch = receipt.digest === digest;
+
+    if (fullBatch) {
+      batchEffectsRecorded = true;
+      legacyReplay ||= !receipt.rowOutcomes;
+    }
+
+    for (const [index, outcome] of (receipt.rowOutcomes ?? []).entries()) {
+      const key = occurrenceKey(outcome.sourceIdentity);
+
+      if (!outcomes.has(key)) {
+        outcomes.set(key, outcome);
+      }
+
+      if (!fullBatch) {
+        continue;
+      }
+
+      // Full receipts also record the batch identity through the row's position.
+      const batchKey = batchKeys[index];
+
+      if (batchKey && !outcomes.has(batchKey)) {
+        outcomes.set(batchKey, outcome);
+      }
+
+      // A batch alias for a known file allows omitted metadata. Only an outcome
+      // originally recorded without a file can identify a new file.
+      if (outcome.sourceIdentity.kind === 'batch' && !batchFileFallbacks.has(key)) {
+        batchFileFallbacks.set(key, outcome);
+      }
+    }
+  }
+
+  return { outcomes, batchEffectsRecorded, legacyReplay, batchFileFallbacks };
+}

@@ -121,6 +121,12 @@
             }
           </p>
 
+          @if (movement.kind === 'transfer' && movement.goalId) {
+            @if (goals().get(movement.goalId); as goal) {
+              <p appUI tone="muted" i18n="@@personalMovementGoalName">Savings goal · {{ goal }}</p>
+            }
+          }
+
           @if (movement.note) {
             <p appUI tone="muted">{{ movement.note }}</p>
           }
@@ -190,7 +196,7 @@
             <details>
               <summary class="cursor-pointer font-medium" i18n="@@personalRevisionHistory">Revision history</summary>
 
-              <app-movement-history class="block pt-2" [entry]="entry" [accounts]="ledger.accounts" />
+              <app-movement-history class="block pt-2" [entry]="entry" [ledger]="ledger" />
             </details>
           }
         </li>

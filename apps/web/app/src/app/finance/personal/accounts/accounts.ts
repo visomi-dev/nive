@@ -15,20 +15,29 @@ import { FormField, form, maxLength, required, type SchemaFn } from '@angular/fo
 import {
   accountBalances,
   accountInput,
+  budgetPeriodContaining,
   closingBalances,
   currency,
+  isSavingsDestination,
+  ledgerAccount,
   ledgerLabel,
   parseMoney,
+  type AccountProfile,
   type Currency,
   type FinanceOperation,
+  type Ledger,
 } from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerMoney } from '../ledger-view';
+import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
+
+import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
+import { AccountSavings } from './account-savings/account-savings';
 
 type AccountBalance = ReturnType<typeof accountBalances>[number];
 type AccountDraft = { name: string; currency: Currency; opening: string };
@@ -43,7 +52,21 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
   selector: 'app-personal-accounts',
-  imports: [Button, Card, LedgerDate, Field, FormField, Heading, Input, LedgerConfirmation, LedgerMoney, Select, Text],
+  imports: [
+    AccountProfileFields,
+    AccountSavings,
+    Button,
+    Card,
+    LedgerDate,
+    Field,
+    FormField,
+    Heading,
+    Input,
+    LedgerConfirmation,
+    LedgerMoney,
+    Select,
+    Text,
+  ],
   templateUrl: './accounts.html',
 })
 export class Accounts {
@@ -53,6 +76,7 @@ export class Accounts {
   private readonly locale = inject(LOCALE_ID);
 
   private readonly confirmation = viewChild.required(LedgerConfirmation);
+  private readonly editProfileFields = viewChild<AccountProfileFields>('editProfile');
 
   private readonly focus = signal<string | null>(null);
   private readonly draft = signal<AccountDraft>({ name: '', currency: 'MXN', opening: '' });
@@ -61,7 +85,10 @@ export class Accounts {
   private readonly accountName = viewChild.required<ElementRef<HTMLInputElement>>('accountName');
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('renameInput');
 
+  protected readonly createProfileFields = viewChild.required<AccountProfileFields>('createProfile');
+
   protected readonly renaming = signal<AccountBalance | null>(null);
+  protected readonly editingProfile = signal<AccountBalance | null>(null);
   protected readonly nameError = signal('');
   protected readonly amountError = signal('');
   protected readonly renameError = signal('');
@@ -70,9 +97,16 @@ export class Accounts {
 
   protected readonly fields = form(this.draft, accountForm);
 
-  protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
+  protected readonly editing = computed(() => Boolean(this.renaming() ?? this.editingProfile()));
+  protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
 
   readonly month = input('');
+
+  protected readonly savingsDate = computed(() => {
+    const month = this.month();
+
+    return month ? budgetPeriodContaining('monthly', `${month}-01`).end : undefined;
+  });
   protected readonly balances = computed(() => {
     const ledger = this.store.ledger();
     const month = this.month();
@@ -84,7 +118,10 @@ export class Accounts {
     return closingBalances(ledger, month || undefined);
   });
 
+  protected readonly isSavingsDestination = isSavingsDestination;
+  protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter a negative opening amount for debt you already owe.`;
   protected readonly currencies = currency.options;
+  protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;
   protected readonly saving = this.changes.busy;
 
   protected async createAccount(event: Event): Promise<void> {
@@ -114,7 +151,13 @@ export class Accounts {
       return;
     }
 
-    const account = accountInput.parse({ name: name.data, currency: code, openingMinor });
+    const profile = this.createProfileFields().readProfile();
+
+    if (profile === undefined) {
+      return;
+    }
+
+    const account = accountInput.parse({ name: name.data, currency: code, openingMinor, ...(profile && { profile }) });
     const reference = await this.save({ kind: 'add_account', account });
 
     if (!reference) {
@@ -122,6 +165,7 @@ export class Accounts {
     }
 
     this.fields().reset({ ...draft, name: '', opening: '' });
+    this.createProfileFields().reset();
     this.saved.set('added');
   }
 
@@ -162,6 +206,51 @@ export class Accounts {
     }
   }
 
+  protected startProfileEdit(account: AccountBalance): void {
+    this.saveError.set('');
+    this.saved.set(null);
+    this.editingProfile.set(account);
+  }
+
+  protected cancelProfileEdit(id: string): void {
+    this.editingProfile.set(null);
+    this.focus.set(id);
+  }
+
+  protected async updateProfile(event: Event, account: AccountBalance): Promise<void> {
+    event.preventDefault();
+
+    if (!this.canWrite()) {
+      return;
+    }
+
+    const profile = this.editProfileFields()?.readProfile();
+
+    if (profile === undefined) {
+      return;
+    }
+
+    const result = await this.save({ kind: 'set_account_profile', accountId: account.id, profile });
+
+    if (result) {
+      this.cancelProfileEdit(account.id);
+    }
+  }
+
+  protected profileLabel(account: AccountBalance): string {
+    return accountTypeLabel(accountType(account.profile));
+  }
+
+  protected profileEditLabel(name: string): string {
+    return $localize`:@@personalProfileEditLabel:Edit account type for ${name}:account:`;
+  }
+
+  protected recordedOwed(account: AccountBalance): string | null {
+    return account.profile?.kind === 'debt' && account.balanceMinor.startsWith('-')
+      ? account.balanceMinor.slice(1)
+      : null;
+  }
+
   protected renameLabel(name: string): string {
     return $localize`:@@personalRenameLabel:Rename ${name}:account:`;
   }
@@ -183,7 +272,21 @@ export class Accounts {
     this.saved.set(null);
 
     try {
-      const result = await this.changes.save(operation, (ledger) => {
+      const result = await this.changes.save(operation, (ledger, updated) => {
+        if (operation.kind === 'set_account_profile') {
+          const current = ledgerAccount(ledger, operation.accountId);
+
+          if (JSON.stringify(current.profile) !== JSON.stringify(this.editingProfile()?.profile)) {
+            throw new VaultError('revision-conflict');
+          }
+
+          return this.reviewProfile(updated, operation.accountId, ledger);
+        }
+
+        if (operation.kind === 'add_account' && operation.account.profile) {
+          return this.reviewProfile(updated, updated.accounts.at(-1)!.id);
+        }
+
         if (operation.kind !== 'archive_account') {
           return Promise.resolve(false);
         }
@@ -212,6 +315,78 @@ export class Accounts {
     }
   }
 
+  private reviewProfile(updated: Ledger, id: string, before?: Ledger): Promise<boolean> {
+    const account = accountBalances(updated).find((entry) => entry.id === id)!;
+    const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale);
+    const type = this.profileLabel(account);
+    const balance = money(account.balanceMinor);
+    const lines = [
+      $localize`:@@personalProfileReviewAccount:${account.name}:account: · ${type}:type: · ${balance}:balance:`,
+    ];
+    const profile = account.profile;
+    const previous = before && ledgerAccount(before, id).profile;
+
+    if (
+      previous?.kind === 'debt' &&
+      previous.subtype === 'credit_card' &&
+      previous.installments?.length &&
+      (profile?.kind !== 'debt' || profile.subtype !== 'credit_card')
+    ) {
+      lines.push($localize`:@@personalProfileRemoveSchedules:This change removes the saved installment schedules.`);
+    }
+
+    if (profile?.kind === 'debt') {
+      lines.push(...this.describeDebt(profile, account.currency));
+    }
+
+    return this.confirmation().request({
+      title: before
+        ? $localize`:@@personalProfileReviewTitle:Save account type and terms?`
+        : $localize`:@@personalProfileAddTitle:Add this account?`,
+      description: before ? $localize`:@@personalProfileReviewHelp:The recorded balance stays the same.` : undefined,
+      lines,
+      action: before ? $localize`:@@personalProfileSave:Save account type` : this.addAccountLabel,
+    });
+  }
+
+  private describeDebt(profile: Extract<AccountProfile, { kind: 'debt' }>, code: Currency): string[] {
+    const money = (minor: string) => formatLedgerMoney(minor, code, this.locale);
+    const rate = ratePercent(profile.annualRateBps);
+    const lines = [
+      $localize`:@@personalProfileReviewRate:Annual rate for estimates ${rate}:rate:% · Payment day ${profile.paymentDay}:day:`,
+    ];
+
+    if (profile.subtype === 'fixed_loan') {
+      const payment = money(profile.fixedPaymentMinor);
+
+      lines.push($localize`:@@personalProfileReviewFixed:Fixed monthly payment ${payment}:payment:`);
+
+      if (profile.termMonths !== undefined) {
+        lines.push($localize`:@@personalProfileReviewTerm:Loan term in months ${profile.termMonths}:months:`);
+      }
+
+      return lines;
+    }
+
+    const payment = money(profile.minimumPaymentMinor);
+
+    lines.push(
+      $localize`:@@personalProfileReviewMinimum:Minimum monthly payment ${payment}:payment: · Statement cut day ${profile.statementCutDay}:day:`,
+    );
+
+    for (const entry of profile.installments ?? []) {
+      const total = money(entry.totalMinor);
+      const installment = money(entry.installmentMinor);
+      const month = formatLedgerDate(entry.firstDueMonth, this.locale, true);
+
+      lines.push(
+        $localize`:@@personalProfileReviewInstallment:Purchase ${total}:total: · ${entry.months}:months: months · ${installment}:amount: per installment · First due ${month}:date:`,
+      );
+    }
+
+    return lines;
+  }
+
   private readonly focusAfterAdd = afterRenderEffect({
     write: () => {
       if (this.saved() === 'added') {
@@ -232,6 +407,7 @@ export class Accounts {
         this.focus.set(null);
       } else {
         this.renameInput()?.nativeElement.focus();
+        this.editProfileFields()?.focusType();
       }
     },
   });

@@ -41,6 +41,7 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
           useValue: {
             open,
             ready,
+            upgradeRequired: () => false,
             detect: vi.fn(),
             lock: () => ready.set(false),
             ledger: () => (ready() ? ledger : null),

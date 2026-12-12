@@ -1,0 +1,189 @@
+@let code = account().currency;
+
+<div class="grid min-w-0 gap-2">
+  @if (latest(); as value) {
+    <p appUI i18n="@@personalLatestValuation">
+      Latest value {{ value.valueMinor | ledgerMoney: code }} on {{ value.date | ledgerDate }}
+    </p>
+
+    @if (data()?.latestReturn; as result) {
+      <p appUI tone="muted" i18n="@@personalValuationReturn">
+        Return {{ result.returnMinor | ledgerMoney: code }} from {{ result.fromDate | ledgerDate }} to
+        {{ result.throughDate | ledgerDate }}
+      </p>
+    } @else {
+      <p appUI tone="muted" i18n="@@personalValuationBaseline">This account value establishes the return baseline.</p>
+    }
+  } @else {
+    <p appUI tone="muted" i18n="@@personalNoValuations">No account values recorded for this view.</p>
+  }
+
+  @if (data()?.goals?.length) {
+    <ul class="grid gap-2">
+      @for (item of data()?.goals; track item.id) {
+        <li>
+          <p appUI class="font-medium">{{ item.name }}</p>
+
+          <p appUI i18n="@@personalGoalProgress">
+            {{ item.progressMinor | ledgerMoney: code }} of {{ item.targetMinor | ledgerMoney: code }} · Due
+            {{ item.targetDate | ledgerDate }}
+          </p>
+        </li>
+      }
+    </ul>
+  }
+
+  @if (!account().archived) {
+    <details class="min-w-0">
+      <summary class="w-fit cursor-pointer font-medium ui-focus-ring" i18n="@@personalValuationRecord">
+        Record account value
+      </summary>
+
+      <form novalidate (submit)="saveValuation($event)" class="mt-2">
+        <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
+          <app-field
+            [control-id]="prefix() + '-value'"
+            label="Account value"
+            i18n-label="@@personalValuationValue"
+            [description]="code"
+            data-show-error
+            [manual-error]="valuationErrors().value ?? ''"
+            #valueField="appField"
+          >
+            <input
+              appUI
+              [id]="prefix() + '-value'"
+              inputmode="decimal"
+              [formField]="valuation.value"
+              [attr.aria-describedby]="valueField.describedBy()"
+              [attr.aria-invalid]="valuationErrors().value ? 'true' : null"
+            />
+          </app-field>
+
+          <app-field
+            [control-id]="prefix() + '-value-date'"
+            label="Valuation date"
+            i18n-label="@@personalValuationDate"
+            description="Value at the end of this date."
+            i18n-description="@@personalValuationDateHelp"
+            data-show-error
+            [manual-error]="valuationErrors().date ?? ''"
+            #valuationDateField="appField"
+          >
+            <input
+              appUI
+              [id]="prefix() + '-value-date'"
+              type="date"
+              [formField]="valuation.date"
+              [attr.aria-describedby]="valuationDateField.describedBy()"
+              [attr.aria-invalid]="valuationErrors().date ? 'true' : null"
+            />
+          </app-field>
+
+          <button appUI type="submit" class="justify-self-start" i18n="@@personalValuationReviewAction">
+            Review account value
+          </button>
+        </fieldset>
+      </form>
+    </details>
+
+    <details class="min-w-0">
+      <summary class="w-fit cursor-pointer font-medium ui-focus-ring" i18n="@@personalGoalAdd">Add goal</summary>
+
+      <form novalidate (submit)="saveGoal($event)" class="mt-2">
+        <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
+          <app-field
+            [control-id]="prefix() + '-goal-name'"
+            label="Goal name"
+            i18n-label="@@personalGoalName"
+            data-show-error
+            [manual-error]="goalErrors().name ?? ''"
+            #nameField="appField"
+          >
+            <input
+              appUI
+              [id]="prefix() + '-goal-name'"
+              [formField]="goal.name"
+              [attr.aria-describedby]="nameField.describedBy()"
+              [attr.aria-invalid]="goalErrors().name ? 'true' : null"
+            />
+          </app-field>
+
+          <app-field
+            [control-id]="prefix() + '-goal-amount'"
+            label="Target amount"
+            i18n-label="@@personalGoalTargetAmount"
+            [description]="code"
+            data-show-error
+            [manual-error]="goalErrors().target ?? ''"
+            #targetField="appField"
+          >
+            <input
+              appUI
+              [id]="prefix() + '-goal-amount'"
+              inputmode="decimal"
+              [formField]="goal.target"
+              [attr.aria-describedby]="targetField.describedBy()"
+              [attr.aria-invalid]="goalErrors().target ? 'true' : null"
+            />
+          </app-field>
+
+          <app-field
+            [control-id]="prefix() + '-goal-start'"
+            label="Start date"
+            i18n-label="@@personalGoalStartDate"
+            data-show-error
+            [manual-error]="goalErrors().startDate ?? ''"
+            #startField="appField"
+          >
+            <input
+              appUI
+              [id]="prefix() + '-goal-start'"
+              type="date"
+              [formField]="goal.startDate"
+              [attr.aria-describedby]="startField.describedBy()"
+              [attr.aria-invalid]="goalErrors().startDate ? 'true' : null"
+            />
+          </app-field>
+
+          <app-field
+            [control-id]="prefix() + '-goal-date'"
+            label="Target date"
+            i18n-label="@@personalGoalTargetDate"
+            data-show-error
+            [manual-error]="goalErrors().targetDate ?? ''"
+            #targetDateField="appField"
+          >
+            <input
+              appUI
+              [id]="prefix() + '-goal-date'"
+              type="date"
+              [formField]="goal.targetDate"
+              [attr.aria-describedby]="targetDateField.describedBy()"
+              [attr.aria-invalid]="goalErrors().targetDate ? 'true' : null"
+            />
+          </app-field>
+
+          <button appUI type="submit" class="justify-self-start" i18n="@@personalGoalReviewAction">Review goal</button>
+        </fieldset>
+      </form>
+    </details>
+
+    <app-ledger-confirmation />
+  }
+
+  @if (saveError(); as error) {
+    <p appUI role="alert">{{ error }}</p>
+  }
+
+  <p appUI role="status" [hidden]="!saved()">
+    @switch (saved()) {
+      @case ('record_valuation') {
+        <ng-container i18n="@@personalValuationSaved">Account value saved.</ng-container>
+      }
+      @case ('add_goal') {
+        <ng-container i18n="@@personalGoalSaved">Goal created.</ng-container>
+      }
+    }
+  </p>
+</div>

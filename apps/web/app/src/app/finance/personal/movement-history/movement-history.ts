@@ -21,5 +21,5 @@ export class MovementHistory {
 
   protected readonly movementFacts = movementFacts;
 
-  readonly accounts = input.required<Ledger['accounts']>();
+  readonly ledger = input.required<Pick<Ledger, 'accounts' | 'goals'>>();
 }

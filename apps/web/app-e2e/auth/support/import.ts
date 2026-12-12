@@ -3,11 +3,22 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { formatMoney, type ImportRow } from '@nive/finance';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { expect } from './fixtures';
 import { completeVaultPull, vaultSync } from './ledger';
 import type { runtime } from './runtime';
+
+export async function openLocalImporter(importer: Locator): Promise<void> {
+  const details = importer.locator('details');
+  const open = await details.getAttribute('open');
+
+  if (open === null) {
+    await details.locator(':scope > summary').click();
+  }
+
+  await expect(details).toHaveJSProperty('open', true);
+}
 
 export async function writeRuntimeCsv(path: string, accountId: string, rows: ImportRow[]) {
   const bytes = Buffer.from(
@@ -49,7 +60,7 @@ export async function expectPairedImportReplay(
     await importer.getByRole('button', { name: 'Review mapped rows' }).click();
   };
 
-  await importer.locator('summary').click();
+  await openLocalImporter(importer);
 
   await upload(statement);
 

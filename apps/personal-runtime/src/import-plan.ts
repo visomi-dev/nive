@@ -3,13 +3,13 @@ import {
   fileImportIdentity,
   formatMoney,
   hasImportEffects,
+  importAccountReviewLabel,
   importGroup,
   importInput,
   importReconciliationPlanDigest,
   importReconciliationPlanSchema,
   importReconciliationTarget,
   importRow,
-  ledgerLabel,
   safeTerminalText,
   sha256,
   type FinalizedImportReconciliationPlan,
@@ -36,7 +36,7 @@ export type RuntimeImportBatch = z.infer<typeof importBatchInput>;
 export const runtimeImportPlanSchema = importReconciliationPlanSchema.extend({
   baseRevision: z.number().int().nonnegative(),
   accounts: z
-    .array(z.strictObject({ id: z.uuid(), name: ledgerLabel }).nullable())
+    .array(z.strictObject({ id: z.uuid(), name: importAccountReviewLabel }).nullable())
     .min(1)
     .max(8),
   targets: z.array(importReconciliationTarget).max(1050),
@@ -80,6 +80,9 @@ const reasons: Record<ImportReconciliationRow['reason'], string> = {
   historical_match: 'matches an earlier movement revision',
   competing_match: 'another row may claim the same movement',
   cfdi_evidence: 'invoice evidence requires a matching payment or confirmed settlement',
+  legacy_transfer_match:
+    'possible payment recorded as income or expense. Check the earlier movement before adding a transfer',
+  transfer_account_invalid: 'choose two distinct active accounts with the same currency',
   account_unavailable: 'destination account unavailable',
   currency_mismatch: 'currency differs from the destination account',
   incomplete: 'correct missing or uncertain values before posting or linking',
@@ -102,15 +105,18 @@ function targetLabel(targets: Map<string, string>, id: string) {
 
 export function importReview(plan: RuntimeImportPlan) {
   const targets = new Map(
-    plan.targets.map(({ id, date, note, bankReferences, cfdiReferences }) => [
+    plan.targets.map(({ id, date, note, bankReferences, cfdiReferences, transfer }) => [
       id,
       safeTerminalText(
         [
           date,
           note,
+          transfer && `${transfer.from} → ${transfer.to}`,
           ...(bankReferences ?? []).map((reference) => `Bank reference ${reference}`),
           ...(cfdiReferences ?? []).map((reference) => `CFDI UUID ${reference}`),
-        ].join(' · '),
+        ]
+          .filter(Boolean)
+          .join(' · '),
       ),
     ]),
   );
@@ -150,7 +156,7 @@ export function importReview(plan: RuntimeImportPlan) {
     const create = account && 'name' in account && effects;
     const accountLine = create
       ? `Create account ${name} · ${account.currency} · opening minor units ${account.openingMinor}`
-      : `Destination account ${name}`;
+      : `Statement account ${name}`;
 
     created += Number(Boolean(create));
     budgets += effects ? lines.length : 0;
@@ -192,7 +198,7 @@ function actionLabel(
     : actions[action];
 }
 
-function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason }: ImportReconciliationRow) {
+function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason, transfer }: ImportReconciliationRow) {
   const { group, row } = position;
   const { source, currency, amountMinor, date, kind, note, category } = plan.batch.groups[group - 1].rows[row - 1];
   const locator = sourceIdentity.kind === 'file' ? sourceIdentity.position : source;
@@ -213,6 +219,7 @@ function rowLabel(plan: RuntimeImportPlan, { position, sourceIdentity, reason }:
       plan.accounts[group - 1]?.name ?? 'Unavailable account',
       date ?? 'Unknown date',
       kind ?? 'Unknown direction',
+      transfer && `${transfer.from} → ${transfer.to}`,
       currency && amountMinor ? `${currency} ${formatMoney(amountMinor, currency)}` : 'Unknown amount',
       source.reference ? `Reference ${source.reference}` : 'No reference',
       reasons[reason],
