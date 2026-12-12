@@ -71,10 +71,6 @@ export class HouseholdLedgerView {
   protected readonly message = signal('');
   protected readonly error = signal('');
 
-  protected readonly editing = computed(
-    () =>
-      this.renaming() || Boolean(this.edit() ?? this.confirmingVoid() ?? this.recurringEdit() ?? this.confirmingPost()),
-  );
   protected readonly recurringDateRange = computed(() => {
     const entry = this.edit()?.entry;
 
@@ -116,6 +112,11 @@ export class HouseholdLedgerView {
   protected readonly cancelLabel = $localize`:@@householdCancel:Cancel`;
   protected readonly noteLabel = $localize`:@@householdNote:Note (optional)`;
 
+  readonly editing = computed(
+    () =>
+      this.renaming() || Boolean(this.edit() ?? this.confirmingVoid() ?? this.recurringEdit() ?? this.confirmingPost()),
+  );
+
   focusHeading(): void {
     this.heading()?.nativeElement.focus();
   }
@@ -141,6 +142,15 @@ export class HouseholdLedgerView {
       },
     });
 
+    this.focus.set('entry');
+  }
+
+  startEntry(kind: EntryKind, entry?: Entry): void {
+    const today = localCalendarDate();
+    const fallback = today.startsWith(this.month()) ? today : `${this.month()}-01`;
+
+    this.clearEditor();
+    this.edit.set({ kind, entry, date: entry?.date ?? fallback });
     this.focus.set('entry');
   }
 
@@ -179,15 +189,6 @@ export class HouseholdLedgerView {
     }
 
     return 'description' in entry ? entry.description : (entry.note ?? '');
-  }
-
-  protected startEntry(kind: EntryKind, entry?: Entry): void {
-    const today = localCalendarDate();
-    const fallback = today.startsWith(this.month()) ? today : `${this.month()}-01`;
-
-    this.clearEditor();
-    this.edit.set({ kind, entry, date: entry?.date ?? fallback });
-    this.focus.set('entry');
   }
 
   protected startRename(): void {

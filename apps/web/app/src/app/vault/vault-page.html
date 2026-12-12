@@ -13,6 +13,24 @@
   } @else if (!workspace.canUnlockPin()) {
     <p role="status" i18n="@@vaultBackupUnavailable">The Vault backup service is unavailable right now.</p>
   } @else if (!workspace.target()) {
+    @if (workspace.discoveryFailure(); as failure) {
+      <div class="grid gap-3">
+        <div appUI="alert" tone="warning" role="alert" i18n="@@vaultDiscoveryFailed">Couldn't load your vaults</div>
+
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          class="w-full sm:w-fit"
+          [disabled]="workspace.busy()"
+          (click)="workspace.discoverWorkspaces(failure.after)"
+          i18n="@@exampleRetryWorkspaces"
+        >
+          Retry loading workspaces
+        </button>
+      </div>
+    }
+
     @if (workspace.workspaces(); as workspaces) {
       @if (workspaces.items.length) {
         <section class="grid gap-3" aria-labelledby="existing-vaults">
@@ -24,78 +42,87 @@
                 <article appUI padding="sm">
                   <div class="grid gap-1">
                     @if (item.kind === 'family') {
-                      <h3 appUI uiSize="sm" i18n="@@householdTitle">Household</h3>
+                      <h3 appUI uiSize="sm" i18n="@@vaultHouseholdTitle">Household vault</h3>
                     } @else {
-                      <h3 appUI uiSize="sm" i18n="@@vaultWorkspaceTitle">
-                        Vault ·
-                        <time [attr.datetime]="item.createdAt">{{ item.createdAt | date: 'medium' }}</time>
-                      </h3>
+                      <h3 appUI uiSize="sm" i18n="@@vaultPersonalTitle">Personal vault</h3>
                     }
 
-                    <p appUI tone="muted" class="min-w-0">
-                      <span class="block truncate" [attr.title]="item.scopeId" i18n="@@exampleWorkspaceReference">
+                    <p appUI tone="muted" i18n="@@vaultCreatedDate">
+                      Created
+                      <time [attr.datetime]="item.createdAt">{{ item.createdAt | date: 'mediumDate' }}</time>
+                    </p>
+                  </div>
+
+                  <button
+                    appUI
+                    type="button"
+                    class="w-full sm:w-fit"
+                    [disabled]="workspace.busy() || item.deletingBackup"
+                    (click)="workspace.openWorkspace(item)"
+                    i18n="@@vaultOpenWorkspace"
+                  >
+                    Open vault
+                  </button>
+
+                  <details appUI appearance="subtle">
+                    <summary>
+                      @if (item.owner) {
+                        <ng-container i18n="@@vaultManage">Manage vault</ng-container>
+                      } @else {
+                        <ng-container i18n="@@vaultDetails">Vault details</ng-container>
+                      }
+                    </summary>
+
+                    <div class="grid gap-3">
+                      <p appUI tone="muted" class="wrap-anywhere" i18n="@@exampleWorkspaceReference">
                         ID {{ item.scopeId }}
-                      </span>
-                    </p>
-                  </div>
+                      </p>
 
-                  @let confirmingDelete = item.owner && workspace.deleting()?.scopeId === item.scopeId;
-                  @if (confirmingDelete) {
-                    <p appUI i18n="@@vaultDeleteWarning">
-                      Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies
-                      already saved on devices may remain.
-                    </p>
-                  }
+                      @if (item.owner && workspace.deleting()?.scopeId === item.scopeId) {
+                        <p appUI i18n="@@vaultDeleteWarning">
+                          Permanently delete this vault and its cloud backup? Other vaults will stay available. Copies
+                          already saved on devices may remain.
+                        </p>
 
-                  <div class="flex flex-wrap gap-2">
-                    <button
-                      appUI
-                      type="button"
-                      class="w-full sm:w-fit"
-                      [disabled]="workspace.busy() || item.deletingBackup"
-                      (click)="workspace.openWorkspace(item)"
-                      i18n="@@vaultOpenWorkspace"
-                    >
-                      Open vault
-                    </button>
+                        <div class="flex flex-wrap gap-2">
+                          <button
+                            appUI
+                            variant="danger"
+                            type="button"
+                            class="w-full sm:w-fit"
+                            [disabled]="workspace.busy()"
+                            (click)="workspace.deleteSelected()"
+                            i18n="@@vaultDeleteConfirm"
+                          >
+                            Permanently delete this vault
+                          </button>
 
-                    @if (confirmingDelete) {
-                      <button
-                        appUI
-                        variant="danger"
-                        type="button"
-                        class="w-full sm:w-fit"
-                        [disabled]="workspace.busy()"
-                        (click)="workspace.deleteSelected()"
-                        i18n="@@vaultDeleteConfirm"
-                      >
-                        Permanently delete this vault
-                      </button>
-
-                      <button
-                        appUI
-                        variant="secondary"
-                        type="button"
-                        class="w-full sm:w-fit"
-                        [disabled]="workspace.busy()"
-                        (click)="workspace.deleting.set(null)"
-                        i18n="@@vaultDeleteCancel"
-                      >
-                        Cancel
-                      </button>
-                    } @else if (item.owner) {
-                      <button
-                        appUI
-                        variant="secondary"
-                        type="button"
-                        class="w-full sm:w-fit"
-                        [disabled]="workspace.busy()"
-                        (click)="workspace.deleting.set(item)"
-                      >
-                        <span class="text-red-700 dark:text-red-300" i18n="@@vaultDelete">Delete vault</span>
-                      </button>
-                    }
-                  </div>
+                          <button
+                            appUI
+                            variant="secondary"
+                            type="button"
+                            class="w-full sm:w-fit"
+                            [disabled]="workspace.busy()"
+                            (click)="workspace.deleting.set(null)"
+                            i18n="@@vaultDeleteCancel"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      } @else if (item.owner) {
+                        <button
+                          appUI
+                          variant="secondary"
+                          type="button"
+                          class="w-full sm:w-fit"
+                          [disabled]="workspace.busy()"
+                          (click)="workspace.deleting.set(item)"
+                        >
+                          <span class="text-red-700 dark:text-red-300" i18n="@@vaultDelete">Delete vault</span>
+                        </button>
+                      }
+                    </div>
+                  </details>
                 </article>
               </li>
             }
@@ -138,19 +165,7 @@
           Vault backups are unavailable right now. Try again later.
         </p>
       }
-    } @else if (workspace.notice()) {
-      <button
-        appUI
-        type="button"
-        variant="secondary"
-        class="w-full sm:w-fit"
-        [disabled]="workspace.busy()"
-        (click)="workspace.discoverWorkspaces()"
-        i18n="@@exampleRetryWorkspaces"
-      >
-        Retry loading workspaces
-      </button>
-    } @else {
+    } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
       <p role="status" i18n="@@exampleLoadingWorkspaces">Loading workspaces…</p>
     }
   } @else if (recoveryUrl || workspace.canInitialize()) {
@@ -333,6 +348,12 @@
       </section>
     }
   }
+
+  <details appUI appearance="subtle">
+    <summary i18n="@@vaultPrivacyDetails">Vault privacy</summary>
+
+    <p appUI tone="muted" i18n="@@vaultServerPrivacy">The server can’t read your private data.</p>
+  </details>
 
   @if (workspace.notice()) {
     <p role="status" aria-live="polite">{{ workspace.notice() }}</p>

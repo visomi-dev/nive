@@ -459,7 +459,7 @@ test('dismisses the confirmation immediately on navigation within the Angular au
 
   await expect(confirmation.getByText(copy.thanks)).toBeVisible();
 
-  await page.getByRole('link', { name: 'Use a password', exact: true }).click();
+  await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 
   await expect(page).toHaveURL('/app/en/auth/sign-in/password');
 

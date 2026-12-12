@@ -15,10 +15,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { budgetLinePeriod, type BudgetPeriod, type Ledger } from '@nive/finance';
 
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
+import { Navigation } from '../../shared/navigation';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
-import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
+import { vaultErrorCode, vaultMessage, vaultOpenFailed } from '../../shared/vault/vault-messages';
 import { Button, Card, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
 
 import { Accounts } from './accounts/accounts';
@@ -56,6 +57,7 @@ import { TodaySummary } from './today/today-summary';
 export class PersonalFinance {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly navigation = inject(Navigation);
 
   private readonly pinControl = viewChild<PinInput>('localPin');
 
@@ -76,8 +78,10 @@ export class PersonalFinance {
   protected readonly feedback = signal(false);
   protected readonly vaultNotice = signal('');
   protected readonly pinDraft = signal('');
+  protected readonly pinError = signal('');
   protected readonly month = signal('');
 
+  protected readonly fragment = computed(() => this.navigation.fragmentFocus().fragment);
   protected readonly usePin = computed(() => this.store.unlockMethod() === 'pin-argon2id');
   protected readonly requested = computed((): ImportStep | null => {
     const value = this.params()?.get('setup');
@@ -141,22 +145,32 @@ export class PersonalFinance {
       const value = this.pinDraft();
       const pin = usePin ? new TextEncoder().encode(value) : undefined;
 
-      this.pinDraft.set('');
+      this.updatePin('');
       this.vaultNotice.set('');
 
       try {
         await this.store.open(pin);
 
-        this.vaultFocus.set(true);
+        this.vaultFocus.set(!this.fragment());
       } catch (error) {
         const code = vaultErrorCode(error);
 
-        this.vaultNotice.set(vaultMessage(code));
+        if (usePin && code === 'pin-retry') {
+          this.pinError.set(vaultMessage(code));
+        } else {
+          this.vaultNotice.set(vaultMessage(code, vaultOpenFailed));
+        }
+
         this.vaultFocus.set(this.usePin());
       } finally {
         pin?.fill(0);
       }
     });
+  }
+
+  protected updatePin(value: string): void {
+    this.pinDraft.set(value);
+    this.pinError.set('');
   }
 
   protected detectVault(): void {

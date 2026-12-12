@@ -14,6 +14,7 @@ import type { ElementRef } from '@angular/core';
 import { Router } from '@angular/router';
 import { ledgerMovement, listMovements, movementBalances, type FinanceOperation, type Ledger } from '@nive/finance';
 
+import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import type { SharedExpenseDraft } from '../../../household/ledger/shared-expense-draft';
 import { Button, Card, Heading, Text } from '../../../ui';
@@ -34,6 +35,7 @@ type Movement = Ledger['movements'][number];
   host: { class: 'block min-w-0' },
   selector: 'app-personal-movements',
   imports: [
+    NavigationHeading,
     Button,
     Card,
     LedgerDate,
@@ -112,6 +114,12 @@ export class Movements {
     const state = Object.defineProperty({}, 'sharedExpense', { value: sharedExpense, configurable: true });
 
     void this.router.navigate(['/household'], { state });
+  }
+
+  protected clearFilters(): void {
+    this.selection.set({});
+    this.month.set('');
+    this.heading().nativeElement.focus();
   }
 
   protected edit(entry: Movement): void {

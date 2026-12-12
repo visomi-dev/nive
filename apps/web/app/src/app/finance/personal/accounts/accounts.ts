@@ -29,6 +29,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
@@ -53,6 +54,7 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   host: { class: 'block min-w-0' },
   selector: 'app-personal-accounts',
   imports: [
+    NavigationHeading,
     AccountProfileFields,
     AccountSavings,
     Button,

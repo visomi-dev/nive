@@ -47,7 +47,22 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    await page.getByRole('button', { name: 'Add expense' }).click();
+    const actions = page.getByRole('heading', { name: 'Household', exact: true }).locator('..');
+    const addExpense = actions.getByRole('button', { name: 'Add expense', exact: true });
+
+    await expect(actions.getByRole('button', { name: 'Add contribution', exact: true })).toBeVisible();
+
+    await addExpense.press('Enter');
+
+    await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
+
+    await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+
+    await expect(page.getByRole('heading', { name: 'New expense' })).toHaveCount(0);
+
+    await addExpense.press('Enter');
+
+    await expect(page.getByLabel('Date', { exact: true })).toBeFocused();
 
     await expect(page.getByLabel('Paid by')).toHaveValue(/^[0-9a-f-]{36}$/);
 
@@ -55,7 +70,7 @@ test(
 
     await page.getByLabel('Description', { exact: true }).fill(expense);
 
-    await page.getByRole('button', { name: 'Save entry' }).click();
+    await page.getByRole('button', { name: 'Save entry' }).press('Enter');
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible();
 

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { addAccount, emptyLedger, postMovement, type Ledger } from '@nive/finance';
 import { vi } from 'vitest';
 
@@ -57,12 +57,14 @@ export function setup(component: typeof Accounts | typeof Movements, date: strin
 
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       LedgerChanges,
-      { provide: Router, useValue: { navigate } },
       { provide: LedgerStore, useValue: { ledger, revision, update, guardReady } },
       { provide: VaultWorkspace, useValue: { canWriteObject, privateResource: { pending, conflict } } },
     ],
   });
+
+  vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
 
   const fixture = TestBed.createComponent<Accounts | Movements>(component);
   const host = fixture.nativeElement as HTMLElement;

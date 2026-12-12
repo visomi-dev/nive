@@ -19,6 +19,20 @@
     </p>
   }
 
+  @if (!original() && activeAccounts().length === 0) {
+    <p appUI tone="muted" i18n="@@personalActiveAccountNeeded">Add an active account to record a movement.</p>
+
+    <a
+      appUI
+      routerLink="/personal"
+      queryParamsHandling="preserve"
+      fragment="personal-account-form"
+      i18n="@@personalAddAnAccount"
+    >
+      Add an account
+    </a>
+  }
+
   @if (original() || activeAccounts().length || fields.accountId().value()) {
     <form novalidate (submit)="submit($event)">
       <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -207,8 +221,6 @@
         </div>
       </fieldset>
     </form>
-  } @else {
-    <p appUI tone="muted" i18n="@@personalActiveAccountNeeded">Add an active account to record a movement.</p>
   }
 
   @if (original()) {

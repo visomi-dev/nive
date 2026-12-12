@@ -13,7 +13,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
-import { Button, Select } from '../../../ui';
+import { Button, Disclosure, Field, Select, Text } from '../../../ui';
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
 
@@ -29,64 +29,83 @@ type Proposal = {
 
 @Component({
   selector: 'app-local-import',
-  imports: [Button, Select, ImportReview],
+  imports: [Button, Disclosure, Field, Select, Text, ImportReview],
   template: `
-    <details #details [open]="expanded()" (toggle)="expanded.set(details.open)">
+    <details appUI #details [open]="expanded()" (toggle)="expanded.set(details.open)">
       <summary i18n="@@importLocal">Import CSV or CFDI on this device</summary>
 
-      @if (proposal(); as value) {
-        <app-import-review
-          [batch]="value.batch"
-          [options]="value.rowOptions"
-          [before]="value.before"
-          [busy]="busy()"
-          (approved)="save($event)"
-          (rejected)="clear()"
-        />
-      } @else {
-        <label
-          ><span i18n="@@importFile">Local CSV or CFDI 4.0 XML</span>
+      <div class="grid gap-3">
+        <p appUI tone="muted" i18n="@@importLocalHelp">
+          Review up to 50 rows before saving. The file is processed on this device.
+        </p>
 
-          <input type="file" accept=".csv,.xml" [disabled]="busy()" (change)="select($event)" />
-        </label>
+        @if (proposal(); as value) {
+          <app-import-review
+            [batch]="value.batch"
+            [options]="value.rowOptions"
+            [before]="value.before"
+            [busy]="busy()"
+            (approved)="save($event)"
+            (rejected)="clear()"
+          />
+        } @else {
+          <app-field
+            control-id="personal-import-file"
+            label="Local file"
+            i18n-label="@@personalImportFileLabel"
+            description="CSV or CFDI 4.0 XML"
+            i18n-description="@@personalImportFileHelp"
+            #fileField="appField"
+          >
+            <input
+              id="personal-import-file"
+              type="file"
+              accept=".csv,.xml"
+              class="max-w-full ui-focus-ring"
+              [disabled]="busy()"
+              [attr.aria-describedby]="fileField.describedBy()"
+              (change)="select($event)"
+            />
+          </app-field>
 
-        @if (records(); as table) {
-          <form #form class="grid gap-2 sm:grid-cols-3" (submit)="map($event, form)">
-            @for (field of fields; track field) {
-              <label
-                >{{ fieldLabels[field]
-                }}<select appUI [name]="field">
-                  <option value="-1" i18n="@@importUnmapped">Unmapped</option>
+          @if (records(); as table) {
+            <form #form class="grid gap-2 sm:grid-cols-3" (submit)="map($event, form)">
+              @for (field of fields; track field) {
+                <label
+                  >{{ fieldLabels[field]
+                  }}<select appUI [name]="field">
+                    <option value="-1" i18n="@@importUnmapped">Unmapped</option>
 
-                  @for (column of table[0]; track $index) {
-                    <option [value]="$index" [selected]="column.trim().toLowerCase() === field">
-                      {{ column }} ({{ $index + 1 }})
-                    </option>
-                  }
-                </select></label
-              >
-            }
+                    @for (column of table[0]; track $index) {
+                      <option [value]="$index" [selected]="column.trim().toLowerCase() === field">
+                        {{ column }} ({{ $index + 1 }})
+                      </option>
+                    }
+                  </select></label
+                >
+              }
 
-            <button appUI type="submit" i18n="@@importMap">Review mapped rows</button>
-          </form>
+              <button appUI type="submit" i18n="@@importMap">Review mapped rows</button>
+            </form>
+          }
         }
-      }
 
-      @if (error()) {
-        <p role="alert" i18n="@@importLocalError">Check the file format, the 50-row limit and your open vault.</p>
-      }
+        @if (error()) {
+          <p role="alert" i18n="@@importLocalError">Check the file format, the 50-row limit and your open vault.</p>
+        }
 
-      @if (stale()) {
-        <p role="alert" i18n="@@importReviewChanged">The vault changed. Review the rows again before saving.</p>
-      }
+        @if (stale()) {
+          <p role="alert" i18n="@@importReviewChanged">The vault changed. Review the rows again before saving.</p>
+        }
 
-      @if (duplicate()) {
-        <p role="status" i18n="@@importAlreadyApplied">This batch is already in the vault.</p>
-      }
+        @if (duplicate()) {
+          <p role="status" i18n="@@importAlreadyApplied">This batch is already in the vault.</p>
+        }
 
-      @if (saved()) {
-        <p role="status" i18n="@@personalSaved">Saved in your personal vault.</p>
-      }
+        @if (saved()) {
+          <p role="status" i18n="@@personalSaved">Saved in your personal vault.</p>
+        }
+      </div>
     </details>
   `,
 })

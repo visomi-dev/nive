@@ -167,6 +167,7 @@ export class VaultWorkspace {
   readonly recoveryPin = this.privateResource.recovery.pin;
   readonly bindingLoaded = this.methodLoaded.asReadonly();
   readonly workspaces = this.workspaceDirectory.page;
+  readonly discoveryFailure = this.workspaceDirectory.loadFailure.asReadonly();
   readonly target = this.targetState.asReadonly();
 
   async detectPersonal(): Promise<void> {
@@ -539,6 +540,10 @@ export class VaultWorkspace {
   }
 
   private reportOperationFailure(error: unknown, abortSignal: AbortSignal): void {
+    if (this.personal && error instanceof VaultError && error.code === 'pin-retry') {
+      return;
+    }
+
     if (this.activeOperation(abortSignal) && !(error instanceof PendingUploadError)) {
       this.noticeState.set(vaultWorkspaceNotice(error, true, this.privateResource.pending(), this.binding()?.method));
     }

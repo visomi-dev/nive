@@ -45,8 +45,6 @@ export class Household {
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
 
-  private readonly ledgerHeading = viewChild(HouseholdLedgerView);
-
   private readonly sharedExpense = signal(this.takeSharedExpense());
 
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
@@ -55,6 +53,8 @@ export class Household {
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(HouseholdStore);
   protected readonly sync = inject(VaultSyncStatus);
+
+  protected readonly ledgerView = viewChild(HouseholdLedgerView);
 
   protected readonly profileError = signal(false);
 
@@ -123,7 +123,7 @@ export class Household {
         return;
       }
 
-      const ledger = this.ledgerHeading();
+      const ledger = this.ledgerView();
 
       if (ledger) {
         ledger.reviewSharedExpense(draft);
@@ -138,7 +138,7 @@ export class Household {
     write: () => {
       const ready = this.workspace.vaultReady();
       const profile = this.profileName()?.nativeElement;
-      const ledger = this.ledgerHeading();
+      const ledger = this.ledgerView();
 
       if (ready && this.document.activeElement === this.document.body) {
         if (profile) {

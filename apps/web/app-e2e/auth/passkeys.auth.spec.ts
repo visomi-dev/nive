@@ -31,7 +31,7 @@ async function signInWithoutRename(page: Page) {
     return () => calls;
   });
 
-  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 

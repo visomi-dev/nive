@@ -1,4 +1,5 @@
 import {
+  CryptoContractError,
   VaultError,
   deliveryBindingSchema,
   type DeliveryBinding,
@@ -51,7 +52,12 @@ export async function withUnwrappedKey<T>(
   unlock: VaultUnlock,
   crypto: WebCryptoCipher,
   binding: WrappingContext,
-  { envelope, current, work }: { envelope: WrappedKey; current: () => void; work: (raw: Uint8Array) => Promise<T> },
+  {
+    envelope,
+    current,
+    work,
+    pinAttempt = false,
+  }: { envelope: WrappedKey; current: () => void; work: (raw: Uint8Array) => Promise<T>; pinAttempt?: boolean },
 ): Promise<T> {
   let secret: Uint8Array | undefined;
   let raw: Uint8Array | undefined;
@@ -61,7 +67,14 @@ export async function withUnwrappedKey<T>(
 
     secret = unlocked;
     current();
-    const unwrapped = await crypto.unwrap(secret, binding, envelope);
+    const unwrapped = await crypto.unwrap(secret, binding, envelope).catch((error: unknown) => {
+      // A rejected PIN and a damaged PIN wrapper have the same authentication failure.
+      if (pinAttempt && error instanceof CryptoContractError && error.code === 'integrity-failure') {
+        throw new VaultError('pin-retry');
+      }
+
+      throw error;
+    });
 
     raw = unwrapped;
     current();

@@ -153,9 +153,9 @@ test(
 
     const today = page.getByRole('region', { name: 'Today', exact: true });
 
-    await expect(today.getByRole('region', { name: 'In your accounts' }).getByText('-MXN 40.00')).toBeVisible();
+    await expect(today.getByRole('region', { name: 'Net recorded balance' }).getByText('-MXN 40.00')).toBeVisible();
 
-    await expect(today.getByRole('region', { name: 'Available to spend' }).getByText('MXN 85.00')).toBeVisible();
+    await expect(today.getByRole('region', { name: 'Remaining category budget' }).getByText('MXN 85.00')).toBeVisible();
 
     await expect(
       today.getByRole('region', { name: 'Recent movements' }).getByText('Synthetic book expense'),

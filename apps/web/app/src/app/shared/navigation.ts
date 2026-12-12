@@ -1,6 +1,6 @@
 import { DestroyRef, Service, afterNextRender, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationStart, Router } from '@angular/router';
+import { NavigationEnd, NavigationSkipped, NavigationSkippedCode, NavigationStart, Router } from '@angular/router';
 import { filter, map, pairwise, skip, startWith } from 'rxjs';
 
 @Service()
@@ -25,6 +25,17 @@ export class Navigation {
 
   private readonly cleanup = this.destroyRef.onDestroy(() => this.controller.abort());
 
+  readonly fragmentFocus = toSignal(
+    this.router.events.pipe(
+      filter(
+        (event) =>
+          event instanceof NavigationEnd ||
+          (event instanceof NavigationSkipped && event.code === NavigationSkippedCode.IgnoredSameUrlNavigation),
+      ),
+      map(() => ({ fragment: this.router.parseUrl(this.router.url).fragment })),
+    ),
+    { initialValue: { fragment: this.router.parseUrl(this.router.url).fragment } },
+  );
   /** Abort the previous context synchronously; effects may run after an old operation resumes. */
   readonly context = toSignal(
     this.router.events.pipe(

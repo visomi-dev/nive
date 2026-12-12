@@ -155,13 +155,7 @@ export async function openAlternateDevice(
   try {
     signal.throwIfAborted();
 
-    await vault.connectAlternate(primary, binding, rpId, unlock).catch((error: unknown) => {
-      if (pin && error instanceof VaultError && error.code === 'corrupt') {
-        throw new VaultError('pin-retry');
-      }
-
-      throw error;
-    });
+    await vault.connectAlternate(primary, binding, rpId, unlock);
 
     signal.throwIfAborted();
 

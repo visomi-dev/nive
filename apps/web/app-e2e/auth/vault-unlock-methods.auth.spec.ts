@@ -207,3 +207,25 @@ for (const primary of ['PIN', 'passkey']) {
     },
   );
 }
+
+test('reports vault discovery failure and retries the directory request', { tag: '@vault-setup' }, async ({ page }) => {
+  await signup(page);
+
+  await page.route('**/api/vault/workspaces?includeDeleting=true', (route) => route.fulfill({ status: 503 }), {
+    times: 1,
+  });
+
+  await page.goto('/app/en/vault');
+
+  const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your vaults" });
+
+  await expect(alert).toBeVisible();
+
+  await expect(page.getByText('Private storage is unavailable', { exact: false })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Retry loading workspaces' }).click();
+
+  await expect(page.getByRole('button', { name: 'Set up my vault' })).toBeVisible();
+
+  await expect(alert).toHaveCount(0);
+});

@@ -49,6 +49,18 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   const checking = accounts.getByRole('listitem').filter({ hasText: 'Checking' });
   const savings = accounts.getByRole('listitem').filter({ hasText: 'Savings' });
 
+  const filters = movements.getByLabel('Account', { exact: true });
+
+  await expect(filters).toHaveCount(0);
+
+  await movements.getByRole('link', { name: 'Add an account' }).press('Enter');
+
+  await expect(accounts.getByRole('heading', { name: 'Add an account' })).toBeFocused();
+
+  await expect(accounts.getByRole('heading', { name: 'Add an account' })).toBeInViewport();
+
+  await page.goBack();
+
   await addAccount(accounts, 'Checking', '100');
 
   await synced();
@@ -115,6 +127,33 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   await expect(source.locator('option:checked')).toHaveText('Checking MX (MXN)');
 
   await expect(movementDate).toHaveValue(today);
+
+  const todaySummary = page.getByRole('region', { name: 'Today', exact: true });
+  const budgetHeading = page.getByRole('heading', { name: 'Budget plan', exact: true });
+
+  await todaySummary.getByRole('link', { name: 'Budgets', exact: true }).click();
+
+  await expect(budgetHeading).toBeFocused();
+
+  await expect(budgetHeading).toBeInViewport();
+
+  await todaySummary.getByRole('link', { name: 'All movements', exact: true }).press('Enter');
+
+  const history = movements.getByRole('heading', { name: 'Movement history' });
+
+  await expect(history).toBeFocused();
+
+  await expect(history).toBeInViewport();
+
+  await page.keyboard.press('Tab');
+
+  await expect(filters).toBeFocused();
+
+  await page.goBack();
+
+  await expect(budgetHeading).toBeFocused();
+
+  await expect(budgetHeading).toBeInViewport();
 
   await kind.selectOption('transfer');
 
@@ -268,6 +307,20 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   await movements.getByLabel('Month', { exact: true }).selectOption('2025-06');
 
   await expect(rows.getByText('No movements match these filters.')).toBeVisible();
+
+  const month = movements.getByLabel('Month', { exact: true });
+
+  await expect(month).toHaveAccessibleDescription('This also changes the closing balances shown for your accounts.');
+
+  await movements.getByRole('button', { name: 'Clear filters' }).click();
+
+  await expect(month).toHaveValue('');
+
+  await expect(movements.getByLabel('Category', { exact: true }).last()).toHaveValue('');
+
+  await expect(rows).toHaveCount(3);
+
+  await month.selectOption('2025-06');
 
   await movements.getByLabel('Category', { exact: true }).last().selectOption('Groceries');
 

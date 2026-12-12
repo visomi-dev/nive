@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRoute,
@@ -277,4 +277,67 @@ it('focuses the next page when the service is initialized after navigation has a
   await fixture.whenStable();
 
   expect(document.activeElement).toBe(fixture.nativeElement.querySelector('h1'));
+});
+
+@Component({
+  imports: [NavigationHeading],
+  template: `
+    <main>
+      @if (unlocked()) {
+        <h2 appNavigationHeading appHeadingFragment="history" id="history">History</h2>
+
+        <h2 appNavigationHeading appHeadingFragment="budget" id="budget">Budget</h2>
+      }
+    </main>
+  `,
+})
+class LedgerPage {
+  readonly unlocked = signal(false);
+}
+
+it('reveals direct fragment targets after they render and re-focuses them on repeated navigation', async () => {
+  const scroll = vi.fn();
+  const prototype = HTMLElement.prototype;
+  const original = Object.getOwnPropertyDescriptor(prototype, 'scrollIntoView');
+
+  Object.defineProperty(prototype, 'scrollIntoView', { configurable: true, value: scroll });
+
+  try {
+    const { fixture, router } = await setup([{ path: 'ledger', component: LedgerPage }]);
+
+    await router.navigateByUrl('/ledger#history');
+
+    await fixture.whenStable();
+
+    expect(scroll).not.toHaveBeenCalled();
+
+    const outlet = fixture.debugElement.query((node) => node.componentInstance instanceof LedgerPage);
+
+    (outlet.componentInstance as LedgerPage).unlocked.set(true);
+
+    await fixture.whenStable();
+
+    const history = fixture.nativeElement.querySelector('#history');
+
+    expect(document.activeElement).toBe(history);
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    await router.navigateByUrl('/ledger#budget');
+
+    await fixture.whenStable();
+
+    expect(document.activeElement?.id).toBe('budget');
+
+    await router.navigateByUrl('/ledger#budget');
+
+    await fixture.whenStable();
+
+    expect(scroll).toHaveBeenCalledTimes(3);
+  } finally {
+    if (original) {
+      Object.defineProperty(prototype, 'scrollIntoView', original);
+    } else {
+      Reflect.deleteProperty(prototype, 'scrollIntoView');
+    }
+  }
 });

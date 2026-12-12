@@ -3,7 +3,7 @@ import { Directive, ElementRef, afterRenderEffect, computed, inject, input, untr
 import { Navigation } from './navigation';
 
 @Directive({
-  selector: 'h1[appNavigationHeading], h2[appNavigationHeading]',
+  selector: 'h1[appNavigationHeading], h2[appNavigationHeading], h3[appNavigationHeading]',
   host: {
     '[attr.tabindex]': 'focusable() ? -1 : null',
     '[attr.data-navigation-focus]': "focusable() ? '' : null",
@@ -18,13 +18,26 @@ export class NavigationHeading {
   );
 
   readonly appHeadingFocus = input(false);
+  readonly appHeadingFragment = input('');
 
-  protected readonly focusable = computed(() => this.appHeadingFocus() || this.routeHeading());
+  protected readonly focusable = computed(
+    () => Boolean(this.appHeadingFragment()) || this.appHeadingFocus() || this.routeHeading(),
+  );
 
   private readonly focusAfterNavigation = afterRenderEffect({
     write: () => {
-      if (this.routeHeading() || this.appHeadingFocus()) {
-        untracked(() => this.element.nativeElement.focus());
+      const fragment = this.appHeadingFragment();
+      const heading = this.element.nativeElement;
+
+      if (fragment) {
+        if (this.navigation.fragmentFocus().fragment === fragment) {
+          untracked(() => {
+            heading.focus({ preventScroll: true });
+            heading.scrollIntoView({ block: 'start' });
+          });
+        }
+      } else if (this.routeHeading() || this.appHeadingFocus()) {
+        untracked(() => heading.focus());
       }
     },
   });

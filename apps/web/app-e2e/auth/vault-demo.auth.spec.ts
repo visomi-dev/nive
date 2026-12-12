@@ -244,7 +244,7 @@ test(
 
     await page.goto(workspace);
 
-    await page.getByRole('link', { name: 'Use a password', exact: true }).click();
+    await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -511,7 +511,7 @@ test.describe('Vault passkey setup in Chromium', () => {
         (url) => url.pathname === '/app/en/auth/sign-in' && url.searchParams.get('returnTo') === returnTo,
       );
 
-      await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+      await page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click();
 
       await expect(page).toHaveURL(workspace.href);
 

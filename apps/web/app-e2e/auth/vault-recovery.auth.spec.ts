@@ -483,6 +483,14 @@ test(
 
       const otherRow = peer.getByRole('listitem').filter({ hasText: otherId });
 
+      await expect(otherRow.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
+
+      await expect(otherRow.getByText(otherId, { exact: false })).toBeHidden();
+
+      await otherRow.getByText('Manage vault', { exact: true }).press('Enter');
+
+      await expect(otherRow.getByText(otherId, { exact: false })).toBeVisible();
+
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 
       await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();

@@ -444,6 +444,7 @@ export class BrowserVault implements VaultPort {
 
       const key = await withUnwrappedKey(unlock, this.crypto, binding, {
         envelope: wrapped,
+        pinAttempt: binding.method === 'pin-argon2id',
         current: () => this.current(epoch),
         work: (raw) => this.crypto.importDataKey(raw),
       });
@@ -614,7 +615,7 @@ export class BrowserVault implements VaultPort {
       return new VaultError(code);
     }
 
-    const state = vaultFailureState(code);
+    const state = code === 'pin-retry' ? 'locked' : vaultFailureState(code);
 
     this.setState(state);
 

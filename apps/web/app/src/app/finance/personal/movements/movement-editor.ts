@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
 import {
   distinctLedgerLabel,
@@ -26,7 +27,7 @@ import {
 } from '@nive/finance';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
-import { Button, Field, Heading, Input, Select, Text } from '../../../ui';
+import { Button, Field, Heading, Input, Link, Select, Text } from '../../../ui';
 import { LedgerChanges } from '../ledger-changes';
 import { LedgerStore } from '../ledger-store';
 import { localDate, movementName } from '../ledger-view';
@@ -58,7 +59,7 @@ const movementForm: SchemaFn<MovementDraft> = (path) => {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block min-w-0' },
   selector: 'app-movement-editor',
-  imports: [Button, Field, FormField, Heading, Input, Select, Text],
+  imports: [Button, Field, FormField, Heading, Input, Link, RouterLink, Select, Text],
   templateUrl: './movement-editor.html',
 })
 export class MovementEditor {

@@ -7,8 +7,8 @@ for (const locale of ['en', 'es'] as const) {
     const suffix = method === 'password' ? '/password' : '';
     const endpoint = method === 'passkey' ? 'passkeys/authentication/options' : 'password/sign-in';
     const labels = {
-      en: { passkey: 'Sign in with a passkey', password: 'Sign in' },
-      es: { passkey: 'Iniciar sesión con una clave de acceso', password: 'Iniciar sesión' },
+      en: { passkey: 'Use a passkey you set up for Nive', password: 'Sign in' },
+      es: { passkey: 'Usa una clave de acceso que ya configuraste para Nive', password: 'Iniciar sesión' },
     } as const;
     const name = labels[locale][method];
     const emailLabel = locale === 'en' ? 'Email address' : 'Correo electrónico';
