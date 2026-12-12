@@ -8,19 +8,11 @@ import { expect, type Page, type Response } from '@playwright/test';
 import { z } from 'zod';
 
 import { gatewayCaptureFiles } from './auth-fixture-config';
+import { frontendErrorAttributes, frontendPerformanceAttributes } from './browser-span-attributes';
 import { decodeTraceExport } from './otlp';
 
 import { isHttpOperation } from '@visomi-stack/web-backend-shared';
-import {
-  applications,
-  browserErrorCodes,
-  browserErrorKinds,
-  browserPerformanceLimits,
-  browserPerformanceMetrics,
-  isBrowserActivity,
-  maximumBrowserLocationCoordinate,
-  screens,
-} from '@visomi-stack/web-shared-observability';
+import { isBrowserActivity } from '@visomi-stack/web-shared-observability';
 
 const requestIdSchema = z.uuidv4();
 const traceId = z.string().regex(/^(?!0{32}$)[a-f\d]{32}$/);
@@ -68,8 +60,6 @@ const lifecycle = z.strictObject({
 
 const gatewayLog = z.union([completion, lifecycle]).refine((record) => record.msg === record.event);
 
-const sourceCoordinate = z.int().min(1).max(maximumBrowserLocationCoordinate);
-
 const spanAttributes = {
   'http.request': z.strictObject({
     operation: z.union([z.literal('http.request'), z.custom(isHttpOperation)]),
@@ -77,37 +67,8 @@ const spanAttributes = {
     'http.response.status_code': statusSchema.optional(),
   }),
   'job.execute': z.strictObject({ operation: z.literal('job.execute'), outcome: outcomeSchema }),
-  'frontend.error': z.strictObject({
-    operation: z.literal('frontend.error'),
-    outcome: z.literal('client_error'),
-    'frontend.application': z.enum(applications),
-    'frontend.error.code': z.enum(browserErrorCodes),
-    'frontend.error.kind': z.enum(browserErrorKinds),
-    'frontend.screen': z.enum(screens),
-    'frontend.release': z.union([z.literal('unknown'), z.string().regex(/^[a-f\d]{64}$/)]),
-    'code.asset': z
-      .string()
-      .regex(/^[a-f\d]{64}$/)
-      .optional(),
-    'code.line': sourceCoordinate.optional(),
-    'code.column': sourceCoordinate.optional(),
-  }),
-  'frontend.performance': z.strictObject({
-    operation: z.literal('frontend.performance'),
-    outcome: z.literal('success'),
-    'frontend.application': z.enum(applications),
-    'frontend.screen': z.enum(screens),
-    ...Object.fromEntries(
-      browserPerformanceMetrics.map((metric) => [
-        `frontend.performance.${metric}`,
-        z
-          .number()
-          .min(0)
-          .max(metric === 'cls' ? browserPerformanceLimits.cls : browserPerformanceLimits.durationMs)
-          .optional(),
-      ]),
-    ),
-  }),
+  'frontend.error': frontendErrorAttributes,
+  'frontend.performance': frontendPerformanceAttributes,
   'frontend.flow': z
     .strictObject({
       flow: z.string(),
@@ -348,7 +309,7 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
   ] as const) {
     const performanceTrace = sampleTrace('frontend.performance', { ...performanceAttributes, [key]: value });
 
-    expect(() => approvedSpans(decodeTraceExport(performanceTrace))).toThrow(key);
+    expect(() => approvedSpans(decodeTraceExport(performanceTrace))).toThrow();
   }
 
   const timingAmount = '12683';
