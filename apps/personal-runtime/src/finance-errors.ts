@@ -43,7 +43,10 @@ export const financeErrors = new Map([
   ],
   ['import_decision_required', 'Choose an action for every row that requires review.'],
   ['import_decision_invalid', 'Choose one of the actions shown for each row.'],
-  ['import_target_claimed', 'Choose a different action. Only one row can link to each movement.'],
+  [
+    'import_target_claimed',
+    'Choose a different action. Use one link per movement, or one per statement side for a transfer.',
+  ],
   ['import_source_conflict', 'Include each original file position only once in the batch.'],
   ['duplicate_reference', 'Choose at most one post or link for each repeated reference.'],
   ['match_invalid', 'The selected match is unavailable. Prepare a fresh plan and review the eligible targets.'],

@@ -20,6 +20,22 @@ import {
   type BudgetPeriodKind,
 } from './budget-period';
 import { debtPlanSnapshot } from './debt-plan-schema';
+import { importReceipt, movementImportSource } from './import-evidence';
+
+export {
+  fileImportIdentity,
+  importPlanPosition,
+  importReceipt,
+  importRowOutcome,
+  importSource,
+  importSourceIdentity,
+  transferImportSide,
+  type ImportReceipt,
+  type ImportRowOutcome,
+  type ImportSource,
+  type ImportSourceIdentity,
+  type MovementImportSource,
+} from './import-evidence';
 
 export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
@@ -52,62 +68,6 @@ export const movementInput = z.discriminatedUnion('kind', [
 ]);
 export type MovementInput = z.infer<typeof movementInput>;
 
-// Only structured locators and transaction references survive approval.
-export const importSource = z.strictObject({
-  format: z.enum(['csv', 'xlsx', 'pdf', 'cfdi']),
-  document: z.number().int().min(1).max(50).optional(),
-  row: z.number().int().min(1).max(1048576).optional(),
-  sheet: z
-    .string()
-    .trim()
-    .min(1)
-    .max(31)
-    .regex(/^[\p{L}\p{N} _.-]+$/u)
-    .optional(),
-  page: z.number().int().min(1).max(10000).optional(),
-  reference: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/)
-    .optional(),
-});
-export type ImportSource = z.infer<typeof importSource>;
-
-export const importPlanPosition = z.strictObject({
-  group: z.number().int().min(1).max(8),
-  row: z.number().int().min(1).max(50),
-});
-
-export const fileImportIdentity = z.strictObject({
-  kind: z.literal('file'),
-  digest: z.hash('sha256'),
-  position: importSource.pick({ sheet: true, page: true }).extend({ row: importSource.shape.row.unwrap() }),
-});
-
-export const importSourceIdentity = z.discriminatedUnion('kind', [
-  fileImportIdentity,
-  z.strictObject({ kind: z.literal('batch'), digest: z.hash('sha256'), position: importPlanPosition }),
-]);
-export type ImportSourceIdentity = z.infer<typeof importSourceIdentity>;
-
-export const importRowOutcome = z.discriminatedUnion('outcome', [
-  z.strictObject({ sourceIdentity: importSourceIdentity, outcome: z.literal('skip') }),
-  z.strictObject({
-    sourceIdentity: importSourceIdentity,
-    outcome: z.enum(['post', 'link']),
-    movementId: z.uuid(),
-  }),
-]);
-export type ImportRowOutcome = z.infer<typeof importRowOutcome>;
-
-export const importReceipt = z.strictObject({
-  id: z.uuid(),
-  digest: z.hash('sha256'),
-  finalPlanDigest: z.hash('sha256').optional(),
-  rowOutcomes: z.array(importRowOutcome).max(50).optional(),
-});
-export type ImportReceipt = z.infer<typeof importReceipt>;
-
 const movementRevision = z.strictObject({
   revision: z.number().int().nonnegative(),
   movement: movementInput,
@@ -118,7 +78,7 @@ export const movementRecord = z.strictObject({
   id: z.uuid(),
   movement: movementInput,
   category: ledgerLabel.optional(),
-  sources: z.array(importSource).max(32).optional(),
+  sources: z.array(movementImportSource).max(32).optional(),
   voided: z.boolean().optional(),
   revision: z.number().int().positive().optional(),
   revisions: z.array(movementRevision).optional(),

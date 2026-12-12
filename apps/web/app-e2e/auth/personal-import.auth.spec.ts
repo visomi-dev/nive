@@ -1,14 +1,295 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import {
+  budgetPeriodContaining,
+  changePlanSchema,
+  localCalendarDate,
+  nextBudgetPeriod,
+  type ImportRow,
+} from '@nive/finance';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
+import { z } from 'zod';
 
 import { expect, expireSession, passkeySignup, signup, test, virtualPasskey } from './support/fixtures';
-import { completeVaultPull, setupPersonalVault } from './support/ledger';
+import { writeRuntimeCsv } from './support/import';
+import { completeVaultPull, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime } from './support/runtime';
 
 const pin = '048261';
 const importUnlockMethod = (browser: string) => (browser === 'chromium' ? 'passkey' : 'pin');
+
+test(
+  'imports both statement sides as one debt payment and replays them across browser and runtime',
+  {
+    tag: ['@personal-import', '@runtime'],
+  },
+  async ({ page, baseURL }) => {
+    test.slow();
+    const local = await runtime(baseURL!);
+    let mcp: Awaited<ReturnType<typeof connectRuntimeMcp>> | undefined;
+
+    try {
+      await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+      const email = await signup(page);
+
+      await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+      const checking = 'Synthetic funding';
+      const card = 'Synthetic card';
+
+      await setupPersonalVault(page, 'pin', pin);
+
+      await publishLedgerAccount(page, checking);
+
+      await expect(page).toHaveURL(/\/app\/en\/personal$/);
+
+      const personalUrl = page.url();
+      const approval = await page.context().newPage();
+
+      try {
+        await approveRuntimeAccount(approval, local.env, email);
+      } finally {
+        await approval.close();
+      }
+
+      await joinRuntimeVault(page, local, '759206', pin);
+
+      const prompts: string[] = [];
+      const connected = await connectRuntimeMcp(local.env, (message) => {
+        prompts.push(message);
+
+        return { action: 'accept' };
+      });
+
+      mcp = connected;
+      const seed = changePlanSchema.parse({
+        requestId: crypto.randomUUID(),
+        operations: [
+          {
+            kind: 'add_account',
+            account: {
+              name: card,
+              currency: 'MXN',
+              openingMinor: '-10000',
+              profile: {
+                kind: 'debt',
+                subtype: 'credit_card',
+                annualRateBps: 0,
+                minimumPaymentMinor: '1000',
+                paymentDay: 15,
+                statementCutDay: 20,
+              },
+            },
+          },
+        ],
+      });
+
+      await expect(connected.call('nive_apply_plan', { plan: seed })).resolves.toMatchObject({
+        structuredContent: { status: 'applied' },
+      });
+
+      const next = nextBudgetPeriod(budgetPeriodContaining('monthly', localCalendarDate()));
+      const month = next.start.slice(0, 7);
+      const proposal = await connected.call('nive_propose_debt_plan', {
+        currency: 'MXN',
+        monthlyCapMinor: '1500',
+        strategy: 'avalanche',
+        startMonth: month,
+      });
+      const {
+        data: { plan },
+      } = z.object({ data: z.object({ plan: changePlanSchema }) }).parse(proposal.structuredContent);
+
+      await expect(connected.call('nive_apply_plan', { plan })).resolves.toMatchObject({
+        structuredContent: { status: 'applied' },
+      });
+
+      await page.goto(personalUrl);
+
+      const vault = page.getByRole('region', { name: 'Vault', exact: true });
+
+      await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
+
+      await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      const accounts = await connected.call('nive_list_accounts');
+      const { data } = z
+        .object({ data: z.object({ accounts: z.array(z.object({ id: z.uuid(), name: z.string() })) }) })
+        .parse(accounts.structuredContent);
+      const fundingId = data.accounts.find(({ name }) => name === checking)!.id;
+      const cardId = data.accounts.find(({ name }) => name === card)!.id;
+      const debit: ImportRow = {
+        kind: 'expense',
+        date: next.start,
+        amountMinor: '725',
+        currency: 'MXN',
+        note: 'Synthetic payment debit',
+        category: null,
+        needsReview: false,
+        source: { format: 'csv', row: 2, reference: 'FUNDING-1' },
+      };
+      const credit: ImportRow = {
+        ...debit,
+        kind: 'income',
+        date: `${month}-03`,
+        note: 'Synthetic card credit',
+        source: { ...debit.source, reference: 'CARD-1' },
+      };
+      const debitFile = join(local.directory, 'funding.csv');
+      const creditFile = join(local.directory, 'card.csv');
+      const debitInput = await writeRuntimeCsv(debitFile, fundingId, [debit]);
+      const creditInput = await writeRuntimeCsv(creditFile, cardId, [credit]);
+      const importer = page.locator('app-local-import');
+      const review = importer.locator('app-import-review');
+      const upload = async (path: string) => {
+        await importer.locator('input[type=file]').setInputFiles(path);
+
+        await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+      };
+      const selectTransfer = async (statement: string, side: 'debit' | 'credit', other: string) => {
+        await review
+          .getByRole('combobox', { name: 'Account', exact: true })
+          .selectOption({ label: `${statement} (MXN)` });
+
+        await review.getByRole('combobox', { name: 'Movement type', exact: true }).selectOption('transfer');
+
+        await review.getByRole('combobox', { name: 'Statement direction', exact: true }).selectOption(side);
+
+        await review
+          .getByRole('combobox', { name: 'Other account', exact: true })
+          .selectOption({ label: `${other} (MXN)` });
+      };
+      const save = async () => {
+        await review.getByRole('button', { name: 'Review exact values' }).click();
+
+        await expect(review.locator('li').filter({ hasText: `${checking} → ${card}` })).toHaveCount(1);
+
+        await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save batch' }).click());
+
+        await expect(vaultSync(page)).toHaveText('Vault synced');
+      };
+
+      await importer.locator('summary').click();
+
+      await upload(debitFile);
+
+      await selectTransfer(checking, 'debit', card);
+
+      await expect(review.getByRole('radio', { name: 'Add movement' })).toBeChecked();
+
+      await save();
+
+      await upload(creditFile);
+
+      await selectTransfer(card, 'credit', checking);
+
+      const link = review.getByRole('radio', {
+        name: /Link evidence.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
+      });
+
+      await expect(link).toBeVisible();
+
+      await expect(review.getByRole('radio', { checked: true })).toHaveCount(0);
+
+      await link.check();
+
+      await save();
+
+      for (const path of [debitFile, creditFile]) {
+        await upload(path);
+
+        await expect(review.getByText(/Already imported/)).toBeVisible();
+
+        await expect(review.getByRole('radio')).toHaveCount(0);
+
+        await expect(review.getByRole('button', { name: 'Approve and save batch' })).toBeDisabled();
+
+        await review.getByRole('button', { name: 'Reject proposal' }).click();
+      }
+
+      const replay = {
+        requestId: crypto.randomUUID(),
+        groups: [
+          {
+            ...debitInput.groups[0],
+            rows: [
+              {
+                ...debitInput.groups[0].rows[0],
+                kind: 'transfer',
+                transfer: { side: 'debit', counterpartyAccountId: cardId },
+              },
+            ],
+          },
+          {
+            ...creditInput.groups[0],
+            rows: [
+              {
+                ...creditInput.groups[0].rows[0],
+                kind: 'transfer',
+                transfer: { side: 'credit', counterpartyAccountId: fundingId },
+              },
+            ],
+          },
+        ],
+      };
+
+      await expect(connected.call('nive_prepare_import', replay)).resolves.toMatchObject({
+        structuredContent: { status: 'already_applied' },
+      });
+
+      expect(prompts.at(-1)).toContain('Post 0 · Link 0 · Skip 0 · Replay 2');
+
+      await expect(connected.call('nive_prepare_import', replay)).resolves.toMatchObject({
+        structuredContent: { status: 'already_applied' },
+      });
+
+      await expect(connected.call('nive_list_transactions')).resolves.toMatchObject({
+        structuredContent: {
+          data: {
+            transactions: [
+              {
+                movement: {
+                  kind: 'transfer',
+                  accountId: fundingId,
+                  destinationId: cardId,
+                  date: next.start,
+                  amountMinor: '725',
+                },
+              },
+            ],
+          },
+        },
+      });
+
+      await expect(connected.call('nive_list_budgets', { month })).resolves.toMatchObject({
+        structuredContent: { data: { debtPayments: [{ accountId: cardId, paidMinor: '725', remainingMinor: '775' }] } },
+      });
+
+      const budgets = page.getByRole('region', { name: 'Budget plan' });
+
+      await budgets.getByRole('button', { name: 'Next period', exact: true }).click();
+
+      const payment = budgets
+        .getByRole('listitem')
+        .filter({ has: page.getByRole('heading', { name: `Debt payment for ${card}` }) });
+
+      await expect(payment.locator('dd')).toHaveText(['MXN 15.00', 'MXN 7.25', 'MXN 7.75']);
+
+      await expect(page.getByRole('list', { name: 'Movement list' }).getByRole('listitem')).toHaveCount(1);
+    } finally {
+      try {
+        await mcp?.close();
+      } finally {
+        await local.stop();
+      }
+    }
+  },
+);
 
 async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
   if (method === 'passkey') {

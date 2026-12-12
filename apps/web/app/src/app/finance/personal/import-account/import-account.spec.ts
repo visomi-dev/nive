@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import {
   addAccount,
+  archiveAccount,
   emptyLedger,
   importDigest,
   postMovement,
@@ -16,6 +17,7 @@ import { ImportAccount, type ReviewedImportAccount } from './import-account';
 const accountId = '10000000-0000-4000-8000-000000000001';
 const bankId = '10000000-0000-4000-8000-000000000002';
 const requestId = '10000000-0000-4000-8000-000000000003';
+const cardId = '10000000-0000-4000-8000-000000000004';
 const bank: ImportRow = {
   source: { format: 'csv', row: 2, reference: 'TEST-1' },
   kind: 'expense',
@@ -46,6 +48,82 @@ function setup(ledger: Ledger, rows: ImportRow[], rowOptions: ImportReconciliati
 
 const accountLedger = () =>
   addAccount(emptyLedger(), accountId, { name: 'Synthetic checking', currency: 'MXN', openingMinor: '0' });
+
+const card = { name: 'Synthetic card', currency: 'MXN' as const, openingMinor: '0' };
+const debit: ImportRow = {
+  ...bank,
+  kind: 'transfer',
+  category: null,
+  transfer: { side: 'debit', counterpartyAccountId: cardId },
+};
+
+it('disambiguates same-name counterparties in the picker and in the reviewed transfer', async () => {
+  const otherId = '10000000-0000-4000-8000-000000000005';
+  const ledger = addAccount(addAccount(accountLedger(), cardId, card), otherId, card);
+  const { fixture, host, reviewed } = setup(ledger, [debit], [{ position: { group: 1, row: 1 }, movementId: bankId }]);
+
+  await fixture.whenStable();
+
+  const picker = host.querySelector<HTMLSelectElement>('select[id$="-counterparty"]');
+
+  expect([...picker!.options].slice(1).map(({ text }) => text)).toEqual([
+    'Synthetic card (000004) (MXN)',
+    'Synthetic card (000005) (MXN)',
+  ]);
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  const preview = host.querySelector('li')?.textContent;
+
+  expect(preview).toContain('Synthetic checking → Synthetic card (000004)');
+  expect(preview).not.toContain(cardId);
+});
+
+it('labels the statement and movement dates when previewing a link to an archived counterparty', async () => {
+  const ledger = archiveAccount(
+    postMovement(addAccount(accountLedger(), cardId, card), bankId, {
+      kind: 'transfer',
+      accountId,
+      destinationId: cardId,
+      date: '2026-11-02',
+      amountMinor: debit.amountMinor!,
+      note: 'Synthetic card payment',
+    }),
+    cardId,
+  );
+  const { fixture, labels, host, reviewed } = setup(ledger, [debit], []);
+
+  await fixture.whenStable();
+
+  expect(host.querySelector<HTMLSelectElement>('select[id$="-counterparty"]')?.selectedOptions[0].text).toContain(
+    'Archived',
+  );
+
+  expect(labels().map((label) => label.textContent?.trim())).not.toContain('Add movement');
+  labels()
+    .find((label) => label.textContent?.includes('Link evidence'))!
+    .querySelector('input')!
+    .click();
+
+  fixture.debugElement
+    .query(By.css('form'))
+    .triggerEventHandler('submit', { isTrusted: true, preventDefault: vi.fn() });
+
+  await vi.waitFor(() => expect(reviewed).toHaveBeenCalledOnce());
+
+  await fixture.whenStable();
+
+  const preview = host.querySelector('li')?.textContent?.replaceAll(/\s+/g, ' ');
+
+  expect(preview).toContain('Statement date 2026-11-04');
+  expect(preview).toContain('Movement date 2026-11-02');
+});
 
 it('offers a CFDI link to a planned bank post with its date and note, even when the invoice comes first', async () => {
   const invoice: ImportRow = { ...bank, source: { format: 'cfdi' }, date: '2026-11-01', note: 'Synthetic invoice' };
@@ -140,11 +218,11 @@ it('prefills Add movement for complete CSV values with an empty category', async
   );
 });
 
-it('announces which rows share a reference and how to fix the choices', async () => {
-  const other = { ...bank, date: '2026-11-06', source: { ...bank.source, row: 5, reference: 'test-1' } };
+it.each([bank, debit])('announces which $kind rows share a reference without exposing dates', async (row) => {
+  const other = { ...row, date: '2026-11-06', source: { ...row.source, row: 5, reference: 'test-1' } };
   const { fixture, host, labels, reviewed } = setup(
-    accountLedger(),
-    [bank, other],
+    addAccount(accountLedger(), cardId, card),
+    [row, other],
     [
       { position: { group: 1, row: 1 }, movementId: bankId },
       { position: { group: 1, row: 2 }, movementId: crypto.randomUUID() },
@@ -165,9 +243,13 @@ it('announces which rows share a reference and how to fix the choices', async ()
 
   await vi.waitFor(() => {
     fixture.detectChanges();
-    expect(host.querySelector('[role=alert]')?.textContent).toContain(
-      'Rows 2 (2026-11-04) and 5 (2026-11-06) share the same reference. Choose Skip row for one of them, then review again.',
+    const diagnostic = host.querySelector('[role=alert]')?.textContent;
+
+    expect(diagnostic).toContain(
+      'Rows 2 and 5 share the same reference. Choose Skip row for one of them, then review again.',
     );
+
+    expect(diagnostic).not.toMatch(/2026-11-(04|06)/);
   });
 
   expect(reviewed).not.toHaveBeenCalled();

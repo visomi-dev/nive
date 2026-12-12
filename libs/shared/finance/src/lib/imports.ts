@@ -16,21 +16,33 @@ import {
   setBudget,
   positiveMinor,
   postMovement,
+  transferImportSide,
   type ImportSource,
   type Ledger,
+  type MovementImportSource,
 } from './ledger';
 
 export const importRow = z.strictObject({
   source: importSource,
-  kind: z.enum(['expense', 'income']).nullable(),
+  kind: z.enum(['expense', 'income', 'transfer']).nullable(),
   date: z.iso.date().nullable(),
   currency: currency.nullable(),
   amountMinor: positiveMinor.nullable(),
   note: z.string().trim().max(140),
   category: z.string().trim().min(1).max(80).nullable(),
   needsReview: z.boolean(),
+  transfer: z.strictObject({ side: transferImportSide, counterpartyAccountId: z.uuid() }).optional(),
 });
 export type ImportRow = z.infer<typeof importRow>;
+
+export function importTransferEndpoints<T extends string | number>(
+  statementAccountId: T,
+  { side, counterpartyAccountId }: NonNullable<ImportRow['transfer']>,
+) {
+  return side === 'debit'
+    ? { accountId: statementAccountId, destinationId: counterpartyAccountId }
+    : { accountId: counterpartyAccountId, destinationId: statementAccountId };
+}
 
 export const importGroup = z.strictObject({
   account: z
@@ -110,6 +122,10 @@ function sameReference(left: ImportSource, right: ImportSource): boolean {
 }
 
 export function importMatches(ledger: Ledger, accountId: string, row: ImportRow) {
+  if (row.kind === 'transfer') {
+    return [];
+  }
+
   const account = ledger.accounts.find((item) => item.id === accountId);
 
   return ledger.movements.filter(({ movement, sources, category }) => {
@@ -203,7 +219,8 @@ export async function stageVaultImport(ledger: Ledger, batch: ImportBatch, newId
   const unresolved = batch.groups.flatMap(({ account, rows }, index) => {
     const needsAccount = !account || ('name' in account && !accountInput.safeParse(account).success);
     const needsRows = rows.flatMap((row, i) => {
-      const incomplete = !row.kind || !row.date || !row.currency || !row.amountMinor || !row.category;
+      const incomplete =
+        !row.kind || row.kind === 'transfer' || !row.date || !row.currency || !row.amountMinor || !row.category;
 
       return row.needsReview || incomplete ? [i + 1] : [];
     });
@@ -310,6 +327,10 @@ function applyImportRow(
 ): Ledger {
   let next = ledger;
 
+  if (row.kind === 'transfer') {
+    throw new Error('import_decision_invalid');
+  }
+
   checkImportCurrency(row, accountCurrency);
 
   const movement = movementInput.parse({
@@ -346,7 +367,7 @@ export function attachImportSource(
   target: Ledger['movements'][number],
   row: ImportRow,
   decision: Pick<ImportDecision, 'action'>,
-  source: ImportSource,
+  source: MovementImportSource,
 ): Ledger {
   const sources = target.sources ?? [];
 
@@ -354,7 +375,8 @@ export function attachImportSource(
     throw new Error('category_conflict');
   }
 
-  const linked = sources.some((item) => JSON.stringify(item) === JSON.stringify(source));
+  const evidence = canonicalFinanceInput(source);
+  const linked = sources.some((item) => canonicalFinanceInput(item) === evidence);
 
   if (!linked || (!target.category && row.category)) {
     const updated = {

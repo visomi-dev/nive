@@ -3886,9 +3886,17 @@
         <source>CFDI UUID</source>
         <target>UUID del CFDI</target>
       </trans-unit>
+      <trans-unit id="importLinkStatementDate" datatype="html">
+        <source>Statement date</source>
+        <target>Fecha del estado de cuenta</target>
+      </trans-unit>
+      <trans-unit id="importLinkMovementDate" datatype="html">
+        <source>Movement date</source>
+        <target>Fecha del movimiento</target>
+      </trans-unit>
       <trans-unit id="importRepeatedReferenceError" datatype="html">
-        <source>Rows <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) and <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) share the same reference. Choose Skip row for one of them, then review again.</source>
-        <target>Las filas <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) y <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) comparten la misma referencia. Elige Omitir fila en una de ellas y vuelve a revisar.</target>
+        <source>Rows <x id="firstRow" equiv-text="firstRow"/> and <x id="secondRow" equiv-text="secondRow"/> share the same reference. Choose Skip row for one of them, then review again.</source>
+        <target>Las filas <x id="firstRow" equiv-text="firstRow"/> y <x id="secondRow" equiv-text="secondRow"/> comparten la misma referencia. Elige Omitir fila en una de ellas y vuelve a revisar.</target>
       </trans-unit>
       <trans-unit id="importReasonRepeated" datatype="html">
         <source>Reference repeated in this batch</source>
@@ -3909,6 +3917,14 @@
       <trans-unit id="importReasonInvoice" datatype="html">
         <source>Link the invoice to a payment, confirm settlement to add a movement, or skip it.</source>
         <target>Vincula la factura a un pago, confirma que se liquidó para agregar un movimiento u omite la fila.</target>
+      </trans-unit>
+      <trans-unit id="importReasonLegacyTransfer" datatype="html">
+        <source>This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.</source>
+        <target>Puede que este pago ya esté registrado como ingreso o gasto. Revisa el movimiento anterior antes de agregar una transferencia.</target>
+      </trans-unit>
+      <trans-unit id="importReasonTransferAccount" datatype="html">
+        <source>Choose two different active accounts with the same currency.</source>
+        <target>Elige dos cuentas activas distintas con la misma moneda.</target>
       </trans-unit>
       <trans-unit id="importReasonAccount" datatype="html">
         <source>Choose an active destination account or complete the new account details.</source>
@@ -3939,8 +3955,28 @@
         <target>Revisa los datos de la cuenta y elige una acción disponible para cada fila.</target>
       </trans-unit>
       <trans-unit id="importBatchInvalid" datatype="html">
-        <source> Check the row choices across the batch. Use each destination account and each link target only once. </source>
-        <target>Revisa las decisiones de todo el lote. Usa cada cuenta de destino y cada movimiento para vincular una sola vez.</target>
+        <source> Check the row choices across the batch. Use one group per statement account and one link per movement or transfer side. </source>
+        <target>Revisa las decisiones de todo el lote. Usa un grupo por cuenta del estado de cuenta y un vínculo por movimiento o lado de la transferencia.</target>
+      </trans-unit>
+      <trans-unit id="importTransferSide" datatype="html">
+        <source>Statement direction</source>
+        <target>Dirección en el estado de cuenta</target>
+      </trans-unit>
+      <trans-unit id="importSelectTransferSide" datatype="html">
+        <source>Select a direction</source>
+        <target>Selecciona una dirección</target>
+      </trans-unit>
+      <trans-unit id="importTransferDebit" datatype="html">
+        <source>Money left this account (debit)</source>
+        <target>Salió dinero de esta cuenta (cargo)</target>
+      </trans-unit>
+      <trans-unit id="importTransferCredit" datatype="html">
+        <source>Money entered this account (credit)</source>
+        <target>Entró dinero a esta cuenta (abono)</target>
+      </trans-unit>
+      <trans-unit id="importTransferCounterparty" datatype="html">
+        <source>Other account</source>
+        <target>Otra cuenta</target>
       </trans-unit>
       <trans-unit id="importReviewChanged" datatype="html">
         <source>The vault changed. Review the rows again before saving.</source>
