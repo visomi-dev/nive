@@ -8,9 +8,6 @@ import {
   changePlanSchema,
   dailySummarySchema,
   financeOperation,
-  importInput,
-  importPlanDigest,
-  importPlanSchema,
   movementFilters,
   movementRecord,
   period,
@@ -21,6 +18,15 @@ import {
   writeReference,
 } from '@nive/finance';
 import { z } from 'zod';
+
+import {
+  importApprovalDigest,
+  importBatchInput,
+  importSelectionsSchema,
+  runtimeImportPlanDigest,
+  runtimeImportPlanSchema,
+  type ImportSelections,
+} from './import-plan';
 
 export const budgetSelection = z
   .strictObject({ month: period.optional(), periodKind: budgetPeriodKind.optional(), date: z.iso.date().optional() })
@@ -46,12 +52,29 @@ export const writeFinanceCommand = z.strictObject({
   requestId: z.uuid(),
   operation: financeOperation,
 });
-export const prepareImportCommand = z.strictObject({ kind: z.literal('prepare-import'), batch: importInput });
-export const financePlan = z.union([changePlanSchema, importPlanSchema]);
-export const applyFinanceCommand = z.strictObject({ kind: z.literal('apply-plan'), plan: financePlan });
+export const prepareImportCommand = z.strictObject({ kind: z.literal('prepare-import'), batch: importBatchInput });
+export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
+export const applyFinanceCommand = z.strictObject({
+  kind: z.literal('apply-plan'),
+  plan: financePlan,
+  importSelections: importSelectionsSchema.optional(),
+});
 
-export function financePlanDigest(plan: z.infer<typeof financePlan>): Promise<string> {
-  return 'batch' in plan ? importPlanDigest(plan) : changePlanDigest(plan);
+export async function financePlanDigest(
+  plan: z.infer<typeof financePlan>,
+  selections?: ImportSelections,
+): Promise<string> {
+  if ('batch' in plan) {
+    const digest = await runtimeImportPlanDigest(plan);
+
+    return importApprovalDigest(digest, selections);
+  }
+
+  if (selections) {
+    throw new Error('import_decision_invalid');
+  }
+
+  return changePlanDigest(plan);
 }
 
 export const publicTransaction = movementRecord.omit({ sources: true });
@@ -74,10 +97,11 @@ export const financeData = z.union([
 export const financeReply = z.union([
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
   z.strictObject({ status: z.literal('approval_required'), summary: z.string() }),
-  z.strictObject({ status: z.literal('prepared'), plan: importPlanSchema }),
+  z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),
   z.strictObject({
     status: z.literal('needs_review'),
     unresolved: z.array(z.strictObject({ group: z.number(), account: z.boolean(), rows: z.array(z.number()) })),
+    message: z.string(),
   }),
 ]);
 

@@ -1570,10 +1570,6 @@
         <source>Historical months, separated by commas</source>
         <target>Meses históricos, separados por comas</target>
       </trans-unit>
-      <trans-unit id="importBudget" datatype="html">
-        <source>Monthly spending limit</source>
-        <target>Límite mensual de gasto</target>
-      </trans-unit>
       <trans-unit id="importCategory" datatype="html">
         <source>Budget category</source>
         <target>Categoría de presupuesto</target>
@@ -1597,10 +1593,6 @@
       <trans-unit id="importInclude" datatype="html">
         <source>Include in plan</source>
         <target>Incluir en el plan</target>
-      </trans-unit>
-      <trans-unit id="importInvalid" datatype="html">
-        <source>Check the account, currencies, dates, amounts and row decisions. Link or skip a repeated reference.</source>
-        <target>Revisa la cuenta, las divisas, las fechas, los importes y las decisiones por fila. Vincula u omite las referencias repetidas.</target>
       </trans-unit>
       <trans-unit id="importLimitMinor" datatype="html">
         <source>Period limit in minor units (replaces the current limit)</source>
@@ -1634,10 +1626,6 @@
         <source>Page</source>
         <target>Página</target>
       </trans-unit>
-      <trans-unit id="importPossibleMatch" datatype="html">
-        <source>Possible match. Check whether this is evidence for an existing charge.</source>
-        <target>Posible coincidencia. Revisa si este documento corresponde a un cargo existente.</target>
-      </trans-unit>
       <trans-unit id="importPost" datatype="html">
         <source>Add movement</source>
         <target>Agregar movimiento</target>
@@ -1657,14 +1645,6 @@
       <trans-unit id="importSpent" datatype="html">
         <source>Spent</source>
         <target>Gastado</target>
-      </trans-unit>
-      <trans-unit id="importStale" datatype="html">
-        <source>Review each account again. Use one group per account and check for changes in the vault.</source>
-        <target>Vuelve a revisar cada cuenta. Usa un grupo por cuenta y verifica los cambios en la bóveda.</target>
-      </trans-unit>
-      <trans-unit id="importUncertain" datatype="html">
-        <source>Check the source and confirm the missing or uncertain values.</source>
-        <target>Consulta el origen y confirma los valores que falten o sean inciertos.</target>
       </trans-unit>
       <trans-unit id="importUnmapped" datatype="html">
         <source>Unmapped</source>
@@ -3865,6 +3845,94 @@
       <trans-unit id="householdRecurringMonth" datatype="html">
         <source>Choose a date in the original month for this recurring expense.</source>
         <target>Elige una fecha del mes original de este gasto recurrente.</target>
+      </trans-unit>
+      <trans-unit id="importReasonNew" datatype="html">
+        <source>New movement</source>
+        <target>Movimiento nuevo</target>
+      </trans-unit>
+      <trans-unit id="importReasonBankRecorded" datatype="html">
+        <source>Bank reference already recorded for this account and movement type</source>
+        <target>La referencia bancaria ya está registrada para esta cuenta y tipo de movimiento.</target>
+      </trans-unit>
+      <trans-unit id="importReasonVoided" datatype="html">
+        <source>This bank reference appears only on voided movements. Choose whether to add or skip this row.</source>
+        <target>Esta referencia bancaria solo aparece en movimientos anulados. Elige si quieres agregar u omitir esta fila.</target>
+      </trans-unit>
+      <trans-unit id="importReasonInvoiceRecorded" datatype="html">
+        <source>Invoice reference already recorded</source>
+        <target>La referencia de la factura ya está registrada.</target>
+      </trans-unit>
+      <trans-unit id="importReasonInvoiceVoided" datatype="html">
+        <source>This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.</source>
+        <target>Esta referencia de factura solo aparece en movimientos anulados. Confirma la liquidación para agregar esta fila u omítela.</target>
+      </trans-unit>
+      <trans-unit id="importBankReference" datatype="html">
+        <source>Bank reference</source>
+        <target>Referencia bancaria</target>
+      </trans-unit>
+      <trans-unit id="importCfdiUuid" datatype="html">
+        <source>CFDI UUID</source>
+        <target>UUID del CFDI</target>
+      </trans-unit>
+      <trans-unit id="importRepeatedReferenceError" datatype="html">
+        <source>Rows <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) and <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) share the same reference. Choose Skip row for one of them, then review again.</source>
+        <target>Las filas <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) y <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) comparten la misma referencia. Elige Omitir fila en una de ellas y vuelve a revisar.</target>
+      </trans-unit>
+      <trans-unit id="importReasonRepeated" datatype="html">
+        <source>Reference repeated in this batch</source>
+        <target>La referencia se repite en este lote.</target>
+      </trans-unit>
+      <trans-unit id="importReasonMatch" datatype="html">
+        <source>Possible match with an existing movement</source>
+        <target>Posible coincidencia con un movimiento existente.</target>
+      </trans-unit>
+      <trans-unit id="importReasonHistory" datatype="html">
+        <source>Matches an earlier version of a movement</source>
+        <target>Coincide con una versión anterior de un movimiento.</target>
+      </trans-unit>
+      <trans-unit id="importReasonCompeting" datatype="html">
+        <source>Another row in this batch may claim the same movement</source>
+        <target>Otra fila de este lote podría vincularse al mismo movimiento.</target>
+      </trans-unit>
+      <trans-unit id="importReasonInvoice" datatype="html">
+        <source>Link the invoice to a payment, confirm settlement to add a movement, or skip it.</source>
+        <target>Vincula la factura a un pago, confirma que se liquidó para agregar un movimiento u omite la fila.</target>
+      </trans-unit>
+      <trans-unit id="importReasonAccount" datatype="html">
+        <source>Choose an active destination account or complete the new account details.</source>
+        <target>Elige una cuenta de destino activa o completa los datos de la cuenta nueva.</target>
+      </trans-unit>
+      <trans-unit id="importReasonCurrency" datatype="html">
+        <source>The row and destination account have different currencies.</source>
+        <target>La moneda de la fila es distinta de la moneda de la cuenta de destino.</target>
+      </trans-unit>
+      <trans-unit id="importReasonIncomplete" datatype="html">
+        <source>Complete and confirm the source values before adding or linking.</source>
+        <target>Completa y confirma los datos de origen antes de agregar o vincular la fila.</target>
+      </trans-unit>
+      <trans-unit id="importReasonReplay" datatype="html">
+        <source>Already imported</source>
+        <target>Ya se importó</target>
+      </trans-unit>
+      <trans-unit id="importConfirmSource" datatype="html">
+        <source>I checked the source values for this row.</source>
+        <target>Verifiqué los datos de origen de esta fila.</target>
+      </trans-unit>
+      <trans-unit id="importConfirmSettlement" datatype="html">
+        <source>Confirm settlement and add movement</source>
+        <target>Confirmar el pago y agregar el movimiento</target>
+      </trans-unit>
+      <trans-unit id="importAccountInvalid" datatype="html">
+        <source> Check the account details and choose an available action for each row. </source>
+        <target>Revisa los datos de la cuenta y elige una acción disponible para cada fila.</target>
+      </trans-unit>
+      <trans-unit id="importBatchInvalid" datatype="html">
+        <source> Check the row choices across the batch. Use each destination account and each link target only once. </source>
+        <target>Revisa las decisiones de todo el lote. Usa cada cuenta de destino y cada movimiento para vincular una sola vez.</target>
+      </trans-unit>
+      <trans-unit id="importReviewChanged" datatype="html">
+        <source>The vault changed. Review the rows again before saving.</source>
+        <target>La bóveda cambió. Vuelve a revisar las filas antes de guardar.</target>
       </trans-unit>
     </body>
   </file>

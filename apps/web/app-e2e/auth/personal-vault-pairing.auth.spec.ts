@@ -31,13 +31,21 @@ async function importMovement(page: Page) {
 
   await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('100');
 
-  const decisions = review.getByRole('combobox', { name: 'Row decision' });
+  await review.getByRole('textbox', { name: 'Budget category' }).first().fill('Supplies');
 
-  await decisions.nth(0).selectOption('post');
+  await expect(
+    review.getByRole('group', { name: /CSV · Row 2/ }).getByRole('radio', { name: 'Add movement' }),
+  ).toBeChecked();
 
-  await decisions.nth(1).selectOption('skip');
+  await review
+    .getByRole('group', { name: /CSV · Row 3/ })
+    .getByRole('radio', { name: 'Skip row' })
+    .check();
 
-  await decisions.nth(2).selectOption('skip');
+  await review
+    .getByRole('group', { name: /CSV · Row 4/ })
+    .getByRole('radio', { name: 'Skip row' })
+    .check();
 
   await review.getByRole('button', { name: 'Review exact values' }).click();
 

@@ -1,19 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { ElicitRequestSchema, LoggingMessageNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import {
   accountRecord,
   budgetPeriodLine,
   formatMoney,
-  importPlanSchema,
+  importReconciliationPlanSchema,
   movementRecord,
   type ImportBatch,
   type MovementInput,
 } from '@nive/finance';
-import { workspaceRoot } from '@nx/devkit';
 import type { Locator } from '@playwright/test';
 import { wrappingContextSchema } from '@visomi-stack/shared-db';
 import { z } from 'zod';
@@ -27,7 +23,13 @@ import {
   waitForJourneyTelemetry,
 } from './support/journey-telemetry';
 import { completeVaultPull, openPersonal, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
-import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
+import {
+  approveRuntimeAccount,
+  connectRuntimeMcp,
+  joinRuntimeVault,
+  runtime,
+  type RuntimeMcpReview,
+} from './support/runtime';
 
 const runtimePin = '208146';
 const browserPin = '048261';
@@ -84,71 +86,7 @@ async function seedMovement(
   await expect(movements.getByText(movement.note, { exact: true })).toBeVisible();
 }
 
-type Review = (message: string) =>
-  | { action: 'accept' | 'decline'; content?: Record<string, never> }
-  | Promise<{
-      action: 'cancel';
-    }>;
-
-async function connectRuntime(env: NodeJS.ProcessEnv, review?: Review) {
-  const client = new Client(
-    { name: 'nive-agent-journey', version: '1.0.0' },
-    review ? { capabilities: { elicitation: { form: {} } } } : {},
-  );
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [join(workspaceRoot, 'dist/apps/personal-runtime/main.mjs')],
-    env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-    stderr: 'pipe',
-  });
-
-  const stderr: Buffer[] = [];
-  const notifications: string[] = [];
-  let closed = false;
-
-  transport.onclose = () => {
-    closed = true;
-  };
-
-  transport.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
-  client.setNotificationHandler(LoggingMessageNotificationSchema, ({ params }) => {
-    notifications.push(JSON.stringify(params));
-  });
-
-  if (review) {
-    client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
-      expect(params).toMatchObject({ mode: 'form', requestedSchema: { type: 'object', properties: {} } });
-
-      return review(params.message);
-    });
-  }
-
-  try {
-    await client.connect(transport);
-  } catch (error) {
-    await client.close();
-
-    throw error;
-  }
-
-  const call = (name: string, args: Record<string, unknown> = {}) =>
-    client.callTool({ name, arguments: args }, undefined, { timeout: 20_000 });
-
-  return {
-    client,
-    transport,
-    close: async () => {
-      await client.close();
-
-      await expect.poll(() => closed, { message: 'MCP stdio process exited' }).toBe(true);
-    },
-    diagnostics: () => [Buffer.concat(stderr).toString('utf8'), ...notifications].join('\n'),
-    call,
-    apply: (batch: ImportBatch) => call('nive_prepare_import', batch),
-  };
-}
-
-type JourneyClient = Awaited<ReturnType<typeof connectRuntime>>;
+type JourneyClient = Awaited<ReturnType<typeof connectRuntimeMcp>>;
 
 async function readLedger({ call }: JourneyClient, month: string) {
   const accounts = await call('nive_list_accounts');
@@ -184,9 +122,13 @@ async function readLedger({ call }: JourneyClient, month: string) {
 }
 
 function reviewDigest(message: string, budget: string) {
-  expect(message).toContain('Post 2 rows, skip 0 duplicates, create 0 accounts, set 1 budgets');
+  expect(message).toContain('Post 2 · Link 0 · Skip 0 · Replay 0 · Review 1 · Create 0 accounts · Set 1 budgets');
 
-  for (const detail of [category, budget, ...purchases.flatMap(({ note, amountMinor }) => [note, amountMinor])]) {
+  for (const detail of [
+    category,
+    budget,
+    ...purchases.flatMap(({ note, amountMinor }) => [note, money(amountMinor)]),
+  ]) {
     expect(message).toContain(detail);
   }
 
@@ -207,8 +149,8 @@ test(
 
     const local = await runtime(baseURL!, { captureTelemetry: true });
     const clients: JourneyClient[] = [];
-    const connect = async (review?: Review) => {
-      const mcp = await connectRuntime(local.env, review);
+    const connect = async (review?: RuntimeMcpReview) => {
+      const mcp = await connectRuntimeMcp(local.env, review);
 
       clients.push(mcp);
 
@@ -296,15 +238,26 @@ test(
         groups: [
           {
             account: { id: accountId },
-            rows: purchases.map((purchase, index) => ({
-              ...purchase,
-              source: { format: 'csv', row: index + 2, reference: `journey-fixture-${index + 1}` },
-              kind: 'expense',
-              date,
-              currency: 'MXN',
-              category,
-              needsReview: false,
-            })),
+            rows: [
+              ...purchases.map((purchase, index) => ({
+                ...purchase,
+                source: { format: 'csv' as const, row: index + 2, reference: `journey-fixture-${index + 1}` },
+                kind: 'expense' as const,
+                date,
+                currency: 'MXN' as const,
+                category,
+                needsReview: false,
+              })),
+              {
+                ...history,
+                source: { format: 'csv', row: 4 },
+                kind: 'expense',
+                date: previous,
+                currency: 'MXN',
+                category,
+                needsReview: false,
+              },
+            ],
             budgets: [{ month, category, limitMinor, basisMonths: [previous.slice(0, 7)] }],
           },
         ],
@@ -336,9 +289,19 @@ test(
 
         expect(command).toBe(`nive apply --plan '${path.replaceAll("'", "'\\''")}'`);
         const planContents = await readFile(path, 'utf8');
-        const plan = importPlanSchema.parse(JSON.parse(planContents));
+        const plan = JSON.parse(planContents) as Record<string, unknown>;
+        const reconciliation = importReconciliationPlanSchema.parse({
+          version: plan['version'],
+          batch: plan['batch'],
+          rowOptions: plan['rowOptions'],
+          rows: plan['rows'],
+        });
 
-        expect(plan.batch).toEqual(batch);
+        expect(reconciliation.batch).toEqual(batch);
+        expect(reconciliation.rows[2]).toMatchObject({
+          reason: 'possible_match',
+          candidateIds: [initial.movements.find(({ movement }) => movement.note === history.note)?.id],
+        });
 
         await expect(declined.apply(batch)).resolves.toMatchObject({ structuredContent: { status: 'decline' } });
 
@@ -386,7 +349,9 @@ test(
         );
 
         try {
-          await expect.poll(() => prompt).toContain(`SHA-256 ${digest}`);
+          await expect.poll(() => prompt).toContain('Draft SHA-256 ');
+
+          reviewDigest(prompt, limitMinor);
 
           const pid = interrupted.transport.pid;
 
@@ -401,10 +366,23 @@ test(
         }
       });
 
-      const approved = await connect((message) => {
+      const approved = await connect((message, schema) => {
         prompts.push(message);
 
-        return { action: 'accept', content: {} };
+        expect(schema).toMatchObject({
+          required: ['group_1_row_3'],
+          properties: {
+            group_1_row_3: {
+              oneOf: [
+                { const: 'post', title: 'Post' },
+                { const: 'skip', title: 'Skip' },
+                { const: 'link_1', title: `Link 1 · ${previous} · ${history.note}` },
+              ],
+            },
+          },
+        });
+
+        return { action: 'accept', content: { group_1_row_3: 'link_1' } };
       });
 
       await test.step('Unlock and approve the original plan, then replay the identical request', async () => {
@@ -437,7 +415,7 @@ test(
         await expect(approved.apply(batch)).resolves.toMatchObject({ structuredContent: { status: 'applied' } });
 
         expect(prompts).toHaveLength(3);
-        expect(reviewDigest(prompts[2], limitMinor)).toBe(digest);
+        reviewDigest(prompts[2], limitMinor);
 
         await expect(approved.apply(batch)).resolves.toMatchObject({
           structuredContent: { status: 'already_applied' },
@@ -524,6 +502,10 @@ test(
           );
         }
 
+        await expect(
+          movementRows.filter({ hasText: history.note }).getByText('CSV · 4', { exact: true }),
+        ).toBeVisible();
+
         await expect(budgetRows).toHaveCount(1);
 
         await expect(budgetRows.getByRole('heading', { name: category, exact: true })).toBeVisible();
@@ -570,7 +552,7 @@ test(
           deniedWrite.requestId,
           ...final.accounts.map(({ id }) => id),
           ...final.movements.map(({ id }) => id),
-          ...batch.groups[0].rows.map(({ source }) => source.reference!),
+          ...batch.groups[0].rows.flatMap(({ source }) => (source.reference ? [source.reference] : [])),
           ...values.map(({ note }) => note),
           'amountMinor',
           'limitMinor',

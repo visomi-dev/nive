@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,22 +8,17 @@ import {
   carryoverExplanation,
   changePlanDigest,
   emptyLedger,
-  importDigest,
-  importInput,
-  importPlanDigest,
-  importPlanSchema,
   localCalendarDate,
   postMovement,
   proposeCarryovers,
   setBudget,
-  stageVaultImport,
   type ChangePlan,
   type Ledger,
 } from '@nive/finance';
 import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
-import { reviewMcpChanges, reviewMcpImport } from './bootstrap-mcp';
+import { reviewMcpChanges } from './bootstrap-mcp';
 import { formatFinanceResult, parseFinanceArgs } from './finance-cli';
 import { financeFailure } from './finance-errors';
 import { runFinanceTool } from './finance-mcp';
@@ -275,184 +269,6 @@ it('reads the same Today summary in the vault, CLI output and MCP without an app
   await expect(runFinanceTool('nive_daily_summary', {}, '/synthetic', signal, invoke)).resolves.toEqual(reply);
 
   expect(invoke).toHaveBeenCalledExactlyOnceWith('/synthetic', { kind: 'finance-read', read: query }, signal);
-});
-
-const importRow = {
-  source: { format: 'csv' as const, row: 2, reference: 'synthetic-1' },
-  kind: 'expense' as const,
-  date: '2026-10-12',
-  currency: 'MXN' as const,
-  amountMinor: '725',
-  note: 'Synthetic books',
-  category: 'Books',
-  needsReview: false,
-};
-
-const batch = importInput.parse({
-  requestId,
-  groups: [
-    {
-      account: { id: accountId },
-      rows: [importRow, { ...importRow, source: { ...importRow.source, row: 3 } }],
-      budgets: [{ month: '2026-11', category: 'Books', limitMinor: '1000', basisMonths: ['2026-10'] }],
-    },
-  ],
-});
-
-function importFixture() {
-  let ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
-  const client = {
-    getClientCapabilities: vi.fn().mockReturnValue({ elicitation: { form: {} } }),
-    elicitInput: vi.fn().mockResolvedValue({ action: 'decline' }),
-  };
-  const invoke = vi.fn<typeof callVault>(async (_directory, command, _signal, approve) => {
-    if (command.kind === 'prepare-import') {
-      const prepared = await stageVaultImport(ledger, command.batch, randomUUID);
-
-      return prepared.status === 'prepared' ? { status: 'prepared', plan: prepared.plan } : prepared;
-    }
-
-    if (command.kind !== 'apply-plan' || !('batch' in command.plan)) {
-      throw new Error('unexpected_command');
-    }
-
-    const digest = await importPlanDigest(command.plan);
-    const approval = await approve?.({ approvalDigest: digest });
-
-    expect(approval).toBe(digest);
-
-    await expect(approve?.({ approvalDigest: '0'.repeat(64) })).rejects.toThrow('plan_changed');
-
-    const applied = await stageVaultImport(ledger, command.plan.batch, randomUUID);
-
-    if (applied.status !== 'prepared') {
-      throw new Error('unexpected_import_status');
-    }
-
-    const appliedDigest = await importPlanDigest(applied.plan);
-
-    expect(appliedDigest).toBe(digest);
-    ledger = applied.ledger;
-
-    return { status: applied.plan.receiptOnly ? 'already_applied' : 'applied' };
-  });
-
-  return { client, invoke, ledger: () => ledger };
-}
-
-it('requires form approval for imports and skips duplicate rows in an atomic batch', async () => {
-  const { client, invoke, ledger } = importFixture();
-  const review = () => reviewMcpImport(batch, client, '/synthetic', request, invoke);
-
-  await expect(review()).resolves.toEqual({ status: 'decline' });
-
-  expect(invoke.mock.calls.map(([, command]) => command.kind)).toEqual(['prepare-import']);
-  expect(ledger()).toMatchObject({ movements: [], budgets: [], imports: [] });
-
-  client.elicitInput.mockResolvedValue({ action: 'accept' });
-
-  await expect(review()).resolves.toEqual({ status: 'applied' });
-
-  expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({
-    mode: 'form',
-    message: expect.stringMatching(/Post 1 rows, skip 1 duplicates[\s\S]*SHA-256 [a-f0-9]{64}[\s\S]*Skip duplicate/),
-  });
-  expect(ledger().movements).toHaveLength(1);
-  expect(ledger().movements[0].sources).toEqual([importRow.source]);
-  expect(ledger().budgets).toEqual([{ ...batch.groups[0].budgets[0], accountId }]);
-  const digest = await importDigest(batch);
-
-  expect(ledger().imports).toEqual([{ id: requestId, digest }]);
-});
-
-it('exports the prepared import privately when the client has no form support', async () => {
-  const { client, invoke, ledger } = importFixture();
-  const directory = await mkdtemp(join(tmpdir(), 'nive-import-test-'));
-
-  client.getClientCapabilities.mockReturnValue({});
-
-  try {
-    const result = await reviewMcpImport(batch, client, directory, request, invoke);
-
-    expect(result).toMatchObject({ status: 'exported', command: expect.stringContaining('nive apply --plan') });
-
-    if (!('path' in result) || typeof result.path !== 'string') {
-      throw new Error('expected_export');
-    }
-
-    const file = await stat(result.path);
-    const contents = await readFile(result.path, 'utf8');
-
-    expect(file.mode & 0o777).toBe(0o600);
-    expect(importPlanSchema.parse(JSON.parse(contents))).toMatchObject({
-      batch,
-      skipped: [[2]],
-      receiptOnly: false,
-    });
-    expect(client.elicitInput).not.toHaveBeenCalled();
-    expect(invoke.mock.calls.map(([, command]) => command.kind)).toEqual(['prepare-import']);
-    expect(ledger().imports).toEqual([]);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-
-it('returns recorded imports on retry and rejects a changed digest for either recorded request ID', async () => {
-  const { client, invoke, ledger } = importFixture();
-  const review = (input: unknown) => reviewMcpImport(input, client, '/synthetic', request, invoke);
-
-  client.elicitInput.mockResolvedValue({ action: 'accept' });
-
-  await expect(review(batch)).resolves.toEqual({ status: 'applied' });
-
-  const saved = ledger();
-
-  await expect(review(batch)).resolves.toEqual({ status: 'already_applied' });
-
-  expect(ledger()).toBe(saved);
-  expect(client.elicitInput).toHaveBeenCalledTimes(1);
-
-  const alias = { ...batch, requestId: crypto.randomUUID() };
-
-  await expect(review(alias)).resolves.toEqual({ status: 'already_applied' });
-
-  expect(ledger().movements).toEqual(saved.movements);
-  expect(ledger().imports).toHaveLength(2);
-
-  for (const id of [batch.requestId, alias.requestId]) {
-    const changed = {
-      requestId: id,
-      groups: [{ ...batch.groups[0], rows: [{ ...importRow, amountMinor: '726' }] }],
-    };
-
-    await expect(review(changed)).resolves.toMatchObject({ error: 'import_conflict' });
-  }
-
-  expect(client.elicitInput).toHaveBeenCalledTimes(2);
-});
-
-it('reports unresolved rows before review and rejects model-supplied approval', async () => {
-  const { client, invoke, ledger } = importFixture();
-  const review = (input: unknown) => reviewMcpImport(input, client, '/synthetic', request, invoke);
-
-  await expect(review({ ...batch, approved: true })).resolves.toMatchObject({ error: 'invalid_input' });
-
-  expect(invoke).not.toHaveBeenCalled();
-
-  const rows = [
-    { ...importRow, needsReview: true },
-    { ...importRow, date: null },
-    { ...importRow, category: null },
-    importRow,
-  ];
-
-  await expect(review({ ...batch, groups: [{ ...batch.groups[0], account: null, rows }] })).resolves.toEqual({
-    status: 'needs_review',
-    unresolved: [{ group: 1, account: true, rows: [1, 2, 3] }],
-  });
-
-  expect(client.elicitInput).not.toHaveBeenCalled();
-  expect(ledger()).toMatchObject({ movements: [], budgets: [], imports: [] });
 });
 
 it('reports the invalid field and preserves the JSON success shape', () => {

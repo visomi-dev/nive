@@ -9,6 +9,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import {
+  ElicitRequestSchema,
+  LoggingMessageNotificationSchema,
+  type ElicitRequestFormParams,
+} from '@modelcontextprotocol/sdk/types.js';
+import type { ImportBatch } from '@nive/finance';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
@@ -266,4 +274,73 @@ export async function joinRuntimeVault(
   } finally {
     command.child.kill();
   }
+}
+
+export type RuntimeMcpReview = (
+  message: string,
+  schema: ElicitRequestFormParams['requestedSchema'],
+) =>
+  | { action: 'accept' | 'decline'; content?: Record<string, string> }
+  | Promise<{
+      action: 'cancel';
+    }>;
+
+export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: RuntimeMcpReview) {
+  const client = new Client(
+    { name: 'nive-runtime-e2e', version: '1.0.0' },
+    review ? { capabilities: { elicitation: { form: {} } } } : {},
+  );
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [join(workspaceRoot, 'dist/apps/personal-runtime/main.mjs')],
+    env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+    stderr: 'pipe',
+  });
+
+  const stderr: Buffer[] = [];
+  const notifications: string[] = [];
+  let closed = false;
+
+  transport.onclose = () => {
+    closed = true;
+  };
+
+  transport.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
+  client.setNotificationHandler(LoggingMessageNotificationSchema, ({ params }) => {
+    notifications.push(JSON.stringify(params));
+  });
+
+  if (review) {
+    client.setRequestHandler(ElicitRequestSchema, ({ params }) => {
+      if (params.mode === 'url') {
+        throw new Error('Expected form elicitation');
+      }
+
+      return review(params.message, params.requestedSchema);
+    });
+  }
+
+  try {
+    await client.connect(transport);
+  } catch (error) {
+    await client.close();
+
+    throw error;
+  }
+
+  const call = (name: string, args: Record<string, unknown> = {}) =>
+    client.callTool({ name, arguments: args }, undefined, { timeout: 20_000 });
+
+  return {
+    client,
+    transport,
+    close: async () => {
+      await client.close();
+
+      await expect.poll(() => closed, { message: 'MCP stdio process exited' }).toBe(true);
+    },
+    diagnostics: () => [Buffer.concat(stderr).toString('utf8'), ...notifications].join('\n'),
+    call,
+    apply: (batch: ImportBatch) => call('nive_prepare_import', batch),
+  };
 }

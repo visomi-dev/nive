@@ -214,7 +214,7 @@ export class VaultAgent {
     }
 
     if (value.kind === 'prepare-import') {
-      return ledger.prepareImport(value.batch);
+      return ledger.prepareImport(head, value.batch);
     }
 
     const saved = await ledger.read();
@@ -251,7 +251,9 @@ export class VaultAgent {
     { api, custody, signal }: { api: VaultHttp; custody: RuntimeCustody; signal: AbortSignal },
     approve?: Approve,
   ) {
-    const digest = await (value.kind === 'bootstrap' ? bootstrapDigest(value.plan) : financePlanDigest(value.plan));
+    const digest = await (value.kind === 'bootstrap'
+      ? bootstrapDigest(value.plan)
+      : financePlanDigest(value.plan, value.importSelections));
     const approved = await approve?.(digest, signal);
 
     signal.throwIfAborted();
@@ -276,7 +278,7 @@ export class VaultAgent {
     }
 
     if ('batch' in value.plan) {
-      return ledger.applyImport(head, value.plan, approved);
+      return ledger.applyImport(head, value.plan, approved, value.importSelections);
     }
 
     return ledger.change(head, value.plan, approved);

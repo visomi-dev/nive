@@ -2555,77 +2555,62 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">107,109</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="importBudget" datatype="html">
-        <source>Monthly spending limit</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">19,20</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">116,118</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">199,200</context>
+          <context context-type="linenumber">111,113</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importObserved" datatype="html">
         <source>Observed spending</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">21,22</context>
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">80,81</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">203,204</context>
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">23,24</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSkip" datatype="html">
         <source>Skip row</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">34,36</context>
+          <context context-type="linenumber">39,41</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">222,224</context>
+          <context context-type="linenumber">269,270</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importPost" datatype="html">
         <source>Add movement</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">37,39</context>
+          <context context-type="linenumber">42,44</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">220,222</context>
+          <context context-type="linenumber">255,256</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLink" datatype="html">
         <source>Link evidence to movement</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">40,42</context>
+          <context context-type="linenumber">45,47</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">226,227</context>
+          <context context-type="linenumber">282,283</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementExpense" datatype="html">
         <source>Expense</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">56,58</context>
+          <context context-type="linenumber">58,60</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">196,198</context>
+          <context context-type="linenumber">212,214</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2640,11 +2625,11 @@
         <source>Income</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">58,60</context>
+          <context context-type="linenumber">60,62</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">198,200</context>
+          <context context-type="linenumber">214,216</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2659,14 +2644,14 @@
         <source> Edit account plan </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">67,69</context>
+          <context context-type="linenumber">70,72</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalConfirmAccount" datatype="html">
         <source>Account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">73,75</context>
+          <context context-type="linenumber">77,79</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-facts.ts</context>
@@ -2680,8 +2665,12 @@
       <trans-unit id="personalSelectAccount" datatype="html">
         <source>Select an account</source>
         <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">147,149</context>
+        </context-group>
+        <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">76,78</context>
+          <context context-type="linenumber">80,82</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2696,7 +2685,7 @@
         <source>Create account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">82,84</context>
+          <context context-type="linenumber">86,88</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountName" datatype="html">
@@ -2711,7 +2700,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">89,91</context>
+          <context context-type="linenumber">93,95</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountCurrency" datatype="html">
@@ -2722,72 +2711,69 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">95,97</context>
+          <context context-type="linenumber">99,101</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">179,181</context>
+          <context context-type="linenumber">195,197</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">84</context>
+          <context context-type="linenumber">112</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importInclude" datatype="html">
         <source>Include in plan</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">121,124</context>
+          <context context-type="linenumber">125,126</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importCategory" datatype="html">
         <source>Budget category</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">126,128</context>
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">157,158</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">209,211</context>
+          <context context-type="linenumber">130,132</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">225,227</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalSummaryMonth" datatype="html">
         <source>Summary month</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">132,134</context>
+          <context context-type="linenumber">143,145</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLimitMinor" datatype="html">
         <source>Period limit in minor units (replaces the current limit)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">138,140</context>
+          <context context-type="linenumber">150,152</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importBasis" datatype="html">
         <source>Historical months, separated by commas</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">148,150</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="importUncertain" datatype="html">
-        <source> Check the source and confirm the missing or uncertain values. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">162,163</context>
+          <context context-type="linenumber">160,162</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementDate" datatype="html">
         <source>Date</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">167,169</context>
+          <context context-type="linenumber">183,185</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">81</context>
+          <context context-type="linenumber">109</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2797,16 +2783,20 @@
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-facts.ts</context>
           <context context-type="linenumber">21</context>
         </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/shopping/shopping.html</context>
+          <context context-type="linenumber">318</context>
+        </context-group>
       </trans-unit>
       <trans-unit id="personalMovementAmount" datatype="html">
         <source>Amount</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">173,175</context>
+          <context context-type="linenumber">189,191</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">83</context>
+          <context context-type="linenumber">111</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2821,11 +2811,11 @@
         <source>Movement type</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">191,193</context>
+          <context context-type="linenumber">207,209</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">82</context>
+          <context context-type="linenumber">110</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2840,11 +2830,11 @@
         <source>Note</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">203,205</context>
+          <context context-type="linenumber">219,221</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">85</context>
+          <context context-type="linenumber">113</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movement-editor.html</context>
@@ -2859,112 +2849,91 @@
         <source>Row decision</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">215,217</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="importPossibleMatch" datatype="html">
-        <source> Possible match. Check whether this is evidence for an existing charge. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">235,237</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="importInvalid" datatype="html">
-        <source> Check the account, currencies, dates, amounts and row decisions. Link or skip a repeated reference. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">243,245</context>
+          <context context-type="linenumber">240,242</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalReviewValues" datatype="html">
-        <source>Review exact values</source>
+        <source> Review exact values </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">247,250</context>
+          <context context-type="linenumber">299,301</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importRowLabel" datatype="html">
         <source>Row</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">103</context>
+          <context context-type="linenumber">166</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importPageLabel" datatype="html">
         <source>Page</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
-          <context context-type="linenumber">104</context>
+          <context context-type="linenumber">167</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importHeading" datatype="html">
         <source>Review import and budget plan</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-review/import-review.ts</context>
-          <context context-type="linenumber">14,16</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="importStale" datatype="html">
-        <source> Review each account again. Use one group per account and check for changes in the vault. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-review/import-review.ts</context>
-          <context context-type="linenumber">22,24</context>
+          <context context-type="linenumber">20,22</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importApprove" datatype="html">
         <source> Approve and save batch </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-review/import-review.ts</context>
-          <context context-type="linenumber">27,30</context>
+          <context context-type="linenumber">46,49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalReject" datatype="html">
         <source> Reject proposal </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-review/import-review.ts</context>
-          <context context-type="linenumber">38,40</context>
+          <context context-type="linenumber">57,59</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocal" datatype="html">
         <source>Import CSV or CFDI on this device</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">15,17</context>
+          <context context-type="linenumber">35,37</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importFile" datatype="html">
         <source>Local CSV or CFDI 4.0 XML</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">27,29</context>
+          <context context-type="linenumber">48,50</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importUnmapped" datatype="html">
         <source>Unmapped</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">38,40</context>
+          <context context-type="linenumber">59,61</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importMap" datatype="html">
         <source>Review mapped rows</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">49,50</context>
+          <context context-type="linenumber">70,71</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalError" datatype="html">
         <source>Check the file format, the 50-row limit and your open vault.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">55,58</context>
+          <context context-type="linenumber">76,79</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importAlreadyApplied" datatype="html">
         <source>This batch is already in the vault.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">59,62</context>
+          <context context-type="linenumber">84,87</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalSaved" datatype="html">
@@ -2975,7 +2944,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">63,66</context>
+          <context context-type="linenumber">88,91</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/movements/movements.html</context>
@@ -2986,7 +2955,7 @@
         <source>Reference</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
-          <context context-type="linenumber">86</context>
+          <context context-type="linenumber">114</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalPageTitle" datatype="html">
@@ -3210,8 +3179,12 @@
       <trans-unit id="importSavedBudget" datatype="html">
         <source>Budget plan</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">193,195</context>
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/budgets/budgets.html</context>
+          <context context-type="linenumber">2,4</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">120,123</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importSpent" datatype="html">
@@ -5265,7 +5238,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">19,20</context>
+          <context context-type="linenumber">18,19</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/today/today-summary.html</context>
@@ -5473,7 +5446,7 @@
         <source>Period start</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
-          <context context-type="linenumber">136,137</context>
+          <context context-type="linenumber">137,139</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetCarryoverStale" datatype="html">
@@ -6848,6 +6821,160 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/ledger/household-ledger-view.ts</context>
           <context context-type="linenumber">351</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonNew" datatype="html">
+        <source>New movement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">139</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonBankRecorded" datatype="html">
+        <source>Bank reference already recorded for this account and movement type</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">140</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonVoided" datatype="html">
+        <source>This bank reference appears only on voided movements. Choose whether to add or skip this row.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">141</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonInvoiceRecorded" datatype="html">
+        <source>Invoice reference already recorded</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">142</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonInvoiceVoided" datatype="html">
+        <source>This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">144</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importBankReference" datatype="html">
+        <source>Bank reference</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">193</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importCfdiUuid" datatype="html">
+        <source>CFDI UUID</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">194</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importRepeatedReferenceError" datatype="html">
+        <source>Rows <x id="firstRow" equiv-text="firstRow"/> (<x id="firstDate" equiv-text="first.date"/>) and <x id="secondRow" equiv-text="secondRow"/> (<x id="secondDate" equiv-text="second.date"/>) share the same reference. Choose Skip row for one of them, then review again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">283</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonRepeated" datatype="html">
+        <source>Reference repeated in this batch</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">143</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonMatch" datatype="html">
+        <source>Possible match with an existing movement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">144</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonHistory" datatype="html">
+        <source>Matches an earlier version of a movement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">145</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonCompeting" datatype="html">
+        <source>Another row in this batch may claim the same movement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">146</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonInvoice" datatype="html">
+        <source>Link the invoice to a payment, confirm settlement to add a movement, or skip it.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonAccount" datatype="html">
+        <source>Choose an active destination account or complete the new account details.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">148</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonCurrency" datatype="html">
+        <source>The row and destination account have different currencies.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">149</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonIncomplete" datatype="html">
+        <source>Complete and confirm the source values before adding or linking.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">150</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReasonReplay" datatype="html">
+        <source>Already imported</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.ts</context>
+          <context context-type="linenumber">151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importConfirmSource" datatype="html">
+        <source>I checked the source values for this row.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">234,236</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importConfirmSettlement" datatype="html">
+        <source>Confirm settlement and add movement</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">253,255</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importAccountInvalid" datatype="html">
+        <source> Check the account details and choose an available action for each row. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-account/import-account.html</context>
+          <context context-type="linenumber">294,298</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importBatchInvalid" datatype="html">
+        <source> Check the row choices across the batch. Use each destination account and each link target only once. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/import-review/import-review.ts</context>
+          <context context-type="linenumber">35,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="importReviewChanged" datatype="html">
+        <source>The vault changed. Review the rows again before saving.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/local-import/local-import.ts</context>
+          <context context-type="linenumber">80,83</context>
         </context-group>
       </trans-unit>
     </body>

@@ -10,7 +10,7 @@ import { z } from 'zod';
 
 import { FileVaultStorage, localHouseholdScope } from './vault-storage';
 import type { Notice, VaultCommand } from './vault-protocol';
-import { requireTerminal, reviewInTerminal, terminalQuestion } from './terminal';
+import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
 import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
 
 const defaultIdle = 15 * 60 * 1000;
@@ -53,7 +53,7 @@ export async function readPlan(path: string): Promise<unknown> {
   try {
     const info = await file.stat();
 
-    if (!info.isFile() || info.size > 2_000_000) {
+    if (!info.isFile() || info.size > 4_000_000) {
       throw new Error();
     }
 
@@ -371,13 +371,10 @@ export function parseDuration(value: string): number {
   return minutes * 60_000;
 }
 
-export function reviewVaultPlan(plan: ReviewPlan, signal: AbortSignal, output: NodeJS.WriteStream) {
-  return reviewInTerminal(plan, {
-    isTTY: process.stdin.isTTY,
-    rows: output.rows,
-    write: (text) => {
-      output.write(text);
-    },
-    question: (label) => terminalQuestion(label, signal, false, output),
-  });
+export function reviewVaultPlan(
+  plan: Exclude<ReviewPlan, { kind: 'import' }>,
+  signal: AbortSignal,
+  output: NodeJS.WriteStream,
+) {
+  return reviewInTerminal(plan, reviewTerminal(signal, output));
 }

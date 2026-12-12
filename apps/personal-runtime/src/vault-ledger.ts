@@ -9,22 +9,22 @@ import {
   changePlanSummary,
   classifyFinanceChange,
   dailySummary,
-  importPlanDigest,
+  hasImportEffects,
+  importDigest,
+  importReplayDigest,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
   proposeCarryovers,
+  recordImportReplay,
   shoppingListsView,
   shoppingSuggestions,
   summarize,
-  stageVaultImport,
   emptyLedger,
   ledgerSchema,
   personalLedgerObjectId,
   type BootstrapPlan,
   type ChangePlan,
-  type ImportBatch,
-  type ImportPlan,
   type Ledger,
 } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household/access';
@@ -46,9 +46,17 @@ import {
   webCryptoDigest,
 } from '@visomi-stack/web-frontend-db';
 
-import { financeReply, type FinanceQuery } from './finance-protocol';
+import { financePlanDigest, financeReply, type FinanceQuery } from './finance-protocol';
+import {
+  runtimeImportPlanDigest,
+  selectImportDecisions,
+  type ImportSelections,
+  type RuntimeImportBatch,
+  type RuntimeImportPlan,
+} from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
 import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
+import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import type { FileVaultStorage } from './vault-storage';
 
 export class VaultLedger {
@@ -312,42 +320,80 @@ export class VaultLedger {
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
 
-  async prepareImport(batch: ImportBatch) {
-    const staged = await this.stageImport(batch);
+  async prepareImport(head: MembershipHead, batch: RuntimeImportBatch) {
+    const snapshot = await this.readImportSnapshot();
+    const prepared = await prepareVaultImport(snapshot, batch);
 
-    if (staged.status === 'prepared') {
-      return { status: staged.status, plan: staged.plan };
+    if (prepared.status !== 'already_applied') {
+      return prepared;
     }
 
-    return staged;
+    if (prepared.updated !== snapshot.ledger) {
+      await this.writeObject(head, prepared.updated, snapshot.revision);
+    }
+
+    return { status: 'already_applied' } as const;
   }
 
-  async applyImport(head: MembershipHead, plan: ImportPlan, digest: string) {
-    const planDigest = await importPlanDigest(plan);
+  async applyImport(head: MembershipHead, draft: RuntimeImportPlan, digest: string, selections?: ImportSelections) {
+    const approvalDigest = await financePlanDigest(draft, selections);
 
-    if (digest !== planDigest) {
+    if (digest !== approvalDigest) {
       throw new Error('plan_changed');
     }
 
-    const staged = await this.stageImport(plan.batch);
+    // Derive the final plan inside the vault from the approved draft and selections.
+    const plan = selectImportDecisions(draft, selections);
+    const finalPlanDigest = await (selections && Object.keys(selections).length
+      ? runtimeImportPlanDigest(plan)
+      : digest);
+    const { ledger, revision } = await this.readImportSnapshot();
+    const receipt = ledger.imports.find(({ id }) => id === plan.batch.requestId);
 
-    if (staged.status === 'already_applied') {
-      return staged;
+    if (receipt) {
+      if (receipt.finalPlanDigest !== undefined || receipt.rowOutcomes) {
+        if (receipt.finalPlanDigest !== finalPlanDigest) {
+          throw new Error('import_conflict');
+        }
+      } else {
+        const batchDigest = await importDigest(plan.batch);
+        const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
+
+        if (receipt.digest !== batchDigest && receipt.digest !== replayDigest) {
+          throw new Error('import_conflict');
+        }
+      }
+
+      const updated = await recordImportReplay(ledger, plan.batch, plan.rowOptions);
+
+      if (updated !== ledger) {
+        await this.writeObject(head, updated, revision);
+      }
+
+      return { status: 'already_applied' };
     }
 
-    if (staged.status !== 'prepared') {
+    if (revision !== plan.baseRevision) {
       throw new Error('plan_changed');
     }
 
-    const updatedDigest = await importPlanDigest(staged.plan);
+    const updated = await reconcileVaultImport(ledger, plan, finalPlanDigest);
+    const effects = plan.batch.groups.some((_, index) => hasImportEffects(plan, index + 1));
 
-    if (digest !== updatedDigest) {
-      throw new Error('plan_changed');
+    if (updated === ledger) {
+      const batchDigest = await importDigest(plan.batch);
+      const replayDigest = await importReplayDigest(batchDigest, plan.rowOptions);
+      const receiptOnly = ledgerSchema.parse({
+        ...ledger,
+        imports: [...ledger.imports, { id: plan.batch.requestId, digest: replayDigest, finalPlanDigest }],
+      });
+
+      await this.writeObject(head, receiptOnly, revision);
+    } else {
+      await this.writeObject(head, updated, revision);
     }
 
-    await this.write(head, staged.ledger);
-
-    return { status: plan.receiptOnly ? 'already_applied' : 'applied' };
+    return { status: effects ? 'applied' : 'already_applied' };
   }
 
   async writeObject(head: MembershipHead, ledger: unknown, expectedRevision?: number) {
@@ -400,10 +446,20 @@ export class VaultLedger {
     }
   }
 
-  private async stageImport(batch: ImportBatch) {
-    const ledger = await this.requireLedger();
+  private async readImportSnapshot(): Promise<ImportSnapshot> {
+    const saved = await this.readObject();
 
-    return stageVaultImport(ledger, batch, () => crypto.randomUUID());
+    if (saved) {
+      return { ledger: ledgerSchema.parse(saved.value), revision: saved.revision };
+    }
+
+    const envelope = await this.storage.unit(this.id, this.objectId);
+
+    if (envelope) {
+      throw new Error('ledger_missing');
+    }
+
+    return { ledger: emptyLedger(), revision: 0 };
   }
 
   private async requireLedger() {

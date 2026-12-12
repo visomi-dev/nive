@@ -1,0 +1,87 @@
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import {
+  addAccount,
+  classifyImportReconciliation,
+  emptyLedger,
+  postMovement,
+  type ImportBatch,
+  type ImportRow,
+} from '@nive/finance';
+
+import { ImportAccount } from '../import-account/import-account';
+
+import { ImportReview } from './import-review';
+
+it('validates competing selections across the approved batch and only emits a valid plan', async () => {
+  const accountId = '10000000-0000-4000-8000-000000000001';
+  const targetId = '10000000-0000-4000-8000-000000000002';
+  const account = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic checking',
+    currency: 'MXN',
+    openingMinor: '0',
+  });
+  const ledger = postMovement(account, targetId, {
+    accountId,
+    kind: 'expense',
+    date: '2026-11-04',
+    amountMinor: '2450',
+    note: 'Synthetic target',
+  });
+  const row: ImportRow = {
+    source: { format: 'csv' },
+    kind: 'expense',
+    date: '2026-11-04',
+    currency: 'MXN',
+    amountMinor: '2450',
+    note: 'Synthetic evidence',
+    category: 'Supplies',
+    needsReview: false,
+  };
+  const batch: ImportBatch = {
+    requestId: crypto.randomUUID(),
+    groups: [{ account: { id: accountId }, rows: [row, row], budgets: [] }],
+  };
+  const classified = await classifyImportReconciliation(ledger, batch);
+  const fixture = TestBed.createComponent(ImportReview);
+  const approved = vi.fn();
+
+  fixture.componentRef.setInput('batch', batch);
+  fixture.componentRef.setInput('before', ledger);
+  fixture.componentRef.setInput('options', []);
+  fixture.componentInstance.approved.subscribe(approved);
+
+  await fixture.whenStable();
+
+  const child = fixture.debugElement.query(By.directive(ImportAccount)).componentInstance as ImportAccount;
+  const submit = () =>
+    fixture.debugElement
+      .queryAll(By.css('button'))
+      .find((button) => button.nativeElement.textContent.trim() === 'Approve and save batch')!
+      .triggerEventHandler('click', { isTrusted: true });
+  const rows = classified.rows.map((entry) => ({ ...entry, decision: { action: 'link' as const, targetId } }));
+
+  child.reviewed.emit({ accountId, group: batch.groups[0], rows });
+  submit();
+
+  await vi.waitFor(() => {
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')?.textContent).toContain(
+      'Check the row choices across the batch',
+    );
+  });
+
+  expect(approved).not.toHaveBeenCalled();
+
+  child.reviewed.emit({
+    accountId,
+    group: batch.groups[0],
+    rows: [rows[0], { ...rows[1], decision: { action: 'skip' } }],
+  });
+
+  submit();
+
+  await vi.waitFor(() => expect(approved).toHaveBeenCalledOnce());
+
+  expect(approved).toHaveBeenCalledWith(expect.objectContaining({ accountIds: [accountId] }));
+});

@@ -1,0 +1,310 @@
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { addAccount, importDigest, voidMovement } from '@nive/finance';
+import { expect, it } from 'vitest';
+
+import { reviewMcpImport } from './bootstrap-mcp';
+import { readFinancePlan } from './finance-cli';
+import {
+  accountId,
+  addMatchingMovement,
+  ambiguousBatch,
+  batch,
+  file,
+  importFixture,
+  importRow,
+  movementId,
+  referenceLess,
+  request,
+} from './finance-import.fixture';
+import { runtimeImportPlanDigest } from './import-plan';
+
+it('reserves request IDs for replays of saved file outcomes and legacy receipts', async () => {
+  const { ledger, save, prepare, apply, invoke, client, write } = importFixture();
+  const { file: _file, ...row } = referenceLess;
+  const group = { ...ambiguousBatch.groups[0], rows: [row] };
+  const withoutFile = { ...ambiguousBatch, groups: [group] };
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare(ambiguousBatch);
+  const selections = { group_1_row_1: 'skip' };
+
+  await expect(apply(draft, undefined, selections)).resolves.toEqual({ status: 'applied' });
+
+  save(voidMovement(ledger(), movementId));
+  const before = ledger();
+  const replay = await prepare({ ...withoutFile, requestId: randomUUID() });
+
+  expect(replay.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  await expect(reviewMcpImport(withoutFile, client, '/synthetic', request, invoke)).resolves.toEqual({
+    status: 'already_applied',
+  });
+
+  const finalPlanDigest = await runtimeImportPlanDigest(replay);
+  const compact = {
+    id: replay.batch.requestId,
+    digest: expect.stringMatching(/^[a-f0-9]{64}$/),
+    finalPlanDigest,
+  };
+
+  expect(ledger()).toEqual({ ...before, imports: [...before.imports, compact] });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  await expect(
+    reviewMcpImport({ ...withoutFile, requestId: compact.id }, client, '/synthetic', request, invoke),
+  ).resolves.toEqual({ status: 'already_applied' });
+
+  const changed = {
+    ...withoutFile,
+    requestId: compact.id,
+    groups: [{ ...group, rows: [{ ...row, amountMinor: '726' }] }],
+  };
+
+  await expect(reviewMcpImport(changed, client, '/synthetic', request, invoke)).resolves.toMatchObject({
+    error: 'import_conflict',
+  });
+
+  await expect(apply({ ...replay, batch: changed })).rejects.toThrow('import_conflict');
+
+  expect(write).toHaveBeenCalledTimes(2);
+
+  const batchDigest = await importDigest(withoutFile);
+  const legacy = { id: randomUUID(), digest: batchDigest };
+
+  save({ ...before, imports: [legacy] });
+
+  await expect(
+    reviewMcpImport({ ...ambiguousBatch, requestId: legacy.id }, client, '/synthetic', request, invoke),
+  ).resolves.toEqual({ status: 'already_applied' });
+
+  expect(client.elicitInput).not.toHaveBeenCalled();
+
+  const legacyReplay = await prepare({ ...ambiguousBatch, requestId: randomUUID() });
+
+  await expect(apply(legacyReplay)).resolves.toEqual({ status: 'already_applied' });
+
+  const legacyPlanDigest = await runtimeImportPlanDigest(legacyReplay);
+
+  expect(ledger().imports).toEqual([
+    legacy,
+    { ...compact, id: legacyReplay.batch.requestId, finalPlanDigest: legacyPlanDigest },
+  ]);
+  expect(write).toHaveBeenCalledTimes(3);
+});
+
+it('records a file alias when retrying a saved Skip under the same request ID', async () => {
+  const { ledger, save, prepare, apply, client, invoke, write } = importFixture();
+  const { file: _file, ...row } = referenceLess;
+  const group = { ...ambiguousBatch.groups[0], rows: [row] };
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare({ ...ambiguousBatch, groups: [group] });
+
+  await expect(apply(draft, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+  const retry = () => reviewMcpImport(ambiguousBatch, client, '/synthetic', request, invoke);
+
+  await expect(retry()).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().imports[1].rowOutcomes).toEqual([{ sourceIdentity: { kind: 'file', ...file }, outcome: 'skip' }]);
+
+  await expect(retry()).resolves.toEqual({ status: 'already_applied' });
+
+  expect(write).toHaveBeenCalledTimes(2);
+  expect(client.elicitInput).not.toHaveBeenCalled();
+
+  save(voidMovement(ledger(), movementId));
+  const extracted = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...referenceLess, note: 'Synthetic updated extraction' }] }],
+  });
+
+  expect(extracted.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+  expect(extracted.rows[0].decision).toBeUndefined();
+});
+
+it('recognizes a re-extracted Skip without file metadata after an approved replay', async () => {
+  const { ledger, save, prepare, apply } = importFixture();
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare(ambiguousBatch);
+
+  await expect(apply(draft, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+  save(voidMovement(ledger(), movementId));
+  const group = ambiguousBatch.groups[0];
+  const { file: _file, ...row } = referenceLess;
+  const extracted = { ...row, note: 'Synthetic updated extraction' };
+  const replay = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...extracted, file }] }],
+  });
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  const withoutFile = { requestId: randomUUID(), groups: [{ ...group, rows: [extracted] }] };
+  const digest = await importDigest(withoutFile);
+
+  expect(ledger().imports[1].rowOutcomes).toEqual([
+    { sourceIdentity: { kind: 'batch', digest, position: { group: 1, row: 1 } }, outcome: 'skip' },
+  ]);
+
+  const replayWithoutFile = await prepare(withoutFile);
+
+  expect(replayWithoutFile.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+  expect(replayWithoutFile.rows[0].decision).toBeUndefined();
+});
+
+it('rejects approving Post from an older export after reserving its request ID for a replay', async () => {
+  const { client, invoke, ledger, save, prepare, apply, write } = importFixture();
+  const directory = await mkdtemp(join(tmpdir(), 'nive-import-replay-test-'));
+
+  try {
+    save(addMatchingMovement(ledger()));
+    const exported = await reviewMcpImport({ ...ambiguousBatch, exportPlan: true }, client, directory, request, invoke);
+
+    if (!('path' in exported) || typeof exported.path !== 'string') {
+      throw new Error('expected_export');
+    }
+
+    const other = await prepare({ ...ambiguousBatch, requestId: randomUUID() });
+
+    await expect(apply(other, undefined, { group_1_row_1: 'skip' })).resolves.toEqual({ status: 'applied' });
+
+    const replay = await prepare(ambiguousBatch);
+
+    await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+    const finalPlanDigest = await runtimeImportPlanDigest(replay);
+
+    expect(ledger().imports[1]).toEqual({
+      id: ambiguousBatch.requestId,
+      digest: expect.any(String),
+      finalPlanDigest,
+    });
+
+    const contents = await readFile(exported.path, 'utf8');
+    const previous = readFinancePlan(JSON.parse(contents));
+
+    if (!('batch' in previous)) {
+      throw new Error('expected_import_plan');
+    }
+
+    expect(previous.rows[0].reason).toBe('possible_match');
+    expect(previous.rows[0].decision).toBeUndefined();
+
+    await expect(apply(previous, undefined, { group_1_row_1: 'post' })).rejects.toThrow('import_conflict');
+
+    expect(ledger().movements).toHaveLength(1);
+    expect(write).toHaveBeenCalledTimes(2);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('saves only missing file aliases for batch outcomes and replays them after re-extraction', async () => {
+  const { ledger, save, prepare, apply } = importFixture();
+  const { file: _file, ...row } = referenceLess;
+  const otherFile = { ...file, position: { ...file.position, row: 18 } };
+  const group = { ...ambiguousBatch.groups[0], rows: [referenceLess, row] };
+  const original = { ...ambiguousBatch, groups: [group] };
+
+  save(addMatchingMovement(ledger()));
+  const draft = await prepare(original);
+
+  await expect(apply(draft, undefined, { group_1_row_1: 'skip', group_1_row_2: 'skip' })).resolves.toEqual({
+    status: 'applied',
+  });
+
+  const withFiles = {
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [referenceLess, { ...row, file: otherFile }] }],
+  };
+  const replay = await prepare(withFiles);
+
+  expect(replay.rows.map(({ reason }) => reason)).toEqual(['replay', 'replay']);
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().imports[1].rowOutcomes).toEqual([
+    { sourceIdentity: { ...otherFile, kind: 'file' }, outcome: 'skip' },
+  ]);
+
+  save(voidMovement(ledger(), movementId));
+  const extractedRow = { ...row, file: otherFile, note: 'Synthetic updated extraction' };
+  const extracted = await prepare({ requestId: randomUUID(), groups: [{ ...group, rows: [extractedRow] }] });
+
+  expect(extracted.rows[0]).toMatchObject({ reason: 'replay', recordedOutcome: { outcome: 'skip' } });
+
+  await expect(apply(extracted)).resolves.toEqual({ status: 'already_applied' });
+
+  const separateFile = await prepare({
+    requestId: randomUUID(),
+    groups: [{ ...group, rows: [{ ...extractedRow, file: { ...otherFile, digest: 'c'.repeat(64) } }] }],
+  });
+
+  expect(separateFile.rows[0]).toMatchObject({ reason: 'new', decision: { action: 'post' } });
+});
+
+it.each([false, true])('applies new budgets from replayed rows (mixed batch: %s)', async (mixed) => {
+  const { ledger, save, prepare, apply } = importFixture();
+  const group = { ...batch.groups[0], rows: [{ ...importRow, file }], budgets: [] };
+  const initial = await prepare({ ...batch, groups: [group] });
+
+  await expect(apply(initial)).resolves.toEqual({ status: 'applied' });
+
+  const budget = batch.groups[0].budgets[0];
+  const groups = [{ ...group, budgets: [budget] }];
+
+  if (mixed) {
+    const other = randomUUID();
+
+    save(addAccount(ledger(), other, { name: 'Synthetic savings', currency: 'MXN', openingMinor: '0' }));
+    groups.push({
+      ...group,
+      account: { id: other },
+      rows: [{ ...importRow, file: { ...file, digest: 'b'.repeat(64) } }],
+    });
+  }
+
+  const replay = await prepare({ requestId: randomUUID(), groups });
+
+  expect(replay.rows[0].reason).toBe('replay');
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'applied' });
+
+  expect(ledger().budgets).toEqual([{ ...budget, accountId }]);
+  expect(ledger().movements).toHaveLength(mixed ? 2 : 1);
+});
+
+it('creates a new destination for replayed rows once per batch', async () => {
+  const { ledger, prepare, apply } = importFixture();
+  const group = { ...batch.groups[0], rows: [{ ...importRow, file }], budgets: [] };
+  const initial = await prepare({ ...batch, groups: [group] });
+
+  await expect(apply(initial)).resolves.toEqual({ status: 'applied' });
+
+  const account = { name: 'Synthetic empty account', currency: 'MXN' as const, openingMinor: '0' };
+  const groups = [{ ...group, account }];
+  const replay = await prepare({ requestId: randomUUID(), groups });
+
+  expect(replay.rows[0].reason).toBe('replay');
+
+  await expect(apply(replay)).resolves.toEqual({ status: 'applied' });
+
+  expect(ledger().accounts[1]).toEqual({ ...account, id: replay.accounts[0]?.id });
+
+  const duplicate = await prepare({ requestId: randomUUID(), groups });
+
+  await expect(apply(duplicate)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().accounts).toHaveLength(2);
+  expect(ledger().movements).toHaveLength(1);
+});
