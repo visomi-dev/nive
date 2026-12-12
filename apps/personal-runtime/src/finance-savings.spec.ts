@@ -127,6 +127,19 @@ it('reviews valuation and goal writes and reads goal attribution through the run
     data: { accounts: [expect.anything(), { savings: { goals: [{ progressMinor: '0' }] } }] },
   });
 
+  await expect(call('nive_list_goals', { asOf: movement.date, currency: 'MXN' })).resolves.toMatchObject({
+    status: 'ok',
+    data: { asOf: movement.date, goals: [{ id: goalId, progressMinor: '300' }] },
+  });
+
+  await expect(
+    call('nive_propose_goal_contributions', { currency: 'MXN', startMonth: '2099-01', monthlyFloorMinor: 'private' }),
+  ).resolves.toEqual({
+    error: 'invalid_input',
+    field: 'monthlyFloorMinor',
+    message: 'Invalid input for monthlyFloorMinor.',
+  });
+
   await expect(
     call('nive_add_transaction', {
       requestId: crypto.randomUUID(),
@@ -205,4 +218,27 @@ it('parses CLI valuation and goal commands and attaches or clears a goal on tran
     plan: { operations: [{ changes: { goalId: null } }] },
   });
   expect(() => parse('tx', 'edit', '--id', movementId, '--clear-goal', '--goal', goalId)).toThrow('invalid_input');
+});
+
+it('parses goal contribution proposal and list options', () => {
+  expect(parse('goals', 'list', '--currency', 'MXN', '--as-of', '2026-10-01')).toMatchObject({
+    read: { query: 'goals', currency: 'MXN', asOf: '2026-10-01' },
+  });
+  expect(
+    parse(
+      'goals',
+      'propose',
+      '--currency',
+      'MXN',
+      '--start-month',
+      '2026-11',
+      '--monthly-floor-minor',
+      '500',
+      '--plan-out',
+      'goal.json',
+    ),
+  ).toMatchObject({
+    read: { query: 'goal-contributions', currency: 'MXN', startMonth: '2026-11', monthlyFloorMinor: '500' },
+    planOut: 'goal.json',
+  });
 });

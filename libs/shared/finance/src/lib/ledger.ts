@@ -22,7 +22,7 @@ import {
 } from './budget-period';
 import { debtPlanSnapshot } from './debt-plan-schema';
 import { importReceipt, movementImportSource } from './import-evidence';
-import { accountValuation, savingsGoal } from './savings-goal-schema';
+import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
 export {
   fileImportIdentity,
@@ -142,7 +142,7 @@ const legacyWriteReference = z.union([
   z.strictObject({ debtPlanCurrency: currency }),
 ]);
 
-export const writeReference = z.union([...legacyWriteReference.options, z.strictObject({ goalId: z.uuid() })]);
+export const writeReference = z.union([...legacyWriteReference.options, ...savingsWriteReferences]);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
@@ -191,6 +191,7 @@ const currentLedger = z.strictObject({
   debtPlans: z.array(debtPlanSnapshot).optional(),
   valuations: z.array(accountValuation).optional(),
   goals: z.array(savingsGoal).optional(),
+  goalContributionPlans: z.array(goalContributionPlan).optional(),
 });
 
 export const ledgerSchema = z

@@ -13,6 +13,10 @@ import {
   debtListing,
   debtPaymentLine,
   debtPlanInput,
+  goalContributionEstimate,
+  goalContributionInput,
+  goalContributionLine,
+  savingsGoalListing,
   financeOperation,
   movementFilters,
   movementRecord,
@@ -41,12 +45,14 @@ export const budgetSelection = z
   });
 
 export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optional() });
-export const debtSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
+export const currencyDateSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
 
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
-  debtSelection.extend({ query: z.literal('debts') }),
+  currencyDateSelection.extend({ query: z.literal('debts') }),
   debtPlanInput.extend({ query: z.literal('debt-plan') }),
+  currencyDateSelection.extend({ query: z.literal('goals') }),
+  goalContributionInput.extend({ query: z.literal('goal-contributions') }),
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
   z.strictObject({ query: z.literal('carryovers') }),
@@ -94,10 +100,17 @@ export const financeData = z.union([
   z.strictObject({ transactions: z.array(publicTransaction) }),
   z.strictObject({ asOf: z.iso.date(), debts: z.array(debtListing) }),
   z.strictObject({ debtTerms: debtPlanInput, forecast: debtForecast, plan: changePlanSchema.nullable() }),
+  z.strictObject({ asOf: z.iso.date(), goals: z.array(savingsGoalListing) }),
+  z.strictObject({
+    goalTerms: goalContributionInput,
+    estimate: goalContributionEstimate,
+    plan: changePlanSchema.nullable(),
+  }),
   z.strictObject({
     period: budgetPeriodSchema,
     budgets: z.array(budgetPeriodLine),
     debtPayments: z.array(debtPaymentLine),
+    goalContributions: z.array(goalContributionLine),
   }),
   z.strictObject({
     proposals: z.array(carryoverProposal.extend({ explanation: z.string() })),

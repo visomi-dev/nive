@@ -271,7 +271,21 @@ export async function applyDebtPlan(ledger: Ledger, proposal: Proposal, today: s
     (plan) => plan.currency !== terms.currency || plan.startMonth < terms.startMonth,
   );
 
-  return { ...ledger, debtPlans: [...preserved, proposal.snapshot] };
+  const goalContributionPlans = ledger.goalContributionPlans?.map((plan) => {
+    if (plan.currency !== terms.currency) {
+      return plan;
+    }
+
+    const reviewFromMonth = plan.reviewFromMonth ?? terms.startMonth;
+
+    return { ...plan, reviewFromMonth: reviewFromMonth < terms.startMonth ? reviewFromMonth : terms.startMonth };
+  });
+
+  return {
+    ...ledger,
+    debtPlans: [...preserved, proposal.snapshot],
+    ...(goalContributionPlans && { goalContributionPlans }),
+  };
 }
 
 export function debtPlanReview(input: z.infer<typeof debtPlanInput>, forecast: Forecast): string[] {
@@ -298,4 +312,29 @@ export function debtPlanReview(input: z.infer<typeof debtPlanInput>, forecast: F
     ...(forecast.status === 'horizon' ? ['Payoff exceeds the forecast window of up to 600 months.'] : []),
     'Estimates assume no new borrowing. Record payments as transfers.',
   ];
+}
+
+export function peakDebtPayment(plans: readonly DebtPlanSnapshot[], startMonth: string): bigint {
+  const revisions = [...plans].sort((left, right) => left.startMonth.localeCompare(right.startMonth));
+  let peak = 0n;
+
+  for (const [index, revision] of revisions.entries()) {
+    const nextMonth = revisions[index + 1]?.startMonth;
+
+    if (nextMonth && nextMonth <= startMonth) {
+      continue;
+    }
+
+    for (const [month, payments] of forecastDebtPlan(revision).payments) {
+      if (month < startMonth || (nextMonth !== undefined && month >= nextMonth)) {
+        continue;
+      }
+
+      const total = [...payments.values()].reduce((sum, amount) => sum + amount, 0n);
+
+      peak = total > peak ? total : peak;
+    }
+  }
+
+  return peak;
 }

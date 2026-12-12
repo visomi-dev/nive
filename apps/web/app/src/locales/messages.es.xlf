@@ -2710,6 +2710,26 @@
         <source>Remaining</source>
         <target>Pendiente</target>
       </trans-unit>
+      <trans-unit id="budgetGoalContributionReview" datatype="html">
+        <source> The debt plan changed. Review this contribution again. </source>
+        <target>El plan de deuda cambió. Revisa esta aportación de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="budgetGoalDeposited" datatype="html">
+        <source>Deposited</source>
+        <target>Depositado</target>
+      </trans-unit>
+      <trans-unit id="budgetGoalRemaining" datatype="html">
+        <source>Remaining</source>
+        <target>Pendiente</target>
+      </trans-unit>
+      <trans-unit id="budgetGoalProgress" datatype="html">
+        <source>Goal progress</source>
+        <target>Avance de la meta</target>
+      </trans-unit>
+      <trans-unit id="budgetGoalProgressAmount" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}"/> </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ row.progressMinor | ledgerMoney: row.currency }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ row.targetMinor | ledgerMoney: row.currency }}"/></target>
+      </trans-unit>
       <trans-unit id="budgetCarryover" datatype="html">
         <source>Carryover</source>
         <target>Saldo trasladado</target>
@@ -2821,6 +2841,10 @@
       <trans-unit id="budgetDebtPaymentTitle" datatype="html">
         <source>Debt payment for <x id="account" equiv-text="accountName"/></source>
         <target>Pago de deuda de <x id="account" equiv-text="accountName"/></target>
+      </trans-unit>
+      <trans-unit id="budgetGoalContributionTitle" datatype="html">
+        <source>Contribution for <x id="goal" equiv-text="goalName"/></source>
+        <target>Aportación para <x id="goal" equiv-text="goalName"/></target>
       </trans-unit>
       <trans-unit id="budgetPeriodStart" datatype="html">
         <source>Period start</source>

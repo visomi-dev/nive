@@ -15,11 +15,13 @@ import {
   importReplayDigest,
   isSavingsDestination,
   listDebts,
+  listGoals,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
   proposeCarryovers,
   proposeDebtPlan,
+  proposeGoalContributions,
   recordImportReplay,
   shoppingListsView,
   shoppingSuggestions,
@@ -246,6 +248,9 @@ export class VaultLedger {
       case 'debts':
       case 'debt-plan':
         return this.queryDebt(ledger, query);
+      case 'goals':
+      case 'goal-contributions':
+        return this.queryGoals(ledger, query);
       case 'transactions':
         return financeReply.parse({
           status: 'ok',
@@ -253,16 +258,8 @@ export class VaultLedger {
             transactions: listMovements(ledger, query.filters).map(({ sources: _sources, ...record }) => record),
           },
         });
-      case 'budgets': {
-        const today = localCalendarDate(new Date());
-        const date = query.month ? `${query.month}-01` : (query.date ?? today);
-        const period = budgetPeriodContaining(query.periodKind ?? 'monthly', date);
-
-        return financeReply.parse({
-          status: 'ok',
-          data: budgetViewForPeriod(ledger, period, today),
-        });
-      }
+      case 'budgets':
+        return this.queryBudgets(ledger, query);
       case 'carryovers': {
         const proposals = await proposeCarryovers(ledger, localCalendarDate(new Date()));
         const plan = proposals.length
@@ -472,6 +469,32 @@ export class VaultLedger {
       : null;
 
     return financeReply.parse({ status: 'ok', data: { debtTerms, forecast, plan } });
+  }
+
+  private async queryGoals(ledger: Ledger, query: Extract<FinanceQuery, { query: 'goals' | 'goal-contributions' }>) {
+    const today = localCalendarDate();
+
+    if (query.query === 'goals') {
+      const asOf = query.asOf ?? today;
+
+      return financeReply.parse({ status: 'ok', data: { asOf, goals: listGoals(ledger, asOf, query.currency) } });
+    }
+
+    const { query: _kind, ...goalTerms } = query;
+    const { estimate, proposal } = await proposeGoalContributions(ledger, goalTerms, today);
+    const plan = proposal
+      ? { requestId: crypto.randomUUID(), operations: [{ kind: 'approve_goal_contributions', proposal }] }
+      : null;
+
+    return financeReply.parse({ status: 'ok', data: { goalTerms, estimate, plan } });
+  }
+
+  private queryBudgets(ledger: Ledger, query: Extract<FinanceQuery, { query: 'budgets' }>) {
+    const today = localCalendarDate();
+    const date = query.month ? `${query.month}-01` : (query.date ?? today);
+    const period = budgetPeriodContaining(query.periodKind ?? 'monthly', date);
+
+    return financeReply.parse({ status: 'ok', data: budgetViewForPeriod(ledger, period, today) });
   }
 
   private async readPersonalSnapshot(): Promise<ImportSnapshot> {

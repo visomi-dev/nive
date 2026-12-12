@@ -1,9 +1,16 @@
-import { debtPlanInput, financeOperations, movementFilters, period, type FinanceOperation } from '@nive/finance';
+import {
+  debtPlanInput,
+  financeOperations,
+  goalContributionInput,
+  movementFilters,
+  period,
+  type FinanceOperation,
+} from '@nive/finance';
 import { z } from 'zod';
 
 import { applyPlanInput } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
-import { budgetSelection, debtSelection, shoppingSelection } from './finance-protocol';
+import { budgetSelection, currencyDateSelection, shoppingSelection } from './finance-protocol';
 import type { VaultCommand } from './vault-protocol';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
@@ -57,7 +64,7 @@ const tools = new Map(
     ),
     nive_list_debts: financeTool(
       'List active debt accounts, their terms and recorded amounts owed. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',
-      debtSelection,
+      currencyDateSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'debts', ...selection } }),
     ),
@@ -66,6 +73,18 @@ const tools = new Map(
       debtPlanInput,
       true,
       (terms) => ({ kind: 'finance-read', read: { query: 'debt-plan', ...terms } }),
+    ),
+    nive_list_goals: financeTool(
+      'List savings goals and recorded tagged-transfer progress. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',
+      currencyDateSelection,
+      true,
+      (selection) => ({ kind: 'finance-read', read: { query: 'goals', ...selection } }),
+    ),
+    nive_propose_goal_contributions: financeTool(
+      'Propose savings contributions using completed calendar months of recorded cash flow after reserving approved debt payments. Supply currency and a future startMonth (YYYY-MM). To choose a different floor, supply monthlyFloorMinor as an exact minor-unit string. Present the observation window, assumptions, allocations and shortfalls, then send the returned plan to nive_apply_plan for human approval.',
+      goalContributionInput,
+      true,
+      (terms) => ({ kind: 'finance-read', read: { query: 'goal-contributions', ...terms } }),
     ),
     nive_list_transactions: financeTool(
       'List vault transactions, including void records. Filter by accountId, month, category or kind.',
@@ -105,7 +124,7 @@ const tools = new Map(
       () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),
     ),
     nive_list_budgets: financeTool(
-      'Read category budgets and approved debt payment progress for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
+      'Read category budgets, debt payments and goal contributions for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
       budgetSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'budgets', ...selection } }),

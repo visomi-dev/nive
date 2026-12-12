@@ -64,6 +64,15 @@ export const financeErrors = new Map([
   ['debt_plan_start', 'Choose a start month after the current month.'],
   ['debts_empty', 'No active debts with a balance are available in this currency.'],
   ['debt_plan_stale', 'The debt plan inputs changed or its start month arrived. Request and review a new proposal.'],
+  ['goal_contribution_start', 'Choose a start month after the current month.'],
+  [
+    'goal_contribution_unaffordable',
+    'Choose a monthly floor within the available residual and unfunded goal balances.',
+  ],
+  [
+    'goal_contribution_stale',
+    'The contribution inputs changed or its start month arrived. Request and review a new proposal.',
+  ],
   ['shopping_list_duplicate', 'This listId is already in use. Choose a new UUID.'],
   ['shopping_list_missing', 'Invalid listId. List shopping lists and use an existing list ID.'],
   ['shopping_list_archived', 'The shopping list is archived. Choose an active list.'],

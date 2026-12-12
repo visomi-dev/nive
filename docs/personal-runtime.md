@@ -354,6 +354,46 @@ last day for shorter months. Paid amounts follow the recorded dates of non-voide
 into debts in the effective plan. Earlier or later payments may appear in a different weekly
 or biweekly period from the planned payment. Record payments using the existing transfer editor.
 
+### Approved goal contributions
+
+Use `nive goals list` or `nive_list_goals` to see goals and recorded progress. Both accept a
+currency filter and an as-of date. From the CLI, first review the proposed floor, then export
+the proposal with the amount you want to approve.
+
+```sh
+nive goals propose --currency MXN --start-month YYYY-MM
+nive goals propose --currency MXN --start-month YYYY-MM --monthly-floor-minor 25000 --plan-out goal-plan.json
+nive apply --plan goal-plan.json
+```
+
+Omit `--monthly-floor-minor` to export the recommendation. Over MCP, call
+`nive_propose_goal_contributions` with `currency` and a future `startMonth`, optionally adding
+`monthlyFloorMinor` as an exact minor-unit string. Review the estimate and pass its returned
+`plan` to `nive_apply_plan` for approval. If there is insufficient history, no surplus after
+the debt reserve, or no active goals needing funding, the estimate returns no plan.
+
+The estimate includes up to three completed calendar months from the earliest qualifying
+movement in the window. It needs at least one month with recorded same-currency income.
+Cash spending includes expenses on non-debt accounts. The estimate reserves the highest
+scheduled monthly payment among the already approved debt plans effective from the savings
+start month onward, so a fixed floor can run alongside debt payoff. It assumes no new borrowing.
+
+The recommendation is capped by the available residual and the goals' monthly needs. A chosen
+floor can accelerate funding within the residual and outstanding goal balances. Allocation
+prioritizes earlier target dates and uses goal IDs to break ties. The estimate shows when the
+planned month-end contributions fall short of a goal's target date.
+
+Approval checks the current cash-flow history, debt plans, goals and prior contribution
+revisions. Retrying the same approved plan uses its original receipt. A replacement starts
+prospectively, and a later debt plan change flags affected commitments for a new review from
+the month when the debt plan changes. The budget keeps the approved amounts visible for review.
+
+Budget lines show planned contributions in the periods containing their month-end due dates.
+Goal-tagged deposits appear on their booked dates. Remaining contributions account for deposits
+in the selected period. Cumulative progress through the period end includes deposits and
+withdrawals. Record a tagged transfer to fund a goal. Approval schedules amounts without moving
+money, and these lines stay outside category budgets, carryover, shopping and the daily summary.
+
 ### Budgets and shopping lists
 
 Each budget operation sets a planned amount for one period. Weekly periods run Monday

@@ -28,8 +28,8 @@ import {
   type Ledger,
   type writeReference,
 } from './ledger';
-import { accountValuation, savingsGoalInput } from './savings-goal-schema';
-import { addSavingsGoal, recordValuation } from './savings-goals';
+import { accountValuation, goalContributionProposal, savingsGoalInput } from './savings-goal-schema';
+import { addSavingsGoal, applyGoalContributions, goalContributionReview, recordValuation } from './savings-goals';
 import { applyShoppingOperation, shoppingOperations } from './shopping';
 
 export const financeOperations = {
@@ -67,6 +67,10 @@ export const financeOperations = {
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
   approve_debt_plan: z.strictObject({ kind: z.literal('approve_debt_plan'), proposal: debtPlanProposal }),
+  approve_goal_contributions: z.strictObject({
+    kind: z.literal('approve_goal_contributions'),
+    proposal: goalContributionProposal,
+  }),
   ...shoppingOperations,
 };
 
@@ -84,6 +88,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.set_budget,
   financeOperations.apply_carryover,
   financeOperations.approve_debt_plan,
+  financeOperations.approve_goal_contributions,
   financeOperations.create_shopping_list,
   financeOperations.update_shopping_list,
   financeOperations.record_purchase,
@@ -122,6 +127,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
   approve_debt_plan: 'Approve debt payoff',
+  approve_goal_contributions: 'Approve goal contributions',
   create_shopping_list: 'Create shopping list',
   update_shopping_list: 'Update shopping list',
   record_purchase: 'Record purchase',
@@ -149,6 +155,12 @@ export function changePlanListing(plan: ChangePlan): string[] {
       const { snapshot } = operation.proposal;
 
       return debtPlanReview(snapshot, forecastDebtPlan(snapshot).forecast);
+    }
+
+    if (operation.kind === 'approve_goal_contributions') {
+      const { terms, estimate } = operation.proposal;
+
+      return goalContributionReview(terms, estimate);
     }
 
     const { kind, ...details } = operation;
@@ -212,6 +224,7 @@ export function classifyFinanceChange(
     case 'void_transaction':
     case 'apply_carryover':
     case 'approve_debt_plan':
+    case 'approve_goal_contributions':
       return 'sensitive';
     case 'edit_transaction':
       return classifyMovementEdit(ledger, operation, today);
@@ -307,6 +320,7 @@ type PlanningKind =
   | 'set_budget'
   | 'apply_carryover'
   | 'approve_debt_plan'
+  | 'approve_goal_contributions'
   | keyof typeof shoppingOperations;
 
 async function applyPlanningOperation(
@@ -342,6 +356,14 @@ async function applyPlanningOperation(
       return {
         ledger: updated,
         reference: { debtPlanCurrency: operation.proposal.snapshot.currency },
+      };
+    }
+    case 'approve_goal_contributions': {
+      const updated = await applyGoalContributions(ledger, operation.proposal, today);
+
+      return {
+        ledger: updated,
+        reference: { goalContributionCurrency: operation.proposal.terms.currency },
       };
     }
     default:
