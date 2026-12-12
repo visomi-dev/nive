@@ -314,7 +314,7 @@ describe.each(scenarios)('two browser clients over PostgreSQL ($label)', (scenar
               client.enterPin?.(true);
             }
           }),
-        ).rejects.toThrow('corrupt');
+        ).rejects.toThrow('pin-retry');
 
         for (const browser of [owner, member]) {
           await browser.page.evaluate(async () => {
