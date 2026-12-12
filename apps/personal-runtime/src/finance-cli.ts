@@ -30,6 +30,7 @@ const commands = {
   'accounts add-goal': ['account', 'name', 'currency', 'target-minor', 'target-date', 'start-date', 'plan-out'],
   'debt list': ['currency', 'as-of'],
   'debt propose': ['currency', 'monthly-cap-minor', 'strategy', 'start-month', 'plan-out'],
+  'debt cancel': ['currency', 'start-month', 'plan-out'],
   'goals list': ['currency', 'as-of'],
   'goals propose': ['currency', 'start-month', 'monthly-floor-minor', 'plan-out'],
   'tx list': ['account', 'month', 'category', 'kind'],
@@ -71,7 +72,7 @@ export const financeCommands = new Set([
   'apply',
 ]);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose], goals [list|propose], tx [list|add|edit|void|categorize], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
+  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose|cancel], goals [list|propose], tx [list|add|edit|void|categorize], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
@@ -124,6 +125,7 @@ function commandOptions(args: string[]) {
     'accounts list',
     'debt list',
     'debt propose',
+    'debt cancel',
     'goals list',
     'goals propose',
     'tx list',
@@ -171,6 +173,11 @@ export function parseFinanceArgs(args: string[], newId = () => crypto.randomUUID
           strategy: option('strategy'),
           startMonth: option('start-month'),
         }),
+        planOut: option('plan-out'),
+      };
+    case 'debt cancel':
+      return {
+        ...read({ query: 'debt-plan-cancellation', currency: option('currency'), startMonth: option('start-month') }),
         planOut: option('plan-out'),
       };
     case 'tx list':

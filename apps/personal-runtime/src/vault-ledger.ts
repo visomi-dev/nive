@@ -14,14 +14,12 @@ import {
   importDigest,
   importReplayDigest,
   isSavingsDestination,
-  listDebts,
   listGoals,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
   previousValuationMinor,
   proposeCarryovers,
-  proposeDebtPlan,
   proposeGoalContributions,
   recordImportReplay,
   shoppingListsView,
@@ -63,6 +61,7 @@ import {
   type RuntimeImportPlan,
 } from './import-plan';
 import type { RuntimeCustody } from './vault-custody';
+import { previewDebtPlan, queryDebt, requireDebtPlanCapacity } from './vault-debt-plan';
 import { vaultPath, VaultHttpError, type VaultHttp } from './vault-http';
 import { prepareVaultImport, reconcileVaultImport, type ImportSnapshot } from './vault-import';
 import type { FileVaultStorage } from './vault-storage';
@@ -248,7 +247,8 @@ export class VaultLedger {
       }
       case 'debts':
       case 'debt-plan':
-        return this.queryDebt(ledger, query);
+      case 'debt-plan-cancellation':
+        return queryDebt(ledger, query);
       case 'goals':
       case 'goal-contributions':
         return this.queryGoals(ledger, query);
@@ -321,8 +321,15 @@ export class VaultLedger {
 
     const today = localCalendarDate(new Date());
     const sensitive = classifyFinanceChange(ledger, plan.operations, today) === 'sensitive';
+    const changesDebtPlan = plan.operations.some(
+      ({ kind }) => kind === 'approve_debt_plan' || kind === 'cancel_debt_plan',
+    );
 
     if (sensitive && !approvedDigest) {
+      if (changesDebtPlan) {
+        await previewDebtPlan(ledger, plan, today);
+      }
+
       return financeReply.parse({
         status: 'approval_required',
         summary: changePlanSummary(plan),
@@ -336,6 +343,10 @@ export class VaultLedger {
     }
 
     const applied = await applyChangePlan(ledger, plan, digest, () => crypto.randomUUID(), today);
+
+    if (changesDebtPlan) {
+      requireDebtPlanCapacity(applied.ledger);
+    }
 
     await this.writeObject(head, applied.ledger, revision);
 
@@ -467,24 +478,6 @@ export class VaultLedger {
     } finally {
       plaintext.fill(0);
     }
-  }
-
-  private async queryDebt(ledger: Ledger, query: Extract<FinanceQuery, { query: 'debts' | 'debt-plan' }>) {
-    const today = localCalendarDate();
-
-    if (query.query === 'debts') {
-      const asOf = query.asOf ?? today;
-
-      return financeReply.parse({ status: 'ok', data: { asOf, debts: listDebts(ledger, asOf, query.currency) } });
-    }
-
-    const { query: _kind, ...debtTerms } = query;
-    const { forecast, proposal } = await proposeDebtPlan(ledger, debtTerms, today);
-    const plan = proposal
-      ? { requestId: crypto.randomUUID(), operations: [{ kind: 'approve_debt_plan', proposal }] }
-      : null;
-
-    return financeReply.parse({ status: 'ok', data: { debtTerms, forecast, plan } });
   }
 
   private async queryGoals(ledger: Ledger, query: Extract<FinanceQuery, { query: 'goals' | 'goal-contributions' }>) {

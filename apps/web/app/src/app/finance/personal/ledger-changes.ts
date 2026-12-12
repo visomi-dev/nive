@@ -40,6 +40,8 @@ export function ledgerChangeError(error: unknown): string {
       return $localize`:@@budgetCarryoverStale:Budget or spending data changed. Review the latest carryover proposal.`;
     case 'savings_profile_in_use':
       return $localize`:@@personalSavingsProfileInUse:Keep a savings or investment account type for accounts with saved values or goals.`;
+    case 'debt_profile_in_use':
+      return $localize`:@@personalDebtProfileInUse:Cancel the approved debt plan or replace it with one that leaves out this account. Try again when the change takes effect.`;
     case 'goal_transfer_invalid':
       return $localize`:@@personalGoalTransferInvalid:Choose a goal for one of the transfer accounts in the transfer currency.`;
     case 'shopping_list_limit':

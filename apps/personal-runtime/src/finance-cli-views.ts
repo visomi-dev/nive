@@ -1,5 +1,6 @@
 import {
   carryoverExplanation,
+  changePlanListing,
   debtPlanReview,
   formatMoney,
   goalContributionReview,
@@ -195,16 +196,23 @@ function formatDailySummary({ balances, available, pending, recent }: DailySumma
   ].join('\n');
 }
 
+function formatDebtProposal(data: Extract<FinanceData, { forecast: unknown } | { cancellation: unknown }>): string {
+  const exportHint = 'Export with --plan-out and review with nive apply --plan.';
+
+  if ('forecast' in data) {
+    return [...debtPlanReview(data.debtTerms, data.forecast), ...(data.plan ? [exportHint] : [])].join('\n');
+  }
+
+  return [...changePlanListing(data.plan), exportHint].join('\n');
+}
+
 export function formatFinanceData(data: FinanceData): string {
   if ('debts' in data) {
     return formatDebts(data);
   }
 
-  if ('forecast' in data) {
-    return [
-      ...debtPlanReview(data.debtTerms, data.forecast),
-      ...(data.plan ? ['Export with --plan-out and review with nive apply --plan.'] : []),
-    ].join('\n');
+  if ('forecast' in data || 'cancellation' in data) {
+    return formatDebtProposal(data);
   }
 
   if ('goals' in data) {

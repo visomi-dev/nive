@@ -3,13 +3,16 @@ import type { z } from 'zod';
 import { budgetPeriodContaining } from './budget-period';
 import {
   debtPlanInput,
+  type debtPlanCancellation,
+  type debtPlanPeriod,
+  type DebtPlanRevision,
   type debtForecast,
   type debtListing,
   type debtPlanProposal,
   type DebtPlanSnapshot,
 } from './debt-plan-schema';
 import { canonicalFinanceInput, safeTerminalText, sha256 } from './digest';
-import { accountBalances, formatMoney, type Currency, type Ledger } from './ledger';
+import { accountBalances, distinctLedgerLabel, formatMoney, type Currency, type Ledger } from './ledger';
 
 type Debt = DebtPlanSnapshot['debts'][number];
 type Installments = NonNullable<Extract<Debt['profile'], { subtype: 'credit_card' }>['installments']>;
@@ -60,33 +63,47 @@ export function listDebts(ledger: Ledger, asOf: string, code?: Currency): z.infe
     .sort((left, right) => compareIds(left.accountId, right.accountId));
 }
 
-function installmentsFrom(installments: Installments, start: number) {
+function installmentsFrom(installments: Installments, unpaidFrom: number, start: number) {
   return installments.flatMap(({ firstDueMonth, months, totalMinor, installmentMinor }) => {
     const first = monthIndex(firstDueMonth);
-    const skipped = Math.max(0, start - first);
+    const skipped = Math.max(0, unpaidFrom - first);
     const regular = BigInt(installmentMinor);
 
     if (skipped >= months) {
       return [];
     }
 
+    const last = first + (months - 1);
+    const firstUnpaid = first + skipped;
+    const overdue = regular * BigInt(Math.max(0, Math.min(start, last) - firstUnpaid));
+    const final = BigInt(totalMinor) - regular * BigInt(months - 1);
+
     return [
       {
-        first,
-        last: first + (months - 1),
+        first: Math.max(start, firstUnpaid),
+        last,
         regular,
-        final: BigInt(totalMinor) - regular * BigInt(months - 1),
+        final,
+        overdue: overdue + (last < start ? final : 0n),
         unpaid: BigInt(totalMinor) - regular * BigInt(skipped),
       },
     ];
   });
 }
 
-function simulationDebt(debt: Debt, start: number) {
+function simulationDebt(debt: Debt, start: number, balanceDate?: string) {
   const { profile } = debt;
   const balance = BigInt(debt.owedMinor);
   const card = profile.subtype === 'credit_card';
-  const installments = installmentsFrom(card ? (profile.installments ?? []) : [], start);
+  let unpaidFrom = start;
+
+  if (balanceDate) {
+    const balanceMonth = balanceDate.slice(0, 7);
+
+    unpaidFrom = monthIndex(balanceMonth) + Number(balanceDate > debtDueDate(balanceMonth, profile.paymentDay));
+  }
+
+  const installments = installmentsFrom(card ? (profile.installments ?? []) : [], unpaidFrom, start);
   const protectedPrincipal = min(
     balance,
     installments.reduce((sum, entry) => sum + entry.unpaid, 0n),
@@ -96,6 +113,7 @@ function simulationDebt(debt: Debt, start: number) {
     debt,
     card,
     installments,
+    overdue: installments.reduce((sum, entry) => sum + entry.overdue, 0n),
     protectedPrincipal,
     principal: balance - protectedPrincipal,
     monthlyPayment: BigInt(card ? profile.minimumPaymentMinor : profile.fixedPaymentMinor),
@@ -116,7 +134,7 @@ function monthlyAmounts(debt: ReturnType<typeof simulationDebt>, month: number) 
 
           return sum + (month === entry.last ? entry.final : entry.regular);
         }, 0n);
-  const due = min(installments, debt.protectedPrincipal);
+  const due = min(debt.overdue + installments, debt.protectedPrincipal);
   // Annual basis points divided by 12, rounded half up to the nearest minor unit.
   const interest = (debt.principal * debt.rate + 60_000n) / 120_000n;
   const required = min(debt.monthlyPayment, debt.principal + interest);
@@ -124,11 +142,14 @@ function monthlyAmounts(debt: ReturnType<typeof simulationDebt>, month: number) 
   return { debt, due, interest, required, principal: debt.principal + interest - required };
 }
 
-export function forecastDebtPlan(snapshot: DebtPlanSnapshot) {
+function simulateDebtPlan(snapshot: DebtPlanSnapshot, legacySnowball = false) {
   const start = monthIndex(snapshot.startMonth);
   const cap = BigInt(snapshot.monthlyCapMinor);
-  const debts = snapshot.debts.map((debt) => simulationDebt(debt, start));
+  const debts = snapshot.debts.map((debt) => simulationDebt(debt, start, snapshot.balanceDate));
   const payments = new Map<string, Map<string, bigint>>();
+  const seenBalances = new Set<string>();
+  const remaining = ({ debt, principal, due }: ReturnType<typeof monthlyAmounts>) =>
+    legacySnowball ? debt.principal + debt.protectedPrincipal : principal + debt.protectedPrincipal - due;
   let status: Forecast['status'] = 'horizon';
   let shortfall: Forecast['shortfall'];
 
@@ -137,6 +158,18 @@ export function forecastDebtPlan(snapshot: DebtPlanSnapshot) {
   for (let index = start; index < end; index++) {
     const month = calendarMonth(index);
     const active = debts.filter(({ payoff }) => payoff === null);
+
+    if (active.every(({ protectedPrincipal }) => protectedPrincipal === 0n)) {
+      const balances = debts.map(({ principal }) => principal).join(',');
+
+      if (seenBalances.has(balances)) {
+        status = 'non_amortizing';
+        break;
+      }
+
+      seenBalances.add(balances);
+    }
+
     const amounts = active.map((debt) => monthlyAmounts(debt, index));
     const totalRequired = amounts.reduce((sum, entry) => sum + entry.required + entry.due, 0n);
 
@@ -146,14 +179,12 @@ export function forecastDebtPlan(snapshot: DebtPlanSnapshot) {
       break;
     }
 
-    const ordered = amounts.sort(({ debt: left }, { debt: right }) => {
+    const ordered = amounts.sort((left, right) => {
       const difference =
-        snapshot.strategy === 'avalanche'
-          ? right.rate - left.rate
-          : left.principal + left.protectedPrincipal - (right.principal + right.protectedPrincipal);
+        snapshot.strategy === 'avalanche' ? right.debt.rate - left.debt.rate : remaining(left) - remaining(right);
 
       if (difference === 0n) {
-        return compareIds(left.debt.accountId, right.debt.accountId);
+        return compareIds(left.debt.debt.accountId, right.debt.debt.accountId);
       }
 
       return difference < 0n ? -1 : 1;
@@ -168,6 +199,7 @@ export function forecastDebtPlan(snapshot: DebtPlanSnapshot) {
       available -= extra;
       debt.principal = principal - extra;
       debt.protectedPrincipal -= due;
+      debt.overdue = 0n;
       debt.interest += interest;
 
       if (payment > 0n) {
@@ -212,6 +244,15 @@ export function forecastDebtPlan(snapshot: DebtPlanSnapshot) {
   return { forecast, payments };
 }
 
+export function forecastDebtPlan(snapshot: DebtPlanSnapshot) {
+  return simulateDebtPlan(snapshot);
+}
+
+export function approvedDebtPayments(snapshot: DebtPlanSnapshot) {
+  // A snapshot without a balance date used the original allocation rules when approved.
+  return simulateDebtPlan(snapshot, snapshot.balanceDate === undefined).payments;
+}
+
 function debtPlansDigest(ledger: Ledger, currency: Currency) {
   return sha256(canonicalFinanceInput((ledger.debtPlans ?? []).filter((plan) => plan.currency === currency)));
 }
@@ -225,7 +266,7 @@ function debtSnapshot(
     .filter(({ owedMinor }) => owedMinor !== '0')
     .map(({ currency: _currency, ...debt }) => debt);
 
-  return debts.length ? { ...terms, debts } : undefined;
+  return debts.length ? { ...terms, balanceDate: today, debts } : undefined;
 }
 
 export async function proposeDebtPlan(ledger: Ledger, input: z.infer<typeof debtPlanInput>, today: string) {
@@ -253,56 +294,111 @@ export async function proposeDebtPlan(ledger: Ledger, input: z.infer<typeof debt
 }
 
 export async function applyDebtPlan(ledger: Ledger, proposal: Proposal, today: string): Promise<Ledger> {
-  const { debts: _debts, ...terms } = proposal.snapshot;
+  const { balanceDate, debts, ...terms } = proposal.snapshot;
   const current = debtSnapshot(ledger, terms, today);
   const previousPlansDigest = await debtPlansDigest(ledger, terms.currency);
 
   if (
     terms.startMonth <= today.slice(0, 7) ||
+    !balanceDate ||
+    balanceDate > today ||
     !current ||
     previousPlansDigest !== proposal.previousPlansDigest ||
-    canonicalFinanceInput(current) !== canonicalFinanceInput(proposal.snapshot) ||
-    forecastDebtPlan(current).forecast.status !== 'paid_off'
+    canonicalFinanceInput(current.debts) !== canonicalFinanceInput(debts) ||
+    forecastDebtPlan(proposal.snapshot).forecast.status !== 'paid_off'
   ) {
     throw new Error('debt_plan_stale');
   }
 
+  return reviseDebtPlan(ledger, proposal.snapshot);
+}
+
+function requireCancellableDebtPlan(ledger: Ledger, terms: z.infer<typeof debtPlanPeriod>) {
+  const plans = (ledger.debtPlans ?? []).filter((plan) => plan.currency === terms.currency);
+  const effective = plans
+    .filter((plan) => plan.startMonth <= terms.startMonth)
+    .sort((left, right) => right.startMonth.localeCompare(left.startMonth))[0];
+
+  if (
+    !(effective && 'debts' in effective) &&
+    plans.every((plan) => plan.startMonth <= terms.startMonth || 'cancelled' in plan)
+  ) {
+    throw new Error('debt_plan_missing');
+  }
+}
+
+export async function proposeDebtPlanCancellation(
+  ledger: Ledger,
+  terms: z.infer<typeof debtPlanPeriod>,
+  today: string,
+) {
+  if (terms.startMonth <= today.slice(0, 7)) {
+    throw new Error('debt_plan_start');
+  }
+
+  requireCancellableDebtPlan(ledger, terms);
+
+  const previousPlansDigest = await debtPlansDigest(ledger, terms.currency);
+
+  return { ...terms, previousPlansDigest };
+}
+
+export async function cancelDebtPlan(
+  ledger: Ledger,
+  cancellation: z.infer<typeof debtPlanCancellation>,
+  today: string,
+) {
+  const { previousPlansDigest, ...terms } = cancellation;
+  const currentDigest = await debtPlansDigest(ledger, terms.currency);
+
+  if (terms.startMonth <= today.slice(0, 7) || previousPlansDigest !== currentDigest) {
+    throw new Error('debt_plan_stale');
+  }
+
+  requireCancellableDebtPlan(ledger, terms);
+
+  return reviseDebtPlan(ledger, { ...terms, cancelled: true });
+}
+
+function reviseDebtPlan(ledger: Ledger, revision: DebtPlanRevision): Ledger {
+  const { currency, startMonth } = revision;
   const preserved = (ledger.debtPlans ?? []).filter(
-    (plan) => plan.currency !== terms.currency || plan.startMonth < terms.startMonth,
+    (plan) => plan.currency !== currency || plan.startMonth < startMonth,
   );
 
   const goalContributionPlans = ledger.goalContributionPlans?.map((plan) => {
-    if (plan.currency !== terms.currency) {
+    if (plan.currency !== currency) {
       return plan;
     }
 
-    const reviewFromMonth = plan.reviewFromMonth ?? terms.startMonth;
+    const reviewFromMonth = plan.reviewFromMonth ?? startMonth;
 
-    return { ...plan, reviewFromMonth: reviewFromMonth < terms.startMonth ? reviewFromMonth : terms.startMonth };
+    return { ...plan, reviewFromMonth: reviewFromMonth < startMonth ? reviewFromMonth : startMonth };
   });
 
   return {
     ...ledger,
-    debtPlans: [...preserved, proposal.snapshot],
+    debtPlans: [...preserved, revision],
     ...(goalContributionPlans && { goalContributionPlans }),
   };
 }
 
 export function debtPlanReview(input: z.infer<typeof debtPlanInput>, forecast: Forecast): string[] {
   const money = (amount: string) => `${input.currency} ${formatMoney(amount, input.currency)}`;
+  const accounts = forecast.debts.map(({ accountId: id, accountName: name }) => ({ id, name }));
 
   return [
     `Debt payoff · ${input.strategy} · Starts ${input.startMonth} · Monthly cap ${money(input.monthlyCapMinor)}`,
-    ...forecast.debts.map(
-      ({ accountName, owedMinor, firstPaymentMinor, estimatedPayoffDate, estimatedInterestMinor }) => {
-        const estimate =
-          estimatedPayoffDate && estimatedInterestMinor !== null
-            ? `Estimated payoff ${estimatedPayoffDate} · Estimated remaining interest ${money(estimatedInterestMinor)}`
-            : 'Payoff date and remaining interest unavailable';
+    ...forecast.debts.map(({ owedMinor, firstPaymentMinor, estimatedPayoffDate, estimatedInterestMinor }, index) => {
+      const estimate =
+        estimatedPayoffDate && estimatedInterestMinor !== null
+          ? `Estimated payoff ${estimatedPayoffDate} · Estimated remaining interest ${money(estimatedInterestMinor)}`
+          : 'Payoff date and remaining interest unavailable';
 
-        return `${safeTerminalText(accountName)} · Recorded amount owed ${money(owedMinor)} · First payment ${money(firstPaymentMinor)} · ${estimate}`;
-      },
-    ),
+      const label = safeTerminalText(distinctLedgerLabel(accounts, accounts[index]));
+
+      return `${label} · Recorded amount owed ${money(owedMinor)} · First payment ${money(firstPaymentMinor)} · ${estimate}`;
+    }),
     ...(forecast.shortfall
       ? [
           `${forecast.shortfall.month} requires ${money(forecast.shortfall.requiredMinor)}. Monthly shortfall ${money(forecast.shortfall.shortfallMinor)}.`,
@@ -314,18 +410,18 @@ export function debtPlanReview(input: z.infer<typeof debtPlanInput>, forecast: F
   ];
 }
 
-export function peakDebtPayment(plans: readonly DebtPlanSnapshot[], startMonth: string): bigint {
+export function peakDebtPayment(plans: readonly DebtPlanRevision[], startMonth: string): bigint {
   const revisions = [...plans].sort((left, right) => left.startMonth.localeCompare(right.startMonth));
   let peak = 0n;
 
   for (const [index, revision] of revisions.entries()) {
     const nextMonth = revisions[index + 1]?.startMonth;
 
-    if (nextMonth && nextMonth <= startMonth) {
+    if ('cancelled' in revision || (nextMonth && nextMonth <= startMonth)) {
       continue;
     }
 
-    for (const [month, payments] of forecastDebtPlan(revision).payments) {
+    for (const [month, payments] of approvedDebtPayments(revision)) {
       if (month < startMonth || (nextMonth !== undefined && month >= nextMonth)) {
         continue;
       }

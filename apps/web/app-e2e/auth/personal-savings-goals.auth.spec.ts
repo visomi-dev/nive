@@ -4,7 +4,7 @@ import { budgetPeriodContaining, localCalendarDate, nextBudgetPeriod, previousBu
 import { z } from 'zod';
 
 import { expect, signup, test } from './support/fixtures';
-import { completeVaultPull, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime, runtimeProcess } from './support/runtime';
 
 const browserPin = '048261';
@@ -181,7 +181,7 @@ test(
 
       await expect(line.locator('dd')).toHaveText(['MXN 0.00', 'MXN 0.00', 'MXN 0.00', 'MXN 0.00 of MXN 1,000.00']);
 
-      await budgets.getByRole('button', { name: 'Next period', exact: true }).click();
+      await setLedgerDay(page, next.start);
 
       await expect(line.locator('dd')).toHaveText(['MXN 250.00', 'MXN 0.00', 'MXN 250.00', 'MXN 0.00 of MXN 1,000.00']);
 

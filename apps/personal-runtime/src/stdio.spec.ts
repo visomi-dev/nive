@@ -56,6 +56,7 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_prepare_import',
       'nive_propose_carryovers',
       'nive_propose_debt_plan',
+      'nive_propose_debt_plan_cancellation',
       'nive_propose_goal_contributions',
       'nive_record_purchase',
       'nive_record_valuation',

@@ -25,6 +25,10 @@ export const financeErrors = new Map([
   ['transfer_invalid', 'Invalid destinationId. Choose a different account with the source currency.'],
   ['savings_account_required', 'Choose an active savings or investment account.'],
   ['savings_profile_in_use', 'Keep a savings or investment profile on an account with valuations or goals.'],
+  [
+    'debt_profile_in_use',
+    'Cancel the approved debt plan or replace it with one that leaves out this account. Try again when the change takes effect.',
+  ],
   ['valuation_stale', 'The value for this date needs a fresh review. Prepare and approve a new valuation plan.'],
   ['goal_currency_mismatch', 'Use the destination account currency for the goal.'],
   ['goal_date_invalid', 'Choose a target date on or after the start date.'],
@@ -65,6 +69,8 @@ export const financeErrors = new Map([
   ['debt_plan_start', 'Choose a start month after the current month.'],
   ['debts_empty', 'No active debts with a balance are available in this currency.'],
   ['debt_plan_stale', 'The debt plan inputs changed or its start month arrived. Request and review a new proposal.'],
+  ['debt_plan_missing', 'There is no approved debt plan to cancel from that month onward.'],
+  ['ledger_quota_exceeded', 'The debt plan and its approval receipt would exceed the Personal ledger size limit.'],
   ['goal_contribution_start', 'Choose a start month after the current month.'],
   [
     'goal_contribution_unaffordable',

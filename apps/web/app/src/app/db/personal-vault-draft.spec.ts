@@ -114,11 +114,14 @@ it('keeps the draft until a reconciled writer can prepare and queue it', async (
 
   try {
     const store = f.create();
-    const draft = await store.save('synthetic pending edit', 3);
+    const draft = await store.save(
+      JSON.stringify({ version: 2, accounts: [], movements: [], budgets: [], imports: [] }),
+      3,
+    );
     const pin = { cursor: 0, checkpoint: null, generation: 1, epoch: 1 };
     const requireWriter = vi.fn().mockRejectedValueOnce(new VaultError('writer-sync-required')).mockResolvedValue(pin);
     const write = {} as PendingWrite;
-    const prepare = vi.fn(async () => write);
+    const prepare = vi.fn(async (_draft: typeof draft) => write);
 
     await expect(store.promote(draft, { requireWriter }, prepare)).rejects.toMatchObject({
       code: 'writer-sync-required',
@@ -131,11 +134,56 @@ it('keeps the draft until a reconciled writer can prepare and queue it', async (
 
     await store.promote(draft, { requireWriter }, prepare);
 
-    expect(prepare).toHaveBeenCalledWith(draft);
+    const [promoted] = prepare.mock.lastCall!;
+
+    expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({ ...draft, text: JSON.parse(draft.text) });
     expect(f.enqueue).toHaveBeenCalledExactlyOnceWith('synthetic-replica', write, pin, {
       current: expect.any(Function),
       localDraft: { key: store.key, envelope: draft.envelope },
     });
+  } finally {
+    f.vault.close();
+    f.device.close();
+  }
+});
+
+it('normalizes an unsigned v1 draft only for promotion and keeps its original base revision', async () => {
+  const f = await fixture();
+
+  try {
+    const store = f.create();
+    const account = { id: crypto.randomUUID(), name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' };
+    const v1 = { version: 1, accounts: [account], movements: [] };
+    const draft = await store.save(JSON.stringify(v1), 7);
+    const requireWriter = vi.fn().mockResolvedValue({ cursor: 0, checkpoint: null, generation: 1, epoch: 1 });
+    const write = {} as PendingWrite;
+    let revision = 8;
+    const prepare = vi.fn(async ({ baseRevision }: typeof draft) => {
+      if (baseRevision !== revision) {
+        throw new VaultError('revision-conflict');
+      }
+
+      return write;
+    });
+
+    await expect(store.promote(draft, { requireWriter }, prepare)).rejects.toMatchObject({ code: 'revision-conflict' });
+
+    expect(f.enqueue).not.toHaveBeenCalled();
+
+    await expect(store.read()).resolves.toEqual(draft);
+
+    revision = 7;
+
+    await store.promote(draft, { requireWriter }, prepare);
+
+    const [promoted] = prepare.mock.lastCall!;
+
+    expect({ ...promoted, text: JSON.parse(promoted.text) }).toEqual({
+      ...draft,
+      text: { ...v1, version: 2, budgets: [], imports: [] },
+    });
+
+    expect(f.enqueue).toHaveBeenCalledOnce();
   } finally {
     f.vault.close();
     f.device.close();

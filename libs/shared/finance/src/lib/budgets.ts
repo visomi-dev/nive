@@ -7,8 +7,8 @@ import {
   nextBudgetPeriod,
   type BudgetPeriod,
 } from './budget-period';
-import type { debtPaymentLine, DebtPlanSnapshot } from './debt-plan-schema';
-import { debtDueDate, forecastDebtPlan } from './debt-plans';
+import type { debtPaymentLine, DebtPlanRevision } from './debt-plan-schema';
+import { approvedDebtPayments, debtDueDate } from './debt-plans';
 import { canonicalFinanceInput, sha256 } from './digest';
 import {
   carryoverProposal,
@@ -121,7 +121,7 @@ export function budgetsForPeriod(ledger: Ledger, period: BudgetPeriod, today: st
 }
 
 function effectiveDebtPlans(ledger: Ledger, month: string) {
-  const effective = new Map<Currency, DebtPlanSnapshot>();
+  const effective = new Map<Currency, DebtPlanRevision>();
 
   for (const plan of ledger.debtPlans ?? []) {
     if (plan.startMonth <= month && plan.startMonth > (effective.get(plan.currency)?.startMonth ?? '')) {
@@ -132,8 +132,9 @@ function effectiveDebtPlans(ledger: Ledger, month: string) {
   return effective.values();
 }
 
-function transfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string) {
+function transfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string, today: string) {
   const transfers = new Map<string, bigint>();
+  const end = today < period.end ? today : period.end;
 
   for (const { movement, voided } of ledger.movements) {
     if (
@@ -141,7 +142,7 @@ function transfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string) 
       movement.kind === 'transfer' &&
       movement.date.startsWith(month) &&
       movement.date >= period.start &&
-      movement.date <= period.end
+      movement.date <= end
     ) {
       const previous = transfers.get(movement.destinationId) ?? 0n;
 
@@ -152,17 +153,17 @@ function transfersInPeriod(ledger: Ledger, period: BudgetPeriod, month: string) 
   return transfers;
 }
 
-function monthlyDebtPayments(ledger: Ledger, period: BudgetPeriod, month: string) {
-  const plans = [...effectiveDebtPlans(ledger, month)];
+function monthlyDebtPayments(ledger: Ledger, period: BudgetPeriod, month: string, today: string) {
+  const plans = [...effectiveDebtPlans(ledger, month)].filter((plan) => 'debts' in plan);
 
   if (!plans.length) {
     return [];
   }
 
-  const transfers = transfersInPeriod(ledger, period, month);
+  const transfers = transfersInPeriod(ledger, period, month, today);
 
   return plans.flatMap((plan) => {
-    const payments = forecastDebtPlan(plan).payments.get(month);
+    const payments = approvedDebtPayments(plan).get(month);
 
     return plan.debts.flatMap(({ accountId, accountName, profile }) => {
       const due = debtDueDate(month, profile.paymentDay);
@@ -174,12 +175,16 @@ function monthlyDebtPayments(ledger: Ledger, period: BudgetPeriod, month: string
   });
 }
 
-export function debtPaymentsForPeriod(ledger: Ledger, period: BudgetPeriod): z.infer<typeof debtPaymentLine>[] {
+export function debtPaymentsForPeriod(
+  ledger: Ledger,
+  period: BudgetPeriod,
+  today: string,
+): z.infer<typeof debtPaymentLine>[] {
   const rows = new Map<string, { accountName: string; currency: Currency; planned: bigint; paid: bigint }>();
   const months = [...new Set([period.start.slice(0, 7), period.end.slice(0, 7)])];
 
   for (const { accountId, planned, paid, ...account } of months.flatMap((month) =>
-    monthlyDebtPayments(ledger, period, month),
+    monthlyDebtPayments(ledger, period, month, today),
   )) {
     const previous = rows.get(accountId);
 
@@ -204,7 +209,7 @@ export function budgetViewForPeriod(ledger: Ledger, period: BudgetPeriod, today:
   return {
     period,
     budgets: budgetsForPeriod(ledger, period, today),
-    debtPayments: debtPaymentsForPeriod(ledger, period),
+    debtPayments: debtPaymentsForPeriod(ledger, period, today),
     goalContributions: goalContributionsForPeriod(ledger, period, today),
   };
 }

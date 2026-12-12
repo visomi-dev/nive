@@ -2,14 +2,11 @@ import { z } from 'zod';
 
 import {
   type accountInput,
-  accountProfile,
   accountRecord,
   currency,
-  isSavingsDestination,
   ledgerLabel,
   legacyAccount,
   positiveMinor,
-  type AccountProfile,
   type Currency,
 } from './accounts';
 import {
@@ -20,7 +17,7 @@ import {
   validBudgetPeriod,
   type BudgetPeriodKind,
 } from './budget-period';
-import { debtPlanSnapshot } from './debt-plan-schema';
+import { debtPlanRevision } from './debt-plan-schema';
 import { importReceipt, movementImportSource } from './import-evidence';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
@@ -190,7 +187,7 @@ const currentLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(2),
   accounts: z.array(accountRecord).max(100),
-  debtPlans: z.array(debtPlanSnapshot).optional(),
+  debtPlans: z.array(debtPlanRevision).optional(),
   valuations: z.array(accountValuation).optional(),
   goals: z.array(savingsGoal).optional(),
   goalContributionPlans: z.array(goalContributionPlan).optional(),
@@ -256,24 +253,6 @@ export function renameAccount(ledger: Ledger, id: string, name: string): Ledger 
 export function archiveAccount(ledger: Ledger, id: string, today?: string): Ledger {
   const { archivedOn = today, ...account } = ledgerAccount(ledger, id);
   const updated = { ...account, archived: true, ...(archivedOn && { archivedOn }) };
-
-  return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
-}
-
-export function setAccountProfile(ledger: Ledger, id: string, profile: AccountProfile | null): Ledger {
-  const account = ledgerAccount(ledger, id);
-
-  requireActiveAccount(account);
-
-  if (
-    !isSavingsDestination(profile) &&
-    (ledger.goals?.some((goal) => goal.accountId === id) || ledger.valuations?.some((value) => value.accountId === id))
-  ) {
-    throw new Error('savings_profile_in_use');
-  }
-
-  const { profile: _previous, ...base } = account;
-  const updated = profile === null ? base : { ...base, profile: accountProfile.parse(profile) };
 
   return { ...ledger, accounts: ledger.accounts.map((entry) => (entry.id === id ? updated : entry)) };
 }

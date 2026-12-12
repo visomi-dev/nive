@@ -3,6 +3,7 @@ import { expect, it } from 'vitest';
 import {
   addAccount,
   applyChangePlan,
+  applyFinanceOperation,
   budgetPeriodContaining,
   budgetViewForPeriod,
   changePlanDigest,
@@ -13,6 +14,7 @@ import {
   parseLedger,
   postMovement,
   proposeDebtPlan,
+  proposeDebtPlanCancellation,
   setAccountProfile,
   voidMovement,
   type AccountProfile,
@@ -94,6 +96,62 @@ it('rounds interest half up and caps interest-free MSI principal at recorded deb
   expect(startedEarlier.forecast.debts[0]).toMatchObject({ firstPaymentMinor: '302', estimatedInterestMinor: '1' });
 });
 
+it('reserves unpaid installments from the balance date and pays overdue principal in the first plan month', async () => {
+  const profile = {
+    ...card,
+    installments: [{ totalMinor: '10000', months: 2, firstDueMonth: '2026-01', installmentMinor: '5000' }],
+  };
+  const ledger = addAccount(emptyLedger(), id(1), {
+    name: 'Synthetic card',
+    currency: 'MXN',
+    openingMinor: '-10000',
+    profile,
+  });
+  const input = { ...terms, monthlyCapMinor: '10000' };
+  const { forecast, proposal } = await proposeDebtPlan(ledger, input, '2026-01-10');
+
+  expect(proposal?.snapshot.balanceDate).toBe('2026-01-10');
+  expect(forecast.debts[0]).toMatchObject({
+    firstPaymentMinor: '10000',
+    estimatedInterestMinor: '0',
+    estimatedPayoffDate: '2026-02-28',
+  });
+
+  await expect(proposeDebtPlan(ledger, { ...input, monthlyCapMinor: '9999' }, '2026-01-10')).resolves.toMatchObject({
+    forecast: { status: 'shortfall', shortfall: { requiredMinor: '10000' } },
+    proposal: null,
+  });
+
+  const afterDueDate = setAccountProfile(ledger, id(1), { ...profile, paymentDay: 5 });
+  const later = await proposeDebtPlan(afterDueDate, input, '2026-01-10');
+
+  expect(later.forecast.debts[0].estimatedInterestMinor).toBe('51');
+});
+
+it('prioritizes the smallest balance after minimums and due installments in a snowball', () => {
+  const zeroRate = { ...card, annualRateBps: 0 };
+  const minimumOnly = { ...zeroRate, minimumPaymentMinor: '900' };
+  const withInstallment = {
+    ...zeroRate,
+    minimumPaymentMinor: '800',
+    installments: [{ totalMinor: '200', months: 2, firstDueMonth: terms.startMonth, installmentMinor: '100' }],
+  };
+
+  for (const [profile, otherBalance, firstPayment] of [
+    [minimumOnly, '1000', '1100'],
+    [withInstallment, '350', '1000'],
+  ] as const) {
+    const { forecast } = forecastDebtPlan({
+      ...terms,
+      strategy: 'snowball',
+      monthlyCapMinor: '1200',
+      debts: [debt(1, otherBalance, zeroRate), debt(2, '1100', profile)],
+    });
+
+    expect(forecast.debts[1].firstPaymentMinor).toBe(firstPayment);
+  }
+});
+
 it('reports the first required payment shortfall and bounds the forecast', () => {
   const profile = {
     ...card,
@@ -119,6 +177,22 @@ it('reports the first required payment shortfall and bounds the forecast', () =>
   expect(forecastDebtPlan({ ...terms, debts: [debt(1, '600', fixed)], monthlyCapMinor: '1' }).forecast.status).toBe(
     'paid_off',
   );
+});
+
+it('reports a repeated interest-only balance as non-amortizing once pending installments cannot change it', () => {
+  const input = { ...terms, monthlyCapMinor: '200', debts: [debt(1, '10000'), debt(2, '10000')] };
+  const stuck = forecastDebtPlan(input);
+
+  expect(stuck.forecast.status).toBe('non_amortizing');
+  expect(stuck.payments.size).toBe(1);
+
+  const profile = {
+    ...card,
+    installments: [{ totalMinor: '200', months: 2, firstDueMonth: '2026-04', installmentMinor: '100' }],
+  };
+  const pending = forecastDebtPlan({ ...input, debts: [debt(1, '10200', profile), debt(2, '10000')] });
+
+  expect(pending.forecast).toMatchObject({ status: 'shortfall', shortfall: { month: '2026-04' } });
 });
 
 const registered = (profiles: AccountProfile[] = [card]) =>
@@ -198,20 +272,85 @@ it('revalidates the balance, terms, effective month and prior approvals, with an
   });
 });
 
+it('requires a reviewed prospective cancellation before repurposing an account used by an approved plan', async () => {
+  const ledger = registered();
+  const first = await planFor(ledger);
+  const newId = () => id(99);
+  const initialDigest = await changePlanDigest(first);
+  const approved = await applyChangePlan(ledger, first, initialDigest, newId, today);
+  const paid = transfer(approved.ledger, '2026-02-28');
+  const february = '2026-02-28';
+  const march = '2026-03-01';
+  const read = (data: typeof ledger, date: string) =>
+    budgetViewForPeriod(data, budgetPeriodContaining('monthly', date), date).debtPayments;
+  const savings = { kind: 'savings' } as const;
+  const change = { kind: 'set_account_profile', accountId: id(1), profile: savings } as const;
+
+  await expect(applyFinanceOperation(paid, change, newId, today)).rejects.toThrow('debt_profile_in_use');
+
+  expect(() => setAccountProfile(paid, id(1), null, february)).toThrow('debt_profile_in_use');
+  expect(() => setAccountProfile(paid, id(1), loan, february)).toThrow('debt_profile_in_use');
+  expect(setAccountProfile(paid, id(1), { ...card }, february)).toEqual(paid);
+
+  const replacement = await planFor(paid, { ...terms, startMonth: '2026-04' }, february, 1001);
+  const replacementDigest = await changePlanDigest(replacement);
+  const scheduled = await applyChangePlan(paid, replacement, replacementDigest, newId, february);
+  const cancellation = await proposeDebtPlanCancellation(
+    scheduled.ledger,
+    { currency: 'MXN', startMonth: '2026-03' },
+    february,
+  );
+  const plan: ChangePlan = { requestId: id(1002), operations: [{ kind: 'cancel_debt_plan', cancellation }] };
+  const digest = await changePlanDigest(plan);
+
+  expect(classifyFinanceChange(paid, plan.operations, february)).toBe('sensitive');
+
+  await expect(applyChangePlan(paid, plan, digest, newId, february)).rejects.toThrow('debt_plan_stale');
+
+  const cancelled = await applyChangePlan(scheduled.ledger, plan, digest, newId, february);
+  const saved = parseLedger(JSON.parse(JSON.stringify(cancelled.ledger)));
+
+  expect(() => setAccountProfile(saved, id(1), savings, february)).toThrow('debt_profile_in_use');
+  expect(read(saved, '2026-04-30')).toEqual([]);
+
+  await expect(applyChangePlan(saved, plan, digest, newId, march)).resolves.toEqual({
+    ledger: saved,
+    results: cancelled.results,
+  });
+
+  const repurposed = await applyFinanceOperation(saved, change, newId, march);
+  const deposit = postMovement(repurposed.ledger, id(2001), {
+    kind: 'transfer',
+    accountId: id(0),
+    destinationId: id(1),
+    date: march,
+    amountMinor: '100',
+    note: '',
+  });
+
+  expect(read(deposit, february)).toEqual(read(paid, february));
+  expect(read(deposit, february)[0]).toMatchObject({ plannedMinor: '600', paidMinor: '150' });
+  expect(read(deposit, march)).toEqual([]);
+});
+
 it('projects by due date and reads incoming transfers by booked date, including edits and voids', async () => {
   const ledger = registered();
   const first = await planFor(ledger);
   const firstDigest = await changePlanDigest(first);
   const approved = await applyChangePlan(ledger, first, firstDigest, () => id(99), today);
   const paid = transfer(approved.ledger, '2026-02-28');
-  const read = (data: typeof ledger, kind: 'weekly' | 'biweekly' | 'monthly', date: string) =>
-    budgetViewForPeriod(data, budgetPeriodContaining(kind, date), today);
+  const read = (data: typeof ledger, kind: 'weekly' | 'biweekly' | 'monthly', date: string, asOf = '2026-02-28') =>
+    budgetViewForPeriod(data, budgetPeriodContaining(kind, date), asOf);
 
   for (const kind of ['weekly', 'biweekly', 'monthly'] as const) {
+    expect(read(paid, kind, '2026-02-28', '2026-02-26')).toMatchObject({
+      debtPayments: [{ plannedMinor: '600', paidMinor: '0', remainingMinor: '600' }],
+    });
     expect(read(paid, kind, '2026-02-28')).toMatchObject({
       budgets: [],
       debtPayments: [{ plannedMinor: '600', paidMinor: '150', remainingMinor: '450' }],
     });
+    expect(read(paid, kind, '2026-02-28', '2026-03-31').debtPayments[0].paidMinor).toBe('150');
   }
 
   expect(read(approved.ledger, 'monthly', today).debtPayments).toEqual([]);

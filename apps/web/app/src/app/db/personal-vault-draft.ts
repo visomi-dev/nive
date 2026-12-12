@@ -1,3 +1,4 @@
+import { parseLedger } from '@nive/finance';
 import { VaultError, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 import type { DeviceCustody, PendingWrite, SyncReplica } from '@visomi-stack/web-frontend-db';
 import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
@@ -82,7 +83,8 @@ export class PersonalVaultDraft {
     prepare: (draft: Draft) => Promise<PendingWrite>,
   ): Promise<void> {
     const pin = await replica.requireWriter();
-    const write = await prepare(draft);
+    const text = JSON.stringify(parseLedger(JSON.parse(draft.text)));
+    const write = await prepare({ ...draft, text });
 
     await this.storage.enqueue(this.replicaId, write, pin, {
       current: this.lifetime.current,

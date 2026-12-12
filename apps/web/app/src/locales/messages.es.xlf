@@ -4326,6 +4326,10 @@
         <source>Keep a savings or investment account type for accounts with saved values or goals.</source>
         <target>Conserva el tipo de cuenta de ahorro o inversión en cuentas con valores o metas guardados.</target>
       </trans-unit>
+      <trans-unit id="personalDebtProfileInUse" datatype="html">
+        <source>Cancel the approved debt plan or replace it with one that leaves out this account. Try again when the change takes effect.</source>
+        <target>Cancela el plan de pago de deuda aprobado o reemplázalo por uno que excluya esta cuenta. Inténtalo de nuevo cuando el cambio entre en vigor.</target>
+      </trans-unit>
       <trans-unit id="personalGoalTransferInvalid" datatype="html">
         <source>Choose a goal for one of the transfer accounts in the transfer currency.</source>
         <target>Elige una meta de una de las cuentas de la transferencia y en la misma moneda.</target>

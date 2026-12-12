@@ -343,17 +343,26 @@ approval. If the forecast reports a shortfall, cannot amortize, or exceeds 600 m
 returns no plan to approve. Approval checks the current balances, terms and existing plans.
 An approved revision supersedes plans in that currency scheduled for its start month or later.
 
+Use `nive debt cancel --currency MXN --start-month YYYY-MM --plan-out cancellation.json`
+and `nive apply --plan cancellation.json` to end a plan prospectively. Over MCP, use
+`nive_propose_debt_plan_cancellation` and submit its plan to `nive_apply_plan`. Earlier
+months keep their approved rows. To change a debt profile used by a plan, wait until
+a cancellation or a replacement that excludes the account takes effect.
+
 Avalanche directs extra money to the highest-rate debt first. Snowball prioritizes the smallest
-modeled balance. Fixed-payment loans receive their fixed payment up to the amount due. Card
-installments due from the start month add to the required payment, and their scheduled unpaid
-principal earns zero estimated interest. The forecast assumes no new borrowing and estimates
-monthly interest from annual basis points divided by 12, rounding half up to minor units. The
-estimate creates zero movements. Recorded balances change when movements are recorded.
+balance after required payments and due installments. Fixed-payment loans receive their fixed
+payment up to the amount due. Unpaid card installments are determined from the balance snapshot
+date. Installments due before the plan starts are included in the first month's required payment.
+Their unpaid principal accrues zero estimated interest. The forecast assumes no new borrowing
+and estimates monthly interest from annual basis points divided by 12, rounding half up to
+minor units. The estimate creates zero movements. Recorded balances change when movements
+are recorded.
 
 The budget view shows planned payments in the periods containing their due dates, using the
-last day for shorter months. Paid amounts follow the recorded dates of non-voided transfers
-into debts in the effective plan. Earlier or later payments may appear in a different weekly
-or biweekly period from the planned payment. Record payments using the existing transfer editor.
+last day for shorter months. Paid amounts count non-voided transfers into debts in the effective
+plan through today or the end of the period, whichever comes first. Earlier or later payments
+may appear in a different weekly or biweekly period from the planned payment. Record payments
+using the existing transfer editor.
 
 ### Approved goal contributions
 

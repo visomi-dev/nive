@@ -165,9 +165,9 @@ it('binds both transfer endpoints and an opposite-leg link to MCP and terminal a
   expect(ledger().movements).toMatchObject([
     { movement: { kind: 'transfer', accountId, destinationId: cardId, date: row.date } },
   ]);
-  expect(budgetViewForPeriod(ledger(), budgetPeriodContaining('monthly', row.date), today).debtPayments).toMatchObject([
-    { accountId: cardId, paidMinor: '725', remainingMinor: '775' },
-  ]);
+  expect(
+    budgetViewForPeriod(ledger(), budgetPeriodContaining('monthly', row.date), row.date).debtPayments,
+  ).toMatchObject([{ accountId: cardId, paidMinor: '725', remainingMinor: '775' }]);
 });
 
 it('requires one valid MCP choice per repeated row and commits only after approval', async () => {

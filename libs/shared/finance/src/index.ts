@@ -1,4 +1,5 @@
 export * from './lib/ledger';
+export * from './lib/account-profile';
 export * from './lib/budget-period';
 export * from './lib/budgets';
 export * from './lib/debt-plan-schema';

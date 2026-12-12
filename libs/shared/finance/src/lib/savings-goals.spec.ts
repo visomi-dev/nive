@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { setAccountProfile } from './account-profile';
 import {
   addAccount,
   archiveAccount,
@@ -7,7 +8,6 @@ import {
   emptyLedger,
   parseLedger,
   postMovement,
-  setAccountProfile,
   summarize,
   voidMovement,
   type Ledger,

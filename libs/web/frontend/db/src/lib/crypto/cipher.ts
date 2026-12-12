@@ -4,6 +4,7 @@ import {
   dataAad,
   dataContextSchema,
   encodedBytes,
+  maxVaultPlaintextBytes,
   parseDataEnvelope,
   wrappedKeySchema,
   wrappingAad,
@@ -97,7 +98,7 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       throw new CryptoContractError('malformed');
     }
 
-    if (plaintext.length > 1_048_576) {
+    if (plaintext.length > maxVaultPlaintextBytes) {
       throw new CryptoContractError('quota-exceeded');
     }
 

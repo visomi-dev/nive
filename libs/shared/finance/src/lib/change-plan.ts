@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
+import { setAccountProfile } from './account-profile';
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
 import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
 import { applyGoalContributions, goalContributionReview } from './goal-contributions';
-import { debtPlanProposal } from './debt-plan-schema';
-import { applyDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
+import { debtPlanCancellation, debtPlanProposal } from './debt-plan-schema';
+import { applyDebtPlan, cancelDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
 import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
@@ -24,7 +25,6 @@ import {
   postMovement,
   renameAccount,
   setBudget,
-  setAccountProfile,
   voidMovement,
   type Ledger,
   type writeReference,
@@ -72,6 +72,7 @@ export const financeOperations = {
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
   approve_debt_plan: z.strictObject({ kind: z.literal('approve_debt_plan'), proposal: debtPlanProposal }),
+  cancel_debt_plan: z.strictObject({ kind: z.literal('cancel_debt_plan'), cancellation: debtPlanCancellation }),
   approve_goal_contributions: z.strictObject({
     kind: z.literal('approve_goal_contributions'),
     proposal: goalContributionProposal,
@@ -93,6 +94,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.set_budget,
   financeOperations.apply_carryover,
   financeOperations.approve_debt_plan,
+  financeOperations.cancel_debt_plan,
   financeOperations.approve_goal_contributions,
   financeOperations.create_shopping_list,
   financeOperations.update_shopping_list,
@@ -132,6 +134,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
   approve_debt_plan: 'Approve debt payoff',
+  cancel_debt_plan: 'Cancel debt payoff',
   approve_goal_contributions: 'Approve goal contributions',
   create_shopping_list: 'Create shopping list',
   update_shopping_list: 'Update shopping list',
@@ -160,6 +163,12 @@ export function changePlanListing(plan: ChangePlan): string[] {
       const { snapshot } = operation.proposal;
 
       return debtPlanReview(snapshot, forecastDebtPlan(snapshot).forecast);
+    }
+
+    if (operation.kind === 'cancel_debt_plan') {
+      const { currency, startMonth } = operation.cancellation;
+
+      return `Cancel ${currency} debt payoff from ${startMonth} onward. Earlier months stay as approved.`;
     }
 
     if (operation.kind === 'approve_goal_contributions') {
@@ -239,6 +248,7 @@ export function classifyFinanceChange(
     case 'void_transaction':
     case 'apply_carryover':
     case 'approve_debt_plan':
+    case 'cancel_debt_plan':
     case 'approve_goal_contributions':
       return 'sensitive';
     case 'edit_transaction':
@@ -304,7 +314,7 @@ export async function applyFinanceOperation(
       };
     case 'set_account_profile':
       return {
-        ledger: setAccountProfile(ledger, operation.accountId, operation.profile),
+        ledger: setAccountProfile(ledger, operation.accountId, operation.profile, today),
         reference: { accountId: operation.accountId },
       };
     case 'add_transaction': {
@@ -338,6 +348,7 @@ type PlanningKind =
   | 'set_budget'
   | 'apply_carryover'
   | 'approve_debt_plan'
+  | 'cancel_debt_plan'
   | 'approve_goal_contributions'
   | keyof typeof shoppingOperations;
 
@@ -378,6 +389,14 @@ async function applyPlanningOperation(
       return {
         ledger: updated,
         reference: { debtPlanCurrency: operation.proposal.snapshot.currency },
+      };
+    }
+    case 'cancel_debt_plan': {
+      const updated = await cancelDebtPlan(ledger, operation.cancellation, today);
+
+      return {
+        ledger: updated,
+        reference: { debtPlanCurrency: operation.cancellation.currency },
       };
     }
     case 'approve_goal_contributions': {

@@ -13,6 +13,7 @@ import {
   debtListing,
   debtPaymentLine,
   debtPlanInput,
+  debtPlanPeriod,
   goalContributionEstimate,
   goalContributionInput,
   goalContributionLine,
@@ -51,6 +52,7 @@ export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
   currencyDateSelection.extend({ query: z.literal('debts') }),
   debtPlanInput.extend({ query: z.literal('debt-plan') }),
+  debtPlanPeriod.extend({ query: z.literal('debt-plan-cancellation') }),
   currencyDateSelection.extend({ query: z.literal('goals') }),
   goalContributionInput.extend({ query: z.literal('goal-contributions') }),
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
@@ -100,6 +102,7 @@ export const financeData = z.union([
   z.strictObject({ transactions: z.array(publicTransaction) }),
   z.strictObject({ asOf: z.iso.date(), debts: z.array(debtListing) }),
   z.strictObject({ debtTerms: debtPlanInput, forecast: debtForecast, plan: changePlanSchema.nullable() }),
+  z.strictObject({ cancellation: debtPlanPeriod, plan: changePlanSchema }),
   z.strictObject({ asOf: z.iso.date(), goals: z.array(savingsGoalListing) }),
   z.strictObject({
     goalTerms: goalContributionInput,

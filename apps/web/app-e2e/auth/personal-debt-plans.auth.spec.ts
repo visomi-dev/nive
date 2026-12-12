@@ -5,7 +5,7 @@ import { budgetPeriodContaining, changePlanSchema, localCalendarDate, nextBudget
 import { z } from 'zod';
 
 import { expect, signup, test } from './support/fixtures';
-import { completeVaultPull, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime, runtimeProcess } from './support/runtime';
 
 const browserPin = '048261';
@@ -16,7 +16,7 @@ const loan = 'Synthetic loan';
 test.use({ actionTimeout: 15_000, timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone });
 
 test(
-  'approves a payoff plan and tracks a transfer in the budget',
+  'approves a payoff plan and counts a recorded transfer on its booking date',
   { tag: ['@runtime', '@personal'] },
   async ({ page, baseURL }) => {
     test.slow();
@@ -226,11 +226,23 @@ test(
 
       await expect(movements.getByRole('status')).toHaveText('Movement saved.');
 
-      await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 25.00', 'MXN 15.00']);
+      await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 0.00', 'MXN 40.00']);
 
       await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      await expect(connected.call('nive_list_transactions')).resolves.toMatchObject({
+        structuredContent: {
+          data: { transactions: [{ movement: { kind: 'transfer', date: next.start, amountMinor: '2500' } }] },
+        },
+      });
+
+      await setLedgerDay(page, next.start);
+
+      await expect(cardRow.locator('dd')).toHaveText(['MXN 40.00', 'MXN 25.00', 'MXN 15.00']);
+
+      await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
     } finally {
       try {
         await mcp?.close();

@@ -1,5 +1,6 @@
 import {
   debtPlanInput,
+  debtPlanPeriod,
   financeOperations,
   goalContributionInput,
   movementFilters,
@@ -75,6 +76,12 @@ const tools = new Map(
       debtPlanInput,
       true,
       (terms) => ({ kind: 'finance-read', read: { query: 'debt-plan', ...terms } }),
+    ),
+    nive_propose_debt_plan_cancellation: financeTool(
+      'Prepare a cancellation of approved debt payoff for a currency from a future startMonth (YYYY-MM) onward, including later scheduled revisions. Pass the returned plan to nive_apply_plan for human approval.',
+      debtPlanPeriod,
+      true,
+      (terms) => ({ kind: 'finance-read', read: { query: 'debt-plan-cancellation', ...terms } }),
     ),
     nive_list_goals: financeTool(
       'List savings goals and recorded tagged-transfer progress. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',

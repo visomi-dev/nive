@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 
+import { setAccountProfile } from './account-profile';
 import { budgetPeriodContaining } from './budget-period';
 import { budgetViewForPeriod } from './budgets';
 import {
@@ -17,7 +18,6 @@ import {
   emptyLedger,
   parseLedger,
   postMovement,
-  setAccountProfile,
   voidMovement,
   type Ledger,
 } from './ledger';

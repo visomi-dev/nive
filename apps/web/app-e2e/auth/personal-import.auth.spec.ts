@@ -14,7 +14,7 @@ import { z } from 'zod';
 
 import { expect, expireSession, passkeySignup, signup, test, virtualPasskey } from './support/fixtures';
 import { writeRuntimeCsv } from './support/import';
-import { completeVaultPull, publishLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime } from './support/runtime';
 
 const pin = '048261';
@@ -116,6 +116,8 @@ test(
       await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      await setLedgerDay(page, next.start);
 
       const accounts = await connected.call('nive_list_accounts');
       const { data } = z
@@ -267,13 +269,10 @@ test(
       });
 
       await expect(connected.call('nive_list_budgets', { month })).resolves.toMatchObject({
-        structuredContent: { data: { debtPayments: [{ accountId: cardId, paidMinor: '725', remainingMinor: '775' }] } },
+        structuredContent: { data: { debtPayments: [{ accountId: cardId, paidMinor: '0', remainingMinor: '1500' }] } },
       });
 
       const budgets = page.getByRole('region', { name: 'Budget plan' });
-
-      await budgets.getByRole('button', { name: 'Next period', exact: true }).click();
-
       const payment = budgets
         .getByRole('listitem')
         .filter({ has: page.getByRole('heading', { name: `Debt payment for ${card}` }) });
