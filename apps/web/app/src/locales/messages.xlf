@@ -2592,6 +2592,13 @@
           <context context-type="linenumber">559</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultPairingResumePin" datatype="html">
+        <source>We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/db/example-vault-pairing.ts</context>
+          <context context-type="linenumber">631</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultRecoveryEnabled" datatype="html">
         <source>Your recovery key is ready to use.</source>
         <context-group purpose="location">

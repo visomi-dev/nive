@@ -4382,6 +4382,10 @@
         <source>This PIN didn&apos;t unlock the vault. Check it and try again.</source>
         <target>Este PIN no desbloqueó la bóveda. Revísalo y vuelve a intentarlo.</target>
       </trans-unit>
+      <trans-unit id="vaultPairingResumePin" datatype="html">
+        <source>We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.</source>
+        <target>No pudimos verificar la clave local del intento anterior. Para continuar, ingresa el PIN que usaste en ese intento.</target>
+      </trans-unit>
       <trans-unit id="vaultOpenFailed" datatype="html">
         <source>Couldn’t open the vault. Try again.</source>
         <target>No pudimos abrir la bóveda. Vuelve a intentarlo.</target>
