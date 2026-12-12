@@ -123,8 +123,14 @@ beforeEach(() => {
   boundary.createServer.mockReturnValue(boundary.server);
   boundary.server.once.mockImplementation((name, callback) => boundary.events.set(name, callback));
   boundary.server.close.mockImplementation((callback) => callback());
-  vi.spyOn(process, 'once').mockImplementation((name, callback) => {
-    boundary.signals.set(String(name), callback as () => void);
+  const on = process.on.bind(process);
+
+  vi.spyOn(process, 'on').mockImplementation((name, callback) => {
+    if (name !== 'SIGINT' && name !== 'SIGTERM') {
+      return on(name, callback);
+    }
+
+    boundary.signals.set(name, callback as () => void);
 
     return process;
   });
@@ -485,9 +491,15 @@ describe('gateway executable ownership', () => {
   });
 
   it.each(['SIGTERM', 'SIGINT'])('drains and flushes exactly once on repeated %s', async (signal) => {
+    boundary.observability.shutdown.mockImplementationOnce(() => {
+      expect(process.off).not.toHaveBeenCalledWith(signal, boundary.signals.get(signal));
+      boundary.signals.get(signal)!();
+
+      return Promise.resolve(true);
+    });
+
     await start();
 
-    boundary.signals.get(signal)!();
     boundary.signals.get(signal)!();
 
     await vi.advanceTimersByTimeAsync(0);

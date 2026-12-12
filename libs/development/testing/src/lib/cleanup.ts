@@ -17,6 +17,7 @@ const resourceKinds = ['container', 'network', 'volume'] as const;
 
 type ResourceKind = (typeof resourceKinds)[number];
 type Engine = ReturnType<typeof testEngine>;
+type RunCommand = (args: string[]) => Promise<string>;
 type Report = (message: string) => void;
 
 type Inspection = {
@@ -42,14 +43,18 @@ type Resource = {
   environmentFile?: string;
 };
 
-async function command(engine: Engine, args: string[]): Promise<string> {
-  const { stdout } = await execute(engine, args, { timeout: 30_000, maxBuffer: 20 * 1024 * 1024 });
+async function command(engine: Engine, args: string[], signal?: AbortSignal): Promise<string> {
+  const { stdout } = await execute(engine, args, {
+    timeout: 30_000,
+    maxBuffer: 20 * 1024 * 1024,
+    ...(signal ? { signal, killSignal: 'SIGKILL' } : {}),
+  });
 
   return stdout.trim();
 }
 
-async function listResourceIds(engine: Engine, kind: ResourceKind, project?: string): Promise<string[]> {
-  const list = await command(engine, [
+async function listResourceIds(run: RunCommand, kind: ResourceKind, project?: string): Promise<string[]> {
+  const list = await run([
     kind,
     'ls',
     ...(kind === 'container' ? ['--all', '--no-trunc'] : []),
@@ -66,34 +71,34 @@ async function listResourceIds(engine: Engine, kind: ResourceKind, project?: str
   });
 }
 
-async function inspectResources(engine: Engine, kind: ResourceKind, ids: string[], project?: string) {
+async function inspectResources(run: RunCommand, kind: ResourceKind, ids: string[], project?: string) {
   if (!ids.length) {
     return [];
   }
 
-  const output = await command(engine, [kind, 'inspect', ...ids]);
+  const output = await run([kind, 'inspect', ...ids]);
   const inspected: Inspection[] = JSON.parse(output);
 
   return inspected.map((item) => inspectResource(kind, item, project)).filter((resource) => resource !== undefined);
 }
 
-async function listResources(engine: Engine, kind: ResourceKind, project?: string): Promise<Resource[]> {
-  const ids = await listResourceIds(engine, kind, project);
+async function listResources(run: RunCommand, kind: ResourceKind, project?: string): Promise<Resource[]> {
+  const ids = await listResourceIds(run, kind, project);
 
   try {
-    const resources = await inspectResources(engine, kind, ids, project);
+    const resources = await inspectResources(run, kind, ids, project);
 
     return resources;
   } catch (error) {
     // Another fixture can finish its teardown between list and inspect.
-    const current = await listResourceIds(engine, kind, project);
+    const current = await listResourceIds(run, kind, project);
     const remaining = ids.filter((id) => current.includes(id));
 
     if (remaining.length === ids.length) {
       throw error;
     }
 
-    return inspectResources(engine, kind, remaining, project);
+    return inspectResources(run, kind, remaining, project);
   }
 }
 
@@ -127,8 +132,8 @@ function inspectResource(kind: ResourceKind, item: Inspection, project?: string)
   };
 }
 
-async function resourcesByProject(engine: Engine, project?: string) {
-  const resources = await Promise.all(resourceKinds.map((kind) => listResources(engine, kind, project)));
+async function resourcesByProject(run: RunCommand, project?: string) {
+  const resources = await Promise.all(resourceKinds.map((kind) => listResources(run, kind, project)));
   const projects = new Map<string, Resource[]>();
 
   for (const resource of resources.flat()) {
@@ -178,7 +183,7 @@ function staleHours() {
   return Number.isFinite(hours) && hours > 0 ? hours : 6;
 }
 
-async function removeResources(engine: Engine, resources: Resource[], force: boolean, report?: Report) {
+async function removeResources(run: RunCommand, resources: Resource[], force: boolean, report?: Report) {
   const forceFlags = force ? ['--force'] : [];
   let complete = true;
 
@@ -192,7 +197,7 @@ async function removeResources(engine: Engine, resources: Resource[], force: boo
     const flags = kind === 'container' ? ['--volumes', ...forceFlags] : [];
 
     try {
-      await command(engine, [kind, 'rm', ...flags, ...ids]);
+      await run([kind, 'rm', ...flags, ...ids]);
 
       ids.forEach((id) => report?.(`Removed ${kind} ${id}`));
     } catch {
@@ -206,19 +211,12 @@ async function removeResources(engine: Engine, resources: Resource[], force: boo
 }
 
 async function removeLegacyImages(
-  engine: Engine,
+  run: RunCommand,
   shouldRemove: (project: string) => boolean,
   report?: Report,
   prefix = testProjectPrefix,
 ) {
-  const refs = await command(engine, [
-    'image',
-    'ls',
-    '--filter',
-    `reference=*${prefix}*`,
-    '--format',
-    '{{.Repository}}:{{.Tag}}',
-  ]);
+  const refs = await run(['image', 'ls', '--filter', `reference=*${prefix}*`, '--format', '{{.Repository}}:{{.Tag}}']);
   const owned = refs.split('\n').filter((ref) => {
     const project = legacyImage.exec(ref)?.[1];
 
@@ -229,7 +227,7 @@ async function removeLegacyImages(
     return;
   }
 
-  await command(engine, ['image', 'rm', ...owned]);
+  await run(['image', 'rm', ...owned]);
 
   owned.forEach((ref) => report?.(`Removed legacy image ${ref}`));
 }
@@ -245,11 +243,18 @@ async function pruneDanglingImages(engine: Engine, report?: Report) {
 export async function cleanupTestProject(owner: TestCompose) {
   validateTestCompose(owner);
   const engine = testEngine(owner.provider);
-  const projects = await resourcesByProject(engine, owner.project);
+  // Share one deadline across discovery and removal, including fallback after a stalled Compose down.
+  const signal = AbortSignal.timeout(20_000);
+  const run = (args: string[]) => {
+    signal.throwIfAborted();
 
-  await removeResources(engine, projects.get(owner.project) ?? [], true);
+    return command(engine, args, signal);
+  };
+  const projects = await resourcesByProject(run, owner.project);
 
-  await removeLegacyImages(engine, (project) => project === owner.project, undefined, owner.project);
+  await removeResources(run, projects.get(owner.project) ?? [], true);
+
+  await removeLegacyImages(run, (project) => project === owner.project, undefined, owner.project);
 }
 
 export async function pruneTestBuildImages(owner: TestCompose) {
@@ -272,6 +277,7 @@ export async function sweepTestFixtures({
   report,
 }: SweepOptions = {}): Promise<boolean> {
   const engine = testEngine(provider);
+  const run = (args: string[]) => command(engine, args);
   const cutoff = Date.now() - staleHours() * 60 * 60 * 1000;
   let complete = true;
   const attempt = async (action: () => Promise<void> | void) => {
@@ -283,7 +289,7 @@ export async function sweepTestFixtures({
   };
 
   await attempt(async () => {
-    const projects = await resourcesByProject(engine);
+    const projects = await resourcesByProject(run);
     const stale = new Map<string, Resource[]>();
 
     for (const [project, resources] of projects) {
@@ -301,11 +307,11 @@ export async function sweepTestFixtures({
       });
     }
 
-    await attempt(() => removeResources(engine, [...stale.values()].flat(), !manual || force, report));
+    await attempt(() => removeResources(run, [...stale.values()].flat(), !manual || force, report));
 
     if (manual || stale.size) {
       await attempt(() =>
-        removeLegacyImages(engine, (project) => stale.has(project) || (manual && !projects.has(project)), report),
+        removeLegacyImages(run, (project) => stale.has(project) || (manual && !projects.has(project)), report),
       );
     }
   });
