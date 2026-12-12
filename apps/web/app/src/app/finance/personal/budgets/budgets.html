@@ -27,8 +27,28 @@
   </p>
 
   @if (ledger(); as ledger) {
-    @if (rows().length) {
+    @if (rows().length || debtPayments().length) {
       <ul class="grid gap-3 sm:grid-cols-2" aria-label="Budget lines" i18n-aria-label="@@budgetLines">
+        @for (row of debtPayments(); track row.accountId) {
+          <li appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-2 wrap-anywhere">
+            <h3 appUI uiSize="sm">{{ debtPaymentTitle(row.accountName) }}</h3>
+
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+              <dt i18n="@@budgetPlanned">Planned</dt>
+
+              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt i18n="@@budgetDebtPaid">Paid</dt>
+
+              <dd class="text-end">{{ row.paidMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt class="font-medium" i18n="@@budgetDebtRemaining">Remaining</dt>
+
+              <dd class="text-end font-medium">{{ row.remainingMinor | ledgerMoney: row.currency }}</dd>
+            </dl>
+          </li>
+        }
+
         @for (row of rows(); track row.accountId + ':' + row.category) {
           <li appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-2 wrap-anywhere">
             <h3 appUI uiSize="sm">{{ row.category }}</h3>

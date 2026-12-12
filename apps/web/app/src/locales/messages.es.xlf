@@ -2702,6 +2702,14 @@
         <source>Planned</source>
         <target>Planeado</target>
       </trans-unit>
+      <trans-unit id="budgetDebtPaid" datatype="html">
+        <source>Paid</source>
+        <target>Pagado</target>
+      </trans-unit>
+      <trans-unit id="budgetDebtRemaining" datatype="html">
+        <source>Remaining</source>
+        <target>Pendiente</target>
+      </trans-unit>
       <trans-unit id="budgetCarryover" datatype="html">
         <source>Carryover</source>
         <target>Saldo trasladado</target>
@@ -2809,6 +2817,10 @@
       <trans-unit id="budgetMonthly" datatype="html">
         <source>Monthly</source>
         <target>Mensual</target>
+      </trans-unit>
+      <trans-unit id="budgetDebtPaymentTitle" datatype="html">
+        <source>Debt payment for <x id="account" equiv-text="accountName"/></source>
+        <target>Pago de deuda de <x id="account" equiv-text="accountName"/></target>
       </trans-unit>
       <trans-unit id="budgetPeriodStart" datatype="html">
         <source>Period start</source>

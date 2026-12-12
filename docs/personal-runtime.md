@@ -303,6 +303,34 @@ use `set_account_profile` in a reviewed change plan to replace the full profile 
 account. Use `profile: null` to clear it. Provide the full set of terms and MSI entries to keep
 when changing a card profile.
 
+### Approved debt payoff plans
+
+Use `nive debt list` or `nive_list_debts` to read active debts and the amount owed from
+recorded movements. Propose a monthly amount in one currency and choose a future start month.
+
+```sh
+nive debt propose --currency MXN --monthly-cap-minor 600000 --strategy avalanche --start-month YYYY-MM --plan-out debt-plan.json
+nive apply --plan debt-plan.json
+```
+
+Over MCP, call `nive_propose_debt_plan` with `currency`, `monthlyCapMinor`, `strategy` and
+`startMonth`. Review the forecast and send the returned `plan` to `nive_apply_plan` for human
+approval. If the forecast reports a shortfall, cannot amortize, or exceeds 600 months, it
+returns no plan to approve. Approval checks the current balances, terms and existing plans.
+An approved revision supersedes plans in that currency scheduled for its start month or later.
+
+Avalanche directs extra money to the highest-rate debt first. Snowball prioritizes the smallest
+modeled balance. Fixed-payment loans receive their fixed payment up to the amount due. Card
+installments due from the start month add to the required payment, and their scheduled unpaid
+principal earns zero estimated interest. The forecast assumes no new borrowing and estimates
+monthly interest from annual basis points divided by 12, rounding half up to minor units. The
+estimate creates zero movements. Recorded balances change when movements are recorded.
+
+The budget view shows planned payments in the periods containing their due dates, using the
+last day for shorter months. Paid amounts follow the recorded dates of non-voided transfers
+into debts in the effective plan. Earlier or later payments may appear in a different weekly
+or biweekly period from the planned payment. Record payments using the existing transfer editor.
+
 ### Budgets and shopping lists
 
 Each budget operation sets a planned amount for one period. Weekly periods run Monday

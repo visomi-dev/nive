@@ -20,6 +20,7 @@ import {
   budgetsForPeriod,
   categoryMovements,
   categorySpending,
+  debtPaymentsForPeriod,
   formatMoney,
   ledgerLabel,
   nextBudgetPeriod,
@@ -89,6 +90,11 @@ export class Budgets {
     const ledger = this.store.ledger();
 
     return ledger ? budgetsForPeriod(ledger, this.period(), this.today()) : [];
+  });
+  protected readonly debtPayments = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? debtPaymentsForPeriod(ledger, this.period()) : [];
   });
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
@@ -279,6 +285,10 @@ export class Budgets {
       case 'monthly':
         return $localize`:@@budgetMonthly:Monthly`;
     }
+  }
+
+  protected debtPaymentTitle(accountName: string): string {
+    return $localize`:@@budgetDebtPaymentTitle:Debt payment for ${accountName}:account:`;
   }
 
   private savedPeriodKind(): BudgetPeriod['kind'] {

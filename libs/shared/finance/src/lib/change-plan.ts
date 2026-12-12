@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
 import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
+import { debtPlanProposal } from './debt-plan-schema';
+import { applyDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
 import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
@@ -60,6 +62,7 @@ export const financeOperations = {
   void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
+  approve_debt_plan: z.strictObject({ kind: z.literal('approve_debt_plan'), proposal: debtPlanProposal }),
   ...shoppingOperations,
 };
 
@@ -74,6 +77,7 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.void_transaction,
   financeOperations.set_budget,
   financeOperations.apply_carryover,
+  financeOperations.approve_debt_plan,
   financeOperations.create_shopping_list,
   financeOperations.update_shopping_list,
   financeOperations.record_purchase,
@@ -109,6 +113,7 @@ const labels: Record<FinanceOperation['kind'], string> = {
   void_transaction: 'Void transaction',
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
+  approve_debt_plan: 'Approve debt payoff',
   create_shopping_list: 'Create shopping list',
   update_shopping_list: 'Update shopping list',
   record_purchase: 'Record purchase',
@@ -127,9 +132,15 @@ export function changePlanSummary({ operations }: ChangePlan): string {
 }
 
 export function changePlanListing(plan: ChangePlan): string[] {
-  return plan.operations.map((operation) => {
+  return plan.operations.flatMap((operation) => {
     if (operation.kind === 'apply_carryover') {
       return safeTerminalText(carryoverExplanation(operation.proposal));
+    }
+
+    if (operation.kind === 'approve_debt_plan') {
+      const { snapshot } = operation.proposal;
+
+      return debtPlanReview(snapshot, forecastDebtPlan(snapshot).forecast);
     }
 
     const { kind, ...details } = operation;
@@ -190,6 +201,7 @@ export function classifyFinanceChange(
     case 'set_account_profile':
     case 'void_transaction':
     case 'apply_carryover':
+    case 'approve_debt_plan':
       return 'sensitive';
     case 'edit_transaction': {
       const { accountId, destinationId, amountMinor, date } = operation.changes;
@@ -275,6 +287,14 @@ export async function applyFinanceOperation(
       return {
         ledger: applied,
         reference: { accountId: operation.proposal.accountId },
+      };
+    }
+    case 'approve_debt_plan': {
+      const updated = await applyDebtPlan(ledger, operation.proposal, today);
+
+      return {
+        ledger: updated,
+        reference: { debtPlanCurrency: operation.proposal.snapshot.currency },
       };
     }
     default:

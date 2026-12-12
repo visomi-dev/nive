@@ -19,6 +19,7 @@ import {
   validBudgetPeriod,
   type BudgetPeriodKind,
 } from './budget-period';
+import { debtPlanSnapshot } from './debt-plan-schema';
 
 export const personalLedgerObjectId = '8d1d93a7-0c32-4cea-9e21-729ba9e87cc1';
 
@@ -167,6 +168,7 @@ export const writeReference = z.union([
   z.strictObject({ accountId: z.uuid() }),
   z.strictObject({ movementId: z.uuid() }),
   z.strictObject({ listId: z.uuid() }),
+  z.strictObject({ debtPlanCurrency: currency }),
 ]);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
@@ -211,6 +213,7 @@ const currentLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(2),
   accounts: z.array(accountRecord).max(100),
+  debtPlans: z.array(debtPlanSnapshot).optional(),
 });
 
 export const ledgerSchema = z
@@ -226,12 +229,10 @@ export class LedgerUpgradeRequired extends Error {
 }
 
 export function parseLedger(input: unknown): Ledger {
-  if (input && typeof input === 'object' && 'version' in input) {
-    const { version } = input;
+  const version = input && typeof input === 'object' && 'version' in input ? input.version : undefined;
 
-    if (Number.isInteger(version) && version !== 1 && version !== 2) {
-      throw new LedgerUpgradeRequired();
-    }
+  if (Number.isInteger(version) && version !== 1 && version !== 2) {
+    throw new LedgerUpgradeRequired();
   }
 
   return ledgerSchema.parse(input);

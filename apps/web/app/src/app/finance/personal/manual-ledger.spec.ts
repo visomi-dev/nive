@@ -157,6 +157,8 @@ it('clears account entry fields, retains its selected currency, and announces an
   const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());
   const status = host.querySelector('[role="status"]');
 
+  expect(host.querySelector(`[id="${accountId}"]`)?.textContent).toContain('Synthetic account · MXN\u00a088.00');
+
   fill('personal-account-name', 'Synthetic dollars');
   fill('personal-account-currency', 'USD');
   fill('personal-account-opening', '24.50');
@@ -249,7 +251,9 @@ it('validates and reviews card terms and edits installment schedules without cha
     },
   });
 
-  expect(host.querySelector(`[id="${card.id}"]`)?.textContent).toContain('Amount owed');
+  expect(host.querySelector(`[id="${card.id}"]`)?.textContent).toContain(
+    'Synthetic card · Amount owed MXN\u00a0700.00',
+  );
 
   const row = host.querySelector(`[id="${card.id}"]`)!;
   const edit = `personal-edit-profile-${card.id}`;

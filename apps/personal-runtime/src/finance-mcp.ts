@@ -1,9 +1,9 @@
-import { financeOperations, movementFilters, period, type FinanceOperation } from '@nive/finance';
+import { debtPlanInput, financeOperations, movementFilters, period, type FinanceOperation } from '@nive/finance';
 import { z } from 'zod';
 
 import { applyPlanInput } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
-import { budgetSelection, shoppingSelection } from './finance-protocol';
+import { budgetSelection, debtSelection, shoppingSelection } from './finance-protocol';
 import type { VaultCommand } from './vault-protocol';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
@@ -43,6 +43,18 @@ const tools = new Map(
       false,
       ({ requestId, account }) => write(requestId, { kind: 'add_account', account }),
     ),
+    nive_list_debts: financeTool(
+      'List active debt accounts, their terms and recorded amounts owed. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',
+      debtSelection,
+      true,
+      (selection) => ({ kind: 'finance-read', read: { query: 'debts', ...selection } }),
+    ),
+    nive_propose_debt_plan: financeTool(
+      'Estimate payoff by avalanche (highest rate first) or snowball (smallest balance first). Use a future startMonth (YYYY-MM) and a monthlyCapMinor exact minor-unit string. Review the estimates and pass the returned plan to nive_apply_plan for human approval. An infeasible forecast returns no plan.',
+      debtPlanInput,
+      true,
+      (terms) => ({ kind: 'finance-read', read: { query: 'debt-plan', ...terms } }),
+    ),
     nive_list_transactions: financeTool(
       'List vault transactions, including void records. Filter by accountId, month, category or kind.',
       movementFilters,
@@ -81,7 +93,7 @@ const tools = new Map(
       () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),
     ),
     nive_list_budgets: financeTool(
-      'Read planned, spent, approved carryover and available amounts by account and category for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
+      'Read category budgets and approved debt payment progress for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
       budgetSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'budgets', ...selection } }),

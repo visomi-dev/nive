@@ -39,22 +39,24 @@ const debtTerms = {
   paymentDay: monthlyDay,
 };
 
+export const debtProfile = z.discriminatedUnion('subtype', [
+  z.strictObject({
+    ...debtTerms,
+    subtype: z.literal('credit_card'),
+    minimumPaymentMinor: z.union([z.literal('0'), positiveMinor]),
+    statementCutDay: monthlyDay,
+    installments: z.array(cardInstallment).optional(),
+  }),
+  z.strictObject({
+    ...debtTerms,
+    subtype: z.literal('fixed_loan'),
+    fixedPaymentMinor: positiveMinor,
+    termMonths: z.number().int().positive().optional(),
+  }),
+]);
+
 export const accountProfile = z.discriminatedUnion('kind', [
-  z.discriminatedUnion('subtype', [
-    z.strictObject({
-      ...debtTerms,
-      subtype: z.literal('credit_card'),
-      minimumPaymentMinor: z.union([z.literal('0'), positiveMinor]),
-      statementCutDay: monthlyDay,
-      installments: z.array(cardInstallment).optional(),
-    }),
-    z.strictObject({
-      ...debtTerms,
-      subtype: z.literal('fixed_loan'),
-      fixedPaymentMinor: positiveMinor,
-      termMonths: z.number().int().positive().optional(),
-    }),
-  ]),
+  debtProfile,
   z.strictObject({ kind: z.enum(['savings', 'investment']) }),
 ]);
 export type AccountProfile = z.infer<typeof accountProfile>;

@@ -3,7 +3,7 @@ import {
   applyBootstrap,
   applyChangePlan,
   budgetPeriodContaining,
-  budgetsForPeriod,
+  budgetViewForPeriod,
   carryoverExplanation,
   changePlanDigest,
   changePlanSummary,
@@ -12,10 +12,12 @@ import {
   hasImportEffects,
   importDigest,
   importReplayDigest,
+  listDebts,
   listMovements,
   localCalendarDate,
   previousFinanceWrite,
   proposeCarryovers,
+  proposeDebtPlan,
   recordImportReplay,
   shoppingListsView,
   shoppingSuggestions,
@@ -238,6 +240,9 @@ export class VaultLedger {
           },
         });
       }
+      case 'debts':
+      case 'debt-plan':
+        return this.queryDebt(ledger, query);
       case 'transactions':
         return financeReply.parse({
           status: 'ok',
@@ -252,7 +257,7 @@ export class VaultLedger {
 
         return financeReply.parse({
           status: 'ok',
-          data: { period, budgets: budgetsForPeriod(ledger, period, today) },
+          data: budgetViewForPeriod(ledger, period, today),
         });
       }
       case 'carryovers': {
@@ -446,6 +451,24 @@ export class VaultLedger {
     } finally {
       plaintext.fill(0);
     }
+  }
+
+  private async queryDebt(ledger: Ledger, query: Extract<FinanceQuery, { query: 'debts' | 'debt-plan' }>) {
+    const today = localCalendarDate();
+
+    if (query.query === 'debts') {
+      const asOf = query.asOf ?? today;
+
+      return financeReply.parse({ status: 'ok', data: { asOf, debts: listDebts(ledger, asOf, query.currency) } });
+    }
+
+    const { query: _kind, ...debtTerms } = query;
+    const { forecast, proposal } = await proposeDebtPlan(ledger, debtTerms, today);
+    const plan = proposal
+      ? { requestId: crypto.randomUUID(), operations: [{ kind: 'approve_debt_plan', proposal }] }
+      : null;
+
+    return financeReply.parse({ status: 'ok', data: { debtTerms, forecast, plan } });
   }
 
   private async readPersonalSnapshot(): Promise<ImportSnapshot> {
