@@ -23,6 +23,12 @@ export const financeErrors = new Map([
   ['account_missing', 'Invalid accountId. List accounts and use an existing account ID.'],
   ['account_currency_mismatch', 'Invalid accountId. Choose an account with the original currency.'],
   ['transfer_invalid', 'Invalid destinationId. Choose a different account with the source currency.'],
+  ['savings_account_required', 'Choose an active savings or investment account.'],
+  ['savings_profile_in_use', 'Keep a savings or investment profile on an account with valuations or goals.'],
+  ['goal_currency_mismatch', 'Use the destination account currency for the goal.'],
+  ['goal_date_invalid', 'Choose a target date on or after the start date.'],
+  ['goal_duplicate', 'This goalId is already in use. Choose a new UUID.'],
+  ['goal_transfer_invalid', 'Choose a goal for one of the transfer accounts in the transfer currency.'],
   ['movement_missing', 'Invalid movementId. List transactions and use an existing movement ID.'],
   ['movement_voided', 'The movement is void. Choose an active movement.'],
   [

@@ -46,9 +46,32 @@ export function formatAccounts(data: Extract<FinanceData, { accounts: unknown }>
       .flatMap((entry) => [
         `${entry.id} · ${safeTerminalText(entry.name)}${entry.archived ? ' (archived)' : ''} · ${entry.currency} ${formatMoney(entry.balanceMinor, entry.currency)}`,
         ...(entry.profile ? formatAccountProfile(entry.profile, entry.currency) : []),
+        ...formatSavings(entry),
       ])
       .join('\n') || 'No accounts.'
   );
+}
+
+function formatSavings({
+  savings,
+  currency,
+}: Extract<FinanceData, { accounts: unknown }>['accounts'][number]): string[] {
+  if (!savings) {
+    return [];
+  }
+
+  const money = (minor: string) => `${currency} ${formatMoney(minor, currency)}`;
+  const latest = savings.valuations.at(-1);
+  const result = savings.latestReturn;
+
+  return [
+    ...(latest ? [`  Latest value ${money(latest.valueMinor)} · ${latest.date}`] : []),
+    ...(result ? [`  Return ${money(result.returnMinor)} · ${result.fromDate} to ${result.throughDate}`] : []),
+    ...savings.goals.map(
+      (goal) =>
+        `  Goal ${safeTerminalText(goal.name)} · ${goal.id} · ${money(goal.progressMinor)} of ${money(goal.targetMinor)} · Due ${goal.targetDate}`,
+    ),
+  ];
 }
 
 export function formatBudget(data: Extract<FinanceData, { budgets: unknown }>): string {
@@ -73,4 +96,29 @@ export function formatBudget(data: Extract<FinanceData, { budgets: unknown }>): 
     }),
     ...(data.budgets.length || data.debtPayments.length ? [] : ['No budgets.']),
   ].join('\n');
+}
+
+export function formatTransactions(data: Extract<FinanceData, { transactions: unknown }>): string {
+  return (
+    data.transactions
+      .map(({ id, movement, category, voided }) => {
+        const account =
+          movement.kind === 'transfer' ? `${movement.accountId} → ${movement.destinationId}` : movement.accountId;
+
+        return [
+          movement.date,
+          movement.kind,
+          `${movement.amountMinor} minor units`,
+          account,
+          id,
+          movement.kind === 'transfer' && movement.goalId && `Goal ${movement.goalId}`,
+          category && safeTerminalText(category),
+          safeTerminalText(movement.note),
+          voided && 'void',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      })
+      .join('\n') || 'No transactions.'
+  );
 }

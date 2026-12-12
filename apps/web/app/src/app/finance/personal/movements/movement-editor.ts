@@ -36,6 +36,7 @@ type MovementDraft = {
   kind: MovementInput['kind'];
   accountId: string;
   destinationId: string;
+  goalId: string;
   amount: string;
   date: string;
   category: string;
@@ -75,9 +76,9 @@ export class MovementEditor {
     () => this.ledger()?.accounts.find(({ id }) => id === this.original()?.movement.accountId)?.currency,
   );
   private readonly hasEntry = computed(() => {
-    const { amount, category, note } = this.draft();
+    const { amount, category, note, goalId } = this.draft();
 
-    return Boolean(amount || category || note);
+    return Boolean(amount || category || note || goalId);
   });
 
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('editorHeading');
@@ -86,6 +87,7 @@ export class MovementEditor {
   protected readonly amountError = signal('');
   protected readonly sourceError = signal('');
   protected readonly destinationError = signal('');
+  protected readonly goalError = signal('');
   protected readonly categoryError = signal('');
   protected readonly dateError = signal('');
 
@@ -130,6 +132,20 @@ export class MovementEditor {
       ) ?? []
     );
   });
+  protected readonly goals = computed(() => {
+    const { accountId, destinationId } = this.draft();
+    const source = this.source();
+
+    return (this.ledger()?.goals ?? []).filter(
+      (goal) =>
+        goal.currency === source?.currency && (goal.accountId === accountId || goal.accountId === destinationId),
+    );
+  });
+  protected readonly unavailableGoal = computed(() => {
+    const { goalId } = this.draft();
+
+    return Boolean(goalId && this.goals().every(({ id }) => id !== goalId));
+  });
 
   protected readonly movementName = movementName;
 
@@ -155,12 +171,19 @@ export class MovementEditor {
     const movement = this.validate(draft);
     const category = draft.category.trim();
     const validCategory = !category || ledgerLabel.safeParse(category).success;
+    const validGoal = !this.transfer() || !this.unavailableGoal();
 
     this.categoryError.set(
       validCategory ? '' : $localize`:@@personalCategoryInvalid:Enter a category of up to 80 characters.`,
     );
 
-    if (!movement || !validCategory) {
+    this.goalError.set(
+      validGoal
+        ? ''
+        : $localize`:@@personalGoalTransferInvalid:Choose a goal for one of the transfer accounts in the transfer currency.`,
+    );
+
+    if (!movement || !validCategory || !validGoal) {
       return;
     }
 
@@ -208,6 +231,7 @@ export class MovementEditor {
       ...draft,
       accountId: source?.id ?? '',
       destinationId: transfer ? (destination?.id ?? '') : '',
+      goalId: '',
       amount: '',
       category: '',
       note: '',
@@ -234,6 +258,7 @@ export class MovementEditor {
         kind: 'expense',
         accountId: '',
         destinationId: '',
+        goalId: '',
         amount: '',
         date: localDate(),
         category: '',
@@ -247,6 +272,7 @@ export class MovementEditor {
       kind: movement.kind,
       accountId: movement.accountId,
       destinationId: movement.kind === 'transfer' ? movement.destinationId : '',
+      goalId: movement.kind === 'transfer' ? (movement.goalId ?? '') : '',
       amount: formatMoney(movement.amountMinor, code),
       date: movement.date,
       category: category ?? '',
@@ -288,7 +314,7 @@ export class MovementEditor {
       amountMinor,
       date: draft.date,
       note: draft.note,
-      ...(this.transfer() ? { destinationId: draft.destinationId } : {}),
+      ...(this.transfer() && { destinationId: draft.destinationId, ...(draft.goalId && { goalId: draft.goalId }) }),
     });
 
     this.dateError.set(movement.success ? '' : $localize`:@@personalInvalidDate:Enter a valid date.`);
@@ -313,6 +339,9 @@ export class MovementEditor {
       ...(next.kind === 'transfer' &&
         movement.kind === 'transfer' &&
         next.destinationId !== movement.destinationId && { destinationId: next.destinationId }),
+      ...(next.kind === 'transfer' &&
+        movement.kind === 'transfer' &&
+        next.goalId !== movement.goalId && { goalId: next.goalId ?? null }),
       ...(category !== (original.category ?? '') && { category: category || null }),
     };
   }

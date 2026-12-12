@@ -5,6 +5,7 @@ import {
   accountProfile,
   accountRecord,
   currency,
+  isSavingsDestination,
   ledgerLabel,
   legacyAccount,
   positiveMinor,
@@ -21,6 +22,7 @@ import {
 } from './budget-period';
 import { debtPlanSnapshot } from './debt-plan-schema';
 import { importReceipt, movementImportSource } from './import-evidence';
+import { accountValuation, savingsGoal } from './savings-goal-schema';
 
 export {
   fileImportIdentity,
@@ -45,6 +47,7 @@ export {
   accountRecord,
   currency,
   formatMoney,
+  isSavingsDestination,
   ledgerLabel,
   parseMoney,
   positiveMinor,
@@ -62,9 +65,13 @@ const movementFields = {
   note: movementNote,
 };
 
+const transactionInput = z.strictObject({ ...movementFields, kind: z.enum(['income', 'expense']) });
+const legacyTransfer = z.strictObject({ ...movementFields, kind: z.literal('transfer'), destinationId: z.uuid() });
+const legacyMovement = z.discriminatedUnion('kind', [transactionInput, legacyTransfer]);
+
 export const movementInput = z.discriminatedUnion('kind', [
-  z.strictObject({ ...movementFields, kind: z.enum(['income', 'expense']) }),
-  z.strictObject({ ...movementFields, kind: z.literal('transfer'), destinationId: z.uuid() }),
+  transactionInput,
+  legacyTransfer.extend({ goalId: z.uuid().optional() }),
 ]);
 export type MovementInput = z.infer<typeof movementInput>;
 
@@ -82,6 +89,10 @@ export const movementRecord = z.strictObject({
   voided: z.boolean().optional(),
   revision: z.number().int().positive().optional(),
   revisions: z.array(movementRevision).optional(),
+});
+const legacyMovementRecord = movementRecord.extend({
+  movement: legacyMovement,
+  revisions: z.array(movementRevision.extend({ movement: legacyMovement })).optional(),
 });
 
 export const budgetLine = z
@@ -124,12 +135,14 @@ export const budgetPeriodLine = budgetAmounts.extend({
   outgoing: carryoverProposal.optional(),
 });
 
-export const writeReference = z.union([
+const legacyWriteReference = z.union([
   z.strictObject({ accountId: z.uuid() }),
   z.strictObject({ movementId: z.uuid() }),
   z.strictObject({ listId: z.uuid() }),
   z.strictObject({ debtPlanCurrency: currency }),
 ]);
+
+export const writeReference = z.union([...legacyWriteReference.options, z.strictObject({ goalId: z.uuid() })]);
 const writeReceipt = z.strictObject({
   requestId: z.uuid(),
   digest: z.hash('sha256'),
@@ -168,12 +181,16 @@ const legacyLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(1),
   accounts: z.array(legacyAccount).max(100),
+  movements: z.array(legacyMovementRecord).max(1000),
+  history: z.array(writeReceipt.extend({ results: z.array(legacyWriteReference) })).optional(),
 });
 const currentLedger = z.strictObject({
   ...ledgerFields,
   version: z.literal(2),
   accounts: z.array(accountRecord).max(100),
   debtPlans: z.array(debtPlanSnapshot).optional(),
+  valuations: z.array(accountValuation).optional(),
+  goals: z.array(savingsGoal).optional(),
 });
 
 export const ledgerSchema = z
@@ -245,6 +262,13 @@ export function setAccountProfile(ledger: Ledger, id: string, profile: AccountPr
 
   requireActiveAccount(account);
 
+  if (
+    !isSavingsDestination(profile) &&
+    (ledger.goals?.some((goal) => goal.accountId === id) || ledger.valuations?.some((value) => value.accountId === id))
+  ) {
+    throw new Error('savings_profile_in_use');
+  }
+
   const { profile: _previous, ...base } = account;
   const updated = profile === null ? base : { ...base, profile: accountProfile.parse(profile) };
 
@@ -271,6 +295,14 @@ export function validateMovement(ledger: Ledger, input: MovementInput, previous?
     }
 
     requireActiveAccount(destination, previous?.kind === 'transfer' ? previous.destinationId : undefined);
+
+    if (movement.goalId) {
+      const goal = ledger.goals?.find(({ id }) => id === movement.goalId);
+
+      if (goal?.currency !== source.currency || ![source.id, destination.id].includes(goal.accountId)) {
+        throw new Error('goal_transfer_invalid');
+      }
+    }
   }
 
   return movement;
@@ -310,6 +342,7 @@ export const movementChanges = z
     date: z.iso.date().optional(),
     accountId: z.uuid().optional(),
     destinationId: z.uuid().optional(),
+    goalId: z.uuid().nullable().optional(),
     note: movementNote.optional(),
     category: ledgerLabel.nullable().optional(),
   })
@@ -337,7 +370,7 @@ function reviseMovement(ledger: Ledger, id: string, changes: Partial<z.infer<typ
 export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof movementChanges>): Ledger {
   const { movement, category: previousCategory } = ledgerMovement(ledger, id);
   const changes = movementChanges.parse(input);
-  const { accountId, amountMinor, date, note, destinationId, category } = changes;
+  const { accountId, amountMinor, date, note, destinationId, goalId, category } = changes;
   const updated = {
     ...movement,
     accountId: accountId ?? movement.accountId,
@@ -346,12 +379,19 @@ export function editMovement(ledger: Ledger, id: string, input: z.infer<typeof m
     note: note ?? movement.note,
   };
 
-  if (movement.kind !== 'transfer' && destinationId !== undefined) {
+  if (movement.kind !== 'transfer' && (destinationId !== undefined || goalId !== undefined)) {
     throw new Error('transfer_invalid');
   }
 
-  const corrected =
-    updated.kind === 'transfer' ? { ...updated, destinationId: destinationId ?? updated.destinationId } : updated;
+  let corrected: MovementInput = updated;
+
+  if (updated.kind === 'transfer') {
+    const { goalId: previousGoal, ...transfer } = updated;
+    const goal = goalId === undefined ? previousGoal : goalId;
+
+    corrected = { ...transfer, destinationId: destinationId ?? transfer.destinationId, ...(goal && { goalId: goal }) };
+  }
+
   const next = validateMovement(ledger, corrected, movement);
 
   if (ledgerAccount(ledger, next.accountId).currency !== ledgerAccount(ledger, movement.accountId).currency) {

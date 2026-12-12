@@ -14,7 +14,7 @@ import {
 } from '@nive/finance';
 import { z } from 'zod';
 
-import { formatAccounts, formatBudget, formatDebts } from './finance-cli-views';
+import { formatAccounts, formatBudget, formatDebts, formatTransactions } from './finance-cli-views';
 import { financeFailure, financeInput, InvalidFinanceInput } from './finance-errors';
 import {
   financePlan,
@@ -35,11 +35,13 @@ const commands = {
   'accounts add': ['name', 'currency', 'opening-minor'],
   'accounts rename': ['account', 'name'],
   'accounts archive': ['account', 'plan-out'],
+  'accounts record-valuation': ['account', 'date', 'value-minor', 'plan-out'],
+  'accounts add-goal': ['account', 'name', 'currency', 'target-minor', 'target-date', 'start-date', 'plan-out'],
   'debt list': ['currency', 'as-of'],
   'debt propose': ['currency', 'monthly-cap-minor', 'strategy', 'start-month', 'plan-out'],
   'tx list': ['account', 'month', 'category', 'kind'],
-  'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'note', 'category'],
-  'tx edit': ['id', 'account', 'amount-minor', 'date', 'destination', 'note', 'plan-out'],
+  'tx add': ['account', 'amount-minor', 'date', 'kind', 'destination', 'goal', 'note', 'category'],
+  'tx edit': ['id', 'account', 'amount-minor', 'date', 'destination', 'goal', 'clear-goal', 'note', 'plan-out'],
   'tx void': ['id', 'plan-out'],
   'tx categorize': ['id', 'category', 'clear'],
   'budget list': ['month', 'period-kind', 'date'],
@@ -66,13 +68,13 @@ const knownOptions = new Set<string>([...Object.values(commands).flat(), 'reques
 
 export const financeCommands = new Set(['accounts', 'debt', 'tx', 'budget', 'shopping', 'summary', 'import', 'apply']);
 export const financeUsage =
-  'Use nive accounts [list|add|rename|archive], debt [list|propose], tx [list|add|edit|void|categorize], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
+  'Use nive accounts [list|add|rename|archive|record-valuation|add-goal], debt [list|propose], tx [list|add|edit|void|categorize], budget [list|set|carryover], shopping [list|create|edit|purchase], summary [--month YYYY-MM | --today], import --batch <file.json>, or apply --plan <file.json>.';
 
 function parseOptions(args: string[], allowed: string[], multiple: string[]) {
   const options: Record<string, { type: 'boolean' | 'string'; multiple?: boolean }> = {};
 
   for (const key of allowed) {
-    if (key === 'json' || key === 'clear' || key === 'today') {
+    if (key === 'json' || key === 'clear' || key === 'clear-goal' || key === 'today') {
       options[key] = { type: 'boolean' };
     } else {
       options[key] = { type: 'string', multiple: multiple.includes(key) };
@@ -211,12 +213,6 @@ function parseWritePlan(command: string, option: StringOption, values: Options, 
 
 function writeOperation(command: string, option: StringOption, values: Options) {
   const accountId = option('account');
-  const movementId = option('id');
-  const date = option('date');
-  const amountMinor = option('amount-minor');
-  const destinationId = option('destination');
-  const category = option('category');
-  const note = option('note');
 
   switch (command) {
     case 'accounts add':
@@ -228,6 +224,41 @@ function writeOperation(command: string, option: StringOption, values: Options) 
       return { kind: 'rename_account', accountId, name: option('name') };
     case 'accounts archive':
       return { kind: 'archive_account', accountId };
+    case 'accounts record-valuation':
+      return {
+        kind: 'record_valuation',
+        valuation: { accountId, date: option('date'), valueMinor: option('value-minor') },
+      };
+    case 'accounts add-goal':
+      return {
+        kind: 'add_goal',
+        goal: {
+          accountId,
+          name: option('name'),
+          currency: option('currency'),
+          targetMinor: option('target-minor'),
+          targetDate: option('target-date'),
+          startDate: option('start-date'),
+        },
+      };
+    default:
+      return command.startsWith('tx ')
+        ? transactionWriteOperation(command, option, values)
+        : shoppingWriteOperation(command, option, values['item']);
+  }
+}
+
+function transactionWriteOperation(command: string, option: StringOption, values: Options) {
+  const accountId = option('account');
+  const movementId = option('id');
+  const date = option('date');
+  const amountMinor = option('amount-minor');
+  const destinationId = option('destination');
+  const goalId = option('goal');
+  const category = option('category');
+  const note = option('note');
+
+  switch (command) {
     case 'tx add':
       return {
         kind: 'add_transaction',
@@ -239,13 +270,18 @@ function writeOperation(command: string, option: StringOption, values: Options) 
           date,
           note: note ?? '',
           ...(destinationId !== undefined && { destinationId }),
+          ...(goalId !== undefined && { goalId }),
         },
       };
     case 'tx edit':
+      if (values['clear-goal'] && goalId !== undefined) {
+        throw new InvalidFinanceInput('goal');
+      }
+
       return {
         kind: 'edit_transaction',
         movementId,
-        changes: { accountId, amountMinor, date, destinationId, note },
+        changes: { accountId, amountMinor, date, destinationId, goalId: values['clear-goal'] ? null : goalId, note },
       };
     case 'tx void':
       return { kind: 'void_transaction', movementId };
@@ -256,7 +292,7 @@ function writeOperation(command: string, option: StringOption, values: Options) 
 
       return { kind: 'categorize_transaction', movementId, category: values['clear'] ? null : category };
     default:
-      return shoppingWriteOperation(command, option, values['item']);
+      throw new InvalidFinanceInput('command');
   }
 }
 
@@ -374,27 +410,7 @@ function formatFinanceData(data: z.infer<typeof financeData>): string {
   }
 
   if ('transactions' in data) {
-    return (
-      data.transactions
-        .map(({ id, movement, category, voided }) => {
-          const account =
-            movement.kind === 'transfer' ? `${movement.accountId} → ${movement.destinationId}` : movement.accountId;
-
-          return [
-            movement.date,
-            movement.kind,
-            `${movement.amountMinor} minor units`,
-            account,
-            id,
-            category && safeTerminalText(category),
-            safeTerminalText(movement.note),
-            voided && 'void',
-          ]
-            .filter(Boolean)
-            .join(' · ');
-        })
-        .join('\n') || 'No transactions.'
-    );
+    return formatTransactions(data);
   }
 
   if ('budgets' in data) {

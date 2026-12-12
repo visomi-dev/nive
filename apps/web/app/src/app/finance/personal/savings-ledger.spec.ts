@@ -1,0 +1,128 @@
+import { addSavingsGoal, setAccountProfile } from '@nive/finance';
+
+import { Accounts } from './accounts/accounts';
+import { localDate } from './ledger-view';
+import { accountId, savingsId, setup } from './manual-ledger.fixture';
+import { Movements } from './movements/movements';
+
+it('reviews dated values and goals next to their destination account', async () => {
+  const { fixture, host, button, fill, submit, ledger, dialog, value, update } = setup(Accounts, localDate());
+  const prefix = `personal-savings-${savingsId}`;
+
+  ledger.update((current) => setAccountProfile(current, savingsId, { kind: 'investment' }));
+
+  await fixture.whenStable();
+
+  const savings = host.querySelector(`[id="${savingsId}"]`)!;
+  const modal = savings.querySelector<HTMLDialogElement>('dialog')!;
+
+  modal.showModal = () => modal.setAttribute('open', '');
+  modal.close = () => {
+    modal.removeAttribute('open');
+    modal.dispatchEvent(new Event('close'));
+  };
+
+  fill(`${prefix}-value`, '120.00');
+  fill(`${prefix}-value-date`, '2026-10-31');
+  submit(`${prefix}-value`);
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('Synthetic savings');
+  button('Cancel', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(update).not.toHaveBeenCalled();
+  expect(value(`${prefix}-value`)).toBe('120.00');
+  submit(`${prefix}-value`);
+
+  await fixture.whenStable();
+
+  button('Save account value', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().valuations).toEqual([{ accountId: savingsId, date: '2026-10-31', valueMinor: '12000' }]);
+  expect(savings.textContent).toContain('Latest value MXN\u00a0120.00');
+  expect(savings.textContent).toContain('establishes the return baseline');
+
+  fill(`${prefix}-goal-name`, 'Synthetic reserve');
+  fill(`${prefix}-goal-amount`, '150.00');
+  fill(`${prefix}-goal-start`, '2026-10-01');
+  fill(`${prefix}-goal-date`, '2026-12-31');
+  submit(`${prefix}-goal-name`);
+
+  await fixture.whenStable();
+
+  expect(dialog()?.textContent).toContain('Synthetic reserve');
+  button('Create goal', dialog()!).click();
+
+  await fixture.whenStable();
+
+  expect(ledger().goals).toMatchObject([{ name: 'Synthetic reserve', accountId: savingsId, targetMinor: '15000' }]);
+  expect(savings.textContent).toContain('MXN\u00a00.00 of MXN\u00a0150.00');
+  expect(ledger().movements).toHaveLength(1);
+});
+
+it('offers goals for the selected transfer accounts and can clear goal attribution during an edit', async () => {
+  const date = localDate();
+  const { fixture, host, button, fill, submit, ledger, value } = setup(Movements, date);
+  const goal = {
+    name: 'Synthetic goal',
+    accountId: savingsId,
+    currency: 'MXN' as const,
+    startDate: date,
+    targetDate: date,
+    targetMinor: '2000',
+  };
+  const goalId = crypto.randomUUID();
+  const secondGoalId = crypto.randomUUID();
+
+  ledger.update((current) => {
+    const profile = setAccountProfile(current, savingsId, { kind: 'savings' });
+
+    return addSavingsGoal(addSavingsGoal(profile, goalId, goal), secondGoalId, { ...goal, name: 'Synthetic reserve' });
+  });
+
+  fill('personal-add-kind', 'transfer');
+  fill('personal-add-account', accountId);
+
+  await fixture.whenStable();
+
+  fill('personal-add-destination', savingsId);
+
+  await fixture.whenStable();
+
+  expect([...host.querySelectorAll('#personal-add-goal option')].map((option) => option.textContent?.trim())).toEqual([
+    'No goal',
+    'Synthetic goal',
+    'Synthetic reserve',
+  ]);
+
+  fill('personal-add-goal', goalId);
+  fill('personal-add-amount', '5');
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  const transfer = ledger().movements.at(-1)!;
+
+  expect(transfer.movement).toMatchObject({ goalId, destinationId: savingsId, amountMinor: '500' });
+  expect(value('personal-add-goal')).toBe('');
+  const row = host.querySelector(`[id="${transfer.id}"]`)!;
+
+  expect(row.textContent).toContain('Savings goal · Synthetic goal');
+  button('Edit', row).click();
+
+  await fixture.whenStable();
+
+  expect(value('personal-edit-goal')).toBe(goalId);
+  fill('personal-edit-goal', '');
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  expect(ledger().movements.at(-1)?.movement).not.toHaveProperty('goalId');
+  expect(ledger().movements.at(-1)?.revisions?.[0].movement).toMatchObject({ goalId });
+});

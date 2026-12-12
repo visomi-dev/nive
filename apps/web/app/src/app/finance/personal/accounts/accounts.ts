@@ -15,8 +15,10 @@ import { FormField, form, maxLength, required, type SchemaFn } from '@angular/fo
 import {
   accountBalances,
   accountInput,
+  budgetPeriodContaining,
   closingBalances,
   currency,
+  isSavingsDestination,
   ledgerAccount,
   ledgerLabel,
   parseMoney,
@@ -35,6 +37,7 @@ import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
 
 import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
+import { AccountSavings } from './account-savings/account-savings';
 
 type AccountBalance = ReturnType<typeof accountBalances>[number];
 type AccountDraft = { name: string; currency: Currency; opening: string };
@@ -51,6 +54,7 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   selector: 'app-personal-accounts',
   imports: [
     AccountProfileFields,
+    AccountSavings,
     Button,
     Card,
     LedgerDate,
@@ -94,10 +98,15 @@ export class Accounts {
   protected readonly fields = form(this.draft, accountForm);
 
   protected readonly editing = computed(() => Boolean(this.renaming() ?? this.editingProfile()));
-  protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
+  protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
 
   readonly month = input('');
 
+  protected readonly savingsDate = computed(() => {
+    const month = this.month();
+
+    return month ? budgetPeriodContaining('monthly', `${month}-01`).end : undefined;
+  });
   protected readonly balances = computed(() => {
     const ledger = this.store.ledger();
     const month = this.month();
@@ -109,6 +118,7 @@ export class Accounts {
     return closingBalances(ledger, month || undefined);
   });
 
+  protected readonly isSavingsDestination = isSavingsDestination;
   protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter a negative opening amount for debt you already owe.`;
   protected readonly currencies = currency.options;
   protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;

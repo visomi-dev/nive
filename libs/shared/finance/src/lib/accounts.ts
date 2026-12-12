@@ -4,7 +4,8 @@ import { z } from 'zod';
 export const currency = z.enum(['MXN', 'USD', 'EUR', 'JPY', 'KWD']);
 export type Currency = z.infer<typeof currency>;
 const precision: Record<Currency, number> = { MXN: 2, USD: 2, EUR: 2, JPY: 0, KWD: 3 };
-const signedMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,17})$/);
+
+export const signedMinor = z.string().regex(/^(0|-?[1-9][0-9]{0,17})$/);
 
 export const positiveMinor = z.string().regex(/^[1-9][0-9]{0,17}$/);
 export const ledgerLabel = z.string().trim().min(1).max(80);
@@ -71,6 +72,10 @@ export const legacyAccount = z.strictObject({
 
 export const accountRecord = legacyAccount.extend({ profile: accountProfile.optional() });
 export const accountInput = accountRecord.omit({ id: true, archived: true });
+
+export function isSavingsDestination(profile: AccountProfile | null | undefined): boolean {
+  return profile?.kind === 'savings' || profile?.kind === 'investment';
+}
 
 export function parseMoney(decimal: string, code: Currency): string {
   const digits = precision[code];

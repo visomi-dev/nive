@@ -1,5 +1,6 @@
 import {
   accountRecord,
+  accountSavingsView,
   budgetPeriodKind,
   budgetPeriodLine,
   budgetPeriodSchema,
@@ -88,7 +89,7 @@ export async function financePlanDigest(
 export const publicTransaction = movementRecord.omit({ sources: true });
 export const financeData = z.union([
   z.strictObject({
-    accounts: z.array(accountRecord.extend({ balanceMinor: z.string() })),
+    accounts: z.array(accountRecord.extend({ balanceMinor: z.string(), savings: accountSavingsView.optional() })),
   }),
   z.strictObject({ transactions: z.array(publicTransaction) }),
   z.strictObject({ asOf: z.iso.date(), debts: z.array(debtListing) }),

@@ -1,5 +1,6 @@
 import {
   accountBalances,
+  accountSavings,
   applyBootstrap,
   applyChangePlan,
   budgetPeriodContaining,
@@ -12,6 +13,7 @@ import {
   hasImportEffects,
   importDigest,
   importReplayDigest,
+  isSavingsDestination,
   listDebts,
   listMovements,
   localCalendarDate,
@@ -236,6 +238,7 @@ export class VaultLedger {
             accounts: ledger.accounts.map((account, index) => ({
               ...account,
               balanceMinor: balances[index].balanceMinor,
+              ...(isSavingsDestination(account.profile) && { savings: accountSavings(ledger, account.id, query.asOf) }),
             })),
           },
         });

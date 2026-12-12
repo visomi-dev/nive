@@ -74,6 +74,10 @@
           </div>
         </div>
 
+        @if (isSavingsDestination(account.profile)) {
+          <app-account-savings [account]="account" [through]="savingsDate()" [editable]="canWrite() && !editing()" />
+        }
+
         @if (renaming(); as edit) {
           @if (edit.id === account.id) {
             <form #renameForm (submit)="rename($event, renameForm, account.id)" class="grid gap-3">

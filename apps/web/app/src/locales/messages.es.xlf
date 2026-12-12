@@ -4170,6 +4170,146 @@
         <source>Enter zero or a positive amount for this currency.</source>
         <target>Ingresa cero o un importe positivo para esta moneda.</target>
       </trans-unit>
+      <trans-unit id="personalLatestValuation" datatype="html">
+        <source> Latest value <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}" /> on <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}" /> </source>
+        <target>Último valor: <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}" /> al <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}" /></target>
+      </trans-unit>
+      <trans-unit id="personalValuationReturn" datatype="html">
+        <source> Return <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}" /> from <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}" /> to <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}" /> </source>
+        <target>Rendimiento de <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}" /> del <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}" /> al <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}" /></target>
+      </trans-unit>
+      <trans-unit id="personalValuationBaseline" datatype="html">
+        <source>This account value establishes the return baseline.</source>
+        <target>Este valor de la cuenta sirve como punto de partida para calcular el rendimiento.</target>
+      </trans-unit>
+      <trans-unit id="personalNoValuations" datatype="html">
+        <source>No account values recorded for this view.</source>
+        <target>No hay valores de la cuenta registrados para este período.</target>
+      </trans-unit>
+      <trans-unit id="personalGoalProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}" /> of <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}" /> · Due <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}" /> </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}" /> · Fecha objetivo: <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}" /></target>
+      </trans-unit>
+      <trans-unit id="personalValuationRecord" datatype="html">
+        <source> Record account value </source>
+        <target>Registrar valor de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalValuationValue" datatype="html">
+        <source>Account value</source>
+        <target>Valor de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalValuationDate" datatype="html">
+        <source>Valuation date</source>
+        <target>Fecha de valoración</target>
+      </trans-unit>
+      <trans-unit id="personalValuationDateHelp" datatype="html">
+        <source>Value at the end of this date.</source>
+        <target>Valor al cierre de esta fecha.</target>
+      </trans-unit>
+      <trans-unit id="personalValuationReviewAction" datatype="html">
+        <source> Review account value </source>
+        <target>Revisar valor de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalGoalAdd" datatype="html">
+        <source>Add goal</source>
+        <target>Agregar meta</target>
+      </trans-unit>
+      <trans-unit id="personalGoalName" datatype="html">
+        <source>Goal name</source>
+        <target>Nombre de la meta</target>
+      </trans-unit>
+      <trans-unit id="personalGoalTargetAmount" datatype="html">
+        <source>Target amount</source>
+        <target>Monto objetivo</target>
+      </trans-unit>
+      <trans-unit id="personalGoalStartDate" datatype="html">
+        <source>Start date</source>
+        <target>Fecha de inicio</target>
+      </trans-unit>
+      <trans-unit id="personalGoalTargetDate" datatype="html">
+        <source>Target date</source>
+        <target>Fecha objetivo</target>
+      </trans-unit>
+      <trans-unit id="personalGoalReviewAction" datatype="html">
+        <source>Review goal</source>
+        <target>Revisar meta</target>
+      </trans-unit>
+      <trans-unit id="personalValuationSaved" datatype="html">
+        <source>Account value saved.</source>
+        <target>Se guardó el valor de la cuenta.</target>
+      </trans-unit>
+      <trans-unit id="personalGoalSaved" datatype="html">
+        <source>Goal created.</source>
+        <target>Se creó la meta.</target>
+      </trans-unit>
+      <trans-unit id="personalValuationAmountError" datatype="html">
+        <source>Enter a valid account value for this currency.</source>
+        <target>Ingresa un valor de la cuenta válido para esta moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalGoalNameError" datatype="html">
+        <source>Enter a goal name of up to 80 characters.</source>
+        <target>Ingresa un nombre de hasta 80 caracteres para la meta.</target>
+      </trans-unit>
+      <trans-unit id="personalGoalDateOrder" datatype="html">
+        <source>Choose a target date on or after the start date.</source>
+        <target>Elige una fecha objetivo igual o posterior a la fecha de inicio.</target>
+      </trans-unit>
+      <trans-unit id="personalValuationReview" datatype="html">
+        <source><x id="account" equiv-text="account.name" /> · <x id="date" equiv-text="date(valuation.date)" /> · <x id="value" equiv-text="money(valuation.valueMinor)" /></source>
+        <target><x id="account" equiv-text="account.name" /> · <x id="date" equiv-text="date(valuation.date)" /> · <x id="value" equiv-text="money(valuation.valueMinor)" /></target>
+      </trans-unit>
+      <trans-unit id="personalValuationReplace" datatype="html">
+        <source>Replaces the previous value of <x id="value" equiv-text="money(previous.valueMinor)" /> for this date.</source>
+        <target>Reemplaza el valor anterior de <x id="value" equiv-text="money(previous.valueMinor)" /> para esta fecha.</target>
+      </trans-unit>
+      <trans-unit id="personalValuationReviewTitle" datatype="html">
+        <source>Save this account value?</source>
+        <target>¿Guardar este valor de la cuenta?</target>
+      </trans-unit>
+      <trans-unit id="personalValuationSave" datatype="html">
+        <source>Save account value</source>
+        <target>Guardar valor de la cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalGoalReviewTitle" datatype="html">
+        <source>Create this goal?</source>
+        <target>¿Crear esta meta?</target>
+      </trans-unit>
+      <trans-unit id="personalGoalReview" datatype="html">
+        <source><x id="goal" equiv-text="goal.name" /> · <x id="account" equiv-text="account.name" /> · <x id="target" equiv-text="money(goal.targetMinor)" /></source>
+        <target><x id="goal" equiv-text="goal.name" /> · <x id="account" equiv-text="account.name" /> · <x id="target" equiv-text="money(goal.targetMinor)" /></target>
+      </trans-unit>
+      <trans-unit id="personalGoalReviewDates" datatype="html">
+        <source>Starts <x id="start" equiv-text="date(goal.startDate)" /> · Due <x id="target" equiv-text="date(goal.targetDate)" /></source>
+        <target>Inicio: <x id="start" equiv-text="date(goal.startDate)" /> · Fecha objetivo: <x id="target" equiv-text="date(goal.targetDate)" /></target>
+      </trans-unit>
+      <trans-unit id="personalGoalCreate" datatype="html">
+        <source>Create goal</source>
+        <target>Crear meta</target>
+      </trans-unit>
+      <trans-unit id="personalSavingsProfileInUse" datatype="html">
+        <source>Keep a savings or investment account type for accounts with saved values or goals.</source>
+        <target>Conserva el tipo de cuenta de ahorro o inversión en cuentas con valores o metas guardados.</target>
+      </trans-unit>
+      <trans-unit id="personalGoalTransferInvalid" datatype="html">
+        <source>Choose a goal for one of the transfer accounts in the transfer currency.</source>
+        <target>Elige una meta de una de las cuentas de la transferencia y en la misma moneda.</target>
+      </trans-unit>
+      <trans-unit id="personalTransferGoal" datatype="html">
+        <source>Savings goal</source>
+        <target>Meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="personalTransferNoGoal" datatype="html">
+        <source>No goal</source>
+        <target>Sin meta</target>
+      </trans-unit>
+      <trans-unit id="personalTransferGoalUnavailable" datatype="html">
+        <source> Previous goal unavailable for these accounts </source>
+        <target>La meta anterior no está disponible para estas cuentas</target>
+      </trans-unit>
+      <trans-unit id="personalMovementGoalName" datatype="html">
+        <source>Savings goal · <x id="INTERPOLATION" equiv-text="{{ goal }}" /></source>
+        <target>Meta de ahorro · <x id="INTERPOLATION" equiv-text="{{ goal }}" /></target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

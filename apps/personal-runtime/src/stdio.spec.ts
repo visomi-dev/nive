@@ -27,6 +27,7 @@ it('advertises signed-vault tools over official stdio', async () => {
 
     expect(available.tools.map((tool) => tool.name).sort()).toEqual([
       'nive_add_account',
+      'nive_add_goal',
       'nive_add_transaction',
       'nive_apply_plan',
       'nive_bootstrap',
@@ -55,6 +56,7 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_propose_carryovers',
       'nive_propose_debt_plan',
       'nive_record_purchase',
+      'nive_record_valuation',
       'nive_set_budget',
       'nive_summary',
       'nive_update_shopping_list',

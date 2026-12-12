@@ -70,6 +70,7 @@ export class Movements {
 
   protected readonly ledger = this.store.ledger;
   protected readonly accounts = computed(() => new Map(this.ledger()?.accounts.map((entry) => [entry.id, entry])));
+  protected readonly goals = computed(() => new Map(this.ledger()?.goals?.map((goal) => [goal.id, goal.name])));
 
   readonly month = model('');
 
@@ -159,7 +160,7 @@ export class Movements {
     }
 
     const entry = ledgerMovement(before, operation.movementId);
-    const facts = movementFacts(before.accounts, entry, this.locale);
+    const facts = movementFacts(before, entry, this.locale);
 
     if (operation.kind === 'void_transaction') {
       return this.confirmation().request({
@@ -171,7 +172,7 @@ export class Movements {
       });
     }
 
-    const edited = movementFacts(after.accounts, ledgerMovement(after, entry.id), this.locale);
+    const edited = movementFacts(after, ledgerMovement(after, entry.id), this.locale);
     const lines = facts.flatMap(({ label, value }, index) =>
       value === edited[index].value
         ? []

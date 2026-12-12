@@ -28,6 +28,8 @@ import {
   type Ledger,
   type writeReference,
 } from './ledger';
+import { accountValuation, savingsGoalInput } from './savings-goal-schema';
+import { addSavingsGoal, recordValuation } from './savings-goals';
 import { applyShoppingOperation, shoppingOperations } from './shopping';
 
 export const financeOperations = {
@@ -43,6 +45,8 @@ export const financeOperations = {
     accountId: z.uuid(),
     profile: accountProfile.nullable(),
   }),
+  record_valuation: z.strictObject({ kind: z.literal('record_valuation'), valuation: accountValuation }),
+  add_goal: z.strictObject({ kind: z.literal('add_goal'), goal: savingsGoalInput, goalId: z.uuid().optional() }),
   add_transaction: z.strictObject({
     kind: z.literal('add_transaction'),
     movementId: z.uuid().optional(),
@@ -71,6 +75,8 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.rename_account,
   financeOperations.archive_account,
   financeOperations.set_account_profile,
+  financeOperations.record_valuation,
+  financeOperations.add_goal,
   financeOperations.add_transaction,
   financeOperations.edit_transaction,
   financeOperations.categorize_transaction,
@@ -107,6 +113,8 @@ const labels: Record<FinanceOperation['kind'], string> = {
   rename_account: 'Rename account',
   archive_account: 'Archive account',
   set_account_profile: 'Set account profile',
+  record_valuation: 'Record account valuation',
+  add_goal: 'Add savings goal',
   add_transaction: 'Add transaction',
   edit_transaction: 'Edit transaction',
   categorize_transaction: 'Categorize transaction',
@@ -199,27 +207,36 @@ export function classifyFinanceChange(
       return operation.account.profile ? 'sensitive' : 'daily';
     case 'archive_account':
     case 'set_account_profile':
+    case 'record_valuation':
+    case 'add_goal':
     case 'void_transaction':
     case 'apply_carryover':
     case 'approve_debt_plan':
       return 'sensitive';
-    case 'edit_transaction': {
-      const { accountId, destinationId, amountMinor, date } = operation.changes;
-
-      if ([accountId, destinationId, amountMinor, date].every((value) => value === undefined)) {
-        return 'daily';
-      }
-
-      const originalDate = ledgerMovement(ledger, operation.movementId).movement.date;
-      const localDate = z.iso.date().parse(today);
-      const originalInWindow = inCurrentOrPreviousMonth(originalDate, localDate);
-      const proposedInWindow = inCurrentOrPreviousMonth(date ?? originalDate, localDate);
-
-      return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
-    }
+    case 'edit_transaction':
+      return classifyMovementEdit(ledger, operation, today);
     default:
       return 'daily';
   }
+}
+
+function classifyMovementEdit(
+  ledger: Ledger,
+  operation: Extract<FinanceOperation, { kind: 'edit_transaction' }>,
+  today: string,
+): 'daily' | 'sensitive' {
+  const { accountId, destinationId, amountMinor, date, goalId } = operation.changes;
+
+  if ([accountId, destinationId, amountMinor, date, goalId].every((value) => value === undefined)) {
+    return 'daily';
+  }
+
+  const originalDate = ledgerMovement(ledger, operation.movementId).movement.date;
+  const localDate = z.iso.date().parse(today);
+  const originalInWindow = inCurrentOrPreviousMonth(originalDate, localDate);
+  const proposedInWindow = inCurrentOrPreviousMonth(date ?? originalDate, localDate);
+
+  return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
 }
 
 export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: string) {
@@ -279,6 +296,36 @@ export async function applyFinanceOperation(
       };
     case 'void_transaction':
       return { ledger: voidMovement(ledger, operation.movementId), reference: { movementId: operation.movementId } };
+    default:
+      return applyPlanningOperation(ledger, operation, newId, today);
+  }
+}
+
+type PlanningKind =
+  | 'record_valuation'
+  | 'add_goal'
+  | 'set_budget'
+  | 'apply_carryover'
+  | 'approve_debt_plan'
+  | keyof typeof shoppingOperations;
+
+async function applyPlanningOperation(
+  ledger: Ledger,
+  operation: Extract<FinanceOperation, { kind: PlanningKind }>,
+  newId: () => string,
+  today: string,
+) {
+  switch (operation.kind) {
+    case 'record_valuation':
+      return {
+        ledger: recordValuation(ledger, operation.valuation),
+        reference: { accountId: operation.valuation.accountId },
+      };
+    case 'add_goal': {
+      const goalId = operation.goalId ?? newId();
+
+      return { ledger: addSavingsGoal(ledger, goalId, operation.goal), reference: { goalId } };
+    }
     case 'set_budget':
       return { ledger: setBudget(ledger, operation.budget), reference: { accountId: operation.budget.accountId } };
     case 'apply_carryover': {

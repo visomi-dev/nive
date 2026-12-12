@@ -303,6 +303,29 @@ use `set_account_profile` in a reviewed change plan to replace the full profile 
 account. Use `profile: null` to clear it. Provide the full set of terms and MSI entries to keep
 when changing a card profile.
 
+### Savings and investment values and goals
+
+`nive accounts list --as-of YYYY-MM-DD --json` and `nive_list_accounts` include a `savings`
+view for savings and investment accounts with dated valuations, the latest return when two
+observations are available, and goal progress. Each valuation is an end-of-day value in signed
+minor units. Saving another value for the same date replaces it. Return compares the two
+latest observations in the view, subtracting net recorded cash flows after the first date
+through the second date. Valuations leave the recorded balance and income totals unchanged.
+
+Use `nive accounts record-valuation --account <id> --date YYYY-MM-DD --value-minor <amount>`
+or `nive accounts add-goal --account <id> --name <name> --currency <code> --target-minor <amount>
+--start-date YYYY-MM-DD --target-date YYYY-MM-DD`. Both commands require review. Use
+`--plan-out <file.json>` and `nive apply --plan <file.json>` to review an exported plan.
+Over MCP, `nive_record_valuation` accepts `valuation` with `accountId`, `date` and `valueMinor`.
+`nive_add_goal` accepts `goal` with `accountId`, `name`, `currency`, `targetMinor`, `startDate`
+and `targetDate`. Use the same request ID in a reviewed `record_valuation` or `add_goal` operation
+via `nive_apply_plan`.
+
+Use `--goal <id>` on a transfer or set its `goalId` over MCP. Deposits into the goal account
+increase progress, and withdrawals decrease it. Progress counts tagged transfers from the start
+date through the viewed date. Use `nive tx edit --id <movement-id> --clear-goal` or set
+`changes.goalId` to `null` to clear attribution.
+
 ### Approved debt payoff plans
 
 Use `nive debt list` or `nive_list_debts` to read active debts and the amount owed from

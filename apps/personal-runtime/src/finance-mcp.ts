@@ -32,7 +32,7 @@ const write = (requestId: string, operation: FinanceOperation): VaultCommand => 
 const tools = new Map(
   Object.entries({
     nive_list_accounts: financeTool(
-      'List vault accounts, their profiles when present, and balances. Supply asOf (YYYY-MM-DD) to calculate balances through that date.',
+      'List vault accounts with profiles, recorded balances, and savings or investment valuations, latest return and goal progress. Supply asOf (YYYY-MM-DD) to view values and movements through that date.',
       z.strictObject({ asOf: z.iso.date().optional() }),
       true,
       ({ asOf }) => ({ kind: 'finance-read', read: { query: 'accounts', asOf } }),
@@ -42,6 +42,18 @@ const tools = new Map(
       financeOperations.add_account.omit({ kind: true, accountId: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, account }) => write(requestId, { kind: 'add_account', account }),
+    ),
+    nive_record_valuation: financeTool(
+      'Record a savings or investment account value at the end of a date. A value for the same date is replaced. Requires approval through nive_apply_plan. Use a UUID requestId and reuse it on retry. valueMinor is an exact minor-unit string.',
+      financeOperations.record_valuation.omit({ kind: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, valuation }) => write(requestId, { kind: 'record_valuation', valuation }),
+    ),
+    nive_add_goal: financeTool(
+      'Add a goal to an active savings or investment account in its currency. Requires approval through nive_apply_plan. Use a UUID requestId and reuse it on retry. targetMinor is a positive exact minor-unit string.',
+      financeOperations.add_goal.omit({ kind: true, goalId: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, goal }) => write(requestId, { kind: 'add_goal', goal }),
     ),
     nive_list_debts: financeTool(
       'List active debt accounts, their terms and recorded amounts owed. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',
@@ -62,13 +74,13 @@ const tools = new Map(
       (filters) => ({ kind: 'finance-read', read: { query: 'transactions', filters } }),
     ),
     nive_add_transaction: financeTool(
-      'Add one income, expense or transfer. Use a UUID requestId and reuse it on retry. amountMinor is a positive exact minor-unit string.',
+      'Add one income, expense or transfer. A transfer may include goalId to attribute a deposit into or a withdrawal from the goal account. Use a UUID requestId and reuse it on retry. amountMinor is a positive exact minor-unit string.',
       financeOperations.add_transaction.omit({ kind: true, movementId: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, movement, category }) => write(requestId, { kind: 'add_transaction', movement, category }),
     ),
     nive_edit_transaction: financeTool(
-      'Edit a transaction. If approval_required is returned, call nive_apply_plan with the same requestId and an edit_transaction operation using the same movementId and changes.',
+      'Edit a transaction. Set changes.goalId on a transfer to change goal attribution, or use null to clear it. If approval_required is returned, call nive_apply_plan with the same requestId and an edit_transaction operation using the same movementId and changes.',
       financeOperations.edit_transaction.omit({ kind: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, movementId, changes }) => write(requestId, { kind: 'edit_transaction', movementId, changes }),
