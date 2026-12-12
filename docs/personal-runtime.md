@@ -254,11 +254,152 @@ writing. Successful writes go through the signed sync outbox and appear in the b
 vault sync. The browser labels archived accounts and void transactions. Both remain in
 history, and void transactions contribute zero to balances and spending.
 
-| Approval                              | Operations                                                                                                                                                                                 |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Daily, applies immediately            | Read queries, add or rename one account, add one income, expense or transfer, change a category or note, set one budget line, create or update one shopping list, or record one purchase   |
-| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                          |
-| Sensitive, review and approve         | Void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or approve carryover |
+### Personal ledger payload upgrade
+
+Release the web app and runtime together. Both read encrypted Personal ledger payloads with
+version `1` or `2`. Opening or reading a v1 ledger leaves the saved object as it is. The next
+write created by an updated client, including an edit to an ordinary account, saves version `2` at the next vault
+revision. The upgrade retains account and movement IDs, movement revisions, budgets,
+carryovers, shopping lists, write and import receipts, and learned import aliases. The object
+ID and ciphertext envelope schema stay the same.
+
+An older app or runtime cannot read the v2 payload. Update both before editing the vault.
+A pending write based on an older revision must be reviewed again if a new revision has synced.
+Updated clients report `ledger_upgrade_required` for unsupported ledger versions. The browser
+shows an update message in the current language.
+
+| Approval                              | Operations                                                                                                                                                                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Daily, applies immediately            | Read queries, add one standard account or rename one account, add one income, expense or transfer, change a category or note, set one budget line, create or update one shopping list, or record one purchase                                                 |
+| Daily, within the two eligible months | Edit the amount, date, source account or transfer destination when the stored date and any proposed date are both in the current or previous local calendar month                                                                                             |
+| Sensitive, review and approve         | Add an account with a profile, change or clear an account profile, void a transaction, archive an account, edit the amount, date or accounts when either date is outside the two eligible months, apply any multi-write batch or import, or approve carryover |
+
+### Account profiles and debt registration
+
+In **Accounts and balances**, choose an account type when creating an account, or select
+**Edit account type** on an existing active account. Choose **Standard account** to clear a
+profile. Reviewing and saving the type or terms preserves the recorded balance and movement
+history. Enter existing debt as a negative opening amount when adding an account. Record a
+payment as a transfer from the funding account to the debt account in the same currency. The
+payment reduces the amount owed and appears once in the ledger.
+
+The `profile` field is optional. A standard account omits it. Savings and investment profiles
+contain only `kind: "savings"` or `kind: "investment"`. Debt profiles use `kind: "debt"`, a
+nonnegative integer `annualRateBps` (for example, `4725` represents 47.25%), and a `paymentDay`
+from 1 to 31. Use `subtype: "fixed_loan"` with a positive `fixedPaymentMinor` and optional
+positive integer `termMonths`. Fixed-payment loans are modeled at their fixed amount.
+The annual rate is for payoff estimates. Saving a profile creates zero ledger movements.
+
+Use `subtype: "credit_card"` with a nonnegative `minimumPaymentMinor`, a `statementCutDay` from
+1 to 31, and optional `installments` for interest-free purchases (MSI). Each schedule contains
+`totalMinor`, `months` (at least two), `installmentMinor`, and `firstDueMonth` (`YYYY-MM`).
+The final installment is the total less the preceding installments. It must be positive and
+can exceed a regular installment by up to one minor unit per preceding installment to account
+for rounding. The recorded card balance already includes the purchases. Saving or editing MSI
+entries changes their schedules only.
+
+`nive accounts list` and `nive_list_accounts` include profiles when present. From the runtime,
+use `set_account_profile` in a reviewed change plan to replace the full profile on an active
+account. Use `profile: null` to clear it. Provide the full set of terms and MSI entries to keep
+when changing a card profile.
+
+### Savings and investment values and goals
+
+`nive accounts list --as-of YYYY-MM-DD --json` and `nive_list_accounts` include a `savings`
+view for savings and investment accounts with dated valuations, the latest return when two
+observations are available, and goal progress. Each valuation is an end-of-day value in signed
+minor units. Saving another value for the same date replaces it. Return compares the two
+latest observations in the view, subtracting net recorded cash flows after the first date
+through the second date. Valuations leave the recorded balance and income totals unchanged.
+
+Use `nive accounts record-valuation --account <id> --date YYYY-MM-DD --value-minor <amount>`
+or `nive accounts add-goal --account <id> --name <name> --currency <code> --target-minor <amount>
+--start-date YYYY-MM-DD --target-date YYYY-MM-DD`. Both commands require review. Use
+`--plan-out <file.json>` and `nive apply --plan <file.json>` to review an exported plan.
+Over MCP, `nive_record_valuation` accepts `valuation` with `accountId`, `date` and `valueMinor`.
+Pass the returned plan to `nive_apply_plan`. The review shows the expected previous value for
+that date or its absence. If the value changes before approval is applied, prepare a fresh plan.
+`nive_add_goal` accepts `goal` with `accountId`, `name`, `currency`, `targetMinor`, `startDate`
+and `targetDate`. Use the same request ID in a reviewed `add_goal` operation via `nive_apply_plan`.
+
+Use `--goal <id>` on a transfer or set its `goalId` over MCP. Deposits into the goal account
+increase progress, and withdrawals decrease it. Progress counts tagged transfers from the start
+date through the viewed date. Use `nive tx edit --id <movement-id> --clear-goal` or set
+`changes.goalId` to `null` to clear attribution.
+
+### Approved debt payoff plans
+
+Use `nive debt list` or `nive_list_debts` to read active debts and the amount owed from
+recorded movements. Propose a monthly amount in one currency and choose a future start month.
+
+```sh
+nive debt propose --currency MXN --monthly-cap-minor 600000 --strategy avalanche --start-month YYYY-MM --plan-out debt-plan.json
+nive apply --plan debt-plan.json
+```
+
+Over MCP, call `nive_propose_debt_plan` with `currency`, `monthlyCapMinor`, `strategy` and
+`startMonth`. Review the forecast and send the returned `plan` to `nive_apply_plan` for human
+approval. If the forecast reports a shortfall, cannot amortize, or exceeds 600 months, it
+returns no plan to approve. Approval checks the current balances, terms and existing plans.
+An approved revision supersedes plans in that currency scheduled for its start month or later.
+
+Avalanche directs extra money to the highest-rate debt first. Snowball prioritizes the smallest
+modeled balance. Fixed-payment loans receive their fixed payment up to the amount due. Card
+installments due from the start month add to the required payment, and their scheduled unpaid
+principal earns zero estimated interest. The forecast assumes no new borrowing and estimates
+monthly interest from annual basis points divided by 12, rounding half up to minor units. The
+estimate creates zero movements. Recorded balances change when movements are recorded.
+
+The budget view shows planned payments in the periods containing their due dates, using the
+last day for shorter months. Paid amounts follow the recorded dates of non-voided transfers
+into debts in the effective plan. Earlier or later payments may appear in a different weekly
+or biweekly period from the planned payment. Record payments using the existing transfer editor.
+
+### Approved goal contributions
+
+Use `nive goals list` or `nive_list_goals` to see goals and recorded progress. Both accept a
+currency filter and an as-of date. From the CLI, first review the proposed floor, then export
+the proposal with the amount you want to approve.
+
+```sh
+nive goals propose --currency MXN --start-month YYYY-MM
+nive goals propose --currency MXN --start-month YYYY-MM --monthly-floor-minor 25000 --plan-out goal-plan.json
+nive apply --plan goal-plan.json
+```
+
+Omit `--monthly-floor-minor` to export the recommendation. Over MCP, call
+`nive_propose_goal_contributions` with `currency` and a future `startMonth`, optionally adding
+`monthlyFloorMinor` as an exact minor-unit string. Review the estimate and pass its returned
+`plan` to `nive_apply_plan` for approval. Positive floors require income history, surplus after
+the debt reserve, and eligible goals needing funding. To pause approved contributions from a
+future month, select a floor of `0` and approve the replacement.
+
+The estimate includes up to three completed calendar months from the earliest qualifying
+movement in the window. It needs at least one month with recorded same-currency income.
+Cash spending includes expenses on non-debt accounts. The estimate reserves the highest
+scheduled monthly payment among the already approved debt plans effective from the savings
+start month onward, so a fixed floor can run alongside debt payoff. It assumes no new borrowing.
+
+The recommendation is capped by the available residual and the goals' monthly needs. A chosen
+floor can accelerate funding within the residual and outstanding goal balances. The reviewed
+schedule allocates each month among goals that have started by month-end. It prioritizes earlier
+target dates and uses goal IDs to break ties. The estimate shows projected target-date shortfalls.
+
+Approval checks the current cash-flow history, debt plans, goals and prior contribution
+revisions. Retrying the same approved plan uses its original receipt. A replacement lists the
+effective months it supersedes and assumes that preserved installments before the replacement
+start are funded. A later debt plan change flags affected commitments for review from the month
+when the debt plan changes. The budget keeps the approved amounts visible for review.
+
+Budget lines show planned contributions in the periods containing their month-end due dates.
+Goal-tagged deposits appear on their booked dates. Remaining contributions account for deposits
+in the selected period. Cumulative progress through the period end includes deposits and
+withdrawals. Archiving a destination suspends upcoming installments. If installments end with
+an unfunded balance, the budget flags it for review. Record a tagged transfer to fund a goal.
+Approval schedules amounts without moving
+money, and these lines stay outside category budgets, carryover, shopping and the daily summary.
+
+### Budgets and shopping lists
 
 Each budget operation sets a planned amount for one period. Weekly periods run Monday
 through Sunday. Biweekly periods run from the 1st through the 15th and from the 16th through
@@ -266,7 +407,7 @@ the last day of the month. Monthly periods follow the calendar month. An account
 use one period kind so their expenses belong to only one budget period. Only matching, non-void
 expenses count as spent. Planned amounts and carryover stay in the budget.
 
-Existing version-1 lines with `month` still mean monthly. New lines can use `periodKind`
+Existing lines with `month` still mean monthly. New lines can use `periodKind`
 and `periodStart` (the first date of the period). Bootstrap and imports accept both forms.
 `basisMonths` records historical evidence when present. For a manually entered budget without
 historical evidence, use an empty array. Imported budgets require observed expenses in earlier
@@ -295,7 +436,7 @@ For example, `725` means MXN 7.25, `725` JPY, or KWD 0.725. Transfers and transa
 corrections stay within the original currency. Archived accounts cannot receive new transactions.
 Corrections increment the movement revision, starting at 1, and preserve the movement ID.
 
-Personal shopping lists use an optional field in the encrypted version-1 ledger. Assign each
+Personal shopping lists use an optional field in the encrypted ledger. Assign each
 list to one active account and expense category. Pending estimates do not affect budget
 availability. A purchase posts one expense for the selected items. Correct the total by
 editing that movement, or void it to return its items to pending. A vault can hold up to
@@ -378,8 +519,8 @@ synthetic plan and run `nive apply --plan change.json`.
 }
 ```
 
-The operation kinds are `add_account` with `account`, `rename_account` with `accountId` and
-`name`, `archive_account` with `accountId`, `add_transaction` with `movement` and optional
+The operation kinds are `add_account` with `account` (including an optional `profile`), `rename_account` with `accountId` and
+`name`, `archive_account` with `accountId`, `set_account_profile` with `accountId` and nullable `profile`, `add_transaction` with `movement` and optional
 `category`, `edit_transaction` with `movementId` and `changes`, `categorize_transaction` with
 `movementId` and nullable `category`, `void_transaction` with `movementId`, `set_budget`
 with `budget`, `apply_carryover` with a returned `proposal`, `create_shopping_list` with a
@@ -398,7 +539,7 @@ together after approval for its canonical SHA-256 digest. Export with `--plan-ou
 | Tool                          | Input                                                                                                                                             |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `nive_list_accounts`          | Optional `asOf` date                                                                                                                              |
-| `nive_add_account`            | `requestId`, and `account` containing `name`, `currency`, `openingMinor`                                                                          |
+| `nive_add_account`            | `requestId`, and `account` containing `name`, `currency`, `openingMinor`, and an optional `profile`                                               |
 | `nive_list_transactions`      | Optional `accountId`, `month`, `category`, `kind`                                                                                                 |
 | `nive_add_transaction`        | `requestId`, optional `category`, and `movement` containing `kind`, `accountId`, `amountMinor`, `date`, `note`, and `destinationId` for transfers |
 | `nive_edit_transaction`       | `requestId`, `movementId`, and one or more `changes` fields (`amountMinor`, `date`, `accountId`, `destinationId`, `note`)                         |

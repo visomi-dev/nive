@@ -3,7 +3,18 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { editMovement, importDigest, importPlanSchema, sha256, voidMovement } from '@nive/finance';
+import {
+  addAccount,
+  applyDebtPlan,
+  budgetPeriodContaining,
+  budgetViewForPeriod,
+  editMovement,
+  importDigest,
+  importPlanSchema,
+  proposeDebtPlan,
+  sha256,
+  voidMovement,
+} from '@nive/finance';
 import { expect, it, vi } from 'vitest';
 
 import { reviewMcpImport } from './bootstrap-mcp';
@@ -31,6 +42,133 @@ import {
   type RuntimeImportBatch,
 } from './import-plan';
 import { reviewInTerminal } from './terminal';
+
+it('binds both transfer endpoints and an opposite-leg link to MCP and terminal approval', async () => {
+  const { client, invoke, ledger, save, prepare, apply, write } = importFixture();
+  const cardId = randomUUID();
+  const before = addAccount(ledger(), cardId, {
+    name: 'Synthetic card',
+    currency: 'MXN',
+    openingMinor: '-10000',
+    profile: {
+      kind: 'debt',
+      subtype: 'credit_card',
+      annualRateBps: 0,
+      minimumPaymentMinor: '1000',
+      paymentDay: 15,
+      statementCutDay: 20,
+    },
+  });
+  const today = '2026-09-15';
+  const debt = await proposeDebtPlan(
+    before,
+    { currency: 'MXN', strategy: 'avalanche', monthlyCapMinor: '1500', startMonth: '2026-10' },
+    today,
+  );
+
+  expect(debt.proposal).not.toBeNull();
+  const planned = await applyDebtPlan(before, debt.proposal!, today);
+
+  save(planned);
+
+  const row = {
+    ...importRow,
+    kind: 'transfer' as const,
+    category: null,
+    transfer: { side: 'debit' as const, counterpartyAccountId: cardId },
+  };
+  const input: RuntimeImportBatch = {
+    requestId: randomUUID(),
+    groups: [
+      { account: { id: accountId }, rows: [row], budgets: [] },
+      {
+        account: { id: cardId },
+        rows: [
+          {
+            ...row,
+            date: '2026-10-13',
+            transfer: { side: 'credit', counterpartyAccountId: accountId },
+          },
+        ],
+        budgets: [],
+      },
+    ],
+  };
+  const stale = await prepare(input);
+  const competing = await prepare({ ...input, requestId: randomUUID() });
+  const choices = { group_1_row_1: 'post', group_2_row_1: 'link_1' };
+  const output = vi.fn();
+  const question = vi.fn().mockResolvedValueOnce('1').mockResolvedValueOnce('3').mockResolvedValueOnce('y');
+
+  await expect(
+    reviewInTerminal({ kind: 'import', plan: stale }, { isTTY: true, write: output, question }),
+  ).resolves.toBeDefined();
+
+  expect(output.mock.calls.flat().join('')).toContain(
+    'Link 1 · 2026-10-12 · Synthetic books · Synthetic cash → Synthetic card',
+  );
+
+  // A write from another writer invalidates the review without saving partial evidence or a receipt.
+  write.mockRejectedValueOnce(new Error('sync_conflict'));
+
+  await expect(apply(stale, undefined, choices)).rejects.toThrow('sync_conflict');
+
+  expect(ledger()).toMatchObject({ movements: [], imports: [] });
+
+  client.elicitInput.mockResolvedValueOnce({ action: 'accept', content: choices });
+  const approved = await reviewMcpImport(input, client, '/synthetic', request, invoke);
+
+  expect(approved).toEqual({ status: 'applied' });
+
+  await expect(apply(competing, undefined, choices)).rejects.toThrow('plan_changed');
+
+  expect(ledger().imports).toHaveLength(1);
+  expect(client.elicitInput.mock.lastCall?.[0]).toMatchObject({
+    message: expect.stringContaining('Synthetic cash → Synthetic card'),
+    requestedSchema: {
+      properties: {
+        group_2_row_1: {
+          oneOf: expect.arrayContaining([
+            { const: 'link_1', title: expect.stringContaining('Synthetic cash → Synthetic card') },
+          ]),
+        },
+      },
+    },
+  });
+  const withFiles = {
+    ...input,
+    groups: input.groups.map(({ rows, ...group }, i) => ({
+      ...group,
+      rows: [{ ...rows[0], file: { ...file, digest: String(i + 1).repeat(64) } }],
+    })),
+  };
+
+  await expect(reviewMcpImport(withFiles, client, '/synthetic', request, invoke)).resolves.toEqual({
+    status: 'already_applied',
+  });
+
+  expect(ledger().imports[1].rowOutcomes).toMatchObject([
+    { outcome: 'post', sourceIdentity: { kind: 'file', ...withFiles.groups[0].rows[0].file } },
+    { outcome: 'link', sourceIdentity: { kind: 'file', ...withFiles.groups[1].rows[0].file } },
+  ]);
+  const reextracted = await prepare({
+    ...withFiles,
+    requestId: randomUUID(),
+    groups: withFiles.groups.map(({ rows, ...group }) => ({
+      ...group,
+      rows: [{ ...rows[0], note: 'Synthetic re-extraction' }],
+    })),
+  });
+
+  await expect(apply(reextracted)).resolves.toEqual({ status: 'already_applied' });
+
+  expect(ledger().movements).toMatchObject([
+    { movement: { kind: 'transfer', accountId, destinationId: cardId, date: row.date } },
+  ]);
+  expect(budgetViewForPeriod(ledger(), budgetPeriodContaining('monthly', row.date), today).debtPayments).toMatchObject([
+    { accountId: cardId, paidMinor: '725', remainingMinor: '775' },
+  ]);
+});
 
 it('requires one valid MCP choice per repeated row and commits only after approval', async () => {
   const { client, invoke, ledger, write, receivedApproval } = importFixture();

@@ -3,10 +3,14 @@ import { z } from 'zod';
 import { bootstrapDigest, bootstrapListing, bootstrapSummary, type BootstrapPlan } from './bootstrap';
 import { inCurrentOrPreviousMonth, localCalendarDate } from './budget-period';
 import { applyCarryover, carryoverExplanation } from './budgets';
+import { applyGoalContributions, goalContributionReview } from './goal-contributions';
+import { debtPlanProposal } from './debt-plan-schema';
+import { applyDebtPlan, debtPlanReview, forecastDebtPlan } from './debt-plans';
 import { canonicalFinanceInput, reviewLine, safeTerminalText, sha256 } from './digest';
 import { importPlanDigest, importPlanListing, importPlanSummary, type ImportPlan } from './imports';
 import {
   accountInput,
+  accountProfile,
   addAccount,
   archiveAccount,
   carryoverProposal,
@@ -20,10 +24,13 @@ import {
   postMovement,
   renameAccount,
   setBudget,
+  setAccountProfile,
   voidMovement,
   type Ledger,
   type writeReference,
 } from './ledger';
+import { accountValuation, goalContributionProposal, savingsGoalInput } from './savings-goal-schema';
+import { addSavingsGoal, previousValuationMinor, recordValuation } from './savings-goals';
 import { applyShoppingOperation, shoppingOperations } from './shopping';
 
 export const financeOperations = {
@@ -34,6 +41,17 @@ export const financeOperations = {
   }),
   rename_account: z.strictObject({ kind: z.literal('rename_account'), accountId: z.uuid(), name: ledgerLabel }),
   archive_account: z.strictObject({ kind: z.literal('archive_account'), accountId: z.uuid() }),
+  set_account_profile: z.strictObject({
+    kind: z.literal('set_account_profile'),
+    accountId: z.uuid(),
+    profile: accountProfile.nullable(),
+  }),
+  record_valuation: z.strictObject({
+    kind: z.literal('record_valuation'),
+    valuation: accountValuation,
+    expectedPreviousMinor: accountValuation.shape.valueMinor.nullable().optional(),
+  }),
+  add_goal: z.strictObject({ kind: z.literal('add_goal'), goal: savingsGoalInput, goalId: z.uuid().optional() }),
   add_transaction: z.strictObject({
     kind: z.literal('add_transaction'),
     movementId: z.uuid().optional(),
@@ -53,6 +71,11 @@ export const financeOperations = {
   void_transaction: z.strictObject({ kind: z.literal('void_transaction'), movementId: z.uuid() }),
   set_budget: z.strictObject({ kind: z.literal('set_budget'), budget: periodBudget }),
   apply_carryover: z.strictObject({ kind: z.literal('apply_carryover'), proposal: carryoverProposal }),
+  approve_debt_plan: z.strictObject({ kind: z.literal('approve_debt_plan'), proposal: debtPlanProposal }),
+  approve_goal_contributions: z.strictObject({
+    kind: z.literal('approve_goal_contributions'),
+    proposal: goalContributionProposal,
+  }),
   ...shoppingOperations,
 };
 
@@ -60,12 +83,17 @@ export const financeOperation = z.discriminatedUnion('kind', [
   financeOperations.add_account,
   financeOperations.rename_account,
   financeOperations.archive_account,
+  financeOperations.set_account_profile,
+  financeOperations.record_valuation,
+  financeOperations.add_goal,
   financeOperations.add_transaction,
   financeOperations.edit_transaction,
   financeOperations.categorize_transaction,
   financeOperations.void_transaction,
   financeOperations.set_budget,
   financeOperations.apply_carryover,
+  financeOperations.approve_debt_plan,
+  financeOperations.approve_goal_contributions,
   financeOperations.create_shopping_list,
   financeOperations.update_shopping_list,
   financeOperations.record_purchase,
@@ -94,12 +122,17 @@ const labels: Record<FinanceOperation['kind'], string> = {
   add_account: 'Add account',
   rename_account: 'Rename account',
   archive_account: 'Archive account',
+  set_account_profile: 'Set account profile',
+  record_valuation: 'Record account valuation',
+  add_goal: 'Add savings goal',
   add_transaction: 'Add transaction',
   edit_transaction: 'Edit transaction',
   categorize_transaction: 'Categorize transaction',
   void_transaction: 'Void transaction',
   set_budget: 'Set budget',
   apply_carryover: 'Apply carryover',
+  approve_debt_plan: 'Approve debt payoff',
+  approve_goal_contributions: 'Approve goal contributions',
   create_shopping_list: 'Create shopping list',
   update_shopping_list: 'Update shopping list',
   record_purchase: 'Record purchase',
@@ -118,9 +151,31 @@ export function changePlanSummary({ operations }: ChangePlan): string {
 }
 
 export function changePlanListing(plan: ChangePlan): string[] {
-  return plan.operations.map((operation) => {
+  return plan.operations.flatMap((operation) => {
     if (operation.kind === 'apply_carryover') {
       return safeTerminalText(carryoverExplanation(operation.proposal));
+    }
+
+    if (operation.kind === 'approve_debt_plan') {
+      const { snapshot } = operation.proposal;
+
+      return debtPlanReview(snapshot, forecastDebtPlan(snapshot).forecast);
+    }
+
+    if (operation.kind === 'approve_goal_contributions') {
+      const { terms, estimate } = operation.proposal;
+
+      return goalContributionReview(terms, estimate);
+    }
+
+    if (operation.kind === 'record_valuation') {
+      const { valuation, expectedPreviousMinor } = operation;
+      const previous = expectedPreviousMinor === null ? 'none for this date' : expectedPreviousMinor;
+
+      return [
+        `${labels[operation.kind]} ${reviewLine(valuation)}`,
+        `Expected previous value (minor units): ${previous ?? 'review required'}`,
+      ];
     }
 
     const { kind, ...details } = operation;
@@ -175,33 +230,47 @@ export function classifyFinanceChange(
   }
 
   switch (operation.kind) {
+    case 'add_account':
+      return operation.account.profile ? 'sensitive' : 'daily';
     case 'archive_account':
+    case 'set_account_profile':
+    case 'record_valuation':
+    case 'add_goal':
     case 'void_transaction':
     case 'apply_carryover':
+    case 'approve_debt_plan':
+    case 'approve_goal_contributions':
       return 'sensitive';
-    case 'edit_transaction': {
-      const { accountId, destinationId, amountMinor, date } = operation.changes;
-
-      if ([accountId, destinationId, amountMinor, date].every((value) => value === undefined)) {
-        return 'daily';
-      }
-
-      const originalDate = ledgerMovement(ledger, operation.movementId).movement.date;
-      const localDate = z.iso.date().parse(today);
-      const originalInWindow = inCurrentOrPreviousMonth(originalDate, localDate);
-      const proposedInWindow = inCurrentOrPreviousMonth(date ?? originalDate, localDate);
-
-      return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
-    }
+    case 'edit_transaction':
+      return classifyMovementEdit(ledger, operation, today);
     default:
       return 'daily';
   }
 }
 
-export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: string) {
+function classifyMovementEdit(
+  ledger: Ledger,
+  operation: Extract<FinanceOperation, { kind: 'edit_transaction' }>,
+  today: string,
+): 'daily' | 'sensitive' {
+  const { accountId, destinationId, amountMinor, date, goalId } = operation.changes;
+
+  if ([accountId, destinationId, amountMinor, date, goalId].every((value) => value === undefined)) {
+    return 'daily';
+  }
+
+  const originalDate = ledgerMovement(ledger, operation.movementId).movement.date;
+  const localDate = z.iso.date().parse(today);
+  const originalInWindow = inCurrentOrPreviousMonth(originalDate, localDate);
+  const proposedInWindow = inCurrentOrPreviousMonth(date ?? originalDate, localDate);
+
+  return originalInWindow && proposedInWindow ? 'daily' : 'sensitive';
+}
+
+export function previousFinanceWrite(ledger: Ledger, requestId: string, digest: string, valuationIntent = false) {
   const existing = ledger.history?.find((entry) => entry.requestId === requestId);
 
-  if (existing && existing.digest !== digest) {
+  if (existing && existing.digest !== digest && !(valuationIntent && existing.valuationIntentDigest === digest)) {
     throw new Error('request_conflict');
   }
 
@@ -229,7 +298,15 @@ export async function applyFinanceOperation(
         reference: { accountId: operation.accountId },
       };
     case 'archive_account':
-      return { ledger: archiveAccount(ledger, operation.accountId), reference: { accountId: operation.accountId } };
+      return {
+        ledger: archiveAccount(ledger, operation.accountId, today),
+        reference: { accountId: operation.accountId },
+      };
+    case 'set_account_profile':
+      return {
+        ledger: setAccountProfile(ledger, operation.accountId, operation.profile),
+        reference: { accountId: operation.accountId },
+      };
     case 'add_transaction': {
       const movementId = operation.movementId ?? newId();
 
@@ -250,6 +327,41 @@ export async function applyFinanceOperation(
       };
     case 'void_transaction':
       return { ledger: voidMovement(ledger, operation.movementId), reference: { movementId: operation.movementId } };
+    default:
+      return applyPlanningOperation(ledger, operation, newId, today);
+  }
+}
+
+type PlanningKind =
+  | 'record_valuation'
+  | 'add_goal'
+  | 'set_budget'
+  | 'apply_carryover'
+  | 'approve_debt_plan'
+  | 'approve_goal_contributions'
+  | keyof typeof shoppingOperations;
+
+async function applyPlanningOperation(
+  ledger: Ledger,
+  operation: Extract<FinanceOperation, { kind: PlanningKind }>,
+  newId: () => string,
+  today: string,
+) {
+  switch (operation.kind) {
+    case 'record_valuation':
+      if (operation.expectedPreviousMinor !== previousValuationMinor(ledger, operation.valuation)) {
+        throw new Error('valuation_stale');
+      }
+
+      return {
+        ledger: recordValuation(ledger, operation.valuation),
+        reference: { accountId: operation.valuation.accountId },
+      };
+    case 'add_goal': {
+      const goalId = operation.goalId ?? newId();
+
+      return { ledger: addSavingsGoal(ledger, goalId, operation.goal), reference: { goalId } };
+    }
     case 'set_budget':
       return { ledger: setBudget(ledger, operation.budget), reference: { accountId: operation.budget.accountId } };
     case 'apply_carryover': {
@@ -258,6 +370,22 @@ export async function applyFinanceOperation(
       return {
         ledger: applied,
         reference: { accountId: operation.proposal.accountId },
+      };
+    }
+    case 'approve_debt_plan': {
+      const updated = await applyDebtPlan(ledger, operation.proposal, today);
+
+      return {
+        ledger: updated,
+        reference: { debtPlanCurrency: operation.proposal.snapshot.currency },
+      };
+    }
+    case 'approve_goal_contributions': {
+      const updated = await applyGoalContributions(ledger, operation.proposal, today);
+
+      return {
+        ledger: updated,
+        reference: { goalContributionCurrency: operation.proposal.terms.currency },
       };
     }
     default:
@@ -295,8 +423,27 @@ export async function applyChangePlan(
     results.push(applied.reference);
   }
 
+  const [operation] = plan.operations;
+  let valuationIntentDigest: string | undefined;
+
+  if (plan.operations.length === 1 && operation.kind === 'record_valuation') {
+    const intentDigest = await changePlanDigest({
+      requestId: plan.requestId,
+      operations: [{ kind: operation.kind, valuation: operation.valuation }],
+    });
+
+    valuationIntentDigest = intentDigest;
+  }
+
+  const receipt = {
+    requestId: plan.requestId,
+    digest,
+    results,
+    ...(valuationIntentDigest && { valuationIntentDigest }),
+  };
+
   return {
-    ledger: { ...updated, history: [...(updated.history ?? []), { requestId: plan.requestId, digest, results }] },
+    ledger: { ...updated, history: [...(updated.history ?? []), receipt] },
     results,
   };
 }

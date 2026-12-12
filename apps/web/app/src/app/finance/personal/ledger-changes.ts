@@ -4,6 +4,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import {
   applyFinanceOperation,
   classifyFinanceChange,
+  LedgerUpgradeRequired,
   maxShoppingItems,
   maxShoppingLists,
   type FinanceOperation,
@@ -20,6 +21,10 @@ import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 
 export function ledgerChangeError(error: unknown): string {
+  if (error instanceof LedgerUpgradeRequired) {
+    return ledgerUpgradeMessage();
+  }
+
   if (vaultErrorCode(error) === 'revision-conflict') {
     return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
   }
@@ -28,23 +33,26 @@ export function ledgerChangeError(error: unknown): string {
     return $localize`:@@personalPendingUpload:A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.`;
   }
 
-  if (error instanceof Error && error.message === 'ledger_busy') {
-    return $localize`:@@personalLedgerBusy:Another change is still saving. Try again in a moment.`;
+  switch (error instanceof Error && error.message) {
+    case 'ledger_busy':
+      return $localize`:@@personalLedgerBusy:Another change is still saving. Try again in a moment.`;
+    case 'carryover_stale':
+      return $localize`:@@budgetCarryoverStale:Budget or spending data changed. Review the latest carryover proposal.`;
+    case 'savings_profile_in_use':
+      return $localize`:@@personalSavingsProfileInUse:Keep a savings or investment account type for accounts with saved values or goals.`;
+    case 'goal_transfer_invalid':
+      return $localize`:@@personalGoalTransferInvalid:Choose a goal for one of the transfer accounts in the transfer currency.`;
+    case 'shopping_list_limit':
+      return $localize`:@@shoppingListLimit:The vault can hold up to ${maxShoppingLists}:limit: shopping lists, including archived lists.`;
+    case 'shopping_item_limit':
+      return $localize`:@@shoppingItemLimit:A shopping list can hold up to ${maxShoppingItems}:limit: items, including purchased items.`;
+    default:
+      return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
   }
+}
 
-  if (error instanceof Error && error.message === 'carryover_stale') {
-    return $localize`:@@budgetCarryoverStale:Budget or spending data changed. Review the latest carryover proposal.`;
-  }
-
-  if (error instanceof Error && error.message === 'shopping_list_limit') {
-    return $localize`:@@shoppingListLimit:The vault can hold up to ${maxShoppingLists}:limit: shopping lists, including archived lists.`;
-  }
-
-  if (error instanceof Error && error.message === 'shopping_item_limit') {
-    return $localize`:@@shoppingItemLimit:A shopping list can hold up to ${maxShoppingItems}:limit: items, including purchased items.`;
-  }
-
-  return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
+export function ledgerUpgradeMessage(): string {
+  return $localize`:@@personalLedgerUpgradeRequired:This Personal ledger version requires an update. Update the Nive web app and runtime together.`;
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];
@@ -108,6 +116,7 @@ export class LedgerChanges {
 
       const adding =
         operation.kind === 'add_account' ||
+        operation.kind === 'add_goal' ||
         operation.kind === 'add_transaction' ||
         operation.kind === 'record_purchase';
 
@@ -137,6 +146,8 @@ export class LedgerChanges {
       saved = ledger.accounts.some(({ id }) => id === reference.accountId);
     } else if ('movementId' in reference) {
       saved = ledger.movements.some(({ id }) => id === reference.movementId);
+    } else if ('goalId' in reference) {
+      saved = Boolean(ledger.goals?.some(({ id }) => id === reference.goalId));
     }
 
     if (this.resource.conflict() || !saved) {

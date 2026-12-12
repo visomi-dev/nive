@@ -27,9 +27,71 @@
   </p>
 
   @if (ledger(); as ledger) {
-    @if (rows().length) {
+    @let view = budgetView();
+    @if (view && (view.budgets.length || view.debtPayments.length || view.goalContributions.length)) {
       <ul class="grid gap-3 sm:grid-cols-2" aria-label="Budget lines" i18n-aria-label="@@budgetLines">
-        @for (row of rows(); track row.accountId + ':' + row.category) {
+        @for (row of view.debtPayments; track row.accountId) {
+          <li appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-2 wrap-anywhere">
+            <h3 appUI uiSize="sm">{{ debtPaymentTitle(row.accountName) }}</h3>
+
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+              <dt i18n="@@budgetPlanned">Planned</dt>
+
+              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt i18n="@@budgetDebtPaid">Paid</dt>
+
+              <dd class="text-end">{{ row.paidMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt class="font-medium" i18n="@@budgetDebtRemaining">Remaining</dt>
+
+              <dd class="text-end font-medium">{{ row.remainingMinor | ledgerMoney: row.currency }}</dd>
+            </dl>
+          </li>
+        }
+
+        @for (row of view.goalContributions; track row.goalId) {
+          <li appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-2 wrap-anywhere">
+            <h3 appUI uiSize="sm">{{ goalContributionTitle(row.goalName) }}</h3>
+
+            @if (row.suspended) {
+              <p appUI tone="muted" i18n="@@budgetGoalContributionSuspended">
+                Contributions are suspended because the destination account is archived. Review this contribution again.
+              </p>
+            } @else if (row.unfundedMinor !== '0') {
+              <p appUI tone="muted" i18n="@@budgetGoalContributionUnfunded">
+                Scheduled contributions ended with {{ row.unfundedMinor | ledgerMoney: row.currency }} still unfunded.
+                Review this contribution again.
+              </p>
+            } @else if (row.needsReview) {
+              <p appUI tone="muted" i18n="@@budgetGoalContributionReview">
+                The debt plan changed. Review this contribution again.
+              </p>
+            }
+
+            <dl class="grid grid-cols-2 gap-x-3 gap-y-1 tabular-nums">
+              <dt i18n="@@budgetPlanned">Planned</dt>
+
+              <dd class="text-end">{{ row.plannedMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt i18n="@@budgetGoalDeposited">Deposited</dt>
+
+              <dd class="text-end">{{ row.depositedMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt class="font-medium" i18n="@@budgetGoalRemaining">Remaining</dt>
+
+              <dd class="text-end font-medium">{{ row.remainingMinor | ledgerMoney: row.currency }}</dd>
+
+              <dt i18n="@@budgetGoalProgress">Goal progress</dt>
+
+              <dd class="text-end" i18n="@@budgetGoalProgressAmount">
+                {{ row.progressMinor | ledgerMoney: row.currency }} of {{ row.targetMinor | ledgerMoney: row.currency }}
+              </dd>
+            </dl>
+          </li>
+        }
+
+        @for (row of view.budgets; track row.accountId + ':' + row.category) {
           <li appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-2 wrap-anywhere">
             <h3 appUI uiSize="sm">{{ row.category }}</h3>
 

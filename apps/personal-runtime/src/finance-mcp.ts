@@ -1,9 +1,16 @@
-import { financeOperations, movementFilters, period, type FinanceOperation } from '@nive/finance';
+import {
+  debtPlanInput,
+  financeOperations,
+  goalContributionInput,
+  movementFilters,
+  period,
+  type FinanceOperation,
+} from '@nive/finance';
 import { z } from 'zod';
 
 import { applyPlanInput } from './bootstrap-mcp';
 import { financeFailure, financeInput } from './finance-errors';
-import { budgetSelection, shoppingSelection } from './finance-protocol';
+import { budgetSelection, currencyDateSelection, shoppingSelection } from './finance-protocol';
 import type { VaultCommand } from './vault-protocol';
 import { callVault, type CallPersonalVault } from './vault-socket';
 
@@ -32,16 +39,54 @@ const write = (requestId: string, operation: FinanceOperation): VaultCommand => 
 const tools = new Map(
   Object.entries({
     nive_list_accounts: financeTool(
-      'List vault accounts and balances. Supply asOf (YYYY-MM-DD) to calculate balances through that date.',
+      'List vault accounts with profiles, recorded balances, and savings or investment valuations, latest return and goal progress. Supply asOf (YYYY-MM-DD) to view values and movements through that date.',
       z.strictObject({ asOf: z.iso.date().optional() }),
       true,
       ({ asOf }) => ({ kind: 'finance-read', read: { query: 'accounts', asOf } }),
     ),
     nive_add_account: financeTool(
-      'Add one account to the unlocked vault. Use a UUID requestId and reuse it with the same input on retry. Amounts are exact minor-unit strings.',
+      'Add one account to the unlocked vault. Accounts with a profile require approval through nive_apply_plan. Use a UUID requestId and reuse it with the same input on retry. Amounts are exact minor-unit strings.',
       financeOperations.add_account.omit({ kind: true, accountId: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, account }) => write(requestId, { kind: 'add_account', account }),
+    ),
+    nive_record_valuation: financeTool(
+      'Prepare a dated savings or investment account valuation. Submit the returned plan to nive_apply_plan for approval. Use a UUID requestId and reuse it on retry. valueMinor is an exact minor-unit string.',
+      financeOperations.record_valuation
+        .omit({ kind: true, expectedPreviousMinor: true })
+        .extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, valuation }) => write(requestId, { kind: 'record_valuation', valuation }),
+    ),
+    nive_add_goal: financeTool(
+      'Add a goal to an active savings or investment account in its currency. Requires approval through nive_apply_plan. Use a UUID requestId and reuse it on retry. targetMinor is a positive exact minor-unit string.',
+      financeOperations.add_goal.omit({ kind: true, goalId: true }).extend({ requestId: z.uuid() }),
+      false,
+      ({ requestId, goal }) => write(requestId, { kind: 'add_goal', goal }),
+    ),
+    nive_list_debts: financeTool(
+      'List active debt accounts, their terms and recorded amounts owed. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',
+      currencyDateSelection,
+      true,
+      (selection) => ({ kind: 'finance-read', read: { query: 'debts', ...selection } }),
+    ),
+    nive_propose_debt_plan: financeTool(
+      'Estimate payoff by avalanche (highest rate first) or snowball (smallest balance first). Use a future startMonth (YYYY-MM) and a monthlyCapMinor exact minor-unit string. Review the estimates and pass the returned plan to nive_apply_plan for human approval. An infeasible forecast returns no plan.',
+      debtPlanInput,
+      true,
+      (terms) => ({ kind: 'finance-read', read: { query: 'debt-plan', ...terms } }),
+    ),
+    nive_list_goals: financeTool(
+      'List savings goals and recorded tagged-transfer progress. Optionally filter by currency or supply asOf (YYYY-MM-DD). Defaults to today.',
+      currencyDateSelection,
+      true,
+      (selection) => ({ kind: 'finance-read', read: { query: 'goals', ...selection } }),
+    ),
+    nive_propose_goal_contributions: financeTool(
+      'Propose savings contributions using completed calendar months of recorded cash flow after reserving approved debt payments. Supply currency and a future startMonth (YYYY-MM). To choose a different floor, supply monthlyFloorMinor as an exact minor-unit string. Present the observation window, assumptions, allocations and shortfalls, then send the returned plan to nive_apply_plan for human approval.',
+      goalContributionInput,
+      true,
+      (terms) => ({ kind: 'finance-read', read: { query: 'goal-contributions', ...terms } }),
     ),
     nive_list_transactions: financeTool(
       'List vault transactions, including void records. Filter by accountId, month, category or kind.',
@@ -50,13 +95,13 @@ const tools = new Map(
       (filters) => ({ kind: 'finance-read', read: { query: 'transactions', filters } }),
     ),
     nive_add_transaction: financeTool(
-      'Add one income, expense or transfer. Use a UUID requestId and reuse it on retry. amountMinor is a positive exact minor-unit string.',
+      'Add one income, expense or transfer. A transfer may include goalId to attribute a deposit into or a withdrawal from the goal account. Use a UUID requestId and reuse it on retry. amountMinor is a positive exact minor-unit string.',
       financeOperations.add_transaction.omit({ kind: true, movementId: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, movement, category }) => write(requestId, { kind: 'add_transaction', movement, category }),
     ),
     nive_edit_transaction: financeTool(
-      'Edit a transaction. If approval_required is returned, call nive_apply_plan with the same requestId and an edit_transaction operation using the same movementId and changes.',
+      'Edit a transaction. Set changes.goalId on a transfer to change goal attribution, or use null to clear it. If approval_required is returned, call nive_apply_plan with the same requestId and an edit_transaction operation using the same movementId and changes.',
       financeOperations.edit_transaction.omit({ kind: true }).extend({ requestId: z.uuid() }),
       false,
       ({ requestId, movementId, changes }) => write(requestId, { kind: 'edit_transaction', movementId, changes }),
@@ -81,7 +126,7 @@ const tools = new Map(
       () => ({ kind: 'finance-read', read: { query: 'daily-summary' } }),
     ),
     nive_list_budgets: financeTool(
-      'Read planned, spent, approved carryover and available amounts by account and category for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
+      'Read category budgets, debt payments and goal contributions for a budget period. Specify periodKind (weekly, biweekly or monthly) and a date within the period, or use month (YYYY-MM) for a monthly budget. Defaults to the current local month. Amounts are exact minor-unit strings.',
       budgetSelection,
       true,
       (selection) => ({ kind: 'finance-read', read: { query: 'budgets', ...selection } }),
@@ -159,7 +204,9 @@ export async function runFinanceTool(
     if (result.status === 'approval_required' && 'summary' in result) {
       return {
         ...result,
-        message: 'Call nive_apply_plan with the same requestId and operation to request human approval.',
+        message: result.plan
+          ? 'Pass the returned plan to nive_apply_plan to request human approval.'
+          : 'Call nive_apply_plan with the same requestId and operation to request human approval.',
       };
     }
 

@@ -1,0 +1,262 @@
+import {
+  carryoverExplanation,
+  debtPlanReview,
+  formatMoney,
+  goalContributionReview,
+  safeTerminalText,
+  type AccountProfile,
+  type Currency,
+  type DailySummary,
+} from '@nive/finance';
+import type { z } from 'zod';
+
+import type { financeData } from './finance-protocol';
+import { formatShopping } from './shopping-cli';
+
+type FinanceData = z.infer<typeof financeData>;
+
+function formatAccountProfile(profile: AccountProfile, currency: Currency): string[] {
+  if (profile.kind !== 'debt') {
+    return [profile.kind === 'savings' ? '  Savings' : '  Investment'];
+  }
+
+  const rate = `${Math.floor(profile.annualRateBps / 100)}.${String(profile.annualRateBps % 100).padStart(2, '0')}%`;
+  const money = (minor: string) => `${currency} ${formatMoney(minor, currency)}`;
+  const common = `payment day ${profile.paymentDay} · annual estimate rate ${rate}`;
+
+  if (profile.subtype === 'fixed_loan') {
+    const term = profile.termMonths === undefined ? '' : ` · term in months ${profile.termMonths}`;
+
+    return [`  Fixed-payment loan · ${money(profile.fixedPaymentMinor)} per month · ${common}${term}`];
+  }
+
+  return [
+    `  Credit card · ${money(profile.minimumPaymentMinor)} monthly minimum · ${common} · statement cut day ${profile.statementCutDay}`,
+    ...(profile.installments ?? []).map(
+      ({ totalMinor, months, installmentMinor, firstDueMonth }) =>
+        `  Interest-free purchase · ${money(totalMinor)} total · ${months} months · ${money(installmentMinor)} per installment · first due ${firstDueMonth}`,
+    ),
+  ];
+}
+
+function formatDebts(data: Extract<FinanceData, { debts: unknown }>): string {
+  return [
+    `Recorded debt as of ${data.asOf}`,
+    ...data.debts.flatMap(({ accountId, accountName, currency, owedMinor, profile }) => [
+      `${accountId} · ${safeTerminalText(accountName)} · ${currency} ${formatMoney(owedMinor, currency)} owed`,
+      ...formatAccountProfile(profile, currency),
+    ]),
+    ...(data.debts.length ? [] : ['No active debt accounts.']),
+  ].join('\n');
+}
+
+function formatGoals(data: Extract<FinanceData, { goals: unknown }>): string {
+  return [
+    `Goal progress as of ${data.asOf}`,
+    ...data.goals.map(({ id, name, currency, progressMinor, targetMinor, targetDate, archived }) => {
+      const money = (amount: string) => `${currency} ${formatMoney(amount, currency)}`;
+
+      return `${id} · ${safeTerminalText(name)}${archived ? ' (archived)' : ''} · ${money(progressMinor)} of ${money(targetMinor)} · Due ${targetDate}`;
+    }),
+    ...(data.goals.length ? [] : ['No savings goals.']),
+  ].join('\n');
+}
+
+function formatAccounts(data: Extract<FinanceData, { accounts: unknown }>): string {
+  return (
+    data.accounts
+      .flatMap((entry) => [
+        `${entry.id} · ${safeTerminalText(entry.name)}${entry.archived ? ' (archived)' : ''} · ${entry.currency} ${formatMoney(entry.balanceMinor, entry.currency)}`,
+        ...(entry.profile ? formatAccountProfile(entry.profile, entry.currency) : []),
+        ...formatSavings(entry),
+      ])
+      .join('\n') || 'No accounts.'
+  );
+}
+
+function formatSavings({
+  savings,
+  currency,
+}: Extract<FinanceData, { accounts: unknown }>['accounts'][number]): string[] {
+  if (!savings) {
+    return [];
+  }
+
+  const money = (minor: string) => `${currency} ${formatMoney(minor, currency)}`;
+  const latest = savings.valuations.at(-1);
+  const result = savings.latestReturn;
+
+  return [
+    ...(latest ? [`  Latest value ${money(latest.valueMinor)} · ${latest.date}`] : []),
+    ...(result ? [`  Return ${money(result.returnMinor)} · ${result.fromDate} to ${result.throughDate}`] : []),
+    ...savings.goals.map(
+      (goal) =>
+        `  Goal ${safeTerminalText(goal.name)} · ${goal.id} · ${money(goal.progressMinor)} of ${money(goal.targetMinor)} · Due ${goal.targetDate}`,
+    ),
+  ];
+}
+
+function formatBudget(data: Extract<FinanceData, { budgets: unknown }>): string {
+  return [
+    `${data.period.kind} · ${data.period.start} to ${data.period.end}`,
+    ...data.budgets.flatMap((line) => {
+      const money = (amount: string) => `${line.currency} ${formatMoney(amount, line.currency)}`;
+      const name = safeTerminalText(line.accountName) + (line.archived ? ' (archived)' : '');
+      const amounts =
+        `Planned ${money(line.plannedMinor)} · Spent ${money(line.spentMinor)} · ` +
+        `Carryover ${money(line.carryoverMinor)} · Available ${money(line.availableMinor)}`;
+
+      return [
+        `${name} · ${safeTerminalText(line.category)} · ${amounts}`,
+        ...(line.incoming ? [safeTerminalText(carryoverExplanation(line.incoming))] : []),
+      ];
+    }),
+    ...data.debtPayments.map(({ accountName, currency, plannedMinor, paidMinor, remainingMinor }) => {
+      const money = (amount: string) => `${currency} ${formatMoney(amount, currency)}`;
+
+      return `${safeTerminalText(accountName)} · Debt payment · Planned ${money(plannedMinor)} · Paid ${money(paidMinor)} · Remaining ${money(remainingMinor)}`;
+    }),
+    ...data.goalContributions.map((line) => {
+      const money = (amount: string) => `${line.currency} ${formatMoney(amount, line.currency)}`;
+      const review = [
+        ...(line.suspended ? ['Contributions suspended because the destination account is archived'] : []),
+        ...(line.unfundedMinor === '0'
+          ? []
+          : [`Scheduled contributions ended with ${money(line.unfundedMinor)} still unfunded`]),
+        ...(line.needsReview ? ['Needs a new review'] : []),
+      ];
+
+      return [
+        `${safeTerminalText(line.goalName)} · Goal contribution · Planned ${money(line.plannedMinor)} · Deposited ${money(line.depositedMinor)} · Remaining ${money(line.remainingMinor)} · Goal progress ${money(line.progressMinor)} of ${money(line.targetMinor)}`,
+        ...review,
+      ].join(' · ');
+    }),
+    ...(data.budgets.length || data.debtPayments.length || data.goalContributions.length ? [] : ['No budgets.']),
+  ].join('\n');
+}
+
+function formatTransactions(data: Extract<FinanceData, { transactions: unknown }>): string {
+  return (
+    data.transactions
+      .map(({ id, movement, category, voided }) => {
+        const account =
+          movement.kind === 'transfer' ? `${movement.accountId} → ${movement.destinationId}` : movement.accountId;
+
+        return [
+          movement.date,
+          movement.kind,
+          `${movement.amountMinor} minor units`,
+          account,
+          id,
+          movement.kind === 'transfer' && movement.goalId && `Goal ${movement.goalId}`,
+          category && safeTerminalText(category),
+          safeTerminalText(movement.note),
+          voided && 'void',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+      })
+      .join('\n') || 'No transactions.'
+  );
+}
+
+function formatDailySummary({ balances, available, pending, recent }: DailySummary): string {
+  return [
+    'Today',
+    'In your accounts',
+    ...balances.map(({ currency, balanceMinor }) => `${currency} ${formatMoney(balanceMinor, currency)}`),
+    ...(balances.length ? [] : ['No active accounts.']),
+    'Available to spend',
+    ...available.flatMap((line) => {
+      const money = (amount: string) => `${line.currency} ${formatMoney(amount, line.currency)}`;
+
+      return [
+        line.overspentMinor === '0' ? money(line.availableMinor) : `Over budget by ${money(line.overspentMinor)}`,
+        ...line.periods.map(({ kind, start, end }) => `${kind} · ${start} to ${end}`),
+        `Planned ${money(line.plannedMinor)} · Carryover ${money(line.carryoverMinor)} · Spent ${money(line.spentMinor)}`,
+      ];
+    }),
+    ...(available.length ? [] : ['No budget for today’s period.']),
+    `Pending carryovers: ${pending}`,
+    'Recent movements',
+    ...recent.map(({ date, kind, note, currency, amountMinor, accountName, category }) =>
+      [
+        date,
+        kind,
+        safeTerminalText(note),
+        `${currency} ${formatMoney(amountMinor, currency)}`,
+        safeTerminalText(accountName),
+        category && safeTerminalText(category),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    ),
+    ...(recent.length ? [] : ['No movements yet.']),
+  ].join('\n');
+}
+
+export function formatFinanceData(data: FinanceData): string {
+  if ('debts' in data) {
+    return formatDebts(data);
+  }
+
+  if ('forecast' in data) {
+    return [
+      ...debtPlanReview(data.debtTerms, data.forecast),
+      ...(data.plan ? ['Export with --plan-out and review with nive apply --plan.'] : []),
+    ].join('\n');
+  }
+
+  if ('goals' in data) {
+    return formatGoals(data);
+  }
+
+  if ('estimate' in data) {
+    return [
+      ...goalContributionReview(data.goalTerms, data.estimate),
+      ...(data.plan ? ['Export with --plan-out and review with nive apply --plan.'] : []),
+    ].join('\n');
+  }
+
+  if ('accounts' in data) {
+    return formatAccounts(data);
+  }
+
+  if ('transactions' in data) {
+    return formatTransactions(data);
+  }
+
+  if ('budgets' in data) {
+    return formatBudget(data);
+  }
+
+  if ('proposals' in data) {
+    return data.proposals.map(({ explanation }) => safeTerminalText(explanation)).join('\n') || 'No pending carryover.';
+  }
+
+  if ('summary' in data) {
+    const { month, accounts, totals } = data.summary;
+
+    return [
+      month,
+      ...totals.map(
+        ({ currency, incomeMinor, expenseMinor }) =>
+          `${currency} · Income ${formatMoney(incomeMinor, currency)} · Expenses ${formatMoney(expenseMinor, currency)}`,
+      ),
+      ...accounts.map(
+        ({ name, currency, balanceMinor, archived }) =>
+          `${safeTerminalText(name)}${archived ? ' (archived)' : ''} · ${currency} ${formatMoney(balanceMinor, currency)}`,
+      ),
+    ].join('\n');
+  }
+
+  if ('dailySummary' in data) {
+    return formatDailySummary(data.dailySummary);
+  }
+
+  if ('shoppingLists' in data) {
+    return formatShopping(data);
+  }
+
+  return ['Applied.', ...data.results.map((entry) => Object.values(entry)[0])].join('\n');
+}

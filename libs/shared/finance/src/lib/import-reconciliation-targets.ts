@@ -1,9 +1,21 @@
 import { z } from 'zod';
 
+import { distinctLedgerLabel } from './accounts';
 import type { ImportReconciliationPlan } from './import-reconciliation';
-import { importSource, movementNote, type ImportSource, type Ledger } from './ledger';
+import { importSource, movementNote, type ImportSource, type Ledger, type MovementInput } from './ledger';
 
 const targetReferences = z.array(importSource.shape.reference.unwrap()).min(1).max(32).optional();
+
+export const importAccountReviewLabel = z.string().trim().min(1).max(115);
+export const importTransferReview = z.strictObject({ from: importAccountReviewLabel, to: importAccountReviewLabel });
+export type ImportTransferReview = z.infer<typeof importTransferReview>;
+
+export function importAccountLabel(
+  accounts: Ledger['accounts'],
+  account: Pick<Ledger['accounts'][number], 'name' | 'id'>,
+) {
+  return distinctLedgerLabel(accounts, account);
+}
 
 export const importReconciliationTarget = z.strictObject({
   id: z.uuid(),
@@ -11,6 +23,7 @@ export const importReconciliationTarget = z.strictObject({
   note: movementNote,
   bankReferences: targetReferences,
   cfdiReferences: targetReferences,
+  transfer: importTransferReview.optional(),
 });
 export type ImportReconciliationTarget = z.infer<typeof importReconciliationTarget>;
 
@@ -19,6 +32,7 @@ function targetDetails(
   date: string,
   note: string,
   sources: ImportSource[] = [],
+  transfer?: ImportTransferReview,
 ): ImportReconciliationTarget {
   const bankReferences = new Set<string>();
   const cfdiReferences = new Set<string>();
@@ -35,14 +49,31 @@ function targetDetails(
     note,
     ...(bankReferences.size && { bankReferences: [...bankReferences] }),
     ...(cfdiReferences.size && { cfdiReferences: [...cfdiReferences] }),
+    ...(transfer && { transfer }),
   };
+}
+
+export function recordedTransferReview(ledger: Ledger, movement: MovementInput | undefined) {
+  if (movement?.kind !== 'transfer') {
+    return undefined;
+  }
+
+  const from = ledger.accounts.find(({ id }) => id === movement.accountId);
+  const to = ledger.accounts.find(({ id }) => id === movement.destinationId);
+
+  return from && to
+    ? { from: importAccountLabel(ledger.accounts, from), to: importAccountLabel(ledger.accounts, to) }
+    : undefined;
 }
 
 export function importReconciliationTargets(ledger: Ledger, plan: ImportReconciliationPlan) {
   const candidates = new Set(plan.rows.flatMap(({ candidateIds }) => candidateIds));
-  const targets = ledger.movements.flatMap(({ id, movement: { date, note }, sources }) =>
-    candidates.has(id) ? [targetDetails(id, date, note, sources)] : [],
+  const targets = ledger.movements.flatMap(({ id, movement, sources }) =>
+    candidates.has(id)
+      ? [targetDetails(id, movement.date, movement.note, sources, recordedTransferReview(ledger, movement))]
+      : [],
   );
+  const rows = new Map(plan.rows.map((entry) => [`${entry.position.group}:${entry.position.row}`, entry]));
 
   for (const {
     position: { group, row },
@@ -52,7 +83,7 @@ export function importReconciliationTargets(ledger: Ledger, plan: ImportReconcil
       const { date, note, source } = plan.batch.groups[group - 1].rows[row - 1];
 
       if (date) {
-        targets.push(targetDetails(movementId, date, note, [source]));
+        targets.push(targetDetails(movementId, date, note, [source], rows.get(`${group}:${row}`)?.transfer));
       }
     }
   }

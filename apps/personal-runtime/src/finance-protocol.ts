@@ -1,12 +1,22 @@
 import {
   accountRecord,
+  accountSavingsView,
   budgetPeriodKind,
   budgetPeriodLine,
   budgetPeriodSchema,
   carryoverProposal,
   changePlanDigest,
   changePlanSchema,
+  currency,
   dailySummarySchema,
+  debtForecast,
+  debtListing,
+  debtPaymentLine,
+  debtPlanInput,
+  goalContributionEstimate,
+  goalContributionInput,
+  goalContributionLine,
+  savingsGoalListing,
   financeOperation,
   movementFilters,
   movementRecord,
@@ -35,9 +45,14 @@ export const budgetSelection = z
   });
 
 export const shoppingSelection = z.strictObject({ prefix: shoppingPrefix.optional() });
+export const currencyDateSelection = z.strictObject({ currency: currency.optional(), asOf: z.iso.date().optional() });
 
 export const financeQuery = z.discriminatedUnion('query', [
   z.strictObject({ query: z.literal('accounts'), asOf: z.iso.date().optional() }),
+  currencyDateSelection.extend({ query: z.literal('debts') }),
+  debtPlanInput.extend({ query: z.literal('debt-plan') }),
+  currencyDateSelection.extend({ query: z.literal('goals') }),
+  goalContributionInput.extend({ query: z.literal('goal-contributions') }),
   z.strictObject({ query: z.literal('transactions'), filters: movementFilters }),
   budgetSelection.safeExtend({ query: z.literal('budgets') }),
   z.strictObject({ query: z.literal('carryovers') }),
@@ -80,10 +95,23 @@ export async function financePlanDigest(
 export const publicTransaction = movementRecord.omit({ sources: true });
 export const financeData = z.union([
   z.strictObject({
-    accounts: z.array(accountRecord.extend({ balanceMinor: z.string() })),
+    accounts: z.array(accountRecord.extend({ balanceMinor: z.string(), savings: accountSavingsView.optional() })),
   }),
   z.strictObject({ transactions: z.array(publicTransaction) }),
-  z.strictObject({ period: budgetPeriodSchema, budgets: z.array(budgetPeriodLine) }),
+  z.strictObject({ asOf: z.iso.date(), debts: z.array(debtListing) }),
+  z.strictObject({ debtTerms: debtPlanInput, forecast: debtForecast, plan: changePlanSchema.nullable() }),
+  z.strictObject({ asOf: z.iso.date(), goals: z.array(savingsGoalListing) }),
+  z.strictObject({
+    goalTerms: goalContributionInput,
+    estimate: goalContributionEstimate,
+    plan: changePlanSchema.nullable(),
+  }),
+  z.strictObject({
+    period: budgetPeriodSchema,
+    budgets: z.array(budgetPeriodLine),
+    debtPayments: z.array(debtPaymentLine),
+    goalContributions: z.array(goalContributionLine),
+  }),
   z.strictObject({
     proposals: z.array(carryoverProposal.extend({ explanation: z.string() })),
     plan: changePlanSchema.nullable(),
@@ -96,7 +124,7 @@ export const financeData = z.union([
 
 export const financeReply = z.union([
   z.strictObject({ status: z.enum(['ok', 'applied']), data: financeData }),
-  z.strictObject({ status: z.literal('approval_required'), summary: z.string() }),
+  z.strictObject({ status: z.literal('approval_required'), summary: z.string(), plan: changePlanSchema.optional() }),
   z.strictObject({ status: z.literal('prepared'), plan: runtimeImportPlanSchema }),
   z.strictObject({
     status: z.literal('needs_review'),

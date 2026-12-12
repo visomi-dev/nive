@@ -4,6 +4,7 @@ import {
   applyImportReconciliation,
   classifyImportReconciliation,
   hasImportEffects,
+  importAccountLabel,
   importDigest,
   importReconciliationTargets,
   importReplayDigest,
@@ -130,7 +131,7 @@ function importAccounts(
     if (account && 'id' in account) {
       const saved = ledger.accounts.find(({ id, archived }) => id === account.id && !archived);
 
-      return saved ? { id: saved.id, name: saved.name } : null;
+      return saved ? { id: saved.id, name: importAccountLabel(ledger.accounts, saved) } : null;
     }
 
     const proposed = accountInput.safeParse(account);

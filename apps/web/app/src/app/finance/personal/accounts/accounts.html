@@ -12,9 +12,18 @@
       <li #row [id]="account.id" tabindex="-1" class="grid gap-2 py-3 wrap-anywhere ui-focus-ring">
         <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <div>
-            <span class="font-medium">
-              {{ account.name }} · {{ account.balanceMinor | ledgerMoney: account.currency }}
-            </span>
+            <span class="font-medium">{{ account.name }}</span>
+            &ngsp;
+
+            @if (recordedOwed(account); as owed) {
+              <span i18n="@@personalRecordedOwed">· Amount owed {{ owed | ledgerMoney: account.currency }}</span>
+            } @else {
+              <span>· {{ account.balanceMinor | ledgerMoney: account.currency }}</span>
+            }
+
+            @if (account.profile) {
+              <span appUI tone="muted" class="ml-2">{{ profileLabel(account) }}</span>
+            }
 
             @if (account.archived) {
               <span appUI tone="muted" class="ml-2" i18n="@@personalAccountArchived">Archived</span>
@@ -28,7 +37,7 @@
               variant="secondary"
               size="sm"
               [attr.aria-label]="renameLabel(account.name)"
-              [disabled]="!canWrite() || !!renaming()"
+              [disabled]="!canWrite() || editing()"
               (click)="startRename(account)"
               i18n="@@personalRename"
             >
@@ -41,8 +50,21 @@
                 type="button"
                 variant="secondary"
                 size="sm"
+                [attr.aria-label]="profileEditLabel(account.name)"
+                [disabled]="!canWrite() || editing()"
+                (click)="startProfileEdit(account)"
+                i18n="@@personalEditAccountType"
+              >
+                Edit account type
+              </button>
+
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                size="sm"
                 [attr.aria-label]="archiveLabel(account.name)"
-                [disabled]="!canWrite() || !!renaming()"
+                [disabled]="!canWrite() || editing()"
                 (click)="archive(account)"
                 i18n="@@personalArchive"
               >
@@ -51,6 +73,10 @@
             }
           </div>
         </div>
+
+        @if (isSavingsDestination(account.profile)) {
+          <app-account-savings [account]="account" [through]="savingsDate()" [editable]="canWrite() && !editing()" />
+        }
 
         @if (renaming(); as edit) {
           @if (edit.id === account.id) {
@@ -92,6 +118,38 @@
                   Cancel
                 </button>
               </div>
+            </form>
+          }
+        }
+
+        @if (editingProfile(); as edit) {
+          @if (edit.id === account.id) {
+            <form novalidate (submit)="updateProfile($event, edit)">
+              <fieldset [disabled]="saving()" class="grid min-w-0 gap-3">
+                <app-account-profile-fields
+                  #editProfile
+                  [prefix]="'personal-edit-profile-' + account.id"
+                  [currency]="account.currency"
+                  [profile]="edit.profile"
+                />
+
+                <div class="flex flex-wrap gap-2">
+                  <button appUI type="submit" [disabled]="!canWrite()">
+                    <ng-container i18n="@@personalProfileSave">Save account type</ng-container>
+                  </button>
+
+                  <button
+                    appUI
+                    type="button"
+                    variant="secondary"
+                    [disabled]="saving()"
+                    (click)="cancelProfileEdit(account.id)"
+                    i18n="@@personalCancel"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </fieldset>
             </form>
           }
         }
@@ -141,6 +199,7 @@
         control-id="personal-account-opening"
         label="Opening amount"
         i18n-label="@@personalAccountOpening"
+        [description]="createProfile.debt() ? openingDebtHelp : ''"
         data-show-error
         [manual-error]="amountError()"
         #amountField="appField"
@@ -157,8 +216,15 @@
         />
       </app-field>
 
-      <button appUI type="submit" class="justify-self-start" [disabled]="!canWrite()" i18n="@@personalAccountAdd">
-        Add account
+      <app-account-profile-fields
+        #createProfile
+        class="sm:col-span-3"
+        prefix="personal-create-profile"
+        [currency]="fields.currency().value()"
+      />
+
+      <button appUI type="submit" class="justify-self-start" [disabled]="!canWrite()">
+        {{ addAccountLabel }}
       </button>
     </fieldset>
   </form>

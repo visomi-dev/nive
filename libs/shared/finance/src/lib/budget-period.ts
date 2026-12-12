@@ -16,7 +16,7 @@ export function localCalendarDate(now = new Date()): string {
     .join('-');
 }
 
-function calendarMonthIndex(date: string): number {
+export function calendarMonthIndex(date: string): number {
   const [year, month] = date.split('-').map(Number);
 
   return year * 12 + month;

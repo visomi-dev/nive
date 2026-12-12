@@ -17,7 +17,7 @@ import {
   budgetLinePeriod,
   budgetPeriodContaining,
   budgetPeriodKind,
-  budgetsForPeriod,
+  budgetViewForPeriod,
   categoryMovements,
   categorySpending,
   formatMoney,
@@ -39,7 +39,7 @@ import { LedgerDay } from '../ledger-day';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
 
-type BudgetRow = ReturnType<typeof budgetsForPeriod>[number];
+type BudgetRow = ReturnType<typeof budgetViewForPeriod>['budgets'][number];
 const emptyDraft = { accountId: '', category: '', amount: '' };
 
 @Component({
@@ -85,10 +85,10 @@ export class Budgets {
 
   protected readonly editing = computed(() => this.formTarget()?.editing ?? false);
   protected readonly period = computed(() => budgetPeriodContaining(this.kind(), this.anchor() || this.today()));
-  protected readonly rows = computed(() => {
+  protected readonly budgetView = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger ? budgetsForPeriod(ledger, this.period(), this.today()) : [];
+    return ledger ? budgetViewForPeriod(ledger, this.period(), this.today()) : null;
   });
   protected readonly accounts = computed(() => this.store.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
   protected readonly canWrite = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
@@ -279,6 +279,14 @@ export class Budgets {
       case 'monthly':
         return $localize`:@@budgetMonthly:Monthly`;
     }
+  }
+
+  protected debtPaymentTitle(accountName: string): string {
+    return $localize`:@@budgetDebtPaymentTitle:Debt payment for ${accountName}:account:`;
+  }
+
+  protected goalContributionTitle(goalName: string): string {
+    return $localize`:@@budgetGoalContributionTitle:Contribution for ${goalName}:goal:`;
   }
 
   private savedPeriodKind(): BudgetPeriod['kind'] {
