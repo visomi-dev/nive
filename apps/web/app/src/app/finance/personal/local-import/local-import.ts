@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, model, output, signal } from '@angular/core';
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
@@ -31,7 +31,7 @@ type Proposal = {
   selector: 'app-local-import',
   imports: [Button, Select, ImportReview],
   template: `
-    <details [open]="expanded()">
+    <details #details [open]="expanded()" (toggle)="expanded.set(details.open)">
       <summary i18n="@@importLocal">Import CSV or CFDI on this device</summary>
 
       @if (proposal(); as value) {
@@ -114,7 +114,7 @@ export class LocalImport {
     reference: $localize`:@@onboardingReference:Reference`,
   };
 
-  readonly expanded = input(false);
+  readonly expanded = model(false);
   readonly applied = output<{ before: Ledger; after: Ledger }>();
 
   protected async select(event: Event): Promise<void> {

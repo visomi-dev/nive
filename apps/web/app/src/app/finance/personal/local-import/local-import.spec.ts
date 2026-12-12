@@ -11,6 +11,43 @@ import { LocalImport } from './local-import';
 
 const ready = () => true;
 
+it('keeps the expanded state in sync when the summary is toggled', async () => {
+  TestBed.configureTestingModule({ providers: [{ provide: LedgerStore, useValue: {} }] });
+
+  const fixture = TestBed.createComponent(LocalImport);
+
+  fixture.componentRef.setInput('expanded', true);
+
+  await fixture.whenStable();
+
+  const details = (fixture.nativeElement as HTMLElement).querySelector('details')!;
+  const summary = details.querySelector('summary')!;
+
+  expect(details.open).toBe(true);
+
+  summary.click();
+
+  await vi.waitFor(() => expect(fixture.componentInstance.expanded()).toBe(false));
+
+  await fixture.whenStable();
+
+  expect(details.open).toBe(false);
+
+  summary.click();
+
+  await vi.waitFor(() => expect(fixture.componentInstance.expanded()).toBe(true));
+
+  await fixture.whenStable();
+
+  expect(details.open).toBe(true);
+
+  fixture.componentRef.setInput('expanded', false);
+
+  await fixture.whenStable();
+
+  expect(details.open).toBe(false);
+});
+
 it('hashes the original file bytes and requires a new review when the vault revision changes', async () => {
   const ledger = signal(emptyLedger());
   const revision = signal(4);

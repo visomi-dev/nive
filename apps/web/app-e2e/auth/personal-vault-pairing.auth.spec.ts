@@ -5,6 +5,7 @@ import type { Page } from '@playwright/test';
 import { syncPageSchema } from '@visomi-stack/shared-db';
 
 import { authClientHeaders, expect, requestPairingWithPin, signup, test } from './support/fixtures';
+import { openLocalImporter } from './support/import';
 import { completeVaultPull, openPersonal, setupPersonalVault, vaultSync } from './support/ledger';
 
 const account = 'Synthetic paired checking';
@@ -13,7 +14,7 @@ const movement = 'Synthetic notebooks';
 async function importMovement(page: Page) {
   const importer = page.locator('app-local-import');
 
-  await importer.locator('summary').click();
+  await openLocalImporter(importer);
 
   const file = join(workspaceRoot, 'docs/fixtures/personal-import/statement.csv');
 

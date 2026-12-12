@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
 import { expect, expireSession, passkeySignup, signup, test, virtualPasskey } from './support/fixtures';
-import { writeRuntimeCsv } from './support/import';
+import { openLocalImporter, writeRuntimeCsv } from './support/import';
 import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
 import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime } from './support/runtime';
 
@@ -176,7 +176,7 @@ test(
         await expect(vaultSync(page)).toHaveText('Vault synced');
       };
 
-      await importer.locator('summary').click();
+      await openLocalImporter(importer);
 
       await upload(debitFile);
 
@@ -419,7 +419,7 @@ test(
 
     await expect(movements.filter({ hasText: 'Edited synthetic pens' })).toHaveCount(1);
 
-    await importer.locator('summary').click();
+    await openLocalImporter(importer);
 
     await input.setInputFiles(file);
 
