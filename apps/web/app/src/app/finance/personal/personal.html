@@ -1,4 +1,4 @@
-<section class="min-w-0 space-y-6">
+<section class="grid min-w-0 gap-6">
   <header class="space-y-2">
     @if (webStep(); as step) {
       <p appUI tone="muted" i18n="@@onboardingSetUpWeb">Set up on the web</p>
@@ -32,7 +32,7 @@
         }
       </p>
     } @else {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="requested() === null" i18n="@@personalPageTitle">
+      <h1 appUI appNavigationHeading [appHeadingFocus]="requested() === null && !fragment()" i18n="@@personalPageTitle">
         Personal finances
       </h1>
     }
@@ -67,13 +67,15 @@
           i18n-label="@@vaultPinLabel"
           description="6 digits"
           i18n-description="@@vaultPinLength"
+          data-show-error
+          [manual-error]="pinError()"
         >
           <app-pin-input
             #localPin
             required
             [disabled]="busy()"
             [value]="pinDraft()"
-            (valueChange)="pinDraft.set($event)"
+            (valueChange)="updatePin($event)"
           />
         </app-field>
 

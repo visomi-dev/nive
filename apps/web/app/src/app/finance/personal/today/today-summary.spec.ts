@@ -71,6 +71,10 @@ it('updates from the unlocked ledger and shows budget, movement and backup detai
   const pendingSection = section('today-pending')!;
   const recent = section('today-recent')!;
 
+  expect(section('today-accounts')!.textContent).toContain('Net recorded balance');
+  expect(section('today-accounts')!.textContent).toContain(`As of ${formatDate(date)}`);
+  expect(available.textContent).toContain('Remaining category budget');
+  expect(available.textContent).toContain('Planned debt payments and savings contributions aren’t subtracted.');
   expect(section('today-accounts')!.textContent).toContain('MXN\u00a075.00');
   expect(available.textContent).toMatch(/Over budget by\s+MXN\s5\.00/);
   expect(available.textContent).toContain(`${formatDate(period.start)} to ${formatDate(period.end)}`);

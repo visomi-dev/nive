@@ -348,3 +348,52 @@ it.each(['pin-argon2id', 'passkey-prf'] as const)(
     }
   },
 );
+
+it('distinguishes a rejected PIN from a decryption failure after unlocking', async () => {
+  const binding: WrappingContext = {
+    ownerId: crypto.randomUUID(),
+    deviceId: crypto.randomUUID(),
+    origin: 'https://synthetic.example.test',
+    method: 'pin-argon2id',
+    methodId: createPinMethodId(crypto),
+    key: {
+      product: 'synthetic-example',
+      domain: 'private-resources',
+      scope: { kind: 'tenant', tenantId: crypto.randomUUID() },
+      generation: 1,
+    },
+  };
+  const { storage } = localStorage();
+  const cipher = new WebCryptoCipher(crypto);
+  let pin = '048261';
+  const vault = new BrowserVault(binding.ownerId, storage, new PinUnlock(async () => encoder.encode(pin)), cipher);
+
+  try {
+    await vault.initialize(binding);
+
+    const context = note(binding);
+    const envelope = await vault.encrypt(context, encoder.encode('Synthetic vault data'));
+
+    pin = '999999';
+
+    await expect(vault.unlock(binding)).rejects.toMatchObject({ code: 'pin-retry' });
+
+    expect(vault.state).toBe('locked');
+
+    pin = '048261';
+
+    await vault.unlock(binding);
+
+    expect(vault.state).toBe('ready');
+
+    const invalidCiphertext = envelope.ciphertext.replace(/^./, (first) => (first === 'A' ? 'B' : 'A'));
+
+    await expect(vault.decrypt(context, { ...envelope, ciphertext: invalidCiphertext })).rejects.toMatchObject({
+      code: 'corrupt',
+    });
+
+    expect(vault.state).toBe('corrupt');
+  } finally {
+    vault.close();
+  }
+});

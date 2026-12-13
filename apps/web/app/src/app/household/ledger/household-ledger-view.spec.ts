@@ -65,11 +65,15 @@ function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: st
 }
 
 it('edits and voids entries from labeled controls and updates the monthly totals', async () => {
-  const { click, getLedger, host, input, render, save, submit } = setup();
+  const { fixture, click, getLedger, host, input, render, save, submit } = setup();
 
   await render();
 
-  await click('Add expense');
+  fixture.componentInstance.startEntry('expense');
+
+  await render();
+
+  expect(document.activeElement).toBe(input('Date'));
 
   expect(input('Paid by').value).toBe(owner.id);
   input('Amount').value = '4.25';
@@ -98,7 +102,11 @@ it('edits and voids entries from labeled controls and updates the monthly totals
   expect(getLedger().expenses[0].voided).toBe(true);
   expect(host.querySelector('dd')?.textContent).toContain('0.00');
 
-  await click('Add contribution');
+  fixture.componentInstance.startEntry('contribution');
+
+  await render();
+
+  expect(document.activeElement).toBe(input('Date'));
 
   expect(input('Contributed by').value).toBe(owner.id);
   input('Amount').value = '10';

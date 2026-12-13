@@ -31,6 +31,7 @@ import {
   type CarryoverProposal,
 } from '@nive/finance';
 
+import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
@@ -45,7 +46,19 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
 @Component({
   selector: 'app-personal-budgets',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, Card, Field, Heading, Input, Select, Text, LedgerConfirmation, LedgerDate, LedgerMoney],
+  imports: [
+    NavigationHeading,
+    Button,
+    Card,
+    Field,
+    Heading,
+    Input,
+    Select,
+    Text,
+    LedgerConfirmation,
+    LedgerDate,
+    LedgerMoney,
+  ],
   templateUrl: './budgets.html',
 })
 export class Budgets {

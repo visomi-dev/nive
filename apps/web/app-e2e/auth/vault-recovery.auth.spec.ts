@@ -450,7 +450,10 @@ test(
       await recover.click();
 
       await expect(
-        peer.getByRole('status').filter({ hasText: /couldn’t verify|Private storage is unavailable/ }),
+        peer.getByRole('status').filter({
+          hasText:
+            'We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.',
+        }),
       ).toBeVisible({ timeout: 30_000 });
 
       await expect(peer.getByRole('link', { name: 'Open vault', exact: true })).toHaveCount(0, { timeout: 30_000 });
@@ -482,6 +485,14 @@ test(
       await peer.goto(directory);
 
       const otherRow = peer.getByRole('listitem').filter({ hasText: otherId });
+
+      await expect(otherRow.getByRole('heading', { name: 'Personal vault', exact: true })).toBeVisible();
+
+      await expect(otherRow.getByText(otherId, { exact: false })).toBeHidden();
+
+      await otherRow.getByText('Manage vault', { exact: true }).press('Enter');
+
+      await expect(otherRow.getByText(otherId, { exact: false })).toBeVisible();
 
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 

@@ -74,6 +74,7 @@ export class VaultWorkspaces {
   private readonly result = signal<ReturnType<typeof exampleVaultWorkspacePageSchema.parse> | null>(null);
 
   readonly deleting = signal<VaultWorkspacePage['items'][number] | null>(null);
+  readonly loadFailure = signal<{ after?: string } | null>(null);
 
   readonly page = this.result.asReadonly();
 
@@ -111,6 +112,7 @@ export class VaultWorkspaces {
 
   reset(): void {
     this.result.set(null);
+    this.loadFailure.set(null);
   }
 
   async load(abortSignal: AbortSignal, after?: string): Promise<void> {
@@ -120,11 +122,17 @@ export class VaultWorkspaces {
       query.set('after', after);
     }
 
-    const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
-    const page = exampleVaultWorkspacePageSchema.parse(raw);
+    try {
+      const raw = await this.api.vault(`/workspaces?${query}`, undefined, abortSignal);
+      const page = exampleVaultWorkspacePageSchema.parse(raw);
 
-    abortSignal.throwIfAborted();
-    this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
+      abortSignal.throwIfAborted();
+      this.loadFailure.set(null);
+      this.result.set({ ...page, items: [...(after ? (this.page()?.items ?? []) : []), ...page.items] });
+    } catch {
+      abortSignal.throwIfAborted();
+      this.loadFailure.set({ after });
+    }
   }
 
   async personalTarget(abortSignal: AbortSignal, localOnly = false): Promise<VaultTarget | null> {

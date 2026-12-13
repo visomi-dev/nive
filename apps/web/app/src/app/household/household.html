@@ -2,11 +2,36 @@
   <header class="flex flex-wrap items-center justify-between gap-3">
     <h1 appUI appNavigationHeading #heading i18n="@@householdTitle">Household</h1>
 
-    @if (workspace.vaultReady()) {
-      <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@householdLock">
-        Lock household vault
-      </button>
-    }
+    <div class="flex flex-wrap gap-2">
+      @if (ledgerView(); as ledger) {
+        <button
+          appUI
+          type="button"
+          [disabled]="!store.canWrite() || ledger.editing()"
+          (click)="ledger.startEntry('expense')"
+          i18n="@@householdAddExpense"
+        >
+          Add expense
+        </button>
+
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          [disabled]="!store.canWrite() || ledger.editing()"
+          (click)="ledger.startEntry('contribution')"
+          i18n="@@householdAddContribution"
+        >
+          Add contribution
+        </button>
+      }
+
+      @if (workspace.vaultReady()) {
+        <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@householdLock">
+          Lock household vault
+        </button>
+      }
+    </div>
   </header>
 
   @let recovery = workspace.privateResource.recovery.recoveryDownload();

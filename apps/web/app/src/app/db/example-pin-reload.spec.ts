@@ -85,6 +85,7 @@ it.each([
           provide: VaultWorkspaces,
           useValue: {
             deleting: signal(null),
+            loadFailure: signal(null),
             reset: vi.fn(),
             verifiedEnrollment: locallyEnrolled,
             enrollment: locallyEnrolled,

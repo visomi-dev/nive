@@ -140,7 +140,7 @@ it('encrypts and reopens local data and independent signing custody with a PIN w
       equal: true,
       sameIdentity: true,
       onlyCiphertext: true,
-      wrongPin: 'corrupt',
+      wrongPin: 'pin-retry',
       preserved: true,
       custodyAfterFailure: true,
       discovered: true,

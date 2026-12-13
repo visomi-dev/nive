@@ -61,6 +61,7 @@ async function setup() {
         provide: VaultWorkspaces,
         useValue: {
           deleting: signal(null),
+          loadFailure: signal(null),
           reset: vi.fn(),
           verifiedEnrollment: async () => undefined,
           enrollment: async () => ({ phase: 'empty' }),

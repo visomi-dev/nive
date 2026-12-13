@@ -1,5 +1,5 @@
-<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-movements">
-  <h2 #heading appUI uiSize="md" tabindex="-1" id="personal-movements" i18n="@@personalMovements">Movements</h2>
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-movements-title">
+  <h2 appUI uiSize="md" id="personal-movements-title" i18n="@@personalMovements">Movements</h2>
 
   @if (ledger(); as ledger) {
     <div [hidden]="editing()">
@@ -27,11 +27,22 @@
       }
     </p>
 
-    <div class="grid gap-3">
-      <h3 appUI uiSize="sm" i18n="@@personalFilterMovements">Filter movements</h3>
+    <h3
+      #heading
+      appUI
+      uiSize="sm"
+      appNavigationHeading
+      appHeadingFragment="personal-movements"
+      id="personal-movements"
+      class="ui-focus-ring"
+      i18n="@@personalMovementHistory"
+    >
+      Movement history
+    </h3>
 
+    @if (ledger.movements.length) {
       <app-movement-filters [ledger]="ledger" [(month)]="month" [(selection)]="selection" />
-    </div>
+    }
 
     @if (totals().length) {
       <details>
@@ -203,7 +214,18 @@
       } @empty {
         <li>
           @if (ledger.movements.length) {
-            <ng-container i18n="@@personalNoMatchingMovements">No movements match these filters.</ng-container>
+            <p appUI i18n="@@personalNoMatchingMovements">No movements match these filters.</p>
+
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              class="mt-3"
+              (click)="clearFilters()"
+              i18n="@@personalClearFilters"
+            >
+              Clear filters
+            </button>
           } @else {
             <ng-container i18n="@@personalMovementsEmpty">No movements yet.</ng-container>
           }

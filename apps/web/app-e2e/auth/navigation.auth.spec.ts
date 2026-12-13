@@ -34,7 +34,7 @@ test.describe('navigation with classic scrollbars', area, () => {
     });
 
     try {
-      await page.getByRole('link', { name: 'Use a password', exact: true }).click();
+      await page.getByRole('link', { name: 'Sign in with a password', exact: true }).click();
 
       await expect(page.locator('app-page-loader [aria-hidden="true"]')).toBeVisible();
 
@@ -83,8 +83,8 @@ test.describe('navigation with classic scrollbars', area, () => {
 });
 
 for (const { locale, passwordLink, loadingLabel } of [
-  { locale: 'en', passwordLink: 'Use a password', loadingLabel: 'Loading page…' },
-  { locale: 'es', passwordLink: 'Usar contraseña', loadingLabel: 'Cargando página…' },
+  { locale: 'en', passwordLink: 'Sign in with a password', loadingLabel: 'Loading page…' },
+  { locale: 'es', passwordLink: 'Inicia sesión con una contraseña', loadingLabel: 'Cargando página…' },
 ]) {
   test(`the ${locale} navigation bar stays visible while a lazy page loads`, area, async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });

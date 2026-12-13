@@ -161,6 +161,7 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
           provide: VaultWorkspaces,
           useValue: {
             deleting: signal(null),
+            loadFailure: signal(null),
             page: signal(null),
             reset: vi.fn(),
             verifiedEnrollment: async (binding?: WrappingContext) => binding && { phase: 'enrolled', binding },

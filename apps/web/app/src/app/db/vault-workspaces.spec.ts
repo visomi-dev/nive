@@ -135,3 +135,45 @@ it('selects legacy Personal and Household independently across directory pages',
 
   localStorage.removeItem('nive:personal-workspace:synthetic-resolution-owner');
 });
+
+it('keeps an existing directory page available if the next page fails to load', async () => {
+  const item = {
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    scopeId: '22222222-2222-4222-8222-222222222222',
+    owner: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  };
+  const first = { items: [item], next: item.scopeId };
+  const other = { ...item, scopeId: '33333333-3333-4333-8333-333333333333' };
+  const vault = vi
+    .fn<DatabaseHttp['vault']>()
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(new Error('Synthetic discovery failure'))
+    .mockResolvedValueOnce({ items: [other], next: null });
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      VaultWorkspaces,
+      { provide: DatabaseHttp, useValue: { vault } },
+      { provide: ClientDatabase, useValue: {} },
+      { provide: Session, useValue: {} },
+      { provide: VaultSession, useValue: {} },
+    ],
+  });
+
+  const directory = TestBed.inject(VaultWorkspaces);
+  const signal = new AbortController().signal;
+
+  await directory.load(signal);
+
+  await directory.load(signal, first.next);
+
+  expect(directory.page()).toEqual(first);
+  expect(directory.loadFailure()).toEqual({ after: first.next });
+
+  await directory.load(signal, directory.loadFailure()?.after);
+
+  expect(directory.page()).toEqual({ items: [item, other], next: null });
+  expect(directory.loadFailure()).toBeNull();
+});

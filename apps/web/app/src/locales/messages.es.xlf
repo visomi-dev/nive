@@ -507,8 +507,8 @@
         <target>Intentar de nuevo</target>
       </trans-unit>
       <trans-unit id="authSignInPasskey" datatype="html">
-        <source>Sign in with a passkey</source>
-        <target>Iniciar sesión con una clave de acceso</target>
+        <source>Use a passkey you set up for Nive</source>
+        <target>Usa una clave de acceso que ya configuraste para Nive</target>
       </trans-unit>
       <trans-unit id="authUsePassword" datatype="html">
         <source>Use a password</source>
@@ -1582,10 +1582,6 @@
         <source>Edit account plan</source>
         <target>Editar plan de la cuenta</target>
       </trans-unit>
-      <trans-unit id="importFile" datatype="html">
-        <source>Local CSV or CFDI 4.0 XML</source>
-        <target>Archivo CSV o XML CFDI 4.0 local</target>
-      </trans-unit>
       <trans-unit id="importHeading" datatype="html">
         <source>Review import and budget plan</source>
         <target>Revisar importación y plan de presupuesto</target>
@@ -2090,10 +2086,6 @@
         <source>Adding an unlock method was canceled.</source>
         <target>Se canceló la configuración del método de desbloqueo.</target>
       </trans-unit>
-      <trans-unit id="vaultWorkspaceTitle" datatype="html">
-        <source> Vault · <x id="START_TAG_TIME" ctype="x-time" equiv-text="&lt;time [attr.datetime]=&quot;item.createdAt&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ item.createdAt | date: &apos;medium&apos; }}"/><x id="CLOSE_TAG_TIME" ctype="x-time" equiv-text="&lt;/time&gt;"/></source>
-        <target>Bóveda · <x id="START_TAG_TIME"/><x id="INTERPOLATION"/><x id="CLOSE_TAG_TIME"/></target>
-      </trans-unit>
       <trans-unit id="vaultSetupProgressRecovery" datatype="html">
         <source>Step 2 of 3</source>
         <target>Paso 2 de 3</target>
@@ -2353,10 +2345,6 @@
       <trans-unit id="personalAllKinds" datatype="html">
         <source>All types</source>
         <target>Todos los tipos</target>
-      </trans-unit>
-      <trans-unit id="personalFilterMovements" datatype="html">
-        <source>Filter movements</source>
-        <target>Filtrar movimientos</target>
       </trans-unit>
       <trans-unit id="personalPeriodTotals" datatype="html">
         <source>Balance breakdown</source>
@@ -2865,14 +2853,6 @@
       <trans-unit id="personalToday" datatype="html">
         <source>Today</source>
         <target>Hoy</target>
-      </trans-unit>
-      <trans-unit id="todayAccounts" datatype="html">
-        <source>In your accounts</source>
-        <target>En tus cuentas</target>
-      </trans-unit>
-      <trans-unit id="todayAvailable" datatype="html">
-        <source>Available to spend</source>
-        <target>Disponible para gastar</target>
       </trans-unit>
       <trans-unit id="todayOverBudget" datatype="html">
         <source> Over budget by <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span class=&quot;whitespace-nowrap tabular-nums&quot;&gt;"/> <x id="INTERPOLATION" equiv-text="{{ line.overspentMinor | ledgerMoney: line.currency }}"/> <x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
@@ -4349,6 +4329,98 @@
       <trans-unit id="personalMovementGoalName" datatype="html">
         <source>Savings goal · <x id="INTERPOLATION" equiv-text="{{ goal }}" /></source>
         <target>Meta de ahorro · <x id="INTERPOLATION" equiv-text="{{ goal }}" /></target>
+      </trans-unit>
+      <trans-unit id="authSignInWithPassword" datatype="html">
+        <source>Sign in with a password</source>
+        <target>Inicia sesión con una contraseña</target>
+      </trans-unit>
+      <trans-unit id="personalAddAnAccount" datatype="html">
+        <source>Add an account</source>
+        <target>Agrega una cuenta</target>
+      </trans-unit>
+      <trans-unit id="personalClearFilters" datatype="html">
+        <source>Clear filters</source>
+        <target>Borrar filtros</target>
+      </trans-unit>
+      <trans-unit id="personalMovementHistory" datatype="html">
+        <source>Movement history</source>
+        <target>Historial de movimientos</target>
+      </trans-unit>
+      <trans-unit id="personalFilterMonthHelp" datatype="html">
+        <source>This also changes the closing balances shown for your accounts.</source>
+        <target>También cambia los saldos de cierre que ves en tus cuentas.</target>
+      </trans-unit>
+      <trans-unit id="todayNetRecordedBalance" datatype="html">
+        <source>Net recorded balance</source>
+        <target>Saldo neto registrado</target>
+      </trans-unit>
+      <trans-unit id="todayBalanceDate" datatype="html">
+        <source>As of <x id="INTERPOLATION" equiv-text="{{ today() | ledgerDate }}"/></source>
+        <target>Al <x id="INTERPOLATION" equiv-text="{{ today() | ledgerDate }}"/></target>
+      </trans-unit>
+      <trans-unit id="todayRemainingCategoryBudget" datatype="html">
+        <source>Remaining category budget</source>
+        <target>Presupuesto restante por categoría</target>
+      </trans-unit>
+      <trans-unit id="todayBudgetExclusions" datatype="html">
+        <source>Planned debt payments and savings contributions aren’t subtracted.</source>
+        <target>No se descuentan los pagos de deuda ni las aportaciones al ahorro que planeaste.</target>
+      </trans-unit>
+      <trans-unit id="importLocalHelp" datatype="html">
+        <source>Review up to 50 rows before saving. The file is processed on this device.</source>
+        <target>Revisa hasta 50 filas antes de guardar. El archivo se procesa en este dispositivo.</target>
+      </trans-unit>
+      <trans-unit id="personalImportFileLabel" datatype="html">
+        <source>Local file</source>
+        <target>Archivo local</target>
+      </trans-unit>
+      <trans-unit id="personalImportFileHelp" datatype="html">
+        <source>CSV or CFDI 4.0 XML</source>
+        <target>CSV o XML de CFDI 4.0</target>
+      </trans-unit>
+      <trans-unit id="vaultPinRetry" datatype="html">
+        <source>This PIN didn&apos;t unlock the vault. Check it and try again.</source>
+        <target>Este PIN no desbloqueó la bóveda. Revísalo y vuelve a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingResumePin" datatype="html">
+        <source>We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.</source>
+        <target>No pudimos verificar la clave local del intento anterior. Para continuar, ingresa el PIN que usaste en ese intento.</target>
+      </trans-unit>
+      <trans-unit id="vaultOpenFailed" datatype="html">
+        <source>Couldn’t open the vault. Try again.</source>
+        <target>No pudimos abrir la bóveda. Vuelve a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="vaultDiscoveryFailed" datatype="html">
+        <source>Couldn&apos;t load your vaults</source>
+        <target>No pudimos cargar tus bóvedas</target>
+      </trans-unit>
+      <trans-unit id="vaultHouseholdTitle" datatype="html">
+        <source>Household vault</source>
+        <target>Bóveda del hogar</target>
+      </trans-unit>
+      <trans-unit id="vaultPersonalTitle" datatype="html">
+        <source>Personal vault</source>
+        <target>Bóveda personal</target>
+      </trans-unit>
+      <trans-unit id="vaultCreatedDate" datatype="html">
+        <source>Created <x id="START_TAG_TIME" ctype="x-time" equiv-text="&lt;time [attr.datetime]=&quot;item.createdAt&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ item.createdAt | date: &apos;mediumDate&apos; }}"/><x id="CLOSE_TAG_TIME" ctype="x-time" equiv-text="&lt;/time&gt;"/></source>
+        <target>Creada el <x id="START_TAG_TIME" ctype="x-time" equiv-text="&lt;time [attr.datetime]=&quot;item.createdAt&quot;&gt;"/><x id="INTERPOLATION" equiv-text="{{ item.createdAt | date: &apos;mediumDate&apos; }}"/><x id="CLOSE_TAG_TIME" ctype="x-time" equiv-text="&lt;/time&gt;"/></target>
+      </trans-unit>
+      <trans-unit id="vaultManage" datatype="html">
+        <source>Manage vault</source>
+        <target>Administrar bóveda</target>
+      </trans-unit>
+      <trans-unit id="vaultDetails" datatype="html">
+        <source>Vault details</source>
+        <target>Detalles de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="vaultPrivacyDetails" datatype="html">
+        <source>Vault privacy</source>
+        <target>Privacidad de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="vaultServerPrivacy" datatype="html">
+        <source>The server can’t read your private data.</source>
+        <target>El servidor no puede leer tus datos privados.</target>
       </trans-unit>
     </body>
   </file>

@@ -1,4 +1,4 @@
-import { CryptoContractError } from '@visomi-stack/shared-db';
+import { CryptoContractError, VaultError } from '@visomi-stack/shared-db';
 
 import { vaultMessage, vaultWorkspaceNotice } from './vault-messages';
 
@@ -11,4 +11,16 @@ it.each([
 
   expect(notice).toBe(vaultMessage(state));
   expect(notice).not.toContain(error.message);
+});
+
+it('only suggests a passkey after a rejected PIN when the vault already has a primary passkey', () => {
+  const error = new VaultError('pin-retry');
+
+  expect(vaultWorkspaceNotice(error, true, false, 'pin-argon2id')).toBe(
+    "This PIN didn't unlock the vault. Check it and try again.",
+  );
+
+  expect(vaultWorkspaceNotice(error, true, false, 'passkey-prf')).toBe(
+    'That PIN didn’t unlock the vault. Try again or use your passkey.',
+  );
 });

@@ -43,7 +43,7 @@
           [attr.aria-busy]="action.pending() === 'passkey'"
           i18n="@@authSignInPasskey"
         >
-          Sign in with a passkey
+          Use a passkey you set up for Nive
         </button>
 
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
@@ -60,9 +60,9 @@
           routerLink="/auth/sign-in/password"
           [queryParams]="navigation.returnQuery()"
           class="inline-flex min-h-11 items-center justify-center py-2 text-center"
-          i18n="@@authUsePassword"
+          i18n="@@authSignInWithPassword"
         >
-          Use a password
+          Sign in with a password
         </a>
       }
     </div>

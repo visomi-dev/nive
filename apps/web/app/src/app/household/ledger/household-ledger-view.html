@@ -43,7 +43,45 @@
     <ul class="grid gap-2">
       @for (member of monthly.members; track member.id) {
         <li class="grid gap-1 wrap-anywhere">
-          <span class="font-medium">{{ member.name }}</span>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-medium">{{ member.name }}</span>
+
+            @if (member.id === owner().id && store.canRenameOwner() && !renaming()) {
+              <button
+                appUI
+                type="button"
+                variant="secondary"
+                size="sm"
+                [disabled]="!canWrite || editing()"
+                (click)="startRename()"
+                i18n="@@householdRename"
+              >
+                Rename yourself
+              </button>
+            }
+          </div>
+
+          @if (member.id === owner().id && renaming()) {
+            <form #renameForm class="grid gap-3" (submit)="rename($event, renameForm)">
+              <app-field control-id="household-rename" label="Your display name" i18n-label="@@householdName">
+                <input
+                  #renameInput
+                  appUI
+                  id="household-rename"
+                  name="name"
+                  [value]="owner().name"
+                  maxlength="80"
+                  required
+                />
+              </app-field>
+
+              <div class="flex flex-wrap gap-2">
+                <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveName">Save name</button>
+
+                <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
+              </div>
+            </form>
+          }
 
           <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
@@ -61,61 +99,10 @@
         </li>
       }
     </ul>
-
-    @if (renaming()) {
-      <form #renameForm class="grid gap-3" (submit)="rename($event, renameForm)">
-        <app-field control-id="household-rename" label="Your display name" i18n-label="@@householdName">
-          <input #renameInput appUI id="household-rename" name="name" [value]="owner().name" maxlength="80" required />
-        </app-field>
-
-        <div class="flex flex-wrap gap-2">
-          <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveName">Save name</button>
-
-          <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
-        </div>
-      </form>
-    } @else if (store.canRenameOwner()) {
-      <button
-        appUI
-        type="button"
-        variant="secondary"
-        class="w-full sm:w-fit"
-        [disabled]="!canWrite || editing()"
-        (click)="startRename()"
-        i18n="@@householdRename"
-      >
-        Rename yourself
-      </button>
-    }
   </section>
 
   <section appUI="card" aria-labelledby="household-activity">
     <h2 appUI uiSize="md" id="household-activity" i18n="@@householdActivity">Expenses and contributions</h2>
-
-    <div class="flex flex-wrap gap-2">
-      <button
-        appUI
-        type="button"
-        class="w-full sm:w-fit"
-        [disabled]="!canWrite || editing()"
-        (click)="startEntry('expense')"
-        i18n="@@householdAddExpense"
-      >
-        Add expense
-      </button>
-
-      <button
-        appUI
-        type="button"
-        variant="secondary"
-        class="w-full sm:w-fit"
-        [disabled]="!canWrite || editing()"
-        (click)="startEntry('contribution')"
-        i18n="@@householdAddContribution"
-      >
-        Add contribution
-      </button>
-    </div>
 
     @if (edit(); as editor) {
       @let defaultParticipant = editor.draft ? (store.currentMemberId() ?? owner().id) : participant(editor.entry);

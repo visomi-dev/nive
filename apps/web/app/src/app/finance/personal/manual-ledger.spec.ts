@@ -1,6 +1,6 @@
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { accountBalances, archiveAccount, editMovement, postMovement } from '@nive/finance';
+import { accountBalances, archiveAccount, editMovement, emptyLedger, postMovement } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { PendingUploadError } from '../../db/vault-resource';
@@ -533,4 +533,43 @@ it('formats exact minor units with currency and Mexican Spanish conventions', ()
   const money = TestBed.inject(LedgerMoney);
 
   expect(money.transform('90071992547409939', 'MXN')).toBe('MXN\u00a0900,719,925,474,099.39');
+});
+
+it('offers the account form before the first movement and clears every filter after zero matches', async () => {
+  const { fixture, host, ledger, fill, value, button } = setup(Movements, '2026-12-01');
+  const saved = ledger();
+
+  ledger.set(emptyLedger());
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('app-movement-filters')).toBeNull();
+  expect(host.querySelector('a[href="/personal#personal-account-form"]')?.textContent?.trim()).toBe('Add an account');
+
+  ledger.set(saved);
+
+  await fixture.whenStable();
+
+  const month = host.querySelector('#personal-filter-month');
+
+  expect(host.querySelector('#personal-filter-month-help')?.textContent).toContain('closing balances');
+  expect(month?.getAttribute('aria-describedby')).toBe('personal-filter-month-help');
+
+  fill('personal-filter-month', '2026-12');
+  fill('personal-filter-account', accountId);
+  fill('personal-filter-kind', 'income');
+
+  await fixture.whenStable();
+
+  expect(host.textContent).toContain('No movements match these filters.');
+  button('Clear filters').click();
+
+  await fixture.whenStable();
+
+  for (const filter of ['month', 'account', 'category', 'kind']) {
+    expect(value(`personal-filter-${filter}`)).toBe('');
+  }
+
+  expect(host.querySelector('[aria-label="Movement list"]')?.textContent).toContain('Synthetic note');
+  expect(document.activeElement?.id).toBe('personal-movements');
 });

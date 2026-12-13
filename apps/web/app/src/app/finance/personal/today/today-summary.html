@@ -7,7 +7,9 @@
     <div class="grid gap-5 lg:grid-cols-2">
       @if (data.balances.length) {
         <section class="min-w-0 space-y-2" aria-labelledby="today-accounts">
-          <h3 appUI uiSize="sm" id="today-accounts" i18n="@@todayAccounts">In your accounts</h3>
+          <h3 appUI uiSize="sm" id="today-accounts" i18n="@@todayNetRecordedBalance">Net recorded balance</h3>
+
+          <p appUI tone="muted" i18n="@@todayBalanceDate">As of {{ today() | ledgerDate }}</p>
 
           <ul class="space-y-1">
             @for (balance of data.balances; track balance.currency) {
@@ -20,7 +22,13 @@
       }
 
       <section class="min-w-0 space-y-2" aria-labelledby="today-available">
-        <h3 appUI uiSize="sm" id="today-available" i18n="@@todayAvailable">Available to spend</h3>
+        <h3 appUI uiSize="sm" id="today-available" i18n="@@todayRemainingCategoryBudget">Remaining category budget</h3>
+
+        @if (data.available.length) {
+          <p appUI tone="muted" i18n="@@todayBudgetExclusions">
+            Planned debt payments and savings contributions aren’t subtracted.
+          </p>
+        }
 
         @for (line of data.available; track line.currency) {
           <div class="space-y-1">

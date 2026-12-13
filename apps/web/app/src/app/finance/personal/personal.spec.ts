@@ -2,9 +2,8 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { budgetPeriodContaining, emptyLedger, type Ledger } from '@nive/finance';
-import { VaultError, type WrappingContext } from '@visomi-stack/shared-db';
+import { CryptoContractError, VaultError, type WrappingContext } from '@visomi-stack/shared-db';
 
-import { Navigation } from '../../shared/navigation';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultMessage } from '../../shared/vault/vault-messages';
 
@@ -35,7 +34,6 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
             privateResource: { conflict: () => false, pending: () => false },
           },
         },
-        { provide: Navigation, useValue: { headingFocus: () => null } },
         {
           provide: LedgerStore,
           useValue: {
@@ -95,7 +93,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
 
   expect(host.querySelector('#personal-pin-confirm')).toBeNull();
   expect(button('Unlock with vault passkey')).toBeUndefined();
-  open.mockRejectedValueOnce(new VaultError('corrupt'));
+  open.mockRejectedValueOnce(new VaultError('pin-retry'));
 
   fill('personal-pin', '999999');
   button('Unlock with PIN')?.click();
@@ -104,13 +102,25 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
 
   const pin = host.querySelector<HTMLInputElement>('#personal-pin');
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe(vaultMessage('corrupt'));
+  expect(pin?.getAttribute('aria-invalid')).toBe('true');
+  expect(pin?.getAttribute('aria-describedby')).toBe('personal-pin-help personal-pin-error');
+  expect(host.querySelector('#personal-pin-error')?.textContent).toBe(
+    "This PIN didn't unlock the vault. Check it and try again.",
+  );
+
+  expect(host.querySelector('section[aria-labelledby="personal-vault"]')?.textContent).not.toContain('trusted backup');
   expect(button('Lock vault')).toBeUndefined();
   expect([...(open.mock.calls[0]?.[0] ?? [])]).toEqual([0, 0, 0, 0, 0, 0]);
   expect(pin?.value).toBe('');
   expect(document.activeElement).toBe(pin);
 
   fill('personal-pin', '048261');
+
+  await fixture.whenStable();
+
+  expect(pin?.getAttribute('aria-invalid')).toBeNull();
+  expect(pin?.getAttribute('aria-describedby')).toBe('personal-pin-help');
+  expect(host.querySelector('#personal-pin-error')?.textContent).toBe('');
   button('Unlock with PIN')?.click();
 
   await fixture.whenStable();
@@ -135,6 +145,7 @@ it('shows the saved half-month budget when the vault opens', async () => {
 
   await fixture.whenStable();
 
+  expect(host.querySelectorAll('#personal-add-account')).toHaveLength(1);
   expect(host.querySelector<HTMLSelectElement>('#budget-kind')?.value).toBe('biweekly');
   expect(host.querySelector('[aria-label="Budget lines"] h3')?.textContent).toBe('Books');
 });
@@ -156,4 +167,21 @@ it('reopens an existing passkey vault with its passkey', async () => {
   await fixture.whenStable();
 
   expect(button('Add account')?.disabled).toBe(false);
+});
+
+it.each([
+  [new CryptoContractError('integrity-failure'), vaultMessage('integrity-failure')],
+  [new Error('Synthetic service failure'), 'Couldn’t open the vault. Try again.'],
+])('shows %s as a section-level unlock error', async (error, message) => {
+  const { fixture, host, button, fill, open } = await setupVault('pin-argon2id');
+
+  open.mockRejectedValueOnce(error);
+  fill('personal-pin', '048261');
+  button('Unlock with PIN')?.click();
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('section[aria-labelledby="personal-vault"] [role="alert"]')?.textContent).toBe(message);
+  expect(host.querySelector('#personal-pin')?.getAttribute('aria-invalid')).toBeNull();
+  expect(host.querySelector('#personal-pin')?.getAttribute('aria-describedby')).toBe('personal-pin-help');
 });

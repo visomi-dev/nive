@@ -17,7 +17,8 @@ import { LedgerDate, LedgerMoney, movementName } from '../ledger-view';
 export class TodaySummary {
   private readonly store = inject(LedgerStore);
   private readonly workspace = inject(VaultWorkspace);
-  private readonly today = inject(LedgerDay).today;
+
+  protected readonly today = inject(LedgerDay).today;
 
   protected readonly pendingBackup = this.workspace.privateResource.pending;
   protected readonly movementName = movementName;

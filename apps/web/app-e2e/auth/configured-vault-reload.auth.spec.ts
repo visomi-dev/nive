@@ -258,7 +258,7 @@ test(
       page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/auth/passkeys/authentication/verify',
       ),
-      page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(),
+      page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click(),
     ]);
 
     expect(verified.status()).toBe(200);
@@ -575,7 +575,7 @@ test(
         expectSignInRedirect(first.status(), first.headers()['location'], homeUrl);
         expect(session).toEqual({ status: 200, access: 'anonymous' });
 
-        await expect(tab.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
+        await expect(tab.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true })).toBeVisible();
       }
     } finally {
       await anonymous.close();

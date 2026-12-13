@@ -279,7 +279,7 @@ it('opens a passkey vault with a paired PIN without changing its note, encryptio
       unchanged: true,
       unchangedBudget: 'quota',
       usedSameBudget: 'quota',
-      wrong: 'corrupt',
+      wrong: 'pin-retry',
       blocked: 'primary-required',
       oldGone: true,
       nextEmpty: true,

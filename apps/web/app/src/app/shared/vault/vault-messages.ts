@@ -14,6 +14,16 @@ const vaultBackupStorageRetry = () =>
   $localize`:@@vaultBackupStorageRetry:We couldn’t verify the encrypted backup. Your local data is unchanged. Try again later.`;
 const vaultOperationExpired = () =>
   $localize`:@@vaultOperationExpired:The retry window for this pending change expired. Keep the encrypted copy, synchronize, and explicitly resolve it before creating a new operation.`;
+const vaultUnavailable = () =>
+  $localize`:@@vaultUnavailable:Private storage is unavailable on this device. The server can’t read your private data.`;
+
+const vaultPinRetry = () => $localize`:@@vaultPinRetry:This PIN didn't unlock the vault. Check it and try again.`;
+
+const vaultAlternatePinRetry = () =>
+  $localize`:@@vaultAlternatePinRetry:That PIN didn’t unlock the vault. Try again or use your passkey.`;
+
+export const vaultOpenFailed = () => $localize`:@@vaultOpenFailed:Couldn’t open the vault. Try again.`;
+
 const vaultLocked = () => $localize`:@@vaultLocked:Private resources are locked.`;
 const vaultReady = () => $localize`:@@vaultReady:Unlocked on this device.`;
 const vaultCorrupt = () =>
@@ -62,10 +72,7 @@ const messages = new Map<string, () => string>([
   ['vault_deletion_pending', vaultDeletionPending],
   ['vault_backup_busy', vaultDeletionPending],
   ['pin-invalid', vaultPinInvalid],
-  [
-    'pin-retry',
-    () => $localize`:@@vaultAlternatePinRetry:That PIN didn’t unlock the vault. Try again or use your passkey.`,
-  ],
+  ['pin-retry', vaultPinRetry],
   ['sync_history_expired', vaultHistoryExpired],
   ['vault_backup_unavailable', vaultBackupStorageRetry],
   ['operation_expired', vaultOperationExpired],
@@ -101,11 +108,8 @@ const messages = new Map<string, () => string>([
   ['device_state_conflict', vaultConflict],
 ]);
 
-export function vaultMessage(state: string): string {
-  return (
-    messages.get(state)?.() ??
-    $localize`:@@vaultUnavailable:Private storage is unavailable on this device. The server can’t read your private data.`
-  );
+export function vaultMessage(state: string, fallback = vaultUnavailable): string {
+  return (messages.get(state) ?? fallback)();
 }
 
 export function vaultErrorCode(error: unknown): string {
@@ -132,6 +136,10 @@ export function vaultWorkspaceNotice(
 
   if (code === 'primary-required') {
     return vaultPrimaryMessage(primary);
+  }
+
+  if (code === 'pin-retry' && primary === 'passkey-prf') {
+    return vaultAlternatePinRetry();
   }
 
   if (backedSample && code === 'scope_access_denied') {

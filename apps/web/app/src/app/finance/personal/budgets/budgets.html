@@ -1,5 +1,16 @@
 <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-5" aria-labelledby="personal-budgets">
-  <h2 #heading appUI uiSize="md" id="personal-budgets" tabindex="-1" i18n="@@importSavedBudget">Budget plan</h2>
+  <h2
+    #heading
+    appUI
+    uiSize="md"
+    id="personal-budgets"
+    appNavigationHeading
+    appHeadingFragment="personal-budgets"
+    class="ui-focus-ring"
+    i18n="@@importSavedBudget"
+  >
+    Budget plan
+  </h2>
 
   <div class="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
     <app-field control-id="budget-kind" label="Period kind" i18n-label="@@budgetKind">

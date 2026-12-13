@@ -1,5 +1,15 @@
 <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-4" aria-labelledby="personal-accounts">
-  <h2 appUI uiSize="md" tabindex="-1" id="personal-accounts" i18n="@@personalAccounts">Accounts and balances</h2>
+  <h2
+    appUI
+    uiSize="md"
+    appNavigationHeading
+    appHeadingFragment="personal-accounts"
+    id="personal-accounts"
+    class="ui-focus-ring"
+    i18n="@@personalAccounts"
+  >
+    Accounts and balances
+  </h2>
 
   @if (month(); as date) {
     <p appUI tone="muted" i18n="@@personalClosingBalances">Closing balances for {{ date | ledgerDate: true }}</p>
@@ -159,7 +169,19 @@
     }
   </ul>
 
-  <form novalidate (submit)="createAccount($event)">
+  <form novalidate aria-labelledby="personal-account-form" (submit)="createAccount($event)">
+    <h3
+      appUI
+      uiSize="sm"
+      appNavigationHeading
+      appHeadingFragment="personal-account-form"
+      id="personal-account-form"
+      class="mb-3 ui-focus-ring"
+      i18n="@@personalAddAnAccount"
+    >
+      Add an account
+    </h3>
+
     <fieldset [disabled]="saving()" class="grid min-w-0 gap-3 sm:grid-cols-3">
       <app-field
         class="min-w-0"

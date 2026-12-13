@@ -176,7 +176,15 @@ test(
         await expect(vaultSync(page)).toHaveText('Vault synced');
       };
 
-      await openLocalImporter(importer);
+      const disclosure = importer.locator('details');
+
+      await disclosure.locator(':scope > summary').press('Enter');
+
+      await expect(disclosure).toHaveJSProperty('open', true);
+
+      await expect(importer.getByLabel('Local file', { exact: true })).toHaveAccessibleDescription(
+        'CSV or CFDI 4.0 XML',
+      );
 
       await upload(debitFile);
 
@@ -341,7 +349,9 @@ test(
     await writeFile(file, statement.replace('Synthetic notebooks,TEST-PAPER-10', 'Synthetic pens,'));
 
     const importer = page.locator('app-local-import');
-    const input = importer.locator('input[type=file]');
+    const input = importer.getByLabel('Local file', { exact: true });
+
+    await expect(input).toHaveAccessibleDescription('CSV or CFDI 4.0 XML');
 
     await input.setInputFiles(file);
 
@@ -392,9 +402,27 @@ test(
 
     await expect(result.getByRole('link', { name: 'Budgets' })).toHaveCount(0);
 
+    await result.getByRole('link', { name: 'Accounts' }).click();
+
+    const accountsHeading = page.getByRole('heading', { name: 'Accounts and balances', exact: true });
+
+    await expect(accountsHeading).toBeFocused();
+
+    await expect(accountsHeading).toBeInViewport();
+
     await result.getByRole('link', { name: 'Movements' }).click();
 
-    await expect(page.getByRole('heading', { name: 'Movements', exact: true })).toBeFocused();
+    const movementHeading = page.getByRole('heading', { name: 'Movement history', exact: true });
+
+    await expect(movementHeading).toBeFocused();
+
+    await expect(movementHeading).toBeInViewport();
+
+    await page.goBack();
+
+    await expect(accountsHeading).toBeFocused();
+
+    await expect(accountsHeading).toBeInViewport();
 
     const movements = page.getByRole('list', { name: 'Movement list' }).getByRole('listitem');
 
