@@ -68,4 +68,4 @@ export const frontendPerformanceAttributes = z
       report.success &&
       report.data.measurements.every(({ name, value }) => value === roundBrowserPerformanceValue(name, value))
     );
-  });
+  }, 'Invalid frontend performance measurements');

@@ -7,7 +7,7 @@ import { BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { expect, type Page, type Response } from '@playwright/test';
 import { z } from 'zod';
 
-import { gatewayCaptureFiles } from './auth-fixture-config';
+import { gatewayCaptureFiles, gatewayLifecycleEvents } from './auth-fixture-config';
 import { frontendErrorAttributes, frontendPerformanceAttributes } from './browser-span-attributes';
 import { decodeTraceExport } from './otlp';
 
@@ -53,7 +53,7 @@ const completion = z.strictObject({
 });
 const lifecycle = z.strictObject({
   ...logMetadata,
-  event: z.enum(['runtime.started', 'runtime.stopped', 'runtime.failed']),
+  event: z.enum(gatewayLifecycleEvents),
   msg: z.string(),
   code: z.enum(['none', 'startup_failed', 'shutdown_failed', 'shutdown_timeout']),
 });
@@ -303,13 +303,16 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
     'Decoded API trace attributes contains a private amount',
   );
 
-  for (const [key, value] of [
-    ['frontend.performance.load', Number(seededAmount)],
-    ['frontend.performance.cls', 11],
+  for (const [key, inBounds, outOfBounds] of [
+    ['frontend.performance.load', 200, Number(seededAmount)],
+    ['frontend.performance.cls', 0.42, 11],
   ] as const) {
-    const performanceTrace = sampleTrace('frontend.performance', { ...performanceAttributes, [key]: value });
+    const decodePerformance = (value: number) =>
+      decodeTraceExport(sampleTrace('frontend.performance', { ...performanceAttributes, [key]: value }));
+    const rejected = decodePerformance(outOfBounds);
 
-    expect(() => approvedSpans(decodeTraceExport(performanceTrace))).toThrow();
+    expect(approvedSpans(decodePerformance(inBounds))).toHaveLength(1);
+    expect(() => approvedSpans(rejected)).toThrow('Invalid frontend performance measurements');
   }
 
   const timingAmount = '12683';

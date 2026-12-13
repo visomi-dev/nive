@@ -323,11 +323,11 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
 
     transport.invalidOutput.throwIfAborted();
   } catch (error) {
-    await transport.close();
+    const connectionError = transport.invalidOutput.reason ?? error;
 
-    transport.invalidOutput.throwIfAborted();
+    await transport.stop().catch(() => undefined);
 
-    throw error;
+    throw connectionError;
   }
 
   const call = (name: string, args: Record<string, unknown> = {}) =>
@@ -343,7 +343,7 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
     close: async () => {
       await client.close();
 
-      await transport.close();
+      await transport.stop();
 
       transport.invalidOutput.throwIfAborted();
     },

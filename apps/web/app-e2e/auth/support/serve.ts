@@ -15,7 +15,7 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 
 import { authFixtureSessionSecret, gatewayCaptureFiles } from './auth-fixture-config';
-import { captureGatewayOutput } from './gateway-capture';
+import { captureGatewayOutput, watchGatewayLifecycle } from './gateway-capture';
 
 const noop = () => undefined;
 
@@ -238,10 +238,6 @@ async function serve(): Promise<void> {
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
       },
     });
-    childClosed = new Promise<boolean>((resolve) => {
-      child!.once('error', noop);
-      child!.once('close', (code, terminationSignal) => resolve(code === 0 && terminationSignal === null));
-    });
     const captureFailed = () => {
       process.stderr.write('isolated_auth_gateway_capture_failed\n');
       process.exitCode = 1;
@@ -250,6 +246,20 @@ async function serve(): Promise<void> {
 
     captureGatewayOutput(child.stdout!, gatewayLog, captureFailed);
     captureGatewayOutput(child.stderr!, gatewayErrors, captureFailed);
+    const lastLifecycleEvent = watchGatewayLifecycle(child.stdout!);
+
+    childClosed = new Promise<boolean>((resolve) => {
+      child!.once('error', noop);
+      child!.once('close', (code, terminationSignal) => {
+        if (!signal.aborted) {
+          process.stderr.write(
+            `isolated_auth_gateway_exited code=${code ?? 'none'} signal=${terminationSignal ?? 'none'} event=${lastLifecycleEvent()}\n`,
+          );
+        }
+
+        resolve(code === 0 && terminationSignal === null);
+      });
+    });
 
     await Promise.race([stopped, childClosed]);
 

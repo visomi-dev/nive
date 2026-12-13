@@ -20,7 +20,7 @@ export function fixtureMcpTransport(command: string, args: string[], env: NodeJS
   let closing: Promise<void> | undefined;
   let pending = '';
 
-  async function stop(): Promise<void> {
+  async function stopProcess(): Promise<void> {
     child.stdin.end();
 
     for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
@@ -40,6 +40,7 @@ export function fixtureMcpTransport(command: string, args: string[], env: NodeJS
     }
   }
 
+  const stop = () => (closing ??= stopProcess());
   const transport: Transport = {
     async start() {
       try {
@@ -58,7 +59,8 @@ export function fixtureMcpTransport(command: string, args: string[], env: NodeJS
           }
         });
       }),
-    close: () => (closing ??= stop()),
+    // The SDK starts cleanup without awaiting it when initialization fails.
+    close: () => stop().catch(() => undefined),
   };
 
   child.on('error', () => transport.onerror?.(new Error('MCP stdio process failed')));
@@ -71,6 +73,7 @@ export function fixtureMcpTransport(command: string, args: string[], env: NodeJS
 
     const lines = (pending + chunk).split('\n');
 
+    // Leave an unterminated fragment for the next chunk. Process exit can interrupt a write.
     pending = lines.pop()!;
 
     for (const line of lines) {
@@ -87,14 +90,10 @@ export function fixtureMcpTransport(command: string, args: string[], env: NodeJS
       transport.onmessage?.(message);
     }
   });
-  child.stdout.on('end', () => {
-    if (pending) {
-      rejectOutput();
-    }
-  });
 
   return Object.assign(transport, {
     child,
     invalidOutput: invalidOutput.signal,
+    stop,
   });
 }

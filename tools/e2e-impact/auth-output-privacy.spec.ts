@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import type * as ChildProcess from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +9,7 @@ import { PassThrough } from 'node:stream';
 import { expect, test, vi } from 'vitest';
 
 import { gatewayCaptureFiles } from '../../apps/web/app-e2e/auth/support/auth-fixture-config';
-import { captureGatewayOutput } from '../../apps/web/app-e2e/auth/support/gateway-capture';
+import { captureGatewayOutput, watchGatewayLifecycle } from '../../apps/web/app-e2e/auth/support/gateway-capture';
 import { connectRuntimeMcp, runtimeProcess } from '../../apps/web/app-e2e/auth/support/runtime';
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -57,6 +58,25 @@ test('keeps every gateway byte in the private captures without forwarding either
   }
 });
 
+test('tracks only recognised gateway lifecycle events across stdout chunks', async () => {
+  const source = new PassThrough();
+  const lastEvent = watchGatewayLifecycle(source);
+  const ended = once(source, 'end');
+
+  expect(lastEvent()).toBe('none');
+  source.write('{"service":"web-gateway","msg":"runtime.started","event":"runtime.');
+  source.write('started"}\n');
+  expect(lastEvent()).toBe('runtime.started');
+
+  source.write('{"service":"web-gateway","msg":"runtime.failed","event":"runtime.failed","private":"synthetic"}\n');
+  source.write('{"service":"web-gateway","msg":"synthetic-private","event":"synthetic-private"}\n');
+  source.end(pairingOutput);
+
+  await ended;
+
+  expect(lastEvent()).toBe('runtime.failed');
+});
+
 test('reports a failing runtime CLI exit code without its captured stdout or stderr', async () => {
   const child = spawn(process.execPath, [
     '--eval',
@@ -74,7 +94,7 @@ test('reports a failing runtime CLI exit code without its captured stdout or std
   expect(command.output()).toContain(pairingOutput);
 });
 
-function stubMcp({ initial = '', final = '' } = {}) {
+function stubMcp({ initial = '', final = '', callOutput = '', protocolVersion = '' } = {}) {
   const child = spawn(process.execPath, [
     '--eval',
     `
@@ -84,8 +104,13 @@ function stubMcp({ initial = '', final = '' } = {}) {
         const { id, method, params } = JSON.parse(line);
         if (method === 'initialize') {
           process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id, result: {
-            protocolVersion: params.protocolVersion, capabilities: {}, serverInfo: {name: 'synthetic', version: '1.0.0'}
+            protocolVersion: ${JSON.stringify(protocolVersion)} || params.protocolVersion,
+            capabilities: {}, serverInfo: {name: 'synthetic', version: '1.0.0'}
           } }) + '\\n');
+        }
+        if (method === 'tools/call') {
+          require('node:fs').writeSync(1, ${JSON.stringify(callOutput)});
+          process.kill(process.pid, 'SIGKILL');
         }
       });
       input.on('close', () => process.stdout.write(${JSON.stringify(final)}));
@@ -93,6 +118,8 @@ function stubMcp({ initial = '', final = '' } = {}) {
   ]);
 
   vi.mocked(spawn).mockReturnValueOnce(child);
+
+  return child;
 }
 
 test.each([
@@ -105,12 +132,45 @@ test.each([
   await expect(connectRuntimeMcp({})).rejects.toMatchObject({ message: invalidMcpOutput });
 });
 
-test('rejects an unterminated MCP stdout line written during shutdown', async () => {
-  stubMcp({ final: 'synthetic private output at EOF' });
+test('preserves the MCP initialization error when cleanup fails', async () => {
+  const child = stubMcp({ protocolVersion: 'synthetic-unsupported' });
+  const closed = once(child, 'close');
+  const end = vi.spyOn(child.stdin, 'end').mockImplementation(() => {
+    throw new Error('MCP stdio process did not exit');
+  });
+
+  try {
+    await expect(connectRuntimeMcp({})).rejects.toMatchObject({
+      message: "Server's protocol version is not supported: synthetic-unsupported",
+    });
+
+    expect(end).toHaveBeenCalled();
+  } finally {
+    end.mockRestore();
+    child.stdin.end();
+
+    await closed;
+  }
+});
+
+test('rejects a complete invalid MCP stdout line written during shutdown', async () => {
+  stubMcp({ final: 'synthetic private output before EOF\n' });
 
   const mcp = await connectRuntimeMcp({});
 
   await expect(mcp.close()).rejects.toMatchObject({ message: invalidMcpOutput });
+});
+
+test('rejects an in-flight call as a closed connection when MCP exits mid-line', async () => {
+  stubMcp({ callOutput: '{"jsonrpc":"2.0",' });
+
+  const mcp = await connectRuntimeMcp({});
+
+  try {
+    await expect(mcp.call('synthetic')).rejects.toMatchObject({ message: /Connection closed/ });
+  } finally {
+    await mcp.close();
+  }
 });
 
 test('accepts a clean MCP connection and shutdown', async () => {
