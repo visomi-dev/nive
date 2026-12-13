@@ -5,7 +5,6 @@ import { open, rm, writeFile, type FileHandle } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
-import type { Readable, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gunzipSync } from 'node:zlib';
 
@@ -16,28 +15,13 @@ import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
 
 import { authFixtureSessionSecret, gatewayCaptureFiles } from './auth-fixture-config';
+import { captureGatewayOutput, watchGatewayLifecycle } from './gateway-capture';
 
 const noop = () => undefined;
 
 // Playwright can close either console pipe before the fixture receives its shutdown signal.
 process.stdout.on('error', noop);
 process.stderr.on('error', noop);
-
-function forwardGatewayOutput(source: Readable, destination: Writable, capture: FileHandle, failed: () => void) {
-  source.on('error', failed);
-  source.on('data', (chunk: Buffer) => {
-    try {
-      appendFileSync(capture.fd, chunk);
-    } catch {
-      failed();
-    }
-
-    if (destination.writable) {
-      // Keep draining the gateway even when forwarding to the runner stalls or fails.
-      destination.write(chunk, noop);
-    }
-  });
-}
 
 async function stopGateway(child: ChildProcess, closed: Promise<boolean>): Promise<boolean> {
   const deadline = new AbortController();
@@ -254,18 +238,28 @@ async function serve(): Promise<void> {
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
       },
     });
-    childClosed = new Promise<boolean>((resolve) => {
-      child!.once('error', noop);
-      child!.once('close', (code, terminationSignal) => resolve(code === 0 && terminationSignal === null));
-    });
     const captureFailed = () => {
       process.stderr.write('isolated_auth_gateway_capture_failed\n');
       process.exitCode = 1;
       stop();
     };
 
-    forwardGatewayOutput(child.stdout!, process.stdout, gatewayLog, captureFailed);
-    forwardGatewayOutput(child.stderr!, process.stderr, gatewayErrors, captureFailed);
+    captureGatewayOutput(child.stdout!, gatewayLog, captureFailed);
+    captureGatewayOutput(child.stderr!, gatewayErrors, captureFailed);
+    const lastLifecycleEvent = watchGatewayLifecycle(child.stdout!);
+
+    childClosed = new Promise<boolean>((resolve) => {
+      child!.once('error', noop);
+      child!.once('close', (code, terminationSignal) => {
+        if (!signal.aborted) {
+          process.stderr.write(
+            `isolated_auth_gateway_exited code=${code ?? 'none'} signal=${terminationSignal ?? 'none'} event=${lastLifecycleEvent()}\n`,
+          );
+        }
+
+        resolve(code === 0 && terminationSignal === null);
+      });
+    });
 
     await Promise.race([stopped, childClosed]);
 

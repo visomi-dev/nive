@@ -14,26 +14,22 @@ import {
   applications,
   browserErrorCodes,
   browserErrorKinds,
-  browserPerformanceLimits,
-  browserPerformanceMetrics,
   isBrowserActivity,
-  maximumBrowserLocationCoordinate,
   screens,
 } from '@visomi-stack/web-shared-observability';
 import type { BrowserErrorReport } from '@visomi-stack/web-shared-observability';
+import {
+  browserLocationSchema,
+  browserPerformanceReportSchema,
+  roundBrowserPerformanceValue,
+} from '@visomi-stack/web-shared-observability/browser-report-schema';
 
 const reportSchema = z.strictObject({
   application: z.enum(applications),
   code: z.enum(browserErrorCodes),
   kind: z.enum(browserErrorKinds),
   screen: z.enum(screens),
-  location: z
-    .strictObject({
-      asset: z.string().regex(/^[a-f0-9]{64}$/),
-      line: z.number().int().min(1).max(maximumBrowserLocationCoordinate),
-      column: z.number().int().min(1).max(maximumBrowserLocationCoordinate),
-    })
-    .optional(),
+  location: browserLocationSchema.optional(),
   correlation: z.string().max(1024).optional(),
 });
 const tokenSchema = z.strictObject({
@@ -46,24 +42,6 @@ const tokenSchema = z.strictObject({
       spanId: z.string().regex(/^[a-f0-9]{16}$/),
     })
     .optional(),
-});
-const performanceSchema = z.strictObject({
-  application: z.enum(applications),
-  screen: z.enum(screens),
-  measurements: z
-    .array(
-      z.strictObject({
-        name: z.enum(browserPerformanceMetrics),
-        value: z.number().min(0).max(browserPerformanceLimits.durationMs),
-      }),
-    )
-    .min(1)
-    .max(browserPerformanceMetrics.length)
-    .refine(
-      (measurements) =>
-        new Set(measurements.map(({ name }) => name)).size === measurements.length &&
-        measurements.every(({ name, value }) => name !== 'cls' || value <= browserPerformanceLimits.cls),
-    ),
 });
 
 export function createBrowserTelemetry(options: {
@@ -158,18 +136,9 @@ export function createBrowserTelemetry(options: {
     );
 
   function acceptPerformance(body: unknown, response: Response): void {
-    const parsed = performanceSchema.safeParse(body);
+    const parsed = browserPerformanceReportSchema.safeParse(body);
 
     if (!parsed.success || !options.assets[parsed.data.application]) {
-      response.status(400).json({ error: 'telemetry_invalid' });
-
-      return;
-    }
-
-    if (
-      parsed.data.application !== 'web-app' &&
-      parsed.data.measurements.some(({ name }) => name.startsWith('route_'))
-    ) {
       response.status(400).json({ error: 'telemetry_invalid' });
 
       return;
@@ -182,7 +151,7 @@ export function createBrowserTelemetry(options: {
       screen,
       measurements: measurements.map(({ name, value }) => ({
         name,
-        value: Number(value.toFixed(name === 'cls' ? 4 : 2)),
+        value: roundBrowserPerformanceValue(name, value),
       })),
     });
     response.sendStatus(202);

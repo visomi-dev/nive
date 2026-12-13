@@ -7,20 +7,12 @@ import { BinaryWriter, WireType } from '@bufbuild/protobuf/wire';
 import { expect, type Page, type Response } from '@playwright/test';
 import { z } from 'zod';
 
-import { gatewayCaptureFiles } from './auth-fixture-config';
+import { gatewayCaptureFiles, gatewayLifecycleEvents } from './auth-fixture-config';
+import { frontendErrorAttributes, frontendPerformanceAttributes } from './browser-span-attributes';
 import { decodeTraceExport } from './otlp';
 
 import { isHttpOperation } from '@visomi-stack/web-backend-shared';
-import {
-  applications,
-  browserErrorCodes,
-  browserErrorKinds,
-  browserPerformanceLimits,
-  browserPerformanceMetrics,
-  isBrowserActivity,
-  maximumBrowserLocationCoordinate,
-  screens,
-} from '@visomi-stack/web-shared-observability';
+import { isBrowserActivity } from '@visomi-stack/web-shared-observability';
 
 const requestIdSchema = z.uuidv4();
 const traceId = z.string().regex(/^(?!0{32}$)[a-f\d]{32}$/);
@@ -61,14 +53,12 @@ const completion = z.strictObject({
 });
 const lifecycle = z.strictObject({
   ...logMetadata,
-  event: z.enum(['runtime.started', 'runtime.stopped', 'runtime.failed']),
+  event: z.enum(gatewayLifecycleEvents),
   msg: z.string(),
   code: z.enum(['none', 'startup_failed', 'shutdown_failed', 'shutdown_timeout']),
 });
 
 const gatewayLog = z.union([completion, lifecycle]).refine((record) => record.msg === record.event);
-
-const sourceCoordinate = z.int().min(1).max(maximumBrowserLocationCoordinate);
 
 const spanAttributes = {
   'http.request': z.strictObject({
@@ -77,37 +67,8 @@ const spanAttributes = {
     'http.response.status_code': statusSchema.optional(),
   }),
   'job.execute': z.strictObject({ operation: z.literal('job.execute'), outcome: outcomeSchema }),
-  'frontend.error': z.strictObject({
-    operation: z.literal('frontend.error'),
-    outcome: z.literal('client_error'),
-    'frontend.application': z.enum(applications),
-    'frontend.error.code': z.enum(browserErrorCodes),
-    'frontend.error.kind': z.enum(browserErrorKinds),
-    'frontend.screen': z.enum(screens),
-    'frontend.release': z.union([z.literal('unknown'), z.string().regex(/^[a-f\d]{64}$/)]),
-    'code.asset': z
-      .string()
-      .regex(/^[a-f\d]{64}$/)
-      .optional(),
-    'code.line': sourceCoordinate.optional(),
-    'code.column': sourceCoordinate.optional(),
-  }),
-  'frontend.performance': z.strictObject({
-    operation: z.literal('frontend.performance'),
-    outcome: z.literal('success'),
-    'frontend.application': z.enum(applications),
-    'frontend.screen': z.enum(screens),
-    ...Object.fromEntries(
-      browserPerformanceMetrics.map((metric) => [
-        `frontend.performance.${metric}`,
-        z
-          .number()
-          .min(0)
-          .max(metric === 'cls' ? browserPerformanceLimits.cls : browserPerformanceLimits.durationMs)
-          .optional(),
-      ]),
-    ),
-  }),
+  'frontend.error': frontendErrorAttributes,
+  'frontend.performance': frontendPerformanceAttributes,
   'frontend.flow': z
     .strictObject({
       flow: z.string(),
@@ -342,13 +303,16 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
     'Decoded API trace attributes contains a private amount',
   );
 
-  for (const [key, value] of [
-    ['frontend.performance.load', Number(seededAmount)],
-    ['frontend.performance.cls', 11],
+  for (const [key, inBounds, outOfBounds] of [
+    ['frontend.performance.load', 200, Number(seededAmount)],
+    ['frontend.performance.cls', 0.42, 11],
   ] as const) {
-    const performanceTrace = sampleTrace('frontend.performance', { ...performanceAttributes, [key]: value });
+    const decodePerformance = (value: number) =>
+      decodeTraceExport(sampleTrace('frontend.performance', { ...performanceAttributes, [key]: value }));
+    const rejected = decodePerformance(outOfBounds);
 
-    expect(() => approvedSpans(decodeTraceExport(performanceTrace))).toThrow(key);
+    expect(approvedSpans(decodePerformance(inBounds))).toHaveLength(1);
+    expect(() => approvedSpans(rejected)).toThrow('Invalid frontend performance measurements');
   }
 
   const timingAmount = '12683';

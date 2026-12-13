@@ -10,7 +10,6 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import {
   ElicitRequestSchema,
   LoggingMessageNotificationSchema,
@@ -21,6 +20,7 @@ import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
 
 import { authClientHeaders, expect } from './fixtures';
+import { fixtureMcpTransport } from './mcp-stdio';
 
 const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
 const agent = join(workspaceRoot, 'dist/apps/personal-runtime/agent.mjs');
@@ -49,7 +49,7 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
     finished,
     output: () => stdout.replaceAll('\r', ''),
     respond: async (prompt: string, answer: string) => {
-      await expect.poll(() => stdout).toContain(prompt);
+      await expect.poll(() => stdout.includes(prompt), { message: 'Expected runtime CLI prompt' }).toBe(true);
 
       child.stdin.write(`${answer}\n`);
     },
@@ -58,7 +58,7 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
 
       const [code] = await finished;
 
-      expect(code, stdout).toBe(0);
+      expect(code, `Runtime CLI exited with code ${code} (output redacted)`).toBe(0);
     },
   };
 }
@@ -222,7 +222,9 @@ export async function approveRuntimeAccount(page: Page, env: NodeJS.ProcessEnv, 
   const command = runtimeProcess(env, ['login', '--email', email]);
 
   try {
-    await expect.poll(command.output).toMatch(/^Approve at: .+$/m);
+    await expect
+      .poll(() => /^Approve at: .+$/m.test(command.output()), { message: 'Expected runtime approval URL' })
+      .toBe(true);
 
     const code = /^Pairing code: (\d{6})$/m.exec(command.output())![1];
     const url = /^Approve at: (.+)$/m.exec(command.output())![1];
@@ -252,7 +254,9 @@ export async function joinRuntimeVault(
 
     await command.respond('Confirm new vault PIN: ', runtimePin);
 
-    await expect.poll(command.output).toMatch(/^Approve at: .+$/m);
+    await expect
+      .poll(() => /^Approve at: .+$/m.test(command.output()), { message: 'Expected runtime approval URL' })
+      .toBe(true);
 
     const code = /^Vault pairing code: (\d{8})$/m.exec(command.output())![1];
 
@@ -290,22 +294,16 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
     { name: 'nive-runtime-e2e', version: '1.0.0' },
     review ? { capabilities: { elicitation: { form: {} } } } : {},
   );
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [join(workspaceRoot, 'dist/apps/personal-runtime/main.mjs')],
-    env: Object.fromEntries(Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
-    stderr: 'pipe',
-  });
+  const transport = fixtureMcpTransport(
+    process.execPath,
+    [join(workspaceRoot, 'dist/apps/personal-runtime/main.mjs')],
+    env,
+  );
 
   const stderr: Buffer[] = [];
   const notifications: string[] = [];
-  let closed = false;
 
-  transport.onclose = () => {
-    closed = true;
-  };
-
-  transport.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk));
+  transport.child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
   client.setNotificationHandler(LoggingMessageNotificationSchema, ({ params }) => {
     notifications.push(JSON.stringify(params));
   });
@@ -321,23 +319,33 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
   }
 
   try {
-    await client.connect(transport);
-  } catch (error) {
-    await client.close();
+    await client.connect(transport, { signal: transport.invalidOutput });
 
-    throw error;
+    transport.invalidOutput.throwIfAborted();
+  } catch (error) {
+    const connectionError = transport.invalidOutput.reason ?? error;
+
+    await transport.stop().catch(() => undefined);
+
+    throw connectionError;
   }
 
   const call = (name: string, args: Record<string, unknown> = {}) =>
-    client.callTool({ name, arguments: args }, undefined, { timeout: 20_000 });
+    client.callTool({ name, arguments: args }, undefined, { timeout: 20_000, signal: transport.invalidOutput });
 
   return {
     client,
-    transport,
+    transport: {
+      get pid() {
+        return transport.child.pid ?? null;
+      },
+    },
     close: async () => {
       await client.close();
 
-      await expect.poll(() => closed, { message: 'MCP stdio process exited' }).toBe(true);
+      await transport.stop();
+
+      transport.invalidOutput.throwIfAborted();
     },
     diagnostics: () => [Buffer.concat(stderr).toString('utf8'), ...notifications].join('\n'),
     call,
