@@ -29,6 +29,9 @@
       "@visomi-stack/web-frontend-ui": ["./libs/web/frontend/ui/src/index.ts"],
       "@visomi-stack/web-shared-observability": ["./libs/web/shared/observability/src/index.ts"],
       "@visomi-stack/web-shared-observability/browser": ["./libs/web/shared/observability/src/lib/browser-loader.ts"],
+      "@visomi-stack/web-shared-observability/browser-report-schema": [
+        "./libs/web/shared/observability/src/lib/browser-report-schema.ts"
+      ],
       "@visomi-stack/web-shared-observability/consent-notice": [
         "./libs/web/shared/observability/src/lib/consent-notice.ts"
       ],
