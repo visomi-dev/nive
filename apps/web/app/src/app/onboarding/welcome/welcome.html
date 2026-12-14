@@ -42,6 +42,16 @@
 
           <ng-container *ngTemplateOutlet="continueAction" />
         </form>
+      } @else if (draft; as active) {
+        <p appUI tone="muted" i18n="@@guidedAgentConfirmDebt">
+          Re-enter the balance and terms to restore your debt prompt.
+        </p>
+
+        <form class="decision" novalidate (submit)="advance($event)">
+          <app-welcome-debt-fields [subtype]="active.debtType" [review]="debtReview()" />
+
+          <ng-container *ngTemplateOutlet="continueAction" />
+        </form>
       }
 
       @if (agentCheckFailed()) {
@@ -155,29 +165,7 @@
             } @else if (guidedSavings()) {
               <ng-container *ngTemplateOutlet="decision; context: { step: 'horizon', selected: draft.horizon }" />
             } @else {
-              @if (draft.goal === 'saving') {
-                <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareSaving">
-                  Set a savings goal
-                </h1>
-
-                <app-welcome-art kind="saving" class="feature-art" />
-              } @else {
-                <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareDebt">
-                  Plan your debt payments
-                </h1>
-
-                <app-welcome-art kind="debt" class="feature-art" />
-              }
-
-              @if (draft.method === 'import') {
-                <p appUI tone="muted" i18n="@@guidedImportNext">After securing your vault, choose a file to import.</p>
-              } @else {
-                <p appUI tone="muted" i18n="@@guidedDebtNext">Next, add your debt account to prepare a payment plan.</p>
-              }
-
-              <form (submit)="advance($event)">
-                <ng-container *ngTemplateOutlet="continueAction" />
-              </form>
+              <ng-container *ngTemplateOutlet="decision; context: { step: 'debtType', selected: draft.debtType }" />
             }
           }
           @case ('secure') {
@@ -239,8 +227,8 @@
                 Your savings goal is ready!
               </h1>
             } @else if (draft.goal === 'debt') {
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareDebt">
-                Plan your debt payments
+              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedDebtAchievement">
+                Your debt is saved!
               </h1>
             } @else {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
@@ -250,7 +238,12 @@
 
             <app-welcome-art kind="achievement" class="feature-art" />
 
-            @if (draft.goal !== 'debt') {
+            @if (debtAccount(); as debt) {
+              <p appUI tone="muted" i18n="@@guidedDebtSavedScope">
+                {{ debt.name }} · {{ debt.openingMinor.slice(1) | ledgerMoney: debt.currency : 'narrowSymbol' }}
+                {{ debt.currency }} outstanding
+              </p>
+            } @else {
               <p appUI tone="muted">{{ scope() }}</p>
             }
 
@@ -260,10 +253,18 @@
               </p>
             }
 
-            @if (draft.goal === 'debt') {
-              <button appUI type="button" class="primary-action" (click)="openDebtEditor()" i18n="@@guidedDebtAccounts">
-                Continue to accounts
+            @if (debtAccount(); as debt) {
+              <button
+                appUI
+                type="button"
+                class="primary-action"
+                (click)="openDebtPlan(debt.id)"
+                i18n="@@guidedDebtPlanAction"
+              >
+                Build your payment plan
               </button>
+
+              <button appUI type="button" variant="ghost" (click)="finish()" i18n="@@guidedFinish">Go to Home</button>
             } @else {
               <button appUI type="button" class="primary-action" (click)="finish()" i18n="@@guidedFinish">
                 Go to Home
@@ -329,6 +330,10 @@
       <ng-container *ngTemplateOutlet="savingsTarget" />
 
       <p appUI tone="muted">{{ scope() }}</p>
+    } @else if (step === 'debtType') {
+      @if (draft; as active) {
+        <app-welcome-debt-fields [subtype]="active.debtType" [review]="debtReview()" />
+      }
     }
 
     <ng-container *ngTemplateOutlet="continueAction" />
@@ -361,7 +366,7 @@
 </ng-template>
 
 <ng-template #options let-step="step" let-selected="selected">
-  <fieldset class="options" [class.two-options]="step === 'secure'">
+  <fieldset class="options" [class.two-options]="step === 'secure' || step === 'debtType'">
     <legend class="sr-only">{{ titleFor(step) }}</legend>
 
     @for (choice of choicesFor(step); track choice.value) {

@@ -1,11 +1,11 @@
 import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { budgetPeriodContaining, budgetsForPeriod, listGoals } from '@nive/finance';
+import { budgetPeriodContaining, budgetsForPeriod, debtPaymentsForPeriod, listDebts, listGoals } from '@nive/finance';
 
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
-import { LedgerMoney } from '../finance/personal/ledger-view';
+import { debtPlanFragment, LedgerMoney } from '../finance/personal/ledger-view';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
 import { NavigationHeading } from '../shared/navigation-heading';
 import { Card, Heading, LinkButton, Text } from '../ui';
@@ -44,6 +44,23 @@ export class Home {
 
     return ledger ? listGoals(ledger, this.today()).filter(({ archived }) => !archived) : [];
   });
+  protected readonly debts = computed(() => {
+    const ledger = this.store.ledger();
+    const today = this.today();
+
+    if (!ledger) {
+      return [];
+    }
+
+    const payments = debtPaymentsForPeriod(ledger, budgetPeriodContaining('monthly', today), today);
+
+    return listDebts(ledger, today).map((debt) => ({
+      ...debt,
+      payment: payments.find(({ accountId, plannedMinor }) => accountId === debt.accountId && plannedMinor !== '0'),
+    }));
+  });
+
+  protected readonly debtPlanFragment = debtPlanFragment;
 
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 

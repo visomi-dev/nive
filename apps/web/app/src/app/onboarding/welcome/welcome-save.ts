@@ -2,6 +2,19 @@ import { applyChangePlan, changePlanDigest, type ChangePlan, type ImportReceipt,
 
 import type { LedgerStore } from '../../finance/personal/ledger-store';
 
+import type { WelcomeCheckpoint } from './welcome-checkpoint';
+
+export function welcomeSaveError(goal: WelcomeCheckpoint['goal']): string {
+  switch (goal) {
+    case 'debt':
+      return $localize`:@@guidedDebtSaveFailed:Couldn’t save your debt account. Try again.`;
+    case 'saving':
+      return $localize`:@@guidedSavingsSaveFailed:Couldn’t save your goal. Try again.`;
+    case 'spend':
+      return $localize`:@@guidedSaveFailed:Couldn’t save your budget. Try again.`;
+  }
+}
+
 export function welcomeSaveReceipt(ledger: Ledger | null | undefined, saveId: string | undefined) {
   return ledger?.history?.find(({ requestId }) => requestId === saveId);
 }

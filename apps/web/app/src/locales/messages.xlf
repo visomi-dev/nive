@@ -7729,34 +7729,6 @@
           <context context-type="linenumber">79,82</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="guidedPrepareSaving" datatype="html">
-        <source> Set a savings goal </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">91,92</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="guidedPrepareDebt" datatype="html">
-        <source> Plan your debt payments </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">97,98</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="guidedImportNext" datatype="html">
-        <source>After securing your vault, choose a file to import.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">104,106</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="guidedDebtNext" datatype="html">
-        <source>Next, add your debt account to prepare a payment plan.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">106,109</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="guidedPreparing" datatype="html">
         <source>Preparing your setup…</source>
         <context-group purpose="location">
@@ -8733,13 +8705,6 @@
           <context context-type="linenumber">194,196</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="guidedDebtAccounts" datatype="html">
-        <source> Continue to accounts </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">200,201</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="guidedAgentBudgetPrompt" datatype="html">
         <source>Set up my <x id="limit" equiv-text="limit"/> budget for <x id="month" equiv-text="month"/>. Use nive_bootstrap or nive bootstrap --plan with the plan below and show it for my approval.</source>
         <context-group purpose="location">
@@ -8805,6 +8770,228 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.ts</context>
           <context context-type="linenumber">211</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtTitle" datatype="html">
+        <source>What type of debt do you have?</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtCard" datatype="html">
+        <source>Credit card</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtLoan" datatype="html">
+        <source>Loan</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtBalance" datatype="html">
+        <source>Outstanding balance (MXN)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-debt-fields.ts</context>
+          <context context-type="linenumber">18,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtBalanceInvalid" datatype="html">
+        <source>Enter a valid balance greater than zero.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-debt-fields.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtSaveFailed" datatype="html">
+        <source>Couldn’t save your debt account. Try again.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-save.ts</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtAchievement" datatype="html">
+        <source> Your debt is saved! </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">231,233</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtPlanAction" datatype="html">
+        <source> Build your payment plan </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/accounts.html</context>
+          <context context-type="linenumber">104,106</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
+          <context context-type="linenumber">73,78</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">264,265</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtSavedScope" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ debt.openingMinor.slice(1) | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> outstanding </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">243,246</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHomeDebtBalance" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.owedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_1" equiv-text="{{ debt.currency }}"/> outstanding </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
+          <context context-type="linenumber">52,55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHomeDebtProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> paid this month </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
+          <context context-type="linenumber">58,62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentConfirmDebt" datatype="html">
+        <source> Re-enter the balance and terms to restore your debt prompt. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">47,50</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentDebtPrompt" datatype="html">
+        <source>Record my debt of <x id="balance" equiv-text="balance"/> using this account plan. Show it for my approval with nive_apply_plan or nive apply --plan. Then ask me for payment plan terms and use nive_propose_debt_plan or nive debt propose. Show me the payoff plan for separate approval.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanTitle" datatype="html">
+        <source> Payment plan for <x id="INTERPOLATION" equiv-text="{{ account().name }}"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">10,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanScope" datatype="html">
+        <source> The plan includes active debt with a balance in <x id="INTERPOLATION" equiv-text="{{ account().currency }}"/>. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">14,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanCap" datatype="html">
+        <source>Monthly payment cap</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanStart" datatype="html">
+        <source>Start month</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanStrategy" datatype="html">
+        <source>Payment strategy</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">36</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanAvalanche" datatype="html">
+        <source>Highest rate first</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">38,40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanSnowball" datatype="html">
+        <source>Smallest balance first</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">40,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanReview" datatype="html">
+        <source> Review payment plan </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">45,47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanReviewed" datatype="html">
+        <source> Starts <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Monthly cap <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">53,57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanForecast" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · First payment <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}"/> · Estimated payoff <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Estimated interest <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">60,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanEstimate" datatype="html">
+        <source> The estimate assumes no new borrowing. Record payments as transfers. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">68,72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanInfeasible" datatype="html">
+        <source> These terms did not produce a payoff plan. Review the debt terms or try a different monthly amount. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">82,87</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanInvalid" datatype="html">
+        <source>Enter a positive monthly amount and a future start month. Check that there is an outstanding debt in this currency.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.ts</context>
+          <context context-type="linenumber">91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanApproveScope" datatype="html">
+        <source>Applies to all included debts in <x id="currency" equiv-text="snapshot.currency"/> starting <x id="month" equiv-text="snapshot.startMonth"/>.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.ts</context>
+          <context context-type="linenumber">113</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanApproveTitle" datatype="html">
+        <source>Approve this payment plan?</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.ts</context>
+          <context context-type="linenumber">111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanApprove" datatype="html">
+        <source> Approve plan </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">78,81</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.ts</context>
+          <context context-type="linenumber">115</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanSaved" datatype="html">
+        <source>Payment plan approved.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/finance/personal/accounts/account-debt-plan.html</context>
+          <context context-type="linenumber">92,95</context>
         </context-group>
       </trans-unit>
     </body>

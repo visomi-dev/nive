@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
+import { RouterLink } from '@angular/router';
 import {
   accountBalances,
   accountInput,
@@ -31,12 +32,13 @@ import { VaultError } from '@visomi-stack/shared-db';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
-import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
+import { Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
-import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
+import { debtPlanFragment, LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
 
+import { AccountDebtPlan } from './account-debt-plan';
 import { AccountProfileFields, accountType, accountTypeLabel, ratePercent } from './account-profile-fields';
 import { AccountSavings } from './account-savings/account-savings';
 
@@ -55,6 +57,7 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
   selector: 'app-personal-accounts',
   imports: [
     NavigationHeading,
+    AccountDebtPlan,
     AccountProfileFields,
     AccountSavings,
     Button,
@@ -66,6 +69,8 @@ const accountForm: SchemaFn<AccountDraft> = (path) => {
     Input,
     LedgerConfirmation,
     LedgerMoney,
+    LinkButton,
+    RouterLink,
     Select,
     Text,
   ],
@@ -103,7 +108,6 @@ export class Accounts {
   protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
 
   readonly month = input('');
-
   protected readonly savingsDate = computed(() => {
     const month = this.month();
 
@@ -121,10 +125,13 @@ export class Accounts {
   });
 
   protected readonly isSavingsDestination = isSavingsDestination;
+  protected readonly debtPlanFragment = debtPlanFragment;
   protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter a negative opening amount for debt you already owe.`;
   protected readonly currencies = currency.options;
   protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;
   protected readonly saving = this.changes.busy;
+
+  readonly fragment = input<string | null>(null);
 
   protected async createAccount(event: Event): Promise<void> {
     event.preventDefault();

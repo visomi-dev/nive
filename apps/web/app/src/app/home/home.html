@@ -44,6 +44,37 @@
   </article>
 }
 
+@for (debt of debts(); track debt.accountId) {
+  <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
+    <h2 appUI uiSize="sm">{{ debt.accountName }}</h2>
+
+    <p appUI i18n="@@guidedHomeDebtBalance">
+      {{ debt.owedMinor | ledgerMoney: debt.currency : 'narrowSymbol' }} {{ debt.currency }} outstanding
+    </p>
+
+    @if (debt.payment; as payment) {
+      <label class="grid gap-2">
+        <span appUI i18n="@@guidedHomeDebtProgress">
+          {{ payment.paidMinor | ledgerMoney: debt.currency : 'narrowSymbol' }} of
+          {{ payment.plannedMinor | ledgerMoney: debt.currency : 'narrowSymbol' }} {{ debt.currency }} paid this month
+        </span>
+
+        <progress class="ledger-progress" [attr.max]="payment.plannedMinor" [attr.value]="payment.paidMinor"></progress>
+      </label>
+    }
+
+    <a
+      appUI="button"
+      variant="secondary"
+      routerLink="/personal"
+      [fragment]="debtPlanFragment(debt.accountId)"
+      i18n="@@guidedDebtPlanAction"
+    >
+      Build your payment plan
+    </a>
+  </article>
+}
+
 @if (showSetup()) {
   <div class="mt-4 flex flex-wrap gap-2">
     <a appUI="button" variant="secondary" routerLink="/welcome" i18n="@@guidedStart">Start guided setup</a>

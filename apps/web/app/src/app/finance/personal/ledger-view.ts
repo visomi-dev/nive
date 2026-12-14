@@ -4,6 +4,10 @@ import { formatMoney, type Currency, type ImportSource, type MovementInput } fro
 
 export { localCalendarDate as localDate } from '@nive/finance';
 
+export function debtPlanFragment(accountId: string): string {
+  return `debt-plan-${accountId}`;
+}
+
 export function movementName(kind: MovementInput['kind']): string {
   switch (kind) {
     case 'income':

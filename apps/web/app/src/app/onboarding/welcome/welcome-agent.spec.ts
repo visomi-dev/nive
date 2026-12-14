@@ -10,6 +10,7 @@ import {
 
 import { matchesWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 import { defaultCheckpoint, type WelcomeCheckpoint } from './welcome-checkpoint';
+import { welcomeDebtAccount } from './welcome-debt';
 
 function setup(goal: WelcomeCheckpoint['goal']): WelcomeCheckpoint {
   return {
@@ -62,4 +63,31 @@ it('requires the approved savings receipt and exact target before restoring Achi
   expect(matchesWelcomeAgentPlan(ledger, draft, null)).toBe(false);
   expect(matchesWelcomeAgentPlan(ledger, draft, target)).toBe(true);
   expect(matchesWelcomeAgentPlan(ledger, { ...draft, step: 'achievement' }, null)).toBe(true);
+});
+
+it('hands debt to the agent as an account write and matches the approved account before a payment plan exists', async () => {
+  const draft = setup('debt');
+  const account = welcomeDebtAccount(
+    {
+      kind: 'debt',
+      subtype: 'credit_card',
+      annualRateBps: 1200,
+      minimumPaymentMinor: '10000',
+      paymentDay: 20,
+      statementCutDay: 10,
+    },
+    draft.debtType,
+    '125000',
+  )!;
+  const prompt = welcomeAgentPrompt(draft, 'en', null, account);
+  const plan = changePlanSchema.parse(JSON.parse(prompt.slice(prompt.indexOf('{'))));
+  const digest = await changePlanDigest(plan);
+  const { ledger } = await applyChangePlan(emptyLedger(), plan, digest, () => crypto.randomUUID(), '2026-08-31');
+
+  expect(prompt).toContain('nive_propose_debt_plan');
+  expect(plan.operations.map(({ kind }) => kind)).toEqual(['add_account']);
+  expect(matchesWelcomeAgentPlan(emptyLedger(), draft, null, account)).toBe(false);
+  expect(matchesWelcomeAgentPlan(ledger, draft, null, { ...account, openingMinor: '-1' })).toBe(false);
+  expect(matchesWelcomeAgentPlan(ledger, draft, null, account)).toBe(true);
+  expect(matchesWelcomeAgentPlan(ledger, draft, null)).toBe(true);
 });

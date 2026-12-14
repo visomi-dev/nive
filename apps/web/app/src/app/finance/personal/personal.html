@@ -188,7 +188,7 @@
       </section>
     }
 
-    <app-personal-accounts [hidden]="!!setup() || webStep() === 'movement'" [month]="month()" />
+    <app-personal-accounts [hidden]="!!setup() || webStep() === 'movement'" [month]="month()" [fragment]="fragment()" />
 
     <app-local-import
       [hidden]="webSetup() || setup() === 'choose'"

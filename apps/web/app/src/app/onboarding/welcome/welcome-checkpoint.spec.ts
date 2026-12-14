@@ -14,11 +14,19 @@ it('isolates accounts and writes only step, preset choices, and distinct opaque 
     file: 'synthetic',
     rows: ['synthetic row'],
     savingsAmount: '6789.50',
+    debtReview: { openingMinor: '-50000', rate: 24 },
   };
 
   writeCheckpoint(window, account, draft);
 
-  const { pin: _pin, file: _file, rows: _rows, savingsAmount: _savingsAmount, ...presets } = draft;
+  const {
+    pin: _pin,
+    file: _file,
+    rows: _rows,
+    savingsAmount: _savingsAmount,
+    debtReview: _debtReview,
+    ...presets
+  } = draft;
 
   expect(presets.importId).not.toBe(presets.saveId);
   expect(JSON.parse(localStorage.getItem(`nive:welcome:${account}`)!)).toEqual(presets);

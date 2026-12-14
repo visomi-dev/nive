@@ -9,6 +9,36 @@ import { WelcomeEntry } from '../onboarding/welcome-entry';
 
 import { Home } from './home';
 
+it('shows the recorded debt and links to its account-specific plan without an unapproved progress bar', async () => {
+  const { fixture, host, ledger } = setup();
+  const id = crypto.randomUUID();
+
+  ledger.set(
+    addAccount(emptyLedger(), id, {
+      name: 'Synthetic card',
+      currency: 'MXN',
+      openingMinor: '-145050',
+      profile: {
+        kind: 'debt',
+        subtype: 'credit_card',
+        annualRateBps: 1800,
+        paymentDay: 18,
+        statementCutDay: 6,
+        minimumPaymentMinor: '9500',
+      },
+    }),
+  );
+
+  await fixture.whenStable();
+
+  const card = host.querySelector('article');
+
+  expect(card?.querySelector('h2')?.textContent).toBe('Synthetic card');
+  expect(card?.textContent).toContain('$1,450.50 MXN outstanding');
+  expect(card?.querySelector('a')?.getAttribute('href')).toBe(`/personal#debt-plan-${id}`);
+  expect(card?.querySelector('progress')).toBeNull();
+});
+
 function setup() {
   const target = signal<object | null>(null);
   const loaded = signal(false);

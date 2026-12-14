@@ -1,6 +1,6 @@
 import type { WelcomeArtKind } from './welcome-art/welcome-art';
 
-export type ChoiceStep = 'goal' | 'method' | 'shape' | 'horizon' | 'secure';
+export type ChoiceStep = 'goal' | 'method' | 'shape' | 'horizon' | 'debtType' | 'secure';
 
 type Choice = { value: string; title: string; hint?: string; art: WelcomeArtKind };
 
@@ -9,6 +9,7 @@ export const guidedTitles = {
   method: $localize`:@@guidedMethodTitle:How do you want to start?`,
   shape: $localize`:@@guidedShapeTitle:What’s your budget?`,
   horizon: $localize`:@@guidedSavingsHorizon:When do you want to reach your goal?`,
+  debtType: $localize`:@@guidedDebtTitle:What type of debt do you have?`,
   secure: $localize`:@@guidedSecureTitle:Protect your information`,
 };
 
@@ -67,6 +68,10 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
       title: $localize`:@@guidedSavingsMonths:${months}:months: months`,
       art: `horizon-${months}`,
     })),
+    debtType: [
+      { value: 'credit_card', title: $localize`:@@guidedDebtCard:Credit card`, art: 'credit-card' },
+      { value: 'fixed_loan', title: $localize`:@@guidedDebtLoan:Loan`, art: 'loan' },
+    ],
     secure: [
       {
         value: 'passkey',

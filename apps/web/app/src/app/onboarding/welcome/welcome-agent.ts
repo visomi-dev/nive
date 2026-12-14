@@ -1,9 +1,16 @@
-import { budgetLinePeriod, type BootstrapPlan, type ChangePlan, type Ledger } from '@nive/finance';
+import {
+  budgetLinePeriod,
+  canonicalFinanceInput,
+  type BootstrapPlan,
+  type ChangePlan,
+  type Ledger,
+} from '@nive/finance';
 
 import { formatLedgerDate, formatLedgerMoney } from '../../finance/personal/ledger-view';
 
 import { budgetAccountName, budgetCategory } from './welcome-budget';
 import type { WelcomeCheckpoint } from './welcome-checkpoint';
+import { savedWelcomeDebt, type WelcomeDebtAccount } from './welcome-debt';
 import { savingsAccountName, savingsGoalName, savingsTargetDate } from './welcome-savings';
 import { welcomeSaveReceipt } from './welcome-save';
 
@@ -53,7 +60,12 @@ function savingsPlan(
   };
 }
 
-export function welcomeAgentPrompt(draft: WelcomeCheckpoint, locale: string, targetMinor: string | null): string {
+export function welcomeAgentPrompt(
+  draft: WelcomeCheckpoint,
+  locale: string,
+  targetMinor: string | null,
+  debt?: WelcomeDebtAccount | null,
+): string {
   const agent = draft.agent;
 
   if (!agent) {
@@ -78,6 +90,17 @@ export function welcomeAgentPrompt(draft: WelcomeCheckpoint, locale: string, tar
     return `${prompt}\n\n${JSON.stringify(savingsPlan(draft, agent, targetMinor), null, 2)}`;
   }
 
+  if (draft.goal === 'debt' && debt) {
+    const plan: ChangePlan = {
+      requestId: agent.requestId,
+      operations: [{ kind: 'add_account', accountId: agent.accountId, account: debt }],
+    };
+    const balance = formatLedgerMoney(debt.openingMinor.slice(1), 'MXN', locale);
+    const prompt = $localize`:@@guidedAgentDebtPrompt:Record my debt of ${balance}:balance: using this account plan. Show it for my approval with nive_apply_plan or nive apply --plan. Then ask me for payment plan terms and use nive_propose_debt_plan or nive debt propose. Show me the payoff plan for separate approval.`;
+
+    return `${prompt}\n\n${JSON.stringify(plan, null, 2)}`;
+  }
+
   return '';
 }
 
@@ -85,6 +108,7 @@ export function matchesWelcomeAgentPlan(
   ledger: Ledger | null,
   draft: WelcomeCheckpoint,
   targetMinor: string | null,
+  debt?: WelcomeDebtAccount | null,
 ): boolean {
   const agent = draft.agent;
 
@@ -112,7 +136,21 @@ export function matchesWelcomeAgentPlan(
     });
   }
 
-  return draft.goal === 'saving' && matchesSavingsPlan(ledger, draft, agent, targetMinor);
+  if (draft.goal === 'debt') {
+    const saved = savedWelcomeDebt(ledger, draft);
+
+    if (saved?.id !== agent.accountId) {
+      return false;
+    }
+
+    return (
+      !debt ||
+      (saved.openingMinor === debt.openingMinor &&
+        canonicalFinanceInput(saved.profile) === canonicalFinanceInput(debt.profile))
+    );
+  }
+
+  return matchesSavingsPlan(ledger, draft, agent, targetMinor);
 }
 
 function matchesSavingsPlan(

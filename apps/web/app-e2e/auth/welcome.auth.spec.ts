@@ -6,6 +6,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import { address, completeAuthRequest, expect, password, register, saveRecoveryKey, test } from './support/fixtures';
 import { openLocalImporter } from './support/import';
 import { createLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
+import { enterWelcomeDebtCard } from './support/welcome-debt';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -426,27 +427,88 @@ test(
   },
 );
 
-test('hands off debt to the accounts editor without creating a plan', { tag: '@welcome' }, async ({ page }) => {
-  test.slow();
+test(
+  'resumes debt review, saves a single card and opens its payment plan editor',
+  { tag: '@welcome' },
+  async ({ page }) => {
+    test.slow();
 
-  await startHandoff(page);
+    await startHandoff(page);
 
-  await radio(page, 'Pay off debt').check();
+    await radio(page, 'Pay off debt').check();
 
-  await button(page, 'Continue').click();
+    await button(page, 'Continue').click();
 
-  await button(page, 'Continue').click();
+    await button(page, 'Continue').click();
 
-  await button(page, 'Continue').click();
+    const balance = page.getByLabel('Outstanding balance (MXN)', { exact: true });
 
-  await completeGuidedPinSetup(page);
+    await radio(page, 'Credit card').check();
 
-  await expect(page).toHaveURL('/app/en/personal#personal-accounts');
+    await enterWelcomeDebtCard(page);
 
-  await expect(page.getByRole('textbox', { name: 'Account name', exact: true })).toBeVisible();
+    await button(page, 'Continue').click();
 
-  await expect(page.getByText('Add an account to get started.', { exact: true })).toBeVisible();
-});
+    await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toBeVisible();
+
+    await page.reload();
+
+    await expect(radio(page, 'Credit card')).toBeChecked();
+
+    await expect(balance).toHaveValue('');
+
+    await enterWelcomeDebtCard(page);
+
+    await button(page, 'Continue').click();
+
+    await completeGuidedPinSetup(page);
+
+    await expect(heading(page, 'Your debt is saved!')).toBeFocused();
+
+    await reloadGuidedVault(page);
+
+    await expect(heading(page, 'Your debt is saved!')).toBeFocused();
+
+    await button(page, 'Build your payment plan').click();
+
+    await expect(page).toHaveURL(/\/personal#debt-plan-[a-f0-9-]{36}$/);
+
+    await expect(heading(page, 'Payment plan for Credit card')).toBeFocused();
+
+    await expect(page.getByRole('textbox', { name: 'Monthly payment cap', exact: true })).toHaveValue('');
+
+    await expect(page.getByText('· Amount owed MXN 1,450.50', { exact: true })).toHaveCount(1);
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
+
+    const card = page.getByRole('article').filter({ has: heading(page, 'Credit card') });
+
+    await expect(card).toHaveCount(1);
+
+    await expect(card.getByText('$1,450.50 MXN outstanding', { exact: true })).toBeVisible();
+
+    await expect(card.getByRole('progressbar')).toHaveCount(0);
+
+    await card.getByRole('link', { name: 'Build your payment plan', exact: true }).click();
+
+    await expect(heading(page, 'Payment plan for Credit card')).toBeFocused();
+
+    await page.getByRole('textbox', { name: 'Monthly payment cap', exact: true }).fill('200');
+
+    await button(page, 'Review payment plan').click();
+
+    await expect(page.getByText(/Credit card · First payment/)).toBeVisible();
+
+    await button(page, 'Approve plan').click();
+
+    await page
+      .getByRole('dialog', { name: 'Approve this payment plan?' })
+      .getByRole('button', { name: 'Approve plan' })
+      .click();
+
+    await expect(page.getByText('Payment plan approved.', { exact: true })).toBeVisible();
+  },
+);
 
 async function startGuidedImport(page: Page, goal = 'Control spending'): Promise<void> {
   await startHandoff(page);

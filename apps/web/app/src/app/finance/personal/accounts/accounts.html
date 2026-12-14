@@ -88,6 +88,24 @@
           <app-account-savings [account]="account" [through]="savingsDate()" [editable]="canWrite() && !editing()" />
         }
 
+        @if (account.profile?.kind === 'debt' && !account.archived) {
+          @if (fragment() === debtPlanFragment(account.id)) {
+            <app-account-debt-plan [account]="account" [editable]="canWrite() && !editing()" />
+          } @else {
+            <a
+              appUI="button"
+              variant="secondary"
+              size="sm"
+              class="justify-self-start"
+              routerLink="/personal"
+              [fragment]="debtPlanFragment(account.id)"
+              i18n="@@guidedDebtPlanAction"
+            >
+              Build your payment plan
+            </a>
+          }
+        }
+
         @if (renaming(); as edit) {
           @if (edit.id === account.id) {
             <form #renameForm (submit)="rename($event, renameForm, account.id)" class="grid gap-3">

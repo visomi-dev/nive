@@ -3,6 +3,8 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 export type WelcomeArtKind =
   | 'spend'
   | 'debt'
+  | 'credit-card'
+  | 'loan'
   | 'saving'
   | 'web'
   | 'agent'
