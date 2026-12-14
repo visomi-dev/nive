@@ -1,5 +1,16 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, DestroyRef, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
@@ -62,7 +73,7 @@ const progress: Record<Step, number> = {
     RouterLink,
     Text,
   ],
-  providers: [...vaultWorkspaceProviders, Methods],
+  providers: [Methods],
   templateUrl: './agent-setup.html',
 })
 export class AgentSetup {
@@ -155,9 +166,12 @@ export class AgentSetup {
   protected readonly initLabel = $localize`:@@agentCopyInit:Copy vault creation command`;
   protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy vault join command`;
 
-  protected review(event: Event, input: HTMLInputElement): void {
+  readonly inline = input(false);
+  readonly connected = output<boolean>();
+
+  protected review(event: Event, link: HTMLInputElement): void {
     event.preventDefault();
-    const requestId = parseApprovalLink(input.value.trim(), this.origin());
+    const requestId = parseApprovalLink(link.value.trim(), this.origin());
 
     this.invalidLink.set(!requestId);
 
@@ -193,7 +207,7 @@ export class AgentSetup {
     }
 
     const resource = this.workspace.privateResource;
-    const pulled = resource.synchronized() || resource.verifiedCursor() !== null;
+    const pulled = resource.synchronized() || (!this.inline() && resource.verifiedCursor() !== null);
 
     return pulled && resource.object() !== null ? 'synced' : 'syncing';
   }
@@ -262,7 +276,25 @@ export class AgentSetup {
 
     untracked(() => this.refresh());
   });
+
+  private readonly reportConnection = effect(() => {
+    if (!this.inline()) {
+      return;
+    }
+
+    const ready = this.step() === 'done';
+
+    untracked(() => this.connected.emit(ready));
+  });
 }
+
+@Component({
+  selector: 'app-agent-setup-page',
+  imports: [AgentSetup],
+  providers: vaultWorkspaceProviders,
+  template: '<app-agent-setup />',
+})
+export class AgentSetupPage {}
 
 function parseApprovalLink(value: string, origin: string): string | null {
   if (!URL.canParse(value)) {

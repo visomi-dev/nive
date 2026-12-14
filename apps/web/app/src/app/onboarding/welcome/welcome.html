@@ -1,257 +1,321 @@
-<section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
-  @let draft = this.draft();
-  @let state = this.state();
+@let draft = this.draft();
+@let state = this.state();
 
-  @if (!draft || state === 'checking') {
-    <h1 appUI appNavigationHeading id="welcome-title" i18n="@@guidedLoading">Checking your vault…</h1>
-  } @else if (state === 'locked') {
-    <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@agentUnlock">
-      Unlock your vault
-    </h1>
-
-    @if (workspace.showPin()) {
-      <form class="grid gap-4" (submit)="unlock($event)">
-        <app-field
-          control-id="guided-unlock-pin"
-          label="Local unlock PIN"
-          i18n-label="@@vaultPinLabel"
-          description="6 digits"
-          i18n-description="@@vaultPinLength"
-          data-show-error
-          [manual-error]="unlockError()"
-        >
-          <app-pin-input
-            required
-            [digits]="6"
-            [disabled]="workspace.busy()"
-            [value]="unlockPin()"
-            (valueChange)="unlockPin.set($event); unlockError.set('')"
-          />
-        </app-field>
-
-        <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@vaultPanelPinUnlock">Unlock with PIN</button>
-      </form>
-    } @else if (workspace.showPrf()) {
-      <button appUI type="button" [disabled]="workspace.busy()" (click)="unlock()" i18n="@@personalVaultUnlock">
-        Unlock with vault passkey
+@if (showAgent()) {
+  <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
+    @if (canFallBack()) {
+      <button appUI type="button" variant="secondary" (click)="useWeb()" i18n="@@guidedAgentUseWeb">
+        Set up on the web
       </button>
-
-      @if (unlockError()) {
-        <p appUI role="alert">{{ unlockError() }}</p>
-      }
-    } @else {
-      <p appUI tone="muted" i18n="@@guidedLinkExisting">Link this browser to your existing vault.</p>
-
-      <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
     }
-  } @else if (vaultIssue(); as message) {
-    <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedVaultStatus">
-      Your vault
-    </h1>
+  </app-agent-setup>
 
-    <p appUI role="status">{{ message }}</p>
-
-    <button
-      appUI
-      type="button"
-      variant="secondary"
-      [disabled]="workspace.busy()"
-      (click)="retry()"
-      i18n="@@guidedRetry"
-    >
-      Try again
-    </button>
-
-    @if (state === 'unavailable') {
-      <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
-    }
-  } @else {
-    @if (state === 'pending-setup' && (!hasCheckpoint() || afterSecure())) {
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
-        Vault setup is in progress
+  @if (agentConnected()) {
+    <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentWaiting">
+        Waiting for your agent’s plan
       </h1>
 
-      <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
-    } @else if (canShowStep()) {
-      @if (draft.step !== 'secure' || state !== 'empty') {
-        @let currentStep = draft.step === 'achievement' ? totalSteps() : number[draft.step];
+      @if (agentPrompt(); as prompt) {
+        <p appUI tone="muted" i18n="@@guidedAgentApprove">
+          Copy the prompt and approve the matching plan in your terminal or MCP client.
+        </p>
 
-        <p appUI tone="muted" class="progress" i18n="@@guidedProgress">Step {{ currentStep }} of {{ totalSteps() }}</p>
+        <app-copy-code [wrap]="true" [label]="agentPromptLabel" [code]="prompt" />
+
+        @if (state === 'existing' && !agentMatch()) {
+          <p appUI role="status" i18n="@@guidedAgentMismatch">The saved plan doesn’t match your choices yet.</p>
+        } @else {
+          <p appUI tone="muted" i18n="@@guidedAgentRetryPlan">
+            If you declined the plan, ask your agent to prepare it again.
+          </p>
+        }
+
+        <button appUI type="button" variant="secondary" (click)="checkAgentPlan()" i18n="@@agentCheckAgain">
+          Check again
+        </button>
+      } @else if (guidedSavings()) {
+        <p appUI tone="muted" i18n="@@guidedAgentConfirmAmount">Confirm your savings target to restore your prompt.</p>
+
+        <form class="decision" novalidate (submit)="advance($event)">
+          <ng-container *ngTemplateOutlet="savingsTarget" />
+
+          <ng-container *ngTemplateOutlet="continueAction" />
+        </form>
       }
 
-      @switch (draft.step) {
-        @case ('goal') {
-          <ng-container *ngTemplateOutlet="decision; context: { step: 'goal', selected: draft.goal }" />
-        }
-        @case ('method') {
-          <ng-container *ngTemplateOutlet="decision; context: { step: 'method', selected: draft.method }" />
-        }
-        @case ('shape') {
-          @if (draft.goal === 'spend') {
-            <ng-container *ngTemplateOutlet="decision; context: { step: 'shape', selected: draft.limit }" />
-          } @else if (guidedSavings()) {
-            <ng-container *ngTemplateOutlet="decision; context: { step: 'horizon', selected: draft.horizon }" />
-          } @else {
-            @if (draft.goal === 'saving') {
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareSaving">
-                Set a savings goal
-              </h1>
+      @if (agentCheckFailed()) {
+        <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
+      } @else if (vaultIssue(); as message) {
+        <p appUI role="status">{{ message }}</p>
+      }
 
-              <app-welcome-art kind="saving" class="feature-art" />
+      @if (canFallBack()) {
+        <button appUI type="button" variant="ghost" class="back" (click)="useWeb()" i18n="@@guidedAgentUseWeb">
+          Set up on the web
+        </button>
+      } @else {
+        <a appUI routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
+      }
+    </section>
+  }
+} @else {
+  <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
+    @if (!draft || state === 'checking') {
+      <h1 appUI appNavigationHeading id="welcome-title" i18n="@@guidedLoading">Checking your vault…</h1>
+    } @else if (state === 'locked') {
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@agentUnlock">
+        Unlock your vault
+      </h1>
+
+      @if (workspace.showPin()) {
+        <form class="grid gap-4" (submit)="unlock($event)">
+          <app-field
+            control-id="guided-unlock-pin"
+            label="Local unlock PIN"
+            i18n-label="@@vaultPinLabel"
+            description="6 digits"
+            i18n-description="@@vaultPinLength"
+            data-show-error
+            [manual-error]="unlockError()"
+          >
+            <app-pin-input
+              required
+              [digits]="6"
+              [disabled]="workspace.busy()"
+              [value]="unlockPin()"
+              (valueChange)="unlockPin.set($event); unlockError.set('')"
+            />
+          </app-field>
+
+          <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@vaultPanelPinUnlock">
+            Unlock with PIN
+          </button>
+        </form>
+      } @else if (workspace.showPrf()) {
+        <button appUI type="button" [disabled]="workspace.busy()" (click)="unlock()" i18n="@@personalVaultUnlock">
+          Unlock with vault passkey
+        </button>
+
+        @if (unlockError()) {
+          <p appUI role="alert">{{ unlockError() }}</p>
+        }
+      } @else {
+        <p appUI tone="muted" i18n="@@guidedLinkExisting">Link this browser to your existing vault.</p>
+
+        <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
+      }
+    } @else if (vaultIssue(); as message) {
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedVaultStatus">
+        Your vault
+      </h1>
+
+      <p appUI role="status">{{ message }}</p>
+
+      <button
+        appUI
+        type="button"
+        variant="secondary"
+        [disabled]="workspace.busy()"
+        (click)="retry()"
+        i18n="@@guidedRetry"
+      >
+        Try again
+      </button>
+
+      @if (state === 'unavailable') {
+        <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
+      }
+    } @else {
+      @if (state === 'pending-setup' && (!hasCheckpoint() || afterSecure())) {
+        <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
+          Vault setup is in progress
+        </h1>
+
+        <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
+      } @else if (canShowStep()) {
+        @if (draft.step !== 'secure' || state !== 'empty') {
+          @let currentStep = draft.step === 'achievement' ? totalSteps() : number[draft.step];
+
+          <p appUI tone="muted" class="progress" i18n="@@guidedProgress">
+            Step {{ currentStep }} of {{ totalSteps() }}
+          </p>
+        }
+
+        @switch (draft.step) {
+          @case ('goal') {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'goal', selected: draft.goal }" />
+          }
+          @case ('method') {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'method', selected: draft.method }" />
+          }
+          @case ('shape') {
+            @if (draft.goal === 'spend') {
+              <ng-container *ngTemplateOutlet="decision; context: { step: 'shape', selected: draft.limit }" />
+            } @else if (guidedSavings()) {
+              <ng-container *ngTemplateOutlet="decision; context: { step: 'horizon', selected: draft.horizon }" />
             } @else {
+              @if (draft.goal === 'saving') {
+                <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareSaving">
+                  Set a savings goal
+                </h1>
+
+                <app-welcome-art kind="saving" class="feature-art" />
+              } @else {
+                <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareDebt">
+                  Plan your debt payments
+                </h1>
+
+                <app-welcome-art kind="debt" class="feature-art" />
+              }
+
+              @if (draft.method === 'import') {
+                <p appUI tone="muted" i18n="@@guidedImportNext">After securing your vault, choose a file to import.</p>
+              } @else {
+                <p appUI tone="muted" i18n="@@guidedDebtNext">Next, add your debt account to prepare a payment plan.</p>
+              }
+
+              <form (submit)="advance($event)">
+                <ng-container *ngTemplateOutlet="continueAction" />
+              </form>
+            }
+          }
+          @case ('secure') {
+            @if (state === 'empty') {
+              <h1 appUI id="welcome-title" aria-live="polite" i18n="@@guidedPreparing">Preparing your setup…</h1>
+            } @else {
+              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titles.secure }}</h1>
+
+              @let recovery = workspace.privateResource.recovery.recoveryDownload();
+              @if (workspace.canInitialize() && !workspace.hasBinding() && workspace.showPrf() && !recovery) {
+                <ng-container
+                  *ngTemplateOutlet="options; context: { step: 'secure', selected: setupPin() ? 'pin' : 'passkey' }"
+                />
+              } @else if (workspace.canInitialize() || recovery) {
+                <app-welcome-art [kind]="setupPin() ? 'pin' : 'passkey'" class="feature-art security-art" />
+              }
+
+              @if (workspace.canInitialize() || recovery) {
+                <app-vault-ceremony [guided]="true" />
+
+                @if (workspace.notice()) {
+                  <p appUI role="status">{{ workspace.notice() }}</p>
+                }
+              } @else if (!error()) {
+                <p appUI role="status" i18n="@@guidedPreparing">Preparing your setup…</p>
+              }
+            }
+          }
+          @case ('import') {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedImportTitle">
+              Import movements
+            </h1>
+
+            @if (importCount() === null) {
+              <app-local-import #importer [request]="draft.importId" />
+
+              <button
+                appUI
+                type="button"
+                variant="ghost"
+                class="back"
+                [disabled]="importer.busy()"
+                (click)="skipImport()"
+                i18n="@@guidedImportSkip"
+              >
+                Do it later
+              </button>
+            }
+          }
+          @case ('achievement') {
+            @if (guidedSavings()) {
+              <h1
+                appUI
+                appNavigationHeading
+                [appHeadingFocus]="true"
+                id="welcome-title"
+                i18n="@@guidedSavingsAchievement"
+              >
+                Your savings goal is ready!
+              </h1>
+            } @else if (draft.goal === 'debt') {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareDebt">
                 Plan your debt payments
               </h1>
-
-              <app-welcome-art kind="debt" class="feature-art" />
-            }
-
-            @if (draft.method === 'import') {
-              <p appUI tone="muted" i18n="@@guidedImportNext">After securing your vault, choose a file to import.</p>
             } @else {
-              <p appUI tone="muted" i18n="@@guidedDebtNext">Next, add your debt account to prepare a payment plan.</p>
+              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
+                Your budget is ready!
+              </h1>
             }
 
-            <form (submit)="advance($event)">
-              <ng-container *ngTemplateOutlet="continueAction" />
-            </form>
-          }
-        }
-        @case ('secure') {
-          @if (state === 'empty') {
-            <h1 appUI id="welcome-title" aria-live="polite" i18n="@@guidedPreparing">Preparing your setup…</h1>
-          } @else {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titles.secure }}</h1>
+            <app-welcome-art kind="achievement" class="feature-art" />
 
-            @let recovery = workspace.privateResource.recovery.recoveryDownload();
-            @if (workspace.canInitialize() && !workspace.hasBinding() && workspace.showPrf() && !recovery) {
-              <ng-container
-                *ngTemplateOutlet="options; context: { step: 'secure', selected: setupPin() ? 'pin' : 'passkey' }"
-              />
-            } @else if (workspace.canInitialize() || recovery) {
-              <app-welcome-art [kind]="setupPin() ? 'pin' : 'passkey'" class="feature-art security-art" />
+            @if (draft.goal !== 'debt') {
+              <p appUI tone="muted">{{ scope() }}</p>
             }
 
-            @if (workspace.canInitialize() || recovery) {
-              <app-vault-ceremony [guided]="true" />
+            @if (importCount(); as count) {
+              <p appUI i18n="@@guidedImportedCount">
+                {count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}
+              </p>
+            }
 
-              @if (workspace.notice()) {
-                <p appUI role="status">{{ workspace.notice() }}</p>
-              }
-            } @else if (!error()) {
-              <p appUI role="status" i18n="@@guidedPreparing">Preparing your setup…</p>
+            @if (draft.goal === 'debt') {
+              <button appUI type="button" class="primary-action" (click)="openDebtEditor()" i18n="@@guidedDebtAccounts">
+                Continue to accounts
+              </button>
+            } @else {
+              <button appUI type="button" class="primary-action" (click)="finish()" i18n="@@guidedFinish">
+                Go to Home
+              </button>
             }
           }
         }
-        @case ('import') {
-          <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedImportTitle">
-            Import movements
-          </h1>
 
-          @if (importCount() === null) {
-            <app-local-import #importer [request]="draft.importId" />
+        @if (error()) {
+          <div appUI="alert" tone="warning" role="alert">{{ error() }}</div>
 
-            <button
-              appUI
-              type="button"
-              variant="ghost"
-              class="back"
-              [disabled]="importer.busy()"
-              (click)="skipImport()"
-              i18n="@@guidedImportSkip"
-            >
-              Do it later
-            </button>
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="workspace.busy()"
+            (click)="retry()"
+            i18n="@@guidedRetry"
+          >
+            Try again
+          </button>
+
+          @if (draft.step === 'secure' && !workspace.objectBackups()) {
+            <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
           }
         }
-        @case ('achievement') {
-          @if (guidedSavings()) {
-            <h1
-              appUI
-              appNavigationHeading
-              [appHeadingFocus]="true"
-              id="welcome-title"
-              i18n="@@guidedSavingsAchievement"
-            >
-              Your savings goal is ready!
-            </h1>
-          } @else if (draft.goal === 'debt') {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareDebt">
-              Plan your debt payments
-            </h1>
-          } @else {
-            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
-              Your budget is ready!
-            </h1>
-          }
 
-          <app-welcome-art kind="achievement" class="feature-art" />
-
-          @if (draft.goal !== 'debt') {
-            <p appUI tone="muted">{{ scope() }}</p>
-          }
-
-          @if (importCount(); as count) {
-            <p appUI i18n="@@guidedImportedCount">
-              {count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}
-            </p>
-          }
-
-          @if (draft.goal === 'debt') {
-            <button appUI type="button" class="primary-action" (click)="openDebtEditor()" i18n="@@guidedDebtAccounts">
-              Continue to accounts
-            </button>
-          } @else {
-            <button appUI type="button" class="primary-action" (click)="finish()" i18n="@@guidedFinish">
-              Go to Home
-            </button>
-          }
+        @if (draft.step === 'method') {
+          <button appUI type="button" variant="ghost" class="back" (click)="back('goal')" i18n="@@guidedBack">
+            Back
+          </button>
+        } @else if (draft.step === 'shape') {
+          <button appUI type="button" variant="ghost" class="back" (click)="back('method')" i18n="@@guidedBack">
+            Back
+          </button>
+        } @else if (draft.step === 'secure' && state !== 'empty') {
+          <button
+            appUI
+            type="button"
+            variant="ghost"
+            class="back"
+            [disabled]="workspace.busy() || !!operation()"
+            (click)="back('shape')"
+            i18n="@@guidedBack"
+          >
+            Back
+          </button>
         }
-      }
-
-      @if (error()) {
-        <div appUI="alert" tone="warning" role="alert">{{ error() }}</div>
-
-        <button
-          appUI
-          type="button"
-          variant="secondary"
-          [disabled]="workspace.busy()"
-          (click)="retry()"
-          i18n="@@guidedRetry"
-        >
-          Try again
-        </button>
-
-        @if (draft.step === 'secure' && !workspace.objectBackups()) {
-          <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
-        }
-      }
-
-      @if (draft.step === 'method') {
-        <button appUI type="button" variant="ghost" class="back" (click)="back('goal')" i18n="@@guidedBack">
-          Back
-        </button>
-      } @else if (draft.step === 'shape') {
-        <button appUI type="button" variant="ghost" class="back" (click)="back('method')" i18n="@@guidedBack">
-          Back
-        </button>
-      } @else if (draft.step === 'secure' && state !== 'empty') {
-        <button
-          appUI
-          type="button"
-          variant="ghost"
-          class="back"
-          [disabled]="workspace.busy() || !!operation()"
-          (click)="back('shape')"
-          i18n="@@guidedBack"
-        >
-          Back
-        </button>
       }
     }
-  }
-</section>
+  </section>
+}
 
 <ng-template #decision let-step="step" let-selected="selected">
   <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titleFor(step) }}</h1>
@@ -262,34 +326,38 @@
     @if (step === 'shape') {
       <p appUI tone="muted">{{ scope() }}</p>
     } @else if (step === 'horizon') {
-      <app-field
-        class="max-w-xs"
-        control-id="welcome-savings-target"
-        label="Savings target (MXN)"
-        i18n-label="@@guidedSavingsTargetLabel"
-        data-show-error
-        [manual-error]="savingsAmountError()"
-        #amountField="appField"
-      >
-        <input
-          #savingsAmountInput
-          appUI
-          id="welcome-savings-target"
-          inputmode="decimal"
-          autocomplete="off"
-          required
-          [value]="savingsAmount()"
-          [attr.aria-describedby]="amountField.describedBy()"
-          [attr.aria-invalid]="savingsAmountError() ? 'true' : null"
-          (input)="savingsAmount.set(savingsAmountInput.value); savingsAmountError.set('')"
-        />
-      </app-field>
+      <ng-container *ngTemplateOutlet="savingsTarget" />
 
       <p appUI tone="muted">{{ scope() }}</p>
     }
 
     <ng-container *ngTemplateOutlet="continueAction" />
   </form>
+</ng-template>
+
+<ng-template #savingsTarget>
+  <app-field
+    class="max-w-xs"
+    control-id="welcome-savings-target"
+    label="Savings target (MXN)"
+    i18n-label="@@guidedSavingsTargetLabel"
+    data-show-error
+    [manual-error]="savingsAmountError()"
+    #amountField="appField"
+  >
+    <input
+      #savingsAmountInput
+      appUI
+      id="welcome-savings-target"
+      inputmode="decimal"
+      autocomplete="off"
+      required
+      [value]="savingsAmount()"
+      [attr.aria-describedby]="amountField.describedBy()"
+      [attr.aria-invalid]="savingsAmountError() ? 'true' : null"
+      (input)="savingsAmount.set(savingsAmountInput.value); savingsAmountError.set('')"
+    />
+  </app-field>
 </ng-template>
 
 <ng-template #options let-step="step" let-selected="selected">

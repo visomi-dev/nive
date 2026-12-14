@@ -4551,7 +4551,7 @@
         <target>La configuración de tu bóveda está en curso</target>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
-        <source>Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
+        <source> Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/> </source>
         <target>Paso <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
       </trans-unit>
       <trans-unit id="guidedPrepareSaving" datatype="html">
@@ -4665,6 +4665,42 @@
       <trans-unit id="guidedDebtAccounts" datatype="html">
         <source> Continue to accounts </source>
         <target>Continuar a cuentas</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentBudgetPrompt" datatype="html">
+        <source>Set up my <x id="limit" equiv-text="limit"/> budget for <x id="month" equiv-text="month"/>. Use nive_bootstrap or nive bootstrap --plan with the plan below and show it for my approval.</source>
+        <target>Configura mi presupuesto de <x id="limit" equiv-text="limit"/> para <x id="month" equiv-text="month"/>. Usa nive_bootstrap o nive bootstrap --plan con este plan y muéstramelo para aprobarlo.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentSavingsPrompt" datatype="html">
+        <source>Set up my <x id="target" equiv-text="target"/> savings goal by <x id="date" equiv-text="date"/> (<x id="months" equiv-text="draft.horizon"/> months). Use nive_apply_plan or nive apply --plan with the plan below and show it for my approval.</source>
+        <target>Configura mi meta de ahorro de <x id="target" equiv-text="target"/> para el <x id="date" equiv-text="date"/> (<x id="months" equiv-text="draft.horizon"/> meses). Usa nive_apply_plan o nive apply --plan con este plan y muéstramelo para aprobarlo.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentUseWeb" datatype="html">
+        <source> Set up on the web </source>
+        <target>Configurar en la web</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentWaiting" datatype="html">
+        <source> Waiting for your agent’s plan </source>
+        <target>Espera el plan de tu agente</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentApprove" datatype="html">
+        <source> Copy the prompt and approve the matching plan in your terminal or MCP client. </source>
+        <target>Copia la indicación y aprueba el plan en tu terminal o cliente MCP.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMismatch" datatype="html">
+        <source>The saved plan doesn’t match your choices yet.</source>
+        <target>El plan guardado aún no coincide con tus elecciones.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentRetryPlan" datatype="html">
+        <source> If you declined the plan, ask your agent to prepare it again. </source>
+        <target>Si rechazaste el plan, pide a tu agente que lo prepare de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentConfirmAmount" datatype="html">
+        <source>Confirm your savings target to restore your prompt.</source>
+        <target>Confirma tu meta de ahorro para recuperar la indicación.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentCopyPrompt" datatype="html">
+        <source>Copy goal prompt</source>
+        <target>Copiar indicación para la meta</target>
       </trans-unit>
     </body>
   </file>

@@ -7723,7 +7723,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
-        <source>Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
+        <source> Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">79,82</context>
@@ -8738,6 +8738,73 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">200,201</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentBudgetPrompt" datatype="html">
+        <source>Set up my <x id="limit" equiv-text="limit"/> budget for <x id="month" equiv-text="month"/>. Use nive_bootstrap or nive bootstrap --plan with the plan below and show it for my approval.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentSavingsPrompt" datatype="html">
+        <source>Set up my <x id="target" equiv-text="target"/> savings goal by <x id="date" equiv-text="date"/> (<x id="months" equiv-text="draft.horizon"/> months). Use nive_apply_plan or nive apply --plan with the plan below and show it for my approval.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">76</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentUseWeb" datatype="html">
+        <source> Set up on the web </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">8,11</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">55,57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentWaiting" datatype="html">
+        <source> Waiting for your agent’s plan </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">16,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentApprove" datatype="html">
+        <source> Copy the prompt and approve the matching plan in your terminal or MCP client. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">21,24</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentMismatch" datatype="html">
+        <source>The saved plan doesn’t match your choices yet.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">27,29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentRetryPlan" datatype="html">
+        <source> If you declined the plan, ask your agent to prepare it again. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">30,32</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentConfirmAmount" datatype="html">
+        <source>Confirm your savings target to restore your prompt.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">38,40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentCopyPrompt" datatype="html">
+        <source>Copy goal prompt</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.ts</context>
+          <context context-type="linenumber">211</context>
         </context-group>
       </trans-unit>
     </body>

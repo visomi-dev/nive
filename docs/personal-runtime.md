@@ -237,6 +237,14 @@ ledger untouched. If the client lacks form elicitation, ask the tool to export t
 write a private file under the runtime directory and return its path for terminal review.
 The exported file contains the plan in plaintext, so keep it private.
 
+In guided setup, choose the agent after selecting a goal. Once the browser is paired and synced,
+copy the goal prompt. For a budget in an empty ledger, use `nive_bootstrap` or save the JSON from
+the prompt and run `nive bootstrap --plan plan.json`. For savings, submit the `add_account` and
+`add_goal` operations with `nive_apply_plan` or `nive apply --plan plan.json`. Keep the request ID
+and references supplied by the prompt. Review and approve the plan in the terminal or MCP client.
+If you declined, prepare the plan again when ready. The browser advances when it syncs a result
+that matches your choices.
+
 Sensitive operations ask for approval through the CLI's TTY prompt or the MCP client's
 elicitation dialog. Any process running as the same OS user, including an agent with shell
 access, can call the runtime's Unix socket directly and bypass that approval. Keep shell access and the MCP client within the same trusted local boundary.

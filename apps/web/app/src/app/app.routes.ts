@@ -127,7 +127,7 @@ export const appRoutes: Routes = [
       {
         path: 'welcome/agent',
         data: { personalVault: true },
-        loadComponent: () => import('./onboarding/agent/agent-setup').then((m) => m.AgentSetup),
+        loadComponent: () => import('./onboarding/agent/agent-setup').then((m) => m.AgentSetupPage),
       },
       { path: 'account', loadComponent: () => import('./auth/email/account/account').then((m) => m.Account) },
       {

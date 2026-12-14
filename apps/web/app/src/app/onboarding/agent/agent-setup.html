@@ -1,4 +1,8 @@
-<section class="mx-auto w-full max-w-2xl min-w-0 space-y-5 py-4 sm:py-8" aria-labelledby="agent-step">
+<section
+  class="mx-auto w-full max-w-2xl min-w-0 space-y-5 py-4 sm:py-8"
+  aria-labelledby="agent-step"
+  [hidden]="inline() && step() === 'done'"
+>
   <div class="flex flex-wrap items-center justify-between gap-2">
     <p appUI tone="muted" i18n="@@onboardingConnectAgent">Connect my agent</p>
 
@@ -156,5 +160,9 @@
     }
   </div>
 
-  <a appUI routerLink="/home" i18n="@@agentBackHome">Back to Home</a>
+  @if (inline()) {
+    <ng-content />
+  } @else {
+    <a appUI routerLink="/home" i18n="@@agentBackHome">Back to Home</a>
+  }
 </section>

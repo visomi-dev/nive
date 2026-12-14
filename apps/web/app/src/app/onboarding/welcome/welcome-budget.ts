@@ -8,15 +8,15 @@ import { isEmptyOnboardingLedger } from '../welcome-entry';
 import type { WelcomeCheckpoint } from './welcome-checkpoint';
 import { saveWelcomePlan, welcomeSaveReceipt } from './welcome-save';
 
-const accountName = $localize`:@@guidedAccountName:Main account`;
-const category = $localize`:@@guidedBudgetCategory:Monthly spending`;
+export const budgetAccountName = $localize`:@@guidedAccountName:Main account`;
+export const budgetCategory = $localize`:@@guidedBudgetCategory:Monthly spending`;
 
 export function welcomeBudgetScope(locale: string, today: string, ledger?: Ledger | null, saveId?: string): string {
   const reference = welcomeSaveReceipt(ledger, saveId)?.results[0];
   const accountId = reference && 'accountId' in reference ? reference.accountId : undefined;
-  const account = ledger?.accounts.find(({ id }) => id === accountId)?.name ?? accountName;
+  const account = ledger?.accounts.find(({ id }) => id === accountId)?.name ?? budgetAccountName;
   const budget = ledger?.budgets.find((line) => line.accountId === accountId);
-  const spending = budget?.category ?? category;
+  const spending = budget?.category ?? budgetCategory;
   const savedMonth = budget && budgetLinePeriod(budget).start.slice(0, 7);
   const month =
     savedMonth && savedMonth !== today.slice(0, 7)
@@ -44,12 +44,12 @@ export function saveWelcomeBudget(
       const accountId = crypto.randomUUID();
 
       return [
-        { kind: 'add_account', accountId, account: { name: accountName, currency: 'MXN', openingMinor: '0' } },
+        { kind: 'add_account', accountId, account: { name: budgetAccountName, currency: 'MXN', openingMinor: '0' } },
         {
           kind: 'set_budget',
           budget: {
             accountId,
-            category,
+            category: budgetCategory,
             month: today.slice(0, 7),
             limitMinor: `${draft.limit}00`,
             basisMonths: [],

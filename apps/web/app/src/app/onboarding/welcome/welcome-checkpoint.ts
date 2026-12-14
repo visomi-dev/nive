@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const checkpoint = z
   .object({
-    step: z.enum(['goal', 'method', 'shape', 'secure', 'import', 'achievement']),
+    step: z.enum(['goal', 'method', 'shape', 'agent', 'secure', 'import', 'achievement']),
     goal: z.enum(['spend', 'debt', 'saving']),
     method: z.enum(['web', 'agent', 'import']),
     limit: z.enum(['6000', '12000', '18000']),
@@ -10,8 +10,12 @@ const checkpoint = z
     security: z.enum(['passkey', 'pin']).nullable(),
     saveId: z.uuid(),
     importId: z.uuid().default(() => crypto.randomUUID()),
+    agent: z
+      .object({ startDate: z.iso.date(), requestId: z.uuid(), accountId: z.uuid(), presetTarget: z.boolean() })
+      .optional(),
   })
-  .refine(({ saveId, importId }) => saveId !== importId);
+  .refine(({ saveId, importId }) => saveId !== importId)
+  .refine(({ step, method, agent }) => step !== 'agent' || (method === 'agent' && agent !== undefined));
 
 export type WelcomeCheckpoint = z.infer<typeof checkpoint>;
 

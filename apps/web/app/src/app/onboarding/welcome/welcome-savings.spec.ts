@@ -33,12 +33,12 @@ function fixture(initial = emptyLedger()) {
   return { store, update, result: () => ledger };
 }
 
-it('includes savings in the file import flow and leaves the agent to its own setup', () => {
+it('uses the guided savings choices for each setup method', () => {
   const draft = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'saving' as const };
 
   expect(isGuidedSavings({ ...draft, method: 'web' })).toBe(true);
   expect(isGuidedSavings({ ...draft, method: 'import' })).toBe(true);
-  expect(isGuidedSavings({ ...draft, method: 'agent' })).toBe(false);
+  expect(isGuidedSavings({ ...draft, method: 'agent' })).toBe(true);
 });
 
 it.each<[string, WelcomeCheckpoint['horizon'], string]>([

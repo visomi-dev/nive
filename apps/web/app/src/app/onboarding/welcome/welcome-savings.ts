@@ -7,8 +7,9 @@ import { formatLedgerDate } from '../../finance/personal/ledger-view';
 import type { WelcomeCheckpoint } from './welcome-checkpoint';
 import { saveWelcomePlan, welcomeSaveReceipt } from './welcome-save';
 
-const accountName = $localize`:@@guidedSavingsAccount:Savings`;
-const goalName = $localize`:@@guidedSavingsGoalName:My savings goal`;
+export const savingsAccountName = $localize`:@@guidedSavingsAccount:Savings`;
+export const savingsGoalName = $localize`:@@guidedSavingsGoalName:My savings goal`;
+export const presetSavingsAmount = '6000.00';
 
 export type SavingsReview = {
   startDate: string;
@@ -18,7 +19,7 @@ export type SavingsReview = {
 };
 
 export function isGuidedSavings(draft: WelcomeCheckpoint | null): boolean {
-  return draft?.goal === 'saving' && draft.method !== 'agent';
+  return draft?.goal === 'saving';
 }
 
 export function savingsTargetDate(startDate: string, horizon: WelcomeCheckpoint['horizon']): string {
@@ -51,8 +52,9 @@ export function welcomeSavingsScope(
   today: string,
   draft: WelcomeCheckpoint | null,
   ledger: Ledger | null,
+  requestId = draft?.saveId,
 ): string {
-  const receipt = welcomeSaveReceipt(ledger, draft?.saveId);
+  const receipt = welcomeSaveReceipt(ledger, requestId);
   const goalRef = receipt?.results.find((reference) => 'goalId' in reference);
   const goal = ledger?.goals?.find(({ id }) => id === goalRef?.goalId);
 
@@ -60,13 +62,13 @@ export function welcomeSavingsScope(
     const account = ledger.accounts.find(({ id }) => id === goal.accountId);
     const starter = receipt.results.some((ref) => 'accountId' in ref && ref.accountId === goal.accountId);
 
-    return savingsScopeCopy(locale, account?.name ?? accountName, goal.targetDate, starter);
+    return savingsScopeCopy(locale, account?.name ?? savingsAccountName, goal.targetDate, starter);
   }
 
   const account = savingsDestination(ledger);
   const targetDate = savingsTargetDate(today, draft?.horizon ?? '6');
 
-  return savingsScopeCopy(locale, account?.name ?? accountName, targetDate, !account);
+  return savingsScopeCopy(locale, account?.name ?? savingsAccountName, targetDate, !account);
 }
 
 function savingsScopeCopy(locale: string, name: string, targetDate: string, starter: boolean): string {
@@ -103,7 +105,7 @@ export function saveWelcomeSavings(
         operations.push({
           kind: 'add_account',
           accountId,
-          account: { name: accountName, currency: 'MXN', openingMinor: '0', profile: { kind: 'savings' } },
+          account: { name: savingsAccountName, currency: 'MXN', openingMinor: '0', profile: { kind: 'savings' } },
         });
       }
 
@@ -112,7 +114,7 @@ export function saveWelcomeSavings(
         goalId: crypto.randomUUID(),
         goal: {
           accountId,
-          name: goalName,
+          name: savingsGoalName,
           currency: 'MXN',
           targetMinor: review.targetMinor,
           startDate: review.startDate,
