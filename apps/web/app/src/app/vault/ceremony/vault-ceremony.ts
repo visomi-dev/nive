@@ -1,5 +1,5 @@
 import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { Component, afterNextRender, afterRenderEffect, inject, output, signal, viewChild } from '@angular/core';
+import { Component, afterNextRender, afterRenderEffect, inject, input, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -24,6 +24,7 @@ export class VaultCeremony {
 
   protected readonly prefersRecoveryCopy = signal(false);
 
+  readonly guided = input(false);
   readonly recoveryConfirmed = output();
 
   protected copyRecoveryKey(): void {

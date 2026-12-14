@@ -88,6 +88,7 @@ export class PersonalFinance {
 
     return value === 'choose' || value === 'local' ? value : null;
   });
+  protected readonly savingsSetup = computed(() => this.params().get('setup') === 'savings');
   protected readonly webSetup = computed(() => this.params().get('setup') === 'web');
   protected readonly setupDestination = computed(() => (this.webSetup() ? 'web' : this.requested()));
   protected readonly webStep = computed(() => {
@@ -128,7 +129,9 @@ export class PersonalFinance {
   protected readonly setup = computed(() => {
     const requested = this.requested();
 
-    if (!this.emptyWorkspace() || this.importResult()) {
+    const guidedImport = requested === 'local' && this.params().get('entry') === 'welcome';
+
+    if (this.importResult() || (!this.emptyWorkspace() && !guidedImport)) {
       return null;
     }
 

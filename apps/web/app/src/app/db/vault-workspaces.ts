@@ -151,13 +151,8 @@ export class VaultWorkspaces {
       return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
     }
 
-    const workspace = await this.findWorkspace('personal', abortSignal).then(
-      (target) => {
-        abortSignal.throwIfAborted();
-        this.rememberWorkspace(cacheKey, target);
-
-        return target;
-      },
+    const workspace = await this.discoverPersonal(abortSignal).then(
+      ({ target }) => target,
       (error: unknown) => {
         abortSignal.throwIfAborted();
 
@@ -165,7 +160,7 @@ export class VaultWorkspaces {
           const retained = this.rememberedWorkspace(cacheKey);
 
           if (retained) {
-            return retained;
+            return { ...retained, objectId: personalLedgerObjectId };
           }
         }
 
@@ -173,7 +168,22 @@ export class VaultWorkspaces {
       },
     );
 
-    return workspace ? { ...workspace, objectId: personalLedgerObjectId } : null;
+    return workspace;
+  }
+
+  async discoverPersonal(abortSignal: AbortSignal) {
+    const ownerId = localVaultOwner(this.session);
+
+    if (!ownerId) {
+      throw new VaultError('unavailable');
+    }
+
+    const { workspace, pendingSetup } = await this.findWorkspace('personal', abortSignal);
+
+    abortSignal.throwIfAborted();
+    this.rememberWorkspace(`nive:personal-workspace:${ownerId}`, workspace);
+
+    return { target: workspace ? { ...workspace, objectId: personalLedgerObjectId } : null, pendingSetup };
   }
 
   async householdTarget(
@@ -182,7 +192,13 @@ export class VaultWorkspaces {
     selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
   ): Promise<VaultTarget | null> {
     const reservation = await (setup ? this.startSetup(abortSignal, false, 'family') : null);
-    const workspace = await (reservation ?? this.findWorkspace('family', abortSignal, selected));
+    let workspace = reservation;
+
+    if (!workspace) {
+      const directory = await this.findWorkspace('family', abortSignal, selected);
+
+      workspace = directory.workspace;
+    }
 
     if (selected && !workspace) {
       throw Object.assign(new Error('scope_access_denied'), { code: 'scope_access_denied' });
@@ -311,6 +327,7 @@ export class VaultWorkspaces {
   ) {
     let primary: VaultWorkspacePage['items'][number] | undefined;
     let after: string | null = null;
+    let pendingSetup = false;
 
     do {
       const query = new URLSearchParams({ includeDeleting: 'true' });
@@ -325,6 +342,8 @@ export class VaultWorkspaces {
       );
       const page = exampleVaultWorkspacePageSchema.parse(raw);
 
+      pendingSetup ||= page.pendingSetup === true;
+
       for (const item of page.items) {
         if (preferWorkspace(item, primary, kind, selected)) {
           primary = item;
@@ -338,7 +357,7 @@ export class VaultWorkspaces {
       throw new VaultError('unavailable');
     }
 
-    return primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null;
+    return { workspace: primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null, pendingSetup };
   }
 
   private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {

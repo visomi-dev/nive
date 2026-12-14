@@ -2626,25 +2626,9 @@
         <source>Copy vault join command</source>
         <target>Copiar el comando para vincular el agente</target>
       </trans-unit>
-      <trans-unit id="onboardingWelcomeTitle" datatype="html">
-        <source>Set up your personal finances</source>
-        <target>Configura tus finanzas personales</target>
-      </trans-unit>
-      <trans-unit id="onboardingWelcomeIntro" datatype="html">
-        <source> Connect an agent to organize your accounts, transactions and budgets in Nive. You can also get started in your browser. </source>
-        <target>Conecta un agente para organizar tus cuentas, movimientos y presupuestos en Nive. También puedes empezar desde tu navegador.</target>
-      </trans-unit>
-      <trans-unit id="onboardingRecommended" datatype="html">
-        <source>Recommended. Set up Nive from your local runtime.</source>
-        <target>Opción recomendada. Configura Nive desde tu entorno local.</target>
-      </trans-unit>
       <trans-unit id="onboardingSetUpWeb" datatype="html">
         <source> Set up on the web </source>
         <target>Configurar en la web</target>
-      </trans-unit>
-      <trans-unit id="onboardingWebSummary" datatype="html">
-        <source>Create a vault, then add an account and a movement.</source>
-        <target>Crea una bóveda y agrega una cuenta y un movimiento.</target>
       </trans-unit>
       <trans-unit id="onboardingCopy" datatype="html">
         <source> Copy </source>
@@ -4421,6 +4405,202 @@
       <trans-unit id="vaultServerPrivacy" datatype="html">
         <source>The server can’t read your private data.</source>
         <target>El servidor no puede leer tus datos privados.</target>
+      </trans-unit>
+      <trans-unit id="guidedHomeBudgetProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this month </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados este mes</target>
+      </trans-unit>
+      <trans-unit id="guidedEditBudget" datatype="html">
+        <source> Edit budget </source>
+        <target>Editar presupuesto</target>
+      </trans-unit>
+      <trans-unit id="guidedStart" datatype="html">
+        <source>Start guided setup</source>
+        <target>Empezar configuración guiada</target>
+      </trans-unit>
+      <trans-unit id="guidedAccountName" datatype="html">
+        <source>Main account</source>
+        <target>Cuenta principal</target>
+      </trans-unit>
+      <trans-unit id="guidedBudgetCategory" datatype="html">
+        <source>Monthly spending</source>
+        <target>Gastos del mes</target>
+      </trans-unit>
+      <trans-unit id="guidedThisMonth" datatype="html">
+        <source>This month only</source>
+        <target>Solo este mes</target>
+      </trans-unit>
+      <trans-unit id="guidedBudgetScope" datatype="html">
+        <source><x id="month" equiv-text="month"/> · <x id="account" equiv-text="account"/> (MXN, starts at zero) · <x id="category" equiv-text="spending"/>.</source>
+        <target><x id="month" equiv-text="month"/> · <x id="account" equiv-text="account"/> (MXN, saldo inicial de $0) · <x id="category" equiv-text="spending"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalTitle" datatype="html">
+        <source>What do you want to achieve?</source>
+        <target>¿Qué quieres lograr?</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodTitle" datatype="html">
+        <source>How do you want to start?</source>
+        <target>¿Cómo quieres empezar?</target>
+      </trans-unit>
+      <trans-unit id="guidedShapeTitle" datatype="html">
+        <source>What’s your budget?</source>
+        <target>¿Cuál es tu presupuesto?</target>
+      </trans-unit>
+      <trans-unit id="guidedSecureTitle" datatype="html">
+        <source>Protect your information</source>
+        <target>Protege tu información</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSpend" datatype="html">
+        <source>Control spending</source>
+        <target>Controlar gastos</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSpendHint" datatype="html">
+        <source>Make a monthly budget</source>
+        <target>Arma tu presupuesto mensual</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalDebt" datatype="html">
+        <source>Pay off debt</source>
+        <target>Pagar deudas</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalDebtHint" datatype="html">
+        <source>Make a payment plan</source>
+        <target>Haz un plan de pago</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSaving" datatype="html">
+        <source>Save money</source>
+        <target>Ahorrar</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSavingHint" datatype="html">
+        <source>Give your goal a date</source>
+        <target>Ponle fecha a tu meta</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodWeb" datatype="html">
+        <source>On the web</source>
+        <target>En la web</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodWebHint" datatype="html">
+        <source>Set up here</source>
+        <target>Configúralo aquí</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodAgent" datatype="html">
+        <source>With my agent</source>
+        <target>Con mi agente</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodAgentHint" datatype="html">
+        <source>Review its proposal</source>
+        <target>Revisa su propuesta</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodImport" datatype="html">
+        <source>Import a file</source>
+        <target>Importar archivo</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodImportHint" datatype="html">
+        <source>Bring transactions from CSV or CFDI</source>
+        <target>Trae movimientos de un CSV o CFDI</target>
+      </trans-unit>
+      <trans-unit id="guidedMonth" datatype="html">
+        <source>Per month</source>
+        <target>Al mes</target>
+      </trans-unit>
+      <trans-unit id="guidedPasskeyHint" datatype="html">
+        <source>Use your device</source>
+        <target>Usa tu dispositivo</target>
+      </trans-unit>
+      <trans-unit id="guidedPin" datatype="html">
+        <source>PIN</source>
+        <target>PIN</target>
+      </trans-unit>
+      <trans-unit id="guidedPinHint" datatype="html">
+        <source>6 digits</source>
+        <target>6 dígitos</target>
+      </trans-unit>
+      <trans-unit id="guidedLoading" datatype="html">
+        <source>Checking your vault…</source>
+        <target>Revisando tu bóveda…</target>
+      </trans-unit>
+      <trans-unit id="guidedLinkExisting" datatype="html">
+        <source>Link this browser to your existing vault.</source>
+        <target>Vincula este navegador a tu bóveda.</target>
+      </trans-unit>
+      <trans-unit id="guidedOpenVault" datatype="html">
+        <source>Open vault settings</source>
+        <target>Abrir ajustes de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="guidedVaultStatus" datatype="html">
+        <source> Your vault </source>
+        <target>Tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="guidedLedgerCorrupt" datatype="html">
+        <source>Nive couldn’t read your ledger.</source>
+        <target>Nive no pudo leer tus registros.</target>
+      </trans-unit>
+      <trans-unit id="guidedPendingSync" datatype="html">
+        <source>Sync your vault to continue.</source>
+        <target>Sincroniza tu bóveda para continuar.</target>
+      </trans-unit>
+      <trans-unit id="guidedUnavailable" datatype="html">
+        <source>Your vault is unavailable right now.</source>
+        <target>Tu bóveda no está disponible en este momento.</target>
+      </trans-unit>
+      <trans-unit id="guidedRetry" datatype="html">
+        <source> Try again </source>
+        <target>Intentar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="guidedPendingSetup" datatype="html">
+        <source> Vault setup is in progress </source>
+        <target>La configuración de tu bóveda está en curso</target>
+      </trans-unit>
+      <trans-unit id="guidedProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ number[draft.step] }}"/> of 5</source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ number[draft.step] }}"/> de 5</target>
+      </trans-unit>
+      <trans-unit id="guidedPrepareSaving" datatype="html">
+        <source> Set a savings goal </source>
+        <target>Define una meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedPrepareDebt" datatype="html">
+        <source> Plan your debt payments </source>
+        <target>Planea cómo pagar tus deudas</target>
+      </trans-unit>
+      <trans-unit id="guidedImportNext" datatype="html">
+        <source>After securing your vault, choose a file to import.</source>
+        <target>Después de proteger tu bóveda, elige un archivo para importar.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingNext" datatype="html">
+        <source>Next, add a savings account and set your goal there.</source>
+        <target>Agrega una cuenta de ahorro y define tu meta ahí.</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtNext" datatype="html">
+        <source>Next, add your debt account to prepare a payment plan.</source>
+        <target>Agrega tu cuenta de deuda para armar un plan de pago.</target>
+      </trans-unit>
+      <trans-unit id="guidedPreparing" datatype="html">
+        <source>Preparing your setup…</source>
+        <target>Preparando tu configuración…</target>
+      </trans-unit>
+      <trans-unit id="guidedAchievement" datatype="html">
+        <source> Your budget is ready! </source>
+        <target>¡Tu presupuesto está listo!</target>
+      </trans-unit>
+      <trans-unit id="guidedFinish" datatype="html">
+        <source> Go to Home </source>
+        <target>Ir a Inicio</target>
+      </trans-unit>
+      <trans-unit id="guidedBack" datatype="html">
+        <source> Back </source>
+        <target>Atrás</target>
+      </trans-unit>
+      <trans-unit id="guidedContinue" datatype="html">
+        <source> Continue </source>
+        <target>Continuar</target>
+      </trans-unit>
+      <trans-unit id="guidedSetupFailed" datatype="html">
+        <source>Couldn’t start vault setup. Try again.</source>
+        <target>No pudimos iniciar la configuración de tu bóveda. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedSaveFailed" datatype="html">
+        <source>Couldn’t save your budget. Try again.</source>
+        <target>No pudimos guardar tu presupuesto. Intenta de nuevo.</target>
       </trans-unit>
     </body>
   </file>

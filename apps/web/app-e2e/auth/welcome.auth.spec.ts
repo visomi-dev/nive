@@ -1,89 +1,424 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
+import type { Page } from '@playwright/test';
 
-import { address, completeAuthRequest, expect, password, test } from './support/fixtures';
+import { address, completeAuthRequest, expect, password, register, saveRecoveryKey, test } from './support/fixtures';
+import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
+const pin = '048261';
 
 const locales = [
   {
     locale: 'en',
-    title: 'Set up your personal finances',
+    goal: 'What do you want to achieve?',
+    spending: 'Control spending',
+    debt: 'Pay off debt',
+    saving: 'Save money',
+    spendingHint: 'Make a monthly budget',
+    method: 'How do you want to start?',
+    web: 'On the web',
+    shape: 'What’s your budget?',
+    secure: 'Protect your information',
+    advance: 'Continue',
+    back: 'Back',
+    account: 'Main account',
+    category: 'Monthly spending',
+    pin: 'Local unlock PIN',
+    confirmPin: 'Confirm your new PIN',
+    setPin: 'Set up with PIN',
+    locked: 'Unlock your vault',
+    unlock: 'Unlock with PIN',
+    recovery: 'Download recovery key (.txt)',
+    acknowledge: 'I saved my recovery key',
+    achievement: 'Your budget is ready!',
+    finish: 'Go to Home',
+    home: 'Home',
+    progress: '$0.00 of $12,000.00 MXN spent this month',
+    editBudget: 'Edit budget',
     create: 'Create an account',
     codeLabel: 'Verification code',
-    agent: 'Connect my agent',
-    web: 'Set up on the web',
-    install: 'Install the runtime',
   },
   {
     locale: 'es',
-    title: 'Configura tus finanzas personales',
+    goal: '¿Qué quieres lograr?',
+    spending: 'Controlar gastos',
+    debt: 'Pagar deudas',
+    saving: 'Ahorrar',
+    spendingHint: 'Arma tu presupuesto mensual',
+    method: '¿Cómo quieres empezar?',
+    web: 'En la web',
+    shape: '¿Cuál es tu presupuesto?',
+    secure: 'Protege tu información',
+    advance: 'Continuar',
+    back: 'Atrás',
+    account: 'Cuenta principal',
+    category: 'Gastos del mes',
+    pin: 'PIN de desbloqueo local',
+    confirmPin: 'Confirma tu nuevo PIN',
+    setPin: 'Configurar con PIN',
+    locked: 'Desbloquea tu bóveda',
+    unlock: 'Desbloquear con el PIN',
+    recovery: 'Descargar clave de recuperación (.txt)',
+    acknowledge: 'Ya guardé mi clave de recuperación',
+    achievement: '¡Tu presupuesto está listo!',
+    finish: 'Ir a Inicio',
+    home: 'Inicio',
+    progress: '$0.00 de $12,000.00 MXN gastados este mes',
+    editBudget: 'Editar presupuesto',
     create: 'Crear una cuenta',
     codeLabel: 'Código de verificación',
-    agent: 'Conectar mi agente',
-    web: 'Configurar en la web',
-    install: 'Instala el entorno local',
   },
 ];
 
-for (const { locale, title, create, codeLabel, agent, web, install } of locales) {
+for (const copy of locales) {
   test(
-    `offers a keyboard-accessible first use in ${locale} only after verified registration`,
+    `continues through the default MXN 12,000 budget in ${copy.locale} and resumes across reloads`,
     { tag: '@welcome' },
     async ({ page }) => {
+      test.slow();
       const email = address();
 
-      await page.setViewportSize({ width: 390, height: 844 });
+      await page.setViewportSize({ width: 375, height: 844 });
 
       await page.emulateMedia({ reducedMotion: 'reduce' });
 
-      await page.goto(`/app/${locale}/auth/sign-up/password`);
+      await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+      await page.goto(`/app/${copy.locale}/auth/sign-up/password`);
 
       await page.locator('input[type="email"]').fill(email);
 
       await page.locator('#account-password').fill(password);
 
-      await completeAuthRequest(page, 'password/sign-up', () =>
-        page.getByRole('button', { name: create, exact: true }).click(),
-      );
+      await completeAuthRequest(page, 'password/sign-up', () => button(page, copy.create).click());
 
-      const heading = page.getByRole('heading', { name: title, exact: true });
-      const code = page.getByLabel(codeLabel, { exact: true });
+      const code = page.getByLabel(copy.codeLabel, { exact: true });
 
       await expect(code).toBeVisible();
 
-      await expect(heading).toHaveCount(0);
+      await expect(heading(page, copy.goal)).toHaveCount(0);
 
       const verifyCode = await readMailCode(email);
 
       await completeAuthRequest(page, 'email/verify', () => code.fill(verifyCode));
 
-      await expect(page).toHaveURL(`/app/${locale}/welcome`);
+      await expect(page).toHaveURL(`/app/${copy.locale}/welcome`);
 
-      await expect(heading).toBeFocused();
+      await expect(heading(page, copy.goal)).toBeFocused();
 
       const overflows = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
 
       expect(overflows).toBe(false);
 
-      const illustrations = page.locator('app-welcome svg');
+      await expect(page.getByRole('group', { name: copy.goal })).toBeVisible();
 
-      await expect(illustrations).toHaveCount(2);
+      await expect(radio(page, copy.spending)).toBeChecked();
 
-      await expect(illustrations.locator('.connection').first()).toHaveCSS('animation-name', 'none');
+      await expect(radio(page, copy.spending)).toHaveAccessibleDescription(copy.spendingHint);
+
+      await expect(radio(page, copy.debt)).toBeVisible();
+
+      await expect(radio(page, copy.saving)).toBeVisible();
+
+      const illustrations = page.locator('app-welcome svg[aria-hidden="true"]');
+
+      await expect(illustrations).toHaveCount(3);
+
+      await expect(illustrations.locator('.scene').first()).toHaveCSS('animation-name', 'none');
 
       await page.keyboard.press('Tab');
 
-      await expect(page.getByRole('link', { name: agent, exact: true })).toBeFocused();
+      await expect(radio(page, copy.spending)).toBeFocused();
 
-      await expect(page.getByRole('link', { name: web, exact: true })).toBeVisible();
+      await page.keyboard.press('ArrowRight');
+
+      await expect(radio(page, copy.debt)).toBeChecked();
+
+      await page.keyboard.press('ArrowLeft');
+
+      await expect(radio(page, copy.spending)).toBeChecked();
+
+      await page.keyboard.press('Tab');
+
+      await expect(button(page, copy.advance)).toBeFocused();
 
       await page.keyboard.press('Enter');
 
-      await expect(page.getByRole('heading', { name: install, exact: true })).toBeFocused();
+      await expect(heading(page, copy.method)).toBeFocused();
 
-      await page.goto(`/app/${locale}/welcome`);
+      await expect(radio(page, copy.web)).toBeChecked();
 
-      await expect(page).toHaveURL(`/app/${locale}/home`);
+      await button(page, copy.advance).click();
 
-      await expect(heading).toHaveCount(0);
+      await expect(heading(page, copy.shape)).toBeFocused();
+
+      await page.reload();
+
+      await expect(heading(page, copy.shape)).toBeFocused();
+
+      await expect(radio(page, '$12,000 MXN')).toBeChecked();
+
+      await expect(page.getByText(new RegExp(copy.account))).toBeVisible();
+
+      await button(page, copy.advance).click();
+
+      await expect(heading(page, copy.secure)).toBeVisible();
+
+      await expect(page.getByLabel(copy.pin, { exact: true })).toBeVisible();
+
+      await button(page, copy.back).press('Enter');
+
+      await expect(heading(page, copy.shape)).toBeFocused();
+
+      await page.reload();
+
+      await expect(heading(page, copy.shape)).toBeFocused();
+
+      await expect(radio(page, '$12,000 MXN')).toBeChecked();
+
+      await button(page, copy.advance).click();
+
+      await page.getByLabel(copy.pin, { exact: true }).fill(pin);
+
+      await page.getByLabel(copy.confirmPin, { exact: true }).fill(pin);
+
+      await button(page, copy.setPin).click();
+
+      await expect(button(page, copy.acknowledge)).toBeDisabled();
+
+      const download = page.waitForEvent('download');
+
+      await page.getByRole('link', { name: copy.recovery, exact: true }).click();
+
+      const recoveryFile = await download;
+
+      await recoveryFile.delete();
+
+      await button(page, copy.acknowledge).click();
+
+      await expect(heading(page, copy.achievement)).toBeFocused();
+
+      await expect(page.getByText(new RegExp(copy.category))).toBeVisible();
+
+      await page.reload();
+
+      await expect(heading(page, copy.locked)).toBeVisible();
+
+      await page.getByLabel(copy.pin, { exact: true }).fill(pin);
+
+      await button(page, copy.unlock).click();
+
+      await expect(heading(page, copy.achievement)).toBeVisible();
+
+      await button(page, copy.finish).click();
+
+      await expect(page).toHaveURL(`/app/${copy.locale}/home`);
+
+      await expect(heading(page, copy.home)).toBeFocused();
+
+      const card = page.getByRole('article').filter({ has: heading(page, copy.category) });
+
+      await expect(card).toHaveCount(1);
+
+      const progress = card.getByRole('progressbar', { name: copy.progress, exact: true });
+
+      await expect(progress).toHaveAttribute('value', '0');
+
+      await expect(progress).toHaveAttribute('max', '1200000');
+
+      await card.getByRole('link', { name: copy.editBudget, exact: true }).click();
+
+      await expect(page).toHaveURL(`/app/${copy.locale}/personal#personal-budgets`);
+
+      await expect(page.locator('#personal-budgets')).toBeFocused();
+
+      const account = page
+        .locator('#personal-accounts')
+        .locator('..')
+        .getByRole('listitem')
+        .filter({
+          has: page.getByText(copy.account, { exact: true }),
+        });
+
+      await expect(account).toHaveCount(1);
+
+      await expect(
+        page
+          .locator('app-personal-budgets')
+          .getByRole('listitem')
+          .filter({
+            has: heading(page, copy.category),
+          }),
+      ).toHaveCount(1);
     },
   );
 }
+
+test(
+  'unlocks an existing vault before checking eligibility and bypasses a ledger with data',
+  { tag: '@welcome' },
+  async ({ page }) => {
+    test.slow();
+
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await register(page);
+
+    await page.goto('/app/en/personal');
+
+    await setupPersonalVault(page, 'pin', pin);
+
+    await createLedgerAccount(page, 'Synthetic existing account');
+
+    await expect(vaultSync(page)).toHaveText('Vault synced');
+
+    await page.reload();
+
+    await expect(button(page, 'Unlock with PIN')).toBeVisible();
+
+    await page.goto('/app/en/welcome');
+
+    await expect(heading(page, 'Unlock your vault')).toBeFocused();
+
+    await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toHaveCount(0);
+
+    await expect(radio(page, 'Control spending')).toHaveCount(0);
+
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+    await button(page, 'Unlock with PIN').click();
+
+    await expect(page).toHaveURL('/app/en/home');
+
+    await expect(page.getByRole('link', { name: 'Start guided setup' })).toHaveCount(0);
+  },
+);
+
+test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }, async ({ page }) => {
+  test.slow();
+
+  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+  await register(page);
+
+  await page.goto('/app/en/personal');
+
+  await setupPersonalVault(page, 'pin', pin);
+
+  await page.getByRole('link', { name: 'Home', exact: true }).first().click();
+
+  await page.getByRole('link', { name: 'Start guided setup', exact: true }).click();
+
+  await button(page, 'Continue').click();
+
+  await button(page, 'Continue').click();
+
+  await button(page, 'Continue').click();
+
+  await expect(heading(page, 'Your budget is ready!')).toBeVisible();
+
+  await expect(heading(page, 'Protect your information')).toHaveCount(0);
+});
+
+async function completeGuidedPinSetup(page: Page): Promise<void> {
+  await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+
+  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+
+  await button(page, 'Set up with PIN').click();
+
+  const recoveryFile = await saveRecoveryKey(page);
+
+  await recoveryFile.delete();
+}
+
+async function startHandoff(page: Page): Promise<void> {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+  await register(page);
+}
+
+test(
+  'hands off to the savings goal editor after the user adds a savings account',
+  { tag: '@welcome' },
+  async ({ page }) => {
+    test.slow();
+
+    await startHandoff(page);
+
+    await radio(page, 'Save money').check();
+
+    await button(page, 'Continue').click();
+
+    await button(page, 'Continue').click();
+
+    await button(page, 'Continue').click();
+
+    await completeGuidedPinSetup(page);
+
+    await expect(page).toHaveURL('/app/en/personal?setup=savings#personal-account-form');
+
+    await expect(page.getByRole('combobox', { name: 'Account type', exact: true })).toHaveValue('savings');
+
+    await expect(page.getByText('Add an account to get started.', { exact: true })).toBeVisible();
+
+    await page.getByRole('textbox', { name: 'Account name', exact: true }).fill('Synthetic savings');
+
+    await button(page, 'Add account').click();
+
+    await page
+      .getByRole('dialog', { name: 'Add this account?' })
+      .getByRole('button', { name: 'Add account', exact: true })
+      .click();
+
+    await expect(page.getByRole('textbox', { name: 'Goal name', exact: true })).toBeFocused();
+
+    await expect(page.getByText('Monthly spending', { exact: true })).toHaveCount(0);
+  },
+);
+
+test('hands off debt to the accounts editor without creating a plan', { tag: '@welcome' }, async ({ page }) => {
+  test.slow();
+
+  await startHandoff(page);
+
+  await radio(page, 'Pay off debt').check();
+
+  await button(page, 'Continue').click();
+
+  await button(page, 'Continue').click();
+
+  await button(page, 'Continue').click();
+
+  await completeGuidedPinSetup(page);
+
+  await expect(page).toHaveURL('/app/en/personal#personal-accounts');
+
+  await expect(page.getByRole('textbox', { name: 'Account name', exact: true })).toBeVisible();
+
+  await expect(page.getByText('Add an account to get started.', { exact: true })).toBeVisible();
+});
+
+test('hands off import to the existing local file entry', { tag: '@welcome' }, async ({ page }) => {
+  test.slow();
+
+  await startHandoff(page);
+
+  await button(page, 'Continue').click();
+
+  await radio(page, 'Import a file').check();
+
+  await button(page, 'Continue').click();
+
+  await button(page, 'Continue').click();
+
+  await completeGuidedPinSetup(page);
+
+  await expect(page).toHaveURL('/app/en/personal?setup=local&entry=welcome');
+
+  await expect(heading(page, 'Import in Nive')).toBeVisible();
+
+  await expect(page.locator('app-local-import input[type=file]')).toBeVisible();
+});

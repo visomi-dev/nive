@@ -2,7 +2,7 @@
 
 @if (recovery.recoveryDownload(); as recoveryUrl) {
   <section appUI="card" aria-labelledby="vault-recovery-heading">
-    @if (!workspace.enrolled()) {
+    @if (!guided() && !workspace.enrolled()) {
       <p appUI tone="muted" i18n="@@vaultSetupProgressRecovery">Step 2 of 3</p>
     }
 
@@ -79,17 +79,21 @@
     </div>
   </section>
 } @else if (workspace.canInitialize()) {
-  <section appUI="card" aria-labelledby="vault-setup-heading">
-    <p appUI tone="muted" i18n="@@vaultSetupProgressMethod">Step 1 of 3</p>
+  @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();
+  <section appUI="card" [attr.aria-labelledby]="!guided() || enteringPin ? 'vault-setup-heading' : null">
+    @if (!guided()) {
+      <p appUI tone="muted" i18n="@@vaultSetupProgressMethod">Step 1 of 3</p>
+    }
 
-    @let enteringPin = workspace.pinSetupSelected() || workspace.resumingPinSetup();
-    <h2 appUI uiSize="sm" id="vault-setup-heading">
-      @if (enteringPin) {
-        <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
-      } @else {
-        <ng-container i18n="@@vaultSetupMethodTitle">Choose an unlock method</ng-container>
-      }
-    </h2>
+    @if (!guided() || enteringPin) {
+      <h2 appUI uiSize="sm" id="vault-setup-heading">
+        @if (enteringPin) {
+          <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultSetupMethodTitle">Choose an unlock method</ng-container>
+        }
+      </h2>
+    }
 
     @if (workspace.showPrf() && !enteringPin) {
       <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">
@@ -109,7 +113,7 @@
         Set up with a passkey
       </button>
 
-      @if (!workspace.hasBinding()) {
+      @if (!guided() && !workspace.hasBinding()) {
         <div class="flex items-center gap-3">
           <hr appUI class="flex-1" aria-hidden="true" />
 
@@ -162,7 +166,7 @@
           </button>
         </form>
 
-        @if (workspace.showPrf()) {
+        @if (!guided() && workspace.showPrf()) {
           <button
             appUI
             type="button"

@@ -6,8 +6,33 @@
   <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
 </section>
 
+@for (budget of monthlyBudgets(); track [budget.accountId, budget.category].join(':')) {
+  <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
+    <h2 appUI uiSize="sm">{{ budget.category }}</h2>
+
+    <label class="grid gap-2">
+      <span appUI i18n="@@guidedHomeBudgetProgress">
+        {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
+        {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this month
+      </span>
+
+      <progress class="budget-progress" [attr.max]="budget.plannedMinor" [attr.value]="budget.spentMinor"></progress>
+    </label>
+
+    <a appUI="button" variant="secondary" routerLink="/personal" fragment="personal-budgets" i18n="@@guidedEditBudget">
+      Edit budget
+    </a>
+  </article>
+}
+
 @if (showSetup()) {
-  <a appUI="button" variant="secondary" routerLink="/welcome/agent" i18n="@@onboardingConnectAgent">Connect my agent</a>
-} @else if (showUnlock()) {
+  <div class="mt-4 flex flex-wrap gap-2">
+    <a appUI="button" variant="secondary" routerLink="/welcome" i18n="@@guidedStart">Start guided setup</a>
+
+    <a appUI="button" variant="secondary" routerLink="/welcome/agent" i18n="@@onboardingConnectAgent">
+      Connect my agent
+    </a>
+  </div>
+} @else if (state() === 'locked') {
   <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
 }

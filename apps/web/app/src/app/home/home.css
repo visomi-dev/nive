@@ -1,0 +1,28 @@
+.budget-progress {
+  appearance: none;
+  inline-size: 100%;
+  block-size: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--nive-raised);
+  color: var(--nive-brand);
+}
+
+.budget-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.budget-progress::-webkit-progress-value {
+  background: currentColor;
+}
+
+.budget-progress::-moz-progress-bar {
+  background: currentColor;
+}
+
+@media (forced-colors: active) {
+  .budget-progress {
+    appearance: auto;
+  }
+}

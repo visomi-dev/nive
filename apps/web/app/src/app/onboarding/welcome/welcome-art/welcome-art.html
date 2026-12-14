@@ -1,0 +1,104 @@
+<svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="true" focusable="false">
+  <g class="scene" fill="none" stroke="#263934" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    @let scene = kind();
+    @switch (scene) {
+      @case ('spend') {
+        <path fill="#cdebd1" d="m24 34 55-23 10 29Z" />
+
+        <rect x="15" y="25" width="84" height="43" rx="9" fill="#b7a8df" />
+
+        <path fill="#d6c8ed" d="M98 41h6v15H82a7.5 7.5 0 0 1 0-15Z" />
+
+        <circle cx="84" cy="48" r="2" fill="#ffdc8a" />
+
+        <path stroke="#fcf2fb" d="M24 36h28" />
+      }
+      @case ('debt') {
+        <rect x="16" y="19" width="77" height="47" rx="8" fill="#b6d8f4" />
+
+        <path d="M17 31h75" stroke-width="6" />
+
+        <path d="M27 53h14m8 0h8" />
+
+        <circle cx="91" cy="53" r="16" fill="#f4c681" />
+
+        <path d="M91 45v15m-6-6 6 6 6-6" />
+      }
+      @case ('saving') {
+        <path
+          fill="#efb9c9"
+          d="M28 38a29 24 0 0 1 38-15l11-7 2 16 11 5 9 2v15l-13 3-6 12H67l-3-6H45l-4 6H28l-2-13a21 21 0 0 1 2-18Z"
+        />
+
+        <path d="M24 45c-10 0-12-7-6-9m35-6h13m11 11h1" />
+
+        <circle cx="53" cy="12" r="7" fill="#f4c681" />
+      }
+      @case ('web') {
+        <rect x="11" y="13" width="91" height="54" rx="7" fill="#b8d7f3" />
+
+        <path d="M12 27h89m-81-7h1m5 0h1" />
+
+        <path d="M29 52h11V40h13v12h13V35h13v17" fill="#f6f0df" />
+
+        <path d="M29 57h52" />
+      }
+      @case ('agent') {
+        <rect x="14" y="17" width="92" height="53" rx="8" fill="#abd6c6" />
+
+        <path d="M15 29h90m-83-6h1m5 0h1m2 17 8 7-8 7m17 0h12" />
+
+        <path fill="#f4c681" d="m82 32 4 10 11 4-11 4-4 10-4-10-11-4 11-4Z" />
+      }
+      @case ('import') {
+        <path fill="#c3dff5" d="M31 9h38l19 20v39H31Z" />
+
+        <path fill="#f5f4e5" d="M69 9v20h19M42 37h20m-20 9h17m-17 9h13" />
+
+        <circle cx="86" cy="55" r="18" fill="#bce7c4" />
+
+        <path d="M86 46v16m-6-6 6 6 6-6" />
+      }
+      @case ('passkey') {
+        <path fill="#c5b5e5" d="M63 47a16 16 0 1 1 14 10H64l-9 9H35v-9l22-22" />
+
+        <circle cx="77" cy="41" r="5" fill="#fff6db" />
+
+        <path stroke="#bfc4b6" d="M29 31v16m-8-8h16m59-19v12m-6-6h12" />
+      }
+      @case ('pin') {
+        <rect x="38" y="10" width="45" height="60" rx="8" fill="#c3e9ce" />
+
+        <rect x="46" y="17" width="28" height="13" rx="2" fill="#fff4df" />
+
+        <path stroke-width="4" d="M49 40h1m10 0h1m10 0h1M49 50h1m10 0h1m10 0h1M49 60h1m10 0h1m10 0h1" />
+      }
+      @case ('achievement') {
+        <path fill="#ffe29f" d="M43 13h34v20a17 17 0 0 1-34 0Zm0 7H27v8c0 12 7 17 18 17m32-25h16v8c0 12-7 17-18 17" />
+
+        <path fill="#f4c681" d="M55 50h10v13h13v8H42v-8h13Z" />
+
+        <path d="m54 32 4 5 9-11" />
+
+        <path stroke="#7db5a0" d="m12 23 7 5m-2 22-7 5m94-29 6-6m-9 33 7 5M32 8l-3-4m61 5 4-5" />
+      }
+      @default {
+        <rect x="19" y="19" width="73" height="43" rx="8" fill="#b6dcca" />
+
+        <path d="M26 31h58M30 51h19m6 0h5" />
+
+        @if (scene === '18000') {
+          <circle cx="91" cy="46" r="12" fill="#f2c578" />
+        }
+
+        @if (scene !== '6000') {
+          <circle cx="81" cy="53" r="12" fill="#f5d189" />
+        }
+
+        <circle cx="69" cy="60" r="12" fill="#ffe29f" />
+
+        <path d="m66 62 6-5" />
+      }
+    }
+  </g>
+</svg>

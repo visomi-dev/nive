@@ -20,7 +20,11 @@ test(
 
       const email = await register(page);
 
-      await link(page, 'Connect my agent').click();
+      await button(page, 'Continue').click();
+
+      await page.getByRole('radio', { name: 'With my agent', exact: true }).check();
+
+      await button(page, 'Continue').click();
 
       await expect(heading(page, 'Install the runtime')).toBeFocused();
 
@@ -145,7 +149,8 @@ test(
 
     await register(page);
 
-    await link(page, 'Set up on the web').click();
+    // Exercise the legacy Personal entry directly.
+    await page.goto('/app/en/personal?setup=web');
 
     await expect(heading(page, 'Set up or unlock your vault')).toBeFocused();
 

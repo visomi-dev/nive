@@ -19,7 +19,13 @@ import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
 import { VaultProfile } from './vault-profile';
-import { readVaultTarget, scopeSchema, type VaultTarget, type VaultWorkspacePage } from './vault-contracts';
+import {
+  personalLedgerObjectId,
+  readVaultTarget,
+  scopeSchema,
+  type VaultTarget,
+  type VaultWorkspacePage,
+} from './vault-contracts';
 import { isSyncConflict } from './vault-sync-conflict';
 import { watchBackedVault } from './vault-transport';
 
@@ -44,6 +50,7 @@ export class VaultWorkspace {
   private readonly methodLoaded = signal(false);
   private readonly backedScope = signal<'unknown' | 'empty' | 'enrolled'>('unknown');
   private readonly targetState = signal<VaultTarget | null>(null);
+  private readonly pendingPersonalSetupState = signal(false);
   private readonly watchCursor = signal<number | null>(null);
   private readonly params = toSignal(this.route.queryParamMap, {
     initialValue: this.route.snapshot.queryParamMap,
@@ -169,17 +176,46 @@ export class VaultWorkspace {
   readonly workspaces = this.workspaceDirectory.page;
   readonly discoveryFailure = this.workspaceDirectory.loadFailure.asReadonly();
   readonly target = this.targetState.asReadonly();
+  readonly pendingPersonalSetup = this.pendingPersonalSetupState.asReadonly();
 
-  async detectPersonal(): Promise<void> {
+  async detectPersonal(verifyDirectory = false): Promise<void> {
     await this.run(
       async (abortSignal) => {
         const localOnly = this.offlinePersonal && !this.session.full();
         const policy = localOnly ? undefined : this.policy.hydrate();
-        const target = await this.workspaceDirectory.personalTarget(abortSignal, localOnly);
+        const discovery = verifyDirectory
+          ? this.discoverPersonal(abortSignal)
+          : this.workspaceDirectory.personalTarget(abortSignal, localOnly);
+        const target = await discovery;
 
         await this.loadTarget(target, abortSignal, policy);
 
         this.methodLoaded.set(this.bindingLoaded() || target === null);
+      },
+      { propagate: true },
+    );
+  }
+
+  startPersonalSetup(): Promise<void> {
+    return this.run(
+      async (abortSignal) => {
+        const reservation = await this.workspaceDirectory.startSetup(abortSignal, false, 'personal');
+
+        if (reservation) {
+          await this.loadTarget(
+            { ...reservation, objectId: personalLedgerObjectId },
+            abortSignal,
+            this.policy.hydrate(),
+          );
+        } else {
+          const target = await this.discoverPersonal(abortSignal);
+
+          if (!target) {
+            throw new VaultError('unavailable');
+          }
+
+          await this.loadTarget(target, abortSignal, this.policy.hydrate());
+        }
       },
       { propagate: true },
     );
@@ -482,6 +518,7 @@ export class VaultWorkspace {
     this.workspaceDirectory.reset();
     this.policy.reset();
     this.targetState.set(null);
+    this.pendingPersonalSetupState.set(false);
     this.clearPinInputs();
     this.pinSetupSelected.set(false);
     this.recoveryPin.set('');
@@ -603,6 +640,15 @@ export class VaultWorkspace {
     if (binding && this.enrolled()) {
       await this.resumeTarget(target, binding, abortSignal);
     }
+  }
+
+  private async discoverPersonal(abortSignal: AbortSignal): Promise<VaultTarget | null> {
+    const { target, pendingSetup } = await this.workspaceDirectory.discoverPersonal(abortSignal);
+
+    this.current(abortSignal);
+    this.pendingPersonalSetupState.set(pendingSetup);
+
+    return target;
   }
 
   private async resumeTarget(target: VaultTarget, binding: WrappingContext, abortSignal: AbortSignal): Promise<void> {

@@ -2,7 +2,6 @@ import { inject } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 
 import { anonymousGuard, enrollmentGuard, entryGuard, fullGuard, unverifiedGuard } from './auth/session/navigation';
-import { welcomeGuard } from './onboarding/welcome-entry';
 
 export const appRoutes: Routes = [
   {
@@ -121,7 +120,8 @@ export const appRoutes: Routes = [
       },
       {
         path: 'welcome',
-        canActivate: [welcomeGuard],
+        pathMatch: 'full',
+        data: { personalVault: true, backedSample: true },
         loadComponent: () => import('./onboarding/welcome/welcome').then((m) => m.Welcome),
       },
       {

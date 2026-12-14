@@ -1,67 +1,128 @@
-import { Component, signal } from '@angular/core';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
-import { RouterTestingHarness } from '@angular/router/testing';
+import { emptyLedger, type Ledger } from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
 
-import { Session } from '../auth/session/session';
+import { VaultWorkspace } from '../db/vault-workspace';
+import { LedgerStore } from '../finance/personal/ledger-store';
 
-import { welcomeEntry, welcomeGuard } from './welcome-entry';
+import { isEmptyOnboardingLedger, WelcomeEntry } from './welcome-entry';
 
-@Component({ template: '' })
-class TestPage {}
+function setup() {
+  const detectPersonal = vi.fn().mockResolvedValue(undefined);
+  const target = signal<object | null>(null);
+  const vaultReady = signal(false);
+  const pendingPersonalSetup = signal(false);
+  const pending = signal(false);
+  const synchronized = signal(false);
+  const ledger = signal<Ledger | null>(null);
+  const upgradeRequired = signal(false);
 
-describe('first-use entry', () => {
-  const user = { id: 'new-account', email: 'new@example.test', emailVerified: true };
-  const full = signal(true);
+  TestBed.configureTestingModule({
+    providers: [
+      WelcomeEntry,
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          detectPersonal,
+          target,
+          vaultReady,
+          pendingPersonalSetup,
+          objectBackups: () => true,
+          bindingLoaded: () => true,
+          canInitialize: () => false,
+          privateResource: { synchronized, pending, conflict: () => null, recovery: { recoveryDownload: () => '' } },
+        },
+      },
+      { provide: LedgerStore, useValue: { ledger, upgradeRequired } },
+    ],
+  });
 
-  async function open(info?: object) {
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([
-          { path: 'home', component: TestPage },
-          { path: 'welcome', component: TestPage, canActivate: [welcomeGuard] },
-        ]),
-        { provide: Session, useValue: { full, user: signal(user) } },
-      ],
-    });
+  return {
+    entry: TestBed.inject(WelcomeEntry),
+    detectPersonal,
+    target,
+    vaultReady,
+    pendingPersonalSetup,
+    pending,
+    synchronized,
+    ledger,
+    upgradeRequired,
+  };
+}
 
-    await RouterTestingHarness.create('/home');
+it('requires verified discovery and distinguishes a pending personal setup', async () => {
+  const { entry, detectPersonal, pendingPersonalSetup } = setup();
 
-    const router = TestBed.inject(Router);
+  expect(entry.state()).toBe('checking');
 
-    await router.navigateByUrl('/welcome', { info });
+  await entry.detect();
 
-    return router;
+  expect(detectPersonal).toHaveBeenCalledWith(true);
+  expect(entry.state()).toBe('new');
+
+  pendingPersonalSetup.set(true);
+  expect(entry.state()).toBe('pending-setup');
+});
+
+it('distinguishes a locked vault, unsynchronized writes, corruption, and a schema upgrade', async () => {
+  const { entry, target, vaultReady, pending, synchronized, ledger, upgradeRequired } = setup();
+
+  target.set({});
+
+  await entry.detect();
+
+  expect(entry.state()).toBe('locked');
+
+  vaultReady.set(true);
+  expect(entry.state()).toBe('unavailable');
+
+  pending.set(true);
+  expect(entry.state()).toBe('pending-sync');
+
+  pending.set(false);
+  synchronized.set(true);
+  expect(entry.state()).toBe('corrupt');
+
+  upgradeRequired.set(true);
+  expect(entry.state()).toBe('upgrade-required');
+
+  upgradeRequired.set(false);
+  ledger.set(emptyLedger());
+  expect(entry.state()).toBe('empty');
+
+  ledger.set({ ...emptyLedger(), bootstrapDigest: 'a'.repeat(64) });
+  expect(entry.state()).toBe('existing');
+});
+
+it.each([new Error(), new VaultError('corrupt')])('fails closed when discovery rejects with %s', async (error) => {
+  const { entry, detectPersonal } = setup();
+
+  detectPersonal.mockRejectedValue(error);
+
+  await entry.detect();
+
+  expect(entry.state()).toBe(error instanceof VaultError ? 'corrupt' : 'unavailable');
+});
+
+it('counts optional ledger record types and historical writes as data', () => {
+  expect(isEmptyOnboardingLedger(emptyLedger())).toBe(true);
+
+  const records = [
+    'accounts',
+    'movements',
+    'budgets',
+    'imports',
+    'carryovers',
+    'shoppingLists',
+    'debtPlans',
+    'valuations',
+    'goals',
+    'goalContributionPlans',
+    'history',
+  ] satisfies (keyof Ledger)[];
+
+  for (const key of records) {
+    expect(isEmptyOnboardingLedger({ ...emptyLedger(), [key]: [{}] })).toBe(false);
   }
-
-  beforeEach(() => full.set(true));
-
-  it('admits the just-verified registration and sends a later visit home', async () => {
-    const router = await open(welcomeEntry(user.id));
-
-    expect(router.url).toBe('/welcome');
-
-    await router.navigateByUrl('/home');
-
-    await router.navigateByUrl('/welcome');
-
-    expect(router.url).toBe('/home');
-  });
-
-  it.each([undefined, welcomeEntry('another-account')])(
-    'rejects absent or unrelated registration evidence',
-    async (info) => {
-      const router = await open(info);
-
-      expect(router.url).toBe('/home');
-    },
-  );
-
-  it('requires a confirmed full session even with matching registration evidence', async () => {
-    full.set(false);
-
-    const router = await open(welcomeEntry(user.id));
-
-    expect(router.url).toBe('/home');
-  });
 });

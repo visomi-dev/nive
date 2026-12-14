@@ -85,7 +85,12 @@
         </div>
 
         @if (isSavingsDestination(account.profile)) {
-          <app-account-savings [account]="account" [through]="savingsDate()" [editable]="canWrite() && !editing()" />
+          <app-account-savings
+            [account]="account"
+            [through]="savingsDate()"
+            [expanded]="newSavingsId() === account.id"
+            [editable]="canWrite() && !editing()"
+          />
         }
 
         @if (renaming(); as edit) {
@@ -242,6 +247,7 @@
         #createProfile
         class="sm:col-span-3"
         prefix="personal-create-profile"
+        [profile]="initialProfile()"
         [currency]="fields.currency().value()"
       />
 

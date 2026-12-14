@@ -87,7 +87,7 @@
       </form>
     </details>
 
-    <details class="min-w-0">
+    <details class="min-w-0" [open]="expanded()">
       <summary class="w-fit cursor-pointer font-medium ui-focus-ring" i18n="@@personalGoalAdd">Add goal</summary>
 
       <form novalidate (submit)="saveGoal($event)" class="mt-2">
@@ -103,6 +103,7 @@
             <input
               appUI
               [id]="prefix() + '-goal-name'"
+              #goalName
               [formField]="goal.name"
               [attr.aria-describedby]="nameField.describedBy()"
               [attr.aria-invalid]="goalErrors().name ? 'true' : null"
