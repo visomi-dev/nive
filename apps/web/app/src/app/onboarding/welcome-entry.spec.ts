@@ -13,6 +13,7 @@ function setup() {
   const target = signal<object | null>(null);
   const vaultReady = signal(false);
   const pendingPersonalSetup = signal(false);
+  const objectBackups = signal(true);
   const pending = signal(false);
   const synchronized = signal(false);
   const ledger = signal<Ledger | null>(null);
@@ -28,7 +29,7 @@ function setup() {
           target,
           vaultReady,
           pendingPersonalSetup,
-          objectBackups: () => true,
+          objectBackups,
           bindingLoaded: () => true,
           canInitialize: () => false,
           privateResource: { synchronized, pending, conflict: () => null, recovery: { recoveryDownload: () => '' } },
@@ -44,6 +45,7 @@ function setup() {
     target,
     vaultReady,
     pendingPersonalSetup,
+    objectBackups,
     pending,
     synchronized,
     ledger,
@@ -63,6 +65,20 @@ it('requires verified discovery and distinguishes a pending personal setup', asy
 
   pendingPersonalSetup.set(true);
   expect(entry.state()).toBe('pending-setup');
+});
+
+it('allows choices after an empty directory is verified before backup policy is loaded', async () => {
+  const { entry, objectBackups, target } = setup();
+
+  objectBackups.set(false);
+
+  await entry.detect();
+
+  expect(entry.state()).toBe('new');
+
+  target.set({});
+
+  expect(entry.state()).toBe('unavailable');
 });
 
 it('distinguishes a locked vault, unsynchronized writes, corruption, and a schema upgrade', async () => {

@@ -182,13 +182,19 @@ export class VaultWorkspace {
     await this.run(
       async (abortSignal) => {
         const localOnly = this.offlinePersonal && !this.session.full();
-        const policy = localOnly ? undefined : this.policy.hydrate();
+        const policy = localOnly || verifyDirectory ? undefined : this.policy.hydrate();
         const discovery = verifyDirectory
           ? this.discoverPersonal(abortSignal)
           : this.workspaceDirectory.personalTarget(abortSignal, localOnly);
         const target = await discovery;
+        // A verified empty directory is enough to choose a setup path. Check backup availability before provisioning.
+        const existingPolicy = verifyDirectory && target ? this.policy.hydrate() : undefined;
 
-        await this.loadTarget(target, abortSignal, policy);
+        if (existingPolicy) {
+          await existingPolicy;
+        }
+
+        await this.loadTarget(target, abortSignal, existingPolicy ?? policy);
 
         this.methodLoaded.set(this.bindingLoaded() || target === null);
       },
@@ -199,14 +205,19 @@ export class VaultWorkspace {
   startPersonalSetup(): Promise<void> {
     return this.run(
       async (abortSignal) => {
+        const policy = this.policy.hydrate();
+        const profile = await policy;
+
+        this.current(abortSignal);
+
+        if (!profile.objectBackups) {
+          throw new VaultError('unavailable');
+        }
+
         const reservation = await this.workspaceDirectory.startSetup(abortSignal, false, 'personal');
 
         if (reservation) {
-          await this.loadTarget(
-            { ...reservation, objectId: personalLedgerObjectId },
-            abortSignal,
-            this.policy.hydrate(),
-          );
+          await this.loadTarget({ ...reservation, objectId: personalLedgerObjectId }, abortSignal, policy);
         } else {
           const target = await this.discoverPersonal(abortSignal);
 
@@ -214,7 +225,7 @@ export class VaultWorkspace {
             throw new VaultError('unavailable');
           }
 
-          await this.loadTarget(target, abortSignal, this.policy.hydrate());
+          await this.loadTarget(target, abortSignal, policy);
         }
       },
       { propagate: true },

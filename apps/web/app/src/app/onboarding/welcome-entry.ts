@@ -26,16 +26,20 @@ export class WelcomeEntry {
       return discovery;
     }
 
-    if (!workspace.objectBackups() || !workspace.bindingLoaded()) {
+    if (!workspace.bindingLoaded()) {
+      return 'unavailable';
+    }
+
+    if (!workspace.target()) {
+      return workspace.pendingPersonalSetup() ? 'pending-setup' : 'new';
+    }
+
+    if (!workspace.objectBackups()) {
       return 'unavailable';
     }
 
     if (workspace.canInitialize() || workspace.privateResource.recovery.recoveryDownload()) {
       return 'pending-setup';
-    }
-
-    if (!workspace.target()) {
-      return workspace.pendingPersonalSetup() ? 'pending-setup' : 'new';
     }
 
     if (!workspace.vaultReady()) {

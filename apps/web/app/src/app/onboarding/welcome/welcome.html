@@ -61,6 +61,10 @@
     >
       Try again
     </button>
+
+    @if (state === 'unavailable') {
+      <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
+    }
   } @else {
     @if (state === 'pending-setup' && !hasCheckpoint()) {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
@@ -177,6 +181,10 @@
         >
           Try again
         </button>
+
+        @if (draft.step === 'secure' && !workspace.objectBackups()) {
+          <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
+        }
       }
 
       @if (draft.step === 'method') {

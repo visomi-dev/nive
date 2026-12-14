@@ -306,7 +306,11 @@ export class Welcome {
     try {
       await this.workspace.startPersonalSetup();
     } catch {
-      this.error.set($localize`:@@guidedSetupFailed:Couldn’t start vault setup. Try again.`);
+      const message = this.workspace.objectBackups()
+        ? $localize`:@@guidedSetupFailed:Couldn’t start vault setup. Try again.`
+        : $localize`:@@vaultBackupUnavailable:The Vault backup service is unavailable right now.`;
+
+      this.error.set(message);
     } finally {
       this.operation.set(null);
     }

@@ -84,3 +84,16 @@ it('resumes a saved choice and hides the decision cards while the vault is locke
   expect(host.querySelector('h1')?.textContent).toContain('Unlock your vault');
   expect(host.querySelector('fieldset')).toBeNull();
 });
+
+it('offers retry and Home if vault setup cannot be verified', async () => {
+  const { fixture, host, state } = await welcome();
+
+  state.set('unavailable');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('Your vault is unavailable right now.');
+  expect(host.querySelector('button')?.textContent?.trim()).toBe('Try again');
+  expect(host.querySelector('a[href="/home"]')?.textContent?.trim()).toBe('Go to Home');
+  expect(host.querySelector('fieldset')).toBeNull();
+});
