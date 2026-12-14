@@ -1,6 +1,6 @@
 import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { budgetPeriodContaining, budgetsForPeriod } from '@nive/finance';
+import { budgetPeriodContaining, budgetsForPeriod, listGoals } from '@nive/finance';
 
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { LedgerDay } from '../finance/personal/ledger-day';
@@ -38,6 +38,11 @@ export class Home {
           ({ budget, archived }) => budget && !archived,
         )
       : [];
+  });
+  protected readonly savingsGoals = computed(() => {
+    const ledger = this.store.ledger();
+
+    return ledger ? listGoals(ledger, this.today()).filter(({ archived }) => !archived) : [];
   });
 
   private readonly initialize = afterNextRender(() => this.rendered.set(true));

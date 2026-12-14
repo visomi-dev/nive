@@ -2,7 +2,7 @@ import { changePlanDigest, emptyLedger, type Ledger } from '@nive/finance';
 
 import type { LedgerStore } from '../../finance/personal/ledger-store';
 
-import { hasWelcomeSave, saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
+import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
 import { defaultCheckpoint } from './welcome-checkpoint';
 
 const authorize = () => true;
@@ -47,7 +47,6 @@ it('creates the starter account and monthly budget together and recognizes a sav
   });
 
   expect(ledger.history).toEqual([{ requestId: draft.saveId, digest, results: [{ accountId }, { accountId }] }]);
-  expect(hasWelcomeSave(ledger, draft.saveId)).toBe(true);
 
   const savedInSpanish = {
     ...ledger,

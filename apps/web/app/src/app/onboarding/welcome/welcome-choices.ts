@@ -1,13 +1,14 @@
 import type { WelcomeArtKind } from './welcome-art/welcome-art';
 
-export type ChoiceStep = 'goal' | 'method' | 'shape' | 'secure';
+export type ChoiceStep = 'goal' | 'method' | 'shape' | 'horizon' | 'secure';
 
-type Choice = { value: string; title: string; hint: string; art: WelcomeArtKind };
+type Choice = { value: string; title: string; hint?: string; art: WelcomeArtKind };
 
 export const guidedTitles = {
   goal: $localize`:@@guidedGoalTitle:What do you want to achieve?`,
   method: $localize`:@@guidedMethodTitle:How do you want to start?`,
   shape: $localize`:@@guidedShapeTitle:What’s your budget?`,
+  horizon: $localize`:@@guidedSavingsHorizon:When do you want to reach your goal?`,
   secure: $localize`:@@guidedSecureTitle:Protect your information`,
 };
 
@@ -60,6 +61,11 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
       title: `$${pesos.format(Number(limit))} MXN`,
       hint: $localize`:@@guidedMonth:Per month`,
       art: limit,
+    })),
+    horizon: (['3', '6', '12'] as const).map((months) => ({
+      value: months,
+      title: $localize`:@@guidedSavingsMonths:${months}:months: months`,
+      art: `horizon-${months}`,
     })),
     secure: [
       {

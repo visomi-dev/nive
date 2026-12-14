@@ -341,7 +341,7 @@ async function startHandoff(page: Page): Promise<void> {
 }
 
 test(
-  'hands off to the savings goal editor after the user adds a savings account',
+  'creates one savings goal with the default amount after a Secure reload',
   { tag: '@welcome' },
   async ({ page }) => {
     test.slow();
@@ -354,28 +354,72 @@ test(
 
     await button(page, 'Continue').click();
 
+    const shape = heading(page, 'When do you want to reach your goal?');
+    const target = page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true });
+
+    await expect(shape).toBeFocused();
+
+    await expect(radio(page, '6 months')).toBeChecked();
+
+    await expect(target).toHaveValue('6000.00');
+
+    await target.fill('6789.50');
+
+    await button(page, 'Continue').click();
+
+    await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toBeVisible();
+
+    await page.reload();
+
+    await expect(shape).toBeFocused();
+
+    await expect(radio(page, '6 months')).toBeChecked();
+
+    await expect(target).toHaveValue('6000.00');
+
     await button(page, 'Continue').click();
 
     await completeGuidedPinSetup(page);
 
-    await expect(page).toHaveURL('/app/en/personal?setup=savings#personal-account-form');
+    const achievement = heading(page, 'Your savings goal is ready!');
 
-    await expect(page.getByRole('combobox', { name: 'Account type', exact: true })).toHaveValue('savings');
+    await expect(achievement).toBeFocused();
 
-    await expect(page.getByText('Add an account to get started.', { exact: true })).toBeVisible();
+    await page.reload();
 
-    await page.getByRole('textbox', { name: 'Account name', exact: true }).fill('Synthetic savings');
+    await expect(heading(page, 'Unlock your vault')).toBeVisible();
 
-    await button(page, 'Add account').click();
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await page
-      .getByRole('dialog', { name: 'Add this account?' })
-      .getByRole('button', { name: 'Add account', exact: true })
-      .click();
+    await button(page, 'Unlock with PIN').click();
 
-    await expect(page.getByRole('textbox', { name: 'Goal name', exact: true })).toBeFocused();
+    await expect(achievement).toBeVisible();
 
-    await expect(page.getByText('Monthly spending', { exact: true })).toHaveCount(0);
+    await button(page, 'Go to Home').click();
+
+    await expect(page).toHaveURL('/app/en/home');
+
+    const goal = heading(page, 'My savings goal');
+    const card = page.getByRole('article').filter({ has: goal });
+
+    await expect(card).toHaveCount(1);
+
+    await expect(card.getByRole('progressbar', { name: '$0.00 of $6,000.00 MXN saved', exact: true })).toHaveAttribute(
+      'max',
+      '600000',
+    );
+
+    await card.getByRole('link', { name: 'View savings goal', exact: true }).click();
+
+    await expect(goal).toBeFocused();
+
+    await expect(goal).toHaveCount(1);
+
+    const savingsAccounts = page.locator('app-personal-accounts li').filter({
+      has: page.getByText('Savings', { exact: true }),
+    });
+
+    await expect(savingsAccounts).toHaveCount(1);
   },
 );
 

@@ -9,6 +9,8 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
+  type ElementRef,
 } from '@angular/core';
 import { Router, RouterLink, type UrlCreationOptions } from '@angular/router';
 
@@ -20,14 +22,24 @@ import { ledgerUpgradeMessage } from '../../finance/personal/ledger-changes';
 import { LedgerStore } from '../../finance/personal/ledger-store';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
-import { Alert, Button, Card, Field, Heading, LinkButton, PinInput, Radio, RadioCard, Text } from '../../ui';
+import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Radio, RadioCard, Text } from '../../ui';
 import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
 import { WelcomeEntry } from '../welcome-entry';
 
 import { WelcomeArt } from './welcome-art/welcome-art';
-import { hasWelcomeSave, saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
+import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
 import { defaultCheckpoint, readCheckpoint, writeCheckpoint, type WelcomeCheckpoint } from './welcome-checkpoint';
 import { guidedChoices, guidedTitles, type ChoiceStep } from './welcome-choices';
+import {
+  isGuidedSavings,
+  saveWelcomeSavings,
+  savingsDestination,
+  savingsTargetDate,
+  savingsTargetMinor,
+  welcomeSavingsScope,
+  type SavingsReview,
+} from './welcome-savings';
+import { welcomeSaveReceipt } from './welcome-save';
 
 @Component({
   selector: 'app-welcome',
@@ -37,6 +49,7 @@ import { guidedChoices, guidedTitles, type ChoiceStep } from './welcome-choices'
     Card,
     Field,
     Heading,
+    Input,
     LinkButton,
     NavigationHeading,
     NgTemplateOutlet,
@@ -63,7 +76,9 @@ export class Welcome {
   private readonly today = inject(LedgerDay).today;
 
   private readonly rendered = signal(false);
+  private readonly savingsReview = signal<SavingsReview | null>(null);
 
+  private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
 
   private started = false;
@@ -76,6 +91,10 @@ export class Welcome {
   protected readonly error = signal('');
   protected readonly unlockPin = signal('');
   protected readonly unlockError = signal('');
+  protected readonly savingsAmount = signal('6000.00');
+  protected readonly savingsAmountError = signal('');
+
+  protected readonly guidedSavings = computed(() => isGuidedSavings(this.draft()));
 
   protected readonly state = this.entry.state;
   protected readonly vaultIssue = computed(() => {
@@ -98,16 +117,23 @@ export class Welcome {
   protected readonly completion = computed(() => {
     const draft = this.draft();
 
-    return Boolean(
-      draft?.goal === 'spend' &&
-      (draft.step === 'secure' || draft.step === 'achievement') &&
-      this.state() === 'existing' &&
-      hasWelcomeSave(this.store.ledger(), draft.saveId),
-    );
+    if (!draft || this.state() !== 'existing' || (draft.step !== 'secure' && draft.step !== 'achievement')) {
+      return false;
+    }
+
+    const receipt = welcomeSaveReceipt(this.store.ledger(), draft.saveId);
+    const savedGoal = receipt?.results.some((reference) => 'goalId' in reference);
+
+    return this.guidedSavings() ? savedGoal === true : draft.goal === 'spend' && savedGoal === false;
   });
-  protected readonly scope = computed(() =>
-    welcomeBudgetScope(this.locale, this.today(), this.store.ledger(), this.draft()?.saveId),
-  );
+  protected readonly scope = computed(() => {
+    const ledger = this.store.ledger();
+    const draft = this.draft();
+
+    return this.guidedSavings()
+      ? welcomeSavingsScope(this.locale, this.today(), draft, ledger)
+      : welcomeBudgetScope(this.locale, this.today(), ledger, draft?.saveId);
+  });
 
   protected readonly titles = guidedTitles;
   protected readonly choices = guidedChoices(this.locale);
@@ -131,6 +157,9 @@ export class Welcome {
         break;
       case 'shape':
         this.update({ limit: option as WelcomeCheckpoint['limit'] });
+        break;
+      case 'horizon':
+        this.update({ horizon: option as WelcomeCheckpoint['horizon'] });
         break;
       case 'secure':
         if (option === 'passkey') {
@@ -165,7 +194,7 @@ export class Welcome {
 
         break;
       case 'shape':
-        this.update({ step: 'secure' });
+        this.advanceShape(draft);
         break;
       case 'secure':
       case 'achievement':
@@ -183,6 +212,7 @@ export class Welcome {
       this.workspace.pinConfirmation.set('');
     }
 
+    this.savingsReview.set(null);
     this.error.set('');
     this.update({ step });
   }
@@ -212,6 +242,30 @@ export class Welcome {
 
   protected finish(): void {
     void this.leave('/home');
+  }
+
+  private advanceShape(draft: WelcomeCheckpoint): void {
+    if (isGuidedSavings(draft)) {
+      const targetMinor = savingsTargetMinor(this.savingsAmount());
+
+      if (targetMinor === null) {
+        this.savingsAmountError.set($localize`:@@guidedSavingsAmountInvalid:Enter a valid amount greater than zero.`);
+        this.savingsAmountInput()?.nativeElement.focus();
+
+        return;
+      }
+
+      const startDate = this.today();
+
+      this.savingsReview.set({
+        startDate,
+        targetMinor,
+        targetDate: savingsTargetDate(startDate, draft.horizon),
+        accountId: savingsDestination(this.store.ledger())?.id,
+      });
+    }
+
+    this.update({ step: 'secure' });
   }
 
   private update(patch: Partial<WelcomeCheckpoint>): void {
@@ -258,25 +312,66 @@ export class Welcome {
     }
   }
 
-  private async save(draft: WelcomeCheckpoint): Promise<void> {
+  private async save(draft: WelcomeCheckpoint, savings: SavingsReview | null): Promise<void> {
     this.operation.set('save');
 
     try {
-      await saveWelcomeBudget(this.store, draft, this.today(), () => this.currentAccount());
+      if (savings) {
+        await saveWelcomeSavings(
+          this.store,
+          draft.saveId,
+          savings,
+          () => this.currentAccount() && this.state() === 'empty',
+        );
+      } else {
+        await saveWelcomeBudget(this.store, draft, this.today(), () => this.currentAccount());
+      }
     } catch {
-      this.error.set($localize`:@@guidedSaveFailed:Couldn’t save your budget. Try again.`);
+      this.error.set(
+        savings
+          ? $localize`:@@guidedSavingsSaveFailed:Couldn’t save your goal. Try again.`
+          : $localize`:@@guidedSaveFailed:Couldn’t save your budget. Try again.`,
+      );
     } finally {
       this.operation.set(null);
     }
   }
 
-  private completeWithoutBudget(draft: WelcomeCheckpoint): void {
+  private openInterimEditor(draft: WelcomeCheckpoint): void {
     if (draft.method === 'import') {
       void this.leave('/personal', { queryParams: { setup: 'local', entry: 'welcome' } });
-    } else if (draft.goal === 'saving') {
-      void this.leave('/personal', { queryParams: { setup: 'savings' }, fragment: 'personal-account-form' });
     } else {
       void this.leave('/personal', { fragment: 'personal-accounts' });
+    }
+  }
+
+  private continueSecure(
+    draft: WelcomeCheckpoint,
+    state: ReturnType<WelcomeEntry['state']>,
+    savings: SavingsReview | null,
+  ): void {
+    if (state !== 'empty' && state !== 'new' && state !== 'pending-setup') {
+      return;
+    }
+
+    if (isGuidedSavings(draft) && savings?.startDate !== this.today()) {
+      // The amount is kept only in this tab and the reviewed dates must still be current.
+      this.savingsReview.set(null);
+      this.update({ step: 'shape' });
+
+      return;
+    }
+
+    if (!this.workspace.target() && state !== 'empty') {
+      void this.secure();
+    } else if (state === 'empty') {
+      if (draft.goal === 'spend' || savings) {
+        if (this.workspace.canWriteObject()) {
+          void this.save(draft, savings);
+        }
+      } else {
+        this.openInterimEditor(draft);
+      }
     }
   }
 
@@ -327,39 +422,18 @@ export class Welcome {
     const failed = this.error();
     const operation = this.operation();
     const vaultBusy = this.workspace.busy();
-    const hasTarget = this.workspace.target();
-    const canWrite = this.workspace.canWriteObject();
+    const savings = this.savingsReview();
 
     if (!draft || operation || vaultBusy || !this.currentAccount()) {
       return;
     }
 
-    untracked(() => {
-      if (state === 'existing') {
-        this.resolveExisting(draft, saved);
-
-        return;
-      }
-
-      if (draft.step === 'achievement' && (state === 'new' || state === 'empty')) {
-        this.update(defaultCheckpoint(crypto.randomUUID()));
-
-        return;
-      }
-
-      if (failed || draft.step !== 'secure') {
-        return;
-      }
-
-      if (!hasTarget && (state === 'new' || state === 'pending-setup')) {
-        void this.secure();
-      } else if (state === 'empty') {
-        if (draft.goal === 'spend' && canWrite) {
-          void this.save(draft);
-        } else if (draft.goal !== 'spend') {
-          this.completeWithoutBudget(draft);
-        }
-      }
-    });
+    if (state === 'existing') {
+      untracked(() => this.resolveExisting(draft, saved));
+    } else if (draft.step === 'achievement' && (state === 'new' || state === 'empty')) {
+      untracked(() => this.update(defaultCheckpoint(crypto.randomUUID())));
+    } else if (!failed && draft.step === 'secure') {
+      this.continueSecure(draft, state, savings);
+    }
   });
 }

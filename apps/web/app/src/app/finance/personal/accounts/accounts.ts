@@ -95,18 +95,12 @@ export class Accounts {
   protected readonly amountError = signal('');
   protected readonly renameError = signal('');
   protected readonly saveError = signal('');
-  protected readonly newSavingsId = signal<string | null>(null);
   protected readonly saved = signal<'added' | 'updated' | null>(null);
 
   protected readonly fields = form(this.draft, accountForm);
 
   protected readonly editing = computed(() => Boolean(this.renaming() ?? this.editingProfile()));
   protected readonly canWrite = computed(() => Boolean(this.workspace.canWriteObject()) && !this.changes.busy());
-
-  readonly savings = input(false);
-  protected readonly initialProfile = computed<AccountProfile | undefined>(() =>
-    this.savings() ? { kind: 'savings' } : undefined,
-  );
 
   readonly month = input('');
 
@@ -174,10 +168,6 @@ export class Accounts {
 
     this.fields().reset({ ...draft, name: '', opening: '' });
     this.createProfileFields().reset();
-
-    if (this.savings() && profile?.kind === 'savings' && 'accountId' in reference) {
-      this.newSavingsId.set(reference.accountId);
-    }
 
     this.saved.set('added');
   }
@@ -402,7 +392,7 @@ export class Accounts {
 
   private readonly focusAfterAdd = afterRenderEffect({
     write: () => {
-      if (this.saved() === 'added' && !this.newSavingsId()) {
+      if (this.saved() === 'added') {
         this.accountName().nativeElement.focus();
       }
     },

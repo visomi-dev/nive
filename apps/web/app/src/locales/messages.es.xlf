@@ -4566,10 +4566,6 @@
         <source>After securing your vault, choose a file to import.</source>
         <target>Después de proteger tu bóveda, elige un archivo para importar.</target>
       </trans-unit>
-      <trans-unit id="guidedSavingNext" datatype="html">
-        <source>Next, add a savings account and set your goal there.</source>
-        <target>Agrega una cuenta de ahorro y define tu meta ahí.</target>
-      </trans-unit>
       <trans-unit id="guidedDebtNext" datatype="html">
         <source>Next, add your debt account to prepare a payment plan.</source>
         <target>Agrega tu cuenta de deuda para armar un plan de pago.</target>
@@ -4601,6 +4597,54 @@
       <trans-unit id="guidedSaveFailed" datatype="html">
         <source>Couldn’t save your budget. Try again.</source>
         <target>No pudimos guardar tu presupuesto. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedHomeSavingsProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}"/> saved </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}"/> ahorrados</target>
+      </trans-unit>
+      <trans-unit id="guidedViewSavingsGoal" datatype="html">
+        <source> View savings goal </source>
+        <target>Ver meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsHorizon" datatype="html">
+        <source>When do you want to reach your goal?</source>
+        <target>¿Cuándo quieres lograrlo?</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsMonths" datatype="html">
+        <source><x id="months" equiv-text="months"/> months</source>
+        <target><x id="months" equiv-text="months"/> meses</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsAccount" datatype="html">
+        <source>Savings</source>
+        <target>Ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsGoalName" datatype="html">
+        <source>My savings goal</source>
+        <target>Mi meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsStarterScope" datatype="html">
+        <source><x id="account" equiv-text="name"/> (MXN, starts at zero) · Target date <x id="date" equiv-text="date"/>.</source>
+        <target><x id="account" equiv-text="name"/> (MXN, saldo inicial de $0) · Fecha meta <x id="date" equiv-text="date"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsExistingScope" datatype="html">
+        <source><x id="account" equiv-text="name"/> (MXN) · Target date <x id="date" equiv-text="date"/>.</source>
+        <target><x id="account" equiv-text="name"/> (MXN) · Fecha meta <x id="date" equiv-text="date"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsAchievement" datatype="html">
+        <source> Your savings goal is ready! </source>
+        <target>¡Tu meta de ahorro está lista!</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsTargetLabel" datatype="html">
+        <source>Savings target (MXN)</source>
+        <target>Meta de ahorro (MXN)</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsAmountInvalid" datatype="html">
+        <source>Enter a valid amount greater than zero.</source>
+        <target>Escribe un monto válido mayor que cero.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsSaveFailed" datatype="html">
+        <source>Couldn’t save your goal. Try again.</source>
+        <target>No pudimos guardar tu meta. Intenta de nuevo.</target>
       </trans-unit>
     </body>
   </file>

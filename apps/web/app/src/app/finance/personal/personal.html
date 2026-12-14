@@ -188,11 +188,7 @@
       </section>
     }
 
-    <app-personal-accounts
-      [hidden]="!!setup() || webStep() === 'movement'"
-      [month]="month()"
-      [savings]="savingsSetup()"
-    />
+    <app-personal-accounts [hidden]="!!setup() || webStep() === 'movement'" [month]="month()" />
 
     <app-local-import
       [hidden]="webSetup() || setup() === 'choose'"

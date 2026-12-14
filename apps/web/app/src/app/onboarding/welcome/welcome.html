@@ -83,6 +83,8 @@
         @case ('shape') {
           @if (draft.goal === 'spend') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'shape', selected: draft.limit }" />
+          } @else if (guidedSavings()) {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'horizon', selected: draft.horizon }" />
           } @else {
             @if (draft.goal === 'saving') {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareSaving">
@@ -100,8 +102,6 @@
 
             @if (draft.method === 'import') {
               <p appUI tone="muted" i18n="@@guidedImportNext">After securing your vault, choose a file to import.</p>
-            } @else if (draft.goal === 'saving') {
-              <p appUI tone="muted" i18n="@@guidedSavingNext">Next, add a savings account and set your goal there.</p>
             } @else {
               <p appUI tone="muted" i18n="@@guidedDebtNext">Next, add your debt account to prepare a payment plan.</p>
             }
@@ -138,9 +138,21 @@
           }
         }
         @case ('achievement') {
-          <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
-            Your budget is ready!
-          </h1>
+          @if (guidedSavings()) {
+            <h1
+              appUI
+              appNavigationHeading
+              [appHeadingFocus]="true"
+              id="welcome-title"
+              i18n="@@guidedSavingsAchievement"
+            >
+              Your savings goal is ready!
+            </h1>
+          } @else {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
+              Your budget is ready!
+            </h1>
+          }
 
           <app-welcome-art kind="achievement" class="feature-art" />
 
@@ -195,10 +207,35 @@
 <ng-template #decision let-step="step" let-selected="selected">
   <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titleFor(step) }}</h1>
 
-  <form class="decision" (submit)="advance($event)">
+  <form class="decision" novalidate (submit)="advance($event)">
     <ng-container *ngTemplateOutlet="options; context: { step, selected }" />
 
     @if (step === 'shape') {
+      <p appUI tone="muted">{{ scope() }}</p>
+    } @else if (step === 'horizon') {
+      <app-field
+        class="max-w-xs"
+        control-id="welcome-savings-target"
+        label="Savings target (MXN)"
+        i18n-label="@@guidedSavingsTargetLabel"
+        data-show-error
+        [manual-error]="savingsAmountError()"
+        #amountField="appField"
+      >
+        <input
+          #savingsAmountInput
+          appUI
+          id="welcome-savings-target"
+          inputmode="decimal"
+          autocomplete="off"
+          required
+          [value]="savingsAmount()"
+          [attr.aria-describedby]="amountField.describedBy()"
+          [attr.aria-invalid]="savingsAmountError() ? 'true' : null"
+          (input)="savingsAmount.set(savingsAmountInput.value); savingsAmountError.set('')"
+        />
+      </app-field>
+
       <p appUI tone="muted">{{ scope() }}</p>
     }
 
@@ -218,7 +255,9 @@
         <span class="choice-copy">
           <strong [id]="id + '-label'">{{ choice.title }}</strong>
 
-          <span [id]="id + '-hint'">{{ choice.hint }}</span>
+          @if (choice.hint) {
+            <span [id]="id + '-hint'">{{ choice.hint }}</span>
+          }
         </span>
 
         <input
@@ -228,7 +267,7 @@
           [id]="id"
           [value]="choice.value"
           [attr.aria-labelledby]="id + '-label'"
-          [attr.aria-describedby]="id + '-hint'"
+          [attr.aria-describedby]="choice.hint ? id + '-hint' : null"
           [checked]="choice.value === selected"
           [disabled]="step === 'secure' && workspace.busy()"
           (change)="select(step, choice.value)"

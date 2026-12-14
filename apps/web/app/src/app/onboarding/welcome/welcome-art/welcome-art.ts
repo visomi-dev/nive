@@ -10,6 +10,9 @@ export type WelcomeArtKind =
   | '6000'
   | '12000'
   | '18000'
+  | 'horizon-3'
+  | 'horizon-6'
+  | 'horizon-12'
   | 'passkey'
   | 'pin'
   | 'achievement';

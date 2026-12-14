@@ -22,7 +22,16 @@
     <ul class="grid gap-2">
       @for (item of data()?.goals; track item.id) {
         <li>
-          <p appUI class="font-medium">{{ item.name }}</p>
+          <h3
+            appUI
+            appNavigationHeading
+            uiSize="sm"
+            [id]="item.id"
+            [appHeadingFragment]="item.id"
+            class="ui-focus-ring"
+          >
+            {{ item.name }}
+          </h3>
 
           <p appUI i18n="@@personalGoalProgress">
             {{ item.progressMinor | ledgerMoney: code }} of {{ item.targetMinor | ledgerMoney: code }} · Due
@@ -87,7 +96,7 @@
       </form>
     </details>
 
-    <details class="min-w-0" [open]="expanded()">
+    <details class="min-w-0">
       <summary class="w-fit cursor-pointer font-medium ui-focus-ring" i18n="@@personalGoalAdd">Add goal</summary>
 
       <form novalidate (submit)="saveGoal($event)" class="mt-2">
@@ -103,7 +112,6 @@
             <input
               appUI
               [id]="prefix() + '-goal-name'"
-              #goalName
               [formField]="goal.name"
               [attr.aria-describedby]="nameField.describedBy()"
               [attr.aria-invalid]="goalErrors().name ? 'true' : null"

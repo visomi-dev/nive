@@ -11,11 +11,12 @@ it('isolates accounts and writes only step, preset choices, and an opaque reques
     step: 'secure' as const,
     pin: '012345',
     file: 'synthetic',
+    savingsAmount: '6789.50',
   };
 
   writeCheckpoint(window, account, draft);
 
-  const { pin: _pin, file: _file, ...presets } = draft;
+  const { pin: _pin, file: _file, savingsAmount: _savingsAmount, ...presets } = draft;
 
   expect(JSON.parse(localStorage.getItem(`nive:welcome:${account}`)!)).toEqual(presets);
   expect(readCheckpoint(window, account)).toEqual(presets);
@@ -32,4 +33,12 @@ it('ignores damaged or unrecognized data', () => {
 
   localStorage.setItem(key, JSON.stringify({ ...defaultCheckpoint(crypto.randomUUID()), limit: '1' }));
   expect(readCheckpoint(window, account)).toBeNull();
+});
+
+it('restores older checkpoints with the default six-month horizon', () => {
+  const { horizon: _horizon, ...older } = defaultCheckpoint(crypto.randomUUID());
+
+  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify(older));
+
+  expect(readCheckpoint(window, account)).toEqual({ ...older, horizon: '6' });
 });

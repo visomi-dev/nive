@@ -83,21 +83,39 @@
         <path stroke="#7db5a0" d="m12 23 7 5m-2 22-7 5m94-29 6-6m-9 33 7 5M32 8l-3-4m61 5 4-5" />
       }
       @default {
-        <rect x="19" y="19" width="73" height="43" rx="8" fill="#b6dcca" />
+        @if (!scene.startsWith('horizon-')) {
+          <rect x="19" y="19" width="73" height="43" rx="8" fill="#b6dcca" />
 
-        <path d="M26 31h58M30 51h19m6 0h5" />
+          <path d="M26 31h58M30 51h19m6 0h5" />
 
-        @if (scene === '18000') {
-          <circle cx="91" cy="46" r="12" fill="#f2c578" />
+          @if (scene === '18000') {
+            <circle cx="91" cy="46" r="12" fill="#f2c578" />
+          }
+
+          @if (scene !== '6000') {
+            <circle cx="81" cy="53" r="12" fill="#f5d189" />
+          }
+
+          <circle cx="69" cy="60" r="12" fill="#ffe29f" />
+
+          <path d="m66 62 6-5" />
+        } @else {
+          @if (scene === 'horizon-12') {
+            <rect x="17" y="12" width="62" height="47" rx="6" fill="#c7b8e8" />
+          }
+
+          @if (scene !== 'horizon-3') {
+            <rect x="24" y="17" width="62" height="47" rx="6" fill="#b8d7f3" />
+          }
+
+          <rect x="32" y="23" width="62" height="47" rx="6" fill="#c3e9ce" />
+
+          <path d="M33 36h60m-48-18v11m36-11v11M45 46h5m10 0h5M45 56h5m10 0h5" />
+
+          <circle cx="92" cy="59" r="13" fill="#ffe29f" />
+
+          <path d="m87 60 4 4 7-8" />
         }
-
-        @if (scene !== '6000') {
-          <circle cx="81" cy="53" r="12" fill="#f5d189" />
-        }
-
-        <circle cx="69" cy="60" r="12" fill="#ffe29f" />
-
-        <path d="m66 62 6-5" />
       }
     }
   </g>

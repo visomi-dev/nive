@@ -1,6 +1,5 @@
 import {
   ChangeDetectionStrategy,
-  afterRenderEffect,
   Component,
   LOCALE_ID,
   computed,
@@ -8,7 +7,6 @@ import {
   input,
   signal,
   viewChild,
-  type ElementRef,
 } from '@angular/core';
 import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
 import {
@@ -21,7 +19,8 @@ import {
   type Ledger,
 } from '@nive/finance';
 
-import { Button, Field, Input, Text } from '../../../../ui';
+import { NavigationHeading } from '../../../../shared/navigation-heading';
+import { Button, Field, Heading, Input, Text } from '../../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../../ledger-changes';
 import { LedgerConfirmation } from '../../ledger-confirmation';
 import { LedgerStore } from '../../ledger-store';
@@ -48,7 +47,18 @@ const goalForm: SchemaFn<GoalDraft> = (path) => {
 @Component({
   selector: 'app-account-savings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, Field, FormField, Input, Text, LedgerConfirmation, LedgerDate, LedgerMoney],
+  imports: [
+    Button,
+    Field,
+    FormField,
+    Heading,
+    Input,
+    Text,
+    LedgerConfirmation,
+    LedgerDate,
+    LedgerMoney,
+    NavigationHeading,
+  ],
   templateUrl: './account-savings.html',
 })
 export class AccountSavings {
@@ -60,8 +70,6 @@ export class AccountSavings {
 
   private readonly valuationDraft = signal<ValuationDraft>({ value: '', date: localDate() });
   private readonly goalDraft = signal<GoalDraft>({ name: '', target: '', startDate: localDate(), targetDate: '' });
-
-  private readonly goalName = viewChild<ElementRef<HTMLInputElement>>('goalName');
 
   protected readonly valuationErrors = signal<{ value?: string; date?: string }>({});
   protected readonly goalErrors = signal<{ name?: string; target?: string; startDate?: string; targetDate?: string }>(
@@ -85,7 +93,6 @@ export class AccountSavings {
   protected readonly latest = computed(() => this.data()?.valuations.at(-1));
   protected readonly prefix = computed(() => `personal-savings-${this.account().id}`);
 
-  readonly expanded = input(false);
   readonly editable = input.required<boolean>();
 
   protected async saveValuation(event: Event): Promise<void> {
@@ -243,12 +250,4 @@ export class AccountSavings {
       action: $localize`:@@personalGoalCreate:Create goal`,
     });
   }
-
-  private readonly focusGoal = afterRenderEffect({
-    write: () => {
-      if (this.expanded()) {
-        this.goalName()?.nativeElement.focus();
-      }
-    },
-  });
 }

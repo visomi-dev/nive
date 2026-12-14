@@ -1,4 +1,4 @@
-.budget-progress {
+.ledger-progress {
   appearance: none;
   inline-size: 100%;
   block-size: 0.5rem;
@@ -9,20 +9,20 @@
   color: var(--nive-brand);
 }
 
-.budget-progress::-webkit-progress-bar {
+.ledger-progress::-webkit-progress-bar {
   background: transparent;
 }
 
-.budget-progress::-webkit-progress-value {
+.ledger-progress::-webkit-progress-value {
   background: currentColor;
 }
 
-.budget-progress::-moz-progress-bar {
+.ledger-progress::-moz-progress-bar {
   background: currentColor;
 }
 
 @media (forced-colors: active) {
-  .budget-progress {
+  .ledger-progress {
     appearance: auto;
   }
 }

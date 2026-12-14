@@ -88,7 +88,6 @@ export class PersonalFinance {
 
     return value === 'choose' || value === 'local' ? value : null;
   });
-  protected readonly savingsSetup = computed(() => this.params().get('setup') === 'savings');
   protected readonly webSetup = computed(() => this.params().get('setup') === 'web');
   protected readonly setupDestination = computed(() => (this.webSetup() ? 'web' : this.requested()));
   protected readonly webStep = computed(() => {

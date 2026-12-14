@@ -5,6 +5,7 @@ const checkpoint = z.object({
   goal: z.enum(['spend', 'debt', 'saving']),
   method: z.enum(['web', 'agent', 'import']),
   limit: z.enum(['6000', '12000', '18000']),
+  horizon: z.enum(['3', '6', '12']).default('6'),
   security: z.enum(['passkey', 'pin']).nullable(),
   saveId: z.uuid(),
 });
@@ -12,7 +13,7 @@ const checkpoint = z.object({
 export type WelcomeCheckpoint = z.infer<typeof checkpoint>;
 
 export function defaultCheckpoint(saveId: string): WelcomeCheckpoint {
-  return { step: 'goal', goal: 'spend', method: 'web', limit: '12000', security: null, saveId };
+  return { step: 'goal', goal: 'spend', method: 'web', limit: '12000', horizon: '6', security: null, saveId };
 }
 
 function storageKey(accountId: string): string {

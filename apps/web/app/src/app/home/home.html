@@ -16,11 +16,30 @@
         {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this month
       </span>
 
-      <progress class="budget-progress" [attr.max]="budget.plannedMinor" [attr.value]="budget.spentMinor"></progress>
+      <progress class="ledger-progress" [attr.max]="budget.plannedMinor" [attr.value]="budget.spentMinor"></progress>
     </label>
 
     <a appUI="button" variant="secondary" routerLink="/personal" fragment="personal-budgets" i18n="@@guidedEditBudget">
       Edit budget
+    </a>
+  </article>
+}
+
+@for (goal of savingsGoals(); track goal.id) {
+  <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
+    <h2 appUI uiSize="sm">{{ goal.name }}</h2>
+
+    <label class="grid gap-2">
+      <span appUI i18n="@@guidedHomeSavingsProgress">
+        {{ goal.progressMinor | ledgerMoney: goal.currency : 'narrowSymbol' }} of
+        {{ goal.targetMinor | ledgerMoney: goal.currency : 'narrowSymbol' }} {{ goal.currency }} saved
+      </span>
+
+      <progress class="ledger-progress" [attr.max]="goal.targetMinor" [attr.value]="goal.progressMinor"></progress>
+    </label>
+
+    <a appUI="button" variant="secondary" routerLink="/personal" [fragment]="goal.id" i18n="@@guidedViewSavingsGoal">
+      View savings goal
     </a>
   </article>
 }
