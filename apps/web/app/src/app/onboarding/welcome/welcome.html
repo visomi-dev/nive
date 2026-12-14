@@ -66,15 +66,17 @@
       <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
     }
   } @else {
-    @if (state === 'pending-setup' && !hasCheckpoint()) {
+    @if (state === 'pending-setup' && (!hasCheckpoint() || afterSecure())) {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
         Vault setup is in progress
       </h1>
 
       <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
-    } @else if (state !== 'existing' || completion()) {
+    } @else if (canShowStep()) {
       @if (draft.step !== 'secure' || state !== 'empty') {
-        <p appUI tone="muted" class="progress" i18n="@@guidedProgress">Step {{ number[draft.step] }} of 5</p>
+        @let currentStep = draft.step === 'achievement' ? totalSteps() : number[draft.step];
+
+        <p appUI tone="muted" class="progress" i18n="@@guidedProgress">Step {{ currentStep }} of {{ totalSteps() }}</p>
       }
 
       @switch (draft.step) {
@@ -141,6 +143,27 @@
             }
           }
         }
+        @case ('import') {
+          <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedImportTitle">
+            Import movements
+          </h1>
+
+          @if (importCount() === null) {
+            <app-local-import #importer [request]="draft.importId" />
+
+            <button
+              appUI
+              type="button"
+              variant="ghost"
+              class="back"
+              [disabled]="importer.busy()"
+              (click)="skipImport()"
+              i18n="@@guidedImportSkip"
+            >
+              Do it later
+            </button>
+          }
+        }
         @case ('achievement') {
           @if (guidedSavings()) {
             <h1
@@ -152,6 +175,10 @@
             >
               Your savings goal is ready!
             </h1>
+          } @else if (draft.goal === 'debt') {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPrepareDebt">
+              Plan your debt payments
+            </h1>
           } @else {
             <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
               Your budget is ready!
@@ -160,11 +187,25 @@
 
           <app-welcome-art kind="achievement" class="feature-art" />
 
-          <p appUI tone="muted">{{ scope() }}</p>
+          @if (draft.goal !== 'debt') {
+            <p appUI tone="muted">{{ scope() }}</p>
+          }
 
-          <button appUI type="button" class="primary-action" (click)="finish()" i18n="@@guidedFinish">
-            Go to Home
-          </button>
+          @if (importCount(); as count) {
+            <p appUI i18n="@@guidedImportedCount">
+              {count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}
+            </p>
+          }
+
+          @if (draft.goal === 'debt') {
+            <button appUI type="button" class="primary-action" (click)="openDebtEditor()" i18n="@@guidedDebtAccounts">
+              Continue to accounts
+            </button>
+          } @else {
+            <button appUI type="button" class="primary-action" (click)="finish()" i18n="@@guidedFinish">
+              Go to Home
+            </button>
+          }
         }
       }
 

@@ -20,6 +20,7 @@ import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { LedgerDay } from '../../finance/personal/ledger-day';
 import { ledgerUpgradeMessage } from '../../finance/personal/ledger-changes';
 import { LedgerStore } from '../../finance/personal/ledger-store';
+import { LocalImport } from '../../finance/personal/local-import/local-import';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
 import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Radio, RadioCard, Text } from '../../ui';
@@ -39,7 +40,7 @@ import {
   welcomeSavingsScope,
   type SavingsReview,
 } from './welcome-savings';
-import { welcomeSaveReceipt } from './welcome-save';
+import { welcomeImportedCount, welcomeSaveReceipt } from './welcome-save';
 
 @Component({
   selector: 'app-welcome',
@@ -51,6 +52,7 @@ import { welcomeSaveReceipt } from './welcome-save';
     Heading,
     Input,
     LinkButton,
+    LocalImport,
     NavigationHeading,
     NgTemplateOutlet,
     PinInput,
@@ -95,6 +97,19 @@ export class Welcome {
   protected readonly savingsAmountError = signal('');
 
   protected readonly guidedSavings = computed(() => isGuidedSavings(this.draft()));
+  protected readonly importCount = computed(() => {
+    const draft = this.draft();
+
+    if (draft?.method !== 'import') {
+      return null;
+    }
+
+    const ledger = this.store.ledger();
+
+    // Recover imports already committed by older builds that used the goal request ID.
+    return welcomeImportedCount(ledger, draft.importId) ?? welcomeImportedCount(ledger, draft.saveId);
+  });
+  protected readonly totalSteps = computed(() => (this.draft()?.method === 'import' ? 6 : 5));
 
   protected readonly state = this.entry.state;
   protected readonly vaultIssue = computed(() => {
@@ -117,14 +132,37 @@ export class Welcome {
   protected readonly completion = computed(() => {
     const draft = this.draft();
 
-    if (!draft || this.state() !== 'existing' || (draft.step !== 'secure' && draft.step !== 'achievement')) {
+    if (
+      !draft ||
+      this.state() !== 'existing' ||
+      (draft.step !== 'secure' && draft.step !== 'import' && draft.step !== 'achievement')
+    ) {
       return false;
+    }
+
+    if (draft.goal === 'debt') {
+      return draft.method === 'import' && this.importCount() !== null;
     }
 
     const receipt = welcomeSaveReceipt(this.store.ledger(), draft.saveId);
     const savedGoal = receipt?.results.some((reference) => 'goalId' in reference);
 
     return this.guidedSavings() ? savedGoal === true : draft.goal === 'spend' && savedGoal === false;
+  });
+  protected readonly afterSecure = computed(() => {
+    const step = this.draft()?.step;
+
+    return step === 'import' || step === 'achievement';
+  });
+  protected readonly canShowStep = computed(() => {
+    const state = this.state();
+    const draft = this.draft();
+
+    if (state === 'existing') {
+      return this.completion();
+    }
+
+    return !this.afterSecure() || (state === 'empty' && draft?.goal === 'debt' && draft.method === 'import');
   });
   protected readonly scope = computed(() => {
     const ledger = this.store.ledger();
@@ -137,7 +175,7 @@ export class Welcome {
 
   protected readonly titles = guidedTitles;
   protected readonly choices = guidedChoices(this.locale);
-  protected readonly number = { goal: 1, method: 2, shape: 3, secure: 4, achievement: 5 };
+  protected readonly number = { goal: 1, method: 2, shape: 3, secure: 4, import: 5 };
 
   protected titleFor(step: ChoiceStep): string {
     return this.titles[step];
@@ -197,6 +235,7 @@ export class Welcome {
         this.advanceShape(draft);
         break;
       case 'secure':
+      case 'import':
       case 'achievement':
         break;
     }
@@ -242,6 +281,14 @@ export class Welcome {
 
   protected finish(): void {
     void this.leave('/home');
+  }
+
+  protected skipImport(): void {
+    this.update({ step: 'achievement' });
+  }
+
+  protected openDebtEditor(): void {
+    void this.leave('/personal', { fragment: 'personal-accounts' });
   }
 
   private advanceShape(draft: WelcomeCheckpoint): void {
@@ -341,14 +388,6 @@ export class Welcome {
     }
   }
 
-  private openInterimEditor(draft: WelcomeCheckpoint): void {
-    if (draft.method === 'import') {
-      void this.leave('/personal', { queryParams: { setup: 'local', entry: 'welcome' } });
-    } else {
-      void this.leave('/personal', { fragment: 'personal-accounts' });
-    }
-  }
-
   private continueSecure(
     draft: WelcomeCheckpoint,
     state: ReturnType<WelcomeEntry['state']>,
@@ -373,13 +412,15 @@ export class Welcome {
         if (this.workspace.canWriteObject()) {
           void this.save(draft, savings);
         }
+      } else if (draft.method === 'import') {
+        this.update({ step: 'import' });
       } else {
-        this.openInterimEditor(draft);
+        this.openDebtEditor();
       }
     }
   }
 
-  private resolveExisting(draft: WelcomeCheckpoint, saved: boolean): void {
+  private resolveExisting(draft: WelcomeCheckpoint, saved: boolean, imported: boolean): void {
     if (!saved) {
       this.finish();
 
@@ -388,9 +429,9 @@ export class Welcome {
 
     this.error.set('');
 
-    if (draft.method === 'import') {
-      void this.leave('/personal', { queryParams: { setup: 'local', entry: 'welcome' } });
-    } else if (draft.step !== 'achievement') {
+    if (draft.step === 'secure') {
+      this.update({ step: draft.method === 'import' ? 'import' : 'achievement' });
+    } else if (draft.step === 'import' && imported) {
       this.update({ step: 'achievement' });
     }
   }
@@ -423,6 +464,7 @@ export class Welcome {
     const draft = this.draft();
     const state = this.state();
     const saved = this.completion();
+    const imported = this.importCount() !== null;
     const failed = this.error();
     const operation = this.operation();
     const vaultBusy = this.workspace.busy();
@@ -433,9 +475,13 @@ export class Welcome {
     }
 
     if (state === 'existing') {
-      untracked(() => this.resolveExisting(draft, saved));
-    } else if (draft.step === 'achievement' && (state === 'new' || state === 'empty')) {
-      untracked(() => this.update(defaultCheckpoint(crypto.randomUUID())));
+      untracked(() => this.resolveExisting(draft, saved, imported));
+    } else if (draft.step === 'import' || draft.step === 'achievement') {
+      const emptyDebtImport = state === 'empty' && draft.goal === 'debt' && draft.method === 'import';
+
+      if (state === 'new' || (state === 'empty' && !emptyDebtImport)) {
+        untracked(() => this.update(defaultCheckpoint(crypto.randomUUID())));
+      }
     } else if (!failed && draft.step === 'secure') {
       this.continueSecure(draft, state, savings);
     }

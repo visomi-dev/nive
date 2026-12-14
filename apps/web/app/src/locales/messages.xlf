@@ -7723,10 +7723,10 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
-        <source>Step <x id="INTERPOLATION" equiv-text="{{ number[draft.step] }}"/> of 5</source>
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">73,76</context>
+          <context context-type="linenumber">79,82</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedPrepareSaving" datatype="html">
@@ -7783,10 +7783,18 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedFinish" datatype="html">
-        <source> Go to Home </source>
+        <source>Go to Home</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">162,163</context>
+          <context context-type="linenumber">66,69</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">204,205</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">225,229</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedBack" datatype="html">
@@ -8695,6 +8703,41 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/vault/vault-page.ts</context>
           <context context-type="linenumber">164</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedImportTitle" datatype="html">
+        <source> Import movements </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">148,151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedImportSkip" datatype="html">
+        <source> Do it later </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">162,163</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedImportedCount" datatype="html">
+        <source> <x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">194,196</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="1203736690841977044" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 movement imported} other {<x id="INTERPOLATION"/> movements imported}}</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">194,196</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedDebtAccounts" datatype="html">
+        <source> Continue to accounts </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">200,201</context>
         </context-group>
       </trans-unit>
     </body>

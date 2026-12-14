@@ -18,7 +18,7 @@ export type SavingsReview = {
 };
 
 export function isGuidedSavings(draft: WelcomeCheckpoint | null): boolean {
-  return draft?.goal === 'saving' && draft.method === 'web';
+  return draft?.goal === 'saving' && draft.method !== 'agent';
 }
 
 export function savingsTargetDate(startDate: string, horizon: WelcomeCheckpoint['horizon']): string {

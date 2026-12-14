@@ -1,4 +1,5 @@
-import { Component, DestroyRef, inject, model, output, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, DestroyRef, inject, input, model, output, signal } from '@angular/core';
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
@@ -29,11 +30,19 @@ type Proposal = {
 
 @Component({
   selector: 'app-local-import',
-  imports: [Button, Disclosure, Field, Select, Text, ImportReview],
+  imports: [Button, Disclosure, Field, Select, Text, ImportReview, NgTemplateOutlet],
   template: `
-    <details appUI #details [open]="expanded()" (toggle)="expanded.set(details.open)">
-      <summary i18n="@@importLocal">Import CSV or CFDI on this device</summary>
+    @if (request()) {
+      <ng-container *ngTemplateOutlet="importer" />
+    } @else {
+      <details appUI #details [open]="expanded()" (toggle)="expanded.set(details.open)">
+        <summary i18n="@@importLocal">Import CSV or CFDI on this device</summary>
 
+        <ng-container *ngTemplateOutlet="importer" />
+      </details>
+    }
+
+    <ng-template #importer>
       <div class="grid gap-3">
         <p appUI tone="muted" i18n="@@importLocalHelp">
           Review up to 50 rows before saving. The file is processed on this device.
@@ -106,7 +115,7 @@ type Proposal = {
           <p role="status" i18n="@@personalSaved">Saved in your personal vault.</p>
         }
       </div>
-    </details>
+    </ng-template>
   `,
 })
 export class LocalImport {
@@ -117,7 +126,6 @@ export class LocalImport {
 
   protected readonly records = signal<string[][] | null>(null);
   protected readonly proposal = signal<Proposal | null>(null);
-  protected readonly busy = signal(false);
   protected readonly error = signal(false);
   protected readonly duplicate = signal(false);
   protected readonly stale = signal(false);
@@ -134,7 +142,10 @@ export class LocalImport {
   };
 
   readonly expanded = model(false);
+  readonly request = input<string>();
   readonly applied = output<{ before: Ledger; after: Ledger }>();
+
+  readonly busy = signal(false);
 
   protected async select(event: Event): Promise<void> {
     const picker = event.target as HTMLInputElement;
@@ -263,7 +274,10 @@ export class LocalImport {
   }
 
   private async prepare(rows: ImportRow[], fileDigest: string): Promise<void> {
-    const batch = importInput.parse({ requestId: crypto.randomUUID(), groups: [{ account: null, rows, budgets: [] }] });
+    const batch = importInput.parse({
+      requestId: this.request() ?? crypto.randomUUID(),
+      groups: [{ account: null, rows, budgets: [] }],
+    });
     const digest = await importDigest(batch);
 
     if (this.destroyRef.destroyed || !this.store.ready()) {

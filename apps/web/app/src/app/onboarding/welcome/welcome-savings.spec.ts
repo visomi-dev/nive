@@ -2,8 +2,14 @@ import { addAccount, changePlanDigest, emptyLedger, type Ledger } from '@nive/fi
 
 import type { LedgerStore } from '../../finance/personal/ledger-store';
 
-import type { WelcomeCheckpoint } from './welcome-checkpoint';
-import { saveWelcomeSavings, savingsTargetDate, savingsTargetMinor, type SavingsReview } from './welcome-savings';
+import { defaultCheckpoint, type WelcomeCheckpoint } from './welcome-checkpoint';
+import {
+  isGuidedSavings,
+  saveWelcomeSavings,
+  savingsTargetDate,
+  savingsTargetMinor,
+  type SavingsReview,
+} from './welcome-savings';
 
 const authorize = () => true;
 const review: SavingsReview = {
@@ -26,6 +32,14 @@ function fixture(initial = emptyLedger()) {
 
   return { store, update, result: () => ledger };
 }
+
+it('includes savings in the file import flow and leaves the agent to its own setup', () => {
+  const draft = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'saving' as const };
+
+  expect(isGuidedSavings({ ...draft, method: 'web' })).toBe(true);
+  expect(isGuidedSavings({ ...draft, method: 'import' })).toBe(true);
+  expect(isGuidedSavings({ ...draft, method: 'agent' })).toBe(false);
+});
 
 it.each<[string, WelcomeCheckpoint['horizon'], string]>([
   ['2026-01-31', '3', '2026-04-30'],

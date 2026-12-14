@@ -4551,8 +4551,8 @@
         <target>La configuración de tu bóveda está en curso</target>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
-        <source>Step <x id="INTERPOLATION" equiv-text="{{ number[draft.step] }}"/> of 5</source>
-        <target>Paso <x id="INTERPOLATION" equiv-text="{{ number[draft.step] }}"/> de 5</target>
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
       </trans-unit>
       <trans-unit id="guidedPrepareSaving" datatype="html">
         <source> Set a savings goal </source>
@@ -4579,7 +4579,7 @@
         <target>¡Tu presupuesto está listo!</target>
       </trans-unit>
       <trans-unit id="guidedFinish" datatype="html">
-        <source> Go to Home </source>
+        <source>Go to Home</source>
         <target>Ir a Inicio</target>
       </trans-unit>
       <trans-unit id="guidedBack" datatype="html">
@@ -4645,6 +4645,26 @@
       <trans-unit id="guidedSavingsSaveFailed" datatype="html">
         <source>Couldn’t save your goal. Try again.</source>
         <target>No pudimos guardar tu meta. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedImportTitle" datatype="html">
+        <source> Import movements </source>
+        <target>Importa movimientos</target>
+      </trans-unit>
+      <trans-unit id="guidedImportSkip" datatype="html">
+        <source> Do it later </source>
+        <target>Lo hago después</target>
+      </trans-unit>
+      <trans-unit id="guidedImportedCount" datatype="html">
+        <source> <x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/> </source>
+        <target><x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/></target>
+      </trans-unit>
+      <trans-unit id="1203736690841977044" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 movement imported} other {<x id="INTERPOLATION"/> movements imported}}</source>
+        <target>{VAR_PLURAL, plural, =1 {1 movimiento importado} other {<x id="INTERPOLATION"/> movimientos importados}}</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtAccounts" datatype="html">
+        <source> Continue to accounts </source>
+        <target>Continuar a cuentas</target>
       </trans-unit>
     </body>
   </file>
