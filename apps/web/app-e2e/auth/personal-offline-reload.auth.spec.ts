@@ -3,7 +3,7 @@ import { unlink, writeFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
-import { ensureAppWorkerControlsPage } from '../support/app-worker';
+import { waitForAppShellPrefetch } from '../support/app-worker';
 
 import { authClientHeaders, expect, logout, requestPairingWithPin, signup, test as authTest } from './support/fixtures';
 import {
@@ -76,16 +76,7 @@ async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void>
 
   expect(assets).toContain(`${root.pathname}index.csr.html`);
 
-  await ensureAppWorkerControlsPage(page, locale);
-
-  // A controlled asset request waits for Angular's initial localhost prefetch.
-  const shellReady = await page.evaluate(async (url) => {
-    const response = await fetch(url);
-
-    return response.ok;
-  }, new URL('index.csr.html', root).href);
-
-  expect(shellReady).toBe(true);
+  await waitForAppShellPrefetch(page, locale);
 
   await expect
     .poll(() =>

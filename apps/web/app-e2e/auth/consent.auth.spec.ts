@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type { Page } from '@playwright/test';
 
-import { ensureAppWorkerControlsPage } from '../support/app-worker';
+import { ensureAppWorkerControlsPage, waitForAppShellPrefetch } from '../support/app-worker';
 
 import { requests } from './support/consent-network';
 import { expect, logout, openAccount, signup, test } from './support/fixtures';
@@ -125,7 +125,9 @@ test(
 
     await expect(page.getByRole('heading', { name: site.copy.manualHeading })).toBeVisible();
 
-    await expect(page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacy })).toBeVisible();
+    await expect(
+      page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacyPolicy, exact: true }),
+    ).toBeVisible();
 
     expect(observed).toEqual([]);
 
@@ -250,7 +252,7 @@ test(
 
     expect(returnVisit.status()).toBe(204);
 
-    await page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacy }).click();
+    await page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacyPolicy, exact: true }).click();
 
     await expect(page).toHaveURL(/\/en\/privacy\/$/);
 
@@ -687,9 +689,11 @@ test('emits flow outcomes with consent and detects unexpected session loss', are
   const allActivities = () => observed.filter(({ path }) => path === '/telemetry/activity');
   const activity = () => allActivities().filter(({ payload }) => isBrowserActivity(payload) && payload.kind === 'flow');
 
-  await signup(page);
+  await page.goto('/app/en/auth/sign-up/password');
 
-  await ensureAppWorkerControlsPage(page, 'en');
+  await waitForAppShellPrefetch(page, 'en');
+
+  await signup(page);
 
   await logout(page);
 
