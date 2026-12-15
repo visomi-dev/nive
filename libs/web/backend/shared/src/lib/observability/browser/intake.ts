@@ -24,6 +24,7 @@ import {
   roundBrowserPerformanceValue,
 } from '@visomi-stack/web-shared-observability/browser-report-schema';
 
+const rateLimitedPaths = new Set(['/config', '/errors', '/performance', '/activity']);
 const reportSchema = z.strictObject({
   application: z.enum(applications),
   code: z.enum(browserErrorCodes),
@@ -119,11 +120,11 @@ export function createBrowserTelemetry(options: {
       windowMs: 60000,
       limit: 120,
       store,
-      // Fixed buckets keep performance traffic out of the existing error/config budget, without retaining identifiers.
+      // Configuration traffic must not spend the error budget. Retain only fixed endpoint keys.
       keyGenerator: (request) => {
         const path = request.path.toLowerCase().replace(/\/$/, '');
 
-        return path === '/performance' || path === '/activity' ? path : 'global';
+        return rateLimitedPaths.has(path) ? path : 'global';
       },
       standardHeaders: false,
       legacyHeaders: false,
