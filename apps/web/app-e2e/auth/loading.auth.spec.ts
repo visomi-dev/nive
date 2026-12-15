@@ -36,6 +36,15 @@ for (const locale of ['en', 'es'] as const) {
           }
         });
 
+        await page.addInitScript(() => {
+          document.addEventListener('securitypolicyviolation', (event) =>
+            document.documentElement.setAttribute(
+              'data-csp-violation',
+              `${event.effectiveDirective} ${event.blockedURI}`,
+            ),
+          );
+        });
+
         await page.setViewportSize({ width: 390, height: 844 });
 
         await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -43,6 +52,8 @@ for (const locale of ['en', 'es'] as const) {
         await page.goto(`/app/${locale}/auth/sign-in${suffix}`);
 
         await prepare?.(page);
+
+        await expect(page.locator('html')).not.toHaveAttribute('data-csp-violation');
 
         const button = page.getByRole('button', { name, exact: true });
 

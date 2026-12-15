@@ -99,10 +99,13 @@ export const runtimeTools = [
 export const runtimeOutcomes = ['success', 'rejected', 'error', 'cancelled'] as const;
 export const maximumRuntimeDurationMs = 3_600_000;
 
-export const runtimeActivitySchema = z.strictObject({
-  name: z.enum([...runtimeCommands, ...runtimeTools]),
-  outcome: z.enum(runtimeOutcomes),
-  durationMs: z.int().min(0).max(maximumRuntimeDurationMs),
-});
+// The browser imports this package for consent. Construct the server-side object only when it is used.
+export const runtimeActivitySchema = z.lazy(() =>
+  z.strictObject({
+    name: z.enum([...runtimeCommands, ...runtimeTools]),
+    outcome: z.enum(runtimeOutcomes),
+    durationMs: z.int().min(0).max(maximumRuntimeDurationMs),
+  }),
+);
 export type RuntimeActivity = z.infer<typeof runtimeActivitySchema>;
 export type RuntimeOutcome = RuntimeActivity['outcome'];
