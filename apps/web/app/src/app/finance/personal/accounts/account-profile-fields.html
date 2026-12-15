@@ -1,43 +1,47 @@
-<app-field [control-id]="prefix() + '-type'" label="Account type" i18n-label="@@personalAccountType">
-  <select #typeSelect appUI [id]="prefix() + '-type'" [formField]="fields.type" (change)="errors.set({})">
-    @for (type of accountTypes; track type) {
-      <option [value]="type">{{ accountTypeLabel(type) }}</option>
-    }
-  </select>
-</app-field>
+@if (!subtype()) {
+  <app-field [control-id]="prefix() + '-type'" label="Account type" i18n-label="@@personalAccountType">
+    <select #typeSelect appUI [id]="prefix() + '-type'" [formField]="fields.type" (change)="errors.set({})">
+      @for (type of accountTypes; track type) {
+        <option [value]="type">{{ accountTypeLabel(type) }}</option>
+      }
+    </select>
+  </app-field>
+}
 
 @if (debt()) {
   <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2">
     <legend class="mb-2 font-medium" i18n="@@personalDebtTerms">Debt terms</legend>
 
     @for (term of termFields(); track term.key) {
-      @let id = prefix() + '-' + term.key;
-      @let error = errors()[term.key];
+      @if (!subtype() || term.key !== 'termMonths') {
+        @let id = prefix() + '-' + term.key;
+        @let error = errors()[term.key];
 
-      <app-field
-        class="min-w-0"
-        [control-id]="id"
-        [label]="term.label"
-        [description]="term.description"
-        [manual-error]="error || null"
-        data-show-error
-        #field="appField"
-      >
-        <input
-          #profileControl
-          appUI
-          [id]="id"
-          [formField]="fields[term.key]"
-          [attr.inputmode]="term.mode"
-          [attr.aria-describedby]="field.describedBy()"
-          [attr.aria-invalid]="error ? 'true' : null"
-          (input)="clearError(term.key)"
-        />
-      </app-field>
+        <app-field
+          class="min-w-0"
+          [control-id]="id"
+          [label]="term.label"
+          [description]="term.description"
+          [manual-error]="error || null"
+          data-show-error
+          #field="appField"
+        >
+          <input
+            #profileControl
+            appUI
+            [id]="id"
+            [formField]="fields[term.key]"
+            [attr.inputmode]="term.mode"
+            [attr.aria-describedby]="field.describedBy()"
+            [attr.aria-invalid]="error ? 'true' : null"
+            (input)="clearError(term.key)"
+          />
+        </app-field>
+      }
     }
   </fieldset>
 
-  @if (card()) {
+  @if (card() && !subtype()) {
     <fieldset class="grid min-w-0 gap-3">
       <legend class="mb-2 font-medium" i18n="@@personalCardInstallments">Interest-free installments (MSI)</legend>
 

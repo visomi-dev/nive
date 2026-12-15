@@ -15,6 +15,7 @@ export class CopyCode {
   protected readonly announcement = linkedSignal({ source: this.code, computation: () => '' });
 
   readonly label = input.required<string>();
+  readonly wrap = input(false);
 
   protected async copy(): Promise<void> {
     const code = this.code();

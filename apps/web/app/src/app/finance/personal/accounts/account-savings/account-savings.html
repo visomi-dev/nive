@@ -22,7 +22,16 @@
     <ul class="grid gap-2">
       @for (item of data()?.goals; track item.id) {
         <li>
-          <p appUI class="font-medium">{{ item.name }}</p>
+          <h3
+            appUI
+            appNavigationHeading
+            uiSize="sm"
+            [id]="item.id"
+            [appHeadingFragment]="item.id"
+            class="ui-focus-ring"
+          >
+            {{ item.name }}
+          </h3>
 
           <p appUI i18n="@@personalGoalProgress">
             {{ item.progressMinor | ledgerMoney: code }} of {{ item.targetMinor | ledgerMoney: code }} · Due

@@ -1,25 +1,85 @@
-import { inject } from '@angular/core';
-import { Router, type CanActivateFn } from '@angular/router';
+import { Service, computed, inject, signal } from '@angular/core';
+import type { Ledger } from '@nive/finance';
+import { VaultError } from '@visomi-stack/shared-db';
 
-import { Session } from '../auth/session/session';
+import { VaultWorkspace } from '../db/vault-workspace';
+import { LedgerStore } from '../finance/personal/ledger-store';
 
-const registrationAccount = Symbol();
-
-export function welcomeEntry(accountId: string): object {
-  return { [registrationAccount]: accountId };
+export function isEmptyOnboardingLedger(ledger: Ledger): boolean {
+  return Object.entries(ledger).every(
+    ([key, value]) => key === 'version' || value === undefined || (Array.isArray(value) && value.length === 0),
+  );
 }
 
-export const welcomeGuard: CanActivateFn = () => {
-  const router = inject(Router);
-  const session = inject(Session);
-  // Router info belongs to the current navigation and is never written to browser history.
-  const info = router.currentNavigation()?.extras.info;
+@Service({ autoProvided: false })
+export class WelcomeEntry {
+  private readonly workspace = inject(VaultWorkspace);
+  private readonly store = inject(LedgerStore);
 
-  return session.full() &&
-    typeof info === 'object' &&
-    info !== null &&
-    registrationAccount in info &&
-    info[registrationAccount] === session.user()?.id
-    ? true
-    : router.parseUrl('/home');
-};
+  private readonly discovery = signal<'checking' | 'verified' | 'unavailable' | 'corrupt'>('checking');
+
+  readonly state = computed(() => {
+    const discovery = this.discovery();
+    const workspace = this.workspace;
+
+    if (discovery !== 'verified') {
+      return discovery;
+    }
+
+    if (!workspace.bindingLoaded()) {
+      return 'unavailable';
+    }
+
+    if (!workspace.target()) {
+      return workspace.pendingPersonalSetup() ? 'pending-setup' : 'new';
+    }
+
+    if (!workspace.objectBackups()) {
+      return 'unavailable';
+    }
+
+    if (workspace.canInitialize() || workspace.privateResource.recovery.recoveryDownload()) {
+      return 'pending-setup';
+    }
+
+    if (!workspace.vaultReady()) {
+      return 'locked';
+    }
+
+    if (this.store.upgradeRequired()) {
+      return 'upgrade-required';
+    }
+
+    if (workspace.privateResource.conflict()) {
+      return 'unavailable';
+    }
+
+    if (workspace.privateResource.pending()) {
+      return 'pending-sync';
+    }
+
+    if (!workspace.privateResource.synchronized()) {
+      return 'unavailable';
+    }
+
+    const ledger = this.store.ledger();
+
+    if (!ledger) {
+      return 'corrupt';
+    }
+
+    return isEmptyOnboardingLedger(ledger) ? 'empty' : 'existing';
+  });
+
+  async detect(): Promise<void> {
+    this.discovery.set('checking');
+
+    try {
+      await this.workspace.detectPersonal(true);
+
+      this.discovery.set('verified');
+    } catch (error) {
+      this.discovery.set(error instanceof VaultError && error.code === 'corrupt' ? 'corrupt' : 'unavailable');
+    }
+  }
+}

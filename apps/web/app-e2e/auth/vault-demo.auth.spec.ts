@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './support/ledger';
+import { expectLedgerAccount, openPersonal, publishLedgerAccount, signupWithUnavailableBackup } from './support/ledger';
 import {
   authClientHeaders,
   saveRecoveryKey,
@@ -54,7 +54,7 @@ test(
 
     await expect(page).toHaveURL(/\/auth\/sign-in/);
 
-    await signup(page);
+    await signupWithUnavailableBackup(page);
 
     const primary = page.locator('app-sidebar').getByRole('navigation', { name: 'Primary navigation' });
 
@@ -93,7 +93,7 @@ test(
       await route.fulfill({ response, json: profile });
     });
 
-    await signup(page);
+    await signupWithUnavailableBackup(page);
 
     await page.goto('/app/es/vault');
 

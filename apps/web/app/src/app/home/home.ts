@@ -1,60 +1,66 @@
 import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { budgetPeriodContaining, budgetsForPeriod, debtPaymentsForPeriod, listDebts, listGoals } from '@nive/finance';
 
-import { VaultWorkspace } from '../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
+import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
+import { debtPlanFragment, LedgerMoney } from '../finance/personal/ledger-view';
+import { WelcomeEntry } from '../onboarding/welcome-entry';
 import { NavigationHeading } from '../shared/navigation-heading';
-import { Heading, LinkButton, Text } from '../ui';
+import { Card, Heading, LinkButton, Text } from '../ui';
 
 @Component({
   selector: 'app-home',
-  imports: [Heading, LinkButton, NavigationHeading, RouterLink, Text],
-  providers: [...vaultWorkspaceProviders, LedgerStore],
+  imports: [Card, Heading, LedgerMoney, LinkButton, NavigationHeading, RouterLink, Text],
+  providers: [...vaultWorkspaceProviders, LedgerStore, WelcomeEntry],
   templateUrl: './home.html',
+  styleUrl: './home.css',
 })
 export class Home {
   private readonly router = inject(Router);
-  private readonly workspace = inject(VaultWorkspace);
+  private readonly entry = inject(WelcomeEntry);
   private readonly store = inject(LedgerStore);
+  private readonly today = inject(LedgerDay).today;
 
-  private readonly checked = signal(false);
   private readonly rendered = signal(false);
 
   private initialDetectionStarted = false;
 
-  protected readonly showSetup = computed(() => {
-    if (!this.checked() || !this.workspace.bindingLoaded()) {
-      return false;
-    }
-
-    if (!this.workspace.target()) {
-      return true;
-    }
-
+  protected readonly state = this.entry.state;
+  protected readonly showSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
+  protected readonly monthlyBudgets = computed(() => {
     const ledger = this.store.ledger();
-    const loaded = this.workspace.privateResource.synchronized();
+    const today = this.today();
 
-    return Boolean(
-      loaded &&
-      ledger &&
-      !ledger.accounts.length &&
-      !ledger.movements.length &&
-      !ledger.budgets.length &&
-      !ledger.imports.length,
-    );
+    return ledger
+      ? budgetsForPeriod(ledger, budgetPeriodContaining('monthly', today), today).filter(
+          ({ budget, archived }) => budget && !archived,
+        )
+      : [];
   });
-  protected readonly showUnlock = computed(() => Boolean(this.workspace.target()) && !this.workspace.vaultReady());
+  protected readonly savingsGoals = computed(() => {
+    const ledger = this.store.ledger();
 
-  private async detect(): Promise<void> {
-    try {
-      await this.store.detect();
+    return ledger ? listGoals(ledger, this.today()).filter(({ archived }) => !archived) : [];
+  });
+  protected readonly debts = computed(() => {
+    const ledger = this.store.ledger();
+    const today = this.today();
 
-      this.checked.set(true);
-    } catch {
-      // An unavailable directory cannot establish that the account is empty.
+    if (!ledger) {
+      return [];
     }
-  }
+
+    const payments = debtPaymentsForPeriod(ledger, budgetPeriodContaining('monthly', today), today);
+
+    return listDebts(ledger, today).map((debt) => ({
+      ...debt,
+      payment: payments.find(({ accountId, plannedMinor }) => accountId === debt.accountId && plannedMinor !== '0'),
+    }));
+  });
+
+  protected readonly debtPlanFragment = debtPlanFragment;
 
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 
@@ -64,6 +70,6 @@ export class Home {
     }
 
     this.initialDetectionStarted = true;
-    untracked(() => void this.detect());
+    untracked(() => void this.entry.detect());
   });
 }

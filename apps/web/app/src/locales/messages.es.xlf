@@ -2626,25 +2626,9 @@
         <source>Copy vault join command</source>
         <target>Copiar el comando para vincular el agente</target>
       </trans-unit>
-      <trans-unit id="onboardingWelcomeTitle" datatype="html">
-        <source>Set up your personal finances</source>
-        <target>Configura tus finanzas personales</target>
-      </trans-unit>
-      <trans-unit id="onboardingWelcomeIntro" datatype="html">
-        <source> Connect an agent to organize your accounts, transactions and budgets in Nive. You can also get started in your browser. </source>
-        <target>Conecta un agente para organizar tus cuentas, movimientos y presupuestos en Nive. También puedes empezar desde tu navegador.</target>
-      </trans-unit>
-      <trans-unit id="onboardingRecommended" datatype="html">
-        <source>Recommended. Set up Nive from your local runtime.</source>
-        <target>Opción recomendada. Configura Nive desde tu entorno local.</target>
-      </trans-unit>
       <trans-unit id="onboardingSetUpWeb" datatype="html">
         <source> Set up on the web </source>
         <target>Configurar en la web</target>
-      </trans-unit>
-      <trans-unit id="onboardingWebSummary" datatype="html">
-        <source>Create a vault, then add an account and a movement.</source>
-        <target>Crea una bóveda y agrega una cuenta y un movimiento.</target>
       </trans-unit>
       <trans-unit id="onboardingCopy" datatype="html">
         <source> Copy </source>
@@ -4421,6 +4405,402 @@
       <trans-unit id="vaultServerPrivacy" datatype="html">
         <source>The server can’t read your private data.</source>
         <target>El servidor no puede leer tus datos privados.</target>
+      </trans-unit>
+      <trans-unit id="guidedHomeBudgetProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this month </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados este mes</target>
+      </trans-unit>
+      <trans-unit id="guidedEditBudget" datatype="html">
+        <source> Edit budget </source>
+        <target>Editar presupuesto</target>
+      </trans-unit>
+      <trans-unit id="guidedStart" datatype="html">
+        <source>Start guided setup</source>
+        <target>Empezar configuración guiada</target>
+      </trans-unit>
+      <trans-unit id="guidedAccountName" datatype="html">
+        <source>Main account</source>
+        <target>Cuenta principal</target>
+      </trans-unit>
+      <trans-unit id="guidedBudgetCategory" datatype="html">
+        <source>Monthly spending</source>
+        <target>Gastos del mes</target>
+      </trans-unit>
+      <trans-unit id="guidedThisMonth" datatype="html">
+        <source>This month only</source>
+        <target>Solo este mes</target>
+      </trans-unit>
+      <trans-unit id="guidedBudgetScope" datatype="html">
+        <source><x id="month" equiv-text="month"/> · <x id="account" equiv-text="account"/> (MXN, starts at zero) · <x id="category" equiv-text="spending"/>.</source>
+        <target><x id="month" equiv-text="month"/> · <x id="account" equiv-text="account"/> (MXN, saldo inicial de $0) · <x id="category" equiv-text="spending"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalTitle" datatype="html">
+        <source>What do you want to achieve?</source>
+        <target>¿Qué quieres lograr?</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodTitle" datatype="html">
+        <source>How do you want to start?</source>
+        <target>¿Cómo quieres empezar?</target>
+      </trans-unit>
+      <trans-unit id="guidedShapeTitle" datatype="html">
+        <source>What’s your budget?</source>
+        <target>¿Cuál es tu presupuesto?</target>
+      </trans-unit>
+      <trans-unit id="guidedSecureTitle" datatype="html">
+        <source>Protect your information</source>
+        <target>Protege tu información</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSpend" datatype="html">
+        <source>Control spending</source>
+        <target>Controlar gastos</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSpendHint" datatype="html">
+        <source>Make a monthly budget</source>
+        <target>Arma tu presupuesto mensual</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalDebt" datatype="html">
+        <source>Pay off debt</source>
+        <target>Pagar deudas</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalDebtHint" datatype="html">
+        <source>Make a payment plan</source>
+        <target>Haz un plan de pago</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSaving" datatype="html">
+        <source>Save money</source>
+        <target>Ahorrar</target>
+      </trans-unit>
+      <trans-unit id="guidedGoalSavingHint" datatype="html">
+        <source>Give your goal a date</source>
+        <target>Ponle fecha a tu meta</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodWeb" datatype="html">
+        <source>On the web</source>
+        <target>En la web</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodWebHint" datatype="html">
+        <source>Set up here</source>
+        <target>Configúralo aquí</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodAgent" datatype="html">
+        <source>With my agent</source>
+        <target>Con mi agente</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodAgentHint" datatype="html">
+        <source>Review its proposal</source>
+        <target>Revisa su propuesta</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodImport" datatype="html">
+        <source>Import a file</source>
+        <target>Importar archivo</target>
+      </trans-unit>
+      <trans-unit id="guidedMethodImportHint" datatype="html">
+        <source>Bring transactions from CSV or CFDI</source>
+        <target>Trae movimientos de un CSV o CFDI</target>
+      </trans-unit>
+      <trans-unit id="guidedMonth" datatype="html">
+        <source>Per month</source>
+        <target>Al mes</target>
+      </trans-unit>
+      <trans-unit id="guidedPasskeyHint" datatype="html">
+        <source>Use your device</source>
+        <target>Usa tu dispositivo</target>
+      </trans-unit>
+      <trans-unit id="guidedPin" datatype="html">
+        <source>PIN</source>
+        <target>PIN</target>
+      </trans-unit>
+      <trans-unit id="guidedPinHint" datatype="html">
+        <source>6 digits</source>
+        <target>6 dígitos</target>
+      </trans-unit>
+      <trans-unit id="guidedLoading" datatype="html">
+        <source>Checking your vault…</source>
+        <target>Revisando tu bóveda…</target>
+      </trans-unit>
+      <trans-unit id="guidedLinkExisting" datatype="html">
+        <source>Link this browser to your existing vault.</source>
+        <target>Vincula este navegador a tu bóveda.</target>
+      </trans-unit>
+      <trans-unit id="guidedOpenVault" datatype="html">
+        <source>Open vault settings</source>
+        <target>Abrir ajustes de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="guidedVaultStatus" datatype="html">
+        <source> Your vault </source>
+        <target>Tu bóveda</target>
+      </trans-unit>
+      <trans-unit id="guidedLedgerCorrupt" datatype="html">
+        <source>Nive couldn’t read your ledger.</source>
+        <target>Nive no pudo leer tus registros.</target>
+      </trans-unit>
+      <trans-unit id="guidedPendingSync" datatype="html">
+        <source>Sync your vault to continue.</source>
+        <target>Sincroniza tu bóveda para continuar.</target>
+      </trans-unit>
+      <trans-unit id="guidedUnavailable" datatype="html">
+        <source>Your vault is unavailable right now.</source>
+        <target>Tu bóveda no está disponible en este momento.</target>
+      </trans-unit>
+      <trans-unit id="guidedRetry" datatype="html">
+        <source> Try again </source>
+        <target>Intentar de nuevo</target>
+      </trans-unit>
+      <trans-unit id="guidedPendingSetup" datatype="html">
+        <source> Vault setup is in progress </source>
+        <target>La configuración de tu bóveda está en curso</target>
+      </trans-unit>
+      <trans-unit id="guidedProgress" datatype="html">
+        <source> Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/> </source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
+      </trans-unit>
+      <trans-unit id="guidedPreparing" datatype="html">
+        <source>Preparing your setup…</source>
+        <target>Preparando tu configuración…</target>
+      </trans-unit>
+      <trans-unit id="guidedAchievement" datatype="html">
+        <source> Your budget is ready! </source>
+        <target>¡Tu presupuesto está listo!</target>
+      </trans-unit>
+      <trans-unit id="guidedFinish" datatype="html">
+        <source>Go to Home</source>
+        <target>Ir a Inicio</target>
+      </trans-unit>
+      <trans-unit id="guidedBack" datatype="html">
+        <source> Back </source>
+        <target>Atrás</target>
+      </trans-unit>
+      <trans-unit id="guidedContinue" datatype="html">
+        <source> Continue </source>
+        <target>Continuar</target>
+      </trans-unit>
+      <trans-unit id="guidedSetupFailed" datatype="html">
+        <source>Couldn’t start vault setup. Try again.</source>
+        <target>No pudimos iniciar la configuración de tu bóveda. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedSaveFailed" datatype="html">
+        <source>Couldn’t save your budget. Try again.</source>
+        <target>No pudimos guardar tu presupuesto. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedHomeSavingsProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}"/> saved </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ goal.progressMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ goal.targetMinor | ledgerMoney: goal.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ goal.currency }}"/> ahorrados</target>
+      </trans-unit>
+      <trans-unit id="guidedViewSavingsGoal" datatype="html">
+        <source> View savings goal </source>
+        <target>Ver meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsHorizon" datatype="html">
+        <source>When do you want to reach your goal?</source>
+        <target>¿Cuándo quieres lograrlo?</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsMonths" datatype="html">
+        <source><x id="months" equiv-text="months"/> months</source>
+        <target><x id="months" equiv-text="months"/> meses</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsAccount" datatype="html">
+        <source>Savings</source>
+        <target>Ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsGoalName" datatype="html">
+        <source>My savings goal</source>
+        <target>Mi meta de ahorro</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsStarterScope" datatype="html">
+        <source><x id="account" equiv-text="name"/> (MXN, starts at zero) · Target date <x id="date" equiv-text="date"/>.</source>
+        <target><x id="account" equiv-text="name"/> (MXN, saldo inicial de $0) · Fecha meta <x id="date" equiv-text="date"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsExistingScope" datatype="html">
+        <source><x id="account" equiv-text="name"/> (MXN) · Target date <x id="date" equiv-text="date"/>.</source>
+        <target><x id="account" equiv-text="name"/> (MXN) · Fecha meta <x id="date" equiv-text="date"/>.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsAchievement" datatype="html">
+        <source> Your savings goal is ready! </source>
+        <target>¡Tu meta de ahorro está lista!</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsTargetLabel" datatype="html">
+        <source>Savings target (MXN)</source>
+        <target>Meta de ahorro (MXN)</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsAmountInvalid" datatype="html">
+        <source>Enter a valid amount greater than zero.</source>
+        <target>Escribe un monto válido mayor que cero.</target>
+      </trans-unit>
+      <trans-unit id="guidedSavingsSaveFailed" datatype="html">
+        <source>Couldn’t save your goal. Try again.</source>
+        <target>No pudimos guardar tu meta. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedImportTitle" datatype="html">
+        <source> Import movements </source>
+        <target>Importa movimientos</target>
+      </trans-unit>
+      <trans-unit id="guidedImportSkip" datatype="html">
+        <source> Do it later </source>
+        <target>Lo hago después</target>
+      </trans-unit>
+      <trans-unit id="guidedImportedCount" datatype="html">
+        <source> <x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/> </source>
+        <target><x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/></target>
+      </trans-unit>
+      <trans-unit id="1203736690841977044" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 movement imported} other {<x id="INTERPOLATION"/> movements imported}}</source>
+        <target>{VAR_PLURAL, plural, =1 {1 movimiento importado} other {<x id="INTERPOLATION"/> movimientos importados}}</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentBudgetPrompt" datatype="html">
+        <source>Set up my <x id="limit" equiv-text="limit"/> budget for <x id="month" equiv-text="month"/>. Use nive_bootstrap or nive bootstrap --plan with the plan below and show it for my approval.</source>
+        <target>Configura mi presupuesto de <x id="limit" equiv-text="limit"/> para <x id="month" equiv-text="month"/>. Usa nive_bootstrap o nive bootstrap --plan con este plan y muéstramelo para aprobarlo.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentSavingsPrompt" datatype="html">
+        <source>Set up my <x id="target" equiv-text="target"/> savings goal by <x id="date" equiv-text="date"/> (<x id="months" equiv-text="draft.horizon"/> months). Use nive_apply_plan or nive apply --plan with the plan below and show it for my approval.</source>
+        <target>Configura mi meta de ahorro de <x id="target" equiv-text="target"/> para el <x id="date" equiv-text="date"/> (<x id="months" equiv-text="draft.horizon"/> meses). Usa nive_apply_plan o nive apply --plan con este plan y muéstramelo para aprobarlo.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentUseWeb" datatype="html">
+        <source> Set up on the web </source>
+        <target>Configurar en la web</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentWaiting" datatype="html">
+        <source> Waiting for your agent’s plan </source>
+        <target>Espera el plan de tu agente</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentApprove" datatype="html">
+        <source> Copy the prompt and approve the matching plan in your terminal or MCP client. </source>
+        <target>Copia la indicación y aprueba el plan en tu terminal o cliente MCP.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentMismatch" datatype="html">
+        <source>The saved plan doesn’t match your choices yet.</source>
+        <target>El plan guardado aún no coincide con tus elecciones.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentRetryPlan" datatype="html">
+        <source> If you declined the plan, ask your agent to prepare it again. </source>
+        <target>Si rechazaste el plan, pide a tu agente que lo prepare de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentConfirmAmount" datatype="html">
+        <source>Confirm your savings target to restore your prompt.</source>
+        <target>Confirma tu meta de ahorro para recuperar la indicación.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentCopyPrompt" datatype="html">
+        <source>Copy goal prompt</source>
+        <target>Copiar indicación para la meta</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtTitle" datatype="html">
+        <source>What type of debt do you have?</source>
+        <target>¿Qué tipo de deuda tienes?</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtCard" datatype="html">
+        <source>Credit card</source>
+        <target>Tarjeta</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtLoan" datatype="html">
+        <source>Loan</source>
+        <target>Préstamo</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtBalance" datatype="html">
+        <source>Outstanding balance (MXN)</source>
+        <target>Saldo pendiente (MXN)</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtBalanceInvalid" datatype="html">
+        <source>Enter a valid balance greater than zero.</source>
+        <target>Ingresa un saldo válido mayor que cero.</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtSaveFailed" datatype="html">
+        <source>Couldn’t save your debt account. Try again.</source>
+        <target>No pudimos guardar tu cuenta de deuda. Intenta de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtAchievement" datatype="html">
+        <source> Your debt is saved! </source>
+        <target>¡Tu deuda está guardada!</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtPlanAction" datatype="html">
+        <source> Build your payment plan </source>
+        <target>Arma tu plan de pago</target>
+      </trans-unit>
+      <trans-unit id="guidedDebtSavedScope" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ debt.openingMinor.slice(1) | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> outstanding </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ debt.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ debt.openingMinor.slice(1) | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> pendientes</target>
+      </trans-unit>
+      <trans-unit id="guidedHomeDebtBalance" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.owedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_1" equiv-text="{{ debt.currency }}"/> outstanding </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ debt.owedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_1" equiv-text="{{ debt.currency }}"/> pendientes</target>
+      </trans-unit>
+      <trans-unit id="guidedHomeDebtProgress" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> paid this month </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> pagados este mes</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentConfirmDebt" datatype="html">
+        <source> Re-enter the balance and terms to restore your debt prompt. </source>
+        <target>Vuelve a ingresar el saldo y los datos de tu deuda para recuperar la indicación.</target>
+      </trans-unit>
+      <trans-unit id="guidedAgentDebtPrompt" datatype="html">
+        <source>Record my debt of <x id="balance" equiv-text="balance"/> using this account plan. Show it for my approval with nive_apply_plan or nive apply --plan. Then ask me for payment plan terms and use nive_propose_debt_plan or nive debt propose. Show me the payoff plan for separate approval.</source>
+        <target>Registra mi deuda de <x id="balance" equiv-text="balance"/> con este plan de cuenta. Muéstramelo para aprobarlo con nive_apply_plan o nive apply --plan. Después, pídeme los datos para el plan de pago y usa nive_propose_debt_plan o nive debt propose. Muéstrame el plan de pago para aprobarlo por separado.</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanTitle" datatype="html">
+        <source> Payment plan for <x id="INTERPOLATION" equiv-text="{{ account().name }}"/> </source>
+        <target>Plan de pago para <x id="INTERPOLATION" equiv-text="{{ account().name }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanScope" datatype="html">
+        <source> The plan includes active debt with a balance in <x id="INTERPOLATION" equiv-text="{{ account().currency }}"/>. </source>
+        <target>El plan incluye las deudas activas con saldo en <x id="INTERPOLATION" equiv-text="{{ account().currency }}"/>.</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanCap" datatype="html">
+        <source>Monthly payment cap</source>
+        <target>Tope de pago mensual</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanStart" datatype="html">
+        <source>Start month</source>
+        <target>Mes de inicio</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanStrategy" datatype="html">
+        <source>Payment strategy</source>
+        <target>Estrategia de pago</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanAvalanche" datatype="html">
+        <source>Highest rate first</source>
+        <target>Primero la tasa más alta</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanSnowball" datatype="html">
+        <source>Smallest balance first</source>
+        <target>Primero el saldo más bajo</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanReview" datatype="html">
+        <source> Review payment plan </source>
+        <target>Revisar plan de pago</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanReviewed" datatype="html">
+        <source> Starts <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Monthly cap <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}"/> </source>
+        <target>Empieza en <x id="INTERPOLATION" equiv-text="{{ plan.snapshot.startMonth | ledgerDate: true }}"/> · Tope mensual <x id="INTERPOLATION_1" equiv-text="{{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanForecast" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · First payment <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}"/> · Estimated payoff <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Estimated interest <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}"/> </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ debt.accountName }}"/> · Primer pago <x id="INTERPOLATION_1" equiv-text="{{ debt.firstPaymentMinor | ledgerMoney: account().currency }}"/> · Liquidación estimada <x id="INTERPOLATION_2" equiv-text="{{ debt.estimatedPayoffDate! | ledgerDate }}"/> · Intereses estimados <x id="INTERPOLATION_3" equiv-text="{{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}"/></target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanEstimate" datatype="html">
+        <source> The estimate assumes no new borrowing. Record payments as transfers. </source>
+        <target>La estimación supone que no contraes nuevas deudas. Registra los pagos como transferencias.</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanInfeasible" datatype="html">
+        <source> These terms did not produce a payoff plan. Review the debt terms or try a different monthly amount. </source>
+        <target>Con estos datos no se pudo calcular un plan de pago. Revisa los datos de tu deuda o prueba con otro monto mensual.</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanInvalid" datatype="html">
+        <source>Enter a positive monthly amount and a future start month. Check that there is an outstanding debt in this currency.</source>
+        <target>Ingresa un monto mensual mayor que cero y un mes de inicio futuro. Verifica que haya una deuda pendiente en esta divisa.</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanApproveScope" datatype="html">
+        <source>Applies to all included debts in <x id="currency" equiv-text="snapshot.currency"/> starting <x id="month" equiv-text="snapshot.startMonth"/>.</source>
+        <target>Aplica a todas las deudas incluidas en <x id="currency" equiv-text="snapshot.currency"/> a partir de <x id="month" equiv-text="snapshot.startMonth"/>.</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanApproveTitle" datatype="html">
+        <source>Approve this payment plan?</source>
+        <target>¿Aprobar este plan de pago?</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanApprove" datatype="html">
+        <source> Approve plan </source>
+        <target>Aprobar plan</target>
+      </trans-unit>
+      <trans-unit id="personalDebtPlanSaved" datatype="html">
+        <source>Payment plan approved.</source>
+        <target>Plan de pago aprobado.</target>
       </trans-unit>
     </body>
   </file>

@@ -1,0 +1,96 @@
+<section class="grid min-w-0 gap-3" [attr.aria-labelledby]="anchor()">
+  <h3
+    appUI
+    appNavigationHeading
+    [appHeadingFragment]="anchor()"
+    [id]="anchor()"
+    class="ui-focus-ring"
+    i18n="@@personalDebtPlanTitle"
+  >
+    Payment plan for {{ account().name }}
+  </h3>
+
+  <p appUI tone="muted" i18n="@@personalDebtPlanScope">
+    The plan includes active debt with a balance in {{ account().currency }}.
+  </p>
+
+  <form #form class="grid gap-3" (submit)="review($event, form)">
+    <fieldset class="grid min-w-0 gap-3 sm:grid-cols-3" [disabled]="!editable() || reviewing() || saving()">
+      <app-field [control-id]="anchor() + '-cap'" label="Monthly payment cap" i18n-label="@@personalDebtPlanCap">
+        <input appUI [id]="anchor() + '-cap'" name="cap" inputmode="decimal" required (input)="clearPreview()" />
+      </app-field>
+
+      <app-field [control-id]="anchor() + '-start'" label="Start month" i18n-label="@@personalDebtPlanStart">
+        <input
+          appUI
+          [id]="anchor() + '-start'"
+          name="startMonth"
+          type="month"
+          [min]="earliestMonth()"
+          [value]="earliestMonth()"
+          required
+          (input)="clearPreview()"
+        />
+      </app-field>
+
+      <app-field [control-id]="anchor() + '-strategy'" label="Payment strategy" i18n-label="@@personalDebtPlanStrategy">
+        <select appUI [id]="anchor() + '-strategy'" name="strategy" (change)="clearPreview()">
+          <option value="avalanche" i18n="@@personalDebtPlanAvalanche">Highest rate first</option>
+
+          <option value="snowball" i18n="@@personalDebtPlanSnowball">Smallest balance first</option>
+        </select>
+      </app-field>
+
+      <button appUI type="submit" class="justify-self-start" i18n="@@personalDebtPlanReview">
+        Review payment plan
+      </button>
+    </fieldset>
+  </form>
+
+  @if (preview(); as result) {
+    @if (result.proposal; as plan) {
+      <p appUI role="status" i18n="@@personalDebtPlanReviewed">
+        Starts {{ plan.snapshot.startMonth | ledgerDate: true }} · Monthly cap
+        {{ plan.snapshot.monthlyCapMinor | ledgerMoney: account().currency }}
+      </p>
+
+      <ul class="grid gap-2">
+        @for (debt of result.forecast.debts; track debt.accountId) {
+          <li i18n="@@personalDebtPlanForecast">
+            {{ debt.accountName }} · First payment {{ debt.firstPaymentMinor | ledgerMoney: account().currency }} ·
+            Estimated payoff {{ debt.estimatedPayoffDate! | ledgerDate }} · Estimated interest
+            {{ debt.estimatedInterestMinor! | ledgerMoney: account().currency }}
+          </li>
+        }
+      </ul>
+
+      <p appUI tone="muted" i18n="@@personalDebtPlanEstimate">
+        The estimate assumes no new borrowing. Record payments as transfers.
+      </p>
+
+      <button
+        appUI
+        type="button"
+        [disabled]="!editable() || saving()"
+        (click)="approve()"
+        i18n="@@personalDebtPlanApprove"
+      >
+        Approve plan
+      </button>
+    } @else {
+      <p appUI role="alert" i18n="@@personalDebtPlanInfeasible">
+        These terms did not produce a payoff plan. Review the debt terms or try a different monthly amount.
+      </p>
+    }
+  }
+
+  @if (feedback(); as message) {
+    <p appUI role="alert">{{ message }}</p>
+  }
+
+  @if (approved()) {
+    <p appUI role="status" i18n="@@personalDebtPlanSaved">Payment plan approved.</p>
+  }
+
+  <app-ledger-confirmation />
+</section>

@@ -4,6 +4,10 @@ import { formatMoney, type Currency, type ImportSource, type MovementInput } fro
 
 export { localCalendarDate as localDate } from '@nive/finance';
 
+export function debtPlanFragment(accountId: string): string {
+  return `debt-plan-${accountId}`;
+}
+
 export function movementName(kind: MovementInput['kind']): string {
   switch (kind) {
     case 'income':
@@ -34,12 +38,17 @@ export function formatLedgerDate(value: string, locale: string, month = false): 
   return new Intl.DateTimeFormat(financeLocale(locale), options).format(new Date(`${date}T00:00:00Z`));
 }
 
-export function formatLedgerMoney(minor: string, currency: Currency, locale: string): string {
+export function formatLedgerMoney(
+  minor: string,
+  currency: Currency,
+  locale: string,
+  currencyDisplay: Intl.NumberFormatOptions['currencyDisplay'] = 'code',
+): string {
   const decimal = formatMoney(minor, currency);
   const display = new Intl.NumberFormat(financeLocale(locale), {
     style: 'currency',
     currency,
-    currencyDisplay: 'code',
+    currencyDisplay,
   });
 
   // Intl accepts decimal strings and preserves their precision beyond Number.MAX_SAFE_INTEGER.
@@ -50,8 +59,8 @@ export function formatLedgerMoney(minor: string, currency: Currency, locale: str
 export class LedgerMoney implements PipeTransform {
   private readonly locale = inject(LOCALE_ID);
 
-  transform(minor: string, currency: Currency): string {
-    return formatLedgerMoney(minor, currency, this.locale);
+  transform(minor: string, currency: Currency, currencyDisplay?: Intl.NumberFormatOptions['currencyDisplay']): string {
+    return formatLedgerMoney(minor, currency, this.locale, currencyDisplay);
   }
 }
 

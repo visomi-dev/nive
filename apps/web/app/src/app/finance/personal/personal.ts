@@ -128,7 +128,9 @@ export class PersonalFinance {
   protected readonly setup = computed(() => {
     const requested = this.requested();
 
-    if (!this.emptyWorkspace() || this.importResult()) {
+    const guidedImport = requested === 'local' && this.params().get('entry') === 'welcome';
+
+    if (this.importResult() || (!this.emptyWorkspace() && !guidedImport)) {
       return null;
     }
 

@@ -19,7 +19,8 @@ import {
   type Ledger,
 } from '@nive/finance';
 
-import { Button, Field, Input, Text } from '../../../../ui';
+import { NavigationHeading } from '../../../../shared/navigation-heading';
+import { Button, Field, Heading, Input, Text } from '../../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../../ledger-changes';
 import { LedgerConfirmation } from '../../ledger-confirmation';
 import { LedgerStore } from '../../ledger-store';
@@ -46,7 +47,18 @@ const goalForm: SchemaFn<GoalDraft> = (path) => {
 @Component({
   selector: 'app-account-savings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Button, Field, FormField, Input, Text, LedgerConfirmation, LedgerDate, LedgerMoney],
+  imports: [
+    Button,
+    Field,
+    FormField,
+    Heading,
+    Input,
+    Text,
+    LedgerConfirmation,
+    LedgerDate,
+    LedgerMoney,
+    NavigationHeading,
+  ],
   templateUrl: './account-savings.html',
 })
 export class AccountSavings {

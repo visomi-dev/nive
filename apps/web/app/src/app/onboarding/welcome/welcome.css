@@ -1,15 +1,122 @@
-.connection {
-  animation: welcome-connection 1s ease-out;
+.welcome {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 50rem);
+  min-width: 0;
+  margin: clamp(0.75rem, 4vh, 2.5rem) auto;
+  background: var(--nive-surface);
+  color: var(--nive-ink);
 }
 
-@keyframes welcome-connection {
-  from {
-    opacity: 0.35;
+.welcome h1 {
+  font-size: clamp(1.75rem, 4vw, 2.65rem);
+  line-height: 1.13;
+  text-wrap: balance;
+}
+
+.progress,
+.choice-copy span {
+  color: var(--nive-muted);
+}
+
+.decision {
+  display: grid;
+  gap: 1rem;
+}
+
+.options {
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.options label {
+  display: grid;
+  grid-template-columns: minmax(3.5rem, 25%) minmax(0, 1fr) auto;
+  align-items: center;
+  min-width: 0;
+  padding: 0.6rem 0.75rem;
+  border-color: var(--nive-muted);
+  background: var(--nive-surface);
+  color: var(--nive-ink);
+}
+
+.options label:hover,
+.options label:has(:checked) {
+  background: var(--nive-raised);
+}
+
+.options label:has(:checked) {
+  border-color: var(--nive-brand);
+  box-shadow: inset 0 0 0 1px var(--nive-brand);
+}
+
+.options label:has(:focus-visible) {
+  outline: 2px solid var(--nive-brand);
+  outline-offset: 2px;
+}
+
+.options input[type='radio'] {
+  flex-shrink: 0;
+  accent-color: var(--nive-brand);
+}
+
+.choice-copy {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.choice-copy strong {
+  font-size: 1rem;
+  line-height: 1.25;
+}
+
+.primary-action {
+  width: 100%;
+}
+
+.back {
+  justify-self: start;
+}
+
+.feature-art {
+  width: min(11rem, 100%);
+  justify-self: center;
+}
+
+.security-art {
+  width: min(6rem, 100%);
+}
+
+@media (min-width: 640px) {
+  .options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .two-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .options label {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto 1fr;
+    align-items: start;
+    padding: 1rem;
+  }
+
+  .options app-welcome-art {
+    grid-column: 1 / -1;
+    width: min(100%, 10rem);
+    justify-self: center;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .connection {
-    animation: none;
+@media (forced-colors: active) {
+  .options label:has(:checked) {
+    border-color: Highlight;
+  }
+
+  .options label:has(:focus-visible) {
+    outline-color: Highlight;
   }
 }

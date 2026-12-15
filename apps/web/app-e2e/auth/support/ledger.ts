@@ -5,7 +5,40 @@ import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
 import type { Page } from '@playwright/test';
 import { Pool } from 'pg';
 
-import { expect, saveRecoveryKey } from './fixtures';
+import { expect, register, saveRecoveryKey } from './fixtures';
+
+export async function signupWithUnavailableBackup(page: Page): Promise<void> {
+  await register(page);
+
+  const next = page.getByRole('button', { name: 'Continue', exact: true });
+  let reservations = 0;
+
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/vault/workspaces/setup') {
+      reservations++;
+    }
+  });
+
+  await next.click();
+
+  await next.click();
+
+  await next.click();
+
+  const secure = page.getByRole('region', { name: 'Protect your information', exact: true });
+
+  await expect(secure.getByRole('alert')).toHaveText('The Vault backup service is unavailable right now.');
+
+  await expect(secure.getByRole('button', { name: 'Try again', exact: true })).toBeEnabled();
+
+  await expect(secure.getByRole('radio')).toHaveCount(0);
+
+  expect(reservations).toBe(0);
+
+  await secure.getByRole('link', { name: 'Go to Home', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+}
 
 export const openPersonal = (page: Page) =>
   page.locator('app-vault-page').getByRole('link', { name: /^(Open personal finances|Abrir finanzas personales)$/ });

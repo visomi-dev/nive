@@ -261,7 +261,7 @@ export async function register(page: Page, email = address()): Promise<string> {
     page.getByLabel('Verification code', { exact: true }).fill(code),
   );
 
-  await expect(page.getByRole('heading', { name: 'Set up your personal finances', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
   return email;
 }
@@ -275,7 +275,7 @@ export async function signup(page: Page, email = address()): Promise<string> {
 }
 
 export async function continueAfterSignup(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Set up your personal finances', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
   // Reuse the running app so a second session bootstrap cannot race a subsequent fixture update.
   await page.getByRole('link', { name: 'Nive', exact: true }).click();

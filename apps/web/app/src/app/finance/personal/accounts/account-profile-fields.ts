@@ -19,6 +19,7 @@ import { Button, Field, Input, Select, Text } from '../../../ui';
 const accountTypes = ['ordinary', 'credit_card', 'fixed_loan', 'savings', 'investment'] as const;
 
 type AccountType = (typeof accountTypes)[number];
+type DebtSubtype = Extract<AccountProfile, { kind: 'debt' }>['subtype'];
 
 export function accountType(profile: AccountProfile | undefined): AccountType {
   return profile?.kind === 'debt' ? profile.subtype : (profile?.kind ?? 'ordinary');
@@ -53,10 +54,10 @@ type InstallmentDraft = {
   firstDueMonth: string;
 };
 
-function profileDraft(profile: AccountProfile | undefined, currency: () => Currency) {
+function profileDraft(profile: AccountProfile | undefined, currency: () => Currency, subtype?: DebtSubtype) {
   const installments: InstallmentDraft[] = [];
   const draft = {
-    type: accountType(profile),
+    type: subtype ?? accountType(profile),
     annualRateBps: '',
     paymentMinor: '',
     paymentDay: '',
@@ -137,10 +138,11 @@ function minorUnits(value: string, currency: Currency): string | null {
 export class AccountProfileFields {
   readonly currency = input.required<Currency>();
   readonly profile = input<AccountProfile>();
-  private readonly draft = linkedSignal(() => profileDraft(this.profile(), this.currency));
+  readonly subtype = input<DebtSubtype>();
+  private readonly draft = linkedSignal(() => profileDraft(this.profile(), this.currency, this.subtype()));
   private readonly focus = signal<string | null>(null);
 
-  private readonly typeSelect = viewChild.required<ElementRef<HTMLSelectElement>>('typeSelect');
+  private readonly typeSelect = viewChild<ElementRef<HTMLSelectElement>>('typeSelect');
   private readonly controls = viewChildren<ElementRef<HTMLElement>>('profileControl');
 
   protected readonly fields = form(this.draft, profileForm);
@@ -196,11 +198,11 @@ export class AccountProfileFields {
   readonly debt = computed(() => this.card() || this.draft().type === 'fixed_loan');
 
   focusType(): void {
-    this.typeSelect().nativeElement.focus();
+    this.typeSelect()?.nativeElement.focus();
   }
 
   reset(): void {
-    this.fields().reset(profileDraft(undefined, this.currency));
+    this.fields().reset(profileDraft(undefined, this.currency, this.subtype()));
     this.errors.set({});
   }
 

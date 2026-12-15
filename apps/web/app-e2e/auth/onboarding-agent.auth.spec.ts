@@ -1,7 +1,10 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import type { Page } from '@playwright/test';
 
 import { expect, register, test } from './support/fixtures';
-import { completeVaultPull, setupPersonalVault, vaultSync } from './support/ledger';
+import { completeVaultPull, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
 import { runtime, runtimeProcess } from './support/runtime';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
@@ -9,7 +12,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 
 test(
-  'connects the runtime in onboarding, resumes from account state and syncs the browser',
+  'connects an agent in Welcome and waits for approval of the matching budget',
   { tag: '@onboarding-agent' },
   async ({ page, baseURL }) => {
     test.slow();
@@ -20,9 +23,21 @@ test(
 
       const email = await register(page);
 
-      await link(page, 'Connect my agent').click();
+      await setLedgerDay(page, '2026-12-14');
+
+      await button(page, 'Continue').click();
+
+      await page.getByRole('radio', { name: 'With my agent', exact: true }).check();
+
+      await button(page, 'Continue').click();
+
+      await expect(heading(page, 'What’s your budget?')).toBeFocused();
+
+      await button(page, 'Continue').click();
 
       await expect(heading(page, 'Install the runtime')).toBeFocused();
+
+      await expect(page).toHaveURL('/app/en/welcome');
 
       await expect(page.getByRole('region', { name: 'Copy MCP configuration' })).toContainText(baseURL!);
 
@@ -44,7 +59,7 @@ test(
 
         await button(page, 'Review request').click();
 
-        await expect(page).toHaveURL(/\/welcome\/agent\?requestId=/);
+        await expect(page).toHaveURL(/\/welcome\?requestId=/);
 
         await page.getByLabel('Pairing code', { exact: true }).fill(code);
 
@@ -61,9 +76,15 @@ test(
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
-      await link(page, 'Back to Home').click();
+      await page.goto('/app/en/home');
 
       await link(page, 'Connect my agent').click();
+
+      await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+
+      await expect(page).toHaveURL('/app/en/welcome/agent');
+
+      await page.goto('/app/en/welcome');
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
@@ -114,24 +135,118 @@ test(
         pair.child.kill();
       }
 
-      await expect(heading(page, 'Your agent and browser are connected')).toBeFocused();
+      const waiting = heading(page, 'Waiting for your agent’s plan');
+      const prompt = page.getByRole('region', { name: 'Copy goal prompt', exact: true });
 
-      await expect(page.getByText('Browser linked and vault synced.', { exact: true })).toBeAttached();
-
-      await expect(vaultSync(page)).toHaveText('Vault synced');
-
-      await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
-
-      await expect(page).toHaveURL('/app/en/personal');
-
-      await expect(heading(page, 'Personal finances')).toBeVisible();
-
-      await expect(page.getByText('Add an account to get started.', { exact: true })).toBeVisible();
+      await expect(waiting).toBeFocused();
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      await expect(prompt).toContainText('nive_bootstrap');
+
+      await expect(prompt).toContainText('Main account');
+
+      await expect(prompt).toContainText('Monthly spending');
+
+      await expect(prompt).toContainText('2026-12');
+
+      const plan = join(local.directory, 'guided-plan.json');
+      const promptText = await prompt.innerText();
+
+      await writeFile(plan, promptText.slice(promptText.indexOf('{')), { mode: 0o600 });
+
+      const decline = local.command(['bootstrap', '--plan', plan]);
+
+      try {
+        await decline.respond('Apply this plan? [y/N] ', 'n');
+
+        await decline.success();
+
+        expect(decline.output()).toContain('Plan declined.');
+      } finally {
+        decline.child.kill();
+      }
+
+      await expect(waiting).toBeVisible();
+
+      await expect(page.getByText('If you declined the plan, ask your agent to prepare it again.')).toBeVisible();
+
+      await expect(button(page, 'Check again')).toBeEnabled();
+
+      await page.reload();
+
+      await expect(heading(page, 'Unlock your vault')).toBeFocused();
+
+      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
+
+      await button(page, 'Unlock with PIN').click();
+
+      await expect(waiting).toBeFocused();
+
+      await expect(prompt).toHaveText(promptText);
+
+      const approve = local.command(['bootstrap', '--plan', plan]);
+
+      try {
+        await completeVaultPull(page, async () => {
+          await approve.respond('Apply this plan? [y/N] ', 'y');
+
+          await approve.success();
+        });
+
+        expect(approve.output()).toContain('Plan applied.');
+      } finally {
+        approve.child.kill();
+      }
+
+      await expect(heading(page, 'Your budget is ready!')).toBeFocused();
+
+      await button(page, 'Go to Home').click();
+
+      await expect(page).toHaveURL('/app/en/home');
+
+      await expect(heading(page, 'Monthly spending')).toHaveCount(1);
+
+      await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
     } finally {
       await local.stop();
     }
+  },
+);
+
+test(
+  'keeps the chosen savings terms when falling back from agent setup to the web',
+  { tag: '@onboarding-agent' },
+  async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
+
+    await register(page);
+
+    await page.getByRole('radio', { name: 'Save money', exact: true }).check();
+
+    await button(page, 'Continue').click();
+
+    await page.getByRole('radio', { name: 'With my agent', exact: true }).check();
+
+    await button(page, 'Continue').click();
+
+    await page.getByRole('radio', { name: '3 months', exact: true }).check();
+
+    await page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true }).fill('4321.23');
+
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, 'Install the runtime')).toBeFocused();
+
+    await button(page, 'Set up on the web').click();
+
+    await expect(heading(page, 'Protect your information')).toBeFocused();
+
+    await button(page, 'Back').click();
+
+    await expect(page.getByRole('radio', { name: '3 months', exact: true })).toBeChecked();
+
+    await expect(page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true })).toHaveValue('4321.23');
   },
 );
 
@@ -145,7 +260,8 @@ test(
 
     await register(page);
 
-    await link(page, 'Set up on the web').click();
+    // Exercise the legacy Personal entry directly.
+    await page.goto('/app/en/personal?setup=web');
 
     await expect(heading(page, 'Set up or unlock your vault')).toBeFocused();
 
