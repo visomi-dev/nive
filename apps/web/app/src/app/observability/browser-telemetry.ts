@@ -10,6 +10,8 @@ import {
   type BrowserErrorCode,
   type BrowserFlow,
   type BrowserOutcome,
+  type ProductFlow,
+  type ProductPhase,
   type createBrowserReporter,
 } from '@visomi-stack/web-shared-observability';
 import { trackVisits } from '@visomi-stack/web-shared-observability/visits';
@@ -142,6 +144,31 @@ export class BrowserTelemetry {
     const timer = available() && this.reporter?.activityTimer();
 
     return timer ? (activity) => (available() ? timer(activity) : undefined) : undefined;
+  }
+
+  featureOpened(feature: ProductFlow): void {
+    if (!this.activityScope.signal.aborted && this.browser?.navigator.onLine) {
+      void this.reporter?.sendActivity({ kind: 'product_usage', feature, event: 'opened' });
+    }
+  }
+
+  productPhase<F extends ProductFlow>(flow: F, phase: ProductPhase<F>) {
+    const permit = this.reporter?.consent.permit();
+    const timer = this.timer();
+    let ended = false;
+
+    return (outcome: BrowserOutcome, finished = false): void => {
+      if (ended) {
+        return;
+      }
+
+      ended = true;
+      const sent = timer?.({ kind: 'product_flow', flow, phase, outcome });
+
+      if (sent && finished && outcome === 'success') {
+        void this.reporter?.sendActivity({ kind: 'product_usage', feature: flow, event: 'finished' }, permit);
+      }
+    };
   }
 
   sessionAuthenticated(active: boolean): void {

@@ -4938,6 +4938,58 @@
         <source>Rejected</source>
         <target>Rechazo</target>
       </trans-unit>
+      <trans-unit id="shellSettings" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
+      </trans-unit>
+      <trans-unit id="settingsPrivacyTitle" datatype="html">
+        <source>Privacy</source>
+        <target>Privacidad</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsageEvent" datatype="html">
+        <source>Feature event</source>
+        <target>Evento de la función</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsageEmpty" datatype="html">
+        <source>No product usage in the returned traces.</source>
+        <target>No hay datos de uso del producto en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductFlows" datatype="html">
+        <source>Nive browser flows</source>
+        <target>Flujos de Nive en el navegador</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductFailures" datatype="html">
+        <source>Recent Nive browser flow failures</source>
+        <target>Fallas recientes de los flujos de Nive en el navegador</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductEmpty" datatype="html">
+        <source>No Nive browser flows in the returned traces.</source>
+        <target>No hay flujos de Nive en el navegador en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductPhase" datatype="html">
+        <source>Nive flow phase</source>
+        <target>Fase del flujo de Nive</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsage" datatype="html">
+        <source>Product usage</source>
+        <target>Uso del producto</target>
+      </trans-unit>
+      <trans-unit id="settingsPrivacyDescription" datatype="html">
+        <source> This choice applies to this browser. It is independent of your Nive account. </source>
+        <target>Esta decisión se aplica a este navegador. Es independiente de tu cuenta de Nive.</target>
+      </trans-unit>
+      <trans-unit id="settingsTelemetrySwitch" datatype="html">
+        <source>Share browser diagnostics and usage</source>
+        <target>Compartir diagnóstico y uso del navegador</target>
+      </trans-unit>
+      <trans-unit id="settingsTelemetryDescription" datatype="html">
+        <source> This also shares visit counts. Global Privacy Control and Do Not Track override this setting. </source>
+        <target>Esto también comparte los conteos de visitas. El Control Global de Privacidad y No rastrear tienen prioridad sobre esta configuración.</target>
+      </trans-unit>
+      <trans-unit id="settingsPrivacyPolicy" datatype="html">
+        <source> Privacy Policy </source>
+        <target>Política de Privacidad</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

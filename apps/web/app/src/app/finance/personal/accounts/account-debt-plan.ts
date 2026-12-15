@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+  viewChild,
+} from '@angular/core';
 import {
   budgetPeriodContaining,
   debtPlanInput,
@@ -8,6 +17,7 @@ import {
   type Ledger,
 } from '@nive/finance';
 
+import { activityFailure, BrowserTelemetry } from '../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Button, Field, Heading, Input, Select, Text } from '../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
@@ -34,6 +44,7 @@ import { debtPlanFragment, LedgerDate, LedgerMoney } from '../ledger-view';
   templateUrl: './account-debt-plan.html',
 })
 export class AccountDebtPlan {
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
   private readonly today = inject(LedgerDay).today;
@@ -70,6 +81,8 @@ export class AccountDebtPlan {
       return;
     }
 
+    const timing = this.telemetry?.productPhase('debt_plan', 'review');
+
     this.clearPreview();
     const fields = new FormData(form);
     const currency = this.account().currency;
@@ -86,7 +99,9 @@ export class AccountDebtPlan {
       const result = await proposeDebtPlan(ledger, terms, this.today());
 
       this.preview.set(result);
-    } catch {
+      timing?.(result.proposal ? 'success' : 'error');
+    } catch (error) {
+      timing?.(activityFailure(error));
       this.feedback.set(
         $localize`:@@personalDebtPlanInvalid:Enter a positive monthly amount and a future start month. Check that there is an outstanding debt in this currency.`,
       );
@@ -102,6 +117,8 @@ export class AccountDebtPlan {
       return;
     }
 
+    const timing = this.telemetry?.productPhase('debt_plan', 'approve');
+
     this.feedback.set('');
     const { snapshot } = result.proposal;
 
@@ -116,13 +133,18 @@ export class AccountDebtPlan {
         }),
       );
 
+      timing?.(saved ? 'success' : 'cancelled', true);
+
       if (saved) {
         this.preview.set(null);
         this.approved.set(true);
       }
     } catch (error) {
+      timing?.(activityFailure(error));
       this.feedback.set(ledgerChangeError(error));
       this.preview.set(null);
     }
   }
+
+  private readonly openPlan = afterNextRender(() => this.telemetry?.featureOpened('debt_plan'));
 }

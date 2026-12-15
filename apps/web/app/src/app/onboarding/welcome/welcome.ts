@@ -14,11 +14,11 @@ import {
 } from '@angular/core';
 import { Router, RouterLink, type UrlCreationOptions } from '@angular/router';
 
+import { activityFailure } from '../../observability/browser-telemetry';
 import { Session } from '../../auth/session/session';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { LedgerDay } from '../../finance/personal/ledger-day';
-import { ledgerUpgradeMessage } from '../../finance/personal/ledger-changes';
 import { LedgerStore } from '../../finance/personal/ledger-store';
 import { debtPlanFragment, LedgerMoney } from '../../finance/personal/ledger-view';
 import { LocalImport } from '../../finance/personal/local-import/local-import';
@@ -28,8 +28,9 @@ import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages'
 import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Radio, RadioCard, Text } from '../../ui';
 import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
 import { AgentSetup } from '../agent/agent-setup';
-import { WelcomeEntry } from '../welcome-entry';
+import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
 
+import { welcomeActivity } from './welcome-activity';
 import { WelcomeArt } from './welcome-art/welcome-art';
 import { matchesWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
@@ -48,6 +49,8 @@ import {
   type SavingsReview,
 } from './welcome-savings';
 import { welcomeImportedCount, welcomeSaveError, welcomeSaveReceipt } from './welcome-save';
+
+import type { BrowserOutcome } from '@visomi-stack/web-shared-observability';
 
 @Component({
   selector: 'app-welcome',
@@ -95,13 +98,14 @@ export class Welcome {
 
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
+  private readonly activity = welcomeActivity();
 
   private started = false;
 
   protected readonly workspace = inject(VaultWorkspace);
 
-  protected readonly debtReview = signal<WelcomeDebtAccount | null>(null);
   protected readonly draft = signal<WelcomeCheckpoint | null>(null);
+  protected readonly debtReview = signal<WelcomeDebtAccount | null>(null);
   protected readonly hasCheckpoint = signal(false);
   protected readonly operation = signal<'secure' | 'save' | 'navigate' | null>(null);
   protected readonly error = signal('');
@@ -112,22 +116,8 @@ export class Welcome {
   protected readonly agentConnected = signal(false);
   protected readonly agentCheckFailed = signal(false);
 
-  protected readonly guidedSavings = computed(() => isGuidedSavings(this.draft()));
-  protected readonly importCount = computed(() => {
-    const draft = this.draft();
-
-    if (draft?.method !== 'import') {
-      return null;
-    }
-
-    const ledger = this.store.ledger();
-
-    // Recover imports already committed by older builds that used the goal request ID.
-    return welcomeImportedCount(ledger, draft.importId) ?? welcomeImportedCount(ledger, draft.saveId);
-  });
-  protected readonly totalSteps = computed(() => (this.draft()?.method === 'import' ? 6 : 5));
-
   protected readonly state = this.entry.state;
+
   protected readonly showAgent = computed(() => {
     const draft = this.draft();
 
@@ -140,15 +130,12 @@ export class Welcome {
 
     return state !== 'checking' && !lockedHere;
   });
+  protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
+  protected readonly guidedSavings = computed(() => isGuidedSavings(this.draft()));
   protected readonly agentTarget = computed(() => {
     const preset = this.draft()?.agent?.presetTarget ? savingsTargetMinor(presetSavingsAmount) : null;
 
     return this.savingsReview()?.targetMinor ?? preset;
-  });
-  protected readonly agentPrompt = computed(() => {
-    const draft = this.draft();
-
-    return draft ? welcomeAgentPrompt(draft, this.locale, this.agentTarget(), this.debtReview()) : '';
   });
   protected readonly agentMatch = computed(() => {
     const draft = this.draft();
@@ -158,24 +145,6 @@ export class Welcome {
       matchesWelcomeAgentPlan(this.store.ledger(), draft, this.agentTarget(), this.debtReview())
     );
   });
-  protected readonly canFallBack = computed(() => this.state() !== 'existing');
-  protected readonly vaultIssue = computed(() => {
-    switch (this.state()) {
-      case 'upgrade-required':
-        return ledgerUpgradeMessage();
-      case 'corrupt':
-        return $localize`:@@guidedLedgerCorrupt:Nive couldn’t read your ledger.`;
-      case 'pending-sync':
-        return $localize`:@@guidedPendingSync:Sync your vault to continue.`;
-      case 'unavailable':
-        return $localize`:@@guidedUnavailable:Your vault is unavailable right now.`;
-      default:
-        return '';
-    }
-  });
-  protected readonly setupPin = computed(
-    () => this.workspace.capabilities.prf() === 'unavailable' || this.draft()?.security === 'pin',
-  );
   protected readonly debtAccount = computed(() => savedWelcomeDebt(this.store.ledger(), this.draft()));
   protected readonly completion = computed(() => {
     const draft = this.draft();
@@ -208,6 +177,28 @@ export class Welcome {
   });
   protected readonly canShowStep = computed(() =>
     this.state() === 'existing' ? this.completion() : !this.afterSecure(),
+  );
+  protected readonly importCount = computed(() => {
+    const draft = this.draft();
+
+    if (draft?.method !== 'import') {
+      return null;
+    }
+
+    const ledger = this.store.ledger();
+
+    // Recover imports already committed by older builds that used the goal request ID.
+    return welcomeImportedCount(ledger, draft.importId) ?? welcomeImportedCount(ledger, draft.saveId);
+  });
+  protected readonly totalSteps = computed(() => (this.draft()?.method === 'import' ? 6 : 5));
+  protected readonly agentPrompt = computed(() => {
+    const draft = this.draft();
+
+    return draft ? welcomeAgentPrompt(draft, this.locale, this.agentTarget(), this.debtReview()) : '';
+  });
+  protected readonly canFallBack = computed(() => this.state() !== 'existing');
+  protected readonly setupPin = computed(
+    () => this.workspace.capabilities.prf() === 'unavailable' || this.draft()?.security === 'pin',
   );
   protected readonly scope = computed(() => {
     const ledger = this.store.ledger();
@@ -300,7 +291,7 @@ export class Welcome {
 
     this.savingsReview.set(null);
     this.error.set('');
-    this.update({ step });
+    this.update({ step }, 'cancelled');
   }
 
   protected retry(): void {
@@ -327,14 +318,16 @@ export class Welcome {
   }
 
   protected finish(): void {
+    this.activity.finish('achievement', 'success', true);
     void this.leave('/home');
   }
 
   protected skipImport(): void {
-    this.update({ step: 'achievement' });
+    this.update({ step: 'achievement' }, 'cancelled');
   }
 
   protected openDebtPlan(accountId: string): void {
+    this.activity.finish('achievement', 'success', true);
     void this.leave('/personal', { fragment: debtPlanFragment(accountId) });
   }
 
@@ -347,7 +340,7 @@ export class Welcome {
     }
 
     this.agentConnected.set(false);
-    this.update({ step: 'secure', method: 'web', agent: undefined });
+    this.update({ step: 'secure', method: 'web', agent: undefined }, 'cancelled');
     void this.router.navigate(['/welcome'], { replaceUrl: true });
   }
 
@@ -356,7 +349,8 @@ export class Welcome {
 
     try {
       await this.store.refresh();
-    } catch {
+    } catch (error) {
+      this.activity.retry(activityFailure(error));
       this.agentCheckFailed.set(true);
     }
   }
@@ -368,6 +362,8 @@ export class Welcome {
       const review = this.debtFields()?.read();
 
       if (!review) {
+        this.activity.retry('error');
+
         return;
       }
 
@@ -376,6 +372,7 @@ export class Welcome {
       const targetMinor = savingsTargetMinor(this.savingsAmount());
 
       if (targetMinor === null) {
+        this.activity.retry('error');
         this.savingsAmountError.set($localize`:@@guidedSavingsAmountInvalid:Enter a valid amount greater than zero.`);
         this.savingsAmountInput()?.nativeElement.focus();
 
@@ -413,7 +410,7 @@ export class Welcome {
     });
   }
 
-  private update(patch: Partial<WelcomeCheckpoint>): void {
+  private update(patch: Partial<WelcomeCheckpoint>, outcome: BrowserOutcome = 'success'): void {
     const current = this.draft();
 
     if (!current || !this.view || !this.ownerId || !this.currentAccount()) {
@@ -421,6 +418,10 @@ export class Welcome {
     }
 
     const draft = { ...current, ...patch };
+
+    if (draft.step !== current.step) {
+      this.activity.finish(current.step, outcome);
+    }
 
     writeCheckpoint(this.view, this.ownerId, draft);
     this.hasCheckpoint.set(true);
@@ -450,7 +451,8 @@ export class Welcome {
 
     try {
       await this.workspace.startPersonalSetup();
-    } catch {
+    } catch (error) {
+      this.activity.retry(activityFailure(error));
       const message = this.workspace.objectBackups()
         ? $localize`:@@guidedSetupFailed:Couldn’t start vault setup. Try again.`
         : $localize`:@@vaultBackupUnavailable:The Vault backup service is unavailable right now.`;
@@ -478,7 +480,8 @@ export class Welcome {
       } else {
         await saveWelcomeBudget(this.store, draft, this.today(), () => this.currentAccount());
       }
-    } catch {
+    } catch (error) {
+      this.activity.retry(activityFailure(error));
       this.error.set(welcomeSaveError(draft.goal));
     } finally {
       this.operation.set(null);
@@ -500,7 +503,7 @@ export class Welcome {
     if (needsSavingsReview || needsDebtReview) {
       // The amount is kept only in this tab and the reviewed dates must still be current.
       this.savingsReview.set(null);
-      this.update({ step: 'shape' });
+      this.update({ step: 'shape' }, 'cancelled');
 
       return;
     }
@@ -527,6 +530,15 @@ export class Welcome {
       this.update({ step: 'achievement' });
     }
   }
+
+  private readonly trackActivity = effect(() => {
+    const state = this.state();
+    const visible =
+      this.showAgent() || (state !== 'checking' && state !== 'locked' && !this.vaultIssue() && this.canShowStep());
+    const step = visible ? this.draft()?.step : undefined;
+
+    untracked(() => this.activity.observe(step));
+  });
 
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 

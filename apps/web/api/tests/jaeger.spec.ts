@@ -3,6 +3,8 @@ import { syntheticJaegerTrace } from '@visomi-stack/dev-testing';
 
 import { createObservabilityQuery } from '../src/observability/jaeger';
 
+import { traceOperations } from '@visomi-stack/web-shared-observability';
+
 const url = 'http://127.0.0.1:16686';
 const configured = { JAEGER_QUERY_URL: url };
 
@@ -97,7 +99,7 @@ describe('private Jaeger query', () => {
     const pending = createObservabilityQuery(configured)();
 
     expect(timeout).toHaveBeenCalledWith(5_000);
-    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fetch).toHaveBeenCalledTimes(traceOperations.length);
     expect(fetch).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: 'error' }));
 
     deadline.abort();

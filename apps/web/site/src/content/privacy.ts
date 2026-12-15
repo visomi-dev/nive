@@ -1,5 +1,4 @@
-// Draft pending legal review. Verify product usage and app settings against VIS-208,
-// and the personal runtime and MCP controls against VIS-209 before publication.
+// Draft pending legal review.
 export const privacyPageCopy = {
   en: {
     title: 'Privacy Policy',
@@ -27,8 +26,7 @@ export const privacyPageCopy = {
         'Telemetry never includes vault contents, amounts, merchants, imported files or their contents, household data, identity information, secrets, or conversations with your agent.',
       ],
     },
-    appSettings:
-      'In the app, the Privacy link opens this page. When the app’s telemetry settings are available, you can also manage your browser choice under Settings → Privacy.',
+    appSettings: 'Manage your browser choice in the app under Settings → Privacy or use the controls on this page.',
     runtimeSettings: 'Use these commands to manage telemetry for the personal runtime and MCP when it is available.',
     enable: 'Turns sharing on.',
     disable: 'Turns sharing off.',
@@ -62,7 +60,7 @@ export const privacyPageCopy = {
       ],
     },
     appSettings:
-      'En la app, el enlace Privacidad abre esta página. Cuando los ajustes de telemetría estén disponibles en la app, también podrás cambiar la preferencia de tu navegador en Ajustes → Privacidad.',
+      'Cambia la preferencia de tu navegador en Ajustes → Privacidad de la app o usa los controles de esta página.',
     runtimeSettings:
       'Usa estos comandos para administrar la telemetría del runtime personal y MCP cuando esté disponible.',
     enable: 'Activa el envío.',

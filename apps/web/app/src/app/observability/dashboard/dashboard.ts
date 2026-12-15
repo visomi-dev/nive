@@ -17,6 +17,22 @@ import {
   type TelemetryKind,
 } from '@visomi-stack/web-shared-observability';
 
+function dashboardSection(key: string): 'summary' | 'household' | 'product' | 'usage' {
+  if (isHouseholdOperationKey(key)) {
+    return 'household';
+  }
+
+  if (key.startsWith('product_flow ')) {
+    return 'product';
+  }
+
+  if (key.startsWith('usage ')) {
+    return 'usage';
+  }
+
+  return 'summary';
+}
+
 @Component({
   selector: 'app-observability-dashboard',
   imports: [
@@ -61,20 +77,32 @@ export class ObservabilityDashboard {
         title: $localize`:@@observabilitySummary:Operations and flows`,
         failuresTitle: $localize`:@@observabilityFailures:Recent failures`,
         emptyMessage: $localize`:@@observabilityEmpty:No matching traces in the last 24 hours.`,
-        household: false,
+        type: 'summary',
       },
       {
         id: 'observability-household',
         title: $localize`:@@observabilityHousehold:Household operations`,
         failuresTitle: $localize`:@@observabilityHouseholdFailures:Recent household failures`,
         emptyMessage: $localize`:@@observabilityHouseholdEmpty:No household operations in the returned traces.`,
-        household: true,
+        type: 'household',
+      },
+      {
+        id: 'observability-product-flows',
+        title: $localize`:@@observabilityProductFlows:Nive browser flows`,
+        failuresTitle: $localize`:@@observabilityProductFailures:Recent Nive browser flow failures`,
+        emptyMessage: $localize`:@@observabilityProductEmpty:No Nive browser flows in the returned traces.`,
+        type: 'product',
       },
     ].map((section) => ({
       ...section,
-      groups: snapshot.groups.filter(({ key }) => isHouseholdOperationKey(key) === section.household),
-      failures: snapshot.failures.filter(({ key }) => isHouseholdOperationKey(key) === section.household),
+      groups: snapshot.groups.filter(({ key }) => dashboardSection(key) === section.type),
+      failures: snapshot.failures.filter(({ key }) => dashboardSection(key) === section.type),
     }));
+  });
+  protected readonly usage = computed(() => {
+    const snapshot = this.snapshot();
+
+    return snapshot?.state === 'ready' ? snapshot.groups.filter(({ kind }) => kind === 'usage') : [];
   });
 
   protected readonly failureRateLabel = $localize`:@@observabilityFailureRate:Failure rate`;
@@ -86,6 +114,8 @@ export class ObservabilityDashboard {
     operation: $localize`:@@observabilityOperation:Operation`,
     flow: $localize`:@@observabilityFlow:Browser flow`,
     phase: $localize`:@@observabilityPhase:Vault phase`,
+    product_flow: $localize`:@@observabilityProductPhase:Nive flow phase`,
+    usage: $localize`:@@observabilityUsage:Product usage`,
     signal: $localize`:@@observabilitySignal:Signal`,
   } satisfies Record<TelemetryKind, string>;
   protected readonly outcomeLabels = {

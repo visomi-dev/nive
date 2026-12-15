@@ -144,6 +144,36 @@
           }
         </section>
       }
+
+      <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3" aria-labelledby="observability-usage">
+        <h2 appUI uiSize="sm" id="observability-usage">{{ kindLabels.usage }}</h2>
+
+        @if (usage().length) {
+          <table appUI density="compact" aria-labelledby="observability-usage">
+            <thead>
+              <tr>
+                <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
+
+                <th scope="col">{{ countLabel }}</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (group of usage(); track group.key) {
+                <tr>
+                  <th scope="row" class="break-all">
+                    <code appUI variant="plain">{{ group.name }}</code>
+                  </th>
+
+                  <td>{{ group.count | number }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
+        }
+      </section>
     }
   } @else {
     <p appUI tone="muted" class="flex items-center gap-2" role="status">

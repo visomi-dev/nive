@@ -48,6 +48,8 @@ export type {
   BrowserFlow,
   BrowserOutcome,
   PrfOutputs,
+  ProductFlow,
+  ProductPhase,
   VaultPhase,
   VaultTemperature,
 } from './lib/activity';

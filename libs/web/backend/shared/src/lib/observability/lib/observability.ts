@@ -30,6 +30,7 @@ import { isHttpOperation } from './http-operations';
 import { browserPerformanceMetrics, isBrowserActivity } from '@visomi-stack/web-shared-observability';
 import type {
   BrowserActivity,
+  BrowserOutcome,
   BrowserErrorReport,
   BrowserPerformanceMetric,
   BrowserPerformanceReport,
@@ -243,6 +244,37 @@ class ObservabilityRuntime implements Observability {
         return;
       }
 
+      if (report.kind === 'product_usage') {
+        this.tracer
+          .startSpan(
+            'frontend.product.usage',
+            { attributes: { feature: report.feature, event: report.event } },
+            ROOT_CONTEXT,
+          )
+          .end();
+
+        return;
+      }
+
+      if (report.kind === 'product_flow') {
+        const span = this.tracer.startSpan(
+          'frontend.product.flow',
+          {
+            attributes: {
+              flow: report.flow,
+              phase: report.phase,
+              outcome: report.outcome,
+              duration_ms: report.durationMs,
+            },
+          },
+          ROOT_CONTEXT,
+        );
+
+        this.finishBrowserActivity(span, report.outcome);
+
+        return;
+      }
+
       const span = this.tracer.startSpan(
         report.kind === 'flow' ? 'frontend.flow' : 'frontend.vault.phase',
         {
@@ -261,11 +293,7 @@ class ObservabilityRuntime implements Observability {
         ROOT_CONTEXT,
       );
 
-      if (report.outcome !== 'cancelled') {
-        span.setStatus({ code: report.outcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
-      }
-
-      span.end();
+      this.finishBrowserActivity(span, report.outcome);
     });
   }
 
@@ -353,6 +381,14 @@ class ObservabilityRuntime implements Observability {
     });
 
     return this.shutdownPromise;
+  }
+
+  private finishBrowserActivity(span: Span, outcome: BrowserOutcome): void {
+    if (outcome !== 'cancelled') {
+      span.setStatus({ code: outcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
+    }
+
+    span.end();
   }
 
   private begin(operation: Operation, parent = ROOT_CONTEXT, requestId: string = randomUUID()) {

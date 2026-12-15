@@ -185,7 +185,12 @@ async function serve(): Promise<void> {
       if (query.pathname === '/api/v3/traces') {
         const operation = query.searchParams.get('query.operationName');
 
-        if (operation === 'http.request' || operation === 'frontend.flow') {
+        if (
+          operation === 'http.request' ||
+          operation === 'frontend.flow' ||
+          operation === 'frontend.product.flow' ||
+          operation === 'frontend.product.usage'
+        ) {
           const traces = [syntheticJaegerTrace(operation)];
 
           if (operation === 'http.request') {

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, inject, input, model, output, signal } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, inject, input, model, output, signal } from '@angular/core';
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
@@ -14,6 +14,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import { activityFailure, BrowserTelemetry } from '../../../observability/browser-telemetry';
 import { Button, Disclosure, Field, Select, Text } from '../../../ui';
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
@@ -35,7 +36,7 @@ type Proposal = {
     @if (request()) {
       <ng-container *ngTemplateOutlet="importer" />
     } @else {
-      <details appUI #details [open]="expanded()" (toggle)="expanded.set(details.open)">
+      <details appUI #details [open]="expanded()" (toggle)="toggle(details.open)">
         <summary i18n="@@importLocal">Import CSV or CFDI on this device</summary>
 
         <ng-container *ngTemplateOutlet="importer" />
@@ -121,6 +122,7 @@ type Proposal = {
 export class LocalImport {
   private readonly store = inject(LedgerStore);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
 
   private fileDigest: string | null = null;
 
@@ -147,6 +149,14 @@ export class LocalImport {
 
   readonly busy = signal(false);
 
+  protected toggle(open: boolean): void {
+    if (open && !this.expanded()) {
+      this.telemetry?.featureOpened('import');
+    }
+
+    this.expanded.set(open);
+  }
+
   protected async select(event: Event): Promise<void> {
     const picker = event.target as HTMLInputElement;
     const file = picker.files?.[0];
@@ -155,30 +165,18 @@ export class LocalImport {
       return;
     }
 
+    const timing = this.telemetry?.productPhase('import', 'read_file');
+
     picker.value = '';
     this.clear();
     this.busy.set(true);
 
     try {
-      if (file.size > 256 * 1024) {
-        throw new Error('size_limit');
-      }
+      const read = await this.readFile(file);
 
-      const buffer = await file.arrayBuffer();
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-      const digest = await sha256(buffer);
-
-      if (this.destroyRef.destroyed || !this.store.ready()) {
-        return;
-      }
-
-      if (file.name.toLowerCase().endsWith('.csv')) {
-        this.fileDigest = digest;
-        this.records.set(readCsv(text));
-      } else {
-        await this.prepare([readCfdi(text)], digest);
-      }
-    } catch {
+      timing?.(read ? 'success' : 'cancelled');
+    } catch (error) {
+      timing?.(activityFailure(error));
       this.error.set(true);
     } finally {
       this.busy.set(false);
@@ -194,6 +192,7 @@ export class LocalImport {
       return;
     }
 
+    const timing = this.telemetry?.productPhase('import', 'review_rows');
     const data = new FormData(form);
     const mapping = Object.fromEntries(columns.map((field) => [field, Number(data.get(field))])) as Mapping;
 
@@ -201,7 +200,10 @@ export class LocalImport {
 
     try {
       await this.prepare(mapCsv(records, mapping), digest);
-    } catch {
+
+      timing?.(this.proposal() || this.duplicate() ? 'success' : 'cancelled');
+    } catch (error) {
+      timing?.(activityFailure(error));
       this.error.set(true);
     } finally {
       this.busy.set(false);
@@ -225,6 +227,8 @@ export class LocalImport {
       return;
     }
 
+    const timing = this.telemetry?.productPhase('import', 'save');
+
     this.busy.set(true);
     this.error.set(false);
     this.stale.set(false);
@@ -236,6 +240,7 @@ export class LocalImport {
       const after = await applyImportReconciliation(before, plan, accountIds, planDigest);
 
       if (before === after) {
+        timing?.('cancelled');
         this.clear();
         this.duplicate.set(true);
 
@@ -257,8 +262,11 @@ export class LocalImport {
 
       this.clear();
       this.saved.set(true);
+      timing?.('success', true);
       this.applied.emit({ before, after });
     } catch (error) {
+      timing?.(activityFailure(error));
+
       if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
         const { batch, rowOptions } = active;
         const refreshed = { ...batch, groups: batch.groups.map((group) => ({ ...group })) };
@@ -271,6 +279,31 @@ export class LocalImport {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private async readFile(file: File): Promise<boolean> {
+    if (file.size > 256 * 1024) {
+      throw new Error('size_limit');
+    }
+
+    const buffer = await file.arrayBuffer();
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+    const digest = await sha256(buffer);
+
+    if (this.destroyRef.destroyed || !this.store.ready()) {
+      return false;
+    }
+
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      this.fileDigest = digest;
+      this.records.set(readCsv(text));
+
+      return true;
+    }
+
+    await this.prepare([readCfdi(text)], digest);
+
+    return this.proposal() !== null || this.duplicate();
   }
 
   private async prepare(rows: ImportRow[], fileDigest: string): Promise<void> {
@@ -316,4 +349,10 @@ export class LocalImport {
 
     this.proposal.set({ batch, rowOptions, before, revision, current: this.store.guardReady() });
   }
+
+  private readonly openRequestedImport = afterNextRender(() => {
+    if (this.request() || this.expanded()) {
+      this.telemetry?.featureOpened('import');
+    }
+  });
 }

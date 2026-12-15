@@ -3,6 +3,7 @@ import type { Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../db/vault-workspace';
+import { ledgerUpgradeMessage } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
 
 export function isEmptyOnboardingLedger(ledger: Ledger): boolean {
@@ -81,5 +82,20 @@ export class WelcomeEntry {
     } catch (error) {
       this.discovery.set(error instanceof VaultError && error.code === 'corrupt' ? 'corrupt' : 'unavailable');
     }
+  }
+}
+
+export function welcomeEntryIssue(state: ReturnType<WelcomeEntry['state']>): string {
+  switch (state) {
+    case 'upgrade-required':
+      return ledgerUpgradeMessage();
+    case 'corrupt':
+      return $localize`:@@guidedLedgerCorrupt:Nive couldn’t read your ledger.`;
+    case 'pending-sync':
+      return $localize`:@@guidedPendingSync:Sync your vault to continue.`;
+    case 'unavailable':
+      return $localize`:@@guidedUnavailable:Your vault is unavailable right now.`;
+    default:
+      return '';
   }
 }

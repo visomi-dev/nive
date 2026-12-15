@@ -10,7 +10,7 @@ const api = '/api/admin/observability';
 const pagePath = '/app/en/admin/observability';
 const area = { tag: '@observability' };
 
-test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page }) => {
+test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page }, info) => {
   await page.emulateMedia({ colorScheme: 'light' });
 
   const email = await signup(page);
@@ -62,7 +62,34 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(failures).not.toContainText('household.invite.create');
 
+  const product = page.getByRole('region', { name: 'Nive browser flows', exact: true });
+  const goal = product.getByRole('row', { name: /onboarding\.goal/ });
+
+  await expect(goal.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(goal.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
+
+  await expect(product.getByRole('region', { name: 'Recent Nive browser flow failures' })).toContainText(
+    'onboarding.goal',
+  );
+
+  const usage = page.getByRole('region', { name: 'Product usage', exact: true });
+
+  for (const event of ['opened', 'finished']) {
+    await expect(usage.getByRole('row', { name: new RegExp(`onboarding\\.${event}`) })).toContainText('1');
+  }
+
+  await expect(page.locator('main')).not.toContainText('2'.repeat(32));
+
   await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await product.evaluate((section) => section.scrollIntoView({ block: 'start' }));
+
+  await expect(usage).toBeInViewport();
+
+  await page.screenshot({ path: info.outputPath('observability-product.png'), animations: 'disabled' });
 
   const attempts: string[] = [];
 

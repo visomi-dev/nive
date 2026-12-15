@@ -337,11 +337,14 @@ const noop = () => undefined;
 
 it('only starts and sends activities under the same consent grant', async () => {
   const f = fixture(config, false, 'web-app');
-  const activity = { kind: 'flow', flow: 'vault_unlock', outcome: 'success' } as const;
+  const activity = { kind: 'product_flow', flow: 'import', phase: 'read_file', outcome: 'success' } as const;
+  const usage = { kind: 'product_usage', feature: 'budget', event: 'opened' } as const;
 
   expect(f.reporter.activityTimer()).toBeUndefined();
 
   await f.reporter.sendActivity({ kind: 'session_lost' });
+
+  await f.reporter.sendActivity(usage);
 
   expect(f.transport).not.toHaveBeenCalled();
 
@@ -362,11 +365,11 @@ it('only starts and sends activities under the same consent grant', async () => 
 
   expect(f.transport).not.toHaveBeenCalled();
 
-  const pending = f.reporter.activityTimer()!(activity);
+  const pending = [f.reporter.activityTimer()!(activity), f.reporter.sendActivity(usage)];
 
   f.grant();
 
-  await pending;
+  await Promise.all(pending);
 
   expect(f.transport).toHaveBeenCalledExactlyOnceWith('/telemetry/config', expect.anything());
 
@@ -380,4 +383,12 @@ it('only starts and sends activities under the same consent grant', async () => 
   expect(url).toBe('https://frontend.example.test/telemetry/activity');
   expect(request).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' });
   expect(JSON.parse(String(request?.body))).toEqual({ ...activity, durationMs: expect.any(Number) });
+
+  await f.reporter.sendActivity(usage, 'new-grant');
+
+  expect(f.transport).toHaveBeenCalledTimes(2);
+
+  await f.reporter.sendActivity(usage);
+
+  expect(f.transport).toHaveBeenLastCalledWith(url, expect.objectContaining({ body: JSON.stringify(usage) }));
 });

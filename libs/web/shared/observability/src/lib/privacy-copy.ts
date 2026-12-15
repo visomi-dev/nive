@@ -3,7 +3,8 @@ export const browserPrivacyCopy = {
     title: 'Privacy settings',
     privacy: 'Privacy',
     reportsTitle: 'Error reports',
-    invitation: 'You can share visit counts, performance data, sign-in and vault outcomes, and errors to improve Nive.',
+    invitation:
+      'You can share visit counts, feature usage, performance data, sign-in and vault outcomes, and errors to improve Nive.',
     manualHeading: 'Send one error report',
     manualDetail:
       'When automatic sharing is off, this page can keep a short description of an unexpected error in memory for up to five minutes. You can review it, send it yourself, or discard it. Sending a report does not turn on automatic sharing.',
@@ -47,7 +48,7 @@ export const browserPrivacyCopy = {
     privacy: 'Privacidad',
     reportsTitle: 'Reportes de error',
     invitation:
-      'Puedes compartir datos de visitas, rendimiento, resultados del inicio de sesión y del vault, y errores para mejorar Nive.',
+      'Puedes compartir datos de visitas, uso de funciones, rendimiento, resultados del inicio de sesión y de la bóveda, y errores para mejorar Nive.',
     manualHeading: 'Enviar un reporte de error',
     manualDetail:
       'Si el envío automático está desactivado, esta página puede guardar en memoria una descripción breve de un error inesperado por hasta cinco minutos. Puedes revisarla y decidir si quieres enviar el reporte o descartarlo. Enviarlo no activa el envío automático.',

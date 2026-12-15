@@ -19,6 +19,7 @@ import {
   type Ledger,
 } from '@nive/finance';
 
+import { activityFailure, BrowserTelemetry } from '../../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../../shared/navigation-heading';
 import { Button, Field, Heading, Input, Text } from '../../../../ui';
 import { LedgerChanges, ledgerChangeError } from '../../ledger-changes';
@@ -62,6 +63,7 @@ const goalForm: SchemaFn<GoalDraft> = (path) => {
   templateUrl: './account-savings.html',
 })
 export class AccountSavings {
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
   private readonly locale = inject(LOCALE_ID);
@@ -137,8 +139,16 @@ export class AccountSavings {
     }
   }
 
+  protected goalDisclosure(open: boolean): void {
+    if (open) {
+      this.telemetry?.featureOpened('goals');
+    }
+  }
+
   protected async saveGoal(event: Event): Promise<void> {
     event.preventDefault();
+
+    const timing = this.telemetry?.productPhase('goals', 'create');
 
     const { name, target, startDate, targetDate } = this.goalDraft();
     const { id, currency } = this.account();
@@ -154,6 +164,7 @@ export class AccountSavings {
     this.goalErrors.set({});
 
     if (!parsed.success) {
+      timing?.('error');
       const paths = parsed.error.issues.map(({ path }) => path[0]);
       const invalidDate = $localize`:@@personalInvalidDate:Enter a valid date.`;
 
@@ -172,6 +183,7 @@ export class AccountSavings {
     }
 
     if (targetDate < startDate) {
+      timing?.('error');
       this.goalErrors.set({
         targetDate: $localize`:@@personalGoalDateOrder:Choose a target date on or after the start date.`,
       });
@@ -179,7 +191,7 @@ export class AccountSavings {
       return;
     }
 
-    const saved = await this.save({ kind: 'add_goal', goal: parsed.data });
+    const saved = await this.save({ kind: 'add_goal', goal: parsed.data }, timing);
 
     if (saved) {
       this.goal().reset({ name: '', target: '', startDate: localDate(), targetDate: '' });
@@ -196,8 +208,11 @@ export class AccountSavings {
 
   private async save(
     operation: Extract<FinanceOperation, { kind: 'record_valuation' | 'add_goal' }>,
+    timing?: ReturnType<BrowserTelemetry['productPhase']>,
   ): Promise<boolean> {
     if (!this.editable()) {
+      timing?.('cancelled');
+
       return false;
     }
 
@@ -207,10 +222,12 @@ export class AccountSavings {
     try {
       const result = await this.changes.save(operation, () => this.review(operation));
 
+      timing?.(result ? 'success' : 'cancelled', true);
       this.saved.set(result ? operation.kind : null);
 
       return Boolean(result);
     } catch (error) {
+      timing?.(activityFailure(error));
       this.saveError.set(ledgerChangeError(error));
 
       return false;

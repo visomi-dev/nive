@@ -26,6 +26,7 @@ import {
 } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
 
+import { activityFailure, BrowserTelemetry } from '../../observability/browser-telemetry';
 import { Session } from '../../auth/session/session';
 import { AuthHttp } from '../../auth/shared/http';
 import { type ExamplePairingDraft } from '../../db/example-pairing-draft';
@@ -67,6 +68,7 @@ export class HouseholdJoin {
   private readonly view = inject(DOCUMENT).defaultView;
   private readonly location = inject(Location);
   private readonly router = inject(Router);
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly api = inject(HouseholdApi);
   private readonly vault = inject(VaultSession);
   private readonly profile = inject(VaultProfile);
@@ -143,7 +145,7 @@ export class HouseholdJoin {
       return;
     }
 
-    await this.run(async (signal) => {
+    await this.run('request', async (signal) => {
       const rpId = this.profile.rpId();
       const prf = usePin ? undefined : this.passkey.unlock(rpId, signal, 'continue');
       const localDraft = drafts.readDraft(session.id, preview.key);
@@ -230,7 +232,7 @@ export class HouseholdJoin {
       return;
     }
 
-    await this.run((signal) =>
+    await this.run('join', (signal) =>
       withPairingPin(pin, signal, async () => {
         const prf = usePin ? undefined : this.passkey.unlock(this.profile.rpId(), signal, 'finish');
 
@@ -405,13 +407,20 @@ export class HouseholdJoin {
     return AbortSignal.any([this.lifetime.signal, this.session.cancellation()]);
   }
 
-  private async run(work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  private async run(phase: 'request' | 'join', work: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    const timing = this.telemetry?.productPhase('household_invitation', phase);
+    const signal = this.signal();
+
     this.busy.set(true);
     this.error.set('');
 
     try {
-      await work(this.signal());
+      await work(signal);
+
+      timing?.('success', phase === 'join');
     } catch (error) {
+      timing?.(activityFailure(error, signal));
+
       if (!this.lifetime.signal.aborted) {
         this.error.set(vaultWorkspaceNotice(error, true, false));
       }
@@ -464,7 +473,10 @@ export class HouseholdJoin {
     }
   }
 
-  private readonly load = afterNextRender(() => void this.loadInvitation());
+  private readonly load = afterNextRender(() => {
+    this.telemetry?.featureOpened('household_invitation');
+    void this.loadInvitation();
+  });
 
   private readonly renderFocus = afterRenderEffect({
     write: () => {

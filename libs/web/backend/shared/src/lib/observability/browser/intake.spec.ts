@@ -404,7 +404,10 @@ it('accepts only the activity allowlist and creates independent spans', async ()
     prfOutputs: 'none',
   };
 
-  for (const body of [flow, phase, { kind: 'session_lost' }]) {
+  const productFlow = { kind: 'product_flow', flow: 'import', phase: 'read_file', outcome: 'error', durationMs: 5 };
+  const usage = { kind: 'product_usage', feature: 'goals', event: 'finished' };
+
+  for (const body of [flow, phase, { kind: 'session_lost' }, productFlow, usage]) {
     const response = await f.send(body, {}, '/activity');
 
     expect(response.status).toBe(202);
@@ -419,6 +422,10 @@ it('accepts only the activity allowlist and creates independent spans', async ()
     { ...phase, prfOutputs: [1, 2] },
     { ...phase, phase: 'code_exchange' },
     { ...flow, email: marker, rawError: marker },
+    { ...productFlow, fileName: marker, merchant: marker, amount: marker, url: marker, rawError: marker },
+    { ...productFlow, phase: 'join' },
+    { ...usage, category: marker, userId: marker, householdId: marker },
+    { ...usage, feature: marker },
     { kind: 'session_lost', sessionId: marker },
   ]) {
     const response = await f.send(body, {}, '/activity');
@@ -443,6 +450,8 @@ it('accepts only the activity allowlist and creates independent spans', async ()
       },
     ],
     ['auth.session.lost', {}],
+    ['frontend.product.flow', { flow: 'import', phase: 'read_file', outcome: 'error', duration_ms: 5 }],
+    ['frontend.product.usage', { feature: 'goals', event: 'finished' }],
   ]);
   expect(spans.every((span) => !span.parentSpanContext && !span.events.length && !span.links.length)).toBe(true);
   expect(f.lines.join('')).not.toContain(marker);

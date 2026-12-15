@@ -1,7 +1,23 @@
-import { browserFlows, browserOutcomes, includesValue, maximumActivityDurationMs, vaultPhases } from './activity';
+import {
+  browserFlows,
+  browserOutcomes,
+  includesValue,
+  isProductFlow,
+  isProductPhase,
+  maximumActivityDurationMs,
+  productUsageEvents,
+  vaultPhases,
+} from './activity';
 
 export const traceService = 'web-gateway';
-export const traceOperations = ['http.request', 'frontend.flow', 'frontend.vault.phase', 'auth.session.lost'] as const;
+export const traceOperations = [
+  'http.request',
+  'frontend.flow',
+  'frontend.vault.phase',
+  'frontend.product.flow',
+  'frontend.product.usage',
+  'auth.session.lost',
+] as const;
 
 export function isHouseholdOperationKey(key: string): boolean {
   return key.startsWith('operation household.');
@@ -12,7 +28,7 @@ const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
 const spanIdPattern = /^(?!0+$)[a-f0-9]{16}$/;
 const timestampPattern = /^\d{1,20}$/;
 
-export type TelemetryKind = 'operation' | 'flow' | 'phase' | 'signal';
+export type TelemetryKind = 'operation' | 'flow' | 'phase' | 'product_flow' | 'usage' | 'signal';
 export type TelemetryFailure = {
   key: string;
   outcome: 'rejected' | 'error';
@@ -185,6 +201,15 @@ function classify(
     return { kind: 'signal', name, outcome: 'error' };
   }
 
+  if (name === 'frontend.product.usage') {
+    const feature = attribute(attributes, 'feature');
+    const event = attribute(attributes, 'event');
+
+    return isProductFlow(feature) && includesValue(productUsageEvents, event)
+      ? { kind: 'usage', name: `${feature}.${event}`, outcome: 'success' }
+      : undefined;
+  }
+
   const outcome = attribute(attributes, 'outcome');
 
   if (name === 'http.request') {
@@ -196,6 +221,10 @@ function classify(
       : undefined;
   }
 
+  return timedBrowserActivity(name, attributes, outcome);
+}
+
+function timedBrowserActivity(name: unknown, attributes: unknown, outcome: unknown): Event | undefined {
   const durationMs = attribute(attributes, 'duration_ms');
 
   if (
@@ -212,6 +241,15 @@ function classify(
     const flow = attribute(attributes, 'flow');
 
     return includesValue(browserFlows, flow) ? { kind: 'flow', name: flow, outcome, durationMs } : undefined;
+  }
+
+  if (name === 'frontend.product.flow') {
+    const flow = attribute(attributes, 'flow');
+    const phase = attribute(attributes, 'phase');
+
+    return isProductFlow(flow) && isProductPhase(flow, phase)
+      ? { kind: 'product_flow', name: `${flow}.${phase}`, outcome, durationMs }
+      : undefined;
   }
 
   if (name === 'frontend.vault.phase') {

@@ -8,6 +8,8 @@ import { createApp } from '../../src/app';
 
 import { authenticationFixture } from './support/auth';
 
+import { traceOperations } from '@visomi-stack/web-shared-observability';
+
 const path = '/admin/observability';
 const authorization = `Basic ${Buffer.from('synthetic:query').toString('base64')}`;
 
@@ -126,6 +128,9 @@ describe('owner observability dashboard', () => {
       groups: [
         { name: 'telemetry_example', count: 2, failureRate: 0.5, p50: 121, p95: 121 },
         { name: 'observability.example', count: 2, failureRate: 0.5, p50: 20, p95: 100 },
+        { name: 'onboarding.goal', count: 2, failureRate: 0.5, p50: 121, p95: 121 },
+        { name: 'onboarding.finished', count: 1 },
+        { name: 'onboarding.opened', count: 1 },
       ],
       failures: expect.arrayContaining([
         {
@@ -135,7 +140,7 @@ describe('owner observability dashboard', () => {
         },
       ]),
     });
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(traceOperations.length);
 
     for (const request of requests) {
       expect(request.authorization).toBe(authorization);
@@ -159,7 +164,7 @@ describe('owner observability dashboard', () => {
     const revoked = await fetch(`${origin}${path}`, { headers });
 
     expect(revoked.status).toBe(403);
-    expect(requests).toHaveLength(4);
+    expect(requests).toHaveLength(traceOperations.length);
 
     const regular = await browser.call('GET', '/session');
 

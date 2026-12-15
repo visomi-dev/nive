@@ -6,7 +6,11 @@ const httpTraceIds = {
   'observability.example': ['a'.repeat(32), syntheticFailureTraceId],
   'household.invite.create': ['e'.repeat(32), syntheticHouseholdFailureTraceId],
 };
-const flowTraceIds = ['c'.repeat(32), 'd'.repeat(32)];
+const browserTraceIds = {
+  'frontend.product.flow': ['1'.repeat(32), '2'.repeat(32)],
+  'frontend.product.usage': ['3'.repeat(32), '4'.repeat(32)],
+  'frontend.flow': ['c'.repeat(32), 'd'.repeat(32)],
+};
 const stringAttribute = (key: string, stringValue: string) => ({ key, value: { stringValue } });
 
 export function syntheticJaegerTrace(
@@ -15,11 +19,30 @@ export function syntheticJaegerTrace(
   httpOperation: keyof typeof httpTraceIds = 'observability.example',
 ) {
   const http = operation === 'http.request';
-  const traceIds = http ? httpTraceIds[httpOperation] : flowTraceIds;
+  const browserOperation = operation as keyof typeof browserTraceIds;
+  const traceIds = http
+    ? httpTraceIds[httpOperation]
+    : (browserTraceIds[browserOperation] ?? browserTraceIds['frontend.flow']);
   const failedOutcome = http ? 'rejected' : 'error';
-  const attributes = http
-    ? [stringAttribute('operation', httpOperation)]
-    : [stringAttribute('flow', 'telemetry_example'), { key: 'duration_ms', value: { intValue: '121' } }];
+  const browserDuration = { key: 'duration_ms', value: { intValue: '121' } };
+
+  function attributes(index: number) {
+    const outcome = stringAttribute('outcome', index === 1 ? 'success' : failedOutcome);
+
+    switch (operation) {
+      case 'http.request':
+        return [stringAttribute('operation', httpOperation), outcome];
+      case 'frontend.product.flow':
+        return [stringAttribute('flow', 'onboarding'), stringAttribute('phase', 'goal'), outcome, browserDuration];
+      case 'frontend.product.usage':
+        return [
+          stringAttribute('feature', 'onboarding'),
+          stringAttribute('event', index === 1 ? 'opened' : 'finished'),
+        ];
+      default:
+        return [stringAttribute('flow', 'telemetry_example'), outcome, browserDuration];
+    }
+  }
 
   return {
     result: {
@@ -35,8 +58,7 @@ export function syntheticJaegerTrace(
                 startTimeUnixNano: `${start + index}000000`,
                 endTimeUnixNano: `${start + (index === 1 ? 21 : 102)}000000`,
                 attributes: [
-                  ...attributes,
-                  stringAttribute('outcome', index === 1 ? 'success' : failedOutcome),
+                  ...attributes(index),
                   stringAttribute('url.full', `https://example.test/${syntheticTraceMarker}`),
                   stringAttribute('user.email', `${syntheticTraceMarker}@example.test`),
                 ],
