@@ -18,7 +18,14 @@ export const pendingSchema = z.object({ flowId: identifierSchema, expiresAt: exp
 export const factorPendingSchema = pendingSchema.extend({ factor: z.enum(['email', 'totp']) });
 export const sessionSchema = z.object({
   authenticated: z.boolean(),
-  user: z.object({ id: z.string(), email: z.string().nullable(), emailVerified: z.boolean() }).nullable(),
+  user: z
+    .object({
+      id: z.string(),
+      email: z.string().nullable(),
+      emailVerified: z.boolean(),
+      role: z.literal('admin').optional(),
+    })
+    .nullable(),
   csrfToken: z.string(),
   access: z.enum(['anonymous', 'unverified', 'full', 'recovery', 'enrollment']),
   method: z.enum(['passkey', 'password', 'google', 'recovery', 'device', 'local-agent']).nullable(),

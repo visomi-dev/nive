@@ -7,6 +7,7 @@ export const browserFlows = [
   'recovery',
   'vault_pairing',
   'vault_unlock',
+  'telemetry_example',
 ] as const;
 export const browserOutcomes = ['success', 'cancelled', 'error'] as const;
 export const vaultPhases = [
@@ -18,6 +19,28 @@ export const vaultPhases = [
 ] as const;
 export const vaultTemperatures = ['warm', 'cold'] as const;
 export const prfOutputs = ['none', 'first', 'both'] as const;
+
+export const productPhases = {
+  onboarding: ['goal', 'method', 'shape', 'agent', 'secure', 'import', 'achievement'],
+  import: ['read_file', 'review_rows', 'save'],
+  budget: ['edit', 'save'],
+  debt_plan: ['review', 'approve'],
+  goals: ['create'],
+  household_invitation: ['create', 'request', 'approve', 'join'],
+} as const;
+export const productUsageEvents = ['opened', 'finished'] as const;
+
+export type ProductFlow = keyof typeof productPhases;
+export type ProductPhase<F extends ProductFlow = ProductFlow> = (typeof productPhases)[F][number];
+export type ProductUsageEvent = (typeof productUsageEvents)[number];
+
+export function isProductFlow(flow: unknown): flow is ProductFlow {
+  return typeof flow === 'string' && Object.hasOwn(productPhases, flow);
+}
+
+export function isProductPhase(flow: ProductFlow, phase: unknown): phase is ProductPhase {
+  return includesValue(productPhases[flow], phase);
+}
 
 export type BrowserFlow = (typeof browserFlows)[number];
 export type BrowserOutcome = (typeof browserOutcomes)[number];
@@ -34,11 +57,14 @@ export type BrowserActivity =
       prfOutputs?: PrfOutputs;
       durationMs: number;
     }
+  | { kind: 'product_flow'; flow: ProductFlow; phase: ProductPhase; outcome: BrowserOutcome; durationMs: number }
+  | { kind: 'product_usage'; feature: ProductFlow; event: ProductUsageEvent }
   | { kind: 'session_lost' };
 
 export type BrowserActivityTiming =
   | Omit<Extract<BrowserActivity, { kind: 'flow' }>, 'durationMs'>
-  | Omit<Extract<BrowserActivity, { kind: 'vault_phase' }>, 'durationMs'>;
+  | Omit<Extract<BrowserActivity, { kind: 'vault_phase' }>, 'durationMs'>
+  | Omit<Extract<BrowserActivity, { kind: 'product_flow' }>, 'durationMs'>;
 
 export const maximumActivityDurationMs = 3_600_000;
 
@@ -54,11 +80,25 @@ export function isBrowserActivity(value: unknown): value is BrowserActivity {
 
   const input = value as Record<string, unknown>;
   const keys = Object.keys(input);
-  const { kind, durationMs, outcome, flow } = input;
+  const { kind } = input;
 
   if (kind === 'session_lost') {
     return keys.length === 1 && keys[0] === 'kind';
   }
+
+  if (kind === 'product_usage') {
+    return (
+      isProductFlow(input['feature']) &&
+      includesValue(productUsageEvents, input['event']) &&
+      keys.every((key) => ['kind', 'feature', 'event'].includes(key))
+    );
+  }
+
+  return isTimedActivity(input, keys);
+}
+
+function isTimedActivity(input: Record<string, unknown>, keys: string[]): boolean {
+  const { kind, durationMs, outcome, flow } = input;
 
   if (
     typeof durationMs !== 'number' ||
@@ -73,6 +113,14 @@ export function isBrowserActivity(value: unknown): value is BrowserActivity {
   if (kind === 'flow') {
     return (
       includesValue(browserFlows, flow) && keys.every((key) => ['kind', 'flow', 'outcome', 'durationMs'].includes(key))
+    );
+  }
+
+  if (kind === 'product_flow') {
+    return (
+      isProductFlow(flow) &&
+      isProductPhase(flow, input['phase']) &&
+      keys.every((key) => ['kind', 'flow', 'phase', 'outcome', 'durationMs'].includes(key))
     );
   }
 

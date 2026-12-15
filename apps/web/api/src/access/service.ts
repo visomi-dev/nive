@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
-import { authSchema, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
+import { authSchema, productPolicyHash, persistenceSchema, vaultSchema, type Database } from '@visomi-stack/backend-db';
 import {
   parseProductPolicy,
   type PersistenceAction,
@@ -96,7 +96,7 @@ export class Access {
     policy: ProductPolicy,
   ) {
     this.manifest = parseProductPolicy(policy);
-    this.policyHash = createHash('sha256').update(JSON.stringify(this.manifest)).digest('hex');
+    this.policyHash = productPolicyHash(this.manifest);
   }
 
   get policy(): ProductPolicy {

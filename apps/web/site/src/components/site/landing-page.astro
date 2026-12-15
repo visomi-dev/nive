@@ -1,5 +1,6 @@
 ---
-import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
+import { privacyPageCopy } from '../../content/privacy';
+import { termsPageCopy } from '../../content/terms';
 
 import MarketingLayout from '../../layouts/marketing.astro';
 import Disclosure from '../disclosure.astro';
@@ -433,8 +434,12 @@ const helpUrl = sitePath(locale, 'help');
           {labels.nav.docs}
         </Link>
 
-        <Link href={'/' + locale + '/privacy/'} class="marketing-link">
-          {browserPrivacyCopy[locale].privacy}
+        <Link href={sitePath(locale, 'privacy')} class="marketing-link">
+          {privacyPageCopy[locale].title}
+        </Link>
+
+        <Link href={sitePath(locale, 'terms')} class="marketing-link">
+          {termsPageCopy[locale].title}
         </Link>
       </nav>
     </div>

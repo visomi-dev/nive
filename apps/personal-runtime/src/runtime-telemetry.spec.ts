@@ -1,0 +1,165 @@
+import { execFile } from 'node:child_process';
+import { EventEmitter, once } from 'node:events';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { expect, it } from 'vitest';
+
+import { runtimeCommandName } from './runtime-telemetry';
+
+import { runtimeTools } from '@visomi-stack/web-shared-observability';
+
+const dist = resolve(import.meta.dirname, '../../../dist/apps/personal-runtime');
+const exec = promisify(execFile);
+const marker = 'SYNTHETIC_PRIVATE_RUNTIME_VALUE';
+const processTimeoutMs = 5_000;
+
+it.each([
+  [['accounts'], 'accounts list'],
+  [['accounts', '--as-of', marker], 'accounts list'],
+  [['accounts', 'add', '--name', marker], 'accounts add'],
+  [['household', 'expense', 'edit', '--id', marker], 'household expense edit'],
+  [['household', 'status', '--scope', marker], 'household status'],
+  [['summary', '--month', marker], 'summary'],
+  [['accounts', marker], undefined],
+  [['household', 'expense', marker], undefined],
+  [['telemetry', 'enable'], undefined],
+  [[marker], undefined],
+])('recognizes only reviewed CLI command names for %j', (args, name) => {
+  expect(runtimeCommandName(args)).toBe(name);
+});
+
+// The shared preference is exercised across two MCP processes and several cold CLI launches.
+it('shares opt-in across live MCP and CLI processes and sends only anonymous activity without retries', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-telemetry-'));
+  const requests: { path?: string; method?: string; headers: Record<string, unknown>; body: unknown }[] = [];
+  const reports = new EventEmitter();
+  const server = createServer((request, response) => {
+    void receive(request, response).catch(() => response.destroy());
+  });
+
+  async function receive(request: IncomingMessage, response: ServerResponse) {
+    const chunks: Buffer[] = [];
+
+    for await (const chunk of request) {
+      chunks.push(chunk);
+    }
+
+    requests.push({
+      path: request.url,
+      method: request.method,
+      headers: request.headers,
+      body: JSON.parse(Buffer.concat(chunks).toString()),
+    });
+
+    response.writeHead(503).end();
+
+    if (requests.length === 2) {
+      reports.emit('received');
+    }
+  }
+
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+
+  const env = {
+    NIVE_RUNTIME_DIR: directory,
+    NIVE_WEB_ORIGIN: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+  };
+  const cli = (args: string[], dnt = '0') =>
+    exec(process.execPath, [join(dist, 'cli.mjs'), ...args], {
+      env: { ...env, DO_NOT_TRACK: dnt },
+      timeout: processTimeoutMs,
+    });
+  const connect = (client: Client, dnt: string) =>
+    client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [join(dist, 'main.mjs')],
+        env: { ...env, DO_NOT_TRACK: dnt },
+      }),
+    );
+  const privateTool = { name: 'nive_add_account', arguments: { account: { name: marker }, prompt: marker } };
+  const active = new Client({ name: 'synthetic-runtime', version: '1.0.0' });
+  const blocked = new Client({ name: 'synthetic-runtime-dnt', version: '1.0.0' });
+
+  try {
+    await Promise.all([connect(active, '0'), connect(blocked, '1')]);
+
+    const { tools } = await active.listTools();
+
+    expect(tools.map(({ name }) => name).sort()).toEqual([...runtimeTools].sort());
+
+    await Promise.all([
+      expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
+      cli(['status']),
+      active.callTool(privateTool),
+    ]);
+
+    await expect(cli(['telemetry', 'enable'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is on.\n' });
+
+    const preference = await stat(join(directory, 'telemetry-enabled'));
+
+    expect(preference.mode & 0o777).toBe(0o600);
+
+    await Promise.all([
+      expect(cli(['telemetry', 'status'], '1')).resolves.toMatchObject({
+        stdout: 'Runtime telemetry is off because DO_NOT_TRACK=1. The saved preference is enabled.\n',
+      }),
+      cli(['status'], '1'),
+      blocked.callTool(privateTool),
+    ]);
+
+    expect(requests).toEqual([]);
+
+    await Promise.all([active.callTool(privateTool), cli(['status'])]);
+
+    await active.callTool({ name: marker, arguments: privateTool.arguments });
+
+    if (requests.length < 2) {
+      await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });
+    }
+
+    expect(requests).toHaveLength(2);
+    expect(requests.map(({ body }) => body)).toEqual(
+      expect.arrayContaining([
+        { name: 'nive_add_account', outcome: 'rejected', durationMs: expect.any(Number) },
+        { name: 'status', outcome: 'success', durationMs: expect.any(Number) },
+      ]),
+    );
+
+    for (const { body, headers, path, method } of requests) {
+      expect(path).toBe('/api/telemetry/runtime');
+      expect(method).toBe('POST');
+      expect(body).not.toHaveProperty('arguments');
+
+      for (const header of ['cookie', 'authorization', 'referer', 'origin', 'user-agent', 'traceparent']) {
+        expect(headers).not.toHaveProperty(header);
+      }
+    }
+
+    await expect(cli(['telemetry', 'disable'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' });
+
+    await Promise.all([active.callTool(privateTool), cli(['status'])]);
+
+    // Check for late sends from detached CLI processes and from failed deliveries.
+    await delay(200);
+
+    expect(requests).toHaveLength(2);
+    expect(JSON.stringify(requests)).not.toContain(marker);
+  } finally {
+    await Promise.all([active.close(), blocked.close()]);
+
+    server.closeAllConnections();
+
+    await new Promise<void>((done) => server.close(() => done()));
+
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 15_000);

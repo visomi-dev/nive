@@ -56,16 +56,71 @@ test('aggregates windowed, unique approved spans and formats only approved field
   assert.match(formatted, /phase webauthn_result \| 1 \| 0.0% \| 0 \| 33.0 \| 33.0/);
   assert.match(formatted, /signal auth.session.lost \| 1 \| 100.0% \| 0 \| — \| —/);
   assert.deepEqual(
-    result.failures.map(({ outcome, traceId }) => [outcome, traceId]),
+    result.failures.map(({ outcome, at }) => [outcome, at]),
     [
-      ['error', traceID],
-      ['rejected', traceID],
-      ['error', traceID],
+      ['error', 12],
+      ['rejected', 11],
+      ['error', 10],
     ],
   );
   assert.doesNotMatch(formatted, /synthetic-private|recovery/);
+  assert.ok(!formatted.includes(traceID));
 });
 
 test('formats an empty window', () => {
   assert.equal(formatReport(aggregateTraces([])), 'No matching telemetry in the selected window.');
+});
+
+test('reports Household timings and failures using only reviewed names and outcomes', () => {
+  const operation = 'household.member.remove';
+  const marker = 'SYNTHETIC_PRIVATE_HOUSEHOLD';
+  const traces = structuredClone(fixture);
+  const [scope] = traces.result.resourceSpans[0].scopeSpans;
+
+  scope.spans = [
+    span(1, 'http.request', { operation, outcome: 'success', 'household.id': marker }, 20_000),
+    span(
+      2,
+      'http.request',
+      {
+        operation,
+        outcome: 'rejected',
+        'url.full': `https://example.test/${marker}`,
+        'member.role': 'co-admin',
+        'exception.message': marker,
+      },
+      100_000,
+    ),
+    span(3, 'http.request', { operation: `household.${marker}`, outcome: 'error' }),
+  ];
+  const result = aggregateTraces([traces]);
+  const output = formatReport(result);
+
+  assert.deepEqual(result.failures, [{ key: `operation ${operation}`, outcome: 'rejected', at: 10 }]);
+  assert.match(output, /operation household\.member\.remove \| 2 \| 50\.0% \| 0 \| 20\.0 \| 100\.0/);
+  assert.match(output, /operation household\.member\.remove \| rejected \|/);
+  assert.ok(!output.includes(marker));
+  assert.ok(!output.includes('co-admin'));
+  assert.ok(!output.includes(traceID));
+});
+
+test('reports Agent timings and failures with fixed names and durations', () => {
+  const traces = structuredClone(fixture);
+  const [scope] = traces.result.resourceSpans[0].scopeSpans;
+  const marker = 'SYNTHETIC_PRIVATE_RUNTIME';
+
+  scope.spans = [
+    span(1, 'agent.runtime', { name: 'accounts list', outcome: 'success', duration_ms: 20, prompt: marker }),
+    span(2, 'agent.runtime', { name: 'accounts list', outcome: 'rejected', duration_ms: 40, deviceId: marker }),
+    span(3, 'agent.runtime', { name: marker, outcome: 'error', duration_ms: 70 }),
+    span(4, 'agent.runtime', { name: 'nive_summary', outcome: 'cancelled', duration_ms: 8 }),
+  ];
+  const output = formatReport(aggregateTraces([traces]));
+
+  assert.match(output, /^Agent \| Count/);
+  assert.match(output, /agent accounts list \| 2 \| 50.0% \| 0 \| 20.0 \| 40.0/);
+  assert.match(output, /agent nive_summary \| 1 \| 0.0% \| 1 \| 8.0 \| 8.0/);
+  assert.match(output, /Agent failures.*\nagent accounts list \| rejected \|/);
+  assert.ok(!output.includes(marker));
+  assert.ok(!output.includes(traceID));
 });

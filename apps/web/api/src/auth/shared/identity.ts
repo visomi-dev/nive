@@ -16,6 +16,7 @@ export type Principal = {
   level: 'unverified' | 'full' | 'recovery' | 'enrollment';
   email: string | null;
   emailVerified: boolean;
+  role?: User['role'];
   secondFactor?: 'email' | 'totp' | 'recovery_code';
   grantId?: string;
 };
@@ -49,6 +50,7 @@ export function principal(
     level,
     email: user.email,
     emailVerified: Boolean(user.emailVerifiedAt),
+    role: user.role,
   };
 }
 
@@ -93,6 +95,12 @@ export function requireFull(user?: Express.User): Principal {
   }
 
   return user;
+}
+
+export function isBrowserAdmin(user: Express.User | undefined): boolean {
+  return (
+    user?.level === 'full' && user.emailVerified === true && user.role === 'admin' && user.method !== 'local-agent'
+  );
 }
 
 export function requireFullBrowser(user?: Express.User): Principal {
@@ -189,6 +197,7 @@ export async function readPrincipal(database: Database, serialized: unknown): Pr
     ...serialized,
     email: user.email,
     emailVerified: Boolean(user.emailVerifiedAt),
+    role: user.role,
     level: serialized.level === 'full' && !user.emailVerifiedAt ? 'unverified' : serialized.level,
   };
 }

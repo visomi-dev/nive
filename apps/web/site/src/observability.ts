@@ -24,7 +24,7 @@ function load() {
   loading ??= loadBrowserReporter().then(({ createBrowserReporter, trackVisits, siteVisitPage }) => {
     reporter = createBrowserReporter('web-site', window, consent, { documentPermit, globalErrors: false });
     trackVisits(window, consent, siteVisitPage, {
-      ignoreCurrent: !documentPermit || consent.permit() !== documentPermit,
+      ignoreCurrent: consent.permit() !== documentPermit,
     });
 
     reporter.subscribePending(syncReports);

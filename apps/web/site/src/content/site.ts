@@ -2,7 +2,7 @@ import { en } from './en';
 import { es } from './es';
 
 export type SiteLocale = 'en' | 'es';
-export type SitePage = 'home' | 'help' | 'architecture' | 'docs' | 'ui' | 'foundations';
+export type SitePage = 'home' | 'help' | 'architecture' | 'docs' | 'ui' | 'foundations' | 'privacy' | 'terms';
 
 export const repositoryUrl = 'https://github.com/visomi-dev/nive';
 const paths: Record<SitePage, string> = {
@@ -12,6 +12,8 @@ const paths: Record<SitePage, string> = {
   docs: 'docs/',
   ui: 'ui/',
   foundations: 'foundations/',
+  privacy: 'privacy/',
+  terms: 'terms/',
 };
 
 export function sitePath(locale: SiteLocale, page: SitePage): string {

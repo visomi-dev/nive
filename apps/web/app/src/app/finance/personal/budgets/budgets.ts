@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   Component,
   LOCALE_ID,
   afterRenderEffect,
@@ -29,8 +30,11 @@ import {
   proposeCarryovers,
   type BudgetPeriod,
   type CarryoverProposal,
+  type FinanceOperation,
+  type Ledger,
 } from '@nive/finance';
 
+import { activityFailure, BrowserTelemetry } from '../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
@@ -62,6 +66,8 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
   templateUrl: './budgets.html',
 })
 export class Budgets {
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
@@ -73,6 +79,7 @@ export class Budgets {
   private readonly focusTarget = signal<'heading' | 'amount' | null>(null);
 
   readonly importedPeriod = input<BudgetPeriod | null>(null, { alias: 'imported-period' });
+
   private readonly anchor = linkedSignal(() => this.importedPeriod()?.start ?? '');
 
   private readonly heading = viewChild.required<ElementRef<HTMLHeadingElement>>('heading');
@@ -87,6 +94,10 @@ export class Budgets {
     loader: ({ params }) => proposeCarryovers(params.ledger, params.date),
   });
   private readonly initialKind = this.savedPeriodKind();
+
+  private editTiming?: ReturnType<BrowserTelemetry['productPhase']>;
+
+  private readonly cancelEdit = this.destroyRef.onDestroy(() => this.editTiming?.('cancelled'));
 
   protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
   protected readonly formTarget = signal<{ period: BudgetPeriod; editing: boolean } | null>(null);
@@ -137,6 +148,7 @@ export class Budgets {
 
   protected edit(row: BudgetRow): void {
     this.resetForm();
+    this.openEditor();
     this.formTarget.set({ period: row.period, editing: true });
     this.draft.set({
       accountId: row.accountId,
@@ -153,6 +165,10 @@ export class Budgets {
   }
 
   protected setDraft(field: keyof typeof emptyDraft, value: string): void {
+    if (!this.formTarget()) {
+      this.openEditor();
+    }
+
     this.formTarget.update((target) => target ?? { period: this.period(), editing: false });
     this.draft.update((draft) => ({ ...draft, [field]: value }));
 
@@ -175,71 +191,42 @@ export class Budgets {
       return;
     }
 
+    const timing = this.telemetry?.productPhase('budget', 'save');
+
     this.clearMessages();
-    const category = ledgerLabel.safeParse(draft.category);
-    const { period, editing } = target;
+    const operation = this.budgetOperation(ledger, account, target.period);
 
-    if (!category.success) {
-      this.categoryError.set($localize`:@@budgetCategoryRequired:Enter a budget category.`);
-
-      return;
-    }
-
-    const existingKind = budgetKindFor(ledger, account.id, category.data);
-
-    if (existingKind && existingKind !== period.kind) {
-      this.categoryError.set(
-        $localize`:@@budgetPeriodConflict:This account and category already use a ${this.kindLabel(existingKind)}:periodKind: budget. Select that period kind to continue.`,
-      );
+    if (!operation) {
+      timing?.('error');
 
       return;
     }
 
-    let limitMinor: string;
+    this.closeEditor('success');
 
     try {
-      limitMinor = positiveMinor.parse(parseMoney(draft.amount.trim(), account.currency));
-    } catch {
-      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a positive planned amount for this currency.`);
-
-      return;
-    }
-
-    const existing = ledger.budgets.find(
-      (budget) =>
-        budget.accountId === account.id &&
-        budget.category === category.data &&
-        budgetLinePeriod(budget).start === period.start,
-    );
-
-    try {
-      const saved = await this.changes.save({
-        kind: 'set_budget',
-        budget: {
-          accountId: account.id,
-          category: category.data,
-          periodKind: period.kind,
-          periodStart: period.start,
-          limitMinor,
-          basisMonths: existing?.basisMonths ?? [],
-        },
-      });
+      const saved = await this.changes.save(operation);
 
       if (!saved) {
+        timing?.('cancelled');
+
         return;
       }
+
+      timing?.('success', true);
 
       // Changing the form's target also replaces the draft.
       if (this.draft() === draft) {
         this.resetForm();
 
-        if (editing) {
+        if (target.editing) {
           this.focusTarget.set('heading');
         }
       }
 
       this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
     } catch (error) {
+      timing?.(activityFailure(error));
       this.error.set(ledgerChangeError(error));
     }
   }
@@ -309,6 +296,60 @@ export class Budgets {
     return $localize`:@@budgetGoalContributionTitle:Contribution for ${goalName}:goal:`;
   }
 
+  private budgetOperation(
+    ledger: Ledger,
+    account: Ledger['accounts'][number],
+    period: BudgetPeriod,
+  ): Extract<FinanceOperation, { kind: 'set_budget' }> | undefined {
+    const draft = this.draft();
+    const category = ledgerLabel.safeParse(draft.category);
+
+    if (!category.success) {
+      this.categoryError.set($localize`:@@budgetCategoryRequired:Enter a budget category.`);
+
+      return;
+    }
+
+    const existingKind = budgetKindFor(ledger, account.id, category.data);
+
+    if (existingKind && existingKind !== period.kind) {
+      this.categoryError.set(
+        $localize`:@@budgetPeriodConflict:This account and category already use a ${this.kindLabel(existingKind)}:periodKind: budget. Select that period kind to continue.`,
+      );
+
+      return;
+    }
+
+    let limitMinor: string;
+
+    try {
+      limitMinor = positiveMinor.parse(parseMoney(draft.amount.trim(), account.currency));
+    } catch {
+      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a positive planned amount for this currency.`);
+
+      return;
+    }
+
+    const existing = ledger.budgets.find(
+      (budget) =>
+        budget.accountId === account.id &&
+        budget.category === category.data &&
+        budgetLinePeriod(budget).start === period.start,
+    );
+
+    return {
+      kind: 'set_budget',
+      budget: {
+        accountId: account.id,
+        category: category.data,
+        periodKind: period.kind,
+        periodStart: period.start,
+        limitMinor,
+        basisMonths: existing?.basisMonths ?? [],
+      },
+    };
+  }
+
   private savedPeriodKind(): BudgetPeriod['kind'] {
     const ledger = this.store.ledger();
     const today = this.today();
@@ -332,7 +373,18 @@ export class Budgets {
     this.categoryError.set('');
   }
 
+  private openEditor(): void {
+    this.telemetry?.featureOpened('budget');
+    this.editTiming = this.telemetry?.productPhase('budget', 'edit');
+  }
+
+  private closeEditor(outcome: 'success' | 'cancelled'): void {
+    this.editTiming?.(outcome);
+    this.editTiming = undefined;
+  }
+
   private resetForm(): void {
+    this.closeEditor('cancelled');
     this.formTarget.set(null);
     this.draft.set(emptyDraft);
     this.clearMessages();

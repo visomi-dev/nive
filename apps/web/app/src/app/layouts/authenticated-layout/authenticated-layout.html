@@ -27,7 +27,7 @@
 
     @if (sidebarCompact()) {
       <div class="space-y-1">
-        @for (item of primaryItems; track item.path) {
+        @for (item of workspaceItems(); track item.path) {
           <ng-container [ngTemplateOutlet]="workspaceLink" [ngTemplateOutletContext]="{ item, compact: true }" />
         }
       </div>
@@ -54,7 +54,7 @@
           </svg>
         </summary>
 
-        @for (item of primaryItems; track item.path) {
+        @for (item of workspaceItems(); track item.path) {
           <ng-container [ngTemplateOutlet]="workspaceLink" [ngTemplateOutletContext]="{ item }" />
         }
       </details>
@@ -299,7 +299,7 @@
   </header>
 
   <nav class="space-y-2" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
-    @for (item of primaryItems; track item.path) {
+    @for (item of workspaceItems(); track item.path) {
       <a
         appUI="nav-item"
         [routerLink]="item.path"
@@ -457,6 +457,49 @@
             {{ item.label }}
           </a>
         }
+      </div>
+    </details>
+
+    <details
+      class="group/settings space-y-1"
+      routerLinkActive="[&>summary]:font-semibold [&>summary]:text-blue-700 dark:[&>summary]:text-blue-300"
+    >
+      <summary appUI="nav-item" class="list-none [&::-webkit-details-marker]:hidden">
+        <svg
+          data-slot="icon"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+        >
+          <path d="M4 6h16M4 12h16M4 18h16m-11-15v6m6 0v6m-6 0v6" />
+        </svg>
+
+        <span class="min-w-0 flex-1" i18n="@@shellSettings">Settings</span>
+
+        <svg
+          class="size-4 shrink-0 group-open/settings:rotate-180"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+
+      <div class="ms-3 border-s border-zinc-200 ps-2 dark:border-zinc-700">
+        <a
+          appUI="nav-item"
+          routerLink="/settings/privacy"
+          routerLinkActive="active"
+          ariaCurrentWhenActive="page"
+          (click)="closeAccount(desktop)"
+        >
+          <span i18n="@@settingsPrivacyTitle">Privacy</span>
+        </a>
       </div>
     </details>
   </nav>

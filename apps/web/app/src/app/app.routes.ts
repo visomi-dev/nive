@@ -1,7 +1,14 @@
 import { inject } from '@angular/core';
 import { Router, type Routes } from '@angular/router';
 
-import { anonymousGuard, enrollmentGuard, entryGuard, fullGuard, unverifiedGuard } from './auth/session/navigation';
+import {
+  adminGuard,
+  anonymousGuard,
+  enrollmentGuard,
+  entryGuard,
+  fullGuard,
+  unverifiedGuard,
+} from './auth/session/navigation';
 
 export const appRoutes: Routes = [
   {
@@ -128,6 +135,15 @@ export const appRoutes: Routes = [
         path: 'welcome/agent',
         data: { personalVault: true },
         loadComponent: () => import('./onboarding/agent/agent-setup').then((m) => m.AgentSetupPage),
+      },
+      {
+        path: 'admin/observability',
+        canMatch: [adminGuard],
+        loadComponent: () => import('./observability/dashboard/dashboard').then((m) => m.ObservabilityDashboard),
+      },
+      {
+        path: 'settings/privacy',
+        loadComponent: () => import('./observability/privacy-settings/privacy-settings').then((m) => m.PrivacySettings),
       },
       { path: 'account', loadComponent: () => import('./auth/email/account/account').then((m) => m.Account) },
       {

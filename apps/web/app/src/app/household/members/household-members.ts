@@ -20,6 +20,7 @@ import {
 import { VaultError, deviceProofSchema, type DeviceProof } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
 
+import { activityFailure, BrowserTelemetry } from '../../observability/browser-telemetry';
 import { Session } from '../../auth/session/session';
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
@@ -44,6 +45,7 @@ const roleLabel: Record<HouseholdRole, () => string> = {
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly api = inject(HouseholdApi);
   private readonly session = inject(Session);
   private readonly profile = inject(VaultProfile);
@@ -51,6 +53,7 @@ export class HouseholdMembers {
   private readonly view = inject(DOCUMENT).defaultView;
 
   private readonly lifetime = new AbortController();
+
   private readonly cancel = inject(DestroyRef).onDestroy(() => this.lifetime.abort());
 
   private readonly focus = stateSignal<'heading' | 'confirmation' | 'review' | 'copy' | null>(null);
@@ -59,6 +62,8 @@ export class HouseholdMembers {
   private readonly reviewHeading = viewChild<ElementRef<HTMLElement>>('reviewHeading');
   private readonly copyButton = viewChild<ElementRef<HTMLElement>>('copyButton');
   private readonly passkey = new ExamplePairingPasskey(this.view!);
+
+  private invitationOpened = false;
 
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly roster = inject(HouseholdDirectoryState);
@@ -107,6 +112,15 @@ export class HouseholdMembers {
     return member.label ?? this.ownerLabel();
   }
 
+  protected openInvitation(): void {
+    if (this.invitationOpened) {
+      return;
+    }
+
+    this.invitationOpened = true;
+    this.telemetry?.featureOpened('household_invitation');
+  }
+
   protected async invite(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
     const data = new FormData(form);
@@ -126,7 +140,7 @@ export class HouseholdMembers {
       form.reset();
 
       await this.roster.refresh();
-    });
+    }, 'create');
   }
 
   protected async copy(): Promise<void> {
@@ -239,7 +253,7 @@ export class HouseholdMembers {
         this.closeReview();
 
         await this.roster.refresh();
-      });
+      }, 'approve');
     } finally {
       pin?.fill(0);
     }
@@ -334,10 +348,12 @@ export class HouseholdMembers {
     );
   }
 
-  private async run(work: () => Promise<void>): Promise<void> {
+  private async run(work: () => Promise<void>, phase?: 'create' | 'approve'): Promise<void> {
     if (this.busy()) {
       return;
     }
+
+    const timing = phase && this.telemetry?.productPhase('household_invitation', phase);
 
     this.busy.set(true);
     this.error.set('');
@@ -345,7 +361,11 @@ export class HouseholdMembers {
 
     try {
       await work();
+
+      timing?.('success', phase === 'create');
     } catch (error) {
+      timing?.(activityFailure(error, this.lifetime.signal));
+
       if (!this.lifetime.signal.aborted) {
         this.error.set(vaultWorkspaceNotice(error, true, false, this.workspace.unlockMethod() ?? undefined));
       }

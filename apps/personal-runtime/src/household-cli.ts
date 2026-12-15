@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { formatMoney, localCalendarDate, safeTerminalText } from '@nive/finance';
 import type { z } from 'zod';
 
+import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import { financeInput, householdFailure, InvalidFinanceInput } from './finance-errors';
 import {
   householdBatch,
@@ -14,6 +15,8 @@ import {
 import { requireTerminal, reviewLinesInTerminal, terminalQuestion } from './terminal';
 import { readPlan } from './vault-cli';
 import { callVault, type HouseholdCommand } from './vault-socket';
+
+import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
 const expenseFields = ['id', 'payer', 'amount-minor', 'date', 'description'];
 const contributionFields = ['id', 'member', 'amount-minor', 'date', 'note'];
@@ -203,7 +206,12 @@ function formatResult(result: z.infer<typeof householdReply> | { status: string 
   ].join('\n');
 }
 
-export async function runHouseholdLedgerCommand(args: string[], directory: string, signal: AbortSignal) {
+export async function runHouseholdLedgerCommand(
+  args: string[],
+  directory: string,
+  signal: AbortSignal,
+  finish?: (outcome: RuntimeOutcome) => void,
+) {
   try {
     const { json, command } = await parseHouseholdArgs(args);
     const output = json ? process.stderr : process.stdout;
@@ -226,9 +234,13 @@ export async function runHouseholdLedgerCommand(args: string[], directory: strin
 
     process.stdout.write(`${json ? JSON.stringify(result) : formatResult(result)}\n`);
 
+    finish?.(runtimeResultOutcome(result, signal));
+
     return 0;
   } catch (error) {
     const result = householdFailure(error);
+
+    finish?.(runtimeErrorOutcome(result.error, signal));
 
     if (args.includes('--json')) {
       process.stdout.write(`${JSON.stringify({ status: 'error', ...result })}\n`);

@@ -34,12 +34,33 @@ export { browserConsentKey, createBrowserConsent, type BrowserConsent } from './
 export { connectConsentNotice, consentConfirmationSeconds, type ConsentNoticeView } from './lib/consent-notice';
 export { browserPrivacyCopy } from './lib/privacy-copy';
 export { isBrowserActivity } from './lib/activity';
+export {
+  aggregateTraces,
+  gatewaySpans,
+  isAgentActivityKey,
+  isHouseholdOperationKey,
+  telemetryKinds,
+  traceOperations,
+  traceService,
+} from './lib/jaeger-traces';
+export type { ObservabilitySnapshot, TelemetryFailure, TelemetryKind } from './lib/jaeger-traces';
 export type {
   BrowserActivity,
   BrowserActivityTiming,
   BrowserFlow,
   BrowserOutcome,
   PrfOutputs,
+  ProductFlow,
+  ProductPhase,
   VaultPhase,
   VaultTemperature,
 } from './lib/activity';
+export {
+  maximumRuntimeDurationMs,
+  runtimeActivitySchema,
+  runtimeCommands,
+  runtimeOutcomes,
+  runtimeTelemetryPath,
+  runtimeTools,
+} from './lib/runtime-activity';
+export type { RuntimeActivity, RuntimeOutcome } from './lib/runtime-activity';

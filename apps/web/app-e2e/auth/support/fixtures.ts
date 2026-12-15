@@ -87,6 +87,21 @@ async function isolatedPool(): Promise<Pool> {
   return new Pool({ connectionString: url.toString() });
 }
 
+export async function setAccountRole(email: string, role: 'user' | 'admin'): Promise<void> {
+  const pool = await isolatedPool();
+
+  try {
+    const result = await pool.query(
+      'UPDATE auth_users SET role = $1 WHERE email = $2 AND email_verified_at IS NOT NULL',
+      [role, email],
+    );
+
+    expect(result.rowCount).toBe(1);
+  } finally {
+    await pool.end();
+  }
+}
+
 export async function expireVaultPairing(requestId: string): Promise<void> {
   const pool = await isolatedPool();
 

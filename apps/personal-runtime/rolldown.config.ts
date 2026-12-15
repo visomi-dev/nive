@@ -1,7 +1,12 @@
 import { defineConfig } from 'rolldown';
 
 export default defineConfig({
-  input: { main: 'src/main.ts', cli: 'src/cli.ts', agent: 'src/agent.ts' },
+  input: {
+    main: 'src/main.ts',
+    cli: 'src/cli.ts',
+    agent: 'src/agent.ts',
+    'telemetry-sender': 'src/telemetry-sender.ts',
+  },
   platform: 'node',
   tsconfig: 'tsconfig.app.json',
   external: /^(?:@modelcontextprotocol\/sdk\/|zod$|socket\.io-client$|@serenity-kit\/opaque$|hash-wasm$)/,

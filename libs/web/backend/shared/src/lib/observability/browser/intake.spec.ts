@@ -223,7 +223,7 @@ describe('private browser error intake', () => {
     expect(invalidOrigin.status).toBe(403);
   });
 
-  it('bounds performance intake without spending the error/configuration budget', async () => {
+  it('bounds performance intake without spending the error budget', async () => {
     const f = await fixture();
     const body = { application: 'web-site', screen: 'home', measurements: [{ name: 'lcp', value: 120 }] };
 
@@ -352,23 +352,13 @@ describe('private browser error intake', () => {
     expect(f.lines.join('')).not.toContain(marker);
   });
 
-  it('bounds payloads, disables compression, expires tokens, and resets its global request budget', async () => {
+  it('bounds payloads, disables compression, and expires tokens', async () => {
     const f = await fixture();
     const oversized = await f.send({ ...report, private: marker.repeat(200) });
     const compressed = await f.send('{}', { 'content-encoding': 'gzip' });
 
     expect(oversized.status).toBe(400);
     expect(compressed.status).toBe(400);
-    for (let i = 0; i < 118; i++) {
-      await fetch(`${f.url}/telemetry/config`);
-    }
-    const limited = await f.send();
-
-    expect(limited.status).toBe(429);
-    f.advance(60000);
-    const reset = await f.send();
-
-    expect(reset.status).toBe(202);
     f.advance(300000);
     const expired = await f.send();
 
@@ -376,6 +366,52 @@ describe('private browser error intake', () => {
     const refreshed = await fetch(`${f.url}/telemetry/config`);
 
     expect(refreshed.status).toBe(200);
+  });
+
+  it('resets configuration and error budgets independently', async () => {
+    const f = await fixture();
+    const configuration = () => fetch(`${f.url}/telemetry/config`);
+    const unknown = await fetch(`${f.url}/telemetry/unknown`);
+
+    expect(unknown.status).toBe(404);
+
+    // The fixture already used one configuration request to obtain its report token.
+    for (let count = 1; count < 120; count++) {
+      const response = await configuration();
+
+      expect(response.status).toBe(200);
+
+      await response.body?.cancel();
+    }
+
+    const limitedConfiguration = await configuration();
+
+    expect(limitedConfiguration.status).toBe(429);
+    f.advance(1_000);
+
+    for (let count = 0; count < 120; count++) {
+      const response = await f.send();
+
+      expect(response.status).toBe(202);
+
+      await response.body?.cancel();
+    }
+
+    const limitedError = await f.send();
+
+    expect(limitedError.status).toBe(429);
+    f.advance(59_000);
+
+    const freshConfiguration = await configuration();
+    const stillLimitedError = await f.send();
+
+    expect(freshConfiguration.status).toBe(200);
+    expect(stillLimitedError.status).toBe(429);
+    f.advance(1_000);
+
+    const freshError = await f.send();
+
+    expect(freshError.status).toBe(202);
   });
 
   it('supports the real clock and ignores signed tokens without a correlation context', async () => {
@@ -404,7 +440,10 @@ it('accepts only the activity allowlist and creates independent spans', async ()
     prfOutputs: 'none',
   };
 
-  for (const body of [flow, phase, { kind: 'session_lost' }]) {
+  const productFlow = { kind: 'product_flow', flow: 'import', phase: 'read_file', outcome: 'error', durationMs: 5 };
+  const usage = { kind: 'product_usage', feature: 'goals', event: 'finished' };
+
+  for (const body of [flow, phase, { kind: 'session_lost' }, productFlow, usage]) {
     const response = await f.send(body, {}, '/activity');
 
     expect(response.status).toBe(202);
@@ -419,6 +458,10 @@ it('accepts only the activity allowlist and creates independent spans', async ()
     { ...phase, prfOutputs: [1, 2] },
     { ...phase, phase: 'code_exchange' },
     { ...flow, email: marker, rawError: marker },
+    { ...productFlow, fileName: marker, merchant: marker, amount: marker, url: marker, rawError: marker },
+    { ...productFlow, phase: 'join' },
+    { ...usage, category: marker, userId: marker, householdId: marker },
+    { ...usage, feature: marker },
     { kind: 'session_lost', sessionId: marker },
   ]) {
     const response = await f.send(body, {}, '/activity');
@@ -443,6 +486,8 @@ it('accepts only the activity allowlist and creates independent spans', async ()
       },
     ],
     ['auth.session.lost', {}],
+    ['frontend.product.flow', { flow: 'import', phase: 'read_file', outcome: 'error', duration_ms: 5 }],
+    ['frontend.product.usage', { feature: 'goals', event: 'finished' }],
   ]);
   expect(spans.every((span) => !span.parentSpanContext && !span.events.length && !span.links.length)).toBe(true);
   expect(f.lines.join('')).not.toContain(marker);

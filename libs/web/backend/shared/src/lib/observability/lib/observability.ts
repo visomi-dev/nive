@@ -30,6 +30,8 @@ import { isHttpOperation } from './http-operations';
 import { browserPerformanceMetrics, isBrowserActivity } from '@visomi-stack/web-shared-observability';
 import type {
   BrowserActivity,
+  RuntimeActivity,
+  RuntimeOutcome,
   BrowserErrorReport,
   BrowserPerformanceMetric,
   BrowserPerformanceReport,
@@ -158,6 +160,7 @@ class ObservabilityRuntime implements Observability {
     this.frontendError = this.frontendError.bind(this);
     this.frontendPerformance = this.frontendPerformance.bind(this);
     this.frontendActivity = this.frontendActivity.bind(this);
+    this.runtimeActivity = this.runtimeActivity.bind(this);
     this.shutdown = this.shutdown.bind(this);
   }
 
@@ -243,6 +246,37 @@ class ObservabilityRuntime implements Observability {
         return;
       }
 
+      if (report.kind === 'product_usage') {
+        this.tracer
+          .startSpan(
+            'frontend.product.usage',
+            { attributes: { feature: report.feature, event: report.event } },
+            ROOT_CONTEXT,
+          )
+          .end();
+
+        return;
+      }
+
+      if (report.kind === 'product_flow') {
+        const span = this.tracer.startSpan(
+          'frontend.product.flow',
+          {
+            attributes: {
+              flow: report.flow,
+              phase: report.phase,
+              outcome: report.outcome,
+              duration_ms: report.durationMs,
+            },
+          },
+          ROOT_CONTEXT,
+        );
+
+        this.finishActivity(span, report.outcome);
+
+        return;
+      }
+
       const span = this.tracer.startSpan(
         report.kind === 'flow' ? 'frontend.flow' : 'frontend.vault.phase',
         {
@@ -261,11 +295,23 @@ class ObservabilityRuntime implements Observability {
         ROOT_CONTEXT,
       );
 
-      if (report.outcome !== 'cancelled') {
-        span.setStatus({ code: report.outcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
-      }
+      this.finishActivity(span, report.outcome);
+    });
+  }
 
-      span.end();
+  runtimeActivity({ name, outcome, durationMs }: RuntimeActivity): void {
+    if (this.stopped) {
+      return;
+    }
+
+    isolate(() => {
+      const span = this.tracer.startSpan(
+        'agent.runtime',
+        { attributes: { name, outcome, duration_ms: durationMs } },
+        ROOT_CONTEXT,
+      );
+
+      this.finishActivity(span, outcome);
     });
   }
 
@@ -355,6 +401,14 @@ class ObservabilityRuntime implements Observability {
     return this.shutdownPromise;
   }
 
+  private finishActivity(span: Span, outcome: RuntimeOutcome): void {
+    if (outcome !== 'cancelled') {
+      span.setStatus({ code: outcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
+    }
+
+    span.end();
+  }
+
   private begin(operation: Operation, parent = ROOT_CONTEXT, requestId: string = randomUUID()) {
     let span: Span | undefined;
 
@@ -432,6 +486,7 @@ class ObservabilityRuntime implements Observability {
 
 export type Observability = {
   frontendActivity: (report: BrowserActivity) => void;
+  runtimeActivity: (report: RuntimeActivity) => void;
   frontendPerformance: (report: BrowserPerformanceReport) => void;
   frontendError: (report: Omit<BrowserErrorReport, 'correlation'> & { release: string }, parent?: Correlation) => void;
   event: (name: RuntimeEvent, code?: ErrorCode) => void;

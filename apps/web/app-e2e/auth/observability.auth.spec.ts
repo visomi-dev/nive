@@ -1,0 +1,200 @@
+import {
+  syntheticFailureTraceId,
+  syntheticHouseholdFailureTraceId,
+  syntheticTraceMarker,
+} from '@visomi-stack/dev-testing';
+
+import { expect, observeBrowserActivities, setAccountRole, signup, test } from './support/fixtures';
+
+const api = '/api/admin/observability';
+const pagePath = '/app/en/admin/observability';
+const area = { tag: '@observability' };
+
+test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page, request }, info) => {
+  const intake = await request.post('/api/telemetry/runtime', {
+    data: { name: 'accounts list', outcome: 'success', durationMs: 32 },
+  });
+
+  expect(intake.status()).toBe(202);
+  expect(intake.headers()['cache-control']).toBe('no-store');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  const email = await signup(page);
+
+  await setAccountRole(email, 'admin');
+
+  await page.reload();
+
+  await page.getByRole('link', { name: 'Observability', exact: true }).click();
+
+  await expect(page).toHaveURL(pagePath);
+
+  await expect(page.getByRole('heading', { name: 'Observability', exact: true })).toBeVisible();
+
+  const operation = page.getByRole('row', { name: /observability\.example/ });
+
+  await expect(operation.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(operation.getByRole('cell', { name: '20', exact: true })).toBeVisible();
+
+  await expect(operation.getByRole('cell', { name: '100', exact: true })).toBeVisible();
+
+  await expect(page.getByRole('row', { name: /telemetry_example/ })).toBeVisible();
+
+  const failures = page.getByRole('region', { name: 'Recent failures' });
+
+  await expect(failures).toContainText('observability.example');
+
+  await expect(failures).not.toContainText(syntheticFailureTraceId);
+
+  const household = page.getByRole('region', { name: 'Household operations', exact: true });
+  const invite = household.getByRole('row', { name: /household\.invite\.create/ });
+
+  await expect(invite.getByRole('cell', { name: '2', exact: true })).toBeVisible();
+
+  await expect(invite.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(invite.getByRole('cell', { name: '20', exact: true })).toBeVisible();
+
+  await expect(invite.getByRole('cell', { name: '100', exact: true })).toBeVisible();
+
+  const householdFailures = household.getByRole('region', { name: 'Recent household failures' });
+
+  await expect(householdFailures).toContainText('household.invite.create');
+
+  await expect(householdFailures).toContainText('Rejected');
+
+  await expect(household).not.toContainText(syntheticHouseholdFailureTraceId);
+
+  await expect(failures).not.toContainText('household.invite.create');
+
+  const product = page.getByRole('region', { name: 'Nive browser flows', exact: true });
+  const goal = product.getByRole('row', { name: /onboarding\.goal/ });
+
+  await expect(goal.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(goal.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
+
+  await expect(product.getByRole('region', { name: 'Recent Nive browser flow failures' })).toContainText(
+    'onboarding.goal',
+  );
+
+  const usage = page.getByRole('region', { name: 'Product usage', exact: true });
+
+  for (const event of ['opened', 'finished']) {
+    await expect(usage.getByRole('row', { name: new RegExp(`onboarding\\.${event}`) })).toContainText('1');
+  }
+
+  const agent = page.getByRole('region', { name: 'Agent', exact: true });
+  const command = agent.getByRole('row', { name: /accounts list/ });
+
+  await expect(command.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(command.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
+
+  await expect(agent.getByRole('region', { name: 'Recent agent failures' })).toContainText('accounts list');
+
+  await expect(agent).not.toContainText('6'.repeat(32));
+
+  await expect(page.locator('main')).not.toContainText('2'.repeat(32));
+
+  await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  await product.evaluate((section) => section.scrollIntoView({ block: 'start' }));
+
+  await usage.scrollIntoViewIfNeeded();
+
+  await expect(usage).toBeInViewport();
+
+  await page.screenshot({ path: info.outputPath('observability-product.png'), animations: 'disabled' });
+
+  const attempts: string[] = [];
+
+  page.on('request', (outgoing) => {
+    if (outgoing.url().includes('/telemetry/activity')) {
+      attempts.push(outgoing.url());
+    }
+  });
+
+  await page.getByRole('button', { name: 'Run example', exact: true }).click();
+
+  await expect(page.getByText('Example completed.', { exact: true })).toBeVisible();
+
+  expect(attempts).toEqual([]);
+
+  const activities = await observeBrowserActivities(page);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+
+  const rendered = await page.goto('/app/es/admin/observability');
+
+  expect(rendered?.headers()['cache-control']).toBe('private, no-store');
+
+  await expect(page.getByRole('heading', { name: 'Observabilidad', exact: true })).toBeVisible();
+
+  await expect(page.locator('app-root')).toHaveClass(/\bdark\b/);
+
+  await expect(page.getByRole('table', { name: 'Operaciones y flujos' })).toBeVisible();
+
+  const householdTable = page.getByRole('table', { name: 'Operaciones del hogar' });
+
+  await expect(householdTable).toBeVisible();
+
+  await expect(householdTable.getByRole('columnheader', { name: 'Tasa de fallas' })).toBeAttached();
+
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+
+  expect(width).toBe(390);
+
+  await page.getByRole('button', { name: 'Ejecutar ejemplo', exact: true }).click();
+
+  await expect
+    .poll(() => activities)
+    .toEqual([{ kind: 'flow', flow: 'telemetry_example', outcome: 'success', durationMs: expect.any(Number) }]);
+
+  await page.getByRole('button', { name: 'Menú', exact: true }).click();
+
+  await expect(
+    page.locator('#mobile-navigation').getByRole('link', { name: 'Observabilidad', exact: true }),
+  ).toBeVisible();
+});
+
+test('hides the route from regular users and denies access after revocation', area, async ({ page }) => {
+  const email = await signup(page);
+
+  await expect(page.getByRole('link', { name: 'Observability', exact: true })).toHaveCount(0);
+
+  const denied = await page.request.get(api);
+
+  expect(denied.status()).toBe(403);
+  expect(denied.headers()['cache-control']).toBe('private, no-store');
+  const rendered = await page.goto(pagePath);
+
+  expect(rendered?.status()).toBe(404);
+  expect(rendered?.headers()['cache-control']).toBe('private, no-store');
+
+  await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toBeVisible();
+
+  await setAccountRole(email, 'admin');
+
+  await page.reload();
+
+  await expect(page.getByRole('heading', { name: 'Recent failures', exact: true })).toBeVisible();
+
+  await setAccountRole(email, 'user');
+
+  await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+
+  await expect(
+    page.getByText('Access to observability is restricted to administrators.', { exact: true }),
+  ).toBeVisible();
+
+  await expect(page.getByRole('heading', { name: 'Recent failures', exact: true })).toHaveCount(0);
+
+  await expect(page.getByRole('link', { name: 'Observability', exact: true })).toHaveCount(0);
+});

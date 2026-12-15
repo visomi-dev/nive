@@ -60,6 +60,7 @@ export const syntheticHybridPolicy = parseProductPolicy({
       readers: 'client-keys-only',
       keyScope: 'resource',
       recovery: 'none',
+      objectBackedRecovery: 'user-held-recovery-key',
       authorization: {
         identity: 'verified-cloud-session',
         default: 'deny',

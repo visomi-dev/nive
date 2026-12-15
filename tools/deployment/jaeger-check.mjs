@@ -310,6 +310,27 @@ try {
   assert.match(report, /signal auth.session.lost \| 1/);
   assert.match(report, /operation auth.session.read \| 1 \| 100.0%/);
   assert.ok(!report.includes(marker));
+  execFileSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      '--input-type=module',
+      '-e',
+      `
+      import assert from 'node:assert/strict';
+      import { createObservabilityQuery } from './apps/web/api/src/observability/jaeger.ts';
+      const snapshot = await createObservabilityQuery(process.env)();
+      assert.equal(snapshot.state, 'ready');
+      assert.ok(snapshot.groups.some(group => group.key === 'operation auth.session.read'));
+      assert.ok(snapshot.failures.every(failure => !Object.hasOwn(failure, 'traceId')));
+      `,
+    ],
+    {
+      cwd: root,
+      env: { TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), JAEGER_QUERY_URL: query },
+    },
+  );
   assert.deepEqual([...verifiedApplications].sort(), ['web-app', 'web-site']);
   assert.deepEqual([...performanceApplications].sort(), ['web-app', 'web-site']);
   assert.ok(logs.some((log) => log.event === 'job.execute' && log.outcome === 'job_failed'));

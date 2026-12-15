@@ -74,6 +74,7 @@ describe('E2E selection', () => {
   test.each([
     'apps/web/app/src/app/db/example-membership.ts',
     'apps/web/api/src/db/membership.ts',
+    'libs/backend/db/src/lib/policy-hash.ts',
     'libs/web/frontend/db/src/lib/crypto/cipher.ts',
     'libs/web/frontend/db/src/storage.ts',
   ])('selects vault consumers using %s', (file) => {
@@ -131,6 +132,13 @@ describe('E2E selection', () => {
       ['none'],
       [site],
     ]);
+  });
+
+  test.each(['privacy', 'terms'])('maps the localized %s page to consent coverage', (page) => {
+    const plan = planSelection([`apps/web/site/src/pages/[locale]/${page}/index.astro`]);
+
+    expect(plan.full).toBe(false);
+    expect([...plan.tags]).toEqual(['@consent']);
   });
 
   test.each([

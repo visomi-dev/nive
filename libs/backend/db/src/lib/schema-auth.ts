@@ -22,6 +22,9 @@ export const users = pgTable(
     emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     passwordHash: text('password_hash'),
     authVersion: integer('auth_version').notNull().default(1),
+    role: text('role', { enum: ['user', 'admin'] })
+      .notNull()
+      .default('user'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -30,6 +33,7 @@ export const users = pgTable(
       .where(sql`${t.emailVerifiedAt} IS NOT NULL`),
     index('auth_users_email_idx').on(t.email),
     check('auth_users_version_check', sql`${t.authVersion} > 0`),
+    check('auth_users_role_check', sql`${t.role} IN ('user', 'admin')`),
     check('auth_users_email_check', sql`${t.emailVerifiedAt} IS NULL OR ${t.email} IS NOT NULL`),
   ],
 );

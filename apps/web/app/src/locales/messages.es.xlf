@@ -1090,6 +1090,10 @@
         <source>You’ve reached a storage or encryption limit.</source>
         <target>Alcanzaste un límite de almacenamiento o cifrado.</target>
       </trans-unit>
+      <trans-unit id="vaultPolicyMigrationRequired" datatype="html">
+        <source>This vault uses an older policy. Return to Your vaults. Keep any encrypted copies and recovery files from this vault.</source>
+        <target>Esta bóveda usa una política anterior. Regresa a Tus bóvedas. Conserva las copias cifradas y los archivos de recuperación de esta bóveda.</target>
+      </trans-unit>
       <trans-unit id="vaultDraftAuthorizationLost" datatype="html">
         <source>This device can no longer sync this vault. Your draft is still stored here and locked.</source>
         <target>Este dispositivo ya no puede sincronizar esta bóveda. Tu borrador sigue guardado aquí y está bloqueado.</target>
@@ -4801,6 +4805,206 @@
       <trans-unit id="personalDebtPlanSaved" datatype="html">
         <source>Payment plan approved.</source>
         <target>Plan de pago aprobado.</target>
+      </trans-unit>
+      <trans-unit id="observabilityTitle" datatype="html">
+        <source>Observability</source>
+        <target>Observabilidad</target>
+      </trans-unit>
+      <trans-unit id="observabilityWindow" datatype="html">
+        <source>Stored traces from the last 24 hours. Counts and rates reflect the traces returned by Jaeger.</source>
+        <target>Trazas almacenadas en las últimas 24 horas. Los conteos y las tasas corresponden a las trazas devueltas por Jaeger.</target>
+      </trans-unit>
+      <trans-unit id="observabilityRefresh" datatype="html">
+        <source>Refresh</source>
+        <target>Actualizar</target>
+      </trans-unit>
+      <trans-unit id="observabilityDisabled" datatype="html">
+        <source>Jaeger querying is disabled.</source>
+        <target>Las consultas a Jaeger están desactivadas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityQueryError" datatype="html">
+        <source>The Jaeger query failed. Refresh to try again.</source>
+        <target>La consulta a Jaeger falló. Actualiza para volver a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityDenied" datatype="html">
+        <source>Access to observability is restricted to administrators.</source>
+        <target>El acceso a observabilidad está restringido a administradores.</target>
+      </trans-unit>
+      <trans-unit id="observabilityLimited" datatype="html">
+        <source>The query reached its search limit. The measurements may cover only part of the window.</source>
+        <target>La consulta alcanzó el límite de búsqueda. Las mediciones pueden cubrir solo parte del periodo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityEmpty" datatype="html">
+        <source>No matching traces in the last 24 hours.</source>
+        <target>No hay trazas que coincidan en las últimas 24 horas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityHousehold" datatype="html">
+        <source>Household operations</source>
+        <target>Operaciones del hogar</target>
+      </trans-unit>
+      <trans-unit id="observabilityHouseholdFailures" datatype="html">
+        <source>Recent household failures</source>
+        <target>Fallas recientes del hogar</target>
+      </trans-unit>
+      <trans-unit id="observabilityHouseholdEmpty" datatype="html">
+        <source>No household operations in the returned traces.</source>
+        <target>No hay operaciones del hogar en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilitySummary" datatype="html">
+        <source>Operations and flows</source>
+        <target>Operaciones y flujos</target>
+      </trans-unit>
+      <trans-unit id="observabilityActivity" datatype="html">
+        <source>Activity</source>
+        <target>Actividad</target>
+      </trans-unit>
+      <trans-unit id="observabilityCount" datatype="html">
+        <source>Count</source>
+        <target>Conteo</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureRate" datatype="html">
+        <source>Failure rate</source>
+        <target>Tasa de fallas</target>
+      </trans-unit>
+      <trans-unit id="observabilityCancelled" datatype="html">
+        <source>Cancelled</source>
+        <target>Cancelaciones</target>
+      </trans-unit>
+      <trans-unit id="observabilityP50" datatype="html">
+        <source>p50 (ms)</source>
+        <target>p50 (ms)</target>
+      </trans-unit>
+      <trans-unit id="observabilityP95" datatype="html">
+        <source>p95 (ms)</source>
+        <target>p95 (ms)</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailures" datatype="html">
+        <source>Recent failures</source>
+        <target>Fallas recientes</target>
+      </trans-unit>
+      <trans-unit id="observabilityNoFailures" datatype="html">
+        <source>No failures in the returned traces.</source>
+        <target>No hay fallas en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityLoading" datatype="html">
+        <source>Loading telemetry…</source>
+        <target>Cargando telemetría…</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleTitle" datatype="html">
+        <source>Telemetry example</source>
+        <target>Ejemplo de telemetría</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleDescription" datatype="html">
+        <source>Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled.</source>
+        <target>Ejecuta una operación sintética en el servidor. El navegador envía su propia medición solo si el diagnóstico automático está activado.</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleRun" datatype="html">
+        <source>Run example</source>
+        <target>Ejecutar ejemplo</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleRunning" datatype="html">
+        <source>Running example…</source>
+        <target>Ejecutando el ejemplo…</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleDone" datatype="html">
+        <source>Example completed.</source>
+        <target>El ejemplo se completó.</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleError" datatype="html">
+        <source>The example could not complete.</source>
+        <target>No se pudo completar el ejemplo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityOperation" datatype="html">
+        <source>Operation</source>
+        <target>Operación</target>
+      </trans-unit>
+      <trans-unit id="observabilityFlow" datatype="html">
+        <source>Browser flow</source>
+        <target>Flujo del navegador</target>
+      </trans-unit>
+      <trans-unit id="observabilityPhase" datatype="html">
+        <source>Vault phase</source>
+        <target>Fase de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="observabilitySignal" datatype="html">
+        <source>Signal</source>
+        <target>Señal</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailed" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+      </trans-unit>
+      <trans-unit id="observabilityRejected" datatype="html">
+        <source>Rejected</source>
+        <target>Rechazo</target>
+      </trans-unit>
+      <trans-unit id="shellSettings" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
+      </trans-unit>
+      <trans-unit id="settingsPrivacyTitle" datatype="html">
+        <source>Privacy</source>
+        <target>Privacidad</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsageEvent" datatype="html">
+        <source>Feature event</source>
+        <target>Evento de la función</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsageEmpty" datatype="html">
+        <source>No product usage in the returned traces.</source>
+        <target>No hay datos de uso del producto en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductFlows" datatype="html">
+        <source>Nive browser flows</source>
+        <target>Flujos de Nive en el navegador</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductFailures" datatype="html">
+        <source>Recent Nive browser flow failures</source>
+        <target>Fallas recientes de los flujos de Nive en el navegador</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductEmpty" datatype="html">
+        <source>No Nive browser flows in the returned traces.</source>
+        <target>No hay flujos de Nive en el navegador en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityProductPhase" datatype="html">
+        <source>Nive flow phase</source>
+        <target>Fase del flujo de Nive</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsage" datatype="html">
+        <source>Product usage</source>
+        <target>Uso del producto</target>
+      </trans-unit>
+      <trans-unit id="settingsPrivacyDescription" datatype="html">
+        <source> This choice applies to this browser. It is independent of your Nive account. </source>
+        <target>Esta decisión se aplica a este navegador. Es independiente de tu cuenta de Nive.</target>
+      </trans-unit>
+      <trans-unit id="settingsTelemetrySwitch" datatype="html">
+        <source>Share browser diagnostics and usage</source>
+        <target>Compartir diagnóstico y uso del navegador</target>
+      </trans-unit>
+      <trans-unit id="settingsTelemetryDescription" datatype="html">
+        <source> This also shares visit counts. Global Privacy Control and Do Not Track override this setting. </source>
+        <target>Esto también comparte los conteos de visitas. El Control Global de Privacidad y No rastrear tienen prioridad sobre esta configuración.</target>
+      </trans-unit>
+      <trans-unit id="settingsPrivacyPolicy" datatype="html">
+        <source> Privacy Policy </source>
+        <target>Política de Privacidad</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgent" datatype="html">
+        <source>Agent</source>
+        <target>Agente</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgentFailures" datatype="html">
+        <source>Recent agent failures</source>
+        <target>Fallas recientes del agente</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgentEmpty" datatype="html">
+        <source>No runtime or MCP activity in the returned traces.</source>
+        <target>No hay actividad del runtime ni de MCP en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgentActivity" datatype="html">
+        <source>Runtime or MCP activity</source>
+        <target>Actividad del runtime o de MCP</target>
       </trans-unit>
     </body>
   </file>

@@ -10,6 +10,7 @@ import { gunzipSync } from 'node:zlib';
 
 import { workspaceRoot } from '@nx/devkit';
 import { SMTPServer } from 'smtp-server';
+import { syntheticJaegerTrace } from '@visomi-stack/dev-testing';
 import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { testPostgres } from '@visomi-stack/dev-testing/postgres';
 import { testBackupS3 } from '@visomi-stack/dev-testing/s3';
@@ -179,6 +180,32 @@ async function serve(): Promise<void> {
     };
 
     otlp = createServer((request, response) => {
+      const query = new URL(request.url!, 'http://127.0.0.1');
+
+      if (query.pathname === '/api/v3/traces') {
+        const operation = query.searchParams.get('query.operationName');
+
+        if (
+          operation === 'http.request' ||
+          operation === 'frontend.flow' ||
+          operation === 'frontend.product.flow' ||
+          operation === 'frontend.product.usage' ||
+          operation === 'agent.runtime'
+        ) {
+          const traces = [syntheticJaegerTrace(operation)];
+
+          if (operation === 'http.request') {
+            traces.push(syntheticJaegerTrace(operation, undefined, 'household.invite.create'));
+          }
+
+          response.end(traces.map((trace) => JSON.stringify(trace)).join('\n'));
+        } else {
+          response.writeHead(404).end(JSON.stringify({ error: { message: 'No traces found' } }));
+        }
+
+        return;
+      }
+
       receiveTrace(request, response).catch(() => response.destroy());
     });
 
@@ -236,6 +263,9 @@ async function serve(): Promise<void> {
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '',
         OTEL_EXPORTER_OTLP_TRACES_HEADERS: '',
         OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: '',
+        JAEGER_QUERY_URL: `http://127.0.0.1:${otlpPort}`,
+        JAEGER_QUERY_USERNAME: '',
+        JAEGER_QUERY_PASSWORD: '',
       },
     });
     const captureFailed = () => {

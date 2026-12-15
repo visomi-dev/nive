@@ -2,30 +2,45 @@
 import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 import SiteLayout from '../../../layouts/site.astro';
 import ConsentNotice from '../../../components/site/consent-notice.astro';
+import Code from '../../../components/code.astro';
 import Container from '../../../components/container.astro';
 import Heading from '../../../components/heading.astro';
 import Text from '../../../components/text.astro';
+import { privacyPageCopy } from '../../../content/privacy';
 import type { SiteLocale } from '../../../content/site';
 
 const locale: SiteLocale = Astro.params.locale === 'es' ? 'es' : 'en';
 const copy = browserPrivacyCopy[locale];
+const privacy = privacyPageCopy[locale];
+const groups = [
+  { id: 'server-telemetry', ...privacy.server },
+  { id: 'consented-telemetry', ...privacy.consent },
+  { id: 'excluded-telemetry', ...privacy.excluded },
+];
+const runtimeCommands = [
+  { command: 'nive telemetry enable', description: privacy.enable },
+  { command: 'nive telemetry disable', description: privacy.disable },
+  { command: 'nive telemetry status', description: privacy.status },
+];
 ---
 
-<SiteLayout locale={locale} page="privacy" title={copy.privacy} description={copy.invitation}>
+<SiteLayout locale={locale} page="privacy" title={privacy.title} description={privacy.description}>
   <Container width="md" gutter="compact" class="grid gap-8 py-12">
     <Heading as="h1" ui-size="title">
-      {copy.purpose}
+      {privacy.title}
     </Heading>
 
-    <section aria-labelledby="analytics-and-telemetry" class="space-y-3">
-      <Heading as="h2" id="analytics-and-telemetry">
-        {copy.privacy}
-      </Heading>
+    {groups.map(({ id, heading, paragraphs }) => (
+      <section aria-labelledby={id} class="space-y-3">
+        <Heading as="h2" id={id}>
+          {heading}
+        </Heading>
 
-      <Text>{copy.analytics}</Text>
-
-      <Text>{copy.telemetry}</Text>
-    </section>
+        {paragraphs.map((paragraph) => (
+          <Text>{paragraph}</Text>
+        ))}
+      </section>
+    ))}
 
     <section aria-labelledby="manual-reports" class="space-y-3">
       <Heading as="h2" id="manual-reports">
@@ -40,9 +55,25 @@ const copy = browserPrivacyCopy[locale];
         {copy.settingsHeading}
       </Heading>
 
+      <Text>{privacy.appSettings}</Text>
+
       <Text>{copy.revoke}</Text>
 
       <ConsentNotice locale={locale} settings />
+
+      <Text>{privacy.runtimeSettings}</Text>
+
+      <ul class="list-disc space-y-2 pl-5">
+        {runtimeCommands.map(({ command, description }) => (
+          <li>
+            <Code>{command}</Code> <Text as="span">{description}</Text>
+          </li>
+        ))}
+      </ul>
+
+      <Text>
+        <Code>DO_NOT_TRACK=1</Code> {privacy.doNotTrack}
+      </Text>
     </section>
   </Container>
 </SiteLayout>

@@ -37,7 +37,7 @@ for (const locale of ['en', 'es']) {
   }
 
   test(`public ${locale} pages render complete HTML through Express`, { tag: '@site-pages' }, async ({ request }) => {
-    for (const suffix of ['', 'help/', 'architecture/', 'docs/', 'foundations/', 'ui/']) {
+    for (const suffix of ['', 'help/', 'architecture/', 'docs/', 'foundations/', 'ui/', 'privacy/', 'terms/']) {
       const response = await request.get(`/${locale}/${suffix}`);
       const html = await response.text();
 
@@ -50,6 +50,34 @@ for (const locale of ['en', 'es']) {
       expect(html).not.toContain('astro-island');
       expect(html).not.toContain('ng-version');
       expect(response.headers()['content-security-policy']).not.toContain('unsafe-inline');
+    }
+  });
+
+  test(`the ${locale} footer links to both localized legal documents`, { tag: '@site-pages' }, async ({ page }) => {
+    await page.goto(`/${locale}/`);
+
+    const documents = [
+      { path: 'privacy', title: locale === 'es' ? 'Política de Privacidad' : 'Privacy Policy' },
+      { path: 'terms', title: locale === 'es' ? 'Términos y Condiciones' : 'Terms and Conditions' },
+    ];
+
+    for (const { path, title } of documents) {
+      const footer = page.getByRole('contentinfo');
+      const link = footer.getByRole('link', { name: title, exact: true });
+
+      await expect(link).toHaveAttribute('href', `/${locale}/${path}/`);
+
+      await link.click();
+
+      const main = page.getByRole('main');
+
+      await expect(main.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+
+      const sectionCount = await main.getByRole('heading', { level: 2 }).count();
+
+      expect(sectionCount).toBeGreaterThan(1);
+
+      await expect(main.getByRole('heading', { level: 3 })).toHaveCount(0);
     }
   });
 

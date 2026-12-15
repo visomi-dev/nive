@@ -7,6 +7,8 @@ import { accountOrigin, AccountClient, AccountHttpError, type AccountSession } f
 import { AccountCredentials } from './account-credential';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
+import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
+import { runTelemetryCommand } from './telemetry-consent';
 import { runHouseholdCommand, runVaultCommand } from './vault-cli';
 import { agentAvailable, callVault } from './vault-socket';
 
@@ -18,6 +20,7 @@ const usage = [
   'Unlock duration: whole minutes (1m–480m) or whole hours (1h–8h).',
   householdUsage,
   financeUsage,
+  'nive telemetry enable|disable|status',
 ].join('\n');
 
 async function accountEmail(given: string | undefined, cancel: AbortController): Promise<string> {
@@ -188,15 +191,39 @@ async function run(cancel: AbortController): Promise<number> {
 
   const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
 
-  if (financeCommands.has(args[0])) {
-    return runFinanceCommand(args, directory, cancel.signal);
+  if (args[0] === 'telemetry') {
+    return runTelemetryCommand(args.slice(1), directory);
   }
 
-  if (args[0] === 'household' && householdLedgerGroups.has(args[1])) {
-    return runHouseholdLedgerCommand(args.slice(1), directory, cancel.signal);
-  }
+  const finish = commandActivity(directory, args);
 
-  return runAccountOrVault(cancel, directory);
+  try {
+    if (financeCommands.has(args[0])) {
+      const code = await runFinanceCommand(args, directory, cancel.signal, finish);
+
+      return code;
+    }
+
+    if (args[0] === 'household' && householdLedgerGroups.has(args[1])) {
+      const code = await runHouseholdLedgerCommand(args.slice(1), directory, cancel.signal, finish);
+
+      return code;
+    }
+
+    const code = await runAccountOrVault(cancel, directory);
+
+    finish?.(cancel.signal.aborted ? 'cancelled' : commandExitOutcome(code));
+
+    return code;
+  } catch (error) {
+    finish?.(runtimeErrorOutcome(error, cancel.signal));
+
+    throw error;
+  }
+}
+
+function commandExitOutcome(code: number): 'success' | 'rejected' {
+  return code === 0 ? 'success' : 'rejected';
 }
 
 async function runAccountOrVault(cancel: AbortController, directory: string): Promise<number> {
@@ -317,6 +344,7 @@ const messages = new Map([
   ['invalid_origin', 'Set NIVE_WEB_ORIGIN to an HTTPS origin or a loopback HTTP origin.'],
   ['origin_mismatch', 'Set NIVE_WEB_ORIGIN to the origin used to sign in to this runtime.'],
   ['private_directory_required', 'The runtime directory must be owned by you with permissions 0700.'],
+  ['private_telemetry_required', 'The runtime telemetry preference must be a private file owned by you.'],
   ['private_credential_required', 'The runtime credential must be a regular file owned by you with permissions 0600.'],
 ]);
 

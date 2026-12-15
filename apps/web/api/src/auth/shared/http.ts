@@ -1,7 +1,7 @@
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 
-import { validPrincipal, type Principal } from './identity';
+import { isBrowserAdmin, validPrincipal, type Principal } from './identity';
 
 export function saveSession(request: Request): Promise<void> {
   return new Promise((resolve, reject) =>
@@ -14,7 +14,14 @@ export function sessionView(request: Request) {
 
   return {
     authenticated: request.isAuthenticated(),
-    user: user ? { id: user.id, email: user.email ?? null, emailVerified: user.emailVerified ?? false } : null,
+    user: user
+      ? {
+          id: user.id,
+          email: user.email ?? null,
+          emailVerified: user.emailVerified ?? false,
+          ...(isBrowserAdmin(user) ? { role: 'admin' as const } : {}),
+        }
+      : null,
     csrfToken: request.session.csrf,
     access: user?.level ?? 'anonymous',
     method: user?.method ?? null,

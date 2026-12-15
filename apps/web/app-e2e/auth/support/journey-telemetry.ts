@@ -12,7 +12,7 @@ import { frontendErrorAttributes, frontendPerformanceAttributes } from './browse
 import { decodeTraceExport } from './otlp';
 
 import { isHttpOperation } from '@visomi-stack/web-backend-shared';
-import { isBrowserActivity } from '@visomi-stack/web-shared-observability';
+import { isBrowserActivity, runtimeActivitySchema } from '@visomi-stack/web-shared-observability';
 
 const requestIdSchema = z.uuidv4();
 const traceId = z.string().regex(/^(?!0{32}$)[a-f\d]{32}$/);
@@ -95,6 +95,25 @@ const spanAttributes = {
         ...(temperature === undefined ? {} : { temperature }),
         ...(prf_outputs === undefined ? {} : { prfOutputs: prf_outputs }),
       }),
+    ),
+  'frontend.product.flow': z
+    .strictObject({
+      flow: z.string(),
+      phase: z.string(),
+      outcome: z.string(),
+      duration_ms: z.number(),
+    })
+    .refine(({ flow, phase, outcome, duration_ms }) =>
+      isBrowserActivity({ kind: 'product_flow', flow, phase, outcome, durationMs: duration_ms }),
+    ),
+  'frontend.product.usage': z
+    .strictObject({ feature: z.string(), event: z.string() })
+    .refine(({ feature, event }) => isBrowserActivity({ kind: 'product_usage', feature, event })),
+  'agent.runtime': z
+    .strictObject({ name: z.string(), outcome: z.string(), duration_ms: z.number() })
+    .refine(
+      ({ name, outcome, duration_ms }) =>
+        runtimeActivitySchema.safeParse({ name, outcome, durationMs: duration_ms }).success,
     ),
   'auth.session.lost': z.strictObject({}),
 };
@@ -330,6 +349,22 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
     expect(() => expectPrivateDecodedTraceAttributes(timing, [timingAmount], [])).toThrow(
       'Decoded API trace attributes contains a private identifier',
     );
+  }
+
+  const newReports = [
+    ['frontend.product.flow', { flow: 'budget', phase: 'save', outcome: 'success', duration_ms: 14 }],
+    ['frontend.product.usage', { feature: 'budget', event: 'finished' }],
+    ['agent.runtime', { name: 'nive_summary', outcome: 'rejected', duration_ms: 15 }],
+    ['http.request', { operation: 'household.invite.create', outcome: 'success', 'http.response.status_code': 201 }],
+    ['http.request', { operation: 'telemetry.runtime', outcome: 'success', 'http.response.status_code': 202 }],
+  ] as const;
+
+  for (const [name, attributes] of newReports) {
+    const report = decodeTraceExport(sampleTrace(name, attributes));
+    const extraField = decodeTraceExport(sampleTrace(name, { ...attributes, private_field: 'synthetic' }));
+
+    expect(approvedSpans(report)).toHaveLength(1);
+    expect(() => approvedSpans(extraField)).toThrow(/private_field/);
   }
 
   for (const [grouped, full, partial] of [

@@ -24,3 +24,16 @@ export async function ensureAppWorkerControlsPage(page: Page, locale: 'en' | 'es
 
   expect(controller).toBe(script.href);
 }
+
+export async function waitForAppShellPrefetch(page: Page, locale: 'en' | 'es'): Promise<void> {
+  await ensureAppWorkerControlsPage(page, locale);
+
+  // A controlled asset request waits for Angular's initial localhost prefetch.
+  const shellReady = await page.evaluate(async (url) => {
+    const response = await fetch(url);
+
+    return response.ok;
+  }, `/app/${locale}/index.csr.html`);
+
+  expect(shellReady).toBe(true);
+}

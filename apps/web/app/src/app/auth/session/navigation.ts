@@ -1,8 +1,8 @@
 import { Location } from '@angular/common';
-import { inject } from '@angular/core';
-import { Router, type CanActivateFn } from '@angular/router';
+import { inject, RESPONSE_INIT } from '@angular/core';
+import { Router, type CanActivateFn, type CanMatchFn } from '@angular/router';
 
-import { Session } from './session';
+import { isAdminSession, Session } from './session';
 import type { SessionSnapshot } from './models';
 
 const vaultReturnUuid =
@@ -171,6 +171,23 @@ export const fullGuard: CanActivateFn = async (route, state) => {
   const returnTo = target === '/auth/sign-in' ? safeReturnTo(state.url, location.prepareExternalUrl('/')) : null;
 
   return router.createUrlTree([target], { queryParams: returnTo ? { returnTo } : {} });
+};
+
+export const adminGuard: CanMatchFn = async () => {
+  const session = inject(Session);
+  const response = inject(RESPONSE_INIT, { optional: true });
+
+  if (response) {
+    const headers = new Headers(response.headers);
+
+    headers.set('Cache-Control', 'private, no-store');
+    headers.append('Vary', 'Cookie');
+    response.headers = headers;
+  }
+
+  await session.load();
+
+  return isAdminSession(session);
 };
 export const unverifiedGuard: CanActivateFn = async () => {
   const session = inject(Session);

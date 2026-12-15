@@ -1,0 +1,219 @@
+<section class="min-w-0 space-y-6">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div class="space-y-2">
+      <h1 appUI appNavigationHeading i18n="@@observabilityTitle">Observability</h1>
+
+      <p appUI tone="muted" i18n="@@observabilityWindow">
+        Stored traces from the last 24 hours. Counts and rates reflect the traces returned by Jaeger.
+      </p>
+    </div>
+
+    <button
+      appUI
+      size="sm"
+      type="button"
+      variant="secondary"
+      [disabled]="!snapshot()"
+      (click)="refresh()"
+      i18n="@@observabilityRefresh"
+    >
+      Refresh
+    </button>
+  </header>
+
+  @if (snapshot(); as result) {
+    @if (result.state === 'disabled') {
+      <div appUI="alert" role="status" i18n="@@observabilityDisabled">Jaeger querying is disabled.</div>
+    } @else if (result.state === 'query_error') {
+      <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityQueryError">
+        The Jaeger query failed. Refresh to try again.
+      </div>
+    } @else if (result.state === 'denied') {
+      <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityDenied">
+        Access to observability is restricted to administrators.
+      </div>
+    } @else if (result.state === 'ready') {
+      @if (result.limited) {
+        <div appUI="alert" tone="warning" role="status" i18n="@@observabilityLimited">
+          The query reached its search limit. The measurements may cover only part of the window.
+        </div>
+      }
+
+      @for (section of sections(); track section.id) {
+        <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
+          <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
+            <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
+
+            @if (section.groups.length) {
+              <table appUI density="compact" mobileCards role="table" [attr.aria-labelledby]="section.id">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col" [id]="section.id + '-name'" i18n="@@observabilityActivity">
+                      Activity
+                    </th>
+
+                    <th role="columnheader" scope="col" [id]="section.id + '-count'">{{ countLabel }}</th>
+
+                    <th role="columnheader" scope="col" [id]="section.id + '-rate'">{{ failureRateLabel }}</th>
+
+                    <th role="columnheader" scope="col" [id]="section.id + '-cancelled'">{{ cancelledLabel }}</th>
+
+                    <th role="columnheader" scope="col" [id]="section.id + '-p50'">{{ p50Label }}</th>
+
+                    <th role="columnheader" scope="col" [id]="section.id + '-p95'">{{ p95Label }}</th>
+                  </tr>
+                </thead>
+
+                <tbody role="rowgroup">
+                  @for (group of section.groups; track group.key) {
+                    @let rowId = section.id + '-row-' + $index;
+                    <tr role="row">
+                      <th
+                        role="rowheader"
+                        scope="row"
+                        [id]="rowId"
+                        [attr.headers]="section.id + '-name'"
+                        class="break-all"
+                      >
+                        <code appUI variant="plain">{{ group.name }}</code>
+
+                        <span appUI="text" tone="muted" uiSize="sm" class="block">{{ kindLabels[group.kind] }}</span>
+                      </th>
+
+                      <td role="cell" [attr.headers]="section.id + '-count ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ countLabel }}</span>
+                        {{ group.count | number }}
+                      </td>
+
+                      <td role="cell" [attr.headers]="section.id + '-rate ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ failureRateLabel }}</span>
+                        {{ group.failureRate | percent: '1.0-1' }}
+                      </td>
+
+                      <td role="cell" [attr.headers]="section.id + '-cancelled ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ cancelledLabel }}</span>
+                        {{ group.cancelled | number }}
+                      </td>
+
+                      <td role="cell" [attr.headers]="section.id + '-p50 ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ p50Label }}</span>
+                        {{ group.p50 === null ? '—' : (group.p50 | number: '1.0-1') }}
+                      </td>
+
+                      <td role="cell" [attr.headers]="section.id + '-p95 ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ p95Label }}</span>
+                        {{ group.p95 === null ? '—' : (group.p95 | number: '1.0-1') }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p appUI tone="muted">{{ section.emptyMessage }}</p>
+            }
+          </div>
+
+          @if (section.groups.length) {
+            <section
+              appUI="card"
+              padding="sm"
+              layout="plain"
+              class="min-w-0 space-y-3"
+              [attr.aria-labelledby]="section.id + '-failures'"
+            >
+              <h3 appUI uiSize="sm" [id]="section.id + '-failures'">{{ section.failuresTitle }}</h3>
+
+              @if (section.failures.length) {
+                <ul class="space-y-2">
+                  @for (failure of section.failures; track $index) {
+                    <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span appUI="text" uiSize="sm">{{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC</span>
+
+                      <code appUI variant="plain" class="break-all">
+                        {{ failure.key.slice(failure.key.indexOf(' ') + 1) }}
+                      </code>
+
+                      <span appUI="text" uiSize="sm">{{ outcomeLabels[failure.outcome] }}</span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">
+                  No failures in the returned traces.
+                </p>
+              }
+            </section>
+          }
+        </section>
+      }
+
+      <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3" aria-labelledby="observability-usage">
+        <h2 appUI uiSize="sm" id="observability-usage">{{ kindLabels.usage }}</h2>
+
+        @if (usage().length) {
+          <table appUI density="compact" aria-labelledby="observability-usage">
+            <thead>
+              <tr>
+                <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
+
+                <th scope="col">{{ countLabel }}</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              @for (group of usage(); track group.key) {
+                <tr>
+                  <th scope="row" class="break-all">
+                    <code appUI variant="plain">{{ group.name }}</code>
+                  </th>
+
+                  <td>{{ group.count | number }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
+        }
+      </section>
+    }
+  } @else {
+    <p appUI tone="muted" class="flex items-center gap-2" role="status">
+      <span appUI="loader" aria-hidden="true"></span>
+
+      <span i18n="@@observabilityLoading">Loading telemetry…</span>
+    </p>
+  }
+
+  @if (snapshot()?.state !== 'denied') {
+    <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="observability-example">
+      <h2 appUI uiSize="sm" id="observability-example" i18n="@@observabilityExampleTitle">Telemetry example</h2>
+
+      <p appUI tone="muted" i18n="@@observabilityExampleDescription">
+        Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled.
+      </p>
+
+      <button
+        appUI
+        size="sm"
+        type="button"
+        variant="secondary"
+        [disabled]="example() === 'running'"
+        (click)="runExample()"
+        i18n="@@observabilityExampleRun"
+      >
+        Run example
+      </button>
+
+      <div role="status">
+        @if (example() === 'running') {
+          <p appUI tone="muted" i18n="@@observabilityExampleRunning">Running example…</p>
+        } @else if (example() === 'done') {
+          <p appUI i18n="@@observabilityExampleDone">Example completed.</p>
+        } @else if (example() === 'error') {
+          <p appUI i18n="@@observabilityExampleError">The example could not complete.</p>
+        }
+      </div>
+    </section>
+  }
+</section>

@@ -26,7 +26,7 @@ to print the same usage to stdout and exit with status 0.
 Configure your MCP client to launch the stdio entrypoint. If you set `NIVE_RUNTIME_DIR`, give
 the CLI and MCP client the same directory so both use the same vault agent. The CLI uses
 `NIVE_WEB_ORIGIN` to sign in and start the agent. The client starts `main.mjs`
-and discovers the 30 tool schemas over MCP `tools/list`. Run `nive unlock` in
+and discovers the tool schemas over MCP `tools/list`. Run `nive unlock` in
 a trusted terminal before calling tools that read or write the ledger.
 
 Use this example for clients that accept the JSON `mcpServers` format.
@@ -49,6 +49,32 @@ Use this example for clients that accept TOML.
 command = "/absolute/path/to/node"
 args = ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
 ```
+
+## Optional runtime telemetry
+
+Runtime and MCP telemetry is off by default. The CLI and MCP server share the
+`telemetry-enabled` preference file in `NIVE_RUNTIME_DIR` (default
+`~/.nive-runtime`). This choice is separate from browser consent.
+
+```sh
+nive telemetry enable
+nive telemetry status
+nive telemetry disable
+```
+
+Set `DO_NOT_TRACK=1` in the CLI environment or the MCP client's server environment
+to stop sends from that process. It takes precedence over a saved enable.
+`nive telemetry status` reports both the effective setting and a saved preference
+when this override is active. Use the same `NIVE_WEB_ORIGIN` for the CLI and MCP
+server to send to the same gateway.
+
+With sharing enabled, the runtime sends the allowlisted command or MCP tool
+name, a fixed outcome (`success`, `rejected`, `error`, or `cancelled`), and the
+duration in milliseconds. Requests go to `/api/telemetry/runtime` without
+credentials. Reports omit prompts, responses, arguments, results, vault content,
+file paths, and identifiers or hashes. Sends have a one-second network deadline.
+A failed send is dropped. The dashboard and `pnpm telemetry:report` show
+aggregates under **Agent**.
 
 ## Onboarding
 

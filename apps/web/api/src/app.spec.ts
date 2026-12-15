@@ -198,6 +198,7 @@ it('sets reviewed operations for matched methods and templates before authentica
   for (const [method, path, operation] of [
     ['HEAD', '/auth/session', 'auth.session.read'],
     ['PATCH', `/auth/passkeys/${marker}?value=${marker}`, 'auth.passkeys.rename'],
+    ['GET', `/admin/observability/example?value=${marker}`, 'observability.example'],
     ['POST', `/vault/tenants/${marker}/scopes/${marker}/domains/${marker}/sync/push`, 'vault.sync.push'],
   ]) {
     const result = await dispatch(app, path, undefined, method);
@@ -209,7 +210,7 @@ it('sets reviewed operations for matched methods and templates before authentica
   const unmatched = await dispatch(app, '/auth/session', undefined, 'POST');
 
   expect(unmatched.status).toBe(401);
-  expect(setHttpOperation).toHaveBeenCalledTimes(3);
+  expect(setHttpOperation).toHaveBeenCalledTimes(4);
 });
 
 it('leaves contracts with no reviewed label unclassified', async () => {

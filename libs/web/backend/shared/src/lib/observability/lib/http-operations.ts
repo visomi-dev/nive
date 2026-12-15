@@ -1,5 +1,7 @@
 /** Reviewed operation names keyed by static OpenAPI operation ID. */
 export const httpOperations = {
+  observability_example: 'observability.example',
+  telemetry_runtime: 'telemetry.runtime',
   password_signUp: 'auth.password.signup',
   password_signIn: 'auth.password.signin',
   password_verifySignIn: 'auth.password.verify',
@@ -67,6 +69,17 @@ export const httpOperations = {
   vault_workspaces: 'vault.workspaces.list',
   vault_start_setup: 'vault.workspaces.setup',
   vault_delete: 'vault.workspaces.delete',
+  household_participants: 'household.participants.list',
+  household_directory: 'household.directory.read',
+  household_invite_create: 'household.invite.create',
+  household_invite_revoke: 'household.invite.revoke',
+  household_enrollment: 'household.enrollment',
+  household_enrollment_review: 'household.enrollment.review',
+  household_enrollment_code: 'household.enrollment.relay',
+  household_enrollment_approve: 'household.enrollment.approve',
+  household_member_role: 'household.member.role.update',
+  household_member_removal_review: 'household.member.removal.review',
+  household_member_remove: 'household.member.remove',
   persistence_maintenance: 'vault.maintenance',
   persistence_policy: 'vault.policy.read',
 } as const;

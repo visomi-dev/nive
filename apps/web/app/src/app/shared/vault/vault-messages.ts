@@ -71,6 +71,11 @@ const messages = new Map<string, () => string>([
   ['recovery_setup_expired', vaultRecoveryExpired],
   ['vault_deletion_pending', vaultDeletionPending],
   ['vault_backup_busy', vaultDeletionPending],
+  [
+    'policy_migration_required',
+    () =>
+      $localize`:@@vaultPolicyMigrationRequired:This vault uses an older policy. Return to Your vaults. Keep any encrypted copies and recovery files from this vault.`,
+  ],
   ['pin-invalid', vaultPinInvalid],
   ['pin-retry', vaultPinRetry],
   ['sync_history_expired', vaultHistoryExpired],

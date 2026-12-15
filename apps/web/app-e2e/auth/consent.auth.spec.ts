@@ -1,13 +1,14 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import type { Page, Request } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { ensureAppWorkerControlsPage } from '../support/app-worker';
+import { ensureAppWorkerControlsPage, waitForAppShellPrefetch } from '../support/app-worker';
 
+import { requests } from './support/consent-network';
 import { expect, logout, openAccount, signup, test } from './support/fixtures';
 
-import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
+import { browserConsentKey, browserPrivacyCopy, isBrowserActivity } from '@visomi-stack/web-shared-observability';
 
 const area = { tag: ['@consent', '@telemetry'] };
 
@@ -22,33 +23,6 @@ const styles = (control: HTMLElement) => {
 const storedChoice = (tab: Page) => tab.evaluate((key) => localStorage.getItem(key), browserConsentKey);
 
 const marker = 'SYNTHETIC_PRIVATE_CONSENT_CONTENT';
-
-function requests(page: Page) {
-  const observed: { path: string; method: string; payload: unknown; status?: number }[] = [];
-  const records = new WeakMap<Request, (typeof observed)[number]>();
-
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname;
-
-    if (!path.startsWith('/telemetry/')) {
-      return;
-    }
-
-    const record = { path, method: request.method(), payload: request.postDataJSON() };
-
-    records.set(request, record);
-    observed.push(record);
-  });
-  page.on('response', (response) => {
-    const record = records.get(response.request());
-
-    if (record) {
-      record.status = response.status();
-    }
-  });
-
-  return observed;
-}
 
 function controls(page: Page, locale: 'en' | 'es' = 'en') {
   const copy = browserPrivacyCopy[locale];
@@ -151,7 +125,9 @@ test(
 
     await expect(page.getByRole('heading', { name: site.copy.manualHeading })).toBeVisible();
 
-    await expect(page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacy })).toBeVisible();
+    await expect(
+      page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacyPolicy, exact: true }),
+    ).toBeVisible();
 
     expect(observed).toEqual([]);
 
@@ -276,7 +252,7 @@ test(
 
     expect(returnVisit.status()).toBe(204);
 
-    await page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacy }).click();
+    await page.getByRole('contentinfo').getByRole('link', { name: site.copy.privacyPolicy, exact: true }).click();
 
     await expect(page).toHaveURL(/\/en\/privacy\/$/);
 
@@ -710,15 +686,18 @@ for (const [origin, destination] of [
 
 test('emits flow outcomes with consent and detects unexpected session loss', area, async ({ page }) => {
   const observed = requests(page);
-  const activity = () => observed.filter(({ path }) => path === '/telemetry/activity');
+  const allActivities = () => observed.filter(({ path }) => path === '/telemetry/activity');
+  const activity = () => allActivities().filter(({ payload }) => isBrowserActivity(payload) && payload.kind === 'flow');
+
+  await page.goto('/app/en/auth/sign-up/password');
+
+  await waitForAppShellPrefetch(page, 'en');
 
   await signup(page);
 
-  await ensureAppWorkerControlsPage(page, 'en');
-
   await logout(page);
 
-  expect(activity()).toEqual([]);
+  expect(allActivities()).toEqual([]);
 
   await page.evaluate((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 
@@ -730,7 +709,7 @@ test('emits flow outcomes with consent and detects unexpected session loss', are
     { kind: 'flow', flow: 'signup', outcome: 'success', durationMs: expect.any(Number) },
     { kind: 'flow', flow: 'email_verify', outcome: 'success', durationMs: expect.any(Number) },
   ]);
-  expect(JSON.stringify(activity())).not.toContain(email);
+  expect(JSON.stringify(allActivities())).not.toContain(email);
 
   await logout(page);
 
