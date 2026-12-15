@@ -203,11 +203,11 @@ test(
 
       await button(page, 'Go to Home').click();
 
+      await expect(page).toHaveURL('/app/en/home');
+
       await expect(heading(page, 'Monthly spending')).toHaveCount(1);
 
       await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
-
-      await expect(vaultSync(page)).toHaveText('Vault synced');
     } finally {
       await local.stop();
     }

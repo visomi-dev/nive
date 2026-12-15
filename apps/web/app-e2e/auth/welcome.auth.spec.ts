@@ -190,13 +190,13 @@ for (const copy of locales) {
 
       await button(page, copy.setPin).click();
 
+      const recovery = page.getByRole('link', { name: copy.recovery, exact: true });
+
+      await recovery.waitFor();
+
       await expect(button(page, copy.acknowledge)).toBeDisabled();
 
-      const download = page.waitForEvent('download');
-
-      await page.getByRole('link', { name: copy.recovery, exact: true }).click();
-
-      const recoveryFile = await download;
+      const [recoveryFile] = await Promise.all([page.waitForEvent('download'), recovery.click()]);
 
       await recoveryFile.delete();
 
