@@ -1,6 +1,7 @@
 /** Reviewed operation names keyed by static OpenAPI operation ID. */
 export const httpOperations = {
   observability_example: 'observability.example',
+  telemetry_runtime: 'telemetry.runtime',
   password_signUp: 'auth.password.signup',
   password_signIn: 'auth.password.signin',
   password_verifySignIn: 'auth.password.verify',

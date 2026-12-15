@@ -8,6 +8,8 @@ import { isBrowserAdmin } from '../auth/shared/identity';
 
 import { createObservabilityQuery } from './jaeger';
 
+import { telemetryKinds } from '@visomi-stack/web-shared-observability';
+
 export const observabilityPath = '/admin/observability';
 const snapshotContract = defineRoute({
   method: 'get',
@@ -32,7 +34,7 @@ const snapshotContract = defineRoute({
               groups: z.array(
                 z.object({
                   key: z.string(),
-                  kind: z.enum(['operation', 'flow', 'phase', 'signal']),
+                  kind: z.enum(telemetryKinds),
                   name: z.string(),
                   count: z.number().int(),
                   failed: z.number().int(),

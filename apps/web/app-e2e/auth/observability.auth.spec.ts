@@ -10,7 +10,14 @@ const api = '/api/admin/observability';
 const pagePath = '/app/en/admin/observability';
 const area = { tag: '@observability' };
 
-test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page }, info) => {
+test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page, request }, info) => {
+  const intake = await request.post('/api/telemetry/runtime', {
+    data: { name: 'accounts list', outcome: 'success', durationMs: 32 },
+  });
+
+  expect(intake.status()).toBe(202);
+  expect(intake.headers()['cache-control']).toBe('no-store');
+
   await page.emulateMedia({ colorScheme: 'light' });
 
   const email = await signup(page);
@@ -79,6 +86,17 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
     await expect(usage.getByRole('row', { name: new RegExp(`onboarding\\.${event}`) })).toContainText('1');
   }
 
+  const agent = page.getByRole('region', { name: 'Agent', exact: true });
+  const command = agent.getByRole('row', { name: /accounts list/ });
+
+  await expect(command.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(command.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
+
+  await expect(agent.getByRole('region', { name: 'Recent agent failures' })).toContainText('accounts list');
+
+  await expect(agent).not.toContainText('6'.repeat(32));
+
   await expect(page.locator('main')).not.toContainText('2'.repeat(32));
 
   await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
@@ -87,15 +105,17 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await product.evaluate((section) => section.scrollIntoView({ block: 'start' }));
 
+  await usage.scrollIntoViewIfNeeded();
+
   await expect(usage).toBeInViewport();
 
   await page.screenshot({ path: info.outputPath('observability-product.png'), animations: 'disabled' });
 
   const attempts: string[] = [];
 
-  page.on('request', (request) => {
-    if (request.url().includes('/telemetry/activity')) {
-      attempts.push(request.url());
+  page.on('request', (outgoing) => {
+    if (outgoing.url().includes('/telemetry/activity')) {
+      attempts.push(outgoing.url());
     }
   });
 

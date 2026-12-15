@@ -436,3 +436,30 @@ it('ignores invalid and stopped activity and exports browser errors with only al
 
   f.telemetry.frontendActivity({ kind: 'session_lost' });
 });
+
+it('records runtime outcomes on independent spans and stops recording after shutdown', async () => {
+  const f = fixture();
+
+  for (const outcome of ['success', 'cancelled', 'rejected', 'error'] as const) {
+    f.telemetry.runtimeActivity({ name: 'status', outcome, durationMs: 31 });
+  }
+
+  const spans = f.spans.getFinishedSpans();
+
+  expect(spans.map(({ name, attributes }) => [name, attributes])).toEqual(
+    ['success', 'cancelled', 'rejected', 'error'].map((outcome) => [
+      'agent.runtime',
+      { name: 'status', outcome, duration_ms: 31 },
+    ]),
+  );
+  expect(spans.map(({ status }) => status.code)).toEqual([
+    SpanStatusCode.OK,
+    SpanStatusCode.UNSET,
+    SpanStatusCode.ERROR,
+    SpanStatusCode.ERROR,
+  ]);
+
+  await f.telemetry.shutdown();
+
+  f.telemetry.runtimeActivity({ name: 'status', outcome: 'success', durationMs: 31 });
+});

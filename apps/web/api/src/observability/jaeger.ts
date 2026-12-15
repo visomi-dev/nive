@@ -6,6 +6,7 @@ import { isHttpOperation } from '@visomi-stack/web-backend-shared';
 import {
   aggregateTraces,
   gatewaySpans,
+  isAgentActivityKey,
   isHouseholdOperationKey,
   traceOperations,
   traceService,
@@ -86,9 +87,10 @@ export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
           end: end * 1000,
         },
       );
-      const remaining = { household: failureLimit, other: failureLimit };
+      const remaining = { household: failureLimit, agent: failureLimit, other: failureLimit };
       const recentFailures = failures.filter(({ key }) => {
-        const section = isHouseholdOperationKey(key) ? 'household' : 'other';
+        const general = isHouseholdOperationKey(key) ? 'household' : 'other';
+        const section = isAgentActivityKey(key) ? 'agent' : general;
 
         if (remaining[section] === 0) {
           return false;

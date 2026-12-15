@@ -30,7 +30,8 @@ import { isHttpOperation } from './http-operations';
 import { browserPerformanceMetrics, isBrowserActivity } from '@visomi-stack/web-shared-observability';
 import type {
   BrowserActivity,
-  BrowserOutcome,
+  RuntimeActivity,
+  RuntimeOutcome,
   BrowserErrorReport,
   BrowserPerformanceMetric,
   BrowserPerformanceReport,
@@ -159,6 +160,7 @@ class ObservabilityRuntime implements Observability {
     this.frontendError = this.frontendError.bind(this);
     this.frontendPerformance = this.frontendPerformance.bind(this);
     this.frontendActivity = this.frontendActivity.bind(this);
+    this.runtimeActivity = this.runtimeActivity.bind(this);
     this.shutdown = this.shutdown.bind(this);
   }
 
@@ -270,7 +272,7 @@ class ObservabilityRuntime implements Observability {
           ROOT_CONTEXT,
         );
 
-        this.finishBrowserActivity(span, report.outcome);
+        this.finishActivity(span, report.outcome);
 
         return;
       }
@@ -293,7 +295,23 @@ class ObservabilityRuntime implements Observability {
         ROOT_CONTEXT,
       );
 
-      this.finishBrowserActivity(span, report.outcome);
+      this.finishActivity(span, report.outcome);
+    });
+  }
+
+  runtimeActivity({ name, outcome, durationMs }: RuntimeActivity): void {
+    if (this.stopped) {
+      return;
+    }
+
+    isolate(() => {
+      const span = this.tracer.startSpan(
+        'agent.runtime',
+        { attributes: { name, outcome, duration_ms: durationMs } },
+        ROOT_CONTEXT,
+      );
+
+      this.finishActivity(span, outcome);
     });
   }
 
@@ -383,7 +401,7 @@ class ObservabilityRuntime implements Observability {
     return this.shutdownPromise;
   }
 
-  private finishBrowserActivity(span: Span, outcome: BrowserOutcome): void {
+  private finishActivity(span: Span, outcome: RuntimeOutcome): void {
     if (outcome !== 'cancelled') {
       span.setStatus({ code: outcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR });
     }
@@ -468,6 +486,7 @@ class ObservabilityRuntime implements Observability {
 
 export type Observability = {
   frontendActivity: (report: BrowserActivity) => void;
+  runtimeActivity: (report: RuntimeActivity) => void;
   frontendPerformance: (report: BrowserPerformanceReport) => void;
   frontendError: (report: Omit<BrowserErrorReport, 'correlation'> & { release: string }, parent?: Correlation) => void;
   event: (name: RuntimeEvent, code?: ErrorCode) => void;

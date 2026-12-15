@@ -26,6 +26,7 @@ it('provides distinct, allowlisted product activity fixtures', () => {
   const flow = syntheticJaegerTrace('frontend.product.flow');
   const usage = syntheticJaegerTrace('frontend.product.usage');
   const fallback = syntheticJaegerTrace('frontend.vault.phase');
+  const agent = syntheticJaegerTrace('agent.runtime');
   const [completed, failed] = flow.result.resourceSpans[0].scopeSpans[0].spans;
   const [opened, finished] = usage.result.resourceSpans[0].scopeSpans[0].spans;
 
@@ -33,6 +34,10 @@ it('provides distinct, allowlisted product activity fixtures', () => {
   expect(completed.attributes).toContainEqual({ key: 'phase', value: { stringValue: 'goal' } });
   expect(opened.attributes).toContainEqual({ key: 'event', value: { stringValue: 'opened' } });
   expect(finished.attributes).toContainEqual({ key: 'event', value: { stringValue: 'finished' } });
+  expect(agent.result.resourceSpans[0].scopeSpans[0].spans[0].attributes).toContainEqual({
+    key: 'name',
+    value: { stringValue: 'accounts list' },
+  });
   expect(fallback.result.resourceSpans[0].scopeSpans[0].spans[0].attributes).toContainEqual({
     key: 'flow',
     value: { stringValue: 'telemetry_example' },

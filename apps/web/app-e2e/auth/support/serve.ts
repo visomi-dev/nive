@@ -189,7 +189,8 @@ async function serve(): Promise<void> {
           operation === 'http.request' ||
           operation === 'frontend.flow' ||
           operation === 'frontend.product.flow' ||
-          operation === 'frontend.product.usage'
+          operation === 'frontend.product.usage' ||
+          operation === 'agent.runtime'
         ) {
           const traces = [syntheticJaegerTrace(operation)];
 

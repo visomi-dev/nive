@@ -8,6 +8,7 @@ import {
   productUsageEvents,
   vaultPhases,
 } from './activity';
+import { runtimeActivitySchema } from './runtime-activity';
 
 export const traceService = 'web-gateway';
 export const traceOperations = [
@@ -17,10 +18,15 @@ export const traceOperations = [
   'frontend.product.flow',
   'frontend.product.usage',
   'auth.session.lost',
+  'agent.runtime',
 ] as const;
 
 export function isHouseholdOperationKey(key: string): boolean {
   return key.startsWith('operation household.');
+}
+
+export function isAgentActivityKey(key: string): boolean {
+  return key.startsWith('agent ');
 }
 
 const httpOutcomes = ['success', 'rejected', 'cancelled', 'error'] as const;
@@ -28,7 +34,8 @@ const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
 const spanIdPattern = /^(?!0+$)[a-f0-9]{16}$/;
 const timestampPattern = /^\d{1,20}$/;
 
-export type TelemetryKind = 'operation' | 'flow' | 'phase' | 'product_flow' | 'usage' | 'signal';
+export const telemetryKinds = ['operation', 'flow', 'phase', 'product_flow', 'usage', 'signal', 'agent'] as const;
+export type TelemetryKind = (typeof telemetryKinds)[number];
 export type TelemetryFailure = {
   key: string;
   outcome: 'rejected' | 'error';
@@ -211,6 +218,16 @@ function classify(
   }
 
   const outcome = attribute(attributes, 'outcome');
+
+  if (name === 'agent.runtime') {
+    const report = runtimeActivitySchema.safeParse({
+      name: attribute(attributes, 'name'),
+      outcome,
+      durationMs: attribute(attributes, 'duration_ms'),
+    });
+
+    return report.success ? { kind: 'agent', ...report.data } : undefined;
+  }
 
   if (name === 'http.request') {
     const operation = attribute(attributes, 'operation');

@@ -6,7 +6,8 @@ const httpTraceIds = {
   'observability.example': ['a'.repeat(32), syntheticFailureTraceId],
   'household.invite.create': ['e'.repeat(32), syntheticHouseholdFailureTraceId],
 };
-const browserTraceIds = {
+const activityTraceIds = {
+  'agent.runtime': ['5'.repeat(32), '6'.repeat(32)],
   'frontend.product.flow': ['1'.repeat(32), '2'.repeat(32)],
   'frontend.product.usage': ['3'.repeat(32), '4'.repeat(32)],
   'frontend.flow': ['c'.repeat(32), 'd'.repeat(32)],
@@ -19,10 +20,10 @@ export function syntheticJaegerTrace(
   httpOperation: keyof typeof httpTraceIds = 'observability.example',
 ) {
   const http = operation === 'http.request';
-  const browserOperation = operation as keyof typeof browserTraceIds;
+  const activity = operation as keyof typeof activityTraceIds;
   const traceIds = http
     ? httpTraceIds[httpOperation]
-    : (browserTraceIds[browserOperation] ?? browserTraceIds['frontend.flow']);
+    : (activityTraceIds[activity] ?? activityTraceIds['frontend.flow']);
   const failedOutcome = http ? 'rejected' : 'error';
   const browserDuration = { key: 'duration_ms', value: { intValue: '121' } };
 
@@ -30,6 +31,8 @@ export function syntheticJaegerTrace(
     const outcome = stringAttribute('outcome', index === 1 ? 'success' : failedOutcome);
 
     switch (operation) {
+      case 'agent.runtime':
+        return [stringAttribute('name', 'accounts list'), outcome, browserDuration];
       case 'http.request':
         return [stringAttribute('operation', httpOperation), outcome];
       case 'frontend.product.flow':

@@ -122,10 +122,12 @@ describe('owner observability dashboard', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(body).not.toContain(syntheticTraceMarker);
     expect(body).not.toContain(syntheticFailureTraceId);
+    expect(body).not.toContain('6'.repeat(32));
     expect(JSON.parse(body)).toMatchObject({
       state: 'ready',
       limited: false,
       groups: [
+        { name: 'accounts list', kind: 'agent', count: 2, failureRate: 0.5, p50: 121, p95: 121 },
         { name: 'telemetry_example', count: 2, failureRate: 0.5, p50: 121, p95: 121 },
         { name: 'observability.example', count: 2, failureRate: 0.5, p50: 20, p95: 100 },
         { name: 'onboarding.goal', count: 2, failureRate: 0.5, p50: 121, p95: 121 },

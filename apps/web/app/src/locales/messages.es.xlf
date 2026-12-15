@@ -4990,6 +4990,22 @@
         <source> Privacy Policy </source>
         <target>Política de Privacidad</target>
       </trans-unit>
+      <trans-unit id="observabilityAgent" datatype="html">
+        <source>Agent</source>
+        <target>Agente</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgentFailures" datatype="html">
+        <source>Recent agent failures</source>
+        <target>Fallas recientes del agente</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgentEmpty" datatype="html">
+        <source>No runtime or MCP activity in the returned traces.</source>
+        <target>No hay actividad del runtime ni de MCP en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityAgentActivity" datatype="html">
+        <source>Runtime or MCP activity</source>
+        <target>Actividad del runtime o de MCP</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

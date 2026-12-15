@@ -129,7 +129,9 @@
                     <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                       <span appUI="text" uiSize="sm">{{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC</span>
 
-                      <code appUI variant="plain" class="break-all">{{ failure.key.split(' ')[1] }}</code>
+                      <code appUI variant="plain" class="break-all">
+                        {{ failure.key.slice(failure.key.indexOf(' ') + 1) }}
+                      </code>
 
                       <span appUI="text" uiSize="sm">{{ outcomeLabels[failure.outcome] }}</span>
                     </li>

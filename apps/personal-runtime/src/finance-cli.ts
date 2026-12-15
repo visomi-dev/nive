@@ -11,6 +11,7 @@ import {
 } from '@nive/finance';
 import { z } from 'zod';
 
+import { runtimeErrorOutcome, runtimeResultOutcome } from './runtime-telemetry';
 import { formatFinanceData } from './finance-cli-views';
 import { financeFailure, financeInput, InvalidFinanceInput } from './finance-errors';
 import { financePlan, financeQuery, writeFinanceCommand, type FinanceQuery } from './finance-protocol';
@@ -20,6 +21,8 @@ import { requireTerminal, reviewInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reviewVaultPlan } from './vault-cli';
 import { approveReviewedPlan, callVault } from './vault-socket';
 import { writePrivateFile } from './vault-storage';
+
+import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
 const commands = {
   'accounts list': ['as-of'],
@@ -422,7 +425,12 @@ export function readFinancePlan(value: unknown) {
   return financeInput(financePlan, value);
 }
 
-export async function runFinanceCommand(args: string[], directory: string, signal: AbortSignal) {
+export async function runFinanceCommand(
+  args: string[],
+  directory: string,
+  signal: AbortSignal,
+  finish?: (outcome: RuntimeOutcome) => void,
+) {
   const json = args.includes('--json');
 
   try {
@@ -431,9 +439,13 @@ export async function runFinanceCommand(args: string[], directory: string, signa
 
     process.stdout.write(`${formatFinanceResult(result, parsed.json)}\n`);
 
+    finish?.(runtimeResultOutcome(result, signal));
+
     return 0;
   } catch (error) {
     const result = financeFailure(error);
+
+    finish?.(runtimeErrorOutcome(result.error, signal));
 
     if (json) {
       process.stdout.write(`${JSON.stringify({ status: 'error', ...result })}\n`);

@@ -4,6 +4,7 @@ import { isHttpOperation } from '../../libs/web/backend/shared/src/lib/observabi
 import {
   aggregateTraces as summarize,
   gatewaySpans,
+  isAgentActivityKey,
   traceOperations,
   traceService,
 } from '../../libs/web/shared/observability/src/lib/jaeger-traces';
@@ -18,30 +19,46 @@ export function aggregateTraces(traces, window) {
 
 const milliseconds = (value) => (value === null ? '—' : value.toFixed(1));
 
+const metrics = (rows) =>
+  rows.map(
+    ({ key, count, failureRate, cancelled, p50, p95 }) =>
+      `${key} | ${count} | ${(failureRate * 100).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)}`,
+  );
+const recentFailures = (rows) =>
+  rows.map(({ key, outcome, at }) => `${key} | ${outcome} | ${new Date(Math.floor(at / 1_000)).toISOString()}`);
+
 export function formatReport({ groups, failures }) {
   if (!groups.length) {
     return 'No matching telemetry in the selected window.';
   }
 
-  const lines = [
-    'Operation / flow / phase / signal | Count | Failed % | Cancelled | p50 ms | p95 ms',
-    ...groups.map(
-      ({ key, count, failureRate, cancelled, p50, p95 }) =>
-        `${key} | ${count} | ${(failureRate * 100).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)}`,
-    ),
-  ];
+  const sections = [];
 
-  if (failures.length) {
-    lines.push(
-      '',
-      'Failures (newest first, UTC)',
-      ...failures.map(
-        ({ key, outcome, at }) => `${key} | ${outcome} | ${new Date(Math.floor(at / 1_000)).toISOString()}`,
-      ),
-    );
+  function addSection(agent, title) {
+    const rows = groups.filter(({ key }) => isAgentActivityKey(key) === agent);
+    const recent = failures.filter(({ key }) => isAgentActivityKey(key) === agent);
+
+    if (!rows.length) {
+      return;
+    }
+
+    sections.push([title, ...metrics(rows)].join('\n'));
+
+    if (recent.length) {
+      sections.push(
+        [agent ? 'Agent failures (newest first, UTC)' : 'Failures (newest first, UTC)', ...recentFailures(recent)].join(
+          '\n',
+        ),
+      );
+    }
   }
 
-  return lines.join('\n');
+  const columns = 'Count | Failed % | Cancelled | p50 ms | p95 ms';
+
+  addSection(false, `Operation / flow / phase / signal | ${columns}`);
+  addSection(true, `Agent | ${columns}`);
+
+  return sections.join('\n\n');
 }
 
 async function fetchWindow(endpoint, headers, operation, start, end) {

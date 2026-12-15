@@ -11,6 +11,7 @@ import { recoveryContracts } from './auth/recovery/contract';
 import { sessionsContracts } from './auth/sessions/contract';
 import { totpContracts } from './auth/totp/contract';
 import { observabilityContracts } from './observability/router';
+import { runtimeTelemetryContract } from './observability/runtime-intake';
 
 export const homeContract = defineRoute({
   method: 'get',
@@ -68,7 +69,14 @@ export function createOpenApiDocument(basePath = '/', vault: readonly RouteContr
     title: 'Nive API',
     version: '0.1.0',
     basePath,
-    contracts: [homeContract, documentationContract, ...authContracts, ...vault, ...observabilityContracts],
+    contracts: [
+      homeContract,
+      documentationContract,
+      ...authContracts,
+      ...vault,
+      ...observabilityContracts,
+      runtimeTelemetryContract,
+    ],
     components: {
       securitySchemes: {
         sessionCookie: {

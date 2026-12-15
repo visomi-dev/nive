@@ -103,3 +103,24 @@ test('reports Household timings and failures using only reviewed names and outco
   assert.ok(!output.includes('co-admin'));
   assert.ok(!output.includes(traceID));
 });
+
+test('reports Agent timings and failures with fixed names and durations', () => {
+  const traces = structuredClone(fixture);
+  const [scope] = traces.result.resourceSpans[0].scopeSpans;
+  const marker = 'SYNTHETIC_PRIVATE_RUNTIME';
+
+  scope.spans = [
+    span(1, 'agent.runtime', { name: 'accounts list', outcome: 'success', duration_ms: 20, prompt: marker }),
+    span(2, 'agent.runtime', { name: 'accounts list', outcome: 'rejected', duration_ms: 40, deviceId: marker }),
+    span(3, 'agent.runtime', { name: marker, outcome: 'error', duration_ms: 70 }),
+    span(4, 'agent.runtime', { name: 'nive_summary', outcome: 'cancelled', duration_ms: 8 }),
+  ];
+  const output = formatReport(aggregateTraces([traces]));
+
+  assert.match(output, /^Agent \| Count/);
+  assert.match(output, /agent accounts list \| 2 \| 50.0% \| 0 \| 20.0 \| 40.0/);
+  assert.match(output, /agent nive_summary \| 1 \| 0.0% \| 1 \| 8.0 \| 8.0/);
+  assert.match(output, /Agent failures.*\nagent accounts list \| rejected \|/);
+  assert.ok(!output.includes(marker));
+  assert.ok(!output.includes(traceID));
+});

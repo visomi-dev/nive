@@ -13,9 +13,11 @@ import {
   reviewMcpBootstrap,
   reviewMcpChanges,
   reviewMcpImport,
+  type McpRequest,
 } from './bootstrap-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
+import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
 
 const tools = [
   ...financeToolDefinitions,
@@ -44,6 +46,41 @@ function toolResult(result: object) {
   };
 }
 
+async function runTool(
+  { name, arguments: input }: z.infer<typeof CallToolRequestSchema>['params'],
+  server: McpServer['server'],
+  directory: string,
+  request: McpRequest,
+) {
+  if (name === 'nive_bootstrap') {
+    try {
+      const result = await reviewMcpBootstrap(input, server, directory, request);
+
+      return result;
+    } catch {
+      return { error: 'approval_unavailable' };
+    }
+  }
+
+  if (name === 'nive_apply_plan') {
+    return reviewMcpChanges(input, server, directory, request);
+  }
+
+  if (isFinanceTool(name)) {
+    return runFinanceTool(name, input, directory, request.signal);
+  }
+
+  if (isHouseholdTool(name)) {
+    return runHouseholdTool(name, input, server, directory, request);
+  }
+
+  if (name === 'nive_prepare_import') {
+    return reviewMcpImport(input, server, directory, request);
+  }
+
+  return { error: 'invalid' };
+}
+
 async function main(): Promise<void> {
   delete process.env['DEBUG'];
   const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
@@ -70,41 +107,20 @@ async function main(): Promise<void> {
     tools: tools.map(({ inputSchema, ...tool }) => ({ ...tool, inputSchema: { ...inputSchema, type: 'object' } })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, request) => {
-    if (params.name === 'nive_bootstrap') {
-      try {
-        const result = await reviewMcpBootstrap(params.arguments, server, directory, request);
+    const finish = toolActivity(directory, params.name);
 
-        return toolResult(result);
-      } catch {
-        return toolResult({ error: 'approval_unavailable' });
-      }
+    try {
+      const result = await runTool(params, server, directory, request);
+      const response = toolResult(result);
+
+      finish?.(runtimeResultOutcome(result, request.signal));
+
+      return response;
+    } catch (error) {
+      finish?.(runtimeErrorOutcome(error, request.signal));
+
+      throw error;
     }
-
-    if (params.name === 'nive_apply_plan') {
-      const result = await reviewMcpChanges(params.arguments, server, directory, request);
-
-      return toolResult(result);
-    }
-
-    if (isFinanceTool(params.name)) {
-      const result = await runFinanceTool(params.name, params.arguments, directory, request.signal);
-
-      return toolResult(result);
-    }
-
-    if (isHouseholdTool(params.name)) {
-      const result = await runHouseholdTool(params.name, params.arguments, server, directory, request);
-
-      return toolResult(result);
-    }
-
-    if (params.name === 'nive_prepare_import') {
-      const result = await reviewMcpImport(params.arguments, server, directory, request);
-
-      return toolResult(result);
-    }
-
-    return toolResult({ error: 'invalid' });
   });
 
   await server.connect(transport).catch(() => {

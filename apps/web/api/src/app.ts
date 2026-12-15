@@ -23,6 +23,7 @@ import {
   observabilityPath,
   privateObservability,
 } from './observability/router';
+import { createRuntimeIntake, runtimeTelemetryContract } from './observability/runtime-intake';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
@@ -57,7 +58,7 @@ export function createApp(options: AppOptions = {}) {
   if (observability) {
     app.use(
       httpObservability(observability),
-      operationRoutes([...authContracts, ...vaultContracts, ...observabilityContracts]),
+      operationRoutes([...authContracts, ...vaultContracts, ...observabilityContracts, runtimeTelemetryContract]),
     );
   }
 
@@ -65,6 +66,7 @@ export function createApp(options: AppOptions = {}) {
     app.use(securityHeaders());
   }
 
+  app.use(createRuntimeIntake(observability));
   app.use(observabilityPath, privateObservability);
 
   if (options.auth) {

@@ -37,7 +37,9 @@ export { isBrowserActivity } from './lib/activity';
 export {
   aggregateTraces,
   gatewaySpans,
+  isAgentActivityKey,
   isHouseholdOperationKey,
+  telemetryKinds,
   traceOperations,
   traceService,
 } from './lib/jaeger-traces';
@@ -53,3 +55,12 @@ export type {
   VaultPhase,
   VaultTemperature,
 } from './lib/activity';
+export {
+  maximumRuntimeDurationMs,
+  runtimeActivitySchema,
+  runtimeCommands,
+  runtimeOutcomes,
+  runtimeTelemetryPath,
+  runtimeTools,
+} from './lib/runtime-activity';
+export type { RuntimeActivity, RuntimeOutcome } from './lib/runtime-activity';

@@ -12,12 +12,17 @@ import { BrowserTelemetry, measureFlow } from '../browser-telemetry';
 import { ObservabilityDashboardApi } from './dashboard-api';
 
 import {
+  isAgentActivityKey,
   isHouseholdOperationKey,
   type ObservabilitySnapshot,
   type TelemetryKind,
 } from '@visomi-stack/web-shared-observability';
 
-function dashboardSection(key: string): 'summary' | 'household' | 'product' | 'usage' {
+function dashboardSection(key: string): 'summary' | 'household' | 'product' | 'usage' | 'agent' {
+  if (isAgentActivityKey(key)) {
+    return 'agent';
+  }
+
   if (isHouseholdOperationKey(key)) {
     return 'household';
   }
@@ -93,6 +98,13 @@ export class ObservabilityDashboard {
         emptyMessage: $localize`:@@observabilityProductEmpty:No Nive browser flows in the returned traces.`,
         type: 'product',
       },
+      {
+        id: 'observability-agent',
+        title: $localize`:@@observabilityAgent:Agent`,
+        failuresTitle: $localize`:@@observabilityAgentFailures:Recent agent failures`,
+        emptyMessage: $localize`:@@observabilityAgentEmpty:No runtime or MCP activity in the returned traces.`,
+        type: 'agent',
+      },
     ].map((section) => ({
       ...section,
       groups: snapshot.groups.filter(({ key }) => dashboardSection(key) === section.type),
@@ -116,6 +128,7 @@ export class ObservabilityDashboard {
     phase: $localize`:@@observabilityPhase:Vault phase`,
     product_flow: $localize`:@@observabilityProductPhase:Nive flow phase`,
     usage: $localize`:@@observabilityUsage:Product usage`,
+    agent: $localize`:@@observabilityAgentActivity:Runtime or MCP activity`,
     signal: $localize`:@@observabilitySignal:Signal`,
   } satisfies Record<TelemetryKind, string>;
   protected readonly outcomeLabels = {

@@ -7,7 +7,7 @@ export const privacyPageCopy = {
       heading: 'Server operational telemetry',
       paragraphs: [
         'Nive collects operational telemetry without asking for consent. We record fixed operation names, outcomes, durations, and service health. We record errors using fixed outcomes and omit the original messages. These records are not linked to a person.',
-        'Nive stores server and browser diagnostic traces on its private infrastructure on Railway. Jaeger has no public domain. Traces expire after 48 hours.',
+        'Nive stores server, browser diagnostic, and runtime traces on its private infrastructure on Railway. Jaeger has no public domain. Traces expire after 48 hours.',
       ],
     },
     consent: {
@@ -17,7 +17,7 @@ export const privacyPageCopy = {
         'We count visits by page category and language. We store daily totals in Nive’s private PostgreSQL database on Railway. When we count a new visit, we remove totals for dates at least 90 days earlier, using UTC.',
         'With your consent, we record which feature you open or finish. Each feature has a fixed category.',
         'Your choice is saved in each browser and is not linked to your account. Global Privacy Control (GPC) and Do Not Track (DNT) override a saved acceptance.',
-        'Telemetry for the personal runtime and MCP is a separate opt-in. Sharing starts off.',
+        'Telemetry for the personal runtime and MCP is a separate opt-in. Sharing starts off. It includes the command or tool name, outcome, and duration.',
       ],
     },
     excluded: {
@@ -27,7 +27,7 @@ export const privacyPageCopy = {
       ],
     },
     appSettings: 'Manage your browser choice in the app under Settings → Privacy or use the controls on this page.',
-    runtimeSettings: 'Use these commands to manage telemetry for the personal runtime and MCP when it is available.',
+    runtimeSettings: 'Use these commands to manage telemetry for the personal runtime and MCP.',
     enable: 'Turns sharing on.',
     disable: 'Turns sharing off.',
     status: 'Shows the current setting.',
@@ -40,7 +40,7 @@ export const privacyPageCopy = {
       heading: 'Telemetría operativa del servidor',
       paragraphs: [
         'Nive recopila telemetría operativa sin pedir tu consentimiento. Registramos nombres fijos de operaciones, resultados, duraciones y el estado de los servicios. Registramos los errores con resultados predefinidos y omitimos sus mensajes originales. Estos registros no se vinculan con ninguna persona.',
-        'Nive guarda las trazas del servidor y del diagnóstico del navegador en su infraestructura privada en Railway. Jaeger no tiene un dominio público. Las trazas caducan después de 48 horas.',
+        'Nive guarda las trazas del servidor, del diagnóstico del navegador y del runtime en su infraestructura privada en Railway. Jaeger no tiene un dominio público. Las trazas caducan después de 48 horas.',
       ],
     },
     consent: {
@@ -50,7 +50,7 @@ export const privacyPageCopy = {
         'Contamos las visitas por categoría de página e idioma. Guardamos los totales diarios en la base de datos privada de PostgreSQL de Nive en Railway. Al contar una nueva visita, eliminamos los totales de fechas de hace 90 días o más, según el calendario UTC.',
         'Con tu consentimiento, registramos qué función abres o terminas de usar. Cada función tiene una categoría fija.',
         'Tu decisión se guarda en cada navegador y no se vincula con tu cuenta. El Control Global de Privacidad (GPC) y No rastrear (DNT) tienen prioridad sobre una aceptación guardada.',
-        'La telemetría del runtime personal y MCP se activa por separado. El envío está desactivado de forma predeterminada.',
+        'La telemetría del runtime personal y MCP se activa por separado. El envío está desactivado de forma predeterminada. Incluye el nombre del comando o la herramienta, el resultado y la duración.',
       ],
     },
     excluded: {
@@ -61,8 +61,7 @@ export const privacyPageCopy = {
     },
     appSettings:
       'Cambia la preferencia de tu navegador en Ajustes → Privacidad de la app o usa los controles de esta página.',
-    runtimeSettings:
-      'Usa estos comandos para administrar la telemetría del runtime personal y MCP cuando esté disponible.',
+    runtimeSettings: 'Usa estos comandos para administrar la telemetría del runtime personal y MCP.',
     enable: 'Activa el envío.',
     disable: 'Desactiva el envío.',
     status: 'Muestra la configuración actual.',
