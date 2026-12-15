@@ -7,7 +7,7 @@ version, a device still running the previous version cannot read the ledger.
 
 ## Import through the signed vault runtime
 
-Sign in, enroll and unlock the [personal runtime](personal-runtime.md) before importing. The
+Sign in, enroll and unlock the [Nive runtime](runtime.md) before importing. The
 agent reads the files you share with it and sends a structured batch to `nive_prepare_import`.
 Nive accepts up to 50 rows across up to eight account groups. Name each destination by its
 existing account UUID or provide the name, currency and opening amount for a new account. Use

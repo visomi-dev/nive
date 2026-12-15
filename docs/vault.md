@@ -3,7 +3,7 @@
 Open the app at `/app/en/` or `/app/es/` on your Nive origin. Sign up or sign in,
 then complete email verification when prompted. In the onboarding screen, choose
 **Set up on the web** to create the vault in this browser, or **Connect my agent**
-to start with the [local runtime](personal-runtime.md#onboarding).
+to start with the [local runtime](runtime.md#onboarding).
 
 Open **Vault** in Nive at `/app/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
 
@@ -112,13 +112,13 @@ The invitee sets up a local PIN or a registered passkey with PRF and gives the d
 Any active Household member can link a local runtime with `nive household link`. The member
 approves the terminal code through the Security review link using their own browser already
 enrolled in that Household. Approval grants the current key and every retained historical key.
-Removing the member also revokes their linked runtimes. See the [runtime guide](personal-runtime.md#link-a-household-vault).
+Removing the member also revokes their linked runtimes. See the [runtime guide](runtime.md#link-a-household-vault).
 
 The runtime uses the same encrypted ledger as the web app. A signed participant read returns
 active invitees’ Household IDs and display labels, so their first entry can be attributed to them.
 The ledger keeps former participants who are referenced by existing entries or recurring templates.
 Reviewed runtime changes require approval against the current Household revision. See the
-[Household ledger commands](personal-runtime.md#work-with-the-household-ledger).
+[Household ledger commands](runtime.md#work-with-the-household-ledger).
 
 All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers and are saved with the next ledger write. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
 

@@ -1,4 +1,4 @@
-# Nive personal runtime guide
+# Nive runtime guide
 
 The Nive runtime can create a personal vault, become its first signed member device, and load
 the initial ledger. It can also join a vault created in the browser. Both devices read the same

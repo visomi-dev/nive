@@ -8,7 +8,7 @@ export const runtimeTelemetryContract = defineRoute({
   method: 'post',
   path: runtimeTelemetryPath,
   operationId: 'telemetry_runtime',
-  summary: 'Accept an anonymous, allowlisted personal runtime activity',
+  summary: 'Accept anonymous, allowlisted runtime activity',
   tags: ['observability'],
   security: [],
   request: z.object({ body: runtimeActivitySchema, query: z.strictObject({}) }),
