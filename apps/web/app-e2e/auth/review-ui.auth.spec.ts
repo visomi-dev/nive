@@ -2,7 +2,7 @@ import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, openAccount, signup, test } from './support/fixtures';
 
-import { browserConsentKey } from '@visomi-stack/web-shared-observability';
+import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
 async function capture(page: Page, info: TestInfo, filename: string) {
   if (!(info.project.name === 'auth-chromium')) {
@@ -34,7 +34,8 @@ test(
     const header = page.locator('header[app-topbar]');
     const accountTrigger = page.getByRole('button', { name: 'Account menu' });
     const account = page.locator('#workspace-account-popover');
-    const privacy = sidebar.getByRole('link', { name: 'Privacy', exact: true });
+    const policy = browserPrivacyCopy.en.privacyPolicy;
+    const privacy = sidebar.getByRole('link', { name: policy, exact: true });
     const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
     const expand = page.getByRole('button', { name: 'Expand sidebar' });
     const vault = navigation.getByRole('link', { name: 'Vault' });
@@ -53,9 +54,9 @@ test(
 
     await expect(panel).toHaveCSS('box-shadow', 'none');
 
-    await expect(main.getByRole('link', { name: 'Privacy', exact: true })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: policy, exact: true })).toHaveCount(0);
 
-    await expect(page.getByRole('link', { name: 'Privacy', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: policy, exact: true })).toHaveCount(1);
 
     await expect(privacy).toHaveAttribute('href', '/en/privacy/');
 
@@ -162,9 +163,9 @@ test(
 
     const actions = account.locator('nav > a, nav > details > summary, :scope > div > button');
 
-    await expect(actions).toHaveText(['Account', 'Security', 'Security settings', 'Sign out']);
+    await expect(actions).toHaveText(['Account', 'Security', 'Security settings', 'Settings', 'Sign out']);
 
-    await expect(actions.locator('[data-slot="icon"]')).toHaveCount(4);
+    await expect(actions.locator('[data-slot="icon"]')).toHaveCount(5);
 
     await expect(actions.filter({ hasText: 'Security settings' })).toHaveCSS('list-style-type', 'none');
 
@@ -190,13 +191,13 @@ test(
 
     await expect(privacy).toBeFocused();
 
-    await expect(privacy).toHaveAttribute('title', 'Privacy');
+    await expect(privacy).toHaveAttribute('title', policy);
 
-    await expect(privacy.getByText('Privacy')).toHaveCSS('position', 'absolute');
+    await expect(privacy.getByText(policy)).toHaveCSS('position', 'absolute');
 
     await openAccount(page);
 
-    await account.locator('summary').press('Enter');
+    await account.locator('summary').filter({ hasText: 'Security settings' }).press('Enter');
 
     await account.getByRole('link', { name: 'Sessions', exact: true }).click();
 
@@ -239,12 +240,14 @@ test(
 
     await expect(drawer).toHaveCSS('width', '390px');
 
-    await expect(page.getByRole('link', { name: 'Privacidad', exact: true })).toHaveCount(1);
+    const mobilePolicy = browserPrivacyCopy.es.privacyPolicy;
+
+    await expect(page.getByRole('link', { name: mobilePolicy, exact: true })).toHaveCount(1);
 
     const disclosure = drawer.locator('footer > details');
     const summary = disclosure.locator(':scope > summary');
     const accountLink = disclosure.getByRole('link', { name: 'Cuenta', exact: true });
-    const mobilePrivacy = drawer.getByRole('link', { name: 'Privacidad', exact: true });
+    const mobilePrivacy = drawer.getByRole('link', { name: mobilePolicy, exact: true });
     const backgrounds = new Set<string>();
 
     await expect(summary).toHaveCSS('list-style-type', 'none');
@@ -428,9 +431,14 @@ test('switches the marketing website language with compact localized links', { t
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-  await page.setViewportSize({ width: 320, height: 750 });
+  // Set the mobile viewport before navigation so Firefox does not resize a document in transition.
+  const mobile = await page.context().newPage();
 
-  const localized = page.getByRole('navigation', { name: 'Idioma', exact: true });
+  await mobile.setViewportSize({ width: 320, height: 750 });
+
+  await mobile.goto(page.url());
+
+  const localized = mobile.getByRole('navigation', { name: 'Idioma', exact: true });
   const currentSpanish = localized.locator('[aria-current="true"]');
   const english = localized.getByRole('link', { name: 'English', exact: true });
 
@@ -456,17 +464,29 @@ test('switches the marketing website language with compact localized links', { t
 
   await expect(english).toHaveCSS('min-width', '44px');
 
-  await page.getByRole('link', { name: 'Nive — Inicio', exact: true }).focus();
+  const footer = mobile.getByRole('contentinfo');
 
-  await page.keyboard.press('Tab');
+  await expect(footer.getByRole('link', { name: browserPrivacyCopy.es.privacyPolicy, exact: true })).toBeVisible();
+
+  await expect(footer.getByRole('link', { name: 'Términos y Condiciones', exact: true })).toBeVisible();
+
+  const scrollWidth = await mobile.evaluate(() => document.documentElement.scrollWidth);
+
+  expect(scrollWidth).toBeLessThanOrEqual(320);
+
+  await mobile.getByRole('link', { name: 'Nive — Inicio', exact: true }).focus();
+
+  await mobile.keyboard.press('Tab');
 
   await expect(english).toBeFocused();
 
-  await page.keyboard.press('Enter');
+  await mobile.keyboard.press('Enter');
 
-  await expect(page).toHaveURL(`/en/${query}`);
+  await expect(mobile).toHaveURL(`/en/${query}`);
 
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(mobile.locator('html')).toHaveAttribute('lang', 'en');
+
+  await mobile.close();
 });
 
 test(

@@ -300,7 +300,7 @@ test('lets desktop keyboard focus reach the page behind the card', area, async (
 
   const copy = browserPrivacyCopy.en;
   const card = page.getByRole('region', { name: copy.title });
-  const privacy = page.getByRole('contentinfo').getByRole('link', { name: copy.privacy });
+  const privacy = page.getByRole('contentinfo').getByRole('link', { name: copy.privacyPolicy, exact: true });
 
   await expect(card).toHaveCSS('position', 'fixed');
 
@@ -327,7 +327,7 @@ async function openPrivacySettings(page: Page, locale: 'en' | 'es', drawer: bool
       .click();
   }
 
-  await page.getByRole('link', { name: browserPrivacyCopy[locale].privacy, exact: true }).click();
+  await page.getByRole('link', { name: browserPrivacyCopy[locale].privacyPolicy, exact: true }).click();
 }
 
 for (const surface of surfaces.slice(0, 2)) {

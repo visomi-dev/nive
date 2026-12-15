@@ -1,7 +1,9 @@
+import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
+
 // Draft pending legal review.
 export const privacyPageCopy = {
   en: {
-    title: 'Privacy Policy',
+    title: browserPrivacyCopy.en.privacyPolicy,
     description: 'What telemetry Nive uses and how you can change your choices.',
     server: {
       heading: 'Server operational telemetry',
@@ -34,7 +36,7 @@ export const privacyPageCopy = {
     doNotTrack: 'Turns off sharing for the personal runtime and MCP.',
   },
   es: {
-    title: 'Política de Privacidad',
+    title: browserPrivacyCopy.es.privacyPolicy,
     description: 'Qué telemetría usa Nive y cómo puedes cambiar tus preferencias.',
     server: {
       heading: 'Telemetría operativa del servidor',
