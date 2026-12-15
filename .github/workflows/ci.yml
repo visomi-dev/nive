@@ -186,6 +186,7 @@ jobs:
           path: |
             dist/.playwright/apps/web/app-e2e/auth-output/**/error-context.md
             dist/.playwright/apps/web/app-e2e/auth-output/**/attachments/browser-console-errors-*.txt
+            dist/.playwright/apps/web/app-e2e/auth-output/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7
       - *stop-app-browser-server
