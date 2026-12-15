@@ -31,7 +31,7 @@ import {
 
 test.use({ actionTimeout: 15_000 });
 
-const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
+const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const execute = promisify(execFile);
 const pin = '208146';
 

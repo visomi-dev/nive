@@ -132,8 +132,8 @@ export class AgentSetup {
   });
   protected readonly install = computed(() =>
     [
-      'pnpm nx build personal-runtime',
-      `alias nive='"/absolute/path/to/node" "/absolute/path/to/nive/dist/apps/personal-runtime/cli.mjs"'`,
+      'pnpm nx build cli-runtime',
+      `alias nive='"/absolute/path/to/node" "/absolute/path/to/nive/dist/apps/cli/runtime/cli.mjs"'`,
       `export NIVE_WEB_ORIGIN=${JSON.stringify(this.origin())}`,
     ].join('\n'),
   );
@@ -143,7 +143,7 @@ export class AgentSetup {
         mcpServers: {
           nive: {
             command: '/absolute/path/to/node',
-            args: ['/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs'],
+            args: ['/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs'],
             env: { NIVE_WEB_ORIGIN: this.origin() },
           },
         },

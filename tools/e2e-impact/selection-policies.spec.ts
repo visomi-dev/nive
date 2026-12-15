@@ -104,7 +104,7 @@ describe('Nive auth suite inputs', () => {
   });
 
   test.each([
-    ['apps/personal-runtime/src/vault-ledger.ts', ['@runtime', '@onboarding-agent', '@personal-import']],
+    ['apps/cli/runtime/src/vault-ledger.ts', ['@runtime', '@onboarding-agent', '@personal-import']],
     [
       'libs/shared/finance/src/lib/ledger.ts',
       ['@personal', '@personal-import', '@runtime', '@onboarding-agent', '@pairing'],

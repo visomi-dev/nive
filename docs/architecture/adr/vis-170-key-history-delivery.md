@@ -127,7 +127,7 @@ Design and test this change in **Visomi Stack first**. Put canonical framing, ve
 [recovery]: ../../../apps/web/app/src/app/db/example-vault-recovery.ts
 [browser-vault]: ../../../libs/web/frontend/db/src/lib/vault/browser-vault.ts
 [replica]: ../../../libs/web/frontend/db/src/lib/sync/replica.ts
-[runtime-membership]: ../../../apps/personal-runtime/src/vault-membership.ts
-[runtime-agent]: ../../../apps/personal-runtime/src/vault-agent.ts
-[runtime-ledger]: ../../../apps/personal-runtime/src/vault-ledger.ts
-[runtime-storage]: ../../../apps/personal-runtime/src/vault-storage.ts
+[runtime-membership]: ../../../apps/cli/runtime/src/vault-membership.ts
+[runtime-agent]: ../../../apps/cli/runtime/src/vault-agent.ts
+[runtime-ledger]: ../../../apps/cli/runtime/src/vault-ledger.ts
+[runtime-storage]: ../../../apps/cli/runtime/src/vault-storage.ts

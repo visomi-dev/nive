@@ -81,10 +81,10 @@ export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 export const sourceTags = {
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
-  'apps/personal-runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
-  'apps/personal-runtime/src/household-*.ts': ['@household', '@runtime'],
-  'apps/personal-runtime/src/household.spec.ts': ['@household', '@runtime'],
-  'apps/personal-runtime/src/vault-protocol.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
+  'apps/cli/runtime/src/household-*.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/household.spec.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/src/app/finance/personal/budgets/**': ['@personal'],
@@ -320,7 +320,7 @@ export const runAll = [
 ] as const;
 
 export const sourceRoots = [
-  'apps/personal-runtime/',
+  'apps/cli/runtime/',
   'apps/web/app/src/',
   'apps/web/api/src/',
   'apps/web/gateway/src/',

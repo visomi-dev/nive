@@ -16,7 +16,7 @@ import { runtimeCommandName } from './runtime-telemetry';
 
 import { runtimeTools } from '@visomi-stack/web-shared-observability';
 
-const dist = resolve(import.meta.dirname, '../../../dist/apps/personal-runtime');
+const dist = resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime');
 const exec = promisify(execFile);
 const marker = 'SYNTHETIC_PRIVATE_RUNTIME_VALUE';
 const processTimeoutMs = 5_000;
