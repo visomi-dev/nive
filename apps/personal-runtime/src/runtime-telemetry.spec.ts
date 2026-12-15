@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,6 +19,7 @@ import { runtimeTools } from '@visomi-stack/web-shared-observability';
 const dist = resolve(import.meta.dirname, '../../../dist/apps/personal-runtime');
 const exec = promisify(execFile);
 const marker = 'SYNTHETIC_PRIVATE_RUNTIME_VALUE';
+const processTimeoutMs = 5_000;
 
 it.each([
   [['accounts'], 'accounts list'],
@@ -35,9 +36,11 @@ it.each([
   expect(runtimeCommandName(args)).toBe(name);
 });
 
+// The shared preference is exercised across two MCP processes and several cold CLI launches.
 it('shares opt-in across live MCP and CLI processes and sends only anonymous activity without retries', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-telemetry-'));
   const requests: { path?: string; method?: string; headers: Record<string, unknown>; body: unknown }[] = [];
+  const reports = new EventEmitter();
   const server = createServer((request, response) => {
     void receive(request, response).catch(() => response.destroy());
   });
@@ -57,6 +60,10 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
     });
 
     response.writeHead(503).end();
+
+    if (requests.length === 2) {
+      reports.emit('received');
+    }
   }
 
   await once(server.listen(0, '127.0.0.1'), 'listening');
@@ -68,69 +75,64 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
   const cli = (args: string[], dnt = '0') =>
     exec(process.execPath, [join(dist, 'cli.mjs'), ...args], {
       env: { ...env, DO_NOT_TRACK: dnt },
-      timeout: 5_000,
+      timeout: processTimeoutMs,
     });
-  const connect = async (dnt: string) => {
-    const client = new Client({ name: 'synthetic-runtime', version: '1.0.0' });
-
-    await client.connect(
+  const connect = (client: Client, dnt: string) =>
+    client.connect(
       new StdioClientTransport({
         command: process.execPath,
         args: [join(dist, 'main.mjs')],
         env: { ...env, DO_NOT_TRACK: dnt },
       }),
     );
-
-    return client;
-  };
   const privateTool = { name: 'nive_add_account', arguments: { account: { name: marker }, prompt: marker } };
-  const active = await connect('0');
-  const blocked = await connect('1');
+  const active = new Client({ name: 'synthetic-runtime', version: '1.0.0' });
+  const blocked = new Client({ name: 'synthetic-runtime-dnt', version: '1.0.0' });
 
   try {
+    await Promise.all([connect(active, '0'), connect(blocked, '1')]);
+
     const { tools } = await active.listTools();
 
     expect(tools.map(({ name }) => name).sort()).toEqual([...runtimeTools].sort());
 
-    await expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' });
+    await Promise.all([
+      expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' }),
+      cli(['status']),
+      active.callTool(privateTool),
+    ]);
 
-    await cli(['status']);
-
-    await active.callTool(privateTool);
-
-    await cli(['telemetry', 'enable']);
+    await expect(cli(['telemetry', 'enable'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is on.\n' });
 
     const preference = await stat(join(directory, 'telemetry-enabled'));
 
     expect(preference.mode & 0o777).toBe(0o600);
 
-    await expect(cli(['telemetry', 'status'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is on.\n' });
-
-    await expect(cli(['telemetry', 'status'], '1')).resolves.toMatchObject({
-      stdout: 'Runtime telemetry is off because DO_NOT_TRACK=1. The saved preference is enabled.\n',
-    });
-
-    await cli(['status'], '1');
-
-    await blocked.callTool(privateTool);
-
-    // Allow a detached sender to start if either off path accidentally spawned one.
-    await delay(200);
+    await Promise.all([
+      expect(cli(['telemetry', 'status'], '1')).resolves.toMatchObject({
+        stdout: 'Runtime telemetry is off because DO_NOT_TRACK=1. The saved preference is enabled.\n',
+      }),
+      cli(['status'], '1'),
+      blocked.callTool(privateTool),
+    ]);
 
     expect(requests).toEqual([]);
 
-    await active.callTool(privateTool);
-
-    await cli(['status']);
+    await Promise.all([active.callTool(privateTool), cli(['status'])]);
 
     await active.callTool({ name: marker, arguments: privateTool.arguments });
 
-    await expect
-      .poll(() => requests.map(({ body }) => body))
-      .toEqual([
+    if (requests.length < 2) {
+      await once(reports, 'received', { signal: AbortSignal.timeout(processTimeoutMs) });
+    }
+
+    expect(requests).toHaveLength(2);
+    expect(requests.map(({ body }) => body)).toEqual(
+      expect.arrayContaining([
         { name: 'nive_add_account', outcome: 'rejected', durationMs: expect.any(Number) },
         { name: 'status', outcome: 'success', durationMs: expect.any(Number) },
-      ]);
+      ]),
+    );
 
     for (const { body, headers, path, method } of requests) {
       expect(path).toBe('/api/telemetry/runtime');
@@ -144,10 +146,9 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
 
     await expect(cli(['telemetry', 'disable'])).resolves.toMatchObject({ stdout: 'Runtime telemetry is off.\n' });
 
-    await active.callTool(privateTool);
+    await Promise.all([active.callTool(privateTool), cli(['status'])]);
 
-    await cli(['status']);
-
+    // Check for late sends from detached CLI processes and from failed deliveries.
     await delay(200);
 
     expect(requests).toHaveLength(2);
@@ -161,4 +162,4 @@ it('shares opt-in across live MCP and CLI processes and sends only anonymous act
 
     await rm(directory, { recursive: true, force: true });
   }
-});
+}, 15_000);
