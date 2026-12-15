@@ -220,7 +220,7 @@ export const sourceTags = {
   'apps/web/site/src/pages/{docs.astro,index.astro,*/{index,architecture,docs,help}.astro}': ['@site-pages'],
   'apps/web/site/src/pages/{404.astro,500.astro,*/{foundations,button,ui}.astro,*/{system-errors,ui}/**}': ['@site'],
   'apps/web/site/src/pages/*/ui/shell.astro': ['@shell'],
-  'apps/web/site/src/pages/*/privacy/**': ['@consent'],
+  'apps/web/site/src/pages/*/{privacy,terms}/**': ['@consent'],
   'apps/web/site/src/components/{site/**,app-shell.astro,nav-item.astro,navbar.astro,sidebar.astro,theme-*.astro,topbar.astro}':
     ['@shell', '@i18n', '@consent'],
   'apps/web/site/src/{content/**,i18n.ts}': ['@site', '@site-pages', '@i18n'],
@@ -258,7 +258,7 @@ export const sourceTags = {
   'libs/backend/db/src/lib/{schema-auth*,tokens}.ts': authTags,
   'libs/backend/db/src/lib/schema-vault.ts': vaultTags,
   'libs/backend/db/src/lib/backup-objects.ts': ['@backup'],
-  'libs/backend/db/src/lib/schema-persistence*.ts': [...vaultTags],
+  'libs/backend/db/src/lib/{schema-persistence*,policy-hash}.ts': [...vaultTags],
   'libs/backend/db/src/lib/schema-visits*.ts': ['@telemetry'],
 } as const;
 
