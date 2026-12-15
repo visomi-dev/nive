@@ -8,11 +8,11 @@ separate implemented behavior from independent acceptance and provider operation
 
 `createApp({ auth })` mounts the Vault router and its OpenAPI operations under
 `/vault`. The gateway adds `/api`. The executable owns authentication and database
-resources. Vault preserves the existing persisted policy identifier and manifest
-to keep enrolled devices and encrypted backups usable. The isolated integration
-fixture exercises the SaaS record adapter and inline scopes. The inline fixture
-uses `recovery: none`. The API permits a separate recovery identity in an
-object-backed scope with that manifest setting. Nive Vault enrolls the identity
+resources. The isolated integration fixture exercises the SaaS record adapter
+and inline scopes. The SaaS adapter requires the `internal` classification and
+projects `object-id` and `revision`. The inline fixture uses `recovery: none`.
+The manifest explicitly grants object-backed scopes
+`objectBackedRecovery: user-held-recovery-key`. Nive Vault enrolls the identity
 after the owner confirms saving its [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
 
 The API stores a hash of the parsed complete manifest at tenant creation. A
@@ -20,6 +20,13 @@ different manifest for an existing tenant returns `policy_migration_required`.
 No operation silently migrates readers, storage or recovery. Rejecting harmless
 manifest reordering is conservative; a later canonical manifest revision can
 address that through an explicit migration.
+
+The recovery-grant migration updates the exact prior Nive manifest hash to the
+hash with the explicit recovery grant. Personal and household vaults keep their
+existing setup, memberships, and encrypted data. Other manifest hashes still
+require an explicit migration. An incompatible link returns
+`policy_migration_required` and the app asks the user to keep their encrypted
+copies and recovery files.
 
 All operations require a current verified cloud session. The access service
 locks identity/session and then the tenant in the same transaction as the
@@ -75,8 +82,8 @@ ZK or unknown domains fail with `domain_adapter_incompatible`, even for admins.
 ## Migration, retention and recovery operations
 
 The generated `persistence_*` schema migration is additive. The MVP drill applies
-the checked-in migrations only to isolated synthetic databases. RLS is not enabled and no RLS guarantee is claimed; current
-isolation depends on scoped queries plus the service transaction boundary.
+the checked-in migrations only to isolated synthetic databases. Isolation depends
+on scoped queries plus the service transaction boundary.
 
 The policy's active retention window excludes expired records from reads/list/
 search/export. Delete replaces active title/body with empty strings and retains

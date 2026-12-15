@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+
 import { vaultSchema } from '@visomi-stack/backend-db';
 import {
   exampleVaultWorkspacePageSchema,
@@ -8,17 +10,34 @@ import {
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
+import { Access } from '../../src/access/service';
 import { membershipCrypto } from '../../src/db/device-proof';
+import { KeyDevices } from '../../src/db/devices';
+import { OpaqueSync } from '../../src/db/opaque';
 
-import { base, fixture, grant, resource, enableBackupObjects, pairingNotice, vaultNotice } from './support/persistence';
+import {
+  backupObjects,
+  base,
+  client,
+  fixture,
+  grant,
+  policy,
+  resource,
+  enableBackupObjects,
+  pairingNotice,
+  vaultNotice,
+} from './support/persistence';
 import {
   boot,
   bootstrapBody,
   deliver,
+  domain,
   identity,
   membershipHead,
+  prove,
   request,
   push,
+  signedPull,
   transition,
   vaultBase,
 } from './support/vault';
@@ -102,6 +121,87 @@ it('commits both enrolled identities together and rejects mismatched recovery ap
   await expect(f.owner.call(`${vaultBase(target)}/devices/${recoveryDevice.id}/delivery`)).resolves.toMatchObject({
     status: 200,
     body: { next: valid.recovery.next },
+  });
+});
+
+it('requires a manifest grant for recovery and migrates existing personal and household vaults', async () => {
+  const owner = await client();
+  const oldPolicy = structuredClone(policy);
+  const privateDomain = oldPolicy.domains[1];
+
+  if (privateDomain.readers !== 'client-keys-only') {
+    throw new Error('synthetic_fixture_invalid');
+  }
+
+  delete privateDomain.objectBackedRecovery;
+  const access = new Access(resource.db, oldPolicy);
+  const oldPersonal = await access.startVault(owner.actor, {});
+  const oldFamily = await access.startVault(owner.actor, { kind: 'family' });
+  const target = exampleWorkspaceTargetSchema.parse(oldPersonal);
+  const family = exampleWorkspaceTargetSchema.parse(oldFamily);
+  const devices = new KeyDevices(access);
+  const primaryDevice = identity();
+  const recoveryDevice = identity(primaryDevice.encryption);
+  const challenge = async (device: typeof primaryDevice) => {
+    const requested = await devices.request(owner.actor, target, domain, { deviceId: device.id, keys: device.keys });
+
+    return prove(device, requested);
+  };
+  const primaryProof = await challenge(primaryDevice);
+  const { primary } = await bootstrapBody(primaryDevice, primaryProof);
+  const proof = await challenge(recoveryDevice);
+  const head = await verifyMembershipRecord(membershipCrypto, primary);
+  const recovery = await transition(primaryDevice, head, {
+    kind: 'approve',
+    memberKind: 'recovery',
+    proof,
+    delivery: deliver(proof),
+  });
+
+  await expect(devices.bootstrap(owner.actor, target, domain, { primary, recovery })).rejects.toMatchObject({
+    status: 403,
+    code: 'scope_access_denied',
+  });
+
+  const retryProof = await challenge(primaryDevice);
+  const retry = await bootstrapBody(primaryDevice, retryProof);
+
+  await devices.bootstrap(owner.actor, target, domain, { primary: retry.primary });
+
+  const legacySync = new OpaqueSync(access, backupObjects);
+  const entry = push(primaryDevice, retryProof);
+  const stored = await legacySync.write(owner.actor, target, domain, entry);
+
+  await expect(owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'policy_migration_required' },
+  });
+
+  const migration = new URL(
+    '../../../../../libs/backend/db/src/lib/migrations/20261215062824_vault-recovery-policy/migration.sql',
+    import.meta.url,
+  );
+  const sql = await readFile(migration, 'utf8');
+
+  await resource.pool.query(sql);
+
+  await expect(owner.call(`${vaultBase(target)}/devices`)).resolves.toMatchObject({ status: 200 });
+
+  const read = signedPull(owner.browserAuth.csrf, primaryDevice, retryProof.key);
+
+  await expect(owner.call(`${vaultBase(target)}/sync/pull`, 'POST', read)).resolves.toMatchObject({
+    status: 200,
+    body: { head: syncHeadSchema.parse(stored), events: [{ envelope: entry.envelope }] },
+  });
+
+  await expect(owner.call('/vault/workspaces')).resolves.toMatchObject({
+    status: 200,
+    body: { items: [target] },
+  });
+
+  await expect(owner.call('/vault/workspaces/setup', 'POST', { kind: 'family' })).resolves.toMatchObject({
+    status: 200,
+    body: family,
   });
 });
 

@@ -495,7 +495,8 @@ No new native applications are implicitly included in the web port.
 A data-key-only recovery wrapper restores decryption access. Cloud device
 enrollment after total signing-device loss requires surviving signing custody
 or an enrolled recovery identity. The synthetic inline fixture uses
-`recovery: none`. Nive’s backed Vault enrolls a separate recovery identity
+`recovery: none`. Nive’s backed Vault declares
+`objectBackedRecovery: user-held-recovery-key`, enrolls a separate recovery identity
 and gives its owner a [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
 
 [crypto-contract]: ../../../libs/shared/db/src/lib/crypto-contract.ts

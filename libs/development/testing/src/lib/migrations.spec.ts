@@ -1,8 +1,14 @@
 import { execFile } from 'node:child_process';
-import { readdir } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { cp, mkdir, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+import { productPolicyHash } from '@visomi-stack/backend-db';
+import { parseProductPolicy, syntheticHybridPolicy } from '@visomi-stack/shared-db';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { expect, it } from 'vitest';
 
@@ -11,6 +17,72 @@ import { testPostgres } from './postgres';
 const execute = promisify(execFile);
 const script = fileURLToPath(new URL('../../../../../libs/backend/db/tools/migrate.mjs', import.meta.url));
 const migrationDirectory = new URL('../../../../../libs/backend/db/src/lib/migrations/', import.meta.url);
+
+it('upgrades only tenants with the previous Nive recovery policy through the production command', async ({
+  signal,
+}) => {
+  const database = await testPostgres(undefined, 'web-api', signal, { applyMigrations: false });
+  const pool = new Pool({ connectionString: database.url });
+
+  try {
+    const recoveryMigration = '20261215062824_vault-recovery-policy';
+    const prior = join(database.directory, 'prior-migrations');
+    const entries = await readdir(migrationDirectory, { withFileTypes: true });
+
+    await mkdir(prior);
+
+    for (const entry of entries.filter((candidate) => candidate.isDirectory() && candidate.name < recoveryMigration)) {
+      const source = new URL(entry.name, migrationDirectory);
+
+      await cp(source, join(prior, entry.name), { recursive: true });
+    }
+
+    await migrate(drizzle({ client: pool, logger: false }), { migrationsFolder: prior });
+
+    const previous = structuredClone(syntheticHybridPolicy);
+    const domain = previous.domains.find((entry) => entry.domain === 'private-resources');
+
+    if (domain?.readers !== 'client-keys-only') {
+      throw new Error('synthetic_fixture_invalid');
+    }
+
+    delete domain.objectBackedRecovery;
+    const oldHash = productPolicyHash(parseProductPolicy(previous));
+    const newHash = productPolicyHash(syntheticHybridPolicy);
+    const otherProduct = 'synthetic-other';
+    const otherHash = productPolicyHash(parseProductPolicy({ ...previous, product: otherProduct }));
+    const tenants = [
+      { id: randomUUID(), product: previous.product, policy_hash: oldHash },
+      { id: randomUUID(), product: otherProduct, policy_hash: oldHash },
+      { id: randomUUID(), product: previous.product, policy_hash: otherHash },
+    ];
+
+    expect(newHash).not.toBe(oldHash);
+
+    for (const tenant of tenants) {
+      await pool.query('INSERT INTO persistence_tenants (id, product, policy_hash) VALUES ($1, $2, $3)', [
+        tenant.id,
+        tenant.product,
+        tenant.policy_hash,
+      ]);
+    }
+
+    const result = await execute(process.execPath, [script], {
+      signal,
+      env: { ...process.env, DATABASE_URL: database.url },
+    });
+
+    expect(result.stderr).toBe('');
+    const { rows } = await pool.query('SELECT id, product, policy_hash FROM persistence_tenants');
+
+    expect(rows).toHaveLength(tenants.length);
+    expect(rows).toEqual(expect.arrayContaining([{ ...tenants[0], policy_hash: newHash }, ...tenants.slice(1)]));
+  } finally {
+    await pool.end();
+
+    await database.stop();
+  }
+}, 120_000);
 
 it('applies the production migration command to an empty isolated database and can repeat it', async ({ signal }) => {
   const database = await testPostgres(undefined, 'web-api', signal, { applyMigrations: false });

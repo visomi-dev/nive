@@ -5,8 +5,10 @@ sync contracts for VIS-65–74, using the installed Zod version. No platform cry
 storage or UI runtime dependencies.
 
 `parseProductPolicy(unknown)` validates a manifest and returns parsed values or
-throws the fixed `persistence_policy_invalid` code. It does not log inputs or
-raw Zod issues. Validation does not grant access or select a runtime adapter.
+throws a `persistence_policy_invalid` configuration error. Domain failures
+identify the domain and rejected setting without including raw inputs or Zod
+messages. Parsing validates configuration. Authorization and adapter selection
+happen separately.
 Policy is fixed at product creation; changes require an explicit migration.
 Branch implementation may consume this provisional contract under the updated
 VIS-65 direction; independent security acceptance remains pending.

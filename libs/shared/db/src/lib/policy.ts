@@ -64,32 +64,28 @@ const noServerProcessing = z.strictObject({
   ai: z.literal(false),
   jobs: z.literal(false),
 });
+const serverProcessingSettings = new Set<string>(Object.keys(noServerProcessing.shape));
 
-function requireScopeMetadata(
-  policy: {
-    location: 'cloud' | 'local' | 'synchronized';
-    authorization: { scope: 'tenant' | 'group' | 'resource' };
-    visibleMetadata: z.infer<typeof domainFields.visibleMetadata>;
-  },
-  reject: () => void,
-): void {
+function hasScopeMetadata(policy: {
+  location: 'cloud' | 'local' | 'synchronized';
+  authorization: { scope: 'tenant' | 'group' | 'resource' };
+  visibleMetadata: z.infer<typeof domainFields.visibleMetadata>;
+}): boolean {
   if (policy.location === 'synchronized') {
     const required = ['tenant-id', 'object-id', 'revision', 'generation', 'tombstone', 'checkpoint'] as const;
 
     if (required.some((field) => !policy.visibleMetadata.includes(field))) {
-      reject();
+      return false;
     }
   }
 
   if (policy.location === 'local' || policy.authorization.scope === 'tenant') {
-    return;
+    return true;
   }
 
   const scopeMetadata = policy.authorization.scope === 'group' ? 'group-id' : 'resource-id';
 
-  if (!policy.visibleMetadata.includes(scopeMetadata)) {
-    reject();
-  }
+  return policy.visibleMetadata.includes(scopeMetadata);
 }
 
 export const domainPolicySchema = z
@@ -107,42 +103,47 @@ export const domainPolicySchema = z
       readers: z.literal('client-keys-only'),
       keyScope: z.enum(['tenant', 'group', 'resource']),
       recovery: z.enum(['none', 'user-held-recovery-key']),
+      objectBackedRecovery: z.literal('user-held-recovery-key').optional(),
       serverProcessing: noServerProcessing,
     }),
   ])
   .superRefine((policy, context) => {
-    const reject = () => context.addIssue({ code: 'custom', message: 'persistence_policy_invalid' });
+    const reject = (setting: keyof typeof policy) =>
+      context.addIssue({ code: 'custom', path: [setting], message: 'persistence_policy_invalid' });
 
-    if (new Set(policy.visibleMetadata).size !== policy.visibleMetadata.length) {
-      reject();
+    if (
+      new Set(policy.visibleMetadata).size !== policy.visibleMetadata.length ||
+      (policy.location === 'local'
+        ? policy.visibleMetadata.length > 0
+        : !policy.visibleMetadata.includes('tenant-id')) ||
+      !hasScopeMetadata(policy)
+    ) {
+      reject('visibleMetadata');
     }
 
     if (policy.quotas.maxUnitBytes > policy.quotas.maxScopeBytes) {
-      reject();
+      reject('quotas');
     }
 
-    if (policy.location === 'local' && (policy.visibleMetadata.length || policy.retention.cloudBackupDays !== 0)) {
-      reject();
+    if (
+      (policy.location === 'local' && policy.retention.cloudBackupDays !== 0) ||
+      (policy.location === 'synchronized' && policy.retention.tombstoneDays < policy.retention.offlineWindowDays)
+    ) {
+      reject('retention');
     }
 
-    if (policy.location !== 'local' && !policy.visibleMetadata.includes('tenant-id')) {
-      reject();
-    }
-
-    if (policy.location === 'synchronized' && policy.retention.tombstoneDays < policy.retention.offlineWindowDays) {
-      reject();
-    }
-
-    requireScopeMetadata(policy, reject);
-
-    if (policy.readers !== 'client-keys-only' || policy.location === 'local') {
+    if (policy.readers !== 'client-keys-only') {
       return;
+    }
+
+    if (policy.objectBackedRecovery && policy.location !== 'synchronized') {
+      reject('recovery');
     }
 
     const scopeMetadata = { tenant: 'tenant-id', group: 'group-id', resource: 'resource-id' } as const;
 
-    if (!policy.visibleMetadata.includes(scopeMetadata[policy.keyScope])) {
-      reject();
+    if (policy.location !== 'local' && !policy.visibleMetadata.includes(scopeMetadata[policy.keyScope])) {
+      reject('visibleMetadata');
     }
   });
 
@@ -175,12 +176,56 @@ export type ProductPolicy = z.infer<typeof productPolicySchema>;
 export type VisibleMetadata = z.infer<typeof visibleMetadataSchema>;
 export type PersistenceAction = 'read' | 'write' | 'share' | 'delete';
 
+const manifestDomains = z.object({ domains: z.array(z.unknown()).max(64) });
+const domainName = z.object({ domain: identifier });
+const domainSettings = new Set<string>([...Object.keys(domainFields), 'readers', 'keyScope', 'recovery']);
+
+function rejectedSetting(issue: z.core.$ZodIssue): string {
+  const field = issue.path[2];
+
+  if (field === 'serverProcessing') {
+    const capability = issue.path[3];
+
+    return typeof capability === 'string' && serverProcessingSettings.has(capability) ? capability : field;
+  }
+
+  if (field === 'visibleMetadata') {
+    return 'metadata';
+  }
+
+  if (
+    field === 'objectBackedRecovery' ||
+    (issue.code === 'unrecognized_keys' && issue.keys.includes('objectBackedRecovery'))
+  ) {
+    return 'recovery';
+  }
+
+  return typeof field === 'string' && domainSettings.has(field) ? field : 'domain settings';
+}
+
 /** Configuration validation only: this does not grant access or select an adapter. */
 export function parseProductPolicy(input: unknown): ProductPolicy {
   const result = productPolicySchema.safeParse(input);
 
   if (!result.success) {
-    throw new Error('persistence_policy_invalid');
+    const manifest = manifestDomains.safeParse(input);
+    const diagnostics = new Set<string>();
+
+    // Report only validated domain names and known settings, without raw input or Zod messages.
+    for (const issue of result.error.issues) {
+      const [section, index] = issue.path;
+
+      if (section === 'domains' && typeof index === 'number') {
+        const name = domainName.safeParse(manifest.data?.domains[index]);
+        const domain = name.success ? `"${name.data.domain}"` : `at index ${index}`;
+
+        diagnostics.add(`domain ${domain} rejects ${rejectedSetting(issue)}`);
+      }
+    }
+
+    const details = diagnostics.size ? `: ${[...diagnostics].join(', ')}` : '';
+
+    throw new Error(`persistence_policy_invalid${details}`);
   }
 
   return result.data;

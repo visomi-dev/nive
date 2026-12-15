@@ -170,7 +170,7 @@ describe('explicit bounded persistence retention', () => {
     const f = await fixture();
     const local = structuredClone(policy);
 
-    Object.assign(local.domains[1], { location: 'local', visibleMetadata: [] });
+    Object.assign(local.domains[1], { location: 'local', visibleMetadata: [], objectBackedRecovery: undefined });
     local.domains[1].retention.cloudBackupDays = 0;
 
     await expect(

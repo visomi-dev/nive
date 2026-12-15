@@ -5,9 +5,28 @@ export function validatePersistenceComposition(input: ProductPolicy): ProductPol
   const policy = parseProductPolicy(input);
 
   for (const domain of policy.domains) {
+    const reject = (reason: string): never => {
+      throw new Error(`persistence_adapter_unsupported: domain "${domain.domain}" rejects ${reason}`);
+    };
+
     if (domain.readers === 'server-authorized') {
-      if (domain.serverProcessing.analytics || domain.serverProcessing.ai || domain.serverProcessing.jobs) {
-        throw new Error('persistence_adapter_unsupported');
+      if (domain.classification !== 'internal') {
+        reject(`classification "${domain.classification}" (SaaS records require "internal")`);
+      }
+
+      // SaaS record responses always expose the record ID and revision.
+      const missing = (['object-id', 'revision'] as const).find((field) => !domain.visibleMetadata.includes(field));
+
+      if (missing) {
+        reject(`metadata (missing "${missing}")`);
+      }
+
+      const unsupported = (['analytics', 'ai', 'jobs'] as const).find(
+        (capability) => domain.serverProcessing[capability],
+      );
+
+      if (unsupported) {
+        reject(unsupported);
       }
     } else if (domain.location !== 'local') {
       const required = [
@@ -30,14 +49,26 @@ export function validatePersistenceComposition(input: ProductPolicy): ProductPol
       ] as const;
       const rank = { tenant: 0, group: 1, resource: 2 };
 
-      if (
-        domain.location !== 'synchronized' ||
-        domain.retention.activeDays !== null ||
-        domain.authorization.recordRules !== 'inherit' ||
-        rank[domain.keyScope] > rank[domain.authorization.scope] ||
-        required.some((field) => !domain.visibleMetadata.includes(field))
-      ) {
-        throw new Error('persistence_adapter_unsupported');
+      if (domain.location !== 'synchronized') {
+        reject('location');
+      }
+
+      if (domain.retention.activeDays !== null) {
+        reject('retention.activeDays');
+      }
+
+      if (domain.authorization.recordRules !== 'inherit') {
+        reject('authorization.recordRules');
+      }
+
+      if (rank[domain.keyScope] > rank[domain.authorization.scope]) {
+        reject('keyScope');
+      }
+
+      const missing = required.find((field) => !domain.visibleMetadata.includes(field));
+
+      if (missing) {
+        reject(`metadata (missing "${missing}")`);
       }
     }
   }

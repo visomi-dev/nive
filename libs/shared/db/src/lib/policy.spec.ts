@@ -81,20 +81,49 @@ describe('product data policy trust boundary', () => {
       serverProcessing: { ...privateResource.serverProcessing, [capability]: true },
     };
 
-    expect(domainPolicySchema.safeParse(input).success).toBe(false);
+    expect(() => parseProductPolicy({ ...hybrid, domains: [operation, input] })).toThrow(
+      `persistence_policy_invalid: domain "private-resources" rejects ${capability}`,
+    );
+  });
+
+  it.each([
+    ['recovery', { recovery: 'server-managed' }],
+    ['classification', { classification: 'synthetic-marker' }],
+    ['metadata', { visibleMetadata: ['tenant-id', 'synthetic-marker'] }],
+    ['metadata', { visibleMetadata: [...privateResource.visibleMetadata, 'tenant-id'] }],
+    ['metadata', { visibleMetadata: privateResource.visibleMetadata.filter((field) => field !== 'resource-id') }],
+    ['metadata', { visibleMetadata: privateResource.visibleMetadata.filter((field) => field !== 'checkpoint') }],
+  ])('identifies invalid %s without printing the value', (setting, override) => {
+    expect(() => parseProductPolicy({ ...hybrid, domains: [operation, { ...privateResource, ...override }] })).toThrow(
+      new Error(`persistence_policy_invalid: domain "private-resources" rejects ${setting}`),
+    );
+  });
+
+  it.each([
+    { recovery: 'none', location: 'cloud' },
+    { recovery: 'none', objectBackedRecovery: 'server-managed' },
+  ])('rejects an invalid scoped recovery declaration: %j', (override) => {
+    const domain = { ...privateResource, objectBackedRecovery: 'user-held-recovery-key', ...override };
+
+    expect(() => parseProductPolicy({ ...hybrid, domains: [operation, domain] })).toThrow(
+      'persistence_policy_invalid: domain "private-resources" rejects recovery',
+    );
+  });
+
+  it('rejects object-backed recovery on a server-readable domain', () => {
+    const domain = { ...operation, objectBackedRecovery: 'user-held-recovery-key' };
+
+    expect(() => parseProductPolicy({ ...hybrid, domains: [domain, privateResource] })).toThrow(
+      'persistence_policy_invalid: domain "operations" rejects recovery',
+    );
   });
 
   it.each([
     { keyScope: 'record' },
     { keyScope: 'none' },
-    { recovery: 'server-managed' },
     { readers: 'server-authorized' },
     { authorization: { ...privateResource.authorization, default: 'allow' } },
     { authorization: { ...privateResource.authorization, identity: 'client-user-id' } },
-    { visibleMetadata: ['tenant-id', 'title'] },
-    { visibleMetadata: [...privateResource.visibleMetadata, 'tenant-id'] },
-    { visibleMetadata: privateResource.visibleMetadata.filter((field) => field !== 'resource-id') },
-    { visibleMetadata: privateResource.visibleMetadata.filter((field) => field !== 'checkpoint') },
     { retention: { ...privateResource.retention, tombstoneDays: 29 } },
     { quotas: { ...privateResource.quotas, maxUnitBytes: 67_108_865 } },
     { quotas: { ...privateResource.quotas, maxScopeBytes: Number.MAX_SAFE_INTEGER + 1 } },
@@ -112,7 +141,7 @@ describe('product data policy trust boundary', () => {
     { domains: [{ ...operation, domain: 'identity' }] },
     { domains: Array.from({ length: 65 }, (_, index) => ({ ...operation, domain: `domain-${index}` })) },
     { fallback: 'server-readable' },
-  ])('rejects invalid manifests with a fixed public code: %j', (override) => {
+  ])('rejects invalid product settings with a fixed code: %j', (override) => {
     expect(() => parseProductPolicy({ ...hybrid, ...override })).toThrow(/^persistence_policy_invalid$/);
   });
 

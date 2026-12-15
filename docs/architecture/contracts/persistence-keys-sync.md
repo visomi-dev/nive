@@ -477,5 +477,6 @@ key separately from signing authority. See the [v1 nonce policy](persistence-v1.
 A data-key-only wrapper restores decryption access. Cloud device enrollment
 after total signing-device loss requires surviving signing custody or an
 enrolled recovery identity. The inline fixture uses `recovery: none`. Nive’s
-backed Vault enrolls a recovery identity and gives its owner a
+backed Vault requires the manifest grant `objectBackedRecovery: user-held-recovery-key`.
+The owner enrolls a recovery identity and receives a
 [bearer recovery file](../../vault.md#recovery-revocation-and-deletion).
