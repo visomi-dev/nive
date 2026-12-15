@@ -34,8 +34,9 @@ describe('private Jaeger query', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('marks the search limit and returns at most 20 recent failures', async () => {
+  it('marks the search limit and keeps household failures when other operations reach their cap', async () => {
     const trace = syntheticJaegerTrace('http.request');
+    const household = syntheticJaegerTrace('http.request', Date.now() - 2_000, 'household.invite.create');
     const [resource] = trace.result.resourceSpans;
     const [scope] = resource.scopeSpans;
     const [, failed] = scope.spans;
@@ -46,20 +47,31 @@ describe('private Jaeger query', () => {
     }));
 
     const fetch = vi.fn((endpoint: URL) => {
-      const body = endpoint.searchParams.get('query.operationName') === 'http.request' ? trace : { result: {} };
+      const records =
+        endpoint.searchParams.get('query.operationName') === 'http.request' ? [trace, household] : [{ result: {} }];
 
-      return new Response(JSON.stringify(body));
+      return new Response(records.map((record) => JSON.stringify(record)).join('\n'));
     });
 
     vi.stubGlobal('fetch', fetch);
 
     const result = await createObservabilityQuery(configured)();
 
-    expect(result).toMatchObject({ state: 'ready', limited: true, groups: [{ count: 100, failureRate: 1 }] });
+    expect(result).toMatchObject({
+      state: 'ready',
+      limited: true,
+      groups: [
+        { name: 'household.invite.create', count: 2, failureRate: 0.5 },
+        { name: 'observability.example', count: 100, failureRate: 1 },
+      ],
+    });
 
-    if (result.state === 'ready') {
-      expect(result.failures).toHaveLength(20);
+    if (!(result.state === 'ready')) {
+      return;
     }
+
+    expect(result.failures).toHaveLength(21);
+    expect(result.failures.at(-1)).toMatchObject({ key: 'operation household.invite.create', outcome: 'rejected' });
   });
 
   it.each([204, 200, 404])('treats an unrecognized response with status %i as a query error', async (status) => {

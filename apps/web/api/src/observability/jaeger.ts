@@ -6,6 +6,7 @@ import { isHttpOperation } from '@visomi-stack/web-backend-shared';
 import {
   aggregateTraces,
   gatewaySpans,
+  isHouseholdOperationKey,
   traceOperations,
   traceService,
   type ObservabilitySnapshot,
@@ -85,12 +86,24 @@ export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
           end: end * 1000,
         },
       );
+      const remaining = { household: failureLimit, other: failureLimit };
+      const recentFailures = failures.filter(({ key }) => {
+        const section = isHouseholdOperationKey(key) ? 'household' : 'other';
+
+        if (remaining[section] === 0) {
+          return false;
+        }
+
+        remaining[section]--;
+
+        return true;
+      });
 
       return {
         state: 'ready',
         limited: results.some(({ limited }) => limited),
         groups,
-        failures: failures.slice(0, failureLimit),
+        failures: recentFailures,
       };
     } catch {
       return { state: 'query_error' };

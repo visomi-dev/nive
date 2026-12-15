@@ -39,98 +39,108 @@
         </div>
       }
 
-      @if (!result.groups.length) {
-        <p appUI tone="muted" role="status" i18n="@@observabilityEmpty">No matching traces in the last 24 hours.</p>
-      } @else {
-        <section
-          appUI="card"
-          padding="sm"
-          layout="plain"
-          class="min-w-0 space-y-3"
-          aria-labelledby="observability-summary"
-        >
-          <h2 appUI uiSize="sm" id="observability-summary" i18n="@@observabilitySummary">Operations and flows</h2>
+      @for (section of sections(); track section.id) {
+        <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
+          <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
+            <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
 
-          <table appUI density="compact" mobileCards role="table" aria-labelledby="observability-summary">
-            <thead role="rowgroup">
-              <tr role="row">
-                <th role="columnheader" scope="col" id="observability-name" i18n="@@observabilityActivity">Activity</th>
+            @if (section.groups.length) {
+              <table appUI density="compact" mobileCards role="table" [attr.aria-labelledby]="section.id">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col" [id]="section.id + '-name'" i18n="@@observabilityActivity">
+                      Activity
+                    </th>
 
-                <th role="columnheader" scope="col" id="observability-count" i18n="@@observabilityCount">Count</th>
+                    <th role="columnheader" scope="col" [id]="section.id + '-count'">{{ countLabel }}</th>
 
-                <th role="columnheader" scope="col" id="observability-rate">{{ failureRateLabel }}</th>
+                    <th role="columnheader" scope="col" [id]="section.id + '-rate'">{{ failureRateLabel }}</th>
 
-                <th role="columnheader" scope="col" id="observability-cancelled">{{ cancelledLabel }}</th>
+                    <th role="columnheader" scope="col" [id]="section.id + '-cancelled'">{{ cancelledLabel }}</th>
 
-                <th role="columnheader" scope="col" id="observability-p50" i18n="@@observabilityP50">p50 (ms)</th>
+                    <th role="columnheader" scope="col" [id]="section.id + '-p50'">{{ p50Label }}</th>
 
-                <th role="columnheader" scope="col" id="observability-p95" i18n="@@observabilityP95">p95 (ms)</th>
-              </tr>
-            </thead>
+                    <th role="columnheader" scope="col" [id]="section.id + '-p95'">{{ p95Label }}</th>
+                  </tr>
+                </thead>
 
-            <tbody role="rowgroup">
-              @for (group of result.groups; track group.key) {
-                @let rowId = 'observability-row-' + $index;
-                <tr role="row">
-                  <th role="rowheader" scope="row" [id]="rowId" headers="observability-name" class="break-all">
-                    <code appUI variant="plain">{{ group.name }}</code>
+                <tbody role="rowgroup">
+                  @for (group of section.groups; track group.key) {
+                    @let rowId = section.id + '-row-' + $index;
+                    <tr role="row">
+                      <th
+                        role="rowheader"
+                        scope="row"
+                        [id]="rowId"
+                        [attr.headers]="section.id + '-name'"
+                        class="break-all"
+                      >
+                        <code appUI variant="plain">{{ group.name }}</code>
 
-                    <span appUI="text" tone="muted" uiSize="sm" class="block">{{ kindLabels[group.kind] }}</span>
-                  </th>
+                        <span appUI="text" tone="muted" uiSize="sm" class="block">{{ kindLabels[group.kind] }}</span>
+                      </th>
 
-                  <td role="cell" [attr.headers]="'observability-count ' + rowId">
-                    <span data-slot="label" aria-hidden="true" i18n="@@observabilityCount">Count</span>
-                    {{ group.count | number }}
-                  </td>
+                      <td role="cell" [attr.headers]="section.id + '-count ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ countLabel }}</span>
+                        {{ group.count | number }}
+                      </td>
 
-                  <td role="cell" [attr.headers]="'observability-rate ' + rowId">
-                    <span data-slot="label" aria-hidden="true">{{ failureRateLabel }}</span>
-                    {{ group.failureRate | percent: '1.0-1' }}
-                  </td>
+                      <td role="cell" [attr.headers]="section.id + '-rate ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ failureRateLabel }}</span>
+                        {{ group.failureRate | percent: '1.0-1' }}
+                      </td>
 
-                  <td role="cell" [attr.headers]="'observability-cancelled ' + rowId">
-                    <span data-slot="label" aria-hidden="true">{{ cancelledLabel }}</span>
-                    {{ group.cancelled | number }}
-                  </td>
+                      <td role="cell" [attr.headers]="section.id + '-cancelled ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ cancelledLabel }}</span>
+                        {{ group.cancelled | number }}
+                      </td>
 
-                  <td role="cell" [attr.headers]="'observability-p50 ' + rowId">
-                    <span data-slot="label" aria-hidden="true" i18n="@@observabilityP50">p50 (ms)</span>
-                    {{ group.p50 === null ? '—' : (group.p50 | number: '1.0-1') }}
-                  </td>
+                      <td role="cell" [attr.headers]="section.id + '-p50 ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ p50Label }}</span>
+                        {{ group.p50 === null ? '—' : (group.p50 | number: '1.0-1') }}
+                      </td>
 
-                  <td role="cell" [attr.headers]="'observability-p95 ' + rowId">
-                    <span data-slot="label" aria-hidden="true" i18n="@@observabilityP95">p95 (ms)</span>
-                    {{ group.p95 === null ? '—' : (group.p95 | number: '1.0-1') }}
-                  </td>
-                </tr>
+                      <td role="cell" [attr.headers]="section.id + '-p95 ' + rowId">
+                        <span data-slot="label" aria-hidden="true">{{ p95Label }}</span>
+                        {{ group.p95 === null ? '—' : (group.p95 | number: '1.0-1') }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p appUI tone="muted">{{ section.emptyMessage }}</p>
+            }
+          </div>
+
+          @if (section.groups.length) {
+            <section
+              appUI="card"
+              padding="sm"
+              layout="plain"
+              class="min-w-0 space-y-3"
+              [attr.aria-labelledby]="section.id + '-failures'"
+            >
+              <h3 appUI uiSize="sm" [id]="section.id + '-failures'">{{ section.failuresTitle }}</h3>
+
+              @if (section.failures.length) {
+                <ul class="space-y-2">
+                  @for (failure of section.failures; track $index) {
+                    <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span appUI="text" uiSize="sm">{{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC</span>
+
+                      <code appUI variant="plain" class="break-all">{{ failure.key.split(' ')[1] }}</code>
+
+                      <span appUI="text" uiSize="sm">{{ outcomeLabels[failure.outcome] }}</span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">
+                  No failures in the returned traces.
+                </p>
               }
-            </tbody>
-          </table>
-        </section>
-
-        <section
-          appUI="card"
-          padding="sm"
-          layout="plain"
-          class="min-w-0 space-y-3"
-          aria-labelledby="observability-failures"
-        >
-          <h2 appUI uiSize="sm" id="observability-failures" i18n="@@observabilityFailures">Recent failures</h2>
-
-          @if (result.failures.length) {
-            <ul class="space-y-2">
-              @for (failure of result.failures; track $index) {
-                <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span appUI="text" uiSize="sm">{{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC</span>
-
-                  <code appUI variant="plain" class="break-all">{{ failure.key.split(' ')[1] }}</code>
-
-                  <span appUI="text" uiSize="sm">{{ outcomeLabels[failure.outcome] }}</span>
-                </li>
-              }
-            </ul>
-          } @else {
-            <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">No failures in the returned traces.</p>
+            </section>
           }
         </section>
       }

@@ -3,6 +3,10 @@ import { browserFlows, browserOutcomes, includesValue, maximumActivityDurationMs
 export const traceService = 'web-gateway';
 export const traceOperations = ['http.request', 'frontend.flow', 'frontend.vault.phase', 'auth.session.lost'] as const;
 
+export function isHouseholdOperationKey(key: string): boolean {
+  return key.startsWith('operation household.');
+}
+
 const httpOutcomes = ['success', 'rejected', 'cancelled', 'error'] as const;
 const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
 const spanIdPattern = /^(?!0+$)[a-f0-9]{16}$/;

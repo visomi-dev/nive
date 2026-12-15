@@ -11,7 +11,11 @@ import { BrowserTelemetry, measureFlow } from '../browser-telemetry';
 
 import { ObservabilityDashboardApi } from './dashboard-api';
 
-import type { ObservabilitySnapshot, TelemetryKind } from '@visomi-stack/web-shared-observability';
+import {
+  isHouseholdOperationKey,
+  type ObservabilitySnapshot,
+  type TelemetryKind,
+} from '@visomi-stack/web-shared-observability';
 
 @Component({
   selector: 'app-observability-dashboard',
@@ -44,9 +48,40 @@ export class ObservabilityDashboard {
   protected readonly snapshot = computed(() =>
     isAdminSession(this.session) ? this.result() : { state: 'denied' as const },
   );
+  protected readonly sections = computed(() => {
+    const snapshot = this.snapshot();
+
+    if (snapshot?.state !== 'ready') {
+      return [];
+    }
+
+    return [
+      {
+        id: 'observability-summary',
+        title: $localize`:@@observabilitySummary:Operations and flows`,
+        failuresTitle: $localize`:@@observabilityFailures:Recent failures`,
+        emptyMessage: $localize`:@@observabilityEmpty:No matching traces in the last 24 hours.`,
+        household: false,
+      },
+      {
+        id: 'observability-household',
+        title: $localize`:@@observabilityHousehold:Household operations`,
+        failuresTitle: $localize`:@@observabilityHouseholdFailures:Recent household failures`,
+        emptyMessage: $localize`:@@observabilityHouseholdEmpty:No household operations in the returned traces.`,
+        household: true,
+      },
+    ].map((section) => ({
+      ...section,
+      groups: snapshot.groups.filter(({ key }) => isHouseholdOperationKey(key) === section.household),
+      failures: snapshot.failures.filter(({ key }) => isHouseholdOperationKey(key) === section.household),
+    }));
+  });
 
   protected readonly failureRateLabel = $localize`:@@observabilityFailureRate:Failure rate`;
   protected readonly cancelledLabel = $localize`:@@observabilityCancelled:Cancelled`;
+  protected readonly countLabel = $localize`:@@observabilityCount:Count`;
+  protected readonly p50Label = $localize`:@@observabilityP50:p50 (ms)`;
+  protected readonly p95Label = $localize`:@@observabilityP95:p95 (ms)`;
   protected readonly kindLabels = {
     operation: $localize`:@@observabilityOperation:Operation`,
     flow: $localize`:@@observabilityFlow:Browser flow`,

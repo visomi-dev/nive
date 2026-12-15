@@ -1,4 +1,8 @@
-import { syntheticFailureTraceId, syntheticTraceMarker } from '@visomi-stack/dev-testing';
+import {
+  syntheticFailureTraceId,
+  syntheticHouseholdFailureTraceId,
+  syntheticTraceMarker,
+} from '@visomi-stack/dev-testing';
 
 import { expect, observeBrowserActivities, setAccountRole, signup, test } from './support/fixtures';
 
@@ -37,6 +41,27 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(failures).not.toContainText(syntheticFailureTraceId);
 
+  const household = page.getByRole('region', { name: 'Household operations', exact: true });
+  const invite = household.getByRole('row', { name: /household\.invite\.create/ });
+
+  await expect(invite.getByRole('cell', { name: '2', exact: true })).toBeVisible();
+
+  await expect(invite.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(invite.getByRole('cell', { name: '20', exact: true })).toBeVisible();
+
+  await expect(invite.getByRole('cell', { name: '100', exact: true })).toBeVisible();
+
+  const householdFailures = household.getByRole('region', { name: 'Recent household failures' });
+
+  await expect(householdFailures).toContainText('household.invite.create');
+
+  await expect(householdFailures).toContainText('Rejected');
+
+  await expect(household).not.toContainText(syntheticHouseholdFailureTraceId);
+
+  await expect(failures).not.toContainText('household.invite.create');
+
   await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
 
   const attempts: string[] = [];
@@ -69,7 +94,11 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page.getByRole('table', { name: 'Operaciones y flujos' })).toBeVisible();
 
-  await expect(page.getByRole('columnheader', { name: 'Tasa de fallas' })).toBeAttached();
+  const householdTable = page.getByRole('table', { name: 'Operaciones del hogar' });
+
+  await expect(householdTable).toBeVisible();
+
+  await expect(householdTable.getByRole('columnheader', { name: 'Tasa de fallas' })).toBeAttached();
 
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
 

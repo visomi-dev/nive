@@ -70,3 +70,36 @@ test('aggregates windowed, unique approved spans and formats only approved field
 test('formats an empty window', () => {
   assert.equal(formatReport(aggregateTraces([])), 'No matching telemetry in the selected window.');
 });
+
+test('reports Household timings and failures using only reviewed names and outcomes', () => {
+  const operation = 'household.member.remove';
+  const marker = 'SYNTHETIC_PRIVATE_HOUSEHOLD';
+  const traces = structuredClone(fixture);
+  const [scope] = traces.result.resourceSpans[0].scopeSpans;
+
+  scope.spans = [
+    span(1, 'http.request', { operation, outcome: 'success', 'household.id': marker }, 20_000),
+    span(
+      2,
+      'http.request',
+      {
+        operation,
+        outcome: 'rejected',
+        'url.full': `https://example.test/${marker}`,
+        'member.role': 'co-admin',
+        'exception.message': marker,
+      },
+      100_000,
+    ),
+    span(3, 'http.request', { operation: `household.${marker}`, outcome: 'error' }),
+  ];
+  const result = aggregateTraces([traces]);
+  const output = formatReport(result);
+
+  assert.deepEqual(result.failures, [{ key: `operation ${operation}`, outcome: 'rejected', at: 10 }]);
+  assert.match(output, /operation household\.member\.remove \| 2 \| 50\.0% \| 0 \| 20\.0 \| 100\.0/);
+  assert.match(output, /operation household\.member\.remove \| rejected \|/);
+  assert.ok(!output.includes(marker));
+  assert.ok(!output.includes('co-admin'));
+  assert.ok(!output.includes(traceID));
+});

@@ -186,7 +186,13 @@ async function serve(): Promise<void> {
         const operation = query.searchParams.get('query.operationName');
 
         if (operation === 'http.request' || operation === 'frontend.flow') {
-          response.end(JSON.stringify(syntheticJaegerTrace(operation)));
+          const traces = [syntheticJaegerTrace(operation)];
+
+          if (operation === 'http.request') {
+            traces.push(syntheticJaegerTrace(operation, undefined, 'household.invite.create'));
+          }
+
+          response.end(traces.map((trace) => JSON.stringify(trace)).join('\n'));
         } else {
           response.writeHead(404).end(JSON.stringify({ error: { message: 'No traces found' } }));
         }

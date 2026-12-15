@@ -12,8 +12,10 @@ search depth. Counts describe returned spans. The command-line report can split
 full windows into smaller searches for a more complete count. Failure rate is
 the fraction of returned events that were rejected or errored. Cancellations
 remain in the denominator and have a separate count. Latencies are nearest-rank
-p50 and p95 in milliseconds. Session loss has no duration. The latest 20
-failures show their UTC timestamp, controlled outcome, and activity name.
+p50 and p95 in milliseconds. Session loss has no duration. The Household
+section shows the same measurements for Household API operations. Each section
+shows up to 20 recent failures with their UTC timestamp, controlled outcome,
+and activity name.
 Search by activity and time in Jaeger through the
 [private SSH tunnel](deployment.md#auth-and-vault-health-report).
 

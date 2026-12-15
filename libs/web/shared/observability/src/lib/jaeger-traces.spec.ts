@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { aggregateTraces } from './jaeger-traces';
+import { aggregateTraces, isHouseholdOperationKey } from './jaeger-traces';
 
 const traceId = 'a'.repeat(32);
 const privateMarker = 'SYNTHETIC_PRIVATE_ATTRIBUTE';
+
+it('recognizes Household keys only for server operations', () => {
+  expect(isHouseholdOperationKey('operation household.invite.create')).toBe(true);
+  expect(isHouseholdOperationKey('operation observability.example')).toBe(false);
+  expect(isHouseholdOperationKey('flow household.invite.create')).toBe(false);
+});
 const operation = 'observability.example';
 const allowed = (value: unknown): value is typeof operation => value === operation;
 const attribute = (key: string, value: string | number) => ({

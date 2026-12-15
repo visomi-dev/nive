@@ -4838,6 +4838,18 @@
         <source>No matching traces in the last 24 hours.</source>
         <target>No hay trazas que coincidan en las últimas 24 horas.</target>
       </trans-unit>
+      <trans-unit id="observabilityHousehold" datatype="html">
+        <source>Household operations</source>
+        <target>Operaciones del hogar</target>
+      </trans-unit>
+      <trans-unit id="observabilityHouseholdFailures" datatype="html">
+        <source>Recent household failures</source>
+        <target>Fallas recientes del hogar</target>
+      </trans-unit>
+      <trans-unit id="observabilityHouseholdEmpty" datatype="html">
+        <source>No household operations in the returned traces.</source>
+        <target>No hay operaciones del hogar en las trazas devueltas.</target>
+      </trans-unit>
       <trans-unit id="observabilitySummary" datatype="html">
         <source>Operations and flows</source>
         <target>Operaciones y flujos</target>
