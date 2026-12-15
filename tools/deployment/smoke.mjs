@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import brand from '../../assets/brand/public.json' with { type: 'json' };
 
 const origin = new URL(process.argv[2]);
+const jsonContentType = /^application\/json(?:\s*;|$)/i;
 
 async function request(path, { method = 'GET', check = 'gateway route' } = {}) {
   const url = new URL(path, origin);
@@ -23,10 +24,7 @@ async function request(path, { method = 'GET', check = 'gateway route' } = {}) {
 }
 
 async function readJson(response, check) {
-  assert.ok(
-    /^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? ''),
-    `${check} must return JSON`,
-  );
+  assert.ok(jsonContentType.test(response.headers.get('content-type') ?? ''), `${check} must return JSON`);
 
   return response.json().catch((error) => {
     const reason = error instanceof SyntaxError ? 'invalid JSON' : 'transport failure while reading the response';
@@ -164,16 +162,27 @@ for (const path of [
   assert.deepEqual(body, { error: 'not_found' });
 }
 
-const malformedStatic = await request('/static/%zz', { check: 'malformed static path' });
+const marker = 'SYNTHETIC_PRIVATE_QUERY';
+const malformedStatic = await request(`/static/%zz?private=${marker}`, { check: 'malformed static path' });
 
 assert.equal(malformedStatic.status, 400, 'Malformed static path must return HTTP 400.');
-assert.equal(malformedStatic.headers.get('cache-control'), 'no-store');
-const malformedBody = await readJson(malformedStatic, 'malformed static path');
+const malformedIsJson = jsonContentType.test(malformedStatic.headers.get('content-type') ?? '');
+const malformedBody = await (malformedIsJson ? malformedStatic.clone() : malformedStatic).text();
 
-assert.deepEqual(malformedBody, { error: 'request_invalid' });
+assert.ok(!malformedBody.includes(marker), 'Malformed static path response must omit the synthetic query marker.');
 
-if (malformedStatic.headers.get('x-nive-path-guard') === 'rejected') {
-  console.log('Malformed static path: rejection confirmed by the edge path guard.');
+if (malformedIsJson) {
+  assert.equal(malformedStatic.headers.get('cache-control'), 'no-store');
+  const body = await readJson(malformedStatic, 'malformed static path');
+
+  assert.deepEqual(body, { error: 'request_invalid' });
+
+  if (malformedStatic.headers.get('x-nive-path-guard') === 'rejected') {
+    console.log('Malformed static path: rejection confirmed by the edge path guard.');
+  }
+} else {
+  assert.equal(malformedStatic.headers.get('server'), 'cloudflare', 'Non-JSON HTTP 400 must come from Cloudflare.');
+  console.log('Cloudflare rejected the malformed static path before it reached the origin.');
 }
 
 console.log('Gateway, localized Angular and Astro SSR, static assets, and route boundaries verified.');

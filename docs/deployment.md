@@ -209,8 +209,10 @@ HTTP 404 JSON for denied or missing static resources and HTTP 400 JSON for
 invalid path encoding. The optional edge Worker includes
 `x-nive-path-guard: rejected` on its own HTTP 400 response. The smoke reports
 a confirmed edge rejection only once that response also meets the full
-HTTP 400 JSON contract. Use a direct gateway run to check the application's
-malformed path handling.
+HTTP 400 JSON contract. The smoke also accepts a non-JSON HTTP 400 with
+`server: cloudflare` and reports that Cloudflare rejected the request before it
+reached the origin. Both responses must omit the synthetic query marker. Use a
+direct gateway run to check the application's malformed path handling.
 
 During the initial public smoke on November 25, 2026, the operator observed a
 plain-text HTTP 502 where a probe expected JSON 404. Website, API and public
