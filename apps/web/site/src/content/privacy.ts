@@ -1,8 +1,8 @@
-// Pending legal review. Verify product usage and app settings against VIS-208,
+// Draft pending legal review. Verify product usage and app settings against VIS-208,
 // and the personal runtime and MCP controls against VIS-209 before publication.
 export const privacyPageCopy = {
   en: {
-    title: 'How Nive uses telemetry',
+    title: 'Privacy Policy',
     description: 'What telemetry Nive uses and how you can change your choices.',
     server: {
       heading: 'Server operational telemetry',
@@ -36,7 +36,7 @@ export const privacyPageCopy = {
     doNotTrack: 'Turns off sharing for the personal runtime and MCP.',
   },
   es: {
-    title: 'Cómo usa Nive la telemetría',
+    title: 'Política de Privacidad',
     description: 'Qué telemetría usa Nive y cómo puedes cambiar tus preferencias.',
     server: {
       heading: 'Telemetría operativa del servidor',

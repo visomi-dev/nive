@@ -24,31 +24,23 @@ const runtimeCommands = [
 ];
 ---
 
-<SiteLayout locale={locale} page="privacy" title={copy.privacy} description={privacy.description}>
+<SiteLayout locale={locale} page="privacy" title={privacy.title} description={privacy.description}>
   <Container width="md" gutter="compact" class="grid gap-8 py-12">
     <Heading as="h1" ui-size="title">
       {privacy.title}
     </Heading>
 
-    <section aria-labelledby="analytics-and-telemetry" class="space-y-3">
-      <Heading as="h2" id="analytics-and-telemetry">
-        {copy.privacy}
-      </Heading>
+    {groups.map(({ id, heading, paragraphs }) => (
+      <section aria-labelledby={id} class="space-y-3">
+        <Heading as="h2" id={id}>
+          {heading}
+        </Heading>
 
-      <div class="space-y-6">
-        {groups.map(({ id, heading, paragraphs }) => (
-          <section aria-labelledby={id} class="space-y-3">
-            <Heading as="h3" ui-size="md" id={id}>
-              {heading}
-            </Heading>
-
-            {paragraphs.map((paragraph) => (
-              <Text>{paragraph}</Text>
-            ))}
-          </section>
+        {paragraphs.map((paragraph) => (
+          <Text>{paragraph}</Text>
         ))}
-      </div>
-    </section>
+      </section>
+    ))}
 
     <section aria-labelledby="manual-reports" class="space-y-3">
       <Heading as="h2" id="manual-reports">

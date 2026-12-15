@@ -1,5 +1,6 @@
 ---
-import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
+import { privacyPageCopy } from '../../content/privacy';
+import { termsPageCopy } from '../../content/terms';
 import Container from '../container.astro';
 import Text from '../text.astro';
 import Heading from '../heading.astro';
@@ -106,9 +107,15 @@ const copy = siteCopy[locale];
         © {new Date().getUTCFullYear()} Nive
       </Text>
 
-      <Link href={`/${locale}/privacy/`} variant="muted" class="inline-flex min-h-11 items-center">
-        {browserPrivacyCopy[locale].privacy}
-      </Link>
+      <div class="flex flex-wrap gap-x-4">
+        <Link href={sitePath(locale, 'privacy')} variant="muted" class="inline-flex min-h-11 items-center">
+          {privacyPageCopy[locale].title}
+        </Link>
+
+        <Link href={sitePath(locale, 'terms')} variant="muted" class="inline-flex min-h-11 items-center">
+          {termsPageCopy[locale].title}
+        </Link>
+      </div>
 
       <Link href="#top" variant="muted" underline="none" class="inline-flex min-h-11 items-center">
         {copy.backTop}

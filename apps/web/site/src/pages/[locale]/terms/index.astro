@@ -1,0 +1,26 @@
+---
+import Container from '../../../components/container.astro';
+import Heading from '../../../components/heading.astro';
+import Text from '../../../components/text.astro';
+import { termsPageCopy } from '../../../content/terms';
+import SiteLayout from '../../../layouts/site.astro';
+
+const locale = Astro.params.locale === 'es' ? 'es' : 'en';
+const copy = termsPageCopy[locale];
+---
+
+<SiteLayout locale={locale} page="terms" title={copy.title} description={copy.description}>
+  <Container width="md" gutter="compact" class="grid gap-8 py-12">
+    <Heading as="h1" ui-size="title">
+      {copy.title}
+    </Heading>
+
+    {copy.sections.map(({ heading, body }) => (
+      <section class="space-y-3">
+        <Heading as="h2">{heading}</Heading>
+
+        <Text>{body}</Text>
+      </section>
+    ))}
+  </Container>
+</SiteLayout>

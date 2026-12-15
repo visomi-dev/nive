@@ -19,6 +19,8 @@ getting-started guide, also available at `/en/help/`. Localized routes include:
 | `ui/`                        | The complete component catalog and framework usage                        |
 | `ui/shell/`                  | A standalone application-shell example                                    |
 
+The public Terms and Conditions are a draft pending legal review.
+
 `src/layouts/site.astro` owns navigation and the footer for the developer pages.
 `src/layouts/marketing.astro` supplies social metadata and the browser privacy
 controls for the product and help pages. Both use the shared base document.
