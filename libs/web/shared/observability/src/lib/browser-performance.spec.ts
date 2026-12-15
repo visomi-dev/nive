@@ -1,30 +1,33 @@
 import { setImmediate } from 'node:timers/promises';
 
+import type { NavigationTimingInstrumentation } from '@opentelemetry/browser-instrumentation/experimental/navigation-timing';
 import { LoggerProvider } from '@opentelemetry/sdk-logs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createBrowserReporter } from './browser';
 import type { BrowserConsent } from './consent';
-import type { BrowserApplication } from './contract';
+import type { BrowserApplication, BrowserPerformanceMetric } from './contract';
 
 const instrumentation = vi.hoisted(() => {
   const constructed = vi.fn();
   const stopped = vi.fn();
   const stopVitals = vi.fn();
-  const observeVitals = vi.fn(() => stopVitals);
+  const observeVitals = vi.fn<(report: (name: BrowserPerformanceMetric, value: number) => void) => () => void>(
+    () => stopVitals,
+  );
+  const setLoggerProvider = vi.fn<NavigationTimingInstrumentation['setLoggerProvider']>();
 
   return {
     constructed,
     stopped,
     stopVitals,
     observeVitals,
+    setLoggerProvider,
     Instrument: class {
+      setLoggerProvider = setLoggerProvider;
+
       constructor() {
         constructed();
-      }
-
-      setLoggerProvider() {
-        /* The real local provider is exercised through route measurements. */
       }
 
       enable() {
@@ -50,6 +53,7 @@ function fixture(allowedAtStartup = true, application: BrowserApplication = 'web
 
   transport.mockResolvedValueOnce(Response.json({ token: 'synthetic-permit', assets: [] }));
   const browser = Object.assign(new EventTarget(), {
+    document: Object.assign(new EventTarget(), { visibilityState: 'visible' }),
     fetch: transport,
     location: new URL('https://frontend.example.test/customer/SYNTHETIC_PRIVATE_DATA'),
   });
@@ -73,6 +77,7 @@ function fixture(allowedAtStartup = true, application: BrowserApplication = 'web
   const reporter = createBrowserReporter(application, browser as unknown as Window, consent);
 
   return {
+    browser,
     reporter,
     transport,
     consent,
@@ -80,6 +85,7 @@ function fixture(allowedAtStartup = true, application: BrowserApplication = 'web
 }
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.restoreAllMocks();
 });
@@ -95,6 +101,72 @@ describe('performance reporting lifecycle', () => {
     expect(instrumentation.constructed).not.toHaveBeenCalled();
     expect(instrumentation.observeVitals).not.toHaveBeenCalled();
     expect(f.transport).not.toHaveBeenCalled();
+    f.reporter.stop();
+  });
+
+  it('batches navigation and paint measurements and flushes final vitals on page hide', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+
+    await f.reporter.performanceReady;
+
+    const [[reportVital]] = instrumentation.observeVitals.mock.calls;
+    const [[provider]] = instrumentation.setLoggerProvider.mock.calls;
+
+    reportVital('fcp', 25);
+    provider.getLogger('test').emit({
+      eventName: 'browser.navigation_timing',
+      attributes: { 'browser.navigation_timing.load_event_end': 40, url: 'SYNTHETIC_PRIVATE_DATA' },
+    });
+
+    expect(f.transport).toHaveBeenCalledOnce();
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(f.transport).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(f.transport.mock.calls[1][1].body)).toEqual({
+      application: 'web-app',
+      screen: 'unknown',
+      measurements: [
+        { name: 'fcp', value: 25 },
+        { name: 'load', value: 40 },
+      ],
+    });
+
+    reportVital('lcp', 110);
+    reportVital('cls', 0.05);
+    reportVital('inp', 35);
+    f.browser.dispatchEvent(new Event('pagehide'));
+
+    await setImmediate();
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(f.transport).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(f.transport.mock.calls[2][1].body).measurements).toEqual([
+      { name: 'lcp', value: 110 },
+      { name: 'cls', value: 0.05 },
+      { name: 'inp', value: 35 },
+    ]);
+    f.reporter.stop();
+  });
+
+  it('discards a pending document batch on revocation and never sends it after reaccepting', async () => {
+    vi.useFakeTimers();
+    const f = fixture();
+
+    await f.reporter.performanceReady;
+
+    const [[reportVital]] = instrumentation.observeVitals.mock.calls;
+
+    reportVital('fcp', 25);
+    f.consent.decide(false);
+    f.consent.decide(true);
+    f.browser.dispatchEvent(new Event('pagehide'));
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(f.transport).toHaveBeenCalledExactlyOnceWith('/telemetry/config', expect.any(Object));
     f.reporter.stop();
   });
 

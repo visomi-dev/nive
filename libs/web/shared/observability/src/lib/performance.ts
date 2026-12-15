@@ -3,17 +3,20 @@ import { NavigationTimingInstrumentation } from '@opentelemetry/browser-instrume
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { LoggerProvider } from '@opentelemetry/sdk-logs';
 
-import { browserPerformanceMetrics } from './contract';
+import { browserPerformanceMetrics, browserRouteMetrics } from './contract';
 import type {
   BrowserApplication,
   BrowserScreen,
   BrowserTelemetryConfig,
   BrowserPerformanceReport,
   BrowserPerformanceMeasurement,
+  BrowserPerformanceMetric,
   BrowserRouteMetric,
 } from './contract';
 import { telemetryPost } from './transport';
 import { observeWebVitals } from './web-vitals';
+
+const documentBatchDelayMs = 100;
 
 export function createBrowserPerformance(
   application: BrowserApplication,
@@ -23,10 +26,53 @@ export function createBrowserPerformance(
   allowed: () => boolean,
 ) {
   const transport = browser.fetch.bind(browser);
+  const lifetime = new AbortController();
+  const pending = new Map<BrowserPerformanceMetric, BrowserPerformanceMeasurement>();
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let windowStart = Date.now();
   let count = 0;
-  let stopped = false;
-  const runtime = startBrowserPerformance((measurements) => void send(measurements), allowed);
+  const { signal } = lifetime;
+  const runtime = startBrowserPerformance(collect, allowed);
+
+  // Register after the vital observers so their final samples join the batch.
+  browser.document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (browser.document.visibilityState === 'hidden') {
+        flush();
+      }
+    },
+    { signal },
+  );
+  browser.addEventListener('pagehide', flush, { signal });
+
+  function collect(measurements: BrowserPerformanceMeasurement[]): void {
+    // Each route transition is its own observation, even when durations share a metric name.
+    if (measurements.some(({ name }) => browserRouteMetrics.some((metric) => metric === name))) {
+      void send(measurements);
+
+      return;
+    }
+
+    for (const measurement of measurements) {
+      pending.set(measurement.name, measurement);
+    }
+    flushTimer ??= setTimeout(flush, documentBatchDelayMs);
+  }
+
+  function flush(): void {
+    clearTimeout(flushTimer);
+    flushTimer = undefined;
+
+    if (pending.size === 0) {
+      return;
+    }
+
+    const measurements = [...pending.values()];
+
+    pending.clear();
+    void send(measurements);
+  }
 
   async function send(measurements: BrowserPerformanceMeasurement[]): Promise<void> {
     try {
@@ -35,14 +81,14 @@ export function createBrowserPerformance(
         count = 0;
       }
 
-      if (stopped || !allowed() || count >= 12) {
+      if (signal.aborted || !allowed() || count >= 12) {
         return;
       }
 
       count++;
       const config = await configuration();
 
-      if (stopped || !allowed() || !config) {
+      if (signal.aborted || !allowed() || !config) {
         return;
       }
 
@@ -62,8 +108,10 @@ export function createBrowserPerformance(
   return {
     routeTransition: runtime.routeTransition,
     stop(): void {
-      stopped = true;
+      lifetime.abort();
       runtime.stop();
+      clearTimeout(flushTimer);
+      pending.clear();
     },
   };
 }
