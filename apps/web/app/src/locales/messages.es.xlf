@@ -4806,6 +4806,126 @@
         <source>Payment plan approved.</source>
         <target>Plan de pago aprobado.</target>
       </trans-unit>
+      <trans-unit id="observabilityTitle" datatype="html">
+        <source>Observability</source>
+        <target>Observabilidad</target>
+      </trans-unit>
+      <trans-unit id="observabilityWindow" datatype="html">
+        <source>Stored traces from the last 24 hours. Counts and rates reflect the traces returned by Jaeger.</source>
+        <target>Trazas almacenadas en las últimas 24 horas. Los conteos y las tasas corresponden a las trazas devueltas por Jaeger.</target>
+      </trans-unit>
+      <trans-unit id="observabilityRefresh" datatype="html">
+        <source>Refresh</source>
+        <target>Actualizar</target>
+      </trans-unit>
+      <trans-unit id="observabilityDisabled" datatype="html">
+        <source>Jaeger querying is disabled.</source>
+        <target>Las consultas a Jaeger están desactivadas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityQueryError" datatype="html">
+        <source>The Jaeger query failed. Refresh to try again.</source>
+        <target>La consulta a Jaeger falló. Actualiza para volver a intentarlo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityDenied" datatype="html">
+        <source>Access to observability is restricted to administrators.</source>
+        <target>El acceso a observabilidad está restringido a administradores.</target>
+      </trans-unit>
+      <trans-unit id="observabilityLimited" datatype="html">
+        <source>The query reached its search limit. The measurements may cover only part of the window.</source>
+        <target>La consulta alcanzó el límite de búsqueda. Las mediciones pueden cubrir solo parte del periodo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityEmpty" datatype="html">
+        <source>No matching traces in the last 24 hours.</source>
+        <target>No hay trazas que coincidan en las últimas 24 horas.</target>
+      </trans-unit>
+      <trans-unit id="observabilitySummary" datatype="html">
+        <source>Operations and flows</source>
+        <target>Operaciones y flujos</target>
+      </trans-unit>
+      <trans-unit id="observabilityActivity" datatype="html">
+        <source>Activity</source>
+        <target>Actividad</target>
+      </trans-unit>
+      <trans-unit id="observabilityCount" datatype="html">
+        <source>Count</source>
+        <target>Conteo</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureRate" datatype="html">
+        <source>Failure rate</source>
+        <target>Tasa de fallas</target>
+      </trans-unit>
+      <trans-unit id="observabilityCancelled" datatype="html">
+        <source>Cancelled</source>
+        <target>Cancelaciones</target>
+      </trans-unit>
+      <trans-unit id="observabilityP50" datatype="html">
+        <source>p50 (ms)</source>
+        <target>p50 (ms)</target>
+      </trans-unit>
+      <trans-unit id="observabilityP95" datatype="html">
+        <source>p95 (ms)</source>
+        <target>p95 (ms)</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailures" datatype="html">
+        <source>Recent failures</source>
+        <target>Fallas recientes</target>
+      </trans-unit>
+      <trans-unit id="observabilityNoFailures" datatype="html">
+        <source>No failures in the returned traces.</source>
+        <target>No hay fallas en las trazas devueltas.</target>
+      </trans-unit>
+      <trans-unit id="observabilityLoading" datatype="html">
+        <source>Loading telemetry…</source>
+        <target>Cargando telemetría…</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleTitle" datatype="html">
+        <source>Telemetry example</source>
+        <target>Ejemplo de telemetría</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleDescription" datatype="html">
+        <source>Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled.</source>
+        <target>Ejecuta una operación sintética en el servidor. El navegador envía su propia medición solo si el diagnóstico automático está activado.</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleRun" datatype="html">
+        <source>Run example</source>
+        <target>Ejecutar ejemplo</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleRunning" datatype="html">
+        <source>Running example…</source>
+        <target>Ejecutando el ejemplo…</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleDone" datatype="html">
+        <source>Example completed.</source>
+        <target>El ejemplo se completó.</target>
+      </trans-unit>
+      <trans-unit id="observabilityExampleError" datatype="html">
+        <source>The example could not complete.</source>
+        <target>No se pudo completar el ejemplo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityOperation" datatype="html">
+        <source>Operation</source>
+        <target>Operación</target>
+      </trans-unit>
+      <trans-unit id="observabilityFlow" datatype="html">
+        <source>Browser flow</source>
+        <target>Flujo del navegador</target>
+      </trans-unit>
+      <trans-unit id="observabilityPhase" datatype="html">
+        <source>Vault phase</source>
+        <target>Fase de la bóveda</target>
+      </trans-unit>
+      <trans-unit id="observabilitySignal" datatype="html">
+        <source>Signal</source>
+        <target>Señal</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailed" datatype="html">
+        <source>Error</source>
+        <target>Error</target>
+      </trans-unit>
+      <trans-unit id="observabilityRejected" datatype="html">
+        <source>Rejected</source>
+        <target>Rechazo</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

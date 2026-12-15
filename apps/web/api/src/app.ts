@@ -17,6 +17,12 @@ import { authErrorHandler, createAuthRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
 import { authContracts, createOpenApiDocument, documentationContract, homeContract } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
+import {
+  createObservabilityRouter,
+  observabilityContracts,
+  observabilityPath,
+  privateObservability,
+} from './observability/router';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
@@ -49,12 +55,17 @@ export function createApp(options: AppOptions = {}) {
   }
 
   if (observability) {
-    app.use(httpObservability(observability), operationRoutes([...authContracts, ...vaultContracts]));
+    app.use(
+      httpObservability(observability),
+      operationRoutes([...authContracts, ...vaultContracts, ...observabilityContracts]),
+    );
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
     app.use(securityHeaders());
   }
+
+  app.use(observabilityPath, privateObservability);
 
   if (options.auth) {
     if ((options.authMode ?? 'managed') === 'managed') {
@@ -62,6 +73,7 @@ export function createApp(options: AppOptions = {}) {
     }
 
     app.use('/auth', createAuthRouter(options.auth), authErrorHandler);
+    app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
     app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects));
   } else {
     app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));

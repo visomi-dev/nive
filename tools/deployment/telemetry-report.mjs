@@ -2,167 +2,21 @@ import { parseArgs } from 'node:util';
 
 import { isHttpOperation } from '../../libs/web/backend/shared/src/lib/observability/lib/http-operations';
 import {
-  browserFlows,
-  browserOutcomes,
-  includesValue,
-  maximumActivityDurationMs,
-  vaultPhases,
-} from '../../libs/web/shared/observability/src/lib/activity';
+  aggregateTraces as summarize,
+  gatewaySpans,
+  traceOperations,
+  traceService,
+} from '../../libs/web/shared/observability/src/lib/jaeger-traces';
 
-const service = 'web-gateway';
-const spanNames = ['http.request', 'frontend.flow', 'frontend.vault.phase', 'auth.session.lost'];
-const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
 const limit = 100;
 
 class ReportError extends Error {}
 
-export function aggregateTraces(traces, { start = 0, end = Infinity } = {}) {
-  const groups = new Map();
-  const failures = [];
-  const seen = new Set();
-
-  for (const span of gatewaySpans(traces)) {
-    const at = Number(BigInt(span.startTimeUnixNano) / 1000n);
-    const id = `${span.traceId}/${span.spanId}`;
-
-    if (
-      !traceIdPattern.test(span.traceId) ||
-      !/^[a-f0-9]{16}$/.test(span.spanId) ||
-      seen.has(id) ||
-      at < start ||
-      at > end
-    ) {
-      continue;
-    }
-
-    seen.add(id);
-    const event = classify(span);
-
-    if (!event) {
-      continue;
-    }
-
-    const key = `${event.kind} ${event.name}`;
-    const group = groups.get(key) ?? { count: 0, failed: 0, cancelled: 0, durations: [] };
-
-    group.count++;
-
-    if (event.durationMs !== undefined) {
-      group.durations.push(event.durationMs);
-    }
-
-    if (event.outcome === 'cancelled') {
-      group.cancelled++;
-    } else if (event.outcome !== 'success') {
-      group.failed++;
-      failures.push({ key, outcome: event.outcome, traceId: span.traceId, at });
-    }
-
-    groups.set(key, group);
-  }
-
-  return {
-    groups: [...groups.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, group]) => {
-        const durations = group.durations.sort((a, b) => a - b);
-
-        return {
-          key,
-          count: group.count,
-          failed: group.failed,
-          cancelled: group.cancelled,
-          p50: durations[Math.ceil(durations.length * 0.5) - 1],
-          p95: durations[Math.ceil(durations.length * 0.95) - 1],
-        };
-      }),
-    failures: failures.sort((a, b) => b.at - a.at || a.traceId.localeCompare(b.traceId)),
-  };
+export function aggregateTraces(traces, window) {
+  return summarize(traces, isHttpOperation, window);
 }
 
-function classify(span) {
-  if (span.name === 'auth.session.lost') {
-    return { kind: 'signal', name: 'auth.session.lost', outcome: 'error' };
-  }
-
-  const tags = attributes(span.attributes);
-  const outcome = tags.get('outcome');
-
-  if (span.name === 'http.request') {
-    const operation = tags.get('operation');
-    const duration = durationMs(span);
-
-    if (
-      isHttpOperation(operation) &&
-      includesValue(['success', 'rejected', 'cancelled', 'error'], outcome) &&
-      duration !== undefined
-    ) {
-      return { kind: 'operation', name: operation, outcome, durationMs: duration };
-    }
-
-    return undefined;
-  }
-
-  const duration = tags.get('duration_ms');
-
-  if (
-    !includesValue(browserOutcomes, outcome) ||
-    !Number.isFinite(duration) ||
-    duration < 0 ||
-    duration > maximumActivityDurationMs
-  ) {
-    return undefined;
-  }
-
-  const flow = tags.get('flow');
-  const phase = tags.get('phase');
-
-  if (span.name === 'frontend.flow' && includesValue(browserFlows, flow)) {
-    return { kind: 'flow', name: flow, outcome, durationMs: duration };
-  }
-
-  if (span.name === 'frontend.vault.phase' && includesValue(vaultPhases, phase)) {
-    return { kind: 'phase', name: phase, outcome, durationMs: duration };
-  }
-
-  return undefined;
-}
-
-function durationMs(span) {
-  if (typeof span.endTimeUnixNano !== 'string' || !/^\d{1,20}$/.test(span.endTimeUnixNano)) {
-    return undefined;
-  }
-
-  const nanos = BigInt(span.endTimeUnixNano) - BigInt(span.startTimeUnixNano);
-
-  return nanos >= 0n ? Number(nanos) / 1_000_000 : undefined;
-}
-
-function attributes(values) {
-  return new Map(
-    values?.map(({ key, value }) => [
-      key,
-      value?.stringValue ?? value?.doubleValue ?? (/^\d+$/.test(value?.intValue) ? Number(value.intValue) : undefined),
-    ]),
-  );
-}
-
-function* gatewaySpans(records) {
-  for (const { result } of records) {
-    const resources = result.resourceSpans.filter(
-      (item) => attributes(item.resource?.attributes).get('service.name') === service,
-    );
-    const spans = resources.flatMap((item) => item.scopeSpans?.flatMap((scope) => scope.spans ?? []) ?? []);
-
-    for (const span of spans) {
-      if (typeof span.startTimeUnixNano === 'string' && /^\d{1,20}$/.test(span.startTimeUnixNano)) {
-        yield span;
-      }
-    }
-  }
-}
-
-const milliseconds = (value) => (value === undefined ? '—' : value.toFixed(1));
+const milliseconds = (value) => (value === null ? '—' : value.toFixed(1));
 
 export function formatReport({ groups, failures }) {
   if (!groups.length) {
@@ -172,16 +26,18 @@ export function formatReport({ groups, failures }) {
   const lines = [
     'Operation / flow / phase / signal | Count | Failed % | Cancelled | p50 ms | p95 ms',
     ...groups.map(
-      ({ key, count, failed, cancelled, p50, p95 }) =>
-        `${key} | ${count} | ${((failed * 100) / count).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)}`,
+      ({ key, count, failureRate, cancelled, p50, p95 }) =>
+        `${key} | ${count} | ${(failureRate * 100).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)}`,
     ),
   ];
 
   if (failures.length) {
     lines.push(
       '',
-      'Failures (newest first)',
-      ...failures.map(({ key, outcome, traceId }) => `${key} | ${outcome} | ${traceId}`),
+      'Failures (newest first, UTC)',
+      ...failures.map(
+        ({ key, outcome, at }) => `${key} | ${outcome} | ${new Date(Math.floor(at / 1_000)).toISOString()}`,
+      ),
     );
   }
 
@@ -192,7 +48,7 @@ async function fetchWindow(endpoint, headers, operation, start, end) {
   const url = new URL(endpoint);
 
   url.search = new URLSearchParams({
-    'query.serviceName': service,
+    'query.serviceName': traceService,
     'query.operationName': operation,
     'query.startTimeMin': new Date(Math.floor(start / 1000)).toISOString(),
     'query.startTimeMax': new Date(Math.ceil(end / 1000)).toISOString(),
@@ -298,7 +154,7 @@ async function main() {
   const start = end - minutes * 60_000_000;
   const traces = [];
 
-  for (const operation of spanNames) {
+  for (const operation of traceOperations) {
     const records = await fetchWindow(endpoint, headers, operation, start, end);
 
     traces.push(...records);

@@ -17,6 +17,7 @@ import { googleContracts } from './auth/google/contract';
 import { loginPasswordSchema, newPasswordSchema } from './auth/password/schema';
 import { SessionResponses } from './auth/sessions/response';
 import { AUTHORIZATION_POLICY, Authorization, denyPermissions } from './auth/shared/authorization';
+import { observabilityContracts } from './observability/router';
 import { authContracts, type createOpenApiDocument } from './openapi';
 
 function dispatch(app: RequestHandler, path: string, body?: unknown, method = 'GET') {
@@ -59,8 +60,15 @@ describe('authentication contracts and injectable HTTP controllers', () => {
     expect(standalone.body.servers).toEqual([{ url: '/' }]);
     expect(embedded.body.servers).toEqual([{ url: '/api' }]);
     expect(Object.keys(standalone.body.paths!)).toHaveLength(
-      new Set(authContracts.map((contract) => contract.path)).size + 2,
+      new Set([...authContracts, ...observabilityContracts].map((contract) => contract.path)).size + 2,
     );
+    for (const contract of observabilityContracts) {
+      expect(standalone.body.paths![contract.path].get).toMatchObject({
+        operationId: contract.operationId,
+        security: [{ sessionCookie: [] }, { localSessionCookie: [] }],
+        responses: { 403: expect.any(Object) },
+      });
+    }
     for (const contract of authContracts) {
       const path = contract.path.replaceAll(':id', '{id}');
       const operation = standalone.body.paths![path][contract.method]!;

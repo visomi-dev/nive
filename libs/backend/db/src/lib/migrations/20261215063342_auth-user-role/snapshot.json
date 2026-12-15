@@ -1,0 +1,54 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "a1d6215f-56b6-4832-9af1-3074c1bff33a",
+  "prevIds": ["cb68e37e-9c27-48d3-b6ef-436f0f03cb45"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_users", "role"],
+      "writes": ["s|col|public.auth_users.role", "n|col|public.auth_users.role", "e|col|public.auth_users.role"],
+      "reads": ["n|tbl|public.auth_users", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "auth_users"],
+      "writes": [
+        "s|ck|public.auth_users.auth_users_role_check",
+        "n|ck|public.auth_users.auth_users_role_check",
+        "e|ck|public.auth_users.auth_users_role_check",
+        "n|con|public.auth_users.auth_users_role_check"
+      ],
+      "reads": ["n|tbl|public.auth_users", "n|sch|public", "n|col|public.auth_users.role"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_users",
+        "name": "role",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'user'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_users",
+        "name": "auth_users_role_check",
+        "value": "\"role\" IN ('user', 'admin')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

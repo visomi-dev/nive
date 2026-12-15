@@ -53,6 +53,7 @@ export const user: User = {
   emailVerifiedAt: new Date(),
   passwordHash: 'synthetic',
   authVersion: 1,
+  role: 'user',
   createdAt: new Date(),
 };
 

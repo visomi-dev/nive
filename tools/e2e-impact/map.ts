@@ -18,6 +18,7 @@ const authTags = [
   '@runtime',
   '@welcome',
   '@onboarding-agent',
+  '@observability',
 ] as const;
 
 const vaultTags = [
@@ -176,10 +177,12 @@ export const sourceTags = {
   'apps/web/app/src/app/shared/realtime/**': vaultTags,
   'apps/web/app/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/observability/**': ['@consent', '@telemetry'],
+  'apps/web/app/src/app/observability/dashboard/**': ['@observability'],
   'apps/web/app/src/app/{foundations,home,not-found}/**': ['@shell'],
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
   'apps/web/api/src/openapi*.ts': ['@api'],
+  'apps/web/api/src/observability/**': ['@observability'],
   'apps/web/api/src/assets/**': ['@api'],
   'apps/web/api/src/access/**': [...vaultTags],
   'apps/web/api/src/auth/email/**': ['@otp'],

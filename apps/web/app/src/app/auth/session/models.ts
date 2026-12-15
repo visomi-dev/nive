@@ -2,7 +2,7 @@ export type Access = 'anonymous' | 'unverified' | 'full' | 'recovery' | 'enrollm
 export type Method = 'passkey' | 'password' | 'google' | 'recovery' | 'device' | 'local-agent';
 export type SessionSnapshot = {
   authenticated: boolean;
-  user: { id: string; email: string | null; emailVerified: boolean } | null;
+  user: { id: string; email: string | null; emailVerified: boolean; role?: 'admin' } | null;
   access: Access;
   method: Method | null;
   nextStep: 'verify_email' | 'add_email' | 'enroll_method' | null;
@@ -72,6 +72,7 @@ function validSessionUser(user: SessionView['user'] | undefined): user is NonNul
     user &&
     typeof user.id === 'string' &&
     typeof user.emailVerified === 'boolean' &&
+    (user.role === undefined || user.role === 'admin') &&
     (user.email === null || typeof user.email === 'string'),
   );
 }

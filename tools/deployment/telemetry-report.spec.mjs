@@ -56,14 +56,15 @@ test('aggregates windowed, unique approved spans and formats only approved field
   assert.match(formatted, /phase webauthn_result \| 1 \| 0.0% \| 0 \| 33.0 \| 33.0/);
   assert.match(formatted, /signal auth.session.lost \| 1 \| 100.0% \| 0 \| — \| —/);
   assert.deepEqual(
-    result.failures.map(({ outcome, traceId }) => [outcome, traceId]),
+    result.failures.map(({ outcome, at }) => [outcome, at]),
     [
-      ['error', traceID],
-      ['rejected', traceID],
-      ['error', traceID],
+      ['error', 12],
+      ['rejected', 11],
+      ['error', 10],
     ],
   );
   assert.doesNotMatch(formatted, /synthetic-private|recovery/);
+  assert.ok(!formatted.includes(traceID));
 });
 
 test('formats an empty window', () => {

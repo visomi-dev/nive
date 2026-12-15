@@ -15,6 +15,10 @@ export function isFullSession(status: SessionStatus, snapshot: SessionSnapshot):
   return status === 'ready' && snapshot.access === 'full' && snapshot.user?.emailVerified === true;
 }
 
+export function isAdminSession(session: Session): boolean {
+  return session.full() && session.user()?.role === 'admin' && session.snapshot().method !== 'local-agent';
+}
+
 export function localVaultOwner(session: Session, allowOffline = true): string | undefined {
   if (session.full()) {
     return session.user()?.id;

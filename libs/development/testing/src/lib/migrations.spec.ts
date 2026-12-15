@@ -124,6 +124,12 @@ it('applies the production migration command to an empty isolated database and c
       const history = await pool.query<{ name: string }>('SELECT name FROM drizzle.__drizzle_migrations ORDER BY id');
 
       expect(history.rows.map(({ name }) => name)).toEqual(names);
+      const authRole = await pool.query(`
+        select column_default, is_nullable from information_schema.columns
+        where table_schema = 'public' and table_name = 'auth_users' and column_name = 'role'
+      `);
+
+      expect(authRole.rows).toEqual([{ column_default: "'user'::text", is_nullable: 'NO' }]);
       const vaultKind = await pool.query(`
         select column_default, is_nullable from information_schema.columns
         where table_schema = 'public' and table_name = 'persistence_tenants' and column_name = 'vault_kind'

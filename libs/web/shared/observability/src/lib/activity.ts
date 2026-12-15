@@ -7,6 +7,7 @@ export const browserFlows = [
   'recovery',
   'vault_pairing',
   'vault_unlock',
+  'telemetry_example',
 ] as const;
 export const browserOutcomes = ['success', 'cancelled', 'error'] as const;
 export const vaultPhases = [

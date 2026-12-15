@@ -21,7 +21,7 @@ import {
 import { AuthHttp } from '../../auth/shared/http';
 import { Action } from '../../auth/shared/action';
 import { AuthFeedback } from '../../auth/shared/feedback/feedback';
-import { Session } from '../../auth/session/session';
+import { isAdminSession, Session } from '../../auth/session/session';
 import { Logout } from '../../auth/session/logout';
 import { AuthNavigation } from '../../auth/shared/navigation';
 import { VaultSyncIndicator } from '../../shared/vault/vault-sync-indicator/vault-sync-indicator';
@@ -131,6 +131,21 @@ export class AuthenticatedLayout {
       icon: 'M4 5h16v14H4zM8 5v14m8-7h.01M12 12h.01',
     },
   ] as const;
+  protected readonly workspaceItems = computed(() => {
+    if (!isAdminSession(this.session)) {
+      return this.primaryItems;
+    }
+
+    return [
+      ...this.primaryItems,
+      {
+        path: '/admin/observability',
+        label: $localize`:@@observabilityTitle:Observability`,
+        icon: 'M3 12h4l3-7 4 14 3-7h4',
+      },
+    ];
+  });
+
   protected readonly vaultReviewParams = vaultReviewParams;
   protected readonly signOutLabel = $localize`:@@authSignOut:Sign out`;
   protected readonly expandSidebar = $localize`:@@shellExpandSidebar:Expand sidebar`;

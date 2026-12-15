@@ -207,7 +207,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build and verify the production image
         run: pnpm nx run web-gateway:container-check
-      - name: Verify private trace storage and capture policy
+      - name: Verify private trace storage, dashboard queries and capture policy
         run: pnpm nx run web-gateway:jaeger-check
 
   required:

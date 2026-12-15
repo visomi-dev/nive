@@ -34,6 +34,8 @@ export { browserConsentKey, createBrowserConsent, type BrowserConsent } from './
 export { connectConsentNotice, consentConfirmationSeconds, type ConsentNoticeView } from './lib/consent-notice';
 export { browserPrivacyCopy } from './lib/privacy-copy';
 export { isBrowserActivity } from './lib/activity';
+export { aggregateTraces, gatewaySpans, traceOperations, traceService } from './lib/jaeger-traces';
+export type { ObservabilitySnapshot, TelemetryFailure, TelemetryKind } from './lib/jaeger-traces';
 export type {
   BrowserActivity,
   BrowserActivityTiming,

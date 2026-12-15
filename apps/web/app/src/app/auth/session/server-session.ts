@@ -60,7 +60,12 @@ export class ServerSession implements Session {
       ? {
           authenticated: source.authenticated,
           user: source.user
-            ? { id: source.user.id, email: source.user.email, emailVerified: source.user.emailVerified }
+            ? {
+                id: source.user.id,
+                email: source.user.email,
+                emailVerified: source.user.emailVerified,
+                ...(source.user.role === 'admin' ? { role: source.user.role } : {}),
+              }
             : null,
           access: source.access,
           method: source.method,

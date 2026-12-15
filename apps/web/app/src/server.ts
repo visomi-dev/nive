@@ -225,7 +225,11 @@ export function createApp(
           return;
         }
 
-        rendered.headers.set('cache-control', 'no-store');
+        rendered.headers.set(
+          'cache-control',
+          rendered.headers.get('cache-control') === 'private, no-store' ? 'private, no-store' : 'no-store',
+        );
+
         rendered.headers.delete('etag');
         const nonce = response.locals['cspNonce'] as string | undefined;
 

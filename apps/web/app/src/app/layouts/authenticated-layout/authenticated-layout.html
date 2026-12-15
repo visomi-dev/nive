@@ -27,7 +27,7 @@
 
     @if (sidebarCompact()) {
       <div class="space-y-1">
-        @for (item of primaryItems; track item.path) {
+        @for (item of workspaceItems(); track item.path) {
           <ng-container [ngTemplateOutlet]="workspaceLink" [ngTemplateOutletContext]="{ item, compact: true }" />
         }
       </div>
@@ -54,7 +54,7 @@
           </svg>
         </summary>
 
-        @for (item of primaryItems; track item.path) {
+        @for (item of workspaceItems(); track item.path) {
           <ng-container [ngTemplateOutlet]="workspaceLink" [ngTemplateOutletContext]="{ item }" />
         }
       </details>
@@ -299,7 +299,7 @@
   </header>
 
   <nav class="space-y-2" aria-label="Primary navigation" i18n-aria-label="@@shellPrimary">
-    @for (item of primaryItems; track item.path) {
+    @for (item of workspaceItems(); track item.path) {
       <a
         appUI="nav-item"
         [routerLink]="item.path"
