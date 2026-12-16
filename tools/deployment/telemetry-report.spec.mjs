@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { aggregateTraces, formatReport } from './telemetry-report.mjs';
+import { aggregateTraces, fetchWindow, formatReport } from './telemetry-report.mjs';
 
 const traceID = '1'.repeat(32);
 
@@ -52,13 +52,13 @@ test('aggregates windowed, unique approved spans and formats only approved field
   const result = aggregateTraces([fixture, fixture], { start: 10 });
   const formatted = formatReport(result);
 
-  assert.match(formatted, /operation auth.session.read \| 4 \| 50.0% \| 1 \| 100.0 \| 300.0/);
-  assert.match(formatted, /flow signin_password \| 2 \| 0.0% \| 1 \| 350.0 \| 900.0/);
-  assert.match(formatted, /phase webauthn_result \| 1 \| 0.0% \| 0 \| 33.0 \| 33.0/);
-  assert.match(formatted, /usage vault_opened \| 1 \| 0.0% \| 0 \| — \| — \| vault/);
-  assert.match(formatted, /signal auth.session.lost \| 1 \| 100.0% \| 0 \| — \| —/);
+  assert.match(formatted, /operation auth\.session\.read \| 4 \| 0 \| 50\.0% \| 1 \| 100\.0 \| 300\.0/);
+  assert.match(formatted, /flow signin_password \| 2 \| 0 \| 0\.0% \| 1 \| 350\.0 \| 900\.0/);
+  assert.match(formatted, /phase webauthn_result \| 1 \| 0 \| 0\.0% \| 0 \| 33\.0 \| 33\.0/);
+  assert.match(formatted, /usage vault_opened \| 1 \| 0 \| 0\.0% \| 0 \| — \| — \| vault/);
+  assert.match(formatted, /signal auth\.session\.lost \| 1 \| 0 \| 100\.0% \| 0 \| — \| —/);
   assert.deepEqual(
-    result.failures.map(({ outcome, at }) => [outcome, at]),
+    result.failures.map(({ category, at }) => [category, at]),
     [
       ['error', 12],
       ['rejected', 11],
@@ -99,10 +99,10 @@ test('reports Household timings and failures using only reviewed names and outco
   const output = formatReport(result);
 
   assert.deepEqual(result.failures, [
-    { key: `operation ${operation}`, feature: 'household', outcome: 'rejected', at: 10 },
+    { key: `operation ${operation}`, feature: 'household', name: operation, category: 'rejected', count: 1, at: 10 },
   ]);
-  assert.match(output, /operation household\.member\.remove \| 2 \| 50\.0% \| 0 \| 20\.0 \| 100\.0/);
-  assert.match(output, /operation household\.member\.remove \| rejected \|/);
+  assert.match(output, /operation household\.member\.remove \| 2 \| 0 \| 50\.0% \| 0 \| 20\.0 \| 100\.0/);
+  assert.match(output, /operation household\.member\.remove \| rejected \| 1 \|/);
   assert.ok(!output.includes(marker));
   assert.ok(!output.includes('co-admin'));
   assert.ok(!output.includes(traceID));
@@ -122,9 +122,51 @@ test('reports Agent timings and failures with fixed names and durations', () => 
   const output = formatReport(aggregateTraces([traces]));
 
   assert.match(output, /^Agent \| Count/);
-  assert.match(output, /agent accounts list \| 2 \| 50.0% \| 0 \| 20.0 \| 40.0/);
-  assert.match(output, /agent nive_summary \| 1 \| 0.0% \| 1 \| 8.0 \| 8.0/);
-  assert.match(output, /Agent failures.*\nagent accounts list \| rejected \|/);
+  assert.match(output, /agent accounts list \| 2 \| 0 \| 50\.0% \| 0 \| 20\.0 \| 40\.0/);
+  assert.match(output, /agent nive_summary \| 1 \| 0 \| 0\.0% \| 1 \| 8\.0 \| 8\.0/);
+  assert.match(output, /^agent accounts list \| rejected \| 1 \|/m);
   assert.ok(!output.includes(marker));
   assert.ok(!output.includes(traceID));
+});
+
+test('subdivides full searches using matching in-window spans from the selected service', async (context) => {
+  const operation = 'realtime.operation';
+  const service = 'realtime';
+  const selected = structuredClone(fixture);
+  const [resource] = selected.result.resourceSpans;
+
+  resource.resource.attributes[0].value.stringValue = service;
+  const [scope] = resource.scopeSpans;
+  const fields = { operation: 'realtime.session.check', outcome: 'error', 'error.category': 'unavailable' };
+  const records = Array.from({ length: 100 }, (_, index) => ({
+    ...span(index + 1, operation, fields, 20_000, (index < 50 ? 500 : 1_500) * 1_000),
+    traceId: (index + 1).toString(16).padStart(32, '0'),
+  }));
+  const windows = [];
+
+  context.mock.method(globalThis, 'fetch', async (url) => {
+    const start = Date.parse(url.searchParams.get('query.startTimeMin'));
+    const end = Date.parse(url.searchParams.get('query.startTimeMax'));
+
+    windows.push([start, end]);
+    assert.equal(url.searchParams.get('query.serviceName'), service);
+    assert.equal(url.searchParams.get('query.operationName'), operation);
+    scope.spans = records.filter((record) => {
+      const time = Number(record.startTimeUnixNano) / 1_000_000;
+
+      return start <= time && time <= end;
+    });
+
+    return Response.json(selected);
+  });
+
+  const realtime = await fetchWindow('http://127.0.0.1/api/v3/traces', {}, { operation, service }, 0, 2_000);
+  const output = formatReport(aggregateTraces([], { start: 0, end: 2_000_000, realtime }));
+
+  assert.deepEqual(windows, [
+    [0, 2_000],
+    [0, 1_000],
+    [1_000, 2_000],
+  ]);
+  assert.match(output, /^operation realtime\.session\.check \| unavailable \| 100 \| 1970-01-01T00:00:01\.500Z$/m);
 });

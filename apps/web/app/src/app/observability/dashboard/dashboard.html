@@ -88,12 +88,23 @@
       </div>
     } @else if (result.state === 'ready') {
       @if (result.backend.series.length || result.limited) {
-        <section class="min-w-0 space-y-4" aria-labelledby="observability-charts">
+        <section class="min-w-0 space-y-6" aria-labelledby="observability-charts">
           <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
 
           @if (result.limited) {
-            <div appUI="alert" tone="warning" role="status" i18n="@@observabilityLimited">
-              The query reached its search limit. The measurements may cover only part of the window.
+            <div appUI="alert" tone="warning" role="status" class="space-y-1">
+              <p i18n="@@observabilityLimited">
+                The query reached its search limit. The measurements may cover only part of the window.
+              </p>
+
+              @if (result.coveredRange; as range) {
+                <p i18n="@@observabilityCoveredRange">
+                  Covered range (UTC) {{ range.start | date: 'medium' : 'UTC' }} –
+                  {{ range.end | date: 'medium' : 'UTC' }}
+                </p>
+              } @else {
+                <p i18n="@@observabilityNoCoveredRange">No complete time interval is available.</p>
+              }
             </div>
           }
 
@@ -131,15 +142,23 @@
 
               @if (section.failures.length) {
                 <ul class="space-y-2">
-                  @for (failure of section.failures; track $index) {
+                  @for (failure of section.failures; track failure.key + ' ' + failure.category) {
                     <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <span appUI="text" uiSize="sm">{{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC</span>
+                      <code appUI variant="plain" class="break-all">{{ failure.name }}</code>
 
-                      <code appUI variant="plain" class="break-all">
-                        {{ failure.key.slice(failure.key.indexOf(' ') + 1) }}
-                      </code>
+                      <span appUI="text" uiSize="sm">{{ failureLabels[failure.category] }}</span>
 
-                      <span appUI="text" uiSize="sm">{{ outcomeLabels[failure.outcome] }}</span>
+                      <span appUI="text" uiSize="sm" i18n="@@observabilityFailureCount">
+                        {failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}
+                      </span>
+
+                      <time
+                        appUI="text"
+                        uiSize="sm"
+                        [attr.datetime]="failure.at / 1_000 | date: 'yyyy-MM-ddTHH:mm:ss\'Z\'' : 'UTC'"
+                      >
+                        {{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC
+                      </time>
                     </li>
                   }
                 </ul>
@@ -153,36 +172,40 @@
         </section>
       }
 
-      <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3" aria-labelledby="observability-usage">
-        <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
+      <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-6" aria-labelledby="observability-usage">
+        <div class="space-y-2">
+          <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
 
-        <p appUI tone="muted" i18n="@@observabilityUsageConsent">Activity shared with browser diagnostics consent.</p>
+          <p appUI tone="muted" i18n="@@observabilityUsageConsent">Activity shared with browser diagnostics consent.</p>
+        </div>
 
         @for (group of usageByFeature(); track group.feature) {
           @let heading = 'observability-usage-' + group.feature;
-          <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
+          <section class="min-w-0 space-y-2" [attr.aria-labelledby]="heading">
+            <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
 
-          <table appUI density="compact" [attr.aria-labelledby]="heading">
-            <thead>
-              <tr>
-                <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
-
-                <th scope="col" i18n="@@observabilityCount">Count</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              @for (event of group.events; track event.key) {
+            <table appUI density="compact" [attr.aria-labelledby]="heading">
+              <thead>
                 <tr>
-                  <th scope="row" class="break-all">
-                    <code appUI variant="plain">{{ event.name }}</code>
-                  </th>
+                  <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
 
-                  <td>{{ event.count | number }}</td>
+                  <th scope="col" i18n="@@observabilityCount">Count</th>
                 </tr>
-              }
-            </tbody>
-          </table>
+              </thead>
+
+              <tbody>
+                @for (event of group.events; track event.key) {
+                  <tr>
+                    <th scope="row" class="break-all">
+                      <code appUI variant="plain">{{ event.name }}</code>
+                    </th>
+
+                    <td>{{ event.count | number }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </section>
         } @empty {
           <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
         }

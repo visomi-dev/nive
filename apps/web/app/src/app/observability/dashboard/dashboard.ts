@@ -18,6 +18,7 @@ import {
   telemetryWindowHours,
   telemetryWindows,
   type ObservabilitySnapshot,
+  type TelemetryFailure,
   type TelemetryFeature,
   type TelemetryGroup,
   type TelemetrySelection,
@@ -152,10 +153,18 @@ export class ObservabilityDashboard {
     site: $localize`:@@observabilityFeatureSite:Website`,
     vault: $localize`:@@observabilityFeatureVault:Vault`,
   } satisfies Record<TelemetryFeature, string>;
-  protected readonly outcomeLabels = {
+  protected readonly failureLabels = {
     error: $localize`:@@observabilityFailed:Error`,
     rejected: $localize`:@@observabilityRejected:Rejected`,
-  };
+    unavailable: $localize`:@@observabilityFailureUnavailable:Unavailable`,
+    internal: $localize`:@@observabilityFailureInternal:Internal error`,
+    invalid_request: $localize`:@@observabilityFailureInvalidRequest:Invalid request`,
+    unauthenticated: $localize`:@@observabilityFailureUnauthenticated:Unauthenticated`,
+    forbidden: $localize`:@@observabilityFailureForbidden:Forbidden`,
+    not_found: $localize`:@@observabilityNotFound:Not found`,
+    conflict: $localize`:@@observabilityFailureConflict:Conflict`,
+    rate_limited: $localize`:@@observabilityFailureRateLimited:Rate limited`,
+  } satisfies Record<TelemetryFailure['category'], string>;
 
   protected changeWindow(value: string): void {
     const window = this.windows.find((candidate) => candidate === value);

@@ -1,7 +1,7 @@
 import { URL } from 'node:url';
 
 import { z } from 'zod';
-import { featureForOperation } from '@visomi-stack/web-backend-shared';
+import { featureForOperation, isPublicPageOperation } from '@visomi-stack/web-backend-shared';
 
 import {
   aggregateTraces,
@@ -85,25 +85,26 @@ export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
         fetchWindow(connection, { service: realtimeTraceService, operation: 'realtime.operation' }, start, end, signal),
       ]);
       const startMicros = start * 1000;
-      const [http, embeddedRealtime] = gateway;
+      const coveredStart = Math.max(
+        startMicros,
+        ...[...gateway, realtime].map(({ limitedFrom }) => limitedFrom ?? startMicros),
+      );
+      const coveredRange = coveredStart < end * 1_000 ? { start: coveredStart / 1_000, end } : null;
       const { backend, usage } = aggregateTraces(
         gateway.flatMap(({ traces }) => traces),
-        featureForOperation,
+        { featureForOperation, isPublicPageOperation },
         {
           ...selection,
           start: startMicros,
           end: end * 1000,
           realtime: realtime.traces,
-          coverage: {
-            http: http.limitedFrom,
-            realtime: Math.max(embeddedRealtime.limitedFrom ?? startMicros, realtime.limitedFrom ?? startMicros),
-          },
+          coveredStart,
         },
       );
 
       return {
         state: 'ready',
-        limited: [...gateway, realtime].some(({ limitedFrom }) => limitedFrom !== undefined),
+        ...(coveredStart > startMicros ? { limited: true, coveredRange } : { limited: false }),
         backend: { ...backend, failures: recentFailures(backend.failures, ['household']) },
         usage: { ...usage, failures: recentFailures(usage.failures, ['runtime', 'mcp']) },
       };

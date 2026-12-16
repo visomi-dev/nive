@@ -1,9 +1,13 @@
 import { parseArgs } from 'node:util';
 
-import { featureForOperation } from '../../libs/web/backend/shared/src/lib/observability/lib/http-operations';
+import {
+  featureForOperation,
+  isPublicPageOperation,
+} from '../../libs/web/backend/shared/src/lib/observability/lib/http-operations';
 import {
   aggregateTraces as summarize,
-  gatewaySpans,
+  limitedSearchStart,
+  realtimeTraceService,
   traceOperations,
   traceService,
 } from '../../libs/web/shared/observability/src/lib/jaeger-traces';
@@ -12,8 +16,12 @@ const limit = 100;
 
 class ReportError extends Error {}
 
-export function aggregateTraces(traces, { start = 0, end = Number.MAX_SAFE_INTEGER } = {}) {
-  const { backend, usage } = summarize(traces, featureForOperation, { start, end });
+export function aggregateTraces(traces, { start = 0, end = Number.MAX_SAFE_INTEGER, realtime = [] } = {}) {
+  const { backend, usage } = summarize(
+    traces,
+    { featureForOperation, isPublicPageOperation },
+    { start, end, realtime },
+  );
 
   return {
     groups: [...backend.groups, ...usage.groups].sort(
@@ -26,12 +34,16 @@ export function aggregateTraces(traces, { start = 0, end = Number.MAX_SAFE_INTEG
 const milliseconds = (value) => (value === null ? '—' : value.toFixed(1));
 
 const metrics = (rows) =>
-  rows.map(
-    ({ key, count, failureRate, cancelled, p50, p95, feature }) =>
-      `${key} | ${count} | ${(failureRate * 100).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)} | ${feature}`,
-  );
+  rows.map(({ key, count, notFound, failureRate, cancelled, p50, p95, feature }) => {
+    const rate = count > notFound ? `${(failureRate * 100).toFixed(1)}%` : '—';
+
+    return `${key} | ${count} | ${notFound} | ${rate} | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)} | ${feature}`;
+  });
 const recentFailures = (rows) =>
-  rows.map(({ key, outcome, at }) => `${key} | ${outcome} | ${new Date(Math.floor(at / 1_000)).toISOString()}`);
+  rows.map(
+    ({ key, category, count, at }) =>
+      `${key} | ${category} | ${count} | ${new Date(Math.floor(at / 1_000)).toISOString()}`,
+  );
 
 const isAgent = ({ key }) => key.startsWith('agent ');
 
@@ -54,14 +66,16 @@ export function formatReport({ groups, failures }) {
 
     if (recent.length) {
       sections.push(
-        [agent ? 'Agent failures (newest first, UTC)' : 'Failures (newest first, UTC)', ...recentFailures(recent)].join(
-          '\n',
-        ),
+        [
+          agent ? 'Agent failures (newest first, UTC)' : 'Failures (newest first, UTC)',
+          'Activity | Category | Count | Latest occurrence (UTC)',
+          ...recentFailures(recent),
+        ].join('\n'),
       );
     }
   }
 
-  const columns = 'Count | Failed % | Cancelled | p50 ms | p95 ms | Feature';
+  const columns = 'Count | Not found | Failed % | Cancelled | p50 ms | p95 ms | Feature';
 
   addSection(false, `Operation / flow / phase / signal / usage | ${columns}`);
   addSection(true, `Agent | ${columns}`);
@@ -69,14 +83,14 @@ export function formatReport({ groups, failures }) {
   return sections.join('\n\n');
 }
 
-async function fetchWindow(endpoint, headers, operation, start, end) {
+export async function fetchWindow(endpoint, headers, { service, operation }, start, end) {
   const url = new URL(endpoint);
 
   url.search = new URLSearchParams({
-    'query.serviceName': traceService,
+    'query.serviceName': service,
     'query.operationName': operation,
-    'query.startTimeMin': new Date(Math.floor(start / 1000)).toISOString(),
-    'query.startTimeMax': new Date(Math.ceil(end / 1000)).toISOString(),
+    'query.startTimeMin': new Date(start).toISOString(),
+    'query.startTimeMax': new Date(end).toISOString(),
     'query.searchDepth': String(limit),
     'query.rawTraces': 'true',
   });
@@ -86,7 +100,7 @@ async function fetchWindow(endpoint, headers, operation, start, end) {
   });
   const body = await response.text();
   const result = parseTraceLines(body);
-  const empty = result[0]?.error?.message === 'No traces found';
+  const empty = result.length === 1 && result[0]?.error?.message === 'No traces found';
 
   if (response.status === 404 && empty) {
     return [];
@@ -96,25 +110,26 @@ async function fetchWindow(endpoint, headers, operation, start, end) {
     throw new ReportError(`Jaeger query for ${operation} returned HTTP ${response.status}.`);
   }
 
-  if (!result.length || result.some((line) => !Array.isArray(line?.result?.resourceSpans))) {
+  if (
+    !result.length ||
+    result.some((line) => line?.error !== undefined || !Array.isArray(line?.result?.resourceSpans))
+  ) {
     throw new ReportError('Jaeger query returned an invalid or partial response.');
   }
 
-  const traceIds = new Set([...gatewaySpans(result)].map((span) => span.traceId));
-
-  if (traceIds.size < limit) {
+  if (limitedSearchStart(result, { service, operation, start: start * 1_000, end: end * 1_000, limit }) === undefined) {
     return result;
   }
 
   // Jaeger FindTraces has a search depth but no cursor. Subdivide full windows.
-  if (end - start < 1_000_000) {
+  if (end - start <= 1_000) {
     throw new ReportError('Jaeger search reached its trace limit within one second. Report would be incomplete.');
   }
 
   const middle = Math.floor((start + end) / 2);
 
-  const first = await fetchWindow(endpoint, headers, operation, start, middle);
-  const second = await fetchWindow(endpoint, headers, operation, middle, end);
+  const first = await fetchWindow(endpoint, headers, { service, operation }, start, middle);
+  const second = await fetchWindow(endpoint, headers, { service, operation }, middle, end);
 
   return [...first, ...second];
 }
@@ -175,17 +190,25 @@ function queryConnection() {
 async function main() {
   const minutes = lookbackMinutes();
   const { endpoint, headers } = queryConnection();
-  const end = Date.now() * 1000;
-  const start = end - minutes * 60_000_000;
+  const end = Date.now();
+  const start = end - minutes * 60_000;
   const traces = [];
 
   for (const operation of traceOperations) {
-    const records = await fetchWindow(endpoint, headers, operation, start, end);
+    const records = await fetchWindow(endpoint, headers, { service: traceService, operation }, start, end);
 
     traces.push(...records);
   }
 
-  console.log(formatReport(aggregateTraces(traces, { start, end })));
+  const realtime = await fetchWindow(
+    endpoint,
+    headers,
+    { service: realtimeTraceService, operation: 'realtime.operation' },
+    start,
+    end,
+  );
+
+  console.log(formatReport(aggregateTraces(traces, { start: start * 1_000, end: end * 1_000, realtime })));
 }
 
 if (import.meta.main) {

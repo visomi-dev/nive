@@ -477,12 +477,16 @@ proxy, supply its settings in `JAEGER_QUERY_USERNAME` and
 can use the same report with an authorized tunnel or a private in-network query
 URL. The local smoke check verifies the query API with synthetic traces.
 
-The report queries the Jaeger v3 HTTP API and counts stored gateway spans
-within the requested window, up to the 48-hour retention. It lists counts, failure rates, cancellations, nearest-rank
-p50/p95 durations, feature labels, and recent failure timestamps. Server rejections and errors and browser
-errors count as failures. Cancellations appear separately and remain in the
-denominator. Session loss is an error signal without a duration. Missing rows
-mean no matching stored events in the window. For an individual trace, open the
+The report queries the Jaeger v3 HTTP API for stored gateway and standalone
+Realtime spans within the requested window, up to the 48-hour retention. It
+subdivides searches that reach the trace limit and returns an error if the
+limit still applies at one second or less. The output lists counts, public-page
+404s, failure rates, cancellations, nearest-rank p50/p95 durations, and feature
+labels. Public-page 404s are excluded from the failure rate. Cancellations
+remain in its denominator. Failure rows group by reviewed activity and error
+category, with a count and latest UTC timestamp. Session loss is an error
+signal without a duration. Missing rows mean no matching stored events in the
+window. For an individual trace, open the
 Jaeger UI through the same tunnel and search `http.request`, `frontend.flow`,
 `frontend.vault.phase`, `frontend.usage`, `realtime.operation`, or `auth.session.lost`
 under `web-gateway`. Filter using `feature`, `operation`, `flow` or `phase` as applicable.

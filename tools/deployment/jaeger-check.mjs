@@ -305,10 +305,11 @@ try {
     env: { JAEGER_QUERY_URL: query },
   });
 
-  assert.match(report, /flow vault_unlock \| 1 \| 0.0% \| 0 \| 10.0 \| 10.0/);
+  assert.match(report, /flow vault_unlock \| 1 \| 0 \| 0\.0% \| 0 \| 10\.0 \| 10\.0/);
   assert.match(report, /phase webauthn_result \| 1/);
   assert.match(report, /signal auth.session.lost \| 1/);
-  assert.match(report, /operation auth.session.read \| 1 \| 100.0%/);
+  assert.match(report, /operation auth\.session\.read \| 1 \| 0 \| 100\.0%/);
+  assert.match(report, /^operation auth\.session\.read \| unavailable \| 1 \| /m);
   assert.ok(!report.includes(marker));
   execFileSync(
     process.execPath,
