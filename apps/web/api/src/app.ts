@@ -15,15 +15,10 @@ import type { BackupObjects } from '@visomi-stack/backend-db';
 
 import { authErrorHandler, createAuthRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
-import { authContracts, createOpenApiDocument, documentationContract, homeContract } from './openapi';
+import { apiOperationContracts, createOpenApiDocument, documentationContract, homeContract } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
-import {
-  createObservabilityRouter,
-  observabilityContracts,
-  observabilityPath,
-  privateObservability,
-} from './observability/router';
-import { createRuntimeIntake, runtimeTelemetryContract } from './observability/runtime-intake';
+import { createObservabilityRouter, observabilityPath, privateObservability } from './observability/router';
+import { createRuntimeIntake } from './observability/runtime-intake';
 
 export { createAuthentication } from './auth/runtime';
 export { anonymous } from './auth/shared/authorization';
@@ -56,10 +51,7 @@ export function createApp(options: AppOptions = {}) {
   }
 
   if (observability) {
-    app.use(
-      httpObservability(observability),
-      operationRoutes([...authContracts, ...vaultContracts, ...observabilityContracts, runtimeTelemetryContract]),
-    );
+    app.use(httpObservability(observability), operationRoutes(apiOperationContracts(vaultContracts)));
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
@@ -99,6 +91,11 @@ export function createApp(options: AppOptions = {}) {
 // Match static API templates before authentication and request validation can reject them.
 function operationRoutes(contracts: readonly RouteContract[]) {
   const router = Router();
+
+  router.use((_request, response, next) => {
+    setHttpOperation(response, 'api.unmatched');
+    next();
+  });
 
   for (const { method, path, operationId } of contracts) {
     const operation = httpOperationFor(operationId);

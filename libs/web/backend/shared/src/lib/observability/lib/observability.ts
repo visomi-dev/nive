@@ -17,6 +17,7 @@ import {
   errorCode,
   isolate,
   jobContext,
+  operationErrorCategory,
   outcome as approvedOutcome,
   runtimeEvent,
   service,
@@ -25,7 +26,7 @@ import {
 } from './policy';
 import type { Correlation, Environment, ErrorCode, Operation, Outcome, RuntimeEvent, Service } from './policy';
 import { otlpSpanProcessors } from './otlp';
-import { isHttpOperation } from './http-operations';
+import { featureForOperation, type HttpOperation } from './http-operations';
 
 import { browserPerformanceMetrics, isBrowserActivity } from '@visomi-stack/web-shared-observability';
 import type {
@@ -183,6 +184,15 @@ class ObservabilityRuntime implements Observability {
 
   beginHttp(): ReturnType<Observability['beginHttp']> {
     return this.begin('http.request');
+  }
+
+  beginRealtime(label: Extract<HttpOperation, `realtime.${string}`>) {
+    const operation = this.begin('realtime.operation');
+
+    return {
+      finish: (result: Outcome, status?: number) => operation.finish(result, status, label),
+      run: operation.run,
+    };
   }
 
   frontendError(report: Omit<BrowserErrorReport, 'correlation'> & { release: string }, parent?: Correlation): void {
@@ -433,16 +443,17 @@ class ObservabilityRuntime implements Observability {
       }
 
       completed = true;
-      const labeled = operation === 'http.request' && isHttpOperation(label);
+      const feature =
+        operation === 'http.request' || operation === 'realtime.operation' ? featureForOperation(label) : undefined;
       const safeOutcome = approvedOutcome(result);
-      const outcome = labeled ? httpOutcome[safeOutcome] : safeOutcome;
+      const outcome = feature ? httpOutcome[safeOutcome] : safeOutcome;
       const spanOutcome = operation === 'http.request' && outcome === 'aborted' ? httpOutcome.aborted : outcome;
       const status = statusCode(rawStatus);
       const duration = Math.max(0, (performance.now() - started) / 1000);
       const attributes = {
-        operation: labeled ? label : operation,
+        operation: feature ? label : operation,
         outcome,
-        ...(status === undefined ? {} : { 'http.response.status_code': status }),
+        ...(status === undefined || operation !== 'http.request' ? {} : { 'http.response.status_code': status }),
       };
       const ids = this.correlation(ctx);
 
@@ -471,7 +482,13 @@ class ObservabilityRuntime implements Observability {
         );
       }
 
-      isolate(() => span?.setAttributes({ ...attributes, outcome: spanOutcome }));
+      isolate(() =>
+        span?.setAttributes({
+          ...attributes,
+          outcome: spanOutcome,
+          ...(feature && { feature, 'error.category': operationErrorCategory(safeOutcome, status) }),
+        }),
+      );
 
       if (spanOutcome !== 'cancelled') {
         isolate(() => span?.setStatus({ code: spanOutcome === 'success' ? SpanStatusCode.OK : SpanStatusCode.ERROR }));
@@ -491,6 +508,10 @@ export type Observability = {
   frontendError: (report: Omit<BrowserErrorReport, 'correlation'> & { release: string }, parent?: Correlation) => void;
   event: (name: RuntimeEvent, code?: ErrorCode) => void;
   correlation: () => Correlation | undefined;
+  beginRealtime: (label: Extract<HttpOperation, `realtime.${string}`>) => {
+    run: <T>(work: () => T) => T;
+    finish: (outcome: Outcome, status?: number) => void;
+  };
   beginHttp: () => {
     run: <T>(work: () => T) => T;
     finish: (outcome: Outcome, status?: number, label?: string) => void;

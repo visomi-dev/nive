@@ -69,14 +69,7 @@ export function createOpenApiDocument(basePath = '/', vault: readonly RouteContr
     title: 'Nive API',
     version: '0.1.0',
     basePath,
-    contracts: [
-      homeContract,
-      documentationContract,
-      ...authContracts,
-      ...vault,
-      ...observabilityContracts,
-      runtimeTelemetryContract,
-    ],
+    contracts: apiOperationContracts(vault),
     components: {
       securitySchemes: {
         sessionCookie: {
@@ -102,4 +95,15 @@ export function createOpenApiDocument(basePath = '/', vault: readonly RouteContr
       },
     },
   });
+}
+
+export function apiOperationContracts(vault: readonly RouteContract[]) {
+  return [
+    homeContract,
+    documentationContract,
+    ...authContracts,
+    ...vault,
+    ...observabilityContracts,
+    runtimeTelemetryContract,
+  ];
 }

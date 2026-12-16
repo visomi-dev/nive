@@ -1,6 +1,7 @@
 export type Service = 'web-api' | 'web-gateway' | 'web-app' | 'worker' | 'realtime';
 export type Environment = 'development' | 'test' | 'production' | 'unknown';
-export type Operation = 'http.request' | 'job.execute' | 'frontend.error' | 'frontend.performance';
+export type Operation =
+  'http.request' | 'job.execute' | 'realtime.operation' | 'frontend.error' | 'frontend.performance';
 export type Outcome = 'success' | 'client_error' | 'server_error' | 'aborted' | 'job_failed';
 export type RuntimeEvent = 'runtime.started' | 'runtime.stopped' | 'runtime.failed';
 export type ErrorCode = 'none' | 'startup_failed' | 'shutdown_failed' | 'shutdown_timeout';
@@ -72,5 +73,36 @@ export function isolate(work: () => void): void {
     work();
   } catch {
     // Telemetry must not change an application outcome.
+  }
+}
+
+export function operationErrorCategory(result: Outcome, status: number | undefined) {
+  switch (result) {
+    case 'success':
+      return 'none';
+    case 'aborted':
+      return 'cancelled';
+    case 'job_failed':
+    case 'server_error':
+      return status === 503 ? 'unavailable' : 'internal';
+    case 'client_error':
+      switch (status) {
+        case 400:
+        case 413:
+        case 422:
+          return 'invalid_request';
+        case 401:
+          return 'unauthenticated';
+        case 403:
+          return 'forbidden';
+        case 404:
+          return 'not_found';
+        case 409:
+          return 'conflict';
+        case 429:
+          return 'rate_limited';
+        default:
+          return 'rejected';
+      }
   }
 }

@@ -1,3 +1,4 @@
+export { telemetryFeatures, type TelemetryFeature } from './lib/features';
 export { appVisitPage, siteVisitPage, stackVisitPages, visitPeriods } from './lib/visits';
 export type { VisitCount, VisitLocale, VisitPage, VisitPeriod, VisitSummary } from './lib/visits';
 export {

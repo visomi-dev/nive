@@ -28,14 +28,16 @@ test(
     const completions = telemetry.logs.filter((log) => ids.includes(log.requestId as string));
 
     expect(completions).toHaveLength(2);
-    expect(completions.map((log) => log.outcome)).toEqual(['success', 'client_error']);
+    expect(completions.map((log) => log.outcome)).toEqual(['success', 'rejected']);
     expect(completions.map((log) => log.status)).toEqual([200, 404]);
     for (const log of completions) {
       const span = telemetry.spans.find((entry) => (entry.context as { spanId: string }).spanId === log.spanId);
 
       expect(span?.name).toBe('http.request');
       expect(span?.attributes).toEqual({
-        operation: 'http.request',
+        operation: log.status === 200 ? 'api.home' : 'api.unmatched',
+        feature: 'api',
+        'error.category': log.status === 200 ? 'none' : 'not_found',
         outcome: log.outcome,
         'http.response.status_code': log.status,
       });

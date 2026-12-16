@@ -360,7 +360,7 @@ describe('gateway composition', () => {
       expect(invalid).toEqual({ status: 400, body: { error: 'request_invalid' } });
       expect(lines.map((line) => JSON.parse(line))).toEqual([
         expect.objectContaining({ event: 'http.request', outcome: 'success', status: 200 }),
-        expect.objectContaining({ event: 'http.request', outcome: 'client_error', status: 400 }),
+        expect.objectContaining({ event: 'http.request', outcome: 'rejected', status: 400 }),
       ]);
       expect(lines.join('')).not.toContain('SYNTHETIC_PRIVATE_QUERY');
       expect(lines.join('')).not.toContain('%zz');

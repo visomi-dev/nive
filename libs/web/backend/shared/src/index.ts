@@ -16,6 +16,7 @@ export type { Observability, ObservabilityOptions } from './lib/observability/li
 export {
   httpConnectionDrainer,
   httpObservability,
+  markHttpOperation,
   operationalErrorHandler,
   setHttpOperation,
 } from './lib/observability/middleware/http';
@@ -24,4 +25,9 @@ export type { BrowserAssets } from './lib/observability/browser/assets';
 export { createBrowserTelemetry } from './lib/observability/browser/intake';
 export { proxyConfiguration } from './lib/http/proxy-configuration';
 export { createVisitAnalytics, type VisitAnalytics } from './lib/analytics/visits';
-export { httpOperationFor, isHttpOperation } from './lib/observability/lib/http-operations';
+export {
+  featureForOperation,
+  httpOperationFor,
+  isHttpOperation,
+  type HttpOperation,
+} from './lib/observability/lib/http-operations';

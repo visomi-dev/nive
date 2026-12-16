@@ -3,6 +3,7 @@ import type { Server, ServerResponse } from 'node:http';
 import type { RequestHandler, Response } from 'express';
 
 import { failedAfterHeaders } from '../../http/http-error-handler';
+import type { HttpOperation } from '../lib/http-operations';
 import type { Observability } from '../lib/observability';
 
 export { httpErrorHandler as operationalErrorHandler } from '../../http/http-error-handler';
@@ -36,6 +37,13 @@ export function httpConnectionDrainer(server: Server): () => void {
 
 export function setHttpOperation(response: InstrumentedResponse, operation: string): void {
   response[operationKey] = operation;
+}
+
+export function markHttpOperation(operation: HttpOperation): RequestHandler {
+  return (_request, response, next) => {
+    setHttpOperation(response, operation);
+    next();
+  };
 }
 
 export function httpObservability(observability: Observability): RequestHandler {

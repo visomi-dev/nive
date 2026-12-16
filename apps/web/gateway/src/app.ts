@@ -4,6 +4,7 @@ import {
   HttpError,
   type createBrowserTelemetry,
   httpObservability,
+  markHttpOperation,
   securityHeaders,
   type Observability,
 } from '@visomi-stack/web-backend-shared';
@@ -69,7 +70,7 @@ export function createGatewayApp(options: GatewayOptions) {
   publicFiles.use((_request, response) =>
     response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' }),
   );
-  app.use('/static', publicFiles);
+  app.use('/static', markHttpOperation('site.asset'), publicFiles);
 
   app.use((request, response, next) => {
     let path: string;
@@ -160,11 +161,16 @@ export function createGatewayApp(options: GatewayOptions) {
   });
 
   if (options.site) {
-    app.use(serveStatic(options.site.clientDirectory, { index: false, redirect: false }));
-    app.use(options.site.handler);
+    app.use(
+      markHttpOperation('site.asset'),
+      serveStatic(options.site.clientDirectory, { index: false, redirect: false }),
+    );
+    app.use(markHttpOperation('site.page'), options.site.handler);
   }
 
-  app.use((request, response, next) => errors(new HttpError(404, 'not_found'), request, response, next));
+  app.use(markHttpOperation('site.unmatched'), (request, response, next) =>
+    errors(new HttpError(404, 'not_found'), request, response, next),
+  );
 
   if ((options.errorMode ?? 'managed') === 'managed') {
     app.use(errors);
@@ -179,7 +185,9 @@ function registerSecurity(app: Express, options: GatewayOptions): void {
   }
 
   if (options.observability) {
-    app.use(httpObservability(options.observability));
+    app.use(httpObservability(options.observability), markHttpOperation('site.unmatched'));
+    app.use('/app', markHttpOperation('app.render'));
+    app.use('/api', markHttpOperation('api.unmatched'));
   }
 
   if ((options.helmetMode ?? 'managed') !== 'managed') {
@@ -204,6 +212,9 @@ function registerSecurity(app: Express, options: GatewayOptions): void {
 }
 
 function registerTelemetry(app: Express, options: GatewayOptions): void {
+  app.use('/telemetry', markHttpOperation('observability.browser.intake'));
+  app.use('/telemetry/visits', markHttpOperation('observability.visits'));
+
   if (options.visits) {
     app.use('/telemetry/visits', options.visits.router);
   }

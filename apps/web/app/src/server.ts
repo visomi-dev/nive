@@ -17,6 +17,7 @@ import {
   HttpError,
   httpErrorHandler,
   httpObservability,
+  markHttpOperation,
   securityHeaders,
 } from '@visomi-stack/web-backend-shared';
 
@@ -64,7 +65,9 @@ export function createApp(
   }
 
   if (options.observability) {
-    app.use(httpObservability(options.observability));
+    app.use(httpObservability(options.observability), markHttpOperation('app.render'));
+    app.use('/telemetry', markHttpOperation('observability.browser.intake'));
+    app.use('/telemetry/visits', markHttpOperation('observability.visits'));
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {

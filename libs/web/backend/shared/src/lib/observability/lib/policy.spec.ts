@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { httpOperationFor } from './http-operations';
+import { featureForOperation, httpOperationFor } from './http-operations';
 import {
   environment,
   errorCode,
   isolate,
   jobContext,
+  operationErrorCategory,
   outcome,
+  type Outcome,
   runtimeEvent,
   service,
   statusCode,
@@ -106,4 +108,29 @@ describe('operational capture policy', () => {
 it('resolves reviewed operations only from own contract IDs', () => {
   expect(httpOperationFor('sessions_getSession')).toBe('auth.session.read');
   expect(httpOperationFor('constructor')).toBeUndefined();
+});
+
+it('derives feature only from a reviewed operation label', () => {
+  expect(featureForOperation('auth.session.read')).toBe('auth');
+  expect(featureForOperation('auth.SYNTHETIC_PRIVATE_MARKER')).toBeUndefined();
+  expect(featureForOperation('constructor')).toBeUndefined();
+});
+
+it.each<[Outcome, unknown, string]>([
+  ['success', 200, 'none'],
+  ['aborted', 200, 'cancelled'],
+  ['client_error', 400, 'invalid_request'],
+  ['client_error', 413, 'invalid_request'],
+  ['client_error', 422, 'invalid_request'],
+  ['client_error', 401, 'unauthenticated'],
+  ['client_error', 403, 'forbidden'],
+  ['client_error', 404, 'not_found'],
+  ['client_error', 409, 'conflict'],
+  ['client_error', 429, 'rate_limited'],
+  ['client_error', 418, 'rejected'],
+  ['server_error', 503, 'unavailable'],
+  ['server_error', 'SYNTHETIC_PRIVATE_MARKER', 'internal'],
+  ['job_failed', undefined, 'internal'],
+])('classifies %s with status %s as %s', (result, status, category) => {
+  expect(operationErrorCategory(result, statusCode(status))).toBe(category);
 });

@@ -7,7 +7,10 @@ import {
   type RealtimeRuntime,
   type RealtimeTransport,
 } from '@visomi-stack/backend-shared';
+import { initializeObservability } from '@visomi-stack/web-backend-shared';
 import type { Pool } from 'pg';
+
+import packageJson from '../package.json' with { type: 'json' };
 
 import { attachRealtimeServer, type RealtimeAccess } from './app';
 
@@ -16,6 +19,11 @@ type AuthApi = {
   createAuthentication: (input: { database: Database; pool: Pool; config: unknown }) => { realtime: RealtimeAccess };
 };
 
+const observability = initializeObservability({
+  service: 'realtime',
+  version: packageJson.version,
+  environment: process.env.NODE_ENV,
+});
 const host = process.env.HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 3001);
 let database: DatabaseResource | undefined;
@@ -25,6 +33,9 @@ let stopping = false;
 
 const server = createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/health') {
+    const operation = observability.beginRealtime('realtime.health');
+
+    operation.finish('success');
     response.writeHead(200, { 'content-type': 'application/json' }).end('{"status":"ok"}');
 
     return;
@@ -48,7 +59,11 @@ async function stop(failed = false): Promise<void> {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   } finally {
-    await database?.close();
+    try {
+      await database?.close();
+    } finally {
+      await observability.shutdown();
+    }
 
     process.exitCode = failed ? 1 : 0;
   }
