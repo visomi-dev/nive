@@ -145,6 +145,9 @@ The image supplies the gateway entrypoint, bind address and production mode.
 Server trace export uses the application allowlist and private OTLP receiver.
 Railway edge tracing stays disabled and automatic browser capture continues to
 require consent.
+The Railway gateway gets `JAEGER_QUERY_URL` from
+[`.railway/railway.ts`](../.railway/railway.ts). Standalone executables that
+query Jaeger set it in their own environment.
 
 1. For separately approved releases, verify Railway autodeploy is disabled
    for the `web-gateway` service before merging watched changes into `main`

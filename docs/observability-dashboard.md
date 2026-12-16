@@ -54,8 +54,9 @@ without an admin session, and the application route returns 404. Both use
 
 ## Configure the private query connection
 
-Set these variables on the Railway **gateway** service because it hosts the API.
-Use the same variables on any standalone API executable that serves the dashboard.
+The Railway gateway gets `JAEGER_QUERY_URL` from
+[`.railway/railway.ts`](../.railway/railway.ts). Set `JAEGER_QUERY_URL` in the
+environment of any standalone API executable that serves the dashboard.
 
 | Variable                                         | Value                                                                                                                                             |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
