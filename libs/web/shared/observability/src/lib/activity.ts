@@ -1,14 +1,47 @@
-export const browserFlows = [
-  'signup',
-  'email_verify',
-  'signin_passkey',
-  'signin_password',
-  'signin_google',
-  'recovery',
-  'vault_pairing',
-  'vault_unlock',
-  'telemetry_example',
-] as const;
+import type { BrowserApplication } from './contract';
+import type { TelemetryFeature } from './features';
+
+const browserFlowFeatures = {
+  signup: 'auth',
+  email_verify: 'auth',
+  signin_passkey: 'auth',
+  signin_password: 'auth',
+  signin_google: 'auth',
+  recovery: 'auth',
+  vault_pairing: 'vault',
+  vault_unlock: 'vault',
+  telemetry_example: 'observability',
+} as const satisfies Record<string, TelemetryFeature>;
+
+export const browserFlows = Object.keys(browserFlowFeatures) as BrowserFlow[];
+export const browserFlowFeature = (flow: BrowserFlow): TelemetryFeature => browserFlowFeatures[flow];
+
+const browserUsageFeatures = {
+  app_opened: 'app',
+  auth_opened: 'auth',
+  vault_opened: 'vault',
+  household_opened: 'household',
+  onboarding_agent_opened: 'onboarding',
+  accounts_opened: 'accounts',
+  transactions_opened: 'transactions',
+  shopping_opened: 'shopping',
+  observability_opened: 'observability',
+  realtime_connected: 'realtime',
+  site_opened: 'site',
+} as const satisfies Record<string, TelemetryFeature>;
+
+export type BrowserUsageEvent = keyof typeof browserUsageFeatures;
+
+export function isBrowserUsageEvent(event: unknown): event is BrowserUsageEvent {
+  return typeof event === 'string' && Object.hasOwn(browserUsageFeatures, event);
+}
+
+export const browserUsageFeature = (event: BrowserUsageEvent): TelemetryFeature => browserUsageFeatures[event];
+
+export function browserActivityApplication(activity: BrowserActivity): BrowserApplication {
+  return activity.kind === 'usage' && activity.event === 'site_opened' ? 'web-site' : 'web-app';
+}
+
 export const browserOutcomes = ['success', 'cancelled', 'error'] as const;
 export const vaultPhases = [
   'click_to_webauthn',
@@ -31,6 +64,17 @@ export const productPhases = {
 export const productUsageEvents = ['opened', 'finished'] as const;
 
 export type ProductFlow = keyof typeof productPhases;
+
+const productFlowFeatures = {
+  onboarding: 'onboarding',
+  import: 'imports',
+  budget: 'budgets',
+  debt_plan: 'debt_plans',
+  goals: 'goals',
+  household_invitation: 'household',
+} as const satisfies Record<ProductFlow, TelemetryFeature>;
+
+export const productFlowFeature = (flow: ProductFlow): TelemetryFeature => productFlowFeatures[flow];
 export type ProductPhase<F extends ProductFlow = ProductFlow> = (typeof productPhases)[F][number];
 export type ProductUsageEvent = (typeof productUsageEvents)[number];
 
@@ -42,7 +86,7 @@ export function isProductPhase(flow: ProductFlow, phase: unknown): phase is Prod
   return includesValue(productPhases[flow], phase);
 }
 
-export type BrowserFlow = (typeof browserFlows)[number];
+export type BrowserFlow = keyof typeof browserFlowFeatures;
 export type BrowserOutcome = (typeof browserOutcomes)[number];
 export type VaultPhase = (typeof vaultPhases)[number];
 export type VaultTemperature = (typeof vaultTemperatures)[number];
@@ -59,7 +103,8 @@ export type BrowserActivity =
     }
   | { kind: 'product_flow'; flow: ProductFlow; phase: ProductPhase; outcome: BrowserOutcome; durationMs: number }
   | { kind: 'product_usage'; feature: ProductFlow; event: ProductUsageEvent }
-  | { kind: 'session_lost' };
+  | { kind: 'session_lost' }
+  | { kind: 'usage'; event: BrowserUsageEvent };
 
 export type BrowserActivityTiming =
   | Omit<Extract<BrowserActivity, { kind: 'flow' }>, 'durationMs'>
@@ -84,6 +129,10 @@ export function isBrowserActivity(value: unknown): value is BrowserActivity {
 
   if (kind === 'session_lost') {
     return keys.length === 1 && keys[0] === 'kind';
+  }
+
+  if (kind === 'usage') {
+    return isBrowserUsageEvent(input['event']) && keys.length === 2 && keys.includes('kind') && keys.includes('event');
   }
 
   if (kind === 'product_usage') {

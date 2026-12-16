@@ -1,5 +1,9 @@
-@if (points().length) {
+@if (series().length) {
   <div appUI="card" tone="subtle" padding="none" layout="plain" class="p-2">
+    @if (scale()?.label; as label) {
+      <span appUI="text" uiSize="xs" tone="muted" aria-hidden="true">{{ label }}</span>
+    }
+
     <svg
       [attr.viewBox]="styles.viewBox"
       role="img"
@@ -10,17 +14,32 @@
     >
       <path [attr.d]="styles.gridPath" [class]="styles.gridClasses" />
 
-      <polyline
-        [attr.points]="coordinates()"
-        fill="none"
-        [class]="styles.seriesClasses"
-        stroke-width="2"
-        stroke-linejoin="round"
-        vector-effect="non-scaling-stroke"
-      />
+      @for (line of series(); track $index) {
+        @for (segment of line.segments; track $index) {
+          <polyline
+            [attr.points]="segment"
+            fill="none"
+            [class]="styles.seriesClasses"
+            [attr.stroke-dasharray]="line.dashed ? '4 3' : null"
+            stroke-width="2"
+            stroke-linejoin="round"
+            vector-effect="non-scaling-stroke"
+          />
+        }
 
-      @for (point of points(); track $index) {
-        <circle [attr.cx]="point.x" [attr.cy]="point.y" r="2.5" [class]="styles.pointClasses" />
+        @for (point of line.points; track $index) {
+          @if (point && line.dashed) {
+            <rect
+              [attr.x]="point.x - 2.5"
+              [attr.y]="point.y - 2.5"
+              width="5"
+              height="5"
+              [class]="styles.pointClasses"
+            />
+          } @else if (point) {
+            <circle [attr.cx]="point.x" [attr.cy]="point.y" r="2.5" [class]="styles.pointClasses" />
+          }
+        }
       }
     </svg>
 

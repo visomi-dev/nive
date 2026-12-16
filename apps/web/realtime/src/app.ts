@@ -1,6 +1,7 @@
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from 'node:http';
 
 import type { RealtimeRuntime } from '@visomi-stack/backend-shared';
+import { currentObservability, type Observability } from '@visomi-stack/web-backend-shared';
 import type { Request, RequestHandler, Response } from 'express';
 import { Server } from 'socket.io';
 
@@ -26,9 +27,43 @@ export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess)
     connectTimeout: 5000,
   });
 
+  type Finish = ReturnType<Observability['beginRealtime']>['finish'];
+  const pending = new WeakMap<IncomingMessage, Finish>();
+  const finishHandshake = (request: IncomingMessage, outcome: Parameters<Finish>[0], status?: number) => {
+    const operation = pending.get(request);
+
+    pending.delete(request);
+    operation?.(outcome, status);
+  };
+
+  io.engine.on('connection', (socket) => finishHandshake(socket.request, 'success'));
+  io.engine.on('connection_error', ({ req, code }: { req: IncomingMessage; code: number }) =>
+    finishHandshake(req, 'client_error', code === 4 ? 403 : 400),
+  );
+
   io.engine.use((request: IncomingMessage, response: ServerResponse, next: (error?: unknown) => void) => {
+    const operation = currentObservability()?.beginRealtime('realtime.handshake');
+
+    if (operation) {
+      const close = () => finishHandshake(request, 'aborted');
+
+      request.socket.once('close', close);
+      // The Engine.IO request lives for the connection, so remove the close listener
+      // as soon as the upgrade succeeds or fails.
+      pending.set(request, (outcome, status) => {
+        request.socket.off('close', close);
+        operation.finish(outcome, status);
+      });
+    }
+
     // Engine.IO handles the upgrade before Express, so apply signed-cookie session middleware here.
-    access.readSession(request as Request, response as Response, next);
+    access.readSession(request as Request, response as Response, (error) => {
+      if (error) {
+        finishHandshake(request, 'server_error');
+      }
+
+      next(error);
+    });
   });
   const notifyDeviceApproval = attachDeviceApprovals(io, access);
   const session = attachSessionChannel(io, access.readUser);

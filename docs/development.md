@@ -460,6 +460,11 @@ real HTTP listeners and local in-memory OpenTelemetry sinks. Playwright request
 tests run the compiled API in Compose and inspect telemetry exported to isolated local
 files, including delivery during standalone shutdown. See the
 [observability test guide](../apps/web/api/e2e/README.md) for suite ownership and commands.
+Auth browser E2E also exercises the owner dashboard with synthetic Jaeger
+responses. Its gateway uses a per-test synthetic scope for browser intake
+budgets while preserving separate config, error, performance, and activity
+buckets. The test-only scope is enabled only under the isolated test gateway.
+
 Gateway colocated units cover composition, compiled-module validation and startup
 ownership. Its `tests/integration/compiled.integration.spec.ts` starts the compiled
 ESM executable, imports the sibling API, and verifies real HTTP, PostgreSQL-backed

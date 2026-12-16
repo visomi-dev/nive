@@ -1,5 +1,12 @@
+import type { TelemetryFeature } from '@visomi-stack/web-shared-observability';
+
+type FeatureOperation = `${TelemetryFeature}.${string}` | 'telemetry.runtime';
+
 /** Reviewed operation names keyed by static OpenAPI operation ID. */
 export const httpOperations = {
+  api_home: 'api.home',
+  api_openapi: 'api.openapi',
+  observability_snapshot: 'observability.snapshot',
   observability_example: 'observability.example',
   telemetry_runtime: 'telemetry.runtime',
   password_signUp: 'auth.password.signup',
@@ -65,6 +72,7 @@ export const httpOperations = {
   vault_device_revoke: 'vault.devices.revoke',
   vault_device_rotate: 'vault.devices.rotate',
   vault_sync_pull: 'vault.sync.pull',
+  vault_sync_checkpoint: 'vault.sync.checkpoint',
   vault_sync_push: 'vault.sync.push',
   vault_workspaces: 'vault.workspaces.list',
   vault_start_setup: 'vault.workspaces.setup',
@@ -82,10 +90,39 @@ export const httpOperations = {
   household_member_remove: 'household.member.remove',
   persistence_maintenance: 'vault.maintenance',
   persistence_policy: 'vault.policy.read',
-} as const;
+} as const satisfies Record<string, FeatureOperation>;
 
-type HttpOperation = (typeof httpOperations)[keyof typeof httpOperations];
-const approved = new Set<string>(Object.values(httpOperations));
+const otherOperations = [
+  'api.unmatched',
+  'app.render',
+  'site.page',
+  'site.asset',
+  'site.unmatched',
+  'observability.browser.intake',
+  'observability.visits',
+  'realtime.health',
+  'realtime.handshake',
+  'realtime.devices.subscribe',
+  'realtime.devices.notify',
+  'realtime.session.subscribe',
+  'realtime.session.check',
+  'realtime.session.notify',
+  'realtime.vault.pairing.notify',
+  'realtime.vault.subscribe',
+  'realtime.vault.notify',
+] as const satisfies readonly FeatureOperation[];
+
+export type HttpOperation = (typeof httpOperations)[keyof typeof httpOperations] | (typeof otherOperations)[number];
+const approved = new Set<string>([...Object.values(httpOperations), ...otherOperations]);
+
+export function featureForOperation(operation: unknown): TelemetryFeature | undefined {
+  if (!isHttpOperation(operation)) {
+    return undefined;
+  }
+
+  // Keep the existing runtime intake operation name for stored traces.
+  return operation === 'telemetry.runtime' ? 'runtime' : (operation.split('.', 1)[0] as TelemetryFeature);
+}
 
 export function isHttpOperation(value: unknown): value is HttpOperation {
   return typeof value === 'string' && approved.has(value);

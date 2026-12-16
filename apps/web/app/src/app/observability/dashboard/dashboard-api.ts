@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Service } from '@angular/core';
 
-import type { ObservabilitySnapshot } from '@visomi-stack/web-shared-observability';
+import type { ObservabilitySnapshot, TelemetrySelection } from '@visomi-stack/web-shared-observability';
 
 const path = '/api/admin/observability';
 
@@ -9,8 +9,11 @@ const path = '/api/admin/observability';
 export class ObservabilityDashboardApi {
   private readonly http = inject(HttpClient);
 
-  snapshot() {
-    return this.http.get<ObservabilitySnapshot>(path, { transferCache: false });
+  snapshot({ window, feature, operation }: TelemetrySelection) {
+    return this.http.get<ObservabilitySnapshot>(path, {
+      transferCache: false,
+      params: { window, ...(feature && { feature }), ...(operation && { operation }) },
+    });
   }
 
   example() {

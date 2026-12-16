@@ -2,7 +2,7 @@ import { IncomingMessage, ServerResponse } from 'node:http';
 import { Socket } from 'node:net';
 
 import { createInjector } from '@visomi-stack/backend-shared';
-import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
+import { featureForOperation, httpErrorHandler, httpOperationFor } from '@visomi-stack/web-backend-shared';
 import express, { json, type Request, type RequestHandler, type Response } from 'express';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { type z } from 'zod';
@@ -17,9 +17,10 @@ import { googleContracts } from './auth/google/contract';
 import { loginPasswordSchema, newPasswordSchema } from './auth/password/schema';
 import { SessionResponses } from './auth/sessions/response';
 import { AUTHORIZATION_POLICY, Authorization, denyPermissions } from './auth/shared/authorization';
+import { vaultApiContracts } from './db/router';
 import { observabilityContracts } from './observability/router';
 import { runtimeTelemetryContract } from './observability/runtime-intake';
-import { authContracts, type createOpenApiDocument } from './openapi';
+import { apiOperationContracts, authContracts, type createOpenApiDocument } from './openapi';
 
 function dispatch(app: RequestHandler, path: string, body?: unknown, method = 'GET') {
   const request = new IncomingMessage(new Socket()) as Request;
@@ -83,6 +84,9 @@ describe('authentication contracts and injectable HTTP controllers', () => {
         responses: { 403: expect.any(Object) },
       });
     }
+    expect(standalone.body.paths!['/admin/observability'].get).toMatchObject({
+      description: expect.stringContaining('An operation filter infers its feature'),
+    });
     for (const contract of authContracts) {
       const path = contract.path.replaceAll(':id', '{id}');
       const operation = standalone.body.paths![path][contract.method]!;
@@ -106,6 +110,18 @@ describe('authentication contracts and injectable HTTP controllers', () => {
       }),
     );
     expect(JSON.stringify(standalone.body)).not.toContain('SYNTHETIC_PRIVATE');
+  });
+
+  it('assigns a unique reviewed operation and feature to every published API contract', () => {
+    const operations = apiOperationContracts(vaultApiContracts).map(({ operationId }) => {
+      const operation = httpOperationFor(operationId);
+
+      expect(featureForOperation(operation), operationId).toBeDefined();
+
+      return operation;
+    });
+
+    expect(new Set(operations).size).toBe(operations.length);
   });
 
   it('passes normalized, inferred contract output to a class controller before service invocation', async () => {

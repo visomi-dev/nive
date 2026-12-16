@@ -15,6 +15,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { budgetLinePeriod, type BudgetPeriod, type Ledger } from '@nive/finance';
 
 import { BringMovements, type ImportStep } from '../../onboarding/bring-movements/bring-movements';
+import { BrowserTelemetry } from '../../observability/browser-telemetry';
 import { Navigation } from '../../shared/navigation';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -58,6 +59,7 @@ export class PersonalFinance {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly navigation = inject(Navigation);
+  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
 
   private readonly pinControl = viewChild<PinInput>('localPin');
 
@@ -68,6 +70,9 @@ export class PersonalFinance {
   private readonly vaultButton = viewChild<ElementRef<HTMLButtonElement>>('vaultButton');
 
   private initialDetectionStarted = false;
+  private openedAccounts = false;
+  private openedTransactions = false;
+  private openedShopping = false;
 
   protected readonly workspace = inject(VaultWorkspace);
   protected readonly store = inject(LedgerStore);
@@ -240,6 +245,32 @@ export class PersonalFinance {
     if (this.webStep() === 'done' && !this.workspace.busy()) {
       untracked(() => void this.router.navigate(['/personal'], { replaceUrl: true }));
     }
+  });
+
+  private readonly recordVisibleFeatures = afterRenderEffect(() => {
+    const step = this.webStep();
+    const ledger = this.store.ledger();
+
+    if (!ledger || this.setup()) {
+      return;
+    }
+
+    if (step !== 'movement' && !this.openedAccounts) {
+      this.openedAccounts = true;
+      this.telemetry?.usage('accounts_opened');
+    }
+
+    if (step !== 'account' && !this.openedTransactions) {
+      this.openedTransactions = true;
+      this.telemetry?.usage('transactions_opened');
+    }
+
+    if (this.webSetup() || this.openedShopping) {
+      return;
+    }
+
+    this.openedShopping = true;
+    this.telemetry?.usage('shopping_opened');
   });
 
   private readonly focusVaultControl = afterRenderEffect({

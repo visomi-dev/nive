@@ -1,42 +1,27 @@
-import { DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { afterNextRender, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 
 import { isAdminSession, Session } from '../../auth/session/session';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { Alert, Button, Card, Code, Heading, Loader, Table, Text } from '../../ui';
+import { Alert, Button, Card, Code, Heading, Label, Loader, Select, Text } from '../../ui';
 import { BrowserTelemetry, measureFlow } from '../browser-telemetry';
 
 import { ObservabilityDashboardApi } from './dashboard-api';
+import { ActivityTable } from './activity-table/activity-table';
+import { FeatureCharts } from './feature-charts/feature-charts';
 
 import {
-  isAgentActivityKey,
-  isHouseholdOperationKey,
+  telemetryFeatures,
+  telemetryWindowHours,
+  telemetryWindows,
   type ObservabilitySnapshot,
-  type TelemetryKind,
+  type TelemetryFeature,
+  type TelemetryGroup,
+  type TelemetrySelection,
 } from '@visomi-stack/web-shared-observability';
-
-function dashboardSection(key: string): 'summary' | 'household' | 'product' | 'usage' | 'agent' {
-  if (isAgentActivityKey(key)) {
-    return 'agent';
-  }
-
-  if (isHouseholdOperationKey(key)) {
-    return 'household';
-  }
-
-  if (key.startsWith('product_flow ')) {
-    return 'product';
-  }
-
-  if (key.startsWith('usage ')) {
-    return 'usage';
-  }
-
-  return 'summary';
-}
 
 @Component({
   selector: 'app-observability-dashboard',
@@ -46,13 +31,15 @@ function dashboardSection(key: string): 'summary' | 'household' | 'product' | 'u
     Card,
     Code,
     Heading,
+    Label,
     Loader,
-    Table,
+    Select,
     Text,
     NavigationHeading,
     DatePipe,
     DecimalPipe,
-    PercentPipe,
+    FeatureCharts,
+    ActivityTable,
   ],
   templateUrl: './dashboard.html',
 })
@@ -64,6 +51,10 @@ export class ObservabilityDashboard {
 
   private readonly result = signal<ObservabilitySnapshot | { state: 'denied' } | null>(null);
 
+  private request = 0;
+
+  protected readonly selection = signal<TelemetrySelection>({ window: '24h' });
+  protected readonly operations = signal<string[]>([]);
   protected readonly example = signal<'idle' | 'running' | 'done' | 'error'>('idle');
 
   protected readonly snapshot = computed(() =>
@@ -76,76 +67,152 @@ export class ObservabilityDashboard {
       return [];
     }
 
+    const general = {
+      groups: [
+        ...snapshot.backend.groups,
+        ...snapshot.usage.groups.filter(({ kind }) => kind === 'flow' || kind === 'phase' || kind === 'signal'),
+      ],
+      failures: [...snapshot.backend.failures, ...snapshot.usage.failures].sort((a, b) => b.at - a.at),
+    };
+
     return [
       {
         id: 'observability-summary',
         title: $localize`:@@observabilitySummary:Operations and flows`,
         failuresTitle: $localize`:@@observabilityFailures:Recent failures`,
-        emptyMessage: $localize`:@@observabilityEmpty:No matching traces in the last 24 hours.`,
-        type: 'summary',
+        emptyMessage: $localize`:@@observabilitySummaryEmpty:No matching operations or flows in this window.`,
+        data: general,
+        includes: ({ feature }: TelemetryGroup) => feature !== 'household',
       },
       {
         id: 'observability-household',
         title: $localize`:@@observabilityHousehold:Household operations`,
         failuresTitle: $localize`:@@observabilityHouseholdFailures:Recent household failures`,
         emptyMessage: $localize`:@@observabilityHouseholdEmpty:No household operations in the returned traces.`,
-        type: 'household',
+        data: snapshot.backend,
+        includes: ({ feature }: TelemetryGroup) => feature === 'household',
       },
       {
         id: 'observability-product-flows',
         title: $localize`:@@observabilityProductFlows:Nive browser flows`,
         failuresTitle: $localize`:@@observabilityProductFailures:Recent Nive browser flow failures`,
         emptyMessage: $localize`:@@observabilityProductEmpty:No Nive browser flows in the returned traces.`,
-        type: 'product',
+        data: snapshot.usage,
+        includes: ({ kind }: TelemetryGroup) => kind === 'product_flow',
       },
       {
         id: 'observability-agent',
         title: $localize`:@@observabilityAgent:Agent`,
         failuresTitle: $localize`:@@observabilityAgentFailures:Recent agent failures`,
         emptyMessage: $localize`:@@observabilityAgentEmpty:No runtime or MCP activity in the returned traces.`,
-        type: 'agent',
+        data: snapshot.usage,
+        includes: ({ kind }: TelemetryGroup) => kind === 'agent',
       },
-    ].map((section) => ({
-      ...section,
-      groups: snapshot.groups.filter(({ key }) => dashboardSection(key) === section.type),
-      failures: snapshot.failures.filter(({ key }) => dashboardSection(key) === section.type),
-    }));
-  });
-  protected readonly usage = computed(() => {
-    const snapshot = this.snapshot();
+    ].map(({ data, includes, ...section }) => {
+      const groups = data.groups.filter(includes);
+      const keys = new Set(groups.map(({ key }) => key));
 
-    return snapshot?.state === 'ready' ? snapshot.groups.filter(({ kind }) => kind === 'usage') : [];
+      return { ...section, groups, failures: data.failures.filter(({ key }) => keys.has(key)) };
+    });
+  });
+  protected readonly usageByFeature = computed(() => {
+    const result = this.snapshot();
+
+    if (result?.state !== 'ready') {
+      return [];
+    }
+
+    const events = result.usage.groups.filter(({ kind }) => kind === 'usage');
+
+    return telemetryFeatures
+      .map((feature) => ({ feature, events: events.filter((event) => event.feature === feature) }))
+      .filter((group) => group.events.length);
   });
 
-  protected readonly failureRateLabel = $localize`:@@observabilityFailureRate:Failure rate`;
-  protected readonly cancelledLabel = $localize`:@@observabilityCancelled:Cancelled`;
-  protected readonly countLabel = $localize`:@@observabilityCount:Count`;
-  protected readonly p50Label = $localize`:@@observabilityP50:p50 (ms)`;
-  protected readonly p95Label = $localize`:@@observabilityP95:p95 (ms)`;
-  protected readonly kindLabels = {
-    operation: $localize`:@@observabilityOperation:Operation`,
-    flow: $localize`:@@observabilityFlow:Browser flow`,
-    phase: $localize`:@@observabilityPhase:Vault phase`,
-    product_flow: $localize`:@@observabilityProductPhase:Nive flow phase`,
-    usage: $localize`:@@observabilityUsage:Product usage`,
-    agent: $localize`:@@observabilityAgentActivity:Runtime or MCP activity`,
-    signal: $localize`:@@observabilitySignal:Signal`,
-  } satisfies Record<TelemetryKind, string>;
+  protected readonly features = telemetryFeatures;
+  protected readonly windows = telemetryWindows;
+  protected readonly windowHours = telemetryWindowHours;
+  protected readonly featureLabels = {
+    api: $localize`:@@observabilityFeatureApi:API`,
+    app: $localize`:@@observabilityFeatureApp:Application`,
+    auth: $localize`:@@observabilityFeatureAuth:Authentication`,
+    onboarding: $localize`:@@observabilityFeatureOnboarding:Onboarding`,
+    household: $localize`:@@observabilityFeatureHousehold:Household`,
+    accounts: $localize`:@@observabilityFeatureAccounts:Accounts`,
+    transactions: $localize`:@@observabilityFeatureTransactions:Transactions`,
+    budgets: $localize`:@@observabilityFeatureBudgets:Budgets`,
+    debt_plans: $localize`:@@observabilityFeatureDebtPlans:Debt plans`,
+    goals: $localize`:@@observabilityFeatureGoals:Goals`,
+    imports: $localize`:@@observabilityFeatureImports:Imports`,
+    shopping: $localize`:@@observabilityFeatureShopping:Shopping`,
+    runtime: $localize`:@@observabilityFeatureRuntime:CLI runtime`,
+    mcp: $localize`:@@observabilityFeatureMcp:MCP`,
+    observability: $localize`:@@observabilityFeatureObservability:Observability`,
+    realtime: $localize`:@@observabilityFeatureRealtime:Realtime`,
+    site: $localize`:@@observabilityFeatureSite:Website`,
+    vault: $localize`:@@observabilityFeatureVault:Vault`,
+  } satisfies Record<TelemetryFeature, string>;
   protected readonly outcomeLabels = {
     error: $localize`:@@observabilityFailed:Error`,
     rejected: $localize`:@@observabilityRejected:Rejected`,
   };
 
+  protected changeWindow(value: string): void {
+    const window = this.windows.find((candidate) => candidate === value);
+
+    if (!window) {
+      return;
+    }
+
+    this.selection.update((selection) => ({ ...selection, window }));
+    void this.refresh();
+  }
+
+  protected changeFeature(value: string): void {
+    const feature = this.features.find((candidate) => candidate === value);
+
+    this.operations.set([]);
+    this.selection.update(({ window }) => ({ window, feature }));
+    void this.refresh();
+  }
+
+  protected changeOperation(value: string): void {
+    const operation = this.operations().find((candidate) => candidate === value);
+
+    this.selection.update((selection) => ({ ...selection, operation }));
+    void this.refresh();
+  }
+
   protected async refresh(): Promise<void> {
+    const request = ++this.request;
+
     this.result.set(null);
 
     try {
-      const result = await firstValueFrom(this.api.snapshot().pipe(takeUntilDestroyed(this.destroy)));
+      const result = await firstValueFrom(this.api.snapshot(this.selection()).pipe(takeUntilDestroyed(this.destroy)));
 
-      this.result.set(result);
+      if (request === this.request) {
+        this.result.set(result);
+
+        if (result.state === 'ready') {
+          // Keep the selected operation available when the next window returns zero matches.
+          const selected = this.selection().operation;
+
+          this.operations.set(
+            selected && !result.backend.operations.includes(selected)
+              ? [...result.backend.operations, selected]
+              : result.backend.operations,
+          );
+        }
+      }
     } catch (error) {
+      if (request !== this.request) {
+        return;
+      }
+
       if (error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403)) {
         this.result.set({ state: 'denied' });
+        this.operations.set([]);
         void this.session.load(true);
       } else {
         this.result.set({ state: 'query_error' });

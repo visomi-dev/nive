@@ -43,6 +43,8 @@ test(
       await route.fulfill({ response });
     });
 
+    const usage = page.waitForResponse((response) => response.url().endsWith('/telemetry/activity'));
+
     await page.goto('/en/?secret=SYNTHETIC_PRIVATE_PERFORMANCE');
 
     await expect
@@ -50,6 +52,11 @@ test(
         reports.flatMap((report) => report.payload.measurements as { name: string }[]).map(({ name }) => name),
       )
       .toEqual(expect.arrayContaining(['load', 'ttfb', 'fcp']));
+
+    const activity = await usage;
+
+    expect(activity.status()).toBe(202);
+    expect(activity.request().postDataJSON()).toEqual({ kind: 'usage', event: 'site_opened' });
 
     const sizes = await Promise.all(scripts);
 

@@ -30,7 +30,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page).toHaveURL(pagePath);
 
-  await expect(page.getByRole('heading', { name: 'Observability', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Observability', exact: true, level: 1 })).toBeVisible();
 
   const operation = page.getByRole('row', { name: /observability\.example/ });
 
@@ -40,11 +40,15 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(operation.getByRole('cell', { name: '100', exact: true })).toBeVisible();
 
-  await expect(page.getByRole('row', { name: /telemetry_example/ })).toBeVisible();
+  const general = page.getByRole('region', { name: 'Operations and flows', exact: true });
+
+  await expect(general.getByRole('row', { name: /telemetry_example/ })).toBeVisible();
 
   const failures = page.getByRole('region', { name: 'Recent failures' });
 
   await expect(failures).toContainText('observability.example');
+
+  await expect(failures).toContainText('telemetry_example');
 
   await expect(failures).not.toContainText(syntheticFailureTraceId);
 
@@ -74,6 +78,8 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(goal.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
 
+  await expect(product.getByRole('row', { name: /telemetry_example/ })).toHaveCount(0);
+
   await expect(goal.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
 
   await expect(product.getByRole('region', { name: 'Recent Nive browser flow failures' })).toContainText(
@@ -100,6 +106,33 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   await expect(page.locator('main')).not.toContainText('2'.repeat(32));
 
   await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
+
+  const charts = page.getByRole('region', { name: 'Backend charts', exact: true });
+
+  await expect(charts.getByRole('img', { name: 'Household Volume' })).toBeVisible();
+
+  await charts
+    .getByRole('region', { name: 'Household', exact: true })
+    .getByText('View chart data by bucket (UTC)')
+    .click();
+
+  const bucketTable = charts.getByRole('table', { name: /Household View chart data by bucket/ });
+
+  await expect(bucketTable.getByRole('row')).toHaveCount(13);
+
+  await page.getByLabel('Time window').selectOption('1h');
+
+  await page.getByLabel('Feature', { exact: true }).selectOption('household');
+
+  await page.getByLabel('Operation', { exact: true }).selectOption('household.invite.create');
+
+  await expect(invite).toBeVisible();
+
+  await expect(operation).toHaveCount(0);
+
+  await page.getByLabel('Feature', { exact: true }).selectOption('');
+
+  await expect(operation).toBeVisible();
 
   await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -131,11 +164,20 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
+  const usageReport = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/telemetry/activity') &&
+      response.request().postData()?.includes('observability_opened') === true,
+  );
   const rendered = await page.goto('/app/es/admin/observability');
+
+  const usageResponse = await usageReport;
+
+  expect(usageResponse.status()).toBe(202);
 
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');
 
-  await expect(page.getByRole('heading', { name: 'Observabilidad', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Observabilidad', exact: true, level: 1 })).toBeVisible();
 
   await expect(page.locator('app-root')).toHaveClass(/\bdark\b/);
 

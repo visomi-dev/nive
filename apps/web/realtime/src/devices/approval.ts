@@ -1,6 +1,7 @@
 import type { Server, Socket } from 'socket.io';
 import { z } from 'zod';
 
+import { observeRealtime } from '../observability';
 import { reloadSocketSession } from '../session/identity';
 
 export type DeviceApprovalAccess = {
@@ -18,16 +19,15 @@ export function attachDeviceApprovals(io: Server, access: DeviceApprovalAccess) 
 
   io.use((socket, next) => {
     const requestId = requestIdSchema.safeParse(socket.handshake.auth['requestId']);
+    const expires = observeRealtime(
+      'realtime.devices.subscribe',
+      () => (requestId.success ? watchExpiration(socket, requestId.data) : Promise.resolve(0)),
+      (expiresAt) => expiresAt > Date.now(),
+    );
 
-    if (!requestId.success) {
-      next(new Error('subscription_unavailable'));
-
-      return;
-    }
-
-    void watchExpiration(socket, requestId.data).then(
+    void expires.then(
       (expiresAt) => {
-        if (expiresAt <= Date.now()) {
+        if (!requestId.success || expiresAt <= Date.now()) {
           next(new Error('subscription_unavailable'));
 
           return;
@@ -48,29 +48,30 @@ export function attachDeviceApprovals(io: Server, access: DeviceApprovalAccess) 
     socket.once('disconnect', () => clearTimeout(expiry));
   });
 
-  return async function notifyDeviceApproval(requestId: string): Promise<void> {
-    await Promise.all(
-      [...(io.sockets.adapter.rooms.get(requestId) ?? [])].map(async (socketId) => {
-        const socket = io.sockets.sockets.get(socketId);
+  return (requestId: string) =>
+    observeRealtime('realtime.devices.notify', async () => {
+      await Promise.all(
+        [...(io.sockets.adapter.rooms.get(requestId) ?? [])].map(async (socketId) => {
+          const socket = io.sockets.sockets.get(socketId);
 
-        if (!socket) {
-          return;
-        }
-
-        try {
-          const expiresAt = await watchExpiration(socket, requestId);
-
-          if (expiresAt > Date.now() && socket.connected) {
-            socket.emit('device-approval:changed');
-
+          if (!socket) {
             return;
           }
-        } catch {
-          // A revoked or unavailable session cannot receive the notice.
-        }
 
-        socket.disconnect(true);
-      }),
-    );
-  };
+          try {
+            const expiresAt = await watchExpiration(socket, requestId);
+
+            if (expiresAt > Date.now() && socket.connected) {
+              socket.emit('device-approval:changed');
+
+              return;
+            }
+          } catch {
+            // A revoked or unavailable session cannot receive the notice.
+          }
+
+          socket.disconnect(true);
+        }),
+      );
+    });
 }

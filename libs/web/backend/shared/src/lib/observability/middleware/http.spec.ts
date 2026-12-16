@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { Observability } from '../lib/observability';
 
-import { httpConnectionDrainer, httpObservability, operationalErrorHandler, setHttpOperation } from './http';
+import { httpConnectionDrainer, httpObservability, markHttpOperation, operationalErrorHandler } from './http';
 
 function fixture(statusCode = 200, writableFinished = true) {
   const finish = vi.fn();
@@ -122,7 +122,7 @@ it('passes the static label set after starting the request', () => {
   const f = fixture(401);
 
   f.invoke();
-  setHttpOperation(f.response as unknown as Response, 'vault.devices.request');
+  markHttpOperation('vault.devices.request')({} as Request, f.response as unknown as Response, f.next);
   f.response.emit('finish');
 
   expect(f.finish).toHaveBeenCalledExactlyOnceWith('client_error', 401, 'vault.devices.request');

@@ -6,23 +6,59 @@ The route is `/app/en/admin/observability` in English and
 vault phase, and session loss classifications as the
 [telemetry health report](deployment.md#auth-and-vault-health-report).
 
-The dashboard queries the previous 24 hours on refresh. Jaeger searches for up
-to 100 traces per span name, and the dashboard flags windows that reach that
-search depth. Counts describe returned spans. The command-line report can split
-full windows into smaller searches for a more complete count. Failure rate is
-the fraction of returned events that were rejected or errored. Cancellations
-remain in the denominator and have a separate count. Latencies are nearest-rank
-p50 and p95 in milliseconds. Session loss has no duration. The Household
-section shows the same measurements for Household API operations. Each section
-shows up to 20 recent failures with their UTC timestamp, controlled outcome,
-and activity name.
-Search by activity and time in Jaeger through the
-[private SSH tunnel](deployment.md#auth-and-vault-health-report).
+The dashboard defaults to 24 hours and offers 1, 6, 24, and 48-hour windows.
+Select a feature to narrow the results, then select one of its returned backend
+operations if needed. An API request with an operation infers its feature when
+the feature is omitted. When both filters are supplied, their features must
+match. Consented activity for the selected feature stays visible. Each feature's backend charts use 12 UTC buckets
+and show volume, failure rate, and nearest-rank p50 and p95 latency in
+milliseconds. Expand **View chart data by bucket (UTC)** for the underlying
+numbers. A fully covered bucket without requests has zero count and omits the
+failure-rate and latency points. Rejected and errored spans count as failures. Cancellations have
+a separate count and remain in the denominator.
+
+Jaeger searches for up to 100 traces per service and span name. The dashboard
+shows a warning next to the charts when a search reaches that depth. Affected
+chart buckets that start before the oldest returned span have null metrics.
+The charts show these buckets as gaps and the table reads **No data**. This
+includes a partially covered bucket containing the oldest span. The Realtime
+chart requires coverage from both its gateway and standalone searches.
+Filters and summary rows apply to the returned sample. The
+command-line report can split full windows into smaller searches for a more
+complete count. Recent failures show UTC time, a controlled outcome, and the
+activity name. Household operations and runtime/MCP activity each retain a
+separate allowance of up to 20 recent failures. The **Operations and flows**
+section includes the general browser flows, vault phases, and session loss.
+**Nive browser flows** lists product-flow phases only. Find individual traces by
+activity and time through the [private Jaeger access path](deployment.md#auth-and-vault-health-report).
 
 An unset query configuration shows **disabled**. A successful search with no
 matching spans shows **no matching traces**. Invalid configuration, timeouts,
 upstream failures, and malformed or partial responses show **query failed**.
 The API returns only the fixed error state for a failed query.
+
+## Feature catalog and consent
+
+| Feature                                                                   | Source of dashboard activity                                                                                                                                                                             |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication                                                            | The static auth API contracts, session checks, and consented sign-in, verification, recovery, and session-loss activity.                                                                                 |
+| Vault                                                                     | Personal and household vault device, pairing, workspace, sync, and policy operations use the same server contracts. Vault browser activity includes pairing, unlock, and reviewed phases.                |
+| Household                                                                 | Membership, directory, invitation, enrollment, and role API operations. Consented activity includes opening the household workspace and the existing invitation flow.                                    |
+| Onboarding                                                                | Consented welcome steps and opening Agent setup.                                                                                                                                                         |
+| Accounts, transactions, budgets, debt plans, goals, imports, and shopping | Consented personal-finance activity. Local ledger operations use the shared encrypted Vault API when they sync. Server traces cannot identify which finance record or action caused a sync.              |
+| Realtime                                                                  | Server handshake, subscription, session check, and notification spans, plus the consented browser session-connect event.                                                                                 |
+| Runtime and MCP                                                           | The runtime HTTP intake has its own backend operation and budget. The Agent section groups anonymous CLI commands under CLI runtime and tool calls under MCP when the local runtime opt-in permits them. |
+| API, application, website, and observability                              | Fixed entrypoint, rendering, asset, intake, and admin operation labels. Browser opening events use fixed names for reviewed screens and pages.                                                           |
+
+Backend HTTP and realtime diagnostics are independent of browser consent.
+They contain reviewed names, controlled outcomes, validated HTTP status codes,
+and coarse error categories. The existing **Share browser diagnostics and usage**
+setting covers browser feature events, flow timings, visits, performance, and
+automatic error reports. GPC and DNT override a saved choice. Feature activity
+requires the same live grant at capture and delivery. Revocation cancels queued
+and in-flight browser activity requests. Re-enabling sharing creates a new
+grant and leaves earlier activity discarded. Usage counts describe events,
+without measuring unique people or accounts.
 
 ## Grant or revoke owner access
 
@@ -65,8 +101,9 @@ environment of any standalone API executable that serves the dashboard.
 
 Keep port 16686 on the private network. The separate authenticated
 [OTLP ingestion configuration](deployment.md#collector-configuration) controls
-what gets stored. The API uses Jaeger's v3 HTTP `GET /api/v3/traces`, with four
-fixed span-name searches scoped to `web-gateway`. Searches share a five-second
+what gets stored. The API uses Jaeger's v3 HTTP `GET /api/v3/traces`, with a fixed
+set of span-name searches for `web-gateway` and a `realtime.operation` search
+for the standalone `realtime` service. Searches share a five-second
 deadline and the API reads at most 2 MiB per upstream response. These settings
 and the upstream address are server-only. [Jaeger 2.22 query API](https://jaegertracing.netlify.app/docs/2.22/architecture/apis/)
 
@@ -80,7 +117,7 @@ from Angular's HTTP transfer cache.
 
 ## Instrument an operation end to end
 
-The dashboard's **Run example** action calls a synthetic, read-only endpoint
+The dashboard’s **Run example** action calls a synthetic, read-only endpoint
 with no inputs. The endpoint returns HTTP 204. It works with either browser
 diagnostics preference and with Jaeger querying disabled.
 
@@ -90,7 +127,7 @@ diagnostics preference and with Jaeger querying disabled.
    Match the static route before authentication through the
    [API's existing operation matcher](../apps/web/api/src/app.ts).
    The HTTP middleware emits `http.request` with the fixed operation name,
-   validated status, and outcome from the response lifecycle. A 204 is
+   feature, validated status, coarse error category, and outcome from the response lifecycle. A 204 is
    `success`, a 4xx is `rejected`, a 5xx is `error`, and an interrupted
    request can be `cancelled`.
 2. **Name the browser flow.** Add `telemetry_example` to the shared

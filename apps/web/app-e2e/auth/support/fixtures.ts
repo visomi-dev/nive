@@ -429,7 +429,7 @@ export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void 
   ],
   rateLimitIsolation: [
     async ({ consoleErrors: _consoleErrors, context }, use) => {
-      await context.setExtraHTTPHeaders(authClientHeaders());
+      await context.setExtraHTTPHeaders({ ...authClientHeaders(), 'x-e2e-telemetry-scope': randomUUID() });
 
       // Independent journeys share the fixture's service-wide auth budget.
       // Renew only that bucket in the isolated database and retain all client limits.
@@ -453,8 +453,14 @@ export async function observeBrowserActivities(page: Page): Promise<BrowserActiv
   await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 
   page.on('response', (response) => {
-    if (response.url().endsWith('/telemetry/activity') && response.status() === 202) {
-      activities.push(response.request().postDataJSON());
+    if (!(response.url().endsWith('/telemetry/activity') && response.status() === 202)) {
+      return;
+    }
+
+    const activity: BrowserActivity = response.request().postDataJSON();
+
+    if (activity.kind !== 'usage') {
+      activities.push(activity);
     }
   });
 

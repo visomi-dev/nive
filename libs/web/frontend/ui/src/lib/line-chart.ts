@@ -13,21 +13,27 @@ export const lineChart = {
 
     return `M${plot.left} ${y}H${plot.right}`;
   }).join(''),
-  points(values: readonly number[]): { x: number; y: number }[] {
-    if (!values.every(Number.isFinite)) {
+  points(values: readonly (number | null)[], scaleValues = values): ({ x: number; y: number } | null)[] {
+    const domain = scaleValues.filter((value) => value !== null);
+
+    if (!domain.every(Number.isFinite)) {
       return [];
     }
 
-    const low = values.reduce((min, value) => Math.min(min, value), 0);
-    const high = values.reduce((max, value) => Math.max(max, value), 0);
+    const low = domain.reduce((min, value) => Math.min(min, value), 0);
+    const high = domain.reduce((max, value) => Math.max(max, value), 0);
     const scale = Math.max(Math.abs(low), high, 1);
     const minimum = low / scale;
     const range = high / scale - minimum || 1;
     const width = plot.right - plot.left;
 
-    return values.map((value, index) => ({
-      x: plot.left + (values.length === 1 ? width / 2 : (index * width) / (values.length - 1)),
-      y: plot.bottom - ((value / scale - minimum) * (plot.bottom - plot.top)) / range,
-    }));
+    return values.map((value, index) =>
+      value === null
+        ? null
+        : {
+            x: plot.left + (values.length === 1 ? width / 2 : (index * width) / (values.length - 1)),
+            y: plot.bottom - ((value / scale - minimum) * (plot.bottom - plot.top)) / range,
+          },
+    );
   },
 } as const;

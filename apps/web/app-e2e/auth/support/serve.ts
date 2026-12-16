@@ -234,6 +234,7 @@ async function serve(): Promise<void> {
         ...process.env,
         NODE_OPTIONS: '',
         NODE_ENV: 'test',
+        E2E_TELEMETRY_ISOLATION: 'true',
         E2E_OFFLINE_GATE_DIR: directory,
         HOST: '127.0.0.1',
         PORT: String(ports.e2eAuth),

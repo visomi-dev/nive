@@ -62,18 +62,65 @@ describe('private Jaeger query', () => {
     expect(result).toMatchObject({
       state: 'ready',
       limited: true,
-      groups: [
-        { name: 'household.invite.create', count: 2, failureRate: 0.5 },
-        { name: 'observability.example', count: 100, failureRate: 1 },
-      ],
+      backend: {
+        groups: [
+          { name: 'household.invite.create', feature: 'household', count: 2, failureRate: 0.5 },
+          { name: 'observability.example', feature: 'observability', count: 100, failureRate: 1 },
+        ],
+      },
     });
 
     if (!(result.state === 'ready')) {
       return;
     }
 
-    expect(result.failures).toHaveLength(21);
-    expect(result.failures.at(-1)).toMatchObject({ key: 'operation household.invite.create', outcome: 'rejected' });
+    expect(result.backend.series.every(({ buckets }) => buckets.every(({ metrics }) => metrics === null))).toBe(true);
+    expect(result.backend.failures).toHaveLength(21);
+    expect(result.backend.failures.at(-1)).toMatchObject({
+      key: 'operation household.invite.create',
+      outcome: 'rejected',
+    });
+  });
+
+  it('queries standalone realtime and accepts only reviewed realtime operations from that service', async () => {
+    const realtime = syntheticJaegerTrace('realtime.operation');
+    const [resource] = realtime.result.resourceSpans;
+    const [scope] = resource.scopeSpans;
+    const [success, failure] = scope.spans;
+
+    resource.resource.attributes[0].value.stringValue = 'realtime';
+    success.attributes.push({ key: 'operation', value: { stringValue: 'realtime.handshake' } });
+    failure.attributes.push({ key: 'operation', value: { stringValue: 'SYNTHETIC_PRIVATE_OPERATION' } });
+    scope.spans.push({ ...failure, spanId: '1'.repeat(16), name: 'auth.session.lost' });
+
+    const fetch = vi.fn((endpoint: URL) => {
+      const { searchParams } = endpoint;
+
+      if (
+        searchParams.get('query.serviceName') === 'realtime' &&
+        searchParams.get('query.operationName') === 'realtime.operation'
+      ) {
+        return Response.json(realtime);
+      }
+
+      return Response.json({ result: {} });
+    });
+
+    vi.stubGlobal('fetch', fetch);
+
+    const result = await createObservabilityQuery(configured)();
+
+    expect(result).toMatchObject({
+      state: 'ready',
+      limited: false,
+      backend: {
+        groups: [{ feature: 'realtime', name: 'realtime.handshake', count: 1, failed: 0 }],
+        operations: ['realtime.handshake'],
+        failures: [],
+      },
+      usage: { groups: [], failures: [] },
+    });
+    expect(JSON.stringify(result)).not.toContain('SYNTHETIC_PRIVATE_OPERATION');
   });
 
   it.each([204, 200, 404])('treats an unrecognized response with status %i as a query error', async (status) => {
@@ -99,7 +146,7 @@ describe('private Jaeger query', () => {
     const pending = createObservabilityQuery(configured)();
 
     expect(timeout).toHaveBeenCalledWith(5_000);
-    expect(fetch).toHaveBeenCalledTimes(traceOperations.length);
+    expect(fetch).toHaveBeenCalledTimes(traceOperations.length + 1);
     expect(fetch).toHaveBeenCalledWith(expect.any(URL), expect.objectContaining({ redirect: 'error' }));
 
     deadline.abort();

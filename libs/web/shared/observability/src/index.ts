@@ -1,3 +1,4 @@
+export { telemetryFeatures, type TelemetryFeature } from './lib/features';
 export { appVisitPage, siteVisitPage, stackVisitPages, visitPeriods } from './lib/visits';
 export type { VisitCount, VisitLocale, VisitPage, VisitPeriod, VisitSummary } from './lib/visits';
 export {
@@ -33,22 +34,38 @@ export {
 export { browserConsentKey, createBrowserConsent, type BrowserConsent } from './lib/consent';
 export { connectConsentNotice, consentConfirmationSeconds, type ConsentNoticeView } from './lib/consent-notice';
 export { browserPrivacyCopy } from './lib/privacy-copy';
-export { isBrowserActivity } from './lib/activity';
+export {
+  browserActivityApplication,
+  browserFlowFeature,
+  browserUsageFeature,
+  isBrowserActivity,
+  productFlowFeature,
+} from './lib/activity';
 export {
   aggregateTraces,
   gatewaySpans,
-  isAgentActivityKey,
-  isHouseholdOperationKey,
+  limitedSearchStart,
+  realtimeTraceService,
   telemetryKinds,
+  telemetryWindowHours,
+  telemetryWindows,
   traceOperations,
   traceService,
 } from './lib/jaeger-traces';
-export type { ObservabilitySnapshot, TelemetryFailure, TelemetryKind } from './lib/jaeger-traces';
+export type {
+  ObservabilitySnapshot,
+  TelemetryFailure,
+  TelemetryGroup,
+  TelemetryKind,
+  TelemetrySelection,
+  TelemetrySeries,
+} from './lib/jaeger-traces';
 export type {
   BrowserActivity,
   BrowserActivityTiming,
   BrowserFlow,
   BrowserOutcome,
+  BrowserUsageEvent,
   PrfOutputs,
   ProductFlow,
   ProductPhase,
@@ -57,6 +74,7 @@ export type {
 } from './lib/activity';
 export {
   maximumRuntimeDurationMs,
+  runtimeActivityFeature,
   runtimeActivitySchema,
   runtimeCommands,
   runtimeOutcomes,

@@ -1,10 +1,9 @@
 import { parseArgs } from 'node:util';
 
-import { isHttpOperation } from '../../libs/web/backend/shared/src/lib/observability/lib/http-operations';
+import { featureForOperation } from '../../libs/web/backend/shared/src/lib/observability/lib/http-operations';
 import {
   aggregateTraces as summarize,
   gatewaySpans,
-  isAgentActivityKey,
   traceOperations,
   traceService,
 } from '../../libs/web/shared/observability/src/lib/jaeger-traces';
@@ -13,19 +12,28 @@ const limit = 100;
 
 class ReportError extends Error {}
 
-export function aggregateTraces(traces, window) {
-  return summarize(traces, isHttpOperation, window);
+export function aggregateTraces(traces, { start = 0, end = Number.MAX_SAFE_INTEGER } = {}) {
+  const { backend, usage } = summarize(traces, featureForOperation, { start, end });
+
+  return {
+    groups: [...backend.groups, ...usage.groups].sort(
+      (a, b) => a.feature.localeCompare(b.feature) || a.key.localeCompare(b.key),
+    ),
+    failures: [...backend.failures, ...usage.failures].sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)),
+  };
 }
 
 const milliseconds = (value) => (value === null ? '—' : value.toFixed(1));
 
 const metrics = (rows) =>
   rows.map(
-    ({ key, count, failureRate, cancelled, p50, p95 }) =>
-      `${key} | ${count} | ${(failureRate * 100).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)}`,
+    ({ key, count, failureRate, cancelled, p50, p95, feature }) =>
+      `${key} | ${count} | ${(failureRate * 100).toFixed(1)}% | ${cancelled} | ${milliseconds(p50)} | ${milliseconds(p95)} | ${feature}`,
   );
 const recentFailures = (rows) =>
   rows.map(({ key, outcome, at }) => `${key} | ${outcome} | ${new Date(Math.floor(at / 1_000)).toISOString()}`);
+
+const isAgent = ({ key }) => key.startsWith('agent ');
 
 export function formatReport({ groups, failures }) {
   if (!groups.length) {
@@ -35,8 +43,8 @@ export function formatReport({ groups, failures }) {
   const sections = [];
 
   function addSection(agent, title) {
-    const rows = groups.filter(({ key }) => isAgentActivityKey(key) === agent);
-    const recent = failures.filter(({ key }) => isAgentActivityKey(key) === agent);
+    const rows = groups.filter((row) => isAgent(row) === agent);
+    const recent = failures.filter((row) => isAgent(row) === agent);
 
     if (!rows.length) {
       return;
@@ -53,9 +61,9 @@ export function formatReport({ groups, failures }) {
     }
   }
 
-  const columns = 'Count | Failed % | Cancelled | p50 ms | p95 ms';
+  const columns = 'Count | Failed % | Cancelled | p50 ms | p95 ms | Feature';
 
-  addSection(false, `Operation / flow / phase / signal | ${columns}`);
+  addSection(false, `Operation / flow / phase / signal / usage | ${columns}`);
   addSection(true, `Agent | ${columns}`);
 
   return sections.join('\n\n');

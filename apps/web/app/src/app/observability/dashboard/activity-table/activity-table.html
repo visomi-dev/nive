@@ -1,0 +1,57 @@
+<table appUI density="compact" mobileCards role="table" [attr.aria-labelledby]="heading()">
+  <thead role="rowgroup">
+    <tr role="row">
+      <th role="columnheader" scope="col" [id]="heading() + '-name'" i18n="@@observabilityActivity">Activity</th>
+
+      <th role="columnheader" scope="col" [id]="heading() + '-count'" i18n="@@observabilityCount">Count</th>
+
+      <th role="columnheader" scope="col" [id]="heading() + '-rate'" i18n="@@observabilityFailureRate">Failure rate</th>
+
+      <th role="columnheader" scope="col" [id]="heading() + '-cancelled'" i18n="@@observabilityCancelled">Cancelled</th>
+
+      <th role="columnheader" scope="col" [id]="heading() + '-p50'" i18n="@@observabilityP50">p50 (ms)</th>
+
+      <th role="columnheader" scope="col" [id]="heading() + '-p95'" i18n="@@observabilityP95">p95 (ms)</th>
+    </tr>
+  </thead>
+
+  <tbody role="rowgroup">
+    @for (group of groups(); track group.key) {
+      @let rowId = heading() + '-row-' + $index;
+      <tr role="row">
+        <th role="rowheader" scope="row" [id]="rowId" [attr.headers]="heading() + '-name'" class="break-all">
+          <code appUI variant="plain">{{ group.name }}</code>
+
+          <span appUI="text" tone="muted" uiSize="sm" class="block">
+            {{ labels()[group.feature] }} · {{ kindLabels[group.kind] }}
+          </span>
+        </th>
+
+        <td role="cell" [attr.headers]="heading() + '-count ' + rowId">
+          <span data-slot="label" aria-hidden="true" i18n="@@observabilityCount">Count</span>
+          {{ group.count | number }}
+        </td>
+
+        <td role="cell" [attr.headers]="heading() + '-rate ' + rowId">
+          <span data-slot="label" aria-hidden="true" i18n="@@observabilityFailureRate">Failure rate</span>
+          {{ group.failureRate | percent: '1.0-1' }}
+        </td>
+
+        <td role="cell" [attr.headers]="heading() + '-cancelled ' + rowId">
+          <span data-slot="label" aria-hidden="true" i18n="@@observabilityCancelled">Cancelled</span>
+          {{ group.cancelled | number }}
+        </td>
+
+        <td role="cell" [attr.headers]="heading() + '-p50 ' + rowId">
+          <span data-slot="label" aria-hidden="true" i18n="@@observabilityP50">p50 (ms)</span>
+          {{ group.p50 === null ? '—' : (group.p50 | number: '1.0-1') }}
+        </td>
+
+        <td role="cell" [attr.headers]="heading() + '-p95 ' + rowId">
+          <span data-slot="label" aria-hidden="true" i18n="@@observabilityP95">p95 (ms)</span>
+          {{ group.p95 === null ? '—' : (group.p95 | number: '1.0-1') }}
+        </td>
+      </tr>
+    }
+  </tbody>
+</table>

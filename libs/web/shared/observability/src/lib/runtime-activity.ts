@@ -109,3 +109,7 @@ export const runtimeActivitySchema = z.lazy(() =>
 );
 export type RuntimeActivity = z.infer<typeof runtimeActivitySchema>;
 export type RuntimeOutcome = RuntimeActivity['outcome'];
+
+export function runtimeActivityFeature(name: RuntimeActivity['name']): 'runtime' | 'mcp' {
+  return name.startsWith('nive_') ? 'mcp' : 'runtime';
+}

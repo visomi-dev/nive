@@ -182,6 +182,11 @@ export const sourceTags = {
   'apps/web/app/src/app/i18n/**': ['@i18n'],
   'apps/web/app/src/{server,ssr-*}.ts': ['@gateway'],
   'apps/web/api/src/openapi*.ts': ['@api'],
+  'libs/web/{backend/shared/src/lib/observability/lib/http-operations,shared/observability/src/lib/{activity,features,jaeger-traces}}.ts':
+    ['@observability'],
+  'apps/web/app/src/app/ui/data/line-chart/**': ['@observability', '@shell'],
+  'libs/web/frontend/ui/src/lib/line-chart.ts': ['@observability', '@shell'],
+  'apps/web/realtime/src/observability.ts': ['@observability', '@sync', '@devices', '@session'],
   'apps/web/api/src/observability/**': ['@observability'],
   'apps/web/api/src/assets/**': ['@api'],
   'apps/web/api/src/access/**': [...vaultTags],

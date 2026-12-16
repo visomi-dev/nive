@@ -1,4 +1,5 @@
 import {
+  browserActivityApplication,
   isBrowserActivity,
   maximumActivityDurationMs,
   type BrowserActivity,
@@ -100,7 +101,13 @@ export function createBrowserReporter(
   const performanceScreen = browserScreen(browser.location.pathname);
   const performanceAllowed = () => !stopped && Boolean(documentPermit) && consent.permit() === documentPermit;
 
+  let activityGrant: { permit: string; controller: AbortController } | undefined;
   const unsubscribe = consent.subscribe(() => {
+    if (activityGrant && consent.permit() !== activityGrant.permit) {
+      activityGrant.controller.abort();
+      activityGrant = undefined;
+    }
+
     if (!performanceAllowed()) {
       documentPermit = undefined;
       performanceRuntime?.stop();
@@ -233,28 +240,46 @@ export function createBrowserReporter(
 
   async function sendActivity(activity: BrowserActivity, permit = consent.permit()): Promise<void> {
     if (
-      application !== 'web-app' ||
       stopped ||
       !permit ||
       permit !== consent.permit() ||
-      !isBrowserActivity(activity)
+      !isBrowserActivity(activity) ||
+      browserActivityApplication(activity) !== application
     ) {
       return;
     }
 
-    const body = JSON.stringify(activity);
-    const config = await currentConfiguration();
-
-    if (stopped || !config || consent.permit() !== permit) {
-      return;
+    if (activityGrant?.permit !== permit) {
+      activityGrant?.controller.abort();
+      activityGrant = { permit, controller: new AbortController() };
     }
 
-    await transport(`${browser.location.origin}/telemetry/activity`, {
-      ...telemetryPost,
-      headers: { 'content-type': 'application/json', 'x-browser-telemetry': config.token },
-      body,
-      signal: AbortSignal.timeout(3000),
-    }).catch(() => undefined);
+    const { signal } = activityGrant.controller;
+    const body = JSON.stringify(activity);
+    let cancel!: () => void;
+    const withdrawn = new Promise<undefined>((resolve) => {
+      cancel = () => resolve(undefined);
+      signal.addEventListener('abort', cancel, { once: true });
+    });
+
+    try {
+      const config = await Promise.race([currentConfiguration(), withdrawn]);
+
+      if (!config || signal.aborted || consent.permit() !== permit) {
+        return;
+      }
+
+      await transport(`${browser.location.origin}/telemetry/activity`, {
+        ...telemetryPost,
+        headers: { 'content-type': 'application/json', 'x-browser-telemetry': config.token },
+        body,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
+      });
+    } catch {
+      // Consent withdrawal and transport failures both discard this activity.
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
   }
 
   function activityTimer() {
@@ -374,6 +399,8 @@ export function createBrowserReporter(
     },
     stop(): void {
       stopped = true;
+      activityGrant?.controller.abort();
+      activityGrant = undefined;
       unsubscribe();
       pending.clear();
       performanceRuntime?.stop();

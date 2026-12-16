@@ -4811,11 +4811,11 @@
         <target>Observabilidad</target>
       </trans-unit>
       <trans-unit id="observabilityWindow" datatype="html">
-        <source>Stored traces from the last 24 hours. Counts and rates reflect the traces returned by Jaeger.</source>
-        <target>Trazas almacenadas en las últimas 24 horas. Los conteos y las tasas corresponden a las trazas devueltas por Jaeger.</target>
+        <source> Counts and rates reflect the traces returned by Jaeger. Chart times are in UTC. </source>
+        <target>Los recuentos y las tasas reflejan las trazas que devuelve Jaeger. Las horas de las gráficas están en UTC.</target>
       </trans-unit>
       <trans-unit id="observabilityRefresh" datatype="html">
-        <source>Refresh</source>
+        <source> Refresh </source>
         <target>Actualizar</target>
       </trans-unit>
       <trans-unit id="observabilityDisabled" datatype="html">
@@ -4823,20 +4823,16 @@
         <target>Las consultas a Jaeger están desactivadas.</target>
       </trans-unit>
       <trans-unit id="observabilityQueryError" datatype="html">
-        <source>The Jaeger query failed. Refresh to try again.</source>
+        <source> The Jaeger query failed. Refresh to try again. </source>
         <target>La consulta a Jaeger falló. Actualiza para volver a intentarlo.</target>
       </trans-unit>
       <trans-unit id="observabilityDenied" datatype="html">
-        <source>Access to observability is restricted to administrators.</source>
+        <source> Access to observability is restricted to administrators. </source>
         <target>El acceso a observabilidad está restringido a administradores.</target>
       </trans-unit>
       <trans-unit id="observabilityLimited" datatype="html">
-        <source>The query reached its search limit. The measurements may cover only part of the window.</source>
+        <source> The query reached its search limit. The measurements may cover only part of the window. </source>
         <target>La consulta alcanzó el límite de búsqueda. Las mediciones pueden cubrir solo parte del periodo.</target>
-      </trans-unit>
-      <trans-unit id="observabilityEmpty" datatype="html">
-        <source>No matching traces in the last 24 hours.</source>
-        <target>No hay trazas que coincidan en las últimas 24 horas.</target>
       </trans-unit>
       <trans-unit id="observabilityHousehold" datatype="html">
         <source>Household operations</source>
@@ -4849,10 +4845,6 @@
       <trans-unit id="observabilityHouseholdEmpty" datatype="html">
         <source>No household operations in the returned traces.</source>
         <target>No hay operaciones del hogar en las trazas devueltas.</target>
-      </trans-unit>
-      <trans-unit id="observabilitySummary" datatype="html">
-        <source>Operations and flows</source>
-        <target>Operaciones y flujos</target>
       </trans-unit>
       <trans-unit id="observabilityActivity" datatype="html">
         <source>Activity</source>
@@ -4883,7 +4875,7 @@
         <target>Fallas recientes</target>
       </trans-unit>
       <trans-unit id="observabilityNoFailures" datatype="html">
-        <source>No failures in the returned traces.</source>
+        <source> No failures in the returned traces. </source>
         <target>No hay fallas en las trazas devueltas.</target>
       </trans-unit>
       <trans-unit id="observabilityLoading" datatype="html">
@@ -4895,11 +4887,11 @@
         <target>Ejemplo de telemetría</target>
       </trans-unit>
       <trans-unit id="observabilityExampleDescription" datatype="html">
-        <source>Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled.</source>
+        <source> Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled. </source>
         <target>Ejecuta una operación sintética en el servidor. El navegador envía su propia medición solo si el diagnóstico automático está activado.</target>
       </trans-unit>
       <trans-unit id="observabilityExampleRun" datatype="html">
-        <source>Run example</source>
+        <source> Run example </source>
         <target>Ejecutar ejemplo</target>
       </trans-unit>
       <trans-unit id="observabilityExampleRunning" datatype="html">
@@ -5005,6 +4997,142 @@
       <trans-unit id="observabilityAgentActivity" datatype="html">
         <source>Runtime or MCP activity</source>
         <target>Actividad del runtime o de MCP</target>
+      </trans-unit>
+      <trans-unit id="observabilityWindowLabel" datatype="html">
+        <source>Time window</source>
+        <target>Intervalo</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeature" datatype="html">
+        <source>Feature</source>
+        <target>Función</target>
+      </trans-unit>
+      <trans-unit id="observabilityAllFeatures" datatype="html">
+        <source>All features</source>
+        <target>Todas las funciones</target>
+      </trans-unit>
+      <trans-unit id="observabilityAllOperations" datatype="html">
+        <source> All operations </source>
+        <target>Todas las operaciones</target>
+      </trans-unit>
+      <trans-unit id="observabilityCharts" datatype="html">
+        <source>Backend charts</source>
+        <target>Gráficas del servidor</target>
+      </trans-unit>
+      <trans-unit id="observabilityUsageConsent" datatype="html">
+        <source>Activity shared with browser diagnostics consent.</source>
+        <target>Actividad compartida con el consentimiento para compartir diagnósticos del navegador.</target>
+      </trans-unit>
+      <trans-unit id="observabilitySummary" datatype="html">
+        <source>Operations and flows</source>
+        <target>Operaciones y flujos</target>
+      </trans-unit>
+      <trans-unit id="observabilitySummaryEmpty" datatype="html">
+        <source>No matching operations or flows in this window.</source>
+        <target>No hay operaciones ni flujos que coincidan en este intervalo.</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureApi" datatype="html">
+        <source>API</source>
+        <target>API</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureApp" datatype="html">
+        <source>Application</source>
+        <target>Aplicación</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureAuth" datatype="html">
+        <source>Authentication</source>
+        <target>Autenticación</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureOnboarding" datatype="html">
+        <source>Onboarding</source>
+        <target>Configuración inicial</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureHousehold" datatype="html">
+        <source>Household</source>
+        <target>Hogar</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureAccounts" datatype="html">
+        <source>Accounts</source>
+        <target>Cuentas</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureTransactions" datatype="html">
+        <source>Transactions</source>
+        <target>Movimientos</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureBudgets" datatype="html">
+        <source>Budgets</source>
+        <target>Presupuestos</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureDebtPlans" datatype="html">
+        <source>Debt plans</source>
+        <target>Planes de deuda</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureGoals" datatype="html">
+        <source>Goals</source>
+        <target>Metas</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureImports" datatype="html">
+        <source>Imports</source>
+        <target>Importaciones</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureShopping" datatype="html">
+        <source>Shopping</source>
+        <target>Compras</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureRuntime" datatype="html">
+        <source>CLI runtime</source>
+        <target>Runtime de la CLI</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureMcp" datatype="html">
+        <source>MCP</source>
+        <target>MCP</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureObservability" datatype="html">
+        <source>Observability</source>
+        <target>Observabilidad</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureRealtime" datatype="html">
+        <source>Realtime</source>
+        <target>Tiempo real</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureSite" datatype="html">
+        <source>Website</source>
+        <target>Sitio web</target>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureVault" datatype="html">
+        <source>Vault</source>
+        <target>Bóveda</target>
+      </trans-unit>
+      <trans-unit id="observabilityVolume" datatype="html">
+        <source>Volume</source>
+        <target>Volumen</target>
+      </trans-unit>
+      <trans-unit id="observabilityLatency" datatype="html">
+        <source>Latency (ms)</source>
+        <target>Latencia (ms)</target>
+      </trans-unit>
+      <trans-unit id="observabilityLatencyLegend" datatype="html">
+        <source> p50 solid line, p95 dashed line </source>
+        <target>Línea continua para p50, línea discontinua para p95</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketGaps" datatype="html">
+        <source> Gaps indicate buckets with no data because the search reached its limit. </source>
+        <target>Los espacios indican intervalos sin datos porque la búsqueda alcanzó su límite.</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketNoData" datatype="html">
+        <source>No data</source>
+        <target>Sin datos</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketValues" datatype="html">
+        <source> View chart data by bucket (UTC) </source>
+        <target>Ver los datos de las gráficas por intervalo (UTC)</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketStart" datatype="html">
+        <source>Bucket start (UTC)</source>
+        <target>Inicio del intervalo (UTC)</target>
+      </trans-unit>
+      <trans-unit id="observabilityErrors" datatype="html">
+        <source>Failures</source>
+        <target>Fallas</target>
       </trans-unit>
     </body>
   </file>
