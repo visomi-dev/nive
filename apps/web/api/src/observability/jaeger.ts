@@ -1,21 +1,21 @@
 import { URL } from 'node:url';
 
 import { z } from 'zod';
-import { isHttpOperation } from '@visomi-stack/web-backend-shared';
+import { featureForOperation } from '@visomi-stack/web-backend-shared';
 
 import {
   aggregateTraces,
   gatewaySpans,
-  isAgentActivityKey,
-  isHouseholdOperationKey,
   traceOperations,
   traceService,
+  telemetryWindowHours,
   type ObservabilitySnapshot,
+  type TelemetrySelection,
+  type TelemetryFailure,
 } from '@visomi-stack/web-shared-observability';
 
 const searchDepth = 100;
 const failureLimit = 20;
-const windowMs = 24 * 60 * 60 * 1000;
 const timeoutMs = 5_000;
 const responseByteLimit = 2 * 1024 * 1024;
 
@@ -64,13 +64,13 @@ function queryConnection(environment: NodeJS.ProcessEnv) {
 export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
   const connection = queryConnection(environment);
 
-  return async (): Promise<ObservabilitySnapshot> => {
+  return async (selection: TelemetrySelection = { window: '24h' }): Promise<ObservabilitySnapshot> => {
     if (connection.state !== 'configured') {
       return { state: connection.state };
     }
 
     const end = Date.now();
-    const start = end - windowMs;
+    const start = end - telemetryWindowHours[selection.window] * 3_600_000;
     const deadline = new AbortController();
 
     try {
@@ -78,34 +78,21 @@ export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
       const results = await Promise.all(
         traceOperations.map((operation) => fetchWindow(connection, operation, start, end, signal)),
       );
-
-      const { groups, failures } = aggregateTraces(
+      const { backend, usage } = aggregateTraces(
         results.flatMap(({ traces }) => traces),
-        isHttpOperation,
+        featureForOperation,
         {
+          ...selection,
           start: start * 1000,
           end: end * 1000,
         },
       );
-      const remaining = { household: failureLimit, agent: failureLimit, other: failureLimit };
-      const recentFailures = failures.filter(({ key }) => {
-        const general = isHouseholdOperationKey(key) ? 'household' : 'other';
-        const section = isAgentActivityKey(key) ? 'agent' : general;
-
-        if (remaining[section] === 0) {
-          return false;
-        }
-
-        remaining[section]--;
-
-        return true;
-      });
 
       return {
         state: 'ready',
         limited: results.some(({ limited }) => limited),
-        groups,
-        failures: recentFailures,
+        backend: { ...backend, failures: recentFailures(backend.failures, ['household']) },
+        usage: { ...usage, failures: recentFailures(usage.failures, ['runtime', 'mcp']) },
       };
     } catch {
       return { state: 'query_error' };
@@ -113,6 +100,20 @@ export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
       deadline.abort();
     }
   };
+}
+
+// Keep a separate failure budget for the dedicated Household and Agent sections.
+function recentFailures(failures: readonly TelemetryFailure[], dedicated: readonly TelemetryFailure['feature'][]) {
+  let general = failureLimit;
+  let separate = failureLimit;
+
+  return failures.filter(({ feature }) => {
+    if (dedicated.includes(feature)) {
+      return separate-- > 0;
+    }
+
+    return general-- > 0;
+  });
 }
 
 async function fetchWindow(

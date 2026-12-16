@@ -1,0 +1,109 @@
+<section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3" [attr.aria-labelledby]="id()">
+  <h3 appUI uiSize="sm" [id]="id()">{{ label() }}</h3>
+  @let buckets = series().buckets;
+  @let start = buckets[0].at / 1000 | date: 'MMM d, HH:mm' : 'UTC';
+  @let end = buckets[buckets.length - 1].at / 1000 | date: 'MMM d, HH:mm' : 'UTC';
+
+  <div class="grid gap-4 xl:grid-cols-3">
+    <figure class="min-w-0 space-y-2">
+      <figcaption appUI="text" [id]="id() + '-volume'" i18n="@@observabilityVolume">Volume</figcaption>
+
+      <app-line-chart
+        [values]="counts()"
+        [scale]="{ max: maxCount(), label: maxCount() | number }"
+        [labelled-by]="id() + ' ' + id() + '-volume'"
+        [described-by]="id() + '-table-label'"
+        [start-label]="start"
+        [end-label]="end"
+      />
+    </figure>
+
+    <figure class="min-w-0 space-y-2">
+      <figcaption appUI="text" [id]="id() + '-rate'" i18n="@@observabilityFailureRate">Failure rate</figcaption>
+
+      <app-line-chart
+        [values]="rates()"
+        [scale]="{ max: 1, label: 1 | percent }"
+        [labelled-by]="id() + ' ' + id() + '-rate'"
+        [described-by]="id() + '-table-label'"
+        [start-label]="start"
+        [end-label]="end"
+      />
+    </figure>
+
+    <figure class="min-w-0 space-y-2">
+      <figcaption appUI="text" [id]="id() + '-latency'" i18n="@@observabilityLatency">Latency (ms)</figcaption>
+
+      <app-line-chart
+        [values]="p50()"
+        [comparison]="p95()"
+        [scale]="{ max: maxLatency(), label: maxLatency() | number: '1.0-1' }"
+        [labelled-by]="id() + ' ' + id() + '-latency'"
+        [described-by]="id() + '-legend ' + id() + '-table-label'"
+        [start-label]="start"
+        [end-label]="end"
+      />
+
+      <p appUI tone="muted" uiSize="xs" [id]="id() + '-legend'" i18n="@@observabilityLatencyLegend">
+        p50 solid line, p95 dashed line
+      </p>
+    </figure>
+  </div>
+
+  <details>
+    <summary class="cursor-pointer" [id]="id() + '-table-label'" i18n="@@observabilityBucketValues">
+      View chart data by bucket (UTC)
+    </summary>
+
+    <table appUI density="compact" mobileCards role="table" [attr.aria-labelledby]="id() + ' ' + id() + '-table-label'">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col" i18n="@@observabilityBucketStart">Bucket start (UTC)</th>
+
+          <th role="columnheader" scope="col" i18n="@@observabilityCount">Count</th>
+
+          <th role="columnheader" scope="col" i18n="@@observabilityErrors">Failures</th>
+
+          <th role="columnheader" scope="col" i18n="@@observabilityFailureRate">Failure rate</th>
+
+          <th role="columnheader" scope="col" i18n="@@observabilityP50">p50 (ms)</th>
+
+          <th role="columnheader" scope="col" i18n="@@observabilityP95">p95 (ms)</th>
+        </tr>
+      </thead>
+
+      <tbody role="rowgroup">
+        @for (bucket of buckets; track bucket.at) {
+          <tr role="row">
+            <th role="rowheader" scope="row">{{ bucket.at / 1000 | date: 'medium' : 'UTC' }}</th>
+
+            <td role="cell">
+              <span data-slot="label" aria-hidden="true" i18n="@@observabilityCount">Count</span>
+              {{ bucket.count | number }}
+            </td>
+
+            <td role="cell">
+              <span data-slot="label" aria-hidden="true" i18n="@@observabilityErrors">Failures</span>
+              {{ bucket.failed | number }}
+            </td>
+
+            <td role="cell">
+              <span data-slot="label" aria-hidden="true" i18n="@@observabilityFailureRate">Failure rate</span>
+              {{ bucket.count ? (bucket.failureRate | percent: '1.0-1') : '—' }}
+            </td>
+
+            <td role="cell">
+              <span data-slot="label" aria-hidden="true" i18n="@@observabilityP50">p50 (ms)</span>
+              {{ bucket.p50 === null ? '—' : (bucket.p50 | number: '1.0-1') }}
+            </td>
+
+            <td role="cell">
+              <span data-slot="label" aria-hidden="true" i18n="@@observabilityP95">p95 (ms)</span>
+              {{ bucket.p95 === null ? '—' : (bucket.p95 | number: '1.0-1') }}
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </details>
+</section>

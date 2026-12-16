@@ -1,6 +1,13 @@
 import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
-import { AuthHttpError, defineRoute, routes } from '@visomi-stack/web-backend-shared';
+import {
+  AuthHttpError,
+  defineRoute,
+  featureForOperation,
+  HttpError,
+  isHttpOperation,
+  routes,
+} from '@visomi-stack/web-backend-shared';
 
 import type { AuthRuntime } from '../auth/runtime';
 import { commonErrors, cookieSecurity } from '../auth/shared/contracts';
@@ -8,22 +15,57 @@ import { isBrowserAdmin } from '../auth/shared/identity';
 
 import { createObservabilityQuery } from './jaeger';
 
-import { telemetryKinds } from '@visomi-stack/web-shared-observability';
+import { telemetryFeatures, telemetryKinds, telemetryWindows } from '@visomi-stack/web-shared-observability';
 
 export const observabilityPath = '/admin/observability';
+const featureSchema = z.enum(telemetryFeatures);
+const at = z.number().int().describe('Unix microseconds');
+const metrics = z.object({
+  count: z.number().int(),
+  failed: z.number().int(),
+  cancelled: z.number().int(),
+  failureRate: z.number(),
+  p50: z.number().nullable(),
+  p95: z.number().nullable(),
+});
+const section = z.object({
+  groups: z.array(
+    metrics.extend({
+      key: z.string(),
+      kind: z.enum(telemetryKinds),
+      name: z.string(),
+      feature: featureSchema,
+    }),
+  ),
+  failures: z.array(
+    z.object({
+      key: z.string(),
+      feature: featureSchema,
+      outcome: z.enum(['rejected', 'error']),
+      at,
+    }),
+  ),
+});
 const snapshotContract = defineRoute({
   method: 'get',
   path: '/',
   operationId: 'observability_snapshot',
-  summary: 'Read the latest 24 hours of stored operational telemetry',
+  summary: 'Read bounded backend and browser telemetry from Jaeger',
   description: 'Requires a full verified session with the admin role.',
   tags: ['observability'],
   security: cookieSecurity,
-  request: z.object({}),
+  request: z.object({
+    query: z.strictObject({
+      window: z.enum(telemetryWindows).default('24h'),
+      feature: featureSchema.optional(),
+      operation: z.string().max(128).refine(isHttpOperation).optional(),
+    }),
+  }),
   responses: {
+    400: commonErrors[400],
     403: commonErrors[403],
     200: {
-      description: 'Bounded aggregate and recent failures, or disabled if the private query URL is unset.',
+      description: 'Bounded aggregates and recent failures, or disabled if the private query URL is unset.',
       content: {
         'application/json': {
           schema: z.discriminatedUnion('state', [
@@ -31,26 +73,11 @@ const snapshotContract = defineRoute({
             z.object({
               state: z.literal('ready'),
               limited: z.boolean(),
-              groups: z.array(
-                z.object({
-                  key: z.string(),
-                  kind: z.enum(telemetryKinds),
-                  name: z.string(),
-                  count: z.number().int(),
-                  failed: z.number().int(),
-                  cancelled: z.number().int(),
-                  failureRate: z.number(),
-                  p50: z.number().nullable(),
-                  p95: z.number().nullable(),
-                }),
-              ),
-              failures: z.array(
-                z.object({
-                  key: z.string(),
-                  outcome: z.enum(['rejected', 'error']),
-                  at: z.number().int().describe('Unix microseconds'),
-                }),
-              ),
+              backend: section.extend({
+                operations: z.array(z.string()),
+                series: z.array(z.object({ feature: featureSchema, buckets: z.array(metrics.extend({ at })) })),
+              }),
+              usage: section,
             }),
           ]),
         },
@@ -98,8 +125,12 @@ export function createObservabilityRouter(auth: AuthRuntime, environment: NodeJS
   routes.register(router, [
     {
       contract: snapshotContract,
-      handler: async (_request, response) => {
-        const result = await query();
+      handler: async (_request, response, { query: selection }) => {
+        if (selection.operation && featureForOperation(selection.operation) !== selection.feature) {
+          throw new HttpError(400, 'request_invalid');
+        }
+
+        const result = await query(selection);
 
         response.status(result.state === 'query_error' ? 502 : 200).json(result);
       },

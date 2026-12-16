@@ -1,35 +1,39 @@
 import {
+  browserFlowFeature,
   browserFlows,
   browserOutcomes,
+  browserUsageFeature,
   includesValue,
   isBrowserUsageEvent,
   isProductFlow,
   isProductPhase,
   maximumActivityDurationMs,
+  productFlowFeature,
   productUsageEvents,
   vaultPhases,
 } from './activity';
-import { runtimeActivitySchema } from './runtime-activity';
+import type { TelemetryFeature } from './features';
+import { runtimeActivityFeature, runtimeActivitySchema } from './runtime-activity';
 
 export const traceService = 'web-gateway';
 export const traceOperations = [
   'http.request',
+  'realtime.operation',
   'frontend.flow',
   'frontend.usage',
   'frontend.vault.phase',
+  'auth.session.lost',
   'frontend.product.flow',
   'frontend.product.usage',
-  'auth.session.lost',
   'agent.runtime',
 ] as const;
 
-export function isHouseholdOperationKey(key: string): boolean {
-  return key.startsWith('operation household.');
-}
+export const telemetryWindows = ['1h', '6h', '24h', '48h'] as const;
+export const telemetryWindowHours = { '1h': 1, '6h': 6, '24h': 24, '48h': 48 } as const;
+export type TelemetryWindow = (typeof telemetryWindows)[number];
+export type TelemetrySelection = { window: TelemetryWindow; feature?: TelemetryFeature; operation?: string };
 
-export function isAgentActivityKey(key: string): boolean {
-  return key.startsWith('agent ');
-}
+const bucketCount = 12;
 
 const httpOutcomes = ['success', 'rejected', 'cancelled', 'error'] as const;
 const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
@@ -40,13 +44,11 @@ export const telemetryKinds = ['operation', 'flow', 'phase', 'product_flow', 'us
 export type TelemetryKind = (typeof telemetryKinds)[number];
 export type TelemetryFailure = {
   key: string;
+  feature: TelemetryFeature;
   outcome: 'rejected' | 'error';
   at: number;
 };
-type TelemetryGroup = {
-  key: string;
-  kind: TelemetryKind;
-  name: string;
+type TelemetryMetrics = {
   count: number;
   failed: number;
   cancelled: number;
@@ -54,16 +56,29 @@ type TelemetryGroup = {
   p50: number | null;
   p95: number | null;
 };
-export type TelemetrySummary = { groups: TelemetryGroup[]; failures: TelemetryFailure[] };
+export type TelemetryGroup = TelemetryMetrics & {
+  key: string;
+  kind: TelemetryKind;
+  name: string;
+  feature: TelemetryFeature;
+};
+export type TelemetrySeries = {
+  feature: TelemetryFeature;
+  buckets: (TelemetryMetrics & { at: number })[];
+};
+type TelemetrySection = { groups: TelemetryGroup[]; failures: TelemetryFailure[] };
+type TelemetrySummary = {
+  backend: TelemetrySection & { series: TelemetrySeries[]; operations: string[] };
+  usage: TelemetrySection;
+};
 export type ObservabilitySnapshot =
   { state: 'disabled' | 'query_error' } | ({ state: 'ready'; limited: boolean } & TelemetrySummary);
 
-type Event = {
-  kind: TelemetryKind;
-  name: string;
+type Event = Pick<TelemetryGroup, 'feature' | 'kind' | 'name'> & {
   outcome: (typeof httpOutcomes)[number];
   durationMs?: number;
 };
+type Counts = Pick<TelemetryMetrics, 'count' | 'failed' | 'cancelled'> & { durations: number[] };
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -117,75 +132,120 @@ function spanIdentity(span: Record<string, unknown>) {
   return undefined;
 }
 
+function emptyCounts(): Counts {
+  return { count: 0, failed: 0, cancelled: 0, durations: [] };
+}
+
+function tally(counts: Counts, { outcome, durationMs }: Event): void {
+  counts.count++;
+
+  if (durationMs !== undefined) {
+    counts.durations.push(durationMs);
+  }
+
+  if (outcome === 'cancelled') {
+    counts.cancelled++;
+  } else if (outcome !== 'success') {
+    counts.failed++;
+  }
+}
+
+function metrics({ durations, ...counts }: Counts): TelemetryMetrics {
+  durations.sort((a, b) => a - b);
+
+  return {
+    ...counts,
+    failureRate: counts.count ? counts.failed / counts.count : 0,
+    p50: durations[Math.ceil(durations.length * 0.5) - 1] ?? null,
+    p95: durations[Math.ceil(durations.length * 0.95) - 1] ?? null,
+  };
+}
+
+function collectSection() {
+  const groups = new Map<string, Pick<Event, 'feature' | 'kind' | 'name'> & { counts: Counts }>();
+  const failures: TelemetryFailure[] = [];
+
+  return {
+    add(event: Event, at: number): void {
+      const { feature, kind, name, outcome } = event;
+      const key = `${kind} ${name}`;
+      const group = groups.get(key) ?? { feature, kind, name, counts: emptyCounts() };
+
+      tally(group.counts, event);
+      groups.set(key, group);
+
+      if (outcome === 'error' || outcome === 'rejected') {
+        failures.push({ key, feature, outcome, at });
+      }
+    },
+    summary(): TelemetrySection {
+      return {
+        groups: [...groups.entries()]
+          .sort(([a, first], [b, second]) => first.feature.localeCompare(second.feature) || a.localeCompare(b))
+          .map(([key, { counts, ...group }]) => ({ key, ...group, ...metrics(counts) })),
+        failures: failures.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)),
+      };
+    },
+  };
+}
+
 export function aggregateTraces(
   traces: readonly unknown[],
-  isHttpOperation: (value: unknown) => value is string,
-  { start = 0, end = Infinity }: { start?: number; end?: number } = {},
+  featureForOperation: (value: unknown) => TelemetryFeature | undefined,
+  { start, end, feature, operation }: { start: number; end: number; feature?: TelemetryFeature; operation?: string },
 ): TelemetrySummary {
-  const groups = new Map<
-    string,
-    Pick<TelemetryGroup, 'kind' | 'name' | 'count' | 'failed' | 'cancelled'> & {
-      durations: number[];
-    }
-  >();
-  const failures: TelemetryFailure[] = [];
+  const backend = collectSection();
+  const usage = collectSection();
+  const operations = new Set<string>();
+  const series = new Map<TelemetryFeature, Counts[]>();
   const seen = new Set<string>();
+  const width = Math.max(1, Math.ceil((end - start) / bucketCount));
 
   for (const span of gatewaySpans(traces)) {
     const identity = spanIdentity(span);
 
-    if (!identity) {
+    if (!identity || identity.at < start || identity.at > end || seen.has(identity.id)) {
       continue;
     }
 
-    const { at, id, startTime } = identity;
+    const event = classify(span, identity.startTime, featureForOperation);
 
-    if (at < start || at > end || seen.has(id)) {
+    if (!event || (feature && event.feature !== feature)) {
       continue;
     }
 
-    const event = classify(span, startTime, isHttpOperation);
+    seen.add(identity.id);
 
-    if (!event) {
+    if (event.kind !== 'operation') {
+      usage.add(event, identity.at);
       continue;
     }
 
-    seen.add(id);
-    const { kind, name, outcome, durationMs } = event;
-    const key = `${kind} ${name}`;
-    const group = groups.get(key) ?? { kind, name, count: 0, failed: 0, cancelled: 0, durations: [] };
+    operations.add(event.name);
 
-    group.count++;
+    if (!operation || event.name === operation) {
+      backend.add(event, identity.at);
 
-    if (durationMs !== undefined) {
-      group.durations.push(durationMs);
+      const buckets = series.get(event.feature) ?? Array.from({ length: bucketCount }, emptyCounts);
+      const index = Math.min(bucketCount - 1, Math.floor((identity.at - start) / width));
+
+      tally(buckets[index], event);
+      series.set(event.feature, buckets);
     }
-
-    if (outcome === 'cancelled') {
-      group.cancelled++;
-    } else if (outcome !== 'success') {
-      group.failed++;
-      failures.push({ key, outcome, at });
-    }
-
-    groups.set(key, group);
   }
 
   return {
-    groups: [...groups.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([key, { durations, ...group }]) => {
-        durations.sort((a, b) => a - b);
-
-        return {
-          key,
-          ...group,
-          failureRate: group.failed / group.count,
-          p50: durations[Math.ceil(durations.length * 0.5) - 1] ?? null,
-          p95: durations[Math.ceil(durations.length * 0.95) - 1] ?? null,
-        };
-      }),
-    failures: failures.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)),
+    backend: {
+      ...backend.summary(),
+      operations: [...operations].sort(),
+      series: [...series.entries()]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, buckets]) => ({
+          feature: name,
+          buckets: buckets.map((counts, index) => ({ at: start + index * width, ...metrics(counts) })),
+        })),
+    },
+    usage: usage.summary(),
   };
 }
 
@@ -202,54 +262,83 @@ function httpDuration(startTime: string, endTime: unknown): number | undefined {
 function classify(
   span: Record<string, unknown>,
   startTime: string,
-  isHttpOperation: (value: unknown) => value is string,
+  featureForOperation: (value: unknown) => TelemetryFeature | undefined,
 ): Event | undefined {
-  const { name, attributes, endTimeUnixNano: endTime } = span;
+  if (span['name'] === 'http.request' || span['name'] === 'realtime.operation') {
+    return classifyBackend(span, startTime, featureForOperation);
+  }
+
+  if (span['name'] === 'agent.runtime') {
+    const attributes = span['attributes'];
+    const report = runtimeActivitySchema.safeParse({
+      name: attribute(attributes, 'name'),
+      outcome: attribute(attributes, 'outcome'),
+      durationMs: attribute(attributes, 'duration_ms'),
+    });
+
+    return report.success
+      ? { kind: 'agent', feature: runtimeActivityFeature(report.data.name), ...report.data }
+      : undefined;
+  }
+
+  return classifyBrowser(span);
+}
+
+function classifyBackend(
+  { name, attributes, endTimeUnixNano: endTime }: Record<string, unknown>,
+  startTime: string,
+  featureForOperation: (value: unknown) => TelemetryFeature | undefined,
+): Event | undefined {
+  const outcome = attribute(attributes, 'outcome');
+  const operation = attribute(attributes, 'operation');
+  const feature = featureForOperation(operation);
+  const recordedFeature = attribute(attributes, 'feature');
+  const durationMs = httpDuration(startTime, endTime);
+
+  // Derive the feature from the reviewed operation for both new and pre-upgrade traces.
+  if (
+    typeof operation === 'string' &&
+    feature &&
+    (recordedFeature === undefined || recordedFeature === feature) &&
+    (name !== 'realtime.operation' || feature === 'realtime') &&
+    includesValue(httpOutcomes, outcome) &&
+    durationMs !== undefined
+  ) {
+    return { kind: 'operation', feature, name: operation, outcome, durationMs };
+  }
+
+  return undefined;
+}
+
+function classifyBrowser(span: Record<string, unknown>): Event | undefined {
+  const { name, attributes } = span;
 
   if (name === 'auth.session.lost') {
-    return { kind: 'signal', name, outcome: 'error' };
+    return { kind: 'signal', feature: 'auth', name, outcome: 'error' };
   }
 
   if (name === 'frontend.usage') {
     const event = attribute(attributes, 'event');
 
-    return isBrowserUsageEvent(event) ? { kind: 'usage', name: event, outcome: 'success' } : undefined;
+    return isBrowserUsageEvent(event)
+      ? { kind: 'usage', feature: browserUsageFeature(event), name: event, outcome: 'success' }
+      : undefined;
   }
 
   if (name === 'frontend.product.usage') {
-    const feature = attribute(attributes, 'flow') ?? attribute(attributes, 'feature');
+    const flow = attribute(attributes, 'flow') ?? attribute(attributes, 'feature');
     const event = attribute(attributes, 'event');
 
-    return isProductFlow(feature) && includesValue(productUsageEvents, event)
-      ? { kind: 'usage', name: `${feature}.${event}`, outcome: 'success' }
+    return isProductFlow(flow) && includesValue(productUsageEvents, event)
+      ? { kind: 'usage', feature: productFlowFeature(flow), name: `${flow}.${event}`, outcome: 'success' }
       : undefined;
   }
 
-  const outcome = attribute(attributes, 'outcome');
-
-  if (name === 'agent.runtime') {
-    const report = runtimeActivitySchema.safeParse({
-      name: attribute(attributes, 'name'),
-      outcome,
-      durationMs: attribute(attributes, 'duration_ms'),
-    });
-
-    return report.success ? { kind: 'agent', ...report.data } : undefined;
-  }
-
-  if (name === 'http.request') {
-    const operation = attribute(attributes, 'operation');
-    const durationMs = httpDuration(startTime, endTime);
-
-    return isHttpOperation(operation) && includesValue(httpOutcomes, outcome) && durationMs !== undefined
-      ? { kind: 'operation', name: operation, outcome, durationMs }
-      : undefined;
-  }
-
-  return timedBrowserActivity(name, attributes, outcome);
+  return timedBrowserActivity(name, attributes);
 }
 
-function timedBrowserActivity(name: unknown, attributes: unknown, outcome: unknown): Event | undefined {
+function timedBrowserActivity(name: unknown, attributes: unknown): Event | undefined {
+  const outcome = attribute(attributes, 'outcome');
   const durationMs = attribute(attributes, 'duration_ms');
 
   if (
@@ -265,7 +354,9 @@ function timedBrowserActivity(name: unknown, attributes: unknown, outcome: unkno
   if (name === 'frontend.flow') {
     const flow = attribute(attributes, 'flow');
 
-    return includesValue(browserFlows, flow) ? { kind: 'flow', name: flow, outcome, durationMs } : undefined;
+    return includesValue(browserFlows, flow)
+      ? { kind: 'flow', feature: browserFlowFeature(flow), name: flow, outcome, durationMs }
+      : undefined;
   }
 
   if (name === 'frontend.product.flow') {
@@ -273,14 +364,16 @@ function timedBrowserActivity(name: unknown, attributes: unknown, outcome: unkno
     const phase = attribute(attributes, 'phase');
 
     return isProductFlow(flow) && isProductPhase(flow, phase)
-      ? { kind: 'product_flow', name: `${flow}.${phase}`, outcome, durationMs }
+      ? { kind: 'product_flow', feature: productFlowFeature(flow), name: `${flow}.${phase}`, outcome, durationMs }
       : undefined;
   }
 
   if (name === 'frontend.vault.phase') {
     const phase = attribute(attributes, 'phase');
 
-    return includesValue(vaultPhases, phase) ? { kind: 'phase', name: phase, outcome, durationMs } : undefined;
+    return includesValue(vaultPhases, phase)
+      ? { kind: 'phase', feature: 'vault', name: phase, outcome, durationMs }
+      : undefined;
   }
 
   return undefined;

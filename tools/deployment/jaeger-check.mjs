@@ -322,8 +322,8 @@ try {
       import { createObservabilityQuery } from './apps/web/api/src/observability/jaeger.ts';
       const snapshot = await createObservabilityQuery(process.env)();
       assert.equal(snapshot.state, 'ready');
-      assert.ok(snapshot.groups.some(group => group.key === 'operation auth.session.read'));
-      assert.ok(snapshot.failures.every(failure => !Object.hasOwn(failure, 'traceId')));
+      assert.ok(snapshot.backend.groups.some(group => group.key === 'operation auth.session.read'));
+      assert.ok([...snapshot.backend.failures, ...snapshot.usage.failures].every(failure => !Object.hasOwn(failure, 'traceId')));
       `,
     ],
     {
@@ -433,7 +433,7 @@ function verifyOperationalSpan(span, verifiedApplications, performanceApplicatio
       break;
     default:
       // Badger's Jaeger model roundtrip uses the legacy HTTP status attribute name.
-      allowed.push('http.response.status_code', 'http.status_code');
+      allowed.push('http.response.status_code', 'http.status_code', 'feature', 'error.category');
   }
 
   assert.ok(

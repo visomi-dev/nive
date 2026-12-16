@@ -101,6 +101,33 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page.locator('main')).not.toContainText(syntheticTraceMarker);
 
+  const charts = page.getByRole('region', { name: 'Backend charts', exact: true });
+
+  await expect(charts.getByRole('img', { name: 'Household Volume' })).toBeVisible();
+
+  await charts
+    .getByRole('region', { name: 'Household', exact: true })
+    .getByText('View chart data by bucket (UTC)')
+    .click();
+
+  const bucketTable = charts.getByRole('table', { name: /Household View chart data by bucket/ });
+
+  await expect(bucketTable.getByRole('row')).toHaveCount(13);
+
+  await page.getByLabel('Time window').selectOption('1h');
+
+  await page.getByLabel('Feature', { exact: true }).selectOption('household');
+
+  await page.getByLabel('Operation', { exact: true }).selectOption('household.invite.create');
+
+  await expect(invite).toBeVisible();
+
+  await expect(operation).toHaveCount(0);
+
+  await page.getByLabel('Feature', { exact: true }).selectOption('');
+
+  await expect(operation).toBeVisible();
+
   await page.setViewportSize({ width: 1280, height: 900 });
 
   await product.evaluate((section) => section.scrollIntoView({ block: 'start' }));
@@ -131,7 +158,16 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
+  const usageReport = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/telemetry/activity') &&
+      response.request().postData()?.includes('observability_opened') === true,
+  );
   const rendered = await page.goto('/app/es/admin/observability');
+
+  const usageResponse = await usageReport;
+
+  expect(usageResponse.status()).toBe(202);
 
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');
 
@@ -139,7 +175,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page.locator('app-root')).toHaveClass(/\bdark\b/);
 
-  await expect(page.getByRole('table', { name: 'Operaciones y flujos' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Operaciones del servidor' })).toBeVisible();
 
   const householdTable = page.getByRole('table', { name: 'Operaciones del hogar' });
 

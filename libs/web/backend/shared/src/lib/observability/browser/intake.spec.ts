@@ -443,7 +443,9 @@ it('accepts only the activity allowlist and creates independent spans', async ()
   const productFlow = { kind: 'product_flow', flow: 'import', phase: 'read_file', outcome: 'error', durationMs: 5 };
   const usage = { kind: 'product_usage', feature: 'goals', event: 'finished' };
 
-  for (const body of [flow, phase, { kind: 'session_lost' }, productFlow, usage]) {
+  const opened = { kind: 'usage', event: 'site_opened' };
+
+  for (const body of [flow, phase, { kind: 'session_lost' }, productFlow, usage, opened]) {
     const response = await f.send(body, {}, '/activity');
 
     expect(response.status).toBe(202);
@@ -462,6 +464,8 @@ it('accepts only the activity allowlist and creates independent spans', async ()
     { ...productFlow, phase: 'join' },
     { ...usage, category: marker, userId: marker, householdId: marker },
     { ...usage, feature: marker },
+    { ...opened, event: marker },
+    { ...opened, url: marker },
     { kind: 'session_lost', sessionId: marker },
   ]) {
     const response = await f.send(body, {}, '/activity');
@@ -471,13 +475,19 @@ it('accepts only the activity allowlist and creates independent spans', async ()
   const denied = await f.send(flow, { 'x-browser-telemetry': marker }, '/activity');
 
   expect(denied.status).toBe(403);
+  for (const header of [{ 'sec-gpc': '1' }, { dnt: '1' }]) {
+    const blocked = await f.send(opened, header, '/activity');
+
+    expect(blocked.status).toBe(403);
+  }
   const spans = f.spans.getFinishedSpans().filter(({ name }) => name !== 'http.request');
 
   expect(spans.map(({ name, attributes }) => [name, attributes])).toEqual([
-    ['frontend.flow', { flow: 'vault_unlock', outcome: 'success', duration_ms: 21 }],
+    ['frontend.flow', { feature: 'vault', flow: 'vault_unlock', outcome: 'success', duration_ms: 21 }],
     [
       'frontend.vault.phase',
       {
+        feature: 'vault',
         phase: 'webauthn_result',
         outcome: 'cancelled',
         duration_ms: 13,
@@ -485,9 +495,13 @@ it('accepts only the activity allowlist and creates independent spans', async ()
         prf_outputs: 'none',
       },
     ],
-    ['auth.session.lost', {}],
-    ['frontend.product.flow', { flow: 'import', phase: 'read_file', outcome: 'error', duration_ms: 5 }],
-    ['frontend.product.usage', { feature: 'goals', event: 'finished' }],
+    ['auth.session.lost', { feature: 'auth' }],
+    [
+      'frontend.product.flow',
+      { feature: 'imports', flow: 'import', phase: 'read_file', outcome: 'error', duration_ms: 5 },
+    ],
+    ['frontend.product.usage', { feature: 'goals', flow: 'goals', event: 'finished' }],
+    ['frontend.usage', { feature: 'site', event: 'site_opened' }],
   ]);
   expect(spans.every((span) => !span.parentSpanContext && !span.events.length && !span.links.length)).toBe(true);
   expect(f.lines.join('')).not.toContain(marker);

@@ -432,6 +432,27 @@ it('exports reviewed HTTP operations and a controlled completion outcome', () =>
   expect(JSON.stringify(f.lines)).not.toContain(marker);
 });
 
+it('records a reviewed realtime operation without adding HTTP attributes', () => {
+  const f = fixture();
+  const operation = f.telemetry.beginRealtime('realtime.session.subscribe');
+
+  expect(operation.run(() => Boolean(f.telemetry.correlation()))).toBe(true);
+  operation.finish('client_error', 403);
+
+  expect(f.spans.getFinishedSpans()).toMatchObject([
+    {
+      name: 'realtime.operation',
+      attributes: {
+        feature: 'realtime',
+        operation: 'realtime.session.subscribe',
+        outcome: 'rejected',
+        'error.category': 'forbidden',
+      },
+    },
+  ]);
+  expect(f.spans.getFinishedSpans()[0].attributes).not.toHaveProperty('http.response.status_code');
+});
+
 it('exports a cancelled span for an aborted HTTP request without a reviewed operation', () => {
   const f = fixture();
 
@@ -468,6 +489,7 @@ it('records runtime outcomes on independent spans and stops recording after shut
     f.telemetry.runtimeActivity({ name: 'status', outcome, durationMs: 31 });
   }
 
+  f.telemetry.runtimeActivity({ name: 'status', outcome: 'success', durationMs: -1 });
   const spans = f.spans.getFinishedSpans();
 
   expect(spans.map(({ name, attributes }) => [name, attributes])).toEqual(

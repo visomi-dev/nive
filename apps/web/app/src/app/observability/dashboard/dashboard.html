@@ -4,7 +4,7 @@
       <h1 appUI appNavigationHeading i18n="@@observabilityTitle">Observability</h1>
 
       <p appUI tone="muted" i18n="@@observabilityWindow">
-        Stored traces from the last 24 hours. Counts and rates reflect the traces returned by Jaeger.
+        Counts and rates reflect the traces returned by Jaeger. Chart times are in UTC.
       </p>
     </div>
 
@@ -20,6 +20,60 @@
       Refresh
     </button>
   </header>
+
+  @if (snapshot()?.state !== 'denied') {
+    <div class="flex flex-wrap items-end gap-4">
+      <div class="space-y-1">
+        <label appUI for="observability-window" i18n="@@observabilityWindowLabel">Time window</label>
+
+        <select appUI uiSize="sm" id="observability-window" #windowFilter (change)="changeWindow(windowFilter.value)">
+          @for (window of windows; track window) {
+            <option [value]="window" [selected]="selection().window === window">{{ windowHours[window] }} h</option>
+          }
+        </select>
+      </div>
+
+      <div class="space-y-1">
+        <label appUI for="observability-feature" i18n="@@observabilityFeature">Feature</label>
+
+        <select
+          appUI
+          uiSize="sm"
+          id="observability-feature"
+          #featureFilter
+          (change)="changeFeature(featureFilter.value)"
+        >
+          <option value="" [selected]="!selection().feature" i18n="@@observabilityAllFeatures">All features</option>
+
+          @for (feature of features; track feature) {
+            <option [value]="feature" [selected]="selection().feature === feature">{{ featureLabels[feature] }}</option>
+          }
+        </select>
+      </div>
+
+      @if (selection().feature) {
+        <div class="max-w-full min-w-0 space-y-1">
+          <label appUI for="observability-operation" i18n="@@observabilityOperation">Operation</label>
+
+          <select
+            appUI
+            uiSize="sm"
+            id="observability-operation"
+            #operationFilter
+            (change)="changeOperation(operationFilter.value)"
+          >
+            <option value="" [selected]="!selection().operation" i18n="@@observabilityAllOperations">
+              All operations
+            </option>
+
+            @for (operation of operations(); track operation) {
+              <option [value]="operation" [selected]="selection().operation === operation">{{ operation }}</option>
+            }
+          </select>
+        </div>
+      }
+    </div>
+  }
 
   @if (snapshot(); as result) {
     @if (result.state === 'disabled') {
@@ -39,75 +93,27 @@
         </div>
       }
 
+      @if (result.backend.series.length) {
+        <section class="min-w-0 space-y-4" aria-labelledby="observability-charts">
+          <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
+
+          @for (series of result.backend.series; track series.feature) {
+            <app-observability-feature-charts [series]="series" [label]="featureLabels[series.feature]" />
+          }
+        </section>
+      }
+
       @for (section of sections(); track section.id) {
         <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
           <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
             <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
 
             @if (section.groups.length) {
-              <table appUI density="compact" mobileCards role="table" [attr.aria-labelledby]="section.id">
-                <thead role="rowgroup">
-                  <tr role="row">
-                    <th role="columnheader" scope="col" [id]="section.id + '-name'" i18n="@@observabilityActivity">
-                      Activity
-                    </th>
-
-                    <th role="columnheader" scope="col" [id]="section.id + '-count'">{{ countLabel }}</th>
-
-                    <th role="columnheader" scope="col" [id]="section.id + '-rate'">{{ failureRateLabel }}</th>
-
-                    <th role="columnheader" scope="col" [id]="section.id + '-cancelled'">{{ cancelledLabel }}</th>
-
-                    <th role="columnheader" scope="col" [id]="section.id + '-p50'">{{ p50Label }}</th>
-
-                    <th role="columnheader" scope="col" [id]="section.id + '-p95'">{{ p95Label }}</th>
-                  </tr>
-                </thead>
-
-                <tbody role="rowgroup">
-                  @for (group of section.groups; track group.key) {
-                    @let rowId = section.id + '-row-' + $index;
-                    <tr role="row">
-                      <th
-                        role="rowheader"
-                        scope="row"
-                        [id]="rowId"
-                        [attr.headers]="section.id + '-name'"
-                        class="break-all"
-                      >
-                        <code appUI variant="plain">{{ group.name }}</code>
-
-                        <span appUI="text" tone="muted" uiSize="sm" class="block">{{ kindLabels[group.kind] }}</span>
-                      </th>
-
-                      <td role="cell" [attr.headers]="section.id + '-count ' + rowId">
-                        <span data-slot="label" aria-hidden="true">{{ countLabel }}</span>
-                        {{ group.count | number }}
-                      </td>
-
-                      <td role="cell" [attr.headers]="section.id + '-rate ' + rowId">
-                        <span data-slot="label" aria-hidden="true">{{ failureRateLabel }}</span>
-                        {{ group.failureRate | percent: '1.0-1' }}
-                      </td>
-
-                      <td role="cell" [attr.headers]="section.id + '-cancelled ' + rowId">
-                        <span data-slot="label" aria-hidden="true">{{ cancelledLabel }}</span>
-                        {{ group.cancelled | number }}
-                      </td>
-
-                      <td role="cell" [attr.headers]="section.id + '-p50 ' + rowId">
-                        <span data-slot="label" aria-hidden="true">{{ p50Label }}</span>
-                        {{ group.p50 === null ? '—' : (group.p50 | number: '1.0-1') }}
-                      </td>
-
-                      <td role="cell" [attr.headers]="section.id + '-p95 ' + rowId">
-                        <span data-slot="label" aria-hidden="true">{{ p95Label }}</span>
-                        {{ group.p95 === null ? '—' : (group.p95 | number: '1.0-1') }}
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
+              <app-observability-activity-table
+                [groups]="section.groups"
+                [heading]="section.id"
+                [labels]="featureLabels"
+              />
             } @else {
               <p appUI tone="muted">{{ section.emptyMessage }}</p>
             }
@@ -148,31 +154,36 @@
       }
 
       <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3" aria-labelledby="observability-usage">
-        <h2 appUI uiSize="sm" id="observability-usage">{{ kindLabels.usage }}</h2>
+        <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
 
-        @if (usage().length) {
-          <table appUI density="compact" aria-labelledby="observability-usage">
+        <p appUI tone="muted" i18n="@@observabilityUsageConsent">Activity shared with browser diagnostics consent.</p>
+
+        @for (group of usageByFeature(); track group.feature) {
+          @let heading = 'observability-usage-' + group.feature;
+          <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
+
+          <table appUI density="compact" [attr.aria-labelledby]="heading">
             <thead>
               <tr>
                 <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
 
-                <th scope="col">{{ countLabel }}</th>
+                <th scope="col" i18n="@@observabilityCount">Count</th>
               </tr>
             </thead>
 
             <tbody>
-              @for (group of usage(); track group.key) {
+              @for (event of group.events; track event.key) {
                 <tr>
                   <th scope="row" class="break-all">
-                    <code appUI variant="plain">{{ group.name }}</code>
+                    <code appUI variant="plain">{{ event.name }}</code>
                   </th>
 
-                  <td>{{ group.count | number }}</td>
+                  <td>{{ event.count | number }}</td>
                 </tr>
               }
             </tbody>
           </table>
-        } @else {
+        } @empty {
           <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
         }
       </section>

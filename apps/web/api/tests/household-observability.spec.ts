@@ -127,7 +127,15 @@ it('exports only reviewed span attributes for all Household routes and their con
     ].map(({ operation, outcome, status }) => ({
       name: 'http.request',
       events: [],
-      attributes: { operation, outcome, 'http.response.status_code': status },
+      attributes: {
+        operation,
+        feature: 'household',
+        outcome,
+        'error.category': { 403: 'forbidden', 204: 'none', 500: 'internal', 200: 'cancelled' }[
+          status as 403 | 204 | 500 | 200
+        ],
+        'http.response.status_code': status,
+      },
     }));
     const exported = spans.getFinishedSpans();
 

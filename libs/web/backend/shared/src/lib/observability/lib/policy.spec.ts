@@ -112,6 +112,7 @@ it('resolves reviewed operations only from own contract IDs', () => {
 
 it('derives feature only from a reviewed operation label', () => {
   expect(featureForOperation('auth.session.read')).toBe('auth');
+  expect(featureForOperation('telemetry.runtime')).toBe('runtime');
   expect(featureForOperation('auth.SYNTHETIC_PRIVATE_MARKER')).toBeUndefined();
   expect(featureForOperation('constructor')).toBeUndefined();
 });

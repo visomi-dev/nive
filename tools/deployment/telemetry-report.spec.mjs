@@ -39,6 +39,7 @@ const fixture = {
               span(10, 'frontend.flow', { flow: 'recovery', outcome: 'error', duration_ms: 42 }, 400, 9),
               span(11, 'http.request', { operation: 'auth.session.read', outcome: 'cancelled' }),
               span(12, 'http.request', { operation: 'auth.session.read', outcome: 'unknown' }),
+              span(13, 'frontend.usage', { event: 'vault_opened', feature: 'vault' }),
             ],
           },
         ],
@@ -54,6 +55,7 @@ test('aggregates windowed, unique approved spans and formats only approved field
   assert.match(formatted, /operation auth.session.read \| 4 \| 50.0% \| 1 \| 100.0 \| 300.0/);
   assert.match(formatted, /flow signin_password \| 2 \| 0.0% \| 1 \| 350.0 \| 900.0/);
   assert.match(formatted, /phase webauthn_result \| 1 \| 0.0% \| 0 \| 33.0 \| 33.0/);
+  assert.match(formatted, /usage vault_opened \| 1 \| 0.0% \| 0 \| — \| — \| vault/);
   assert.match(formatted, /signal auth.session.lost \| 1 \| 100.0% \| 0 \| — \| —/);
   assert.deepEqual(
     result.failures.map(({ outcome, at }) => [outcome, at]),
@@ -96,7 +98,9 @@ test('reports Household timings and failures using only reviewed names and outco
   const result = aggregateTraces([traces]);
   const output = formatReport(result);
 
-  assert.deepEqual(result.failures, [{ key: `operation ${operation}`, outcome: 'rejected', at: 10 }]);
+  assert.deepEqual(result.failures, [
+    { key: `operation ${operation}`, feature: 'household', outcome: 'rejected', at: 10 },
+  ]);
   assert.match(output, /operation household\.member\.remove \| 2 \| 50\.0% \| 0 \| 20\.0 \| 100\.0/);
   assert.match(output, /operation household\.member\.remove \| rejected \|/);
   assert.ok(!output.includes(marker));

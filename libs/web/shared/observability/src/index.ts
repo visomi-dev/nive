@@ -44,13 +44,20 @@ export {
 export {
   aggregateTraces,
   gatewaySpans,
-  isAgentActivityKey,
-  isHouseholdOperationKey,
   telemetryKinds,
+  telemetryWindowHours,
+  telemetryWindows,
   traceOperations,
   traceService,
 } from './lib/jaeger-traces';
-export type { ObservabilitySnapshot, TelemetryFailure, TelemetryKind } from './lib/jaeger-traces';
+export type {
+  ObservabilitySnapshot,
+  TelemetryFailure,
+  TelemetryGroup,
+  TelemetryKind,
+  TelemetrySelection,
+  TelemetrySeries,
+} from './lib/jaeger-traces';
 export type {
   BrowserActivity,
   BrowserActivityTiming,

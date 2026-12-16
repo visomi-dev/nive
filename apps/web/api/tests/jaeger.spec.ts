@@ -62,18 +62,23 @@ describe('private Jaeger query', () => {
     expect(result).toMatchObject({
       state: 'ready',
       limited: true,
-      groups: [
-        { name: 'household.invite.create', count: 2, failureRate: 0.5 },
-        { name: 'observability.example', count: 100, failureRate: 1 },
-      ],
+      backend: {
+        groups: [
+          { name: 'household.invite.create', feature: 'household', count: 2, failureRate: 0.5 },
+          { name: 'observability.example', feature: 'observability', count: 100, failureRate: 1 },
+        ],
+      },
     });
 
     if (!(result.state === 'ready')) {
       return;
     }
 
-    expect(result.failures).toHaveLength(21);
-    expect(result.failures.at(-1)).toMatchObject({ key: 'operation household.invite.create', outcome: 'rejected' });
+    expect(result.backend.failures).toHaveLength(21);
+    expect(result.backend.failures.at(-1)).toMatchObject({
+      key: 'operation household.invite.create',
+      outcome: 'rejected',
+    });
   });
 
   it.each([204, 200, 404])('treats an unrecognized response with status %i as a query error', async (status) => {
