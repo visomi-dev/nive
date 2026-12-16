@@ -21,16 +21,9 @@ function syncReports(): void {
 }
 
 function load() {
-  loading ??= loadBrowserReporter().then(({ createBrowserReporter, trackVisits, siteVisitPage }) => {
+  loading ??= loadBrowserReporter().then(({ createBrowserReporter, connectSiteActivity }) => {
     reporter = createBrowserReporter('web-site', window, consent, { documentPermit, globalErrors: false });
-    trackVisits(window, consent, siteVisitPage, {
-      ignoreCurrent: consent.permit() !== documentPermit,
-    });
-
-    if (documentPermit && siteVisitPage(location.pathname)) {
-      void reporter.sendActivity({ kind: 'usage', event: 'site_opened' }, documentPermit);
-    }
-
+    connectSiteActivity(reporter, window, documentPermit);
     reporter.subscribePending(syncReports);
 
     return reporter;
