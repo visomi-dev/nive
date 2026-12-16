@@ -11,8 +11,17 @@ const featureForOperation = (value: unknown) => {
     return 'observability';
   }
 
+  if (value === 'site.unmatched') {
+    return 'site';
+  }
+
+  if (value === 'api.unmatched') {
+    return 'api';
+  }
+
   return value === 'household.invite.create' ? 'household' : undefined;
 };
+const catalog = { featureForOperation, isPublicPageOperation: (value: string) => value === 'site.unmatched' };
 const attribute = (key: string, value: string | number) => ({
   key,
   value: typeof value === 'number' ? { intValue: String(value) } : { stringValue: value },
@@ -30,6 +39,12 @@ const envelope = (spans: unknown[], service = 'web-gateway') => ({
     resourceSpans: [{ resource: { attributes: [attribute('service.name', service)] }, scopeSpans: [{ spans }] }],
   },
 });
+const request = (id: number, name: string, outcome: string, category: string) =>
+  span(id, 'http.request', 1, [
+    attribute('operation', name),
+    attribute('outcome', outcome),
+    attribute('error.category', category),
+  ]);
 
 describe('Jaeger v3 trace aggregation', () => {
   it('uses nearest rank, excludes cancellations from failed counts, and deduplicates spans', () => {
@@ -48,7 +63,7 @@ describe('Jaeger v3 trace aggregation', () => {
       ),
     );
 
-    const result = aggregateTraces([fixture, fixture], featureForOperation, { start: 1_000, end: 25_000 });
+    const result = aggregateTraces([fixture, fixture], catalog, { start: 1_000, end: 25_000 });
 
     expect(result.backend).toMatchObject({
       groups: [
@@ -66,8 +81,22 @@ describe('Jaeger v3 trace aggregation', () => {
         },
       ],
       failures: [
-        { key: 'operation observability.example', feature: 'observability', outcome: 'error', at: 20_000 },
-        { key: 'operation observability.example', feature: 'observability', outcome: 'rejected', at: 19_000 },
+        {
+          key: 'operation observability.example',
+          feature: 'observability',
+          name: operation,
+          category: 'error',
+          count: 1,
+          at: 20_000,
+        },
+        {
+          key: 'operation observability.example',
+          feature: 'observability',
+          name: operation,
+          category: 'rejected',
+          count: 1,
+          at: 19_000,
+        },
       ],
     });
     const [series] = result.backend.series;
@@ -77,14 +106,16 @@ describe('Jaeger v3 trace aggregation', () => {
     expect(series.buckets.at(-1)).toMatchObject({ metrics: { count: 0, p50: null, p95: null } });
   });
 
-  it('marks older and incomplete buckets without masking later zero counts', () => {
+  it('ranks each trace by its latest in-range match and keeps cutoff ties out of summaries and charts', () => {
     const attributes = [attribute('operation', operation), attribute('outcome', 'success')];
     const traces = [
       envelope([span(1, 'http.request', 1, attributes)], 'web-api'),
       envelope([
-        span(9, 'http.request', 1, attributes),
+        { ...span(9, 'http.request', 1, attributes), traceId: 'b'.repeat(32) },
+        span(6, 'http.request', 1, attributes),
         span(4, 'http.request', 1, attributes),
-        span(2, 'frontend.flow', 1, []),
+        { ...span(2, 'frontend.flow', 1, []), traceId: 'c'.repeat(32) },
+        { ...span(26, 'http.request', 1, attributes), traceId: 'c'.repeat(32) },
       ]),
     ];
     const window = { start: 1_000, end: 25_000 };
@@ -92,19 +123,57 @@ describe('Jaeger v3 trace aggregation', () => {
       service: 'web-gateway',
       operation: 'http.request',
       ...window,
-      limit: 1,
+      limit: 2,
     });
-    const result = aggregateTraces(traces, featureForOperation, { ...window, coverage: { http: httpCompleteFrom } });
+    const result = aggregateTraces(traces, catalog, { ...window, coveredStart: httpCompleteFrom });
     const [series] = result.backend.series;
 
-    expect(httpCompleteFrom).toBe(4_000);
-    expect(series.buckets.slice(0, 2)).toEqual([
+    expect(httpCompleteFrom).toBe(7_000);
+    expect(series.buckets.slice(0, 3)).toEqual([
       { at: 1_000, metrics: null },
       { at: 3_000, metrics: null },
+      { at: 5_000, metrics: null },
     ]);
-    expect(series.buckets[2]).toMatchObject({ at: 5_000, metrics: { count: 0 } });
+    expect(series.buckets[3]).toMatchObject({ at: 7_000, metrics: { count: 0 } });
     expect(series.buckets[4]).toMatchObject({ at: 9_000, metrics: { count: 1 } });
-    expect(result.backend.groups).toMatchObject([{ name: operation, count: 2 }]);
+    expect(result.backend.groups).toMatchObject([{ name: operation, count: 1 }]);
+    expect(
+      limitedSearchStart(traces, { service: 'web-gateway', operation: 'http.request', ...window, limit: 3 }),
+    ).toBeUndefined();
+  });
+
+  it('groups approved failure categories and excludes public misses from both sides of the rate', () => {
+    const misses = 'site.unmatched';
+    const api = 'api.unmatched';
+    const { backend } = aggregateTraces(
+      [
+        envelope([
+          request(1, misses, 'rejected', 'not_found'),
+          request(2, misses, 'rejected', 'not_found'),
+          request(3, misses, 'success', 'none'),
+          request(4, misses, 'error', 'internal'),
+          request(5, api, 'rejected', 'not_found'),
+          request(6, api, 'rejected', 'rate_limited'),
+          request(7, api, 'rejected', 'not_found'),
+          request(8, api, 'error', privateMarker),
+        ]),
+      ],
+      catalog,
+      { start: 0, end: 12_000 },
+    );
+
+    expect(backend.groups).toMatchObject([
+      { name: api, count: 4, failed: 4, notFound: 0, failureRate: 1 },
+      { name: misses, count: 4, failed: 1, notFound: 2, failureRate: 0.5 },
+    ]);
+    expect(backend.failures).toMatchObject([
+      { name: api, category: 'error', count: 1 },
+      { name: api, category: 'not_found', count: 2, at: 7_000 },
+      { name: api, category: 'rate_limited', count: 1 },
+      { name: misses, category: 'internal', count: 1 },
+    ]);
+    expect(backend.series[1].buckets[2]).toMatchObject({ metrics: { count: 1, failed: 0, notFound: 1 } });
+    expect(JSON.stringify(backend)).not.toContain(privateMarker);
   });
 
   it('filters features and operations, keeping the operation choices and consented activity independently', () => {
@@ -124,7 +193,7 @@ describe('Jaeger v3 trace aggregation', () => {
           span(5, 'frontend.usage', 0, [attribute('event', 'observability_opened')]),
         ]),
       ],
-      featureForOperation,
+      catalog,
       { start: 1_000, end: 6_000, feature: 'observability', operation },
     );
 
@@ -165,7 +234,7 @@ describe('Jaeger v3 trace aggregation', () => {
           span(7, 'auth.session.lost', 1, []),
         ]),
       ],
-      featureForOperation,
+      catalog,
       { start: 1_000, end: 6_000 },
     );
 
@@ -175,7 +244,14 @@ describe('Jaeger v3 trace aggregation', () => {
       { key: 'phase webauthn_result', feature: 'vault', count: 1, cancelled: 1, failureRate: 0, p50: 12, p95: 12 },
     ]);
     expect(result.usage.failures).toEqual([
-      { key: 'signal auth.session.lost', feature: 'auth', outcome: 'error', at: 5_000 },
+      {
+        key: 'signal auth.session.lost',
+        feature: 'auth',
+        name: 'auth.session.lost',
+        category: 'error',
+        count: 1,
+        at: 5_000,
+      },
     ]);
     const serialized = JSON.stringify(result);
 

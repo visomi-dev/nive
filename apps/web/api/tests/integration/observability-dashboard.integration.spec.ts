@@ -185,7 +185,9 @@ describe('owner observability dashboard', () => {
           {
             key: 'operation observability.example',
             feature: 'observability',
-            outcome: 'rejected',
+            name: 'observability.example',
+            category: 'rejected',
+            count: 1,
             at: expect.any(Number),
           },
         ],
@@ -254,8 +256,9 @@ describe('owner observability dashboard', () => {
     expect(limitedSnapshot).toMatchObject({
       state: 'ready',
       limited: true,
+      coveredRange: { start: expect.any(Number), end: expect.any(Number) },
       backend: {
-        groups: [{ name: 'observability.example', count: 100 }],
+        groups: [{ name: 'observability.example', count: 99 }],
         series: [
           {
             feature: 'observability',

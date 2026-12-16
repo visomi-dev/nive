@@ -10,7 +10,7 @@ import { ObservabilityDashboardApi } from './dashboard-api';
 import type { ObservabilitySnapshot, TelemetryGroup } from '@visomi-stack/web-shared-observability';
 
 it('separates product flows and shows uncovered chart buckets as accessible gaps', async () => {
-  const empty = { count: 0, failed: 0, cancelled: 0, failureRate: 0, p50: null, p95: null };
+  const empty = { count: 0, failed: 0, cancelled: 0, notFound: 0, failureRate: 0, p50: null, p95: null };
   const activities: Pick<TelemetryGroup, 'kind' | 'feature' | 'name' | 'key'>[] = [
     { kind: 'flow', feature: 'auth', name: 'signin_password', key: 'flow signin_password' },
     { kind: 'phase', feature: 'vault', name: 'webauthn_result', key: 'phase webauthn_result' },
@@ -21,6 +21,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
   const snapshot: ObservabilitySnapshot = {
     state: 'ready',
     limited: true,
+    coveredRange: { start: 1, end: 2 },
     backend: {
       groups: [],
       operations: [],
@@ -37,7 +38,14 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
     },
     usage: {
       groups,
-      failures: groups.map(({ key, feature }) => ({ key, feature, outcome: 'error', at: 1_000 })),
+      failures: groups.map(({ key, feature, name }) => ({
+        key,
+        feature,
+        name,
+        category: 'error',
+        count: 2,
+        at: 1_000,
+      })),
     },
   };
 
@@ -68,6 +76,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
   }
   expect(product.querySelector('table')?.textContent).toContain('onboarding.goal');
   expect(productFailures.textContent).toContain('onboarding.goal');
+  expect(productFailures.textContent).toContain('2 occurrences');
   expect(general.textContent).not.toContain('onboarding.goal');
 
   const charts = view.querySelector('[aria-labelledby="observability-charts"]')!;
@@ -75,6 +84,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
   const [uncovered, covered] = charts.querySelectorAll('tbody tr');
 
   expect(charts.querySelector('[role="status"]')?.textContent).toContain('reached its search limit');
+  expect(charts.querySelector('[role="status"]')?.textContent).toContain('Covered range (UTC)');
   expect(charts.querySelector('#observability-series-api-gaps')?.textContent).toContain('no data');
   expect(volume.getAttribute('aria-describedby')).toContain('observability-series-api-gaps');
   expect(volume.querySelectorAll('circle')).toHaveLength(1);

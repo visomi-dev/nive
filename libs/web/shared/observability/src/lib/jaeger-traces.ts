@@ -38,6 +38,19 @@ export type TelemetrySelection = { window: TelemetryWindow; feature?: TelemetryF
 const bucketCount = 12;
 
 const httpOutcomes = ['success', 'rejected', 'cancelled', 'error'] as const;
+
+export const telemetryFailureCategories = [
+  'unavailable',
+  'internal',
+  'invalid_request',
+  'unauthenticated',
+  'forbidden',
+  'not_found',
+  'conflict',
+  'rate_limited',
+  'rejected',
+  'error',
+] as const;
 const traceIdPattern = /^(?!0+$)[a-f0-9]{32}$/;
 const spanIdPattern = /^(?!0+$)[a-f0-9]{16}$/;
 const timestampPattern = /^\d{1,20}$/;
@@ -47,13 +60,16 @@ export type TelemetryKind = (typeof telemetryKinds)[number];
 export type TelemetryFailure = {
   key: string;
   feature: TelemetryFeature;
-  outcome: 'rejected' | 'error';
+  name: string;
+  category: (typeof telemetryFailureCategories)[number];
+  count: number;
   at: number;
 };
 type TelemetryMetrics = {
   count: number;
   failed: number;
   cancelled: number;
+  notFound: number;
   failureRate: number;
   p50: number | null;
   p95: number | null;
@@ -74,14 +90,22 @@ type TelemetrySummary = {
   usage: TelemetrySection;
 };
 export type ObservabilitySnapshot =
-  { state: 'disabled' | 'query_error' } | ({ state: 'ready'; limited: boolean } & TelemetrySummary);
+  | { state: 'disabled' | 'query_error' }
+  | ({ state: 'ready' } & TelemetrySummary &
+      ({ limited: false } | { limited: true; coveredRange: { start: number; end: number } | null }));
+
+type OperationCatalog = {
+  featureForOperation: (value: unknown) => TelemetryFeature | undefined;
+  isPublicPageOperation: (operation: string) => boolean;
+};
 
 type Event = Pick<TelemetryGroup, 'feature' | 'kind' | 'name'> & {
   outcome: (typeof httpOutcomes)[number];
+  category?: TelemetryFailure['category'];
+  notFound?: boolean;
   durationMs?: number;
 };
-type Counts = Pick<TelemetryMetrics, 'count' | 'failed' | 'cancelled'> & { durations: number[] };
-type ChartCoverage = { http?: number; realtime?: number };
+type Counts = Pick<TelemetryMetrics, 'count' | 'failed' | 'cancelled' | 'notFound'> & { durations: number[] };
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -121,12 +145,8 @@ function* serviceSpans(envelopes: readonly unknown[], service: TraceService) {
   }
 }
 
-export function gatewaySpans(envelopes: readonly unknown[]) {
-  return serviceSpans(envelopes, traceService);
-}
-
 function* dashboardSpans(gateway: readonly unknown[], realtime: readonly unknown[]) {
-  yield* gatewaySpans(gateway);
+  yield* serviceSpans(gateway, traceService);
 
   for (const span of serviceSpans(realtime, realtimeTraceService)) {
     if (span['name'] === 'realtime.operation') {
@@ -135,7 +155,7 @@ function* dashboardSpans(gateway: readonly unknown[], realtime: readonly unknown
   }
 }
 
-/** A capped search cannot establish coverage before the oldest matching span in the returned window. */
+/** Returns the covered start in microseconds, rounded up past the cutoff millisecond. */
 export function limitedSearchStart(
   envelopes: readonly unknown[],
   {
@@ -146,25 +166,28 @@ export function limitedSearchStart(
     limit,
   }: { service: TraceService; operation: string; start: number; end: number; limit: number },
 ): number | undefined {
-  const traceIds = new Set<string>();
-  let oldest = Infinity;
+  const latestByTrace = new Map<string, number>();
 
   for (const span of serviceSpans(envelopes, service)) {
-    const traceId = span['traceId'];
-
-    if (span['name'] !== operation || !matches(traceId, traceIdPattern)) {
+    if (span['name'] !== operation) {
       continue;
     }
 
-    traceIds.add(traceId);
     const identity = spanIdentity(span);
 
     if (identity && identity.at >= start && identity.at <= end) {
-      oldest = Math.min(oldest, identity.at);
+      const { traceId, at } = identity;
+
+      latestByTrace.set(traceId, Math.max(at, latestByTrace.get(traceId) ?? at));
     }
   }
 
-  return traceIds.size >= limit ? oldest : undefined;
+  if (latestByTrace.size < limit) {
+    return undefined;
+  }
+
+  // Badger ranks traces by their newest matching span. Other traces can tie at the cutoff.
+  return (Math.floor(Math.min(...latestByTrace.values()) / 1_000) + 1) * 1_000;
 }
 
 function matches(value: unknown, pattern: RegExp): value is string {
@@ -175,36 +198,49 @@ function spanIdentity(span: Record<string, unknown>) {
   const { traceId, spanId, startTimeUnixNano: startTime } = span;
 
   if (matches(traceId, traceIdPattern) && matches(spanId, spanIdPattern) && matches(startTime, timestampPattern)) {
-    return { id: `${traceId}/${spanId}`, startTime, at: Number(BigInt(startTime) / BigInt(1000)) };
+    return { id: `${traceId}/${spanId}`, traceId, startTime, at: Number(BigInt(startTime) / BigInt(1000)) };
   }
 
   return undefined;
 }
 
 function emptyCounts(): Counts {
-  return { count: 0, failed: 0, cancelled: 0, durations: [] };
+  return { count: 0, failed: 0, cancelled: 0, notFound: 0, durations: [] };
 }
 
-function tally(counts: Counts, { outcome, durationMs }: Event): void {
+function failureCategory({ outcome, category, notFound }: Event): TelemetryFailure['category'] | undefined {
+  if (!notFound && (outcome === 'rejected' || outcome === 'error')) {
+    return category ?? outcome;
+  }
+
+  return undefined;
+}
+
+function tally(counts: Counts, event: Event): void {
+  const { outcome, durationMs, notFound } = event;
+
   counts.count++;
 
   if (durationMs !== undefined) {
     counts.durations.push(durationMs);
   }
 
-  if (outcome === 'cancelled') {
+  if (notFound) {
+    counts.notFound++;
+  } else if (outcome === 'cancelled') {
     counts.cancelled++;
-  } else if (outcome !== 'success') {
+  } else if (failureCategory(event)) {
     counts.failed++;
   }
 }
 
 function metrics({ durations, ...counts }: Counts): TelemetryMetrics {
   durations.sort((a, b) => a - b);
+  const rateCount = counts.count - counts.notFound;
 
   return {
     ...counts,
-    failureRate: counts.count ? counts.failed / counts.count : 0,
+    failureRate: rateCount ? counts.failed / rateCount : 0,
     p50: durations[Math.ceil(durations.length * 0.5) - 1] ?? null,
     p95: durations[Math.ceil(durations.length * 0.95) - 1] ?? null,
   };
@@ -212,27 +248,43 @@ function metrics({ durations, ...counts }: Counts): TelemetryMetrics {
 
 function collectSection() {
   const groups = new Map<string, Pick<Event, 'feature' | 'kind' | 'name'> & { counts: Counts }>();
-  const failures: TelemetryFailure[] = [];
+  const failures = new Map<string, TelemetryFailure>();
 
   return {
     add(event: Event, at: number): void {
-      const { feature, kind, name, outcome } = event;
+      const { feature, kind, name } = event;
       const key = `${kind} ${name}`;
       const group = groups.get(key) ?? { feature, kind, name, counts: emptyCounts() };
 
       tally(group.counts, event);
       groups.set(key, group);
 
-      if (outcome === 'error' || outcome === 'rejected') {
-        failures.push({ key, feature, outcome, at });
+      const category = failureCategory(event);
+
+      if (!category) {
+        return;
       }
+
+      const failureKey = `${key} ${category}`;
+      const previous = failures.get(failureKey);
+
+      failures.set(failureKey, {
+        key,
+        feature,
+        name,
+        category,
+        count: (previous?.count ?? 0) + 1,
+        at: Math.max(previous?.at ?? at, at),
+      });
     },
     summary(): TelemetrySection {
       return {
         groups: [...groups.entries()]
           .sort(([a, first], [b, second]) => first.feature.localeCompare(second.feature) || a.localeCompare(b))
           .map(([key, { counts, ...group }]) => ({ key, ...group, ...metrics(counts) })),
-        failures: failures.sort((a, b) => b.at - a.at || a.key.localeCompare(b.key)),
+        failures: [...failures.values()].sort(
+          (a, b) => b.at - a.at || a.key.localeCompare(b.key) || a.category.localeCompare(b.category),
+        ),
       };
     },
   };
@@ -240,29 +292,26 @@ function collectSection() {
 
 export function aggregateTraces(
   traces: readonly unknown[],
-  featureForOperation: (value: unknown) => TelemetryFeature | undefined,
+  catalog: OperationCatalog,
   {
     start,
     end,
     feature,
     operation,
     realtime = [],
-    coverage,
+    coveredStart = start,
   }: {
     start: number;
     end: number;
     feature?: TelemetryFeature;
     operation?: string;
     realtime?: readonly unknown[];
-    coverage?: ChartCoverage;
+    coveredStart?: number;
   },
 ): TelemetrySummary {
-  const backend = collectSection();
+  const backend = collectBackend(start, end, coveredStart, operation);
   const usage = collectSection();
-  const operations = new Set<string>();
-  const series = new Map<TelemetryFeature, Counts[]>();
   const seen = new Set<string>();
-  const width = Math.max(1, Math.ceil((end - start) / bucketCount));
 
   for (const span of dashboardSpans(traces, realtime)) {
     const identity = spanIdentity(span);
@@ -271,39 +320,60 @@ export function aggregateTraces(
       continue;
     }
 
-    const event = classify(span, identity.startTime, featureForOperation);
+    const event = classify(span, identity.startTime, catalog);
 
     if (!event || (feature && event.feature !== feature)) {
       continue;
     }
 
     seen.add(identity.id);
+    const covered = coveredStart < end && identity.at >= coveredStart;
 
-    if (event.kind !== 'operation') {
+    if (event.kind === 'operation') {
+      backend.add(event, identity.at, covered);
+    } else if (covered) {
       usage.add(event, identity.at);
-      continue;
-    }
-
-    operations.add(event.name);
-
-    if (!operation || event.name === operation) {
-      backend.add(event, identity.at);
-
-      const buckets = series.get(event.feature) ?? Array.from({ length: bucketCount }, emptyCounts);
-      const index = Math.min(bucketCount - 1, Math.floor((identity.at - start) / width));
-
-      tally(buckets[index], event);
-      series.set(event.feature, buckets);
     }
   }
 
+  return { backend: backend.summary(), usage: usage.summary() };
+}
+
+function collectBackend(start: number, end: number, coveredStart: number, operation?: string) {
+  const section = collectSection();
+  const operations = new Set<string>();
+  const series = new Map<TelemetryFeature, Counts[]>();
+  const width = Math.max(1, Math.ceil((end - start) / bucketCount));
+
   return {
-    backend: {
-      ...backend.summary(),
-      operations: [...operations].sort(),
-      series: chartSeries(series, start, width, coverage),
+    add(event: Event, at: number, covered: boolean): void {
+      operations.add(event.name);
+
+      if (operation && operation !== event.name) {
+        return;
+      }
+
+      // Keep the chart and operation choices available even when every matching span is outside coverage.
+      const buckets = series.get(event.feature) ?? Array.from({ length: bucketCount }, emptyCounts);
+
+      series.set(event.feature, buckets);
+
+      if (!covered) {
+        return;
+      }
+
+      section.add(event, at);
+      const index = Math.min(bucketCount - 1, Math.floor((at - start) / width));
+
+      tally(buckets[index], event);
     },
-    usage: usage.summary(),
+    summary(): TelemetrySummary['backend'] {
+      return {
+        ...section.summary(),
+        operations: [...operations].sort(),
+        series: chartSeries(series, start, width, coveredStart),
+      };
+    },
   };
 }
 
@@ -311,22 +381,18 @@ function chartSeries(
   series: ReadonlyMap<TelemetryFeature, Counts[]>,
   start: number,
   width: number,
-  coverage?: ChartCoverage,
+  coveredStart: number,
 ): TelemetrySeries[] {
   return [...series.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([feature, buckets]) => {
-      const completeFrom = feature === 'realtime' ? coverage?.realtime : coverage?.http;
+    .map(([feature, buckets]) => ({
+      feature,
+      buckets: buckets.map((counts, index) => {
+        const at = start + index * width;
 
-      return {
-        feature,
-        buckets: buckets.map((counts, index) => {
-          const at = start + index * width;
-
-          return { at, metrics: at < (completeFrom ?? start) ? null : metrics(counts) };
-        }),
-      };
-    });
+        return { at, metrics: at < coveredStart ? null : metrics(counts) };
+      }),
+    }));
 }
 
 function httpDuration(startTime: string, endTime: unknown): number | undefined {
@@ -339,13 +405,9 @@ function httpDuration(startTime: string, endTime: unknown): number | undefined {
   return nanos >= 0 ? Number(nanos) / 1_000_000 : undefined;
 }
 
-function classify(
-  span: Record<string, unknown>,
-  startTime: string,
-  featureForOperation: (value: unknown) => TelemetryFeature | undefined,
-): Event | undefined {
+function classify(span: Record<string, unknown>, startTime: string, catalog: OperationCatalog): Event | undefined {
   if (span['name'] === 'http.request' || span['name'] === 'realtime.operation') {
-    return classifyBackend(span, startTime, featureForOperation);
+    return classifyBackend(span, startTime, catalog);
   }
 
   if (span['name'] === 'agent.runtime') {
@@ -367,7 +429,7 @@ function classify(
 function classifyBackend(
   { name, attributes, endTimeUnixNano: endTime }: Record<string, unknown>,
   startTime: string,
-  featureForOperation: (value: unknown) => TelemetryFeature | undefined,
+  { featureForOperation, isPublicPageOperation }: OperationCatalog,
 ): Event | undefined {
   const outcome = attribute(attributes, 'outcome');
   const operation = attribute(attributes, 'operation');
@@ -384,7 +446,18 @@ function classifyBackend(
     includesValue(httpOutcomes, outcome) &&
     durationMs !== undefined
   ) {
-    return { kind: 'operation', feature, name: operation, outcome, durationMs };
+    const recordedCategory = attribute(attributes, 'error.category');
+    const category = includesValue(telemetryFailureCategories, recordedCategory) ? recordedCategory : undefined;
+
+    return {
+      kind: 'operation',
+      feature,
+      name: operation,
+      outcome,
+      durationMs,
+      category,
+      notFound: outcome === 'rejected' && category === 'not_found' && isPublicPageOperation(operation),
+    };
   }
 
   return undefined;

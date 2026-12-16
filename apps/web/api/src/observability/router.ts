@@ -15,15 +15,22 @@ import { isBrowserAdmin } from '../auth/shared/identity';
 
 import { createObservabilityQuery } from './jaeger';
 
-import { telemetryFeatures, telemetryKinds, telemetryWindows } from '@visomi-stack/web-shared-observability';
+import {
+  telemetryFailureCategories,
+  telemetryFeatures,
+  telemetryKinds,
+  telemetryWindows,
+} from '@visomi-stack/web-shared-observability';
 
 export const observabilityPath = '/admin/observability';
 const featureSchema = z.enum(telemetryFeatures);
 const at = z.number().int().describe('Unix microseconds');
+const rangeTime = z.number().int().describe('Unix milliseconds');
 const metrics = z.object({
   count: z.number().int(),
   failed: z.number().int(),
   cancelled: z.number().int(),
+  notFound: z.number().int(),
   failureRate: z.number(),
   p50: z.number().nullable(),
   p95: z.number().nullable(),
@@ -41,7 +48,9 @@ const section = z.object({
     z.object({
       key: z.string(),
       feature: featureSchema,
-      outcome: z.enum(['rejected', 'error']),
+      name: z.string(),
+      category: z.enum(telemetryFailureCategories),
+      count: z.number().int(),
       at,
     }),
   ),
@@ -79,6 +88,11 @@ const snapshotContract = defineRoute({
             z.object({
               state: z.literal('ready'),
               limited: z.boolean(),
+              coveredRange: z
+                .object({ start: rangeTime, end: rangeTime })
+                .nullable()
+                .optional()
+                .describe('Common covered interval after a search reaches its limit. Null if no interval is covered.'),
               backend: section.extend({
                 operations: z.array(z.string()),
                 series: z.array(

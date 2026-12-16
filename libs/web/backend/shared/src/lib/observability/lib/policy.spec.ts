@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { featureForOperation, httpOperationFor } from './http-operations';
+import { featureForOperation, httpOperationFor, isPublicPageOperation } from './http-operations';
 import {
   environment,
   errorCode,
@@ -115,6 +115,16 @@ it('derives feature only from a reviewed operation label', () => {
   expect(featureForOperation('telemetry.runtime')).toBe('runtime');
   expect(featureForOperation('auth.SYNTHETIC_PRIVATE_MARKER')).toBeUndefined();
   expect(featureForOperation('constructor')).toBeUndefined();
+});
+
+it('recognizes public misses by reviewed page operations', () => {
+  for (const operation of ['app.render', 'site.page', 'site.unmatched']) {
+    expect(isPublicPageOperation(operation)).toBe(true);
+  }
+
+  for (const operation of ['api.unmatched', 'site.asset', 'auth.session.read', '/example']) {
+    expect(isPublicPageOperation(operation)).toBe(false);
+  }
 });
 
 it.each<[Outcome, unknown, string]>([

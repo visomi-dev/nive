@@ -43,9 +43,9 @@ export {
 } from './lib/activity';
 export {
   aggregateTraces,
-  gatewaySpans,
   limitedSearchStart,
   realtimeTraceService,
+  telemetryFailureCategories,
   telemetryKinds,
   telemetryWindowHours,
   telemetryWindows,

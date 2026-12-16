@@ -114,6 +114,11 @@ const otherOperations = [
 
 export type HttpOperation = (typeof httpOperations)[keyof typeof httpOperations] | (typeof otherOperations)[number];
 const approved = new Set<string>([...Object.values(httpOperations), ...otherOperations]);
+const publicPageOperations: ReadonlySet<string> = new Set<HttpOperation>(['app.render', 'site.page', 'site.unmatched']);
+
+export function isPublicPageOperation(operation: string): boolean {
+  return publicPageOperations.has(operation);
+}
 
 export function featureForOperation(operation: unknown): TelemetryFeature | undefined {
   if (!isHttpOperation(operation)) {

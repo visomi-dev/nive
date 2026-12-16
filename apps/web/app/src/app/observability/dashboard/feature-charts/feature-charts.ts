@@ -22,7 +22,9 @@ export class FeatureCharts {
   });
   protected readonly counts = computed(() => this.series().buckets.map(({ metrics }) => metrics?.count ?? null));
   protected readonly rates = computed(() =>
-    this.series().buckets.map(({ metrics }) => (metrics?.count ? metrics.failureRate : null)),
+    this.series().buckets.map(({ metrics }) =>
+      metrics && metrics.count > metrics.notFound ? metrics.failureRate : null,
+    ),
   );
   protected readonly p50 = computed(() => this.series().buckets.map(({ metrics }) => metrics?.p50 ?? null));
   protected readonly p95 = computed(() => this.series().buckets.map(({ metrics }) => metrics?.p95 ?? null));

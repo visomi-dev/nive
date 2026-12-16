@@ -4830,6 +4830,54 @@
         <source> Access to observability is restricted to administrators. </source>
         <target>El acceso a observabilidad está restringido a administradores.</target>
       </trans-unit>
+      <trans-unit id="observabilityNotFound" datatype="html">
+        <source>Not found</source>
+        <target>No encontrado</target>
+      </trans-unit>
+      <trans-unit id="observabilityCoveredRange" datatype="html">
+        <source> Covered range (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> </source>
+        <target> Periodo cubierto (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> </target>
+      </trans-unit>
+      <trans-unit id="observabilityNoCoveredRange" datatype="html">
+        <source>No complete time interval is available.</source>
+        <target>No hay un intervalo de tiempo con cobertura completa.</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureCount" datatype="html">
+        <source> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </source>
+        <target> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </target>
+      </trans-unit>
+      <trans-unit id="8821746490033479279" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 occurrence} other {<x id="INTERPOLATION"/> occurrences}}</source>
+        <target>{VAR_PLURAL, plural, =1 {1 ocurrencia} other {<x id="INTERPOLATION"/> ocurrencias}}</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureUnavailable" datatype="html">
+        <source>Unavailable</source>
+        <target>No disponible</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureInternal" datatype="html">
+        <source>Internal error</source>
+        <target>Error interno</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureInvalidRequest" datatype="html">
+        <source>Invalid request</source>
+        <target>Solicitud no válida</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureUnauthenticated" datatype="html">
+        <source>Unauthenticated</source>
+        <target>Sin autenticar</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureForbidden" datatype="html">
+        <source>Forbidden</source>
+        <target>Acceso prohibido</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureConflict" datatype="html">
+        <source>Conflict</source>
+        <target>Conflicto</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureRateLimited" datatype="html">
+        <source>Rate limited</source>
+        <target>Límite de solicitudes alcanzado</target>
+      </trans-unit>
       <trans-unit id="observabilityLimited" datatype="html">
         <source> The query reached its search limit. The measurements may cover only part of the window. </source>
         <target>La consulta alcanzó el límite de búsqueda. Las mediciones pueden cubrir solo parte del periodo.</target>
