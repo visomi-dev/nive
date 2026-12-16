@@ -20,7 +20,7 @@ export const browserPrivacyCopy = {
     purpose: 'How we use the data you share',
     analytics: 'We count visits by page category and language to see which parts of the site and app people use.',
     telemetry:
-      'We use timings, sign-in and vault outcomes, and predefined error categories to find slow pages and failed operations. We don’t send URLs, IDs for people or resources, account or vault data, or original error messages or stack traces.',
+      'We count predefined feature events and use timings, sign-in and vault outcomes, and predefined error categories to find slow pages and failed operations. We don’t send URLs, IDs for people or resources, account or vault data, or original error messages or stack traces.',
     revoke:
       'Choose No thanks here to stop automatic sharing in this browser. You can return using the Privacy Policy link. Your choice doesn’t affect account access or server diagnostics.',
     pending: 'Error report available',
@@ -65,7 +65,7 @@ export const browserPrivacyCopy = {
     purpose: 'Cómo usamos los datos que compartes',
     analytics: 'Contamos las visitas por tipo de página e idioma para saber qué partes del sitio y de la app se usan.',
     telemetry:
-      'Usamos mediciones de tiempo, resultados del inicio de sesión y del vault, y categorías de error predefinidas para detectar páginas lentas y operaciones fallidas. No enviamos direcciones web, identificadores de personas o recursos, datos de tu cuenta o del vault, ni mensajes originales o trazas de error.',
+      'Contamos eventos predefinidos de uso de funciones y usamos mediciones de tiempo, resultados del inicio de sesión y del vault, y categorías de error predefinidas para detectar páginas lentas y operaciones fallidas. No enviamos direcciones web, identificadores de personas o recursos, datos de tu cuenta o del vault, ni mensajes originales o trazas de error.',
     revoke:
       'Elige No compartir aquí para detener el envío automático en este navegador. Puedes volver desde el enlace Política de Privacidad. Tu decisión no afecta el acceso a tu cuenta ni los diagnósticos del servidor.',
     pending: 'Reporte de error disponible',

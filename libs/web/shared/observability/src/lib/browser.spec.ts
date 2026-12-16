@@ -16,9 +16,14 @@ function fixture(configuration: unknown = config, automatic = true, application:
   transport.mockResolvedValueOnce(Response.json(configuration));
   const browser = Object.assign(host, { fetch: transport, location: new URL('https://frontend.example.test/en/ui/') });
   let grant = automatic ? 'grant' : undefined;
+  const listeners = new Set<() => void>();
   const consent = {
     permit: () => grant,
-    subscribe: () => noop,
+    subscribe: (listener) => {
+      listeners.add(listener);
+
+      return () => listeners.delete(listener);
+    },
     blocked: () => false,
     decided: () => true,
     decide: () => undefined,
@@ -32,6 +37,7 @@ function fixture(configuration: unknown = config, automatic = true, application:
     reporter,
     grant: (value?: string) => {
       grant = value;
+      listeners.forEach((listener) => listener());
     },
   };
 }
@@ -333,8 +339,6 @@ describe('browser error capture policy', () => {
   });
 });
 
-const noop = () => undefined;
-
 it('only starts and sends activities under the same consent grant', async () => {
   const f = fixture(config, false, 'web-app');
   const activity = { kind: 'product_flow', flow: 'import', phase: 'read_file', outcome: 'success' } as const;
@@ -391,4 +395,43 @@ it('only starts and sends activities under the same consent grant', async () => 
   await f.reporter.sendActivity(usage);
 
   expect(f.transport).toHaveBeenLastCalledWith(url, expect.objectContaining({ body: JSON.stringify(usage) }));
+});
+
+it('drops queued product events on withdrawal and accepts only the application catalog', async () => {
+  const f = fixture(config, false, 'web-site');
+  const event = { kind: 'usage', event: 'site_opened' } as const;
+
+  await f.reporter.sendActivity(event);
+
+  expect(f.transport).not.toHaveBeenCalled();
+
+  let resolveConfiguration!: (value: Response) => void;
+
+  f.transport.mockReset().mockResolvedValue(new Response(undefined, { status: 202 }));
+  f.transport.mockImplementationOnce(
+    () =>
+      new Promise<Response>((resolve) => {
+        resolveConfiguration = resolve;
+      }),
+  );
+  f.grant('accepted');
+
+  await f.reporter.sendActivity({ kind: 'usage', event: 'auth_opened' });
+
+  const queued = f.reporter.sendActivity(event);
+
+  f.grant();
+
+  await queued;
+
+  expect(f.transport).toHaveBeenCalledTimes(1);
+
+  f.grant('accepted');
+  resolveConfiguration(Response.json(config));
+
+  await f.reporter.sendActivity(event);
+
+  expect(f.transport).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(f.transport.mock.calls[1][1]?.body))).toEqual(event);
+  f.reporter.stop();
 });

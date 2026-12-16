@@ -99,7 +99,7 @@ it('validates runtime intake and exports only reviewed attributes and the static
       })),
     ).toEqual([
       {
-        attributes: { name: 'nive_summary', outcome: 'rejected', duration_ms: 21 },
+        attributes: { feature: 'mcp', name: 'nive_summary', outcome: 'rejected', duration_ms: 21 },
         parentSpanContext: undefined,
         events: [],
         links: [],
@@ -111,6 +111,8 @@ it('validates runtime intake and exports only reviewed attributes and the static
     expect(operations.every(({ attributes }) => attributes['operation'] === 'telemetry.runtime')).toBe(true);
     expect(operations[0].attributes).toEqual({
       operation: 'telemetry.runtime',
+      feature: 'runtime',
+      'error.category': 'none',
       outcome: 'success',
       'http.response.status_code': 202,
     });

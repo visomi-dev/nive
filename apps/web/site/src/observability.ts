@@ -27,6 +27,10 @@ function load() {
       ignoreCurrent: consent.permit() !== documentPermit,
     });
 
+    if (documentPermit && siteVisitPage(location.pathname)) {
+      void reporter.sendActivity({ kind: 'usage', event: 'site_opened' }, documentPermit);
+    }
+
     reporter.subscribePending(syncReports);
 
     return reporter;

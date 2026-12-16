@@ -34,7 +34,13 @@ export {
 export { browserConsentKey, createBrowserConsent, type BrowserConsent } from './lib/consent';
 export { connectConsentNotice, consentConfirmationSeconds, type ConsentNoticeView } from './lib/consent-notice';
 export { browserPrivacyCopy } from './lib/privacy-copy';
-export { isBrowserActivity } from './lib/activity';
+export {
+  browserActivityApplication,
+  browserFlowFeature,
+  browserUsageFeature,
+  isBrowserActivity,
+  productFlowFeature,
+} from './lib/activity';
 export {
   aggregateTraces,
   gatewaySpans,
@@ -50,6 +56,7 @@ export type {
   BrowserActivityTiming,
   BrowserFlow,
   BrowserOutcome,
+  BrowserUsageEvent,
   PrfOutputs,
   ProductFlow,
   ProductPhase,
@@ -58,6 +65,7 @@ export type {
 } from './lib/activity';
 export {
   maximumRuntimeDurationMs,
+  runtimeActivityFeature,
   runtimeActivitySchema,
   runtimeCommands,
   runtimeOutcomes,

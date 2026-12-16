@@ -10,6 +10,7 @@ import {
   type BrowserErrorCode,
   type BrowserFlow,
   type BrowserOutcome,
+  type BrowserUsageEvent,
   type ProductFlow,
   type ProductPhase,
   type createBrowserReporter,
@@ -22,6 +23,15 @@ const verificationPaths = {
   signin_google: ['/auth/google/verify-email'],
   recovery: ['/auth/recovery/verify', '/auth/recovery/enroll', '/auth/reset-password'],
 } satisfies Partial<Record<BrowserFlow, string[]>>;
+
+const usageRoutes = [
+  [/^\/(?:home|foundations)$/, 'app_opened'],
+  [/^\/(?:auth|account|security)(?:\/|$)/, 'auth_opened'],
+  [/^\/vault(?:\/|$)/, 'vault_opened'],
+  [/^\/household$/, 'household_opened'],
+  [/^\/welcome\/agent$/, 'onboarding_agent_opened'],
+  [/^\/admin\/observability$/, 'observability_opened'],
+] as const satisfies readonly [RegExp, BrowserUsageEvent][];
 
 type ActivityTimer = NonNullable<ReturnType<ReturnType<typeof createBrowserReporter>['activityTimer']>>;
 
@@ -97,12 +107,17 @@ export class BrowserTelemetry {
         }
       },
     );
+
+  private lastUsageEvent?: BrowserUsageEvent;
   private readonly consentChange = this.reporter?.consent.subscribe(() => {
     this.loss?.refresh();
 
-    if (!this.reporter?.consent.permit()) {
-      this.pendingFlows.clear();
+    if (this.reporter?.consent.permit()) {
+      return;
     }
+
+    this.lastUsageEvent = undefined;
+    this.pendingFlows.clear();
   });
 
   private visits?: ReturnType<typeof trackVisits>;
@@ -125,6 +140,16 @@ export class BrowserTelemetry {
       }
     }
 
+    if (this.reporter.consent.permit()) {
+      const usage = usageRoutes.find(([pattern]) => pattern.test(path))?.[1];
+
+      if (usage && usage !== this.lastUsageEvent) {
+        this.usage(usage);
+      }
+
+      this.lastUsageEvent = usage;
+    }
+
     if (this.visits) {
       this.visits.update();
     } else {
@@ -144,6 +169,12 @@ export class BrowserTelemetry {
     const timer = available() && this.reporter?.activityTimer();
 
     return timer ? (activity) => (available() ? timer(activity) : undefined) : undefined;
+  }
+
+  usage(event: BrowserUsageEvent): void {
+    if (!this.activityScope.signal.aborted && this.browser?.navigator.onLine) {
+      void this.reporter?.sendActivity({ kind: 'usage', event });
+    }
   }
 
   featureOpened(feature: ProductFlow): void {
@@ -181,6 +212,7 @@ export class BrowserTelemetry {
 
   suspendSessionActivity(): void {
     this.activityScope.abort();
+    this.lastUsageEvent = undefined;
     this.pendingFlows.clear();
     this.loss?.reset();
   }

@@ -12,6 +12,7 @@ import type { BrowserAssets } from './assets';
 
 import {
   applications,
+  browserActivityApplication,
   browserErrorCodes,
   browserErrorKinds,
   isBrowserActivity,
@@ -64,6 +65,8 @@ export function createBrowserTelemetry(options: {
   );
   const router = Router();
   const store = new MemoryStore();
+  const testScope = z.uuidv4();
+  const isolateTestBuckets = process.env['NODE_ENV'] === 'test' && process.env['E2E_TELEMETRY_ISOLATION'] === 'true';
 
   function sign(purpose: 'report' | 'correlate', context?: Correlation): string {
     const body = Buffer.from(
@@ -124,7 +127,17 @@ export function createBrowserTelemetry(options: {
       keyGenerator: (request) => {
         const path = request.path.toLowerCase().replace(/\/$/, '');
 
-        return rateLimitedPaths.has(path) ? path : 'global';
+        const bucket = rateLimitedPaths.has(path) ? path : 'global';
+
+        if (isolateTestBuckets) {
+          const scope = testScope.safeParse(request.get('x-e2e-telemetry-scope'));
+
+          if (scope.success) {
+            return `${bucket}:${scope.data}`;
+          }
+        }
+
+        return bucket;
       },
       standardHeaders: false,
       legacyHeaders: false,
@@ -159,7 +172,7 @@ export function createBrowserTelemetry(options: {
   }
 
   function acceptActivity(body: unknown, response: Response): void {
-    if (!options.assets['web-app'] || !isBrowserActivity(body)) {
+    if (!isBrowserActivity(body) || !options.assets[browserActivityApplication(body)]) {
       response.status(400).json({ error: 'telemetry_invalid' });
 
       return;
@@ -190,6 +203,12 @@ export function createBrowserTelemetry(options: {
       const path = request.path.toLowerCase().replace(/\/$/, '');
 
       if (path === '/activity') {
+        if (request.get('Sec-GPC') === '1' || ['1', 'yes'].includes(request.get('DNT') ?? '')) {
+          response.status(403).json({ error: 'telemetry_denied' });
+
+          return;
+        }
+
         acceptActivity(request.body, response);
 
         return;

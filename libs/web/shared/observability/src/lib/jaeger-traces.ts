@@ -2,6 +2,7 @@ import {
   browserFlows,
   browserOutcomes,
   includesValue,
+  isBrowserUsageEvent,
   isProductFlow,
   isProductPhase,
   maximumActivityDurationMs,
@@ -14,6 +15,7 @@ export const traceService = 'web-gateway';
 export const traceOperations = [
   'http.request',
   'frontend.flow',
+  'frontend.usage',
   'frontend.vault.phase',
   'frontend.product.flow',
   'frontend.product.usage',
@@ -208,8 +210,14 @@ function classify(
     return { kind: 'signal', name, outcome: 'error' };
   }
 
+  if (name === 'frontend.usage') {
+    const event = attribute(attributes, 'event');
+
+    return isBrowserUsageEvent(event) ? { kind: 'usage', name: event, outcome: 'success' } : undefined;
+  }
+
   if (name === 'frontend.product.usage') {
-    const feature = attribute(attributes, 'feature');
+    const feature = attribute(attributes, 'flow') ?? attribute(attributes, 'feature');
     const event = attribute(attributes, 'event');
 
     return isProductFlow(feature) && includesValue(productUsageEvents, event)

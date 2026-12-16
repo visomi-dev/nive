@@ -384,19 +384,43 @@ it('exports reviewed HTTP operations and a controlled completion outcome', () =>
   expect(spans.map(({ name, attributes }) => ({ name, attributes }))).toEqual([
     {
       name: 'http.request',
-      attributes: { operation: 'auth.email.verify', outcome: 'success', 'http.response.status_code': 204 },
+      attributes: {
+        feature: 'auth',
+        'error.category': 'none',
+        operation: 'auth.email.verify',
+        outcome: 'success',
+        'http.response.status_code': 204,
+      },
     },
     {
       name: 'http.request',
-      attributes: { operation: 'vault.devices.request', outcome: 'rejected', 'http.response.status_code': 401 },
+      attributes: {
+        feature: 'vault',
+        'error.category': 'unauthenticated',
+        operation: 'vault.devices.request',
+        outcome: 'rejected',
+        'http.response.status_code': 401,
+      },
     },
     {
       name: 'http.request',
-      attributes: { operation: 'vault.sync.push', outcome: 'error', 'http.response.status_code': 503 },
+      attributes: {
+        feature: 'vault',
+        'error.category': 'unavailable',
+        operation: 'vault.sync.push',
+        outcome: 'error',
+        'http.response.status_code': 503,
+      },
     },
     {
       name: 'http.request',
-      attributes: { operation: 'vault.sync.pull', outcome: 'cancelled', 'http.response.status_code': 200 },
+      attributes: {
+        feature: 'vault',
+        'error.category': 'cancelled',
+        operation: 'vault.sync.pull',
+        outcome: 'cancelled',
+        'http.response.status_code': 200,
+      },
     },
     {
       name: 'http.request',
@@ -429,7 +453,7 @@ it('ignores invalid and stopped activity and exports browser errors with only al
   f.telemetry.frontendActivity({ kind: 'flow', flow: 'recovery', outcome: 'error', durationMs: -1 });
   f.telemetry.frontendActivity({ kind: 'vault_phase', phase: 'code_exchange', outcome: 'error', durationMs: 100 });
   expect(f.spans.getFinishedSpans().map(({ attributes }) => attributes)).toEqual([
-    { phase: 'code_exchange', outcome: 'error', duration_ms: 100 },
+    { feature: 'vault', phase: 'code_exchange', outcome: 'error', duration_ms: 100 },
   ]);
 
   await f.telemetry.shutdown();
@@ -449,7 +473,7 @@ it('records runtime outcomes on independent spans and stops recording after shut
   expect(spans.map(({ name, attributes }) => [name, attributes])).toEqual(
     ['success', 'cancelled', 'rejected', 'error'].map((outcome) => [
       'agent.runtime',
-      { name: 'status', outcome, duration_ms: 31 },
+      { feature: 'runtime', name: 'status', outcome, duration_ms: 31 },
     ]),
   );
   expect(spans.map(({ status }) => status.code)).toEqual([

@@ -11,6 +11,7 @@ export const telemetryFeatures = [
   'debt_plans',
   'goals',
   'imports',
+  'shopping',
   'realtime',
   'runtime',
   'mcp',

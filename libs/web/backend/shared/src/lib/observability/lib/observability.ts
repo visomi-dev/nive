@@ -28,7 +28,15 @@ import type { Correlation, Environment, ErrorCode, Operation, Outcome, RuntimeEv
 import { otlpSpanProcessors } from './otlp';
 import { featureForOperation, type HttpOperation } from './http-operations';
 
-import { browserPerformanceMetrics, isBrowserActivity } from '@visomi-stack/web-shared-observability';
+import {
+  browserFlowFeature,
+  browserPerformanceMetrics,
+  browserUsageFeature,
+  isBrowserActivity,
+  productFlowFeature,
+  runtimeActivityFeature,
+  runtimeActivitySchema,
+} from '@visomi-stack/web-shared-observability';
 import type {
   BrowserActivity,
   RuntimeActivity,
@@ -251,7 +259,19 @@ class ObservabilityRuntime implements Observability {
 
     isolate(() => {
       if (report.kind === 'session_lost') {
-        this.tracer.startSpan('auth.session.lost', {}, ROOT_CONTEXT).end();
+        this.tracer.startSpan('auth.session.lost', { attributes: { feature: 'auth' } }, ROOT_CONTEXT).end();
+
+        return;
+      }
+
+      if (report.kind === 'usage') {
+        this.tracer
+          .startSpan(
+            'frontend.usage',
+            { attributes: { feature: browserUsageFeature(report.event), event: report.event } },
+            ROOT_CONTEXT,
+          )
+          .end();
 
         return;
       }
@@ -260,7 +280,7 @@ class ObservabilityRuntime implements Observability {
         this.tracer
           .startSpan(
             'frontend.product.usage',
-            { attributes: { feature: report.feature, event: report.event } },
+            { attributes: { feature: productFlowFeature(report.feature), flow: report.feature, event: report.event } },
             ROOT_CONTEXT,
           )
           .end();
@@ -273,6 +293,7 @@ class ObservabilityRuntime implements Observability {
           'frontend.product.flow',
           {
             attributes: {
+              feature: productFlowFeature(report.flow),
               flow: report.flow,
               phase: report.phase,
               outcome: report.outcome,
@@ -291,6 +312,7 @@ class ObservabilityRuntime implements Observability {
         report.kind === 'flow' ? 'frontend.flow' : 'frontend.vault.phase',
         {
           attributes: {
+            feature: report.kind === 'flow' ? browserFlowFeature(report.flow) : 'vault',
             outcome: report.outcome,
             duration_ms: report.durationMs,
             ...(report.kind === 'flow'
@@ -309,15 +331,22 @@ class ObservabilityRuntime implements Observability {
     });
   }
 
-  runtimeActivity({ name, outcome, durationMs }: RuntimeActivity): void {
+  runtimeActivity(activity: RuntimeActivity): void {
     if (this.stopped) {
       return;
     }
 
     isolate(() => {
+      const report = runtimeActivitySchema.safeParse(activity);
+
+      if (!report.success) {
+        return;
+      }
+
+      const { name, outcome, durationMs } = report.data;
       const span = this.tracer.startSpan(
         'agent.runtime',
-        { attributes: { name, outcome, duration_ms: durationMs } },
+        { attributes: { feature: runtimeActivityFeature(name), name, outcome, duration_ms: durationMs } },
         ROOT_CONTEXT,
       );
 
