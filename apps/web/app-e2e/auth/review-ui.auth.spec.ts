@@ -354,6 +354,14 @@ test(
 
     const main = page.getByRole('main');
 
+    await main.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
+
+    await expect(main.getByRole('link', { name: 'Continue your setup' })).toBeVisible();
+
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 
     await expect(main.getByText('Use Nive to organize your personal finances.')).toBeVisible();

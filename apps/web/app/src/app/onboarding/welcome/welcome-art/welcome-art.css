@@ -1,0 +1,121 @@
+:host {
+  --art-sage: #aacfbd;
+  --art-teal: #77b4aa;
+  --art-mint: #c3e9c6;
+  --art-pink: #f5bacb;
+  --art-lilac: #cfc4ef;
+  --art-blue: #b8d7f3;
+  --art-coin: #f7cf75;
+  --art-paper: #fffbf0;
+  --art-ink: #263934;
+  --art-spark: #526459;
+  display: block;
+  min-width: 0;
+}
+
+:host-context(.dark) {
+  --art-sage: #9ac6ad;
+  --art-teal: #6ea89c;
+  --art-mint: #a9d6ae;
+  --art-pink: #dda3b8;
+  --art-lilac: #bdb0de;
+  --art-blue: #a6c7e8;
+  --art-coin: #e5b962;
+  --art-paper: #f3e9d8;
+  --art-spark: #d7e2d3;
+}
+
+:host > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.scene .ill {
+  animation: settle 0.65s ease-out both;
+}
+
+.scene.celebrate .ill {
+  animation: celebrate 0.95s ease-out both;
+}
+
+.confetti {
+  pointer-events: none;
+  animation: scatter 0.9s ease-out both;
+}
+
+.ill,
+.confetti {
+  transform-origin: center;
+}
+
+@keyframes settle {
+  from {
+    transform: translateY(5px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes celebrate {
+  0% {
+    transform: translateY(5px) scale(0.94);
+  }
+  60% {
+    transform: translateY(-3px) scale(1.04);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes scatter {
+  from {
+    opacity: 0.3;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene .ill,
+  .scene.celebrate .ill,
+  .confetti {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  :host {
+    --art-sage: Canvas;
+    --art-teal: Canvas;
+    --art-mint: Canvas;
+    --art-pink: Canvas;
+    --art-lilac: Canvas;
+    --art-blue: Canvas;
+    --art-coin: Canvas;
+    --art-paper: Canvas;
+    --art-ink: CanvasText;
+    --art-spark: CanvasText;
+  }
+}
+
+.art-blue {
+  color: var(--art-blue);
+}
+
+.art-lilac {
+  color: var(--art-lilac);
+}
+
+.art-mint {
+  color: var(--art-mint);
+}
+
+.art-pink {
+  color: var(--art-pink);
+}

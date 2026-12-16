@@ -4418,9 +4418,9 @@
         <source> Edit budget </source>
         <target>Editar presupuesto</target>
       </trans-unit>
-      <trans-unit id="guidedStart" datatype="html">
-        <source>Start guided setup</source>
-        <target>Empezar configuración guiada</target>
+      <trans-unit id="guidedResume" datatype="html">
+        <source>Continue your setup</source>
+        <target>Continúa tu configuración</target>
       </trans-unit>
       <trans-unit id="guidedAccountName" datatype="html">
         <source>Main account</source>
@@ -4451,8 +4451,8 @@
         <target>¿Cuál es tu presupuesto?</target>
       </trans-unit>
       <trans-unit id="guidedSecureTitle" datatype="html">
-        <source>Protect your information</source>
-        <target>Protege tu información</target>
+        <source>How do you want to protect your information?</source>
+        <target>¿Cómo proteges tu información?</target>
       </trans-unit>
       <trans-unit id="guidedGoalSpend" datatype="html">
         <source>Control spending</source>
@@ -4555,8 +4555,8 @@
         <target>La configuración de tu bóveda está en curso</target>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
-        <source> Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/> </source>
-        <target>Paso <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ current }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
       </trans-unit>
       <trans-unit id="guidedPreparing" datatype="html">
         <source>Preparing your setup…</source>

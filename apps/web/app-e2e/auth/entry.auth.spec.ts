@@ -167,6 +167,6 @@ test(
 
     await continueAfterSignup(page);
 
-    await expect(page).toHaveURL('/app/en/home');
+    await expect(page).toHaveURL('/app/en/welcome');
   },
 );

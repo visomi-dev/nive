@@ -5,6 +5,7 @@ test('keeps the session when opening Home from another site and reloading', { ta
   await signup(page);
 
   const home = new URL('/app/en/home', page.url()).href;
+  const welcome = new URL('/app/en/welcome', page.url()).href;
   const source = 'http://127.0.0.1/visit-home';
 
   // The app uses localhost. A different port on localhost would still be same-site.
@@ -18,19 +19,19 @@ test('keeps the session when opening Home from another site and reloading', { ta
     firstDocument(page, home),
     page.getByRole('link', { name: 'Open Home', exact: true }).click(),
   ]);
-  const heading = page.getByRole('heading', { name: 'Home', exact: true });
+  const heading = page.getByRole('heading', { name: 'What do you want to achieve?', exact: true });
 
   expect(document.status()).toBe(200);
 
-  await expect(page).toHaveURL(home);
+  await expect(page).toHaveURL(welcome);
 
   await expect(heading).toBeVisible();
 
-  const [reloaded] = await Promise.all([firstDocument(page, home), page.reload()]);
+  const [reloaded] = await Promise.all([firstDocument(page, welcome), page.reload()]);
 
   expect(reloaded.status()).toBe(200);
 
-  await expect(page).toHaveURL(home);
+  await expect(page).toHaveURL(welcome);
 
   await expect(heading).toBeVisible();
 });

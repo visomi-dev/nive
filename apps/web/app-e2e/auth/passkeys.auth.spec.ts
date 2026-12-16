@@ -33,7 +33,7 @@ async function signInWithoutRename(page: Page) {
 
   await page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
   const calls = await observed.evaluate((count) => count());
 

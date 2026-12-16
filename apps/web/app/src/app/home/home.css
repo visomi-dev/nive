@@ -26,3 +26,24 @@
     appearance: auto;
   }
 }
+
+.setup-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.75rem;
+  max-width: 29rem;
+  margin-block-start: 1rem;
+}
+
+.setup-link {
+  display: grid;
+  min-height: 44px;
+  height: auto;
+  padding: 0.75rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.setup-link app-welcome-art {
+  width: min(100%, 10rem);
+}

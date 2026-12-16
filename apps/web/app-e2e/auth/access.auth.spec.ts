@@ -47,7 +47,7 @@ test(
 
     await page.reload();
 
-    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
     for (const width of [360, 1023, 1024, 1440]) {
       await page.setViewportSize({ width, height: 850 });
@@ -119,7 +119,7 @@ test(
 
     await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
   },
 );
 
@@ -205,11 +205,11 @@ test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ pag
 
   await page.getByLabel('Verification code', { exact: true }).fill(factor);
 
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 });
 
 test(
-  'Continue and Try again can return to Home without a passkey ceremony',
+  'Continue and Try again can resume onboarding without a passkey ceremony',
   { tag: ['@sign-in', '@session'] },
   async ({ page, context }) => {
     let ceremonies = 0;
@@ -253,7 +253,7 @@ test(
 
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
     await retryTab.bringToFront();
 
@@ -274,7 +274,7 @@ test(
 
     expect(session.status()).toBe(200);
 
-    await expect(retryTab.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(retryTab.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
     expect(ceremonies).toBe(0);
   },

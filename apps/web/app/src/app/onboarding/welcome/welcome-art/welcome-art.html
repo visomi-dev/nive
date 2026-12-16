@@ -1,140 +1,495 @@
-<svg viewBox="0 0 120 80" width="120" height="80" aria-hidden="true" focusable="false">
-  <g class="scene" fill="none" stroke="#263934" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    @let scene = kind();
-    @switch (scene) {
-      @case ('spend') {
-        <path fill="#cdebd1" d="m24 34 55-23 10 29Z" />
+<svg viewBox="0 0 260 144" width="260" height="144" aria-hidden="true" focusable="false">
+  <ng-template #spark>
+    <path
+      d="M12 1c1 6 4 9 11 11-7 1-10 4-11 11C11 16 8 13 1 12 8 10 11 7 12 1Z"
+      fill="var(--art-coin)"
+      stroke="var(--art-spark)"
+      stroke-width="1.3"
+      stroke-linejoin="round"
+    />
+  </ng-template>
 
-        <rect x="15" y="25" width="84" height="43" rx="9" fill="#b7a8df" />
+  <ng-template #bill>
+    <g stroke="var(--art-ink)" stroke-width="1.35" stroke-linejoin="round">
+      <path d="M2 5c24 10 49-10 72-2l-1 33c-24-8-47 12-71 3Z" fill="currentColor" />
 
-        <path fill="#d6c8ed" d="M98 41h6v15H82a7.5 7.5 0 0 1 0-15Z" />
+      <path
+        d="M9 13a5 5 0 0 0 5-4c15 3 36-10 51-4a6 6 0 0 0 5 6l-.5 17a6 6 0 0 0-6 4c-15-4-34 8-50 3a6 6 0 0 0-5-5Z"
+        fill="var(--art-paper)"
+        fill-opacity=".25"
+      />
 
-        <circle cx="84" cy="48" r="2" fill="#ffdc8a" />
+      <ellipse cx="38" cy="21" rx="8" ry="10" fill="currentColor" />
 
-        <path stroke="#fcf2fb" d="M24 36h28" />
-      }
-      @case ('debt') {
-        <rect x="16" y="19" width="77" height="47" rx="8" fill="#b6d8f4" />
+      <circle cx="22" cy="23" r="2.75" fill="currentColor" />
 
-        <path d="M17 31h75" stroke-width="6" />
+      <circle cx="55" cy="17" r="2.75" fill="currentColor" />
+    </g>
+  </ng-template>
 
-        <path d="M27 53h14m8 0h8" />
+  <ng-template #card>
+    <g stroke="var(--art-ink)" stroke-width="1.3" stroke-linejoin="round">
+      <rect x="1" y="1" width="68" height="43" rx="6" fill="currentColor" />
 
-        <circle cx="91" cy="53" r="16" fill="#f4c681" />
+      <path d="M1 10h68v7H1Z" fill="var(--art-ink)" />
 
-        <path d="M91 45v15m-6-6 6 6 6-6" />
-      }
-      @case ('credit-card') {
-        <rect x="18" y="20" width="83" height="43" rx="8" fill="#badbf1" />
+      <rect x="9" y="23" width="12" height="9" rx="2" fill="var(--art-coin)" />
 
-        <path d="M19 32h81" stroke-width="6" />
+      <path d="M35 30h13m-13 6h23" stroke-linecap="round" />
+    </g>
+  </ng-template>
 
-        <rect x="29" y="42" width="14" height="10" rx="2" fill="#f4c681" />
+  <ng-template #coin>
+    <g stroke="var(--art-ink)" stroke-width="1.25" fill="var(--art-coin)">
+      <circle cx="17" cy="17" r="15.5" />
 
-        <path d="M52 53h13m5 0h7m5 0h8" />
-      }
-      @case ('loan') {
-        <path fill="#c9d9f4" d="M28 15h43l18 18v33H28Z" />
+      <circle cx="17" cy="17" r="12.2" fill="var(--art-paper)" fill-opacity=".23" />
 
-        <path fill="#f7eee0" d="M71 15v18h18M38 31h21m-21 9h24m-24 9h14" />
+      <path d="M12 22l10-10m-8 13 10-10" stroke="var(--art-paper)" stroke-width="1.8" stroke-linecap="round" />
+    </g>
+  </ng-template>
 
-        <circle cx="83" cy="56" r="15" fill="#f4c681" />
+  <ng-template #wallet>
+    <defs>
+      <linearGradient [attr.id]="walletGradient()">
+        <stop stop-color="var(--art-sage)" />
 
-        <path d="m77 56 4 4 8-9" />
-      }
-      @case ('saving') {
-        <path
-          fill="#efb9c9"
-          d="M28 38a29 24 0 0 1 38-15l11-7 2 16 11 5 9 2v15l-13 3-6 12H67l-3-6H45l-4 6H28l-2-13a21 21 0 0 1 2-18Z"
-        />
+        <stop offset="1" stop-color="var(--art-teal)" />
+      </linearGradient>
+    </defs>
 
-        <path d="M24 45c-10 0-12-7-6-9m35-6h13m11 11h1" />
+    <g stroke="var(--art-ink)" stroke-width="1.4" stroke-linejoin="round">
+      <rect x="13" y="21" width="103" height="69" rx="12" fill="var(--art-lilac)" />
 
-        <circle cx="53" cy="12" r="7" fill="#f4c681" />
-      }
-      @case ('web') {
-        <rect x="11" y="13" width="91" height="54" rx="7" fill="#b8d7f3" />
+      <path d="m27 34 65-23 9 25" fill="var(--art-mint)" />
 
-        <path d="M12 27h89m-81-7h1m5 0h1" />
+      <path d="m30 32 61-17 4 16" fill="none" />
 
-        <path d="M29 52h11V40h13v12h13V35h13v17" fill="#f6f0df" />
+      <rect x="8" y="28" width="103" height="66" rx="11" [attr.fill]="'url(#' + walletGradient() + ')'" />
 
-        <path d="M29 57h52" />
-      }
-      @case ('agent') {
-        <rect x="14" y="17" width="92" height="53" rx="8" fill="#abd6c6" />
+      <rect x="14" y="34" width="91" height="54" rx="8" fill="none" stroke-opacity=".55" stroke-dasharray="2.5 3" />
 
-        <path d="M15 29h90m-83-6h1m5 0h1m2 17 8 7-8 7m17 0h12" />
+      <path d="M96 53h25v22H96a11 11 0 0 1 0-22Z" fill="var(--art-lilac)" />
 
-        <path fill="#f4c681" d="m82 32 4 10 11 4-11 4-4 10-4-10-11-4 11-4Z" />
-      }
-      @case ('import') {
-        <path fill="#c3dff5" d="M31 9h38l19 20v39H31Z" />
+      <circle cx="97" cy="64" r="4" fill="var(--art-coin)" />
+    </g>
+  </ng-template>
 
-        <path fill="#f5f4e5" d="M69 9v20h19M42 37h20m-20 9h17m-17 9h13" />
+  <ng-template #confetti>
+    <svg viewBox="0 0 24 24" x="55" y="37" width="20" height="20">
+      <ng-container *ngTemplateOutlet="spark" />
+    </svg>
 
-        <circle cx="86" cy="55" r="18" fill="#bce7c4" />
+    <svg viewBox="0 0 24 24" x="186" y="41" width="24" height="24">
+      <ng-container *ngTemplateOutlet="spark" />
+    </svg>
 
-        <path d="M86 46v16m-6-6 6 6 6-6" />
-      }
-      @case ('passkey') {
-        <path fill="#c5b5e5" d="M63 47a16 16 0 1 1 14 10H64l-9 9H35v-9l22-22" />
+    <svg viewBox="0 0 24 24" x="172" y="98" width="16" height="16">
+      <ng-container *ngTemplateOutlet="spark" />
+    </svg>
 
-        <circle cx="77" cy="41" r="5" fill="#fff6db" />
+    <svg viewBox="0 0 24 24" x="74" y="92" width="13" height="13">
+      <ng-container *ngTemplateOutlet="spark" />
+    </svg>
 
-        <path stroke="#bfc4b6" d="M29 31v16m-8-8h16m59-19v12m-6-6h12" />
-      }
-      @case ('pin') {
-        <rect x="38" y="10" width="45" height="60" rx="8" fill="#c3e9ce" />
+    <g stroke="var(--art-ink)" stroke-width="1.15">
+      <circle cx="79" cy="27" r="3" fill="var(--art-lilac)" />
 
-        <rect x="46" y="17" width="28" height="13" rx="2" fill="#fff4df" />
+      <circle cx="54" cy="81" r="3" fill="var(--art-pink)" />
 
-        <path stroke-width="4" d="M49 40h1m10 0h1m10 0h1M49 50h1m10 0h1m10 0h1M49 60h1m10 0h1m10 0h1" />
-      }
-      @case ('achievement') {
-        <path fill="#ffe29f" d="M43 13h34v20a17 17 0 0 1-34 0Zm0 7H27v8c0 12 7 17 18 17m32-25h16v8c0 12-7 17-18 17" />
+      <circle cx="209" cy="91" r="3" fill="var(--art-blue)" />
 
-        <path fill="#f4c681" d="M55 50h10v13h13v8H42v-8h13Z" />
+      <circle cx="173" cy="32" r="3" fill="var(--art-mint)" />
+    </g>
+  </ng-template>
 
-        <path d="m54 32 4 5 9-11" />
+  <g class="scene" [class.celebrate]="kind() === 'achievement'">
+    <g class="ill">
+      @switch (kind()) {
+        @case ('agent') {
+          <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="31" y="36" width="107" height="67" rx="10" fill="var(--art-teal)" />
 
-        <path stroke="#7db5a0" d="m12 23 7 5m-2 22-7 5m94-29 6-6m-9 33 7 5M32 8l-3-4m61 5 4-5" />
-      }
-      @default {
-        @if (!scene.startsWith('horizon-')) {
-          <rect x="19" y="19" width="73" height="43" rx="8" fill="#b6dcca" />
+            <rect x="26" y="30" width="107" height="67" rx="10" fill="var(--art-lilac)" />
 
-          <path d="M26 31h58M30 51h19m6 0h5" />
+            <rect x="33" y="47" width="93" height="42" rx="5" fill="var(--art-paper)" />
 
-          @if (scene === '18000') {
-            <circle cx="91" cy="46" r="12" fill="#f2c578" />
+            <path d="M35 39h1m7 0h1m7 0h1m-10 19 11 8-11 8m21 0h16" fill="none" />
+
+            <rect x="172" y="51" width="58" height="69" rx="9" fill="var(--art-teal)" />
+
+            <rect x="167" y="46" width="58" height="69" rx="9" fill="var(--art-blue)" />
+
+            <path d="M168 61h56m-40 22 8 8 15-16" fill="none" />
+
+            <path d="M133 76h33" fill="none" stroke="var(--art-spark)" />
+
+            <circle cx="150" cy="76" r="7" fill="var(--art-coin)" />
+          </g>
+
+          <g transform="rotate(10 104 105)">
+            <svg viewBox="0 0 76 42" x="79" y="91" width="50" height="28" class="art-mint">
+              <ng-container *ngTemplateOutlet="bill" />
+            </svg>
+          </g>
+
+          <svg viewBox="0 0 24 24" x="181" y="17" width="19" height="19">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="41" y="109" width="12" height="12">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('web') {
+          <g stroke="var(--art-ink)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="64" y="33" width="136" height="79" rx="11" fill="var(--art-teal)" />
+
+            <rect x="58" y="27" width="136" height="79" rx="11" fill="var(--art-blue)" />
+
+            <path d="M59 45h134m-122-9h1m7 0h1m7 0h1" />
+
+            <rect x="70" y="56" width="54" height="38" rx="5" fill="var(--art-mint)" />
+
+            <path d="m77 85 12-12 11 5 14-14m20-3h41m-41 11h27m-27 11h34" fill="none" />
+          </g>
+
+          <g transform="rotate(-9 178 100)">
+            <svg viewBox="0 0 70 45" x="151" y="83" width="54" height="35" class="art-lilac">
+              <ng-container *ngTemplateOutlet="card" />
+            </svg>
+          </g>
+
+          <svg viewBox="0 0 34 34" x="190" y="93" width="25" height="25">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="33" y="59" width="17" height="17">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="203" y="31" width="17" height="17">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('passkey') {
+          <g stroke="var(--art-ink)" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+            <rect x="86" y="29" width="99" height="88" rx="12" fill="var(--art-teal)" />
+
+            <rect x="78" y="24" width="99" height="88" rx="12" fill="var(--art-sage)" />
+
+            <rect x="89" y="35" width="77" height="66" rx="8" fill="var(--art-mint)" />
+
+            <circle cx="125" cy="67" r="22" fill="var(--art-lilac)" />
+
+            <circle cx="125" cy="67" r="10" fill="var(--art-paper)" />
+
+            <path d="M125 46v11m0 20v11m-21-21h11m20 0h11m11-8v17" />
+          </g>
+
+          <svg viewBox="0 0 34 34" x="152" y="95" width="25" height="25">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 34 34" x="171" y="101" width="22" height="22">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="49" y="68" width="19" height="19">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="191" y="41" width="19" height="19">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('account') {
+          <g transform="rotate(17 172 50)">
+            <svg viewBox="0 0 70 45" x="144" y="33" width="57" height="37" class="art-blue">
+              <ng-container *ngTemplateOutlet="card" />
+            </svg>
+          </g>
+
+          <svg viewBox="0 0 128 102" x="64" y="29" width="122" height="98">
+            <ng-container *ngTemplateOutlet="wallet" />
+          </svg>
+
+          <svg viewBox="0 0 34 34" x="175" y="94" width="27" height="27">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="46" y="65" width="15" height="15">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="203" y="61" width="17" height="17">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('movement') {
+          <g transform="rotate(-9 112 91)">
+            <svg viewBox="0 0 76 42" x="65" y="65" width="93" height="52" class="art-lilac">
+              <ng-container *ngTemplateOutlet="bill" />
+            </svg>
+          </g>
+
+          <g stroke="var(--art-ink)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M96 24h70v87l-9-6-8 6-9-6-9 6-9-6-9 6-8-6-9 6Z" fill="var(--art-paper)" />
+
+            <path d="M109 42h21m-21 16h43m-43 12h43m-43 12h27" fill="none" />
+          </g>
+
+          <svg viewBox="0 0 34 34" x="149" y="78" width="37" height="37">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="193" y="53" width="19" height="19">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="53" y="44" width="15" height="15">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('spend') {
+          <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+            <rect x="106" y="26" width="88" height="87" rx="11" fill="var(--art-blue)" />
+
+            <rect x="116" y="37" width="68" height="65" rx="5" fill="var(--art-paper)" />
+
+            <path d="M126 91V73h10v18m7 0V61h10v30m7 0V51h10v40Z" fill="var(--art-sage)" />
+
+            <path d="M120 91h58" fill="none" />
+
+            <path d="m73 96-5 26H55l4-31m27 3 9 28H81l-9-22" fill="var(--art-lilac)" />
+
+            <path d="M57 58c5-9 24-10 32 0l13 15 15-5 3 8-21 10-13-11v22H56Z" fill="var(--art-teal)" />
+
+            <circle cx="73" cy="42" r="12" fill="var(--art-pink)" />
+
+            <path d="M60 44c-4-12 7-22 17-17 7 2 10 8 9 13-6 1-11-1-15-6-1 6-5 10-11 10Z" fill="var(--art-ink)" />
+          </g>
+
+          <svg viewBox="0 0 34 34" x="174" y="91" width="34" height="34">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="202" y="39" width="15" height="15">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('debt') {
+          <g transform="rotate(-8 121 52)">
+            <svg viewBox="0 0 76 42" x="79" y="28" width="84" height="47" class="art-mint">
+              <ng-container *ngTemplateOutlet="bill" />
+            </svg>
+          </g>
+
+          <g transform="rotate(13 148 54)">
+            <svg viewBox="0 0 76 42" x="115" y="35" width="67" height="38" class="art-pink">
+              <ng-container *ngTemplateOutlet="bill" />
+            </svg>
+          </g>
+
+          <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+            <rect x="68" y="65" width="122" height="53" rx="8" fill="var(--art-blue)" />
+
+            <path d="m71 113 47-36m68 36-45-36" fill="none" />
+
+            <path d="m71 68 54 34a8 8 0 0 0 8 0l54-34" fill="var(--art-lilac)" />
+
+            <rect x="154" y="43" width="43" height="64" rx="7" fill="var(--art-paper)" />
+
+            <rect x="160" y="49" width="31" height="14" rx="3" fill="var(--art-teal)" />
+
+            <path d="M162 72h5m7 0h5m7 0h3m-27 10h5m7 0h5m7 0h3m-27 10h5m7 0h5m7 0h3" />
+          </g>
+
+          <svg viewBox="0 0 34 34" x="52" y="85" width="34" height="34">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="205" y="74" width="14" height="14">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('saving') {
+          <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M54 86c-13 1-13-12-6-13 6-1 7 9 0 10" fill="none" stroke="var(--art-spark)" />
+
+            <path
+              d="M60 81c0-22 19-39 53-40 18 0 34 5 45 15l15-12 2 23 16 5v22l-20 3c-6 8-14 13-25 16l-2 10h-16l-2-8h-27l-3 8H80l-3-16c-11-6-17-15-17-26Z"
+              fill="var(--art-pink)"
+            />
+
+            <path d="M99 51h28m32 26h1m22 1v8" fill="none" stroke-width="2.5" />
+
+            <path d="M133 39V17" fill="none" stroke="var(--art-spark)" />
+
+            <path d="M133 21c10-6 17-4 23-1l-6 6 6 5c-8-4-15-5-23 0" fill="var(--art-lilac)" />
+          </g>
+
+          <svg viewBox="0 0 34 34" x="85" y="18" width="25" height="25">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 34 34" x="184" y="92" width="32" height="32">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="196" y="38" width="15" height="15">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('import') {
+          <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M76 29h54l17 18v65H76Z" fill="var(--art-paper)" />
+
+            <path d="M130 29v19h17m-58 11h42m-42 11h42m-42 11h30m-30 11h27" fill="none" />
+
+            <path d="M153 71h23v-8l15 14-15 14v-8h-23Z" fill="var(--art-teal)" />
+
+            <path d="M204 72v38h-61V95" fill="none" stroke="var(--art-spark)" stroke-width="2.4" />
+          </g>
+
+          <svg viewBox="0 0 24 24" x="53" y="57" width="15" height="15">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="184" y="40" width="22" height="22">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('pin') {
+          <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linejoin="round">
+            <rect x="95" y="25" width="76" height="95" rx="12" fill="var(--art-teal)" />
+
+            <rect x="89" y="20" width="76" height="95" rx="12" fill="var(--art-lilac)" />
+
+            <rect x="100" y="31" width="54" height="20" rx="5" fill="var(--art-paper)" />
+
+            <path d="M107 41h2m6 0h2m6 0h2m6 0h2m6 0h2m6 0h2" stroke-width="3" stroke-linecap="round" />
+
+            <circle cx="112" cy="65" r="5" fill="var(--art-pink)" />
+
+            <circle cx="127" cy="65" r="5" fill="var(--art-blue)" />
+
+            <circle cx="142" cy="65" r="5" fill="var(--art-mint)" />
+
+            <circle cx="112" cy="80" r="5" fill="var(--art-blue)" />
+
+            <circle cx="127" cy="80" r="5" fill="var(--art-coin)" />
+
+            <circle cx="142" cy="80" r="5" fill="var(--art-blue)" />
+
+            <rect x="107" y="93" width="40" height="9" rx="4" fill="var(--art-mint)" />
+          </g>
+
+          <svg viewBox="0 0 24 24" x="64" y="49" width="16" height="16">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="180" y="68" width="20" height="20">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('credit-card') {
+          <g transform="rotate(-12 130 72)">
+            <svg viewBox="0 0 70 45" x="81" y="40" width="98" height="64" class="art-blue">
+              <ng-container *ngTemplateOutlet="card" />
+            </svg>
+          </g>
+
+          <svg viewBox="0 0 24 24" x="179" y="88" width="19" height="19">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+        @case ('loan') {
+          <g
+            fill="var(--art-paper)"
+            stroke="var(--art-ink)"
+            stroke-width="1.55"
+            stroke-linejoin="round"
+            stroke-linecap="round"
+          >
+            <path d="m130 31 52 26H78Z" fill="var(--art-pink)" />
+
+            <path d="M87 57h86v49H87Z" />
+
+            <path d="M78 103h104v11H78Z" fill="var(--art-lilac)" />
+
+            <path d="M101 67v27m15-27v27m14-27v27m14-27v27m15-27v27" />
+          </g>
+
+          <svg viewBox="0 0 34 34" x="165" y="92" width="28" height="28">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+        }
+        @case ('achievement') {
+          <svg viewBox="0 0 34 34" x="89" y="31" width="82" height="82">
+            <ng-container *ngTemplateOutlet="coin" />
+          </svg>
+
+          <svg viewBox="0 0 24 24" x="110" y="52" width="40" height="40">
+            <ng-container *ngTemplateOutlet="spark" />
+          </svg>
+        }
+
+        @default {
+          @if (budgetStacks(); as stacks) {
+            <g fill="var(--art-coin)" stroke="var(--art-ink)" stroke-width="1.45">
+              @for (offset of stacks; track offset) {
+                <g [attr.transform]="'translate(' + offset + ' 0)'">
+                  <path d="M103 76h54v27c0 6-12 10-27 10s-27-4-27-10Z" />
+
+                  <path d="M103 85c0 6 12 10 27 10s27-4 27-10m-54 9c0 6 12 10 27 10s27-4 27-10" fill="none" />
+
+                  <ellipse cx="130" cy="76" rx="27" ry="10" />
+
+                  <ellipse cx="130" cy="76" rx="19" ry="5" fill="var(--art-paper)" fill-opacity=".3" />
+                </g>
+              }
+            </g>
+
+            <svg viewBox="0 0 34 34" x="114" y="32" width="32" height="32">
+              <ng-container *ngTemplateOutlet="coin" />
+            </svg>
+
+            <svg viewBox="0 0 24 24" x="155" y="43" width="17" height="17">
+              <ng-container *ngTemplateOutlet="spark" />
+            </svg>
+          } @else {
+            <g stroke="var(--art-ink)" stroke-width="1.45" stroke-linecap="round">
+              @for (offset of horizonPages(); track offset) {
+                <rect
+                  [attr.x]="86 + offset"
+                  [attr.y]="44 - offset"
+                  width="88"
+                  height="66"
+                  rx="7"
+                  fill="var(--art-lilac)"
+                />
+              }
+
+              <rect x="86" y="44" width="88" height="66" rx="7" fill="var(--art-mint)" />
+
+              <path d="M87 63h86m-66-25v13m46-13v13m-47 25h8m11 0h8m11 0h8m-46 12h8m11 0h8" fill="none" />
+            </g>
+
+            <svg viewBox="0 0 34 34" x="151" y="82" width="37" height="37">
+              <ng-container *ngTemplateOutlet="coin" />
+            </svg>
+
+            <svg viewBox="0 0 24 24" x="58" y="51" width="16" height="16">
+              <ng-container *ngTemplateOutlet="spark" />
+            </svg>
           }
-
-          @if (scene !== '6000') {
-            <circle cx="81" cy="53" r="12" fill="#f5d189" />
-          }
-
-          <circle cx="69" cy="60" r="12" fill="#ffe29f" />
-
-          <path d="m66 62 6-5" />
-        } @else {
-          @if (scene === 'horizon-12') {
-            <rect x="17" y="12" width="62" height="47" rx="6" fill="#c7b8e8" />
-          }
-
-          @if (scene !== 'horizon-3') {
-            <rect x="24" y="17" width="62" height="47" rx="6" fill="#b8d7f3" />
-          }
-
-          <rect x="32" y="23" width="62" height="47" rx="6" fill="#c3e9ce" />
-
-          <path d="M33 36h60m-48-18v11m36-11v11M45 46h5m10 0h5M45 56h5m10 0h5" />
-
-          <circle cx="92" cy="59" r="13" fill="#ffe29f" />
-
-          <path d="m87 60 4 4 7-8" />
         }
       }
+    </g>
+
+    @if (kind() === 'achievement') {
+      <g class="confetti"><ng-container *ngTemplateOutlet="confetti" /></g>
     }
   </g>
 </svg>

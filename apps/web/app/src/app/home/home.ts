@@ -1,18 +1,22 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { budgetPeriodContaining, budgetsForPeriod, debtPaymentsForPeriod, listDebts, listGoals } from '@nive/finance';
 
+import { Session } from '../auth/session/session';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { LedgerDay } from '../finance/personal/ledger-day';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { debtPlanFragment, LedgerMoney } from '../finance/personal/ledger-view';
-import { WelcomeEntry } from '../onboarding/welcome-entry';
+import { WelcomeEntry, welcomeEntryIssue } from '../onboarding/welcome-entry';
+import { WelcomeArt } from '../onboarding/welcome/welcome-art/welcome-art';
+import { readCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
 import { NavigationHeading } from '../shared/navigation-heading';
 import { Card, Heading, LinkButton, Text } from '../ui';
 
 @Component({
   selector: 'app-home',
-  imports: [Card, Heading, LedgerMoney, LinkButton, NavigationHeading, RouterLink, Text],
+  imports: [Card, Heading, LedgerMoney, LinkButton, NavigationHeading, RouterLink, Text, WelcomeArt],
   providers: [...vaultWorkspaceProviders, LedgerStore, WelcomeEntry],
   templateUrl: './home.html',
   styleUrl: './home.css',
@@ -22,13 +26,18 @@ export class Home {
   private readonly entry = inject(WelcomeEntry);
   private readonly store = inject(LedgerStore);
   private readonly today = inject(LedgerDay).today;
+  private readonly session = inject(Session);
+  private readonly view = inject(DOCUMENT).defaultView;
 
   private readonly rendered = signal(false);
 
   private initialDetectionStarted = false;
 
+  protected readonly resumeSetup = signal(false);
+
   protected readonly state = this.entry.state;
-  protected readonly showSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
+  protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
+  protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
   protected readonly monthlyBudgets = computed(() => {
     const ledger = this.store.ledger();
     const today = this.today();
@@ -71,5 +80,26 @@ export class Home {
 
     this.initialDetectionStarted = true;
     untracked(() => void this.entry.detect());
+  });
+
+  private readonly routeSetup = effect(() => {
+    const state = this.state();
+    const eligible = this.eligibleForSetup();
+    const owner = this.session.user()?.id;
+
+    if (state === 'checking' || !this.view || !owner || this.router.currentNavigation()) {
+      return;
+    }
+
+    const checkpoint = readCheckpoint(this.view, owner);
+    const eligibleCheckpoint = eligible || state === 'pending-setup' || state === 'locked';
+    const savedCheckpoint =
+      state === 'existing' && ['agent', 'secure', 'import', 'achievement'].includes(checkpoint?.step ?? '');
+
+    this.resumeSetup.set(Boolean(checkpoint) && (eligibleCheckpoint || savedCheckpoint));
+
+    if (eligible && !checkpoint) {
+      untracked(() => void this.router.navigateByUrl('/welcome', { replaceUrl: true }));
+    }
   });
 }
