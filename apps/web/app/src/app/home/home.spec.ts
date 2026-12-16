@@ -1,11 +1,13 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { addAccount, addSavingsGoal, emptyLedger, localCalendarDate, postMovement, type Ledger } from '@nive/finance';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { LedgerStore } from '../finance/personal/ledger-store';
 import { WelcomeEntry } from '../onboarding/welcome-entry';
+import { defaultCheckpoint, writeCheckpoint } from '../onboarding/welcome/welcome-checkpoint';
+import { Session } from '../auth/session/session';
 
 import { Home } from './home';
 
@@ -47,7 +49,12 @@ function setup() {
   const synchronized = signal(false);
   const ledger = signal<Ledger | null>(null);
 
-  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  const owner = crypto.randomUUID();
+
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: Session, useValue: { user: () => ({ id: owner }) } }],
+  });
+
   TestBed.overrideComponent(Home, {
     set: {
       providers: [
@@ -76,13 +83,39 @@ function setup() {
   });
   const fixture = TestBed.createComponent(Home);
   const host = fixture.nativeElement as HTMLElement;
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
-  return { detectPersonal, fixture, host, ledger, loaded, ready, synchronized, target };
+  return { detectPersonal, fixture, host, ledger, loaded, navigate, owner, ready, synchronized, target };
 }
 
-it('offers setup only for a verified empty account and offers unlock for a locked vault', async () => {
-  const { detectPersonal, fixture, host, ledger, loaded, ready, synchronized, target } = setup();
+it.each(['new', 'empty'])('opens Welcome for a verified %s ledger without a checkpoint', async (state) => {
+  const { fixture, host, ledger, loaded, navigate, ready, synchronized, target } = setup();
+
+  if (state === 'empty') {
+    target.set({});
+    ready.set(true);
+    synchronized.set(true);
+    ledger.set(emptyLedger());
+  }
+
+  await fixture.whenStable();
+
+  expect(navigate).not.toHaveBeenCalled();
+
+  loaded.set(true);
+
+  await fixture.whenStable();
+
+  expect(navigate).toHaveBeenCalledExactlyOnceWith('/welcome', { replaceUrl: true });
+  expect(host.querySelector('a[href="/welcome"]')).toBeNull();
+});
+
+it('offers resume with a checkpoint and unlock when a locked vault has no checkpoint', async () => {
+  const { detectPersonal, fixture, host, ledger, loaded, navigate, owner, ready, synchronized, target } = setup();
   const setupLink = () => host.querySelector('a[href="/welcome/agent"]');
+  const checkpoint = defaultCheckpoint(crypto.randomUUID());
+
+  writeCheckpoint(window, owner, checkpoint);
 
   await fixture.whenStable();
 
@@ -93,7 +126,10 @@ it('offers setup only for a verified empty account and offers unlock for a locke
   await fixture.whenStable();
 
   expect(setupLink()?.textContent?.trim()).toBe('Connect my agent');
+  expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).toBe('Continue your setup');
+  expect(navigate).not.toHaveBeenCalled();
 
+  writeCheckpoint(window, owner, null);
   target.set({});
 
   await fixture.whenStable();
@@ -108,12 +144,14 @@ it('offers setup only for a verified empty account and offers unlock for a locke
 
   expect(setupLink()).toBeNull();
 
+  writeCheckpoint(window, owner, checkpoint);
   synchronized.set(true);
 
   await fixture.whenStable();
 
   expect(setupLink()).not.toBeNull();
 
+  writeCheckpoint(window, owner, null);
   ledger.set({
     ...emptyLedger(),
     accounts: [
