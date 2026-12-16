@@ -265,7 +265,7 @@ export class PersonalFinance {
       this.telemetry?.usage('transactions_opened');
     }
 
-    if (!(!this.webSetup() && !this.openedShopping)) {
+    if (this.webSetup() || this.openedShopping) {
       return;
     }
 
