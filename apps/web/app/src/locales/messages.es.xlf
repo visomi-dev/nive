@@ -5022,13 +5022,13 @@
         <source>Activity shared with browser diagnostics consent.</source>
         <target>Actividad compartida con el consentimiento para compartir diagnósticos del navegador.</target>
       </trans-unit>
-      <trans-unit id="observabilityBackendOperations" datatype="html">
-        <source>Backend operations</source>
-        <target>Operaciones del servidor</target>
+      <trans-unit id="observabilitySummary" datatype="html">
+        <source>Operations and flows</source>
+        <target>Operaciones y flujos</target>
       </trans-unit>
-      <trans-unit id="observabilityBackendEmpty" datatype="html">
-        <source>No matching backend operations in this window.</source>
-        <target>No hay operaciones del servidor que coincidan en este intervalo.</target>
+      <trans-unit id="observabilitySummaryEmpty" datatype="html">
+        <source>No matching operations or flows in this window.</source>
+        <target>No hay operaciones ni flujos que coincidan en este intervalo.</target>
       </trans-unit>
       <trans-unit id="observabilityFeatureApi" datatype="html">
         <source>API</source>
@@ -5113,6 +5113,14 @@
       <trans-unit id="observabilityLatencyLegend" datatype="html">
         <source> p50 solid line, p95 dashed line </source>
         <target>Línea continua para p50, línea discontinua para p95</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketGaps" datatype="html">
+        <source> Gaps indicate buckets with no data because the search reached its limit. </source>
+        <target>Los espacios indican intervalos sin datos porque la búsqueda alcanzó su límite.</target>
+      </trans-unit>
+      <trans-unit id="observabilityBucketNoData" datatype="html">
+        <source>No data</source>
+        <target>Sin datos</target>
       </trans-unit>
       <trans-unit id="observabilityBucketValues" datatype="html">
         <source> View chart data by bucket (UTC) </source>

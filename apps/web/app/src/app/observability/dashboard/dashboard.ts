@@ -67,13 +67,21 @@ export class ObservabilityDashboard {
       return [];
     }
 
+    const general = {
+      groups: [
+        ...snapshot.backend.groups,
+        ...snapshot.usage.groups.filter(({ kind }) => kind === 'flow' || kind === 'phase' || kind === 'signal'),
+      ],
+      failures: [...snapshot.backend.failures, ...snapshot.usage.failures].sort((a, b) => b.at - a.at),
+    };
+
     return [
       {
         id: 'observability-summary',
-        title: $localize`:@@observabilityBackendOperations:Backend operations`,
+        title: $localize`:@@observabilitySummary:Operations and flows`,
         failuresTitle: $localize`:@@observabilityFailures:Recent failures`,
-        emptyMessage: $localize`:@@observabilityBackendEmpty:No matching backend operations in this window.`,
-        data: snapshot.backend,
+        emptyMessage: $localize`:@@observabilitySummaryEmpty:No matching operations or flows in this window.`,
+        data: general,
         includes: ({ feature }: TelemetryGroup) => feature !== 'household',
       },
       {
@@ -90,7 +98,7 @@ export class ObservabilityDashboard {
         failuresTitle: $localize`:@@observabilityProductFailures:Recent Nive browser flow failures`,
         emptyMessage: $localize`:@@observabilityProductEmpty:No Nive browser flows in the returned traces.`,
         data: snapshot.usage,
-        includes: ({ kind }: TelemetryGroup) => kind !== 'usage' && kind !== 'agent',
+        includes: ({ kind }: TelemetryGroup) => kind === 'product_flow',
       },
       {
         id: 'observability-agent',

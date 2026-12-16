@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { aggregateTraces } from './jaeger-traces';
+import { aggregateTraces, limitedSearchStart } from './jaeger-traces';
 
 const traceId = 'a'.repeat(32);
 const privateMarker = 'SYNTHETIC_PRIVATE_ATTRIBUTE';
@@ -73,8 +73,38 @@ describe('Jaeger v3 trace aggregation', () => {
     const [series] = result.backend.series;
 
     expect(series.buckets).toHaveLength(12);
-    expect(series.buckets[0]).toMatchObject({ at: 1_000, count: 2, p50: 1, p95: 2, failureRate: 0 });
-    expect(series.buckets.at(-1)).toMatchObject({ count: 0, p50: null, p95: null });
+    expect(series.buckets[0]).toMatchObject({ at: 1_000, metrics: { count: 2, p50: 1, p95: 2, failureRate: 0 } });
+    expect(series.buckets.at(-1)).toMatchObject({ metrics: { count: 0, p50: null, p95: null } });
+  });
+
+  it('marks older and incomplete buckets without masking later zero counts', () => {
+    const attributes = [attribute('operation', operation), attribute('outcome', 'success')];
+    const traces = [
+      envelope([span(1, 'http.request', 1, attributes)], 'web-api'),
+      envelope([
+        span(9, 'http.request', 1, attributes),
+        span(4, 'http.request', 1, attributes),
+        span(2, 'frontend.flow', 1, []),
+      ]),
+    ];
+    const window = { start: 1_000, end: 25_000 };
+    const httpCompleteFrom = limitedSearchStart(traces, {
+      service: 'web-gateway',
+      operation: 'http.request',
+      ...window,
+      limit: 1,
+    });
+    const result = aggregateTraces(traces, featureForOperation, { ...window, coverage: { http: httpCompleteFrom } });
+    const [series] = result.backend.series;
+
+    expect(httpCompleteFrom).toBe(4_000);
+    expect(series.buckets.slice(0, 2)).toEqual([
+      { at: 1_000, metrics: null },
+      { at: 3_000, metrics: null },
+    ]);
+    expect(series.buckets[2]).toMatchObject({ at: 5_000, metrics: { count: 0 } });
+    expect(series.buckets[4]).toMatchObject({ at: 9_000, metrics: { count: 1 } });
+    expect(result.backend.groups).toMatchObject([{ name: operation, count: 2 }]);
   });
 
   it('filters features and operations, keeping the operation choices and consented activity independently', () => {

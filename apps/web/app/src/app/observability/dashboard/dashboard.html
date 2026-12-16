@@ -87,15 +87,15 @@
         Access to observability is restricted to administrators.
       </div>
     } @else if (result.state === 'ready') {
-      @if (result.limited) {
-        <div appUI="alert" tone="warning" role="status" i18n="@@observabilityLimited">
-          The query reached its search limit. The measurements may cover only part of the window.
-        </div>
-      }
-
-      @if (result.backend.series.length) {
+      @if (result.backend.series.length || result.limited) {
         <section class="min-w-0 space-y-4" aria-labelledby="observability-charts">
           <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
+
+          @if (result.limited) {
+            <div appUI="alert" tone="warning" role="status" i18n="@@observabilityLimited">
+              The query reached its search limit. The measurements may cover only part of the window.
+            </div>
+          }
 
           @for (series of result.backend.series; track series.feature) {
             <app-observability-feature-charts [series]="series" [label]="featureLabels[series.feature]" />

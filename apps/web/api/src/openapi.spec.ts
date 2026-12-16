@@ -84,6 +84,9 @@ describe('authentication contracts and injectable HTTP controllers', () => {
         responses: { 403: expect.any(Object) },
       });
     }
+    expect(standalone.body.paths!['/admin/observability'].get).toMatchObject({
+      description: expect.stringContaining('An operation filter infers its feature'),
+    });
     for (const contract of authContracts) {
       const path = contract.path.replaceAll(':id', '{id}');
       const operation = standalone.body.paths![path][contract.method]!;

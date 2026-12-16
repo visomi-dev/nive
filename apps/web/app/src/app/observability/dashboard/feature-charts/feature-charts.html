@@ -4,6 +4,12 @@
   @let start = buckets[0].at / 1000 | date: 'MMM d, HH:mm' : 'UTC';
   @let end = buckets[buckets.length - 1].at / 1000 | date: 'MMM d, HH:mm' : 'UTC';
 
+  @if (hasGaps()) {
+    <p appUI tone="muted" [id]="id() + '-gaps'" i18n="@@observabilityBucketGaps">
+      Gaps indicate buckets with no data because the search reached its limit.
+    </p>
+  }
+
   <div class="grid gap-4 xl:grid-cols-3">
     <figure class="min-w-0 space-y-2">
       <figcaption appUI="text" [id]="id() + '-volume'" i18n="@@observabilityVolume">Volume</figcaption>
@@ -12,7 +18,7 @@
         [values]="counts()"
         [scale]="{ max: maxCount(), label: maxCount() | number }"
         [labelled-by]="id() + ' ' + id() + '-volume'"
-        [described-by]="id() + '-table-label'"
+        [described-by]="description()"
         [start-label]="start"
         [end-label]="end"
       />
@@ -25,7 +31,7 @@
         [values]="rates()"
         [scale]="{ max: 1, label: 1 | percent }"
         [labelled-by]="id() + ' ' + id() + '-rate'"
-        [described-by]="id() + '-table-label'"
+        [described-by]="description()"
         [start-label]="start"
         [end-label]="end"
       />
@@ -39,7 +45,7 @@
         [comparison]="p95()"
         [scale]="{ max: maxLatency(), label: maxLatency() | number: '1.0-1' }"
         [labelled-by]="id() + ' ' + id() + '-latency'"
-        [described-by]="id() + '-legend ' + id() + '-table-label'"
+        [described-by]="id() + '-legend ' + description()"
         [start-label]="start"
         [end-label]="end"
       />
@@ -77,30 +83,34 @@
           <tr role="row">
             <th role="rowheader" scope="row">{{ bucket.at / 1000 | date: 'medium' : 'UTC' }}</th>
 
-            <td role="cell">
-              <span data-slot="label" aria-hidden="true" i18n="@@observabilityCount">Count</span>
-              {{ bucket.count | number }}
-            </td>
+            @if (bucket.metrics; as metrics) {
+              <td role="cell">
+                <span data-slot="label" aria-hidden="true" i18n="@@observabilityCount">Count</span>
+                {{ metrics.count | number }}
+              </td>
 
-            <td role="cell">
-              <span data-slot="label" aria-hidden="true" i18n="@@observabilityErrors">Failures</span>
-              {{ bucket.failed | number }}
-            </td>
+              <td role="cell">
+                <span data-slot="label" aria-hidden="true" i18n="@@observabilityErrors">Failures</span>
+                {{ metrics.failed | number }}
+              </td>
 
-            <td role="cell">
-              <span data-slot="label" aria-hidden="true" i18n="@@observabilityFailureRate">Failure rate</span>
-              {{ bucket.count ? (bucket.failureRate | percent: '1.0-1') : '—' }}
-            </td>
+              <td role="cell">
+                <span data-slot="label" aria-hidden="true" i18n="@@observabilityFailureRate">Failure rate</span>
+                {{ metrics.count ? (metrics.failureRate | percent: '1.0-1') : '—' }}
+              </td>
 
-            <td role="cell">
-              <span data-slot="label" aria-hidden="true" i18n="@@observabilityP50">p50 (ms)</span>
-              {{ bucket.p50 === null ? '—' : (bucket.p50 | number: '1.0-1') }}
-            </td>
+              <td role="cell">
+                <span data-slot="label" aria-hidden="true" i18n="@@observabilityP50">p50 (ms)</span>
+                {{ metrics.p50 === null ? '—' : (metrics.p50 | number: '1.0-1') }}
+              </td>
 
-            <td role="cell">
-              <span data-slot="label" aria-hidden="true" i18n="@@observabilityP95">p95 (ms)</span>
-              {{ bucket.p95 === null ? '—' : (bucket.p95 | number: '1.0-1') }}
-            </td>
+              <td role="cell">
+                <span data-slot="label" aria-hidden="true" i18n="@@observabilityP95">p95 (ms)</span>
+                {{ metrics.p95 === null ? '—' : (metrics.p95 | number: '1.0-1') }}
+              </td>
+            } @else {
+              <td role="cell" colspan="5" i18n="@@observabilityBucketNoData">No data</td>
+            }
           </tr>
         }
       </tbody>

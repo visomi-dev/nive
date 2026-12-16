@@ -28,7 +28,7 @@ describe('owner observability dashboard', () => {
 
   const auth = authenticationFixture();
   const requests: { url: URL; authorization?: string }[] = [];
-  let mode: 'data' | 'empty' | 'error' | 'partial' | 'oversize' = 'data';
+  let mode: 'data' | 'empty' | 'error' | 'partial' | 'oversize' | 'limited' = 'data';
   let jaeger: Server;
   let api: Server;
   let origin: string;
@@ -53,7 +53,27 @@ describe('owner observability dashboard', () => {
         return;
       }
 
-      const envelope = JSON.stringify(syntheticJaegerTrace(operation));
+      const trace = syntheticJaegerTrace(operation);
+
+      if (mode === 'limited' && operation === 'http.request') {
+        const [scope] = trace.result.resourceSpans[0].scopeSpans;
+        const [sample] = scope.spans;
+        const newest = Date.parse(url.searchParams.get('query.startTimeMax')!) - 1_000;
+        const oldest = newest - 3 * 3_600_000;
+
+        scope.spans = Array.from({ length: 100 }, (_, index) => {
+          const at = index === 0 ? oldest : newest;
+
+          return {
+            ...sample,
+            traceId: (index + 1).toString(16).padStart(32, '0'),
+            startTimeUnixNano: `${at}000000`,
+            endTimeUnixNano: `${at + 20}000000`,
+          };
+        });
+      }
+
+      const envelope = JSON.stringify(trace);
 
       if (mode === 'oversize') {
         response.end(' '.repeat(2 * 1024 * 1024 + 1));
@@ -121,7 +141,7 @@ describe('owner observability dashboard', () => {
       'window=100h',
       'feature=private',
       'feature=auth&operation=observability.example',
-      'operation=observability.example',
+      'operation=synthetic.unknown',
     ]) {
       const invalid = await fetch(`${origin}${path}?${query}`, { headers });
 
@@ -149,19 +169,16 @@ describe('owner observability dashboard', () => {
         series: [
           {
             feature: 'observability',
-            buckets: expect.arrayContaining([
+            buckets: [
+              ...Array.from({ length: 11 }, () => ({
+                at: expect.any(Number),
+                metrics: { count: 0, failed: 0, cancelled: 0, failureRate: 0, p50: null, p95: null },
+              })),
               {
                 at: expect.any(Number),
-                ...{
-                  count: 2,
-                  failed: 1,
-                  cancelled: 0,
-                  failureRate: 0.5,
-                  p50: 20,
-                  p95: 100,
-                },
+                metrics: { count: 2, failed: 1, cancelled: 0, failureRate: 0.5, p50: 20, p95: 100 },
               },
-            ]),
+            ],
           },
         ],
         failures: [
@@ -183,14 +200,22 @@ describe('owner observability dashboard', () => {
         ],
       },
     });
-    expect(requests).toHaveLength(traceOperations.length);
+    const perQuery = traceOperations.length + 1;
+
+    expect(requests).toHaveLength(perQuery);
+    expect(requests.filter(({ url }) => url.searchParams.get('query.serviceName') === 'realtime')).toHaveLength(1);
 
     for (const request of requests) {
       expect(request.authorization).toBe(authorization);
       expect(request.url.pathname).toBe('/api/v3/traces');
       const params = request.url.searchParams;
 
-      expect(params.get('query.serviceName')).toBe('web-gateway');
+      if (params.get('query.serviceName') === 'realtime') {
+        expect(params.get('query.operationName')).toBe('realtime.operation');
+      } else {
+        expect(params.get('query.serviceName')).toBe('web-gateway');
+      }
+
       expect(params.get('query.searchDepth')).toBe('100');
       expect(params.get('query.rawTraces')).toBe('true');
       expect(Date.parse(params.get('query.startTimeMax')!) - Date.parse(params.get('query.startTimeMin')!)).toBe(
@@ -198,7 +223,7 @@ describe('owner observability dashboard', () => {
       );
     }
 
-    const filtered = await fetch(`${origin}${path}?window=1h&feature=observability&operation=observability.example`, {
+    const filtered = await fetch(`${origin}${path}?window=1h&operation=observability.example`, {
       headers,
     });
 
@@ -215,6 +240,37 @@ describe('owner observability dashboard', () => {
       Date.parse(searchParams.get('query.startTimeMax')!) - Date.parse(searchParams.get('query.startTimeMin')!),
     ).toBe(3_600_000);
 
+    const matching = await fetch(`${origin}${path}?window=1h&feature=observability&operation=observability.example`, {
+      headers,
+    });
+
+    expect(matching.status).toBe(200);
+
+    mode = 'limited';
+    const limited = await fetch(`${origin}${path}?window=6h`, { headers });
+    const limitedSnapshot: unknown = await limited.json();
+
+    expect(limited.status).toBe(200);
+    expect(limitedSnapshot).toMatchObject({
+      state: 'ready',
+      limited: true,
+      backend: {
+        groups: [{ name: 'observability.example', count: 100 }],
+        series: [
+          {
+            feature: 'observability',
+            buckets: [
+              ...Array.from({ length: 6 }, () => ({ metrics: null })),
+              ...Array.from({ length: 5 }, () => ({ metrics: { count: 0 } })),
+              { metrics: { count: 99 } },
+            ],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(limitedSnapshot)).not.toContain(syntheticTraceMarker);
+    mode = 'data';
+
     const example = await fetch(`${origin}${path}/example`, { headers });
 
     expect(example.status).toBe(204);
@@ -224,7 +280,7 @@ describe('owner observability dashboard', () => {
     const revoked = await fetch(`${origin}${path}`, { headers });
 
     expect(revoked.status).toBe(403);
-    expect(requests).toHaveLength(traceOperations.length * 2);
+    expect(requests).toHaveLength(perQuery * 4);
 
     const regular = await browser.call('GET', '/session');
 

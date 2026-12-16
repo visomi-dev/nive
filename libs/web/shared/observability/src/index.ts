@@ -44,6 +44,8 @@ export {
 export {
   aggregateTraces,
   gatewaySpans,
+  limitedSearchStart,
+  realtimeTraceService,
   telemetryKinds,
   telemetryWindowHours,
   telemetryWindows,

@@ -16,6 +16,8 @@ import type { TelemetryFeature } from './features';
 import { runtimeActivityFeature, runtimeActivitySchema } from './runtime-activity';
 
 export const traceService = 'web-gateway';
+export const realtimeTraceService = 'realtime';
+type TraceService = typeof traceService | typeof realtimeTraceService;
 export const traceOperations = [
   'http.request',
   'realtime.operation',
@@ -64,7 +66,7 @@ export type TelemetryGroup = TelemetryMetrics & {
 };
 export type TelemetrySeries = {
   feature: TelemetryFeature;
-  buckets: (TelemetryMetrics & { at: number })[];
+  buckets: { at: number; metrics: TelemetryMetrics | null }[];
 };
 type TelemetrySection = { groups: TelemetryGroup[]; failures: TelemetryFailure[] };
 type TelemetrySummary = {
@@ -79,6 +81,7 @@ type Event = Pick<TelemetryGroup, 'feature' | 'kind' | 'name'> & {
   durationMs?: number;
 };
 type Counts = Pick<TelemetryMetrics, 'count' | 'failed' | 'cancelled'> & { durations: number[] };
+type ChartCoverage = { http?: number; realtime?: number };
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -104,18 +107,64 @@ function attribute(attributes: unknown, name: string): string | number | undefin
 }
 
 /** Jaeger v3 emits OTLP envelopes. Only the selected resource contributes spans. */
-export function* gatewaySpans(envelopes: readonly unknown[]) {
+function* serviceSpans(envelopes: readonly unknown[], service: TraceService) {
   for (const envelope of envelopes) {
     for (const item of items(record(record(envelope)['result'])['resourceSpans'])) {
       const resource = record(item);
 
-      if (attribute(record(resource['resource'])['attributes'], 'service.name') !== traceService) {
+      if (attribute(record(resource['resource'])['attributes'], 'service.name') !== service) {
         continue;
       }
 
       yield* items(resource['scopeSpans']).flatMap((scope) => items(record(scope)['spans']).map(record));
     }
   }
+}
+
+export function gatewaySpans(envelopes: readonly unknown[]) {
+  return serviceSpans(envelopes, traceService);
+}
+
+function* dashboardSpans(gateway: readonly unknown[], realtime: readonly unknown[]) {
+  yield* gatewaySpans(gateway);
+
+  for (const span of serviceSpans(realtime, realtimeTraceService)) {
+    if (span['name'] === 'realtime.operation') {
+      yield span;
+    }
+  }
+}
+
+/** A capped search cannot establish coverage before the oldest matching span in the returned window. */
+export function limitedSearchStart(
+  envelopes: readonly unknown[],
+  {
+    service,
+    operation,
+    start,
+    end,
+    limit,
+  }: { service: TraceService; operation: string; start: number; end: number; limit: number },
+): number | undefined {
+  const traceIds = new Set<string>();
+  let oldest = Infinity;
+
+  for (const span of serviceSpans(envelopes, service)) {
+    const traceId = span['traceId'];
+
+    if (span['name'] !== operation || !matches(traceId, traceIdPattern)) {
+      continue;
+    }
+
+    traceIds.add(traceId);
+    const identity = spanIdentity(span);
+
+    if (identity && identity.at >= start && identity.at <= end) {
+      oldest = Math.min(oldest, identity.at);
+    }
+  }
+
+  return traceIds.size >= limit ? oldest : undefined;
 }
 
 function matches(value: unknown, pattern: RegExp): value is string {
@@ -192,7 +241,21 @@ function collectSection() {
 export function aggregateTraces(
   traces: readonly unknown[],
   featureForOperation: (value: unknown) => TelemetryFeature | undefined,
-  { start, end, feature, operation }: { start: number; end: number; feature?: TelemetryFeature; operation?: string },
+  {
+    start,
+    end,
+    feature,
+    operation,
+    realtime = [],
+    coverage,
+  }: {
+    start: number;
+    end: number;
+    feature?: TelemetryFeature;
+    operation?: string;
+    realtime?: readonly unknown[];
+    coverage?: ChartCoverage;
+  },
 ): TelemetrySummary {
   const backend = collectSection();
   const usage = collectSection();
@@ -201,7 +264,7 @@ export function aggregateTraces(
   const seen = new Set<string>();
   const width = Math.max(1, Math.ceil((end - start) / bucketCount));
 
-  for (const span of gatewaySpans(traces)) {
+  for (const span of dashboardSpans(traces, realtime)) {
     const identity = spanIdentity(span);
 
     if (!identity || identity.at < start || identity.at > end || seen.has(identity.id)) {
@@ -238,15 +301,32 @@ export function aggregateTraces(
     backend: {
       ...backend.summary(),
       operations: [...operations].sort(),
-      series: [...series.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([name, buckets]) => ({
-          feature: name,
-          buckets: buckets.map((counts, index) => ({ at: start + index * width, ...metrics(counts) })),
-        })),
+      series: chartSeries(series, start, width, coverage),
     },
     usage: usage.summary(),
   };
+}
+
+function chartSeries(
+  series: ReadonlyMap<TelemetryFeature, Counts[]>,
+  start: number,
+  width: number,
+  coverage?: ChartCoverage,
+): TelemetrySeries[] {
+  return [...series.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([feature, buckets]) => {
+      const completeFrom = feature === 'realtime' ? coverage?.realtime : coverage?.http;
+
+      return {
+        feature,
+        buckets: buckets.map((counts, index) => {
+          const at = start + index * width;
+
+          return { at, metrics: at < (completeFrom ?? start) ? null : metrics(counts) };
+        }),
+      };
+    });
 }
 
 function httpDuration(startTime: string, endTime: unknown): number | undefined {
@@ -300,7 +380,7 @@ function classifyBackend(
     typeof operation === 'string' &&
     feature &&
     (recordedFeature === undefined || recordedFeature === feature) &&
-    (name !== 'realtime.operation' || feature === 'realtime') &&
+    (name === 'realtime.operation') === (feature === 'realtime') &&
     includesValue(httpOutcomes, outcome) &&
     durationMs !== undefined
   ) {

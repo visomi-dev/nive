@@ -8,20 +8,28 @@ vault phase, and session loss classifications as the
 
 The dashboard defaults to 24 hours and offers 1, 6, 24, and 48-hour windows.
 Select a feature to narrow the results, then select one of its returned backend
-operations if needed. The operation filter leaves consented activity for the
-selected feature visible. Each feature's backend charts use 12 UTC buckets
+operations if needed. An API request with an operation infers its feature when
+the feature is omitted. When both filters are supplied, their features must
+match. Consented activity for the selected feature stays visible. Each feature's backend charts use 12 UTC buckets
 and show volume, failure rate, and nearest-rank p50 and p95 latency in
 milliseconds. Expand **View chart data by bucket (UTC)** for the underlying
-numbers. A bucket without requests has zero count and no failure-rate or
-latency point. Rejected and errored spans count as failures. Cancellations have
+numbers. A fully covered bucket without requests has zero count and omits the
+failure-rate and latency points. Rejected and errored spans count as failures. Cancellations have
 a separate count and remain in the denominator.
 
-Jaeger searches for up to 100 traces per span name. The dashboard flags
-windows that reach that depth. Filters apply to the returned sample. The
+Jaeger searches for up to 100 traces per service and span name. The dashboard
+shows a warning next to the charts when a search reaches that depth. Affected
+chart buckets that start before the oldest returned span have null metrics.
+The charts show these buckets as gaps and the table reads **No data**. This
+includes a partially covered bucket containing the oldest span. The Realtime
+chart requires coverage from both its gateway and standalone searches.
+Filters and summary rows apply to the returned sample. The
 command-line report can split full windows into smaller searches for a more
 complete count. Recent failures show UTC time, a controlled outcome, and the
 activity name. Household operations and runtime/MCP activity each retain a
-separate allowance of up to 20 recent failures. Find individual traces by
+separate allowance of up to 20 recent failures. The **Operations and flows**
+section includes the general browser flows, vault phases, and session loss.
+**Nive browser flows** lists product-flow phases only. Find individual traces by
 activity and time through the [private Jaeger access path](deployment.md#auth-and-vault-health-report).
 
 An unset query configuration shows **disabled**. A successful search with no
@@ -94,7 +102,8 @@ environment of any standalone API executable that serves the dashboard.
 Keep port 16686 on the private network. The separate authenticated
 [OTLP ingestion configuration](deployment.md#collector-configuration) controls
 what gets stored. The API uses Jaeger's v3 HTTP `GET /api/v3/traces`, with a fixed
-set of span-name searches scoped to `web-gateway`. Searches share a five-second
+set of span-name searches for `web-gateway` and a `realtime.operation` search
+for the standalone `realtime` service. Searches share a five-second
 deadline and the API reads at most 2 MiB per upstream response. These settings
 and the upstream address are server-only. [Jaeger 2.22 query API](https://jaegertracing.netlify.app/docs/2.22/architecture/apis/)
 

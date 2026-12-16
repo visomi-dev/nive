@@ -5,7 +5,8 @@ import { featureForOperation } from '@visomi-stack/web-backend-shared';
 
 import {
   aggregateTraces,
-  gatewaySpans,
+  limitedSearchStart,
+  realtimeTraceService,
   traceOperations,
   traceService,
   telemetryWindowHours,
@@ -75,22 +76,34 @@ export function createObservabilityQuery(environment: NodeJS.ProcessEnv) {
 
     try {
       const signal = AbortSignal.any([deadline.signal, AbortSignal.timeout(timeoutMs)]);
-      const results = await Promise.all(
-        traceOperations.map((operation) => fetchWindow(connection, operation, start, end, signal)),
-      );
+      const [gateway, realtime] = await Promise.all([
+        Promise.all(
+          traceOperations.map((operation) =>
+            fetchWindow(connection, { service: traceService, operation }, start, end, signal),
+          ),
+        ),
+        fetchWindow(connection, { service: realtimeTraceService, operation: 'realtime.operation' }, start, end, signal),
+      ]);
+      const startMicros = start * 1000;
+      const [http, embeddedRealtime] = gateway;
       const { backend, usage } = aggregateTraces(
-        results.flatMap(({ traces }) => traces),
+        gateway.flatMap(({ traces }) => traces),
         featureForOperation,
         {
           ...selection,
-          start: start * 1000,
+          start: startMicros,
           end: end * 1000,
+          realtime: realtime.traces,
+          coverage: {
+            http: http.limitedFrom,
+            realtime: Math.max(embeddedRealtime.limitedFrom ?? startMicros, realtime.limitedFrom ?? startMicros),
+          },
         },
       );
 
       return {
         state: 'ready',
-        limited: results.some(({ limited }) => limited),
+        limited: [...gateway, realtime].some(({ limitedFrom }) => limitedFrom !== undefined),
         backend: { ...backend, failures: recentFailures(backend.failures, ['household']) },
         usage: { ...usage, failures: recentFailures(usage.failures, ['runtime', 'mcp']) },
       };
@@ -118,7 +131,7 @@ function recentFailures(failures: readonly TelemetryFailure[], dedicated: readon
 
 async function fetchWindow(
   { endpoint, headers }: { endpoint: URL; headers: Headers },
-  operation: string,
+  { service, operation }: { service: typeof traceService | typeof realtimeTraceService; operation: string },
   start: number,
   end: number,
   signal: AbortSignal,
@@ -126,7 +139,7 @@ async function fetchWindow(
   const url = new URL(endpoint);
 
   url.search = new URLSearchParams({
-    'query.serviceName': traceService,
+    'query.serviceName': service,
     'query.operationName': operation,
     'query.startTimeMin': new Date(start).toISOString(),
     'query.startTimeMax': new Date(end).toISOString(),
@@ -143,7 +156,7 @@ async function fetchWindow(
     .map((line) => JSON.parse(line));
 
   if (response.status === 404 && lines.length === 1 && notFound.safeParse(lines[0]).success) {
-    return { traces: [], limited: false };
+    return { traces: [], limitedFrom: undefined };
   }
 
   if (!response.ok || !lines.length) {
@@ -152,9 +165,15 @@ async function fetchWindow(
 
   // A streaming error can follow otherwise valid envelopes. Reject partial responses.
   const traces = lines.map((line) => envelope.parse(line));
-  const traceIds = new Set([...gatewaySpans(traces)].map((span) => span['traceId']));
+  const limitedFrom = limitedSearchStart(traces, {
+    service,
+    operation,
+    start: start * 1000,
+    end: end * 1000,
+    limit: searchDepth,
+  });
 
-  return { traces, limited: traceIds.size >= searchDepth };
+  return { traces, limitedFrom };
 }
 
 async function readBoundedBody(response: Response): Promise<string> {

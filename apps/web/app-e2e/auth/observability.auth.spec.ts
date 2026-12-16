@@ -40,11 +40,15 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(operation.getByRole('cell', { name: '100', exact: true })).toBeVisible();
 
-  await expect(page.getByRole('row', { name: /telemetry_example/ })).toBeVisible();
+  const general = page.getByRole('region', { name: 'Operations and flows', exact: true });
+
+  await expect(general.getByRole('row', { name: /telemetry_example/ })).toBeVisible();
 
   const failures = page.getByRole('region', { name: 'Recent failures' });
 
   await expect(failures).toContainText('observability.example');
+
+  await expect(failures).toContainText('telemetry_example');
 
   await expect(failures).not.toContainText(syntheticFailureTraceId);
 
@@ -73,6 +77,8 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   const goal = product.getByRole('row', { name: /onboarding\.goal/ });
 
   await expect(goal.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(product.getByRole('row', { name: /telemetry_example/ })).toHaveCount(0);
 
   await expect(goal.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
 
@@ -175,7 +181,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page.locator('app-root')).toHaveClass(/\bdark\b/);
 
-  await expect(page.getByRole('table', { name: 'Operaciones del servidor' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Operaciones y flujos' })).toBeVisible();
 
   const householdTable = page.getByRole('table', { name: 'Operaciones del hogar' });
 

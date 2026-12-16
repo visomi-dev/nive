@@ -51,14 +51,20 @@ const snapshotContract = defineRoute({
   path: '/',
   operationId: 'observability_snapshot',
   summary: 'Read bounded backend and browser telemetry from Jaeger',
-  description: 'Requires a full verified session with the admin role.',
+  description:
+    'Requires a full verified session with the admin role. An operation filter infers its feature unless a matching feature is supplied.',
   tags: ['observability'],
   security: cookieSecurity,
   request: z.object({
     query: z.strictObject({
       window: z.enum(telemetryWindows).default('24h'),
-      feature: featureSchema.optional(),
-      operation: z.string().max(128).refine(isHttpOperation).optional(),
+      feature: featureSchema.describe('Defaults to the feature of the selected operation, if provided.').optional(),
+      operation: z
+        .string()
+        .max(128)
+        .refine(isHttpOperation)
+        .describe('A reviewed backend operation. If feature is also supplied, it must match the operation.')
+        .optional(),
     }),
   }),
   responses: {
@@ -75,7 +81,19 @@ const snapshotContract = defineRoute({
               limited: z.boolean(),
               backend: section.extend({
                 operations: z.array(z.string()),
-                series: z.array(z.object({ feature: featureSchema, buckets: z.array(metrics.extend({ at })) })),
+                series: z.array(
+                  z.object({
+                    feature: featureSchema,
+                    buckets: z.array(
+                      z.object({
+                        at,
+                        metrics: metrics
+                          .nullable()
+                          .describe('Null when the bucket starts before complete search coverage.'),
+                      }),
+                    ),
+                  }),
+                ),
               }),
               usage: section,
             }),
@@ -126,11 +144,13 @@ export function createObservabilityRouter(auth: AuthRuntime, environment: NodeJS
     {
       contract: snapshotContract,
       handler: async (_request, response, { query: selection }) => {
-        if (selection.operation && featureForOperation(selection.operation) !== selection.feature) {
+        const operationFeature = featureForOperation(selection.operation);
+
+        if (selection.operation && selection.feature && selection.feature !== operationFeature) {
           throw new HttpError(400, 'request_invalid');
         }
 
-        const result = await query(selection);
+        const result = await query({ ...selection, feature: selection.feature ?? operationFeature });
 
         response.status(result.state === 'query_error' ? 502 : 200).json(result);
       },
