@@ -106,6 +106,18 @@ describe('shared authentication mail', () => {
       await mail.notice('synthetic@example.test', notice);
     }
     expect(send).toHaveBeenCalledTimes(purposes.length + notices.length);
+
+    for (const [{ html, text }] of send.mock.calls.slice(0, purposes.length)) {
+      expect(html).toContain('class="verification-code"');
+      expect(html).toContain('background-color:#176448');
+      expect(html).toContain('letter-spacing:6px');
+      expect(html).toContain('@media (prefers-color-scheme: dark)');
+      expect(html).toContain('This code expires in 10 minutes. Ignore this email if you didn’t request it.');
+      expect(text).toContain(
+        '\n\n123456\n\nThis code expires in 10 minutes. Ignore this email if you didn’t request it.',
+      );
+    }
+
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'synthetic@example.test',
