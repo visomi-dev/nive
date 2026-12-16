@@ -11,7 +11,7 @@ const mobile = { width: 390, height: 844 };
 
 const surfaces = [
   { name: 'website', path: (locale: string) => `/${locale}/` },
-  { name: 'app', path: (locale: string) => `/app/${locale}/home`, prepare: signup },
+  { name: 'app', path: (locale: string) => `/app/${locale}/welcome`, prepare: signup },
   { name: 'sign-in', path: (locale: string) => `/app/${locale}/auth/sign-in/password` },
 ];
 
@@ -164,7 +164,9 @@ test('closes workspace rejection feedback with the keyboard and keeps the choice
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
-  await page.goto('/app/es/home');
+  await page.goto('/app/es/welcome');
+
+  await expect(page.getByRole('heading', { name: '¿Qué quieres lograr?', exact: true })).toBeFocused();
 
   const copy = browserPrivacyCopy.es;
   const main = page.getByRole('main');

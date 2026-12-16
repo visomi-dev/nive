@@ -85,7 +85,7 @@ test(
 
     await signup(page);
 
-    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
     await setupPersonalVault(page, 'pin');
 

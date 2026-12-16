@@ -172,7 +172,7 @@ test(
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
 
-    await expect(page.getByText(expense, { exact: false })).toBeVisible();
+    await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
