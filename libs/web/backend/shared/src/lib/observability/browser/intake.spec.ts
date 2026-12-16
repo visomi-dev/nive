@@ -30,6 +30,7 @@ afterEach(async () => {
     await close();
   }
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 async function fixture(useClock = true, includeApp = false) {
@@ -505,4 +506,27 @@ it('accepts only the activity allowlist and creates independent spans', async ()
   ]);
   expect(spans.every((span) => !span.parentSpanContext && !span.events.length && !span.links.length)).toBe(true);
   expect(f.lines.join('')).not.toContain(marker);
+});
+
+it('isolates the test-only budget by synthetic scope and keeps invalid scopes in the shared budget', async () => {
+  vi.stubEnv('NODE_ENV', 'test');
+  vi.stubEnv('E2E_TELEMETRY_ISOLATION', 'true');
+  const f = await fixture();
+  const opened = { kind: 'usage', event: 'site_opened' };
+
+  for (let index = 0; index < 120; index++) {
+    const response = await f.send(opened, { 'x-e2e-telemetry-scope': 'invalid' }, '/activity');
+
+    expect(response.status).toBe(202);
+  }
+
+  const shared = await f.send(opened, {}, '/activity');
+  const isolated = await f.send(
+    opened,
+    { 'x-e2e-telemetry-scope': '11111111-1111-4111-8111-111111111111' },
+    '/activity',
+  );
+
+  expect(shared.status).toBe(429);
+  expect(isolated.status).toBe(202);
 });

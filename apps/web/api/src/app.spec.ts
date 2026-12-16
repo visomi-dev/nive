@@ -210,15 +210,15 @@ it('sets reviewed operations for matched methods and templates before authentica
   const unmatched = await dispatch(app, '/auth/session', undefined, 'POST');
 
   expect(unmatched.status).toBe(401);
-  expect(setHttpOperation).toHaveBeenCalledTimes(4);
+  expect(setHttpOperation).toHaveBeenLastCalledWith(expect.anything(), 'api.unmatched');
 });
 
-it('leaves contracts with no reviewed label unclassified', async () => {
+it('uses the unmatched label when a contract has no reviewed operation', async () => {
   vi.mocked(httpOperationFor).mockReturnValueOnce(undefined);
   const app = createApp({ observability: {} as Observability });
 
-  const result = await dispatch(app, '/auth/password/sign-up', undefined, 'POST');
+  const result = await dispatch(app, '/');
 
-  expect(result.status).toBe(503);
-  expect(setHttpOperation).not.toHaveBeenCalled();
+  expect(result.status).toBe(200);
+  expect(setHttpOperation).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'api.unmatched');
 });

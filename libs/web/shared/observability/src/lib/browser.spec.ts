@@ -4,6 +4,7 @@ import type { BrowserConsent } from './consent';
 import { browserLocation, createBrowserReporter } from './browser';
 import { browserErrorKind, browserScreen } from './error-description';
 
+const noop = () => undefined;
 const marker = 'SYNTHETIC_PRIVATE_BROWSER_DATA_71d3';
 const id = 'a'.repeat(64);
 const assets = [{ path: '/_astro/synthetic.js', id }];

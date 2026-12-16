@@ -356,7 +356,8 @@ it.each([
 
   await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
 
-  expect(sendActivity).not.toHaveBeenCalled();
+  // The new public page can report an opening under consent. Offline custody emits no activity.
+  expect(sendActivity).toHaveBeenCalledExactlyOnceWith({ kind: 'usage', event: 'auth_opened' });
 });
 
 it('drops offline custody on a broadcast session change, even before revalidation', async () => {
