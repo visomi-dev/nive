@@ -1,4 +1,4 @@
-# Nive personal runtime guide
+# Nive runtime guide
 
 The Nive runtime can create a personal vault, become its first signed member device, and load
 the initial ledger. It can also join a vault created in the browser. Both devices read the same
@@ -9,9 +9,9 @@ the initial ledger. It can also join a vault created in the browser. Both device
 Follow the [locked installation](../README.md#install) before building.
 
 ```sh
-pnpm nx build personal-runtime
+pnpm nx build cli-runtime
 nive_root="$PWD"
-nive() { node "$nive_root/dist/apps/personal-runtime/cli.mjs" "$@"; }
+nive() { node "$nive_root/dist/apps/cli/runtime/cli.mjs" "$@"; }
 export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"
 ```
 
@@ -36,7 +36,7 @@ Use this example for clients that accept the JSON `mcpServers` format.
   "mcpServers": {
     "nive": {
       "command": "/absolute/path/to/node",
-      "args": ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
+      "args": ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
     }
   }
 }
@@ -47,7 +47,7 @@ Use this example for clients that accept TOML.
 ```toml
 [mcp_servers.nive]
 command = "/absolute/path/to/node"
-args = ["/absolute/path/to/nive/dist/apps/personal-runtime/main.mjs"]
+args = ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
 ```
 
 ## Optional runtime telemetry

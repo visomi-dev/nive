@@ -9,7 +9,7 @@ import { workspaceRoot } from '@nx/devkit';
 
 import { expect, signup, test } from './support/fixtures';
 
-const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
+const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const execute = promisify(execFile);
 
 test(

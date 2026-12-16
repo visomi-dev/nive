@@ -481,7 +481,7 @@ threat model. Storage metadata is never automatically loggable.
 The server and browser negotiate sync v1 as described in the
 [sync contract](persistence-keys-sync.md#sync-protocol-negotiation). The server
 also accepts the legacy v1 request format used by existing clients, including
-the personal runtime. Each domain validates its supported plaintext schemas on
+the Nive runtime. Each domain validates its supported plaintext schemas on
 the client and keeps its configured readers when a client capability is unavailable.
 Policy hashes reject silent manifest changes. Reader/key scope/recovery/schema/
 envelope changes require an explicit reviewed migration and rollback plan.

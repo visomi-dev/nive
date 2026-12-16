@@ -11,7 +11,7 @@ export default defineConfig({
   tsconfig: 'tsconfig.app.json',
   external: /^(?:@modelcontextprotocol\/sdk\/|zod$|socket\.io-client$|@serenity-kit\/opaque$|hash-wasm$)/,
   output: {
-    dir: '../../dist/apps/personal-runtime',
+    dir: '../../../dist/apps/cli/runtime',
     cleanDir: true,
     format: 'esm',
     entryFileNames: '[name].mjs',

@@ -19,7 +19,7 @@ export const privacyPageCopy = {
         'We count visits by page category and language. We store daily totals in Nive’s private PostgreSQL database on Railway. When we count a new visit, we remove totals for dates at least 90 days earlier, using UTC.',
         'With your consent, we record which feature you open or finish. Each feature has a fixed category.',
         'Your choice is saved in each browser and is not linked to your account. Global Privacy Control (GPC) and Do Not Track (DNT) override a saved acceptance.',
-        'Telemetry for the personal runtime and MCP is a separate opt-in. Sharing starts off. It includes the command or tool name, outcome, and duration.',
+        'Telemetry for the Nive runtime and MCP is a separate opt-in. Sharing starts off. It includes the command or tool name, outcome, and duration.',
       ],
     },
     excluded: {
@@ -29,11 +29,11 @@ export const privacyPageCopy = {
       ],
     },
     appSettings: 'Manage your browser choice in the app under Settings → Privacy or use the controls on this page.',
-    runtimeSettings: 'Use these commands to manage telemetry for the personal runtime and MCP.',
+    runtimeSettings: 'Use these commands to manage telemetry for the Nive runtime and MCP.',
     enable: 'Turns sharing on.',
     disable: 'Turns sharing off.',
     status: 'Shows the current setting.',
-    doNotTrack: 'Turns off sharing for the personal runtime and MCP.',
+    doNotTrack: 'Turns off sharing for the Nive runtime and MCP.',
   },
   es: {
     title: browserPrivacyCopy.es.privacyPolicy,
@@ -52,7 +52,7 @@ export const privacyPageCopy = {
         'Contamos las visitas por categoría de página e idioma. Guardamos los totales diarios en la base de datos privada de PostgreSQL de Nive en Railway. Al contar una nueva visita, eliminamos los totales de fechas de hace 90 días o más, según el calendario UTC.',
         'Con tu consentimiento, registramos qué función abres o terminas de usar. Cada función tiene una categoría fija.',
         'Tu decisión se guarda en cada navegador y no se vincula con tu cuenta. El Control Global de Privacidad (GPC) y No rastrear (DNT) tienen prioridad sobre una aceptación guardada.',
-        'La telemetría del runtime personal y MCP se activa por separado. El envío está desactivado de forma predeterminada. Incluye el nombre del comando o la herramienta, el resultado y la duración.',
+        'La telemetría del runtime de Nive y de MCP se activa por separado. El envío está desactivado de forma predeterminada. Incluye el nombre del comando o la herramienta, el resultado y la duración.',
       ],
     },
     excluded: {
@@ -63,10 +63,10 @@ export const privacyPageCopy = {
     },
     appSettings:
       'Cambia la preferencia de tu navegador en Ajustes → Privacidad de la app o usa los controles de esta página.',
-    runtimeSettings: 'Usa estos comandos para administrar la telemetría del runtime personal y MCP.',
+    runtimeSettings: 'Usa estos comandos para administrar la telemetría del runtime de Nive y de MCP.',
     enable: 'Activa el envío.',
     disable: 'Desactiva el envío.',
     status: 'Muestra la configuración actual.',
-    doNotTrack: 'Desactiva el envío del runtime personal y MCP.',
+    doNotTrack: 'Desactiva el envío del runtime de Nive y de MCP.',
   },
 } as const;

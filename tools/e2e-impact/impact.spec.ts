@@ -88,10 +88,10 @@ describe('E2E selection', () => {
     ]);
   });
 
-  test('selects runtime and onboarding journeys for a personal-runtime change', () => {
+  test('selects runtime and onboarding journeys for a cli-runtime change', () => {
     const selected = [onboarding, runtime];
 
-    expect(filesFor(['apps/personal-runtime/src/main.ts'])).toEqual([
+    expect(filesFor(['apps/cli/runtime/src/main.ts'])).toEqual([
       ['none'],
       ['none'],
       selected,

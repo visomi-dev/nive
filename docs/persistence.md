@@ -263,7 +263,7 @@ are rejected; the server cannot bridge them by decrypting.
   agent or model provider can retain what the client sends. Plan export is plaintext.
   The local OS account can reach the agent socket. Keep trusted code, devices and
   clients in this boundary. Account reset alone cannot recover the ledger. [Runtime
-  approvals](personal-runtime.md#approve-the-initial-ledger),
+  approvals](runtime.md#approve-the-initial-ledger),
   [client trust and revocation](architecture/contracts/persistence-keys-sync.md#security-review).
 
 [cipher-policy]: ../libs/web/frontend/db/src/lib/crypto/cipher.ts

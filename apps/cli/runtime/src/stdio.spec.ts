@@ -15,7 +15,7 @@ it('advertises signed-vault tools over official stdio', async () => {
   const client = new Client({ name: 'nive-test', version: '1.0.0' });
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
+    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
     env: { NIVE_RUNTIME_DIR: directory },
     stderr: 'pipe',
   });
@@ -130,7 +130,7 @@ it('uses MCP elicitation for the Household agent plan and forwards only accepted
   );
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
+    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
     env: { NIVE_RUNTIME_DIR: directory },
     stderr: 'pipe',
   });
@@ -181,7 +181,7 @@ it('asks the MCP client to approve the exact plan before calling the vault agent
   );
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: [resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/main.mjs')],
+    args: [resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/main.mjs')],
     env: { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: 'https://nive.example.test' },
     stderr: 'pipe',
   });

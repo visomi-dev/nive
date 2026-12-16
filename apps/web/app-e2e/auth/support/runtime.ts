@@ -22,8 +22,8 @@ import type { Page } from '@playwright/test';
 import { authClientHeaders, expect } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
 
-const cli = join(workspaceRoot, 'dist/apps/personal-runtime/cli.mjs');
-const agent = join(workspaceRoot, 'dist/apps/personal-runtime/agent.mjs');
+const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
+const agent = join(workspaceRoot, 'dist/apps/cli/runtime/agent.mjs');
 const network = pathToFileURL(join(workspaceRoot, 'apps/web/app-e2e/auth/support/runtime-network.ts'));
 const execute = promisify(execFile);
 const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
@@ -294,11 +294,7 @@ export async function connectRuntimeMcp(env: NodeJS.ProcessEnv, review?: Runtime
     { name: 'nive-runtime-e2e', version: '1.0.0' },
     review ? { capabilities: { elicitation: { form: {} } } } : {},
   );
-  const transport = fixtureMcpTransport(
-    process.execPath,
-    [join(workspaceRoot, 'dist/apps/personal-runtime/main.mjs')],
-    env,
-  );
+  const transport = fixtureMcpTransport(process.execPath, [join(workspaceRoot, 'dist/apps/cli/runtime/main.mjs')], env);
 
   const stderr: Buffer[] = [];
   const notifications: string[] = [];

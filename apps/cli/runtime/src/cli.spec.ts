@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { Server } from 'socket.io';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const cli = resolve(import.meta.dirname, '../../../dist/apps/personal-runtime/cli.mjs');
+const cli = resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/cli.mjs');
 const execute = promisify(execFile);
 const email = 'member@example.test';
 const accountId = '11111111-1111-4111-8111-111111111111';

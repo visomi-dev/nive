@@ -13,7 +13,8 @@ apps/
     app/          # web-app: import-safe Angular SSR factory and independent executable
     site/         # web-site: localized Astro public site
     realtime/     # web-realtime: socket adapter and optional split executable
-  personal-runtime/ # personal-runtime: CLI, stdio MCP and local vault agent
+  cli/
+    runtime/      # cli-runtime: CLI, stdio MCP and local vault agent
 libs/
   backend/
     shared/       # backend-shared: HTTP-independent database and email capabilities
@@ -212,14 +213,14 @@ five seconds); failures cannot rewrite application results or expose raw errors.
 
 ## Runtime boundaries
 
-| Boundary    | Location                | Responsibility                                                                        |
-| ----------- | ----------------------- | ------------------------------------------------------------------------------------- |
-| Public site | `apps/web/site`         | Localized Astro public pages served at the root.                                      |
-| Application | `apps/web/app`          | Localized Angular SSR and browser app under `/app`.                                   |
-| API         | `apps/web/api`          | Express endpoints mounted at `/api` by the gateway.                                   |
-| Gateway     | `apps/web/gateway`      | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
-| Realtime    | `apps/web/realtime`     | Connection auth, subscriptions and authorized notification delivery.                  |
-| Local agent | `apps/personal-runtime` | CLI, stdio MCP host and custody process for signed client Vault operations.           |
+| Boundary    | Location            | Responsibility                                                                        |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------- |
+| Public site | `apps/web/site`     | Localized Astro public pages served at the root.                                      |
+| Application | `apps/web/app`      | Localized Angular SSR and browser app under `/app`.                                   |
+| API         | `apps/web/api`      | Express endpoints mounted at `/api` by the gateway.                                   |
+| Gateway     | `apps/web/gateway`  | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
+| Realtime    | `apps/web/realtime` | Connection auth, subscriptions and authorized notification delivery.                  |
+| Local agent | `apps/cli/runtime`  | CLI, stdio MCP host and custody process for signed client Vault operations.           |
 
 As shared code is introduced, keep browser utilities free of backend dependencies
 and browser-only operations out of SSR execution. Platform-neutral contracts
@@ -229,7 +230,7 @@ points; their names and layout can be decided when needed.
 
 ## Personal finance vault
 
-The browser and personal runtime operate the same encrypted ledger as signed vault members.
+The browser and the Nive runtime operate the same encrypted ledger as signed vault members.
 The runtime authenticates through account device approval and uses signed vault sync for ledger
 reads and writes. Its CLI and stdio MCP clients reach the unlocked agent through its private
 Unix socket. The browser can link to the vault through agent-first onboarding and review
@@ -240,7 +241,7 @@ Human approval through MCP form elicitation or a TTY covers a digest of the revi
 The signed write commits the imported rows, budgets and receipt together. The browser also
 supports local file import, with mapping and review on the device.
 
-See [Personal runtime](personal-runtime.md) and [Personal finance imports](personal-import.md).
+See [Nive runtime](runtime.md) and [Personal finance imports](personal-import.md).
 
 ## Release evidence
 

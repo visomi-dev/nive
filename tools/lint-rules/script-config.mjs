@@ -11,7 +11,7 @@ export const scriptFiles = [
 
 const standaloneTypeScript = [
   '.railway/railway.ts',
-  'apps/personal-runtime/rolldown.config.ts',
+  'apps/cli/runtime/rolldown.config.ts',
   'apps/web/api/rolldown.config.ts',
   'apps/web/app/standalone.config.ts',
   'apps/web/gateway/rolldown.config.ts',

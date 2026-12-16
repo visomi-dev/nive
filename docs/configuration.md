@@ -87,4 +87,4 @@ Keep recovery TXT files, PINs, session credentials and exported review plans out
 of the checkout. The runtime stores its session credential and wrapped local
 custody in private files. Recovery files carry private signing and decryption
 authority, and exported approval plans can contain plaintext. See the
-[runtime guide](personal-runtime.md#unlock-and-lock) and [Vault recovery](vault.md#recovery-revocation-and-deletion).
+[runtime guide](runtime.md#unlock-and-lock) and [Vault recovery](vault.md#recovery-revocation-and-deletion).

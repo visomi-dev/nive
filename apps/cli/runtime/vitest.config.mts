@@ -2,12 +2,12 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig(() => ({
   root: import.meta.dirname,
-  cacheDir: '../../node_modules/.vite/apps/personal-runtime',
+  cacheDir: '../../../node_modules/.vite/apps/cli/runtime',
   resolve: {
     tsconfigPaths: true,
   },
   test: {
-    name: 'personal-runtime',
+    name: 'cli-runtime',
     watch: false,
     globals: true,
     environment: 'node',
@@ -15,7 +15,7 @@ export default defineConfig(() => ({
     passWithNoTests: true,
     reporters: ['default'],
     coverage: {
-      reportsDirectory: '../../coverage/apps/personal-runtime',
+      reportsDirectory: '../../../coverage/apps/cli/runtime',
       provider: 'v8' as const,
     },
   },

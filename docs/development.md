@@ -18,7 +18,7 @@ NX_DAEMON=false pnpm nx show project web-api --json
 ```
 
 Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-site`,
-`web-realtime` and `personal-runtime`. Follow the Nx skill guidance in
+`web-realtime` and `cli-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
 ## Database migrations
