@@ -476,7 +476,9 @@ it('accepts only the activity allowlist and creates independent spans', async ()
   const denied = await f.send(flow, { 'x-browser-telemetry': marker }, '/activity');
 
   expect(denied.status).toBe(403);
-  for (const header of [{ 'sec-gpc': '1' }, { dnt: '1' }]) {
+  const consentHeaders: Record<string, string>[] = [{ 'sec-gpc': '1' }, { dnt: '1' }];
+
+  for (const header of consentHeaders) {
     const blocked = await f.send(opened, header, '/activity');
 
     expect(blocked.status).toBe(403);
