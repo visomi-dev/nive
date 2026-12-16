@@ -16,13 +16,16 @@ export class LineChart {
   readonly comparison = input<readonly (number | null)[]>([]);
   readonly scale = input<{ max: number; label: string | null }>();
   protected readonly series = computed(() => {
-    const values = [this.values(), this.comparison()];
-    const domain = [...values.flat(), this.scale()?.max ?? null];
+    const lines = [
+      { values: this.values(), dashed: false },
+      { values: this.comparison(), dashed: true },
+    ];
+    const domain = [...this.values(), ...this.comparison(), this.scale()?.max ?? null];
 
-    return values
-      .filter((line) => line.length)
-      .map((line, index) => {
-        const points = lineChart.points(line, domain);
+    return lines
+      .filter(({ values }) => values.length)
+      .map(({ values, dashed }) => {
+        const points = lineChart.points(values, domain);
         let segment: string[] = [];
         const segments = [segment];
 
@@ -38,7 +41,7 @@ export class LineChart {
         return {
           points,
           segments: segments.filter((entries) => entries.length).map((entries) => entries.join(' ')),
-          dashed: index > 0,
+          dashed,
         };
       });
   });
