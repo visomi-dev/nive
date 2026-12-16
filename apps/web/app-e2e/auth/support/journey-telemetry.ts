@@ -11,8 +11,16 @@ import { gatewayCaptureFiles, gatewayLifecycleEvents } from './auth-fixture-conf
 import { frontendErrorAttributes, frontendPerformanceAttributes } from './browser-span-attributes';
 import { decodeTraceExport } from './otlp';
 
-import { isHttpOperation } from '@visomi-stack/web-backend-shared';
-import { isBrowserActivity, runtimeActivitySchema } from '@visomi-stack/web-shared-observability';
+import { featureForOperation, isHttpOperation } from '@visomi-stack/web-backend-shared';
+import {
+  browserFlowFeature,
+  browserUsageFeature,
+  isBrowserActivity,
+  productFlowFeature,
+  runtimeActivityFeature,
+  runtimeActivitySchema,
+  telemetryFeatures,
+} from '@visomi-stack/web-shared-observability';
 
 const requestIdSchema = z.uuidv4();
 const traceId = z.string().regex(/^(?!0{32}$)[a-f\d]{32}$/);
@@ -42,7 +50,7 @@ const logMetadata = {
 };
 const completion = z.strictObject({
   ...logMetadata,
-  event: z.enum(['http.request', 'job.execute', 'frontend.error', 'frontend.performance']),
+  event: z.enum(['http.request', 'job.execute', 'realtime.operation', 'frontend.error', 'frontend.performance']),
   msg: z.string(),
   outcome: outcomeSchema,
   duration: z.number().nonnegative(),
@@ -60,26 +68,58 @@ const lifecycle = z.strictObject({
 
 const gatewayLog = z.union([completion, lifecycle]).refine((record) => record.msg === record.event);
 
+const featureSchema = z.enum(telemetryFeatures);
+const errorCategorySchema = z.enum([
+  'none',
+  'cancelled',
+  'unavailable',
+  'internal',
+  'invalid_request',
+  'unauthenticated',
+  'forbidden',
+  'not_found',
+  'conflict',
+  'rate_limited',
+  'rejected',
+]);
 const spanAttributes = {
-  'http.request': z.strictObject({
-    operation: z.union([z.literal('http.request'), z.custom(isHttpOperation)]),
+  'http.request': z
+    .strictObject({
+      operation: z.union([z.literal('http.request'), z.custom(isHttpOperation)]),
+      outcome: outcomeSchema,
+      feature: featureSchema.optional(),
+      'error.category': errorCategorySchema.optional(),
+      'http.response.status_code': statusSchema.optional(),
+    })
+    .refine(
+      (row) =>
+        row.feature === featureForOperation(row.operation) &&
+        (row.feature === undefined) === (row['error.category'] === undefined),
+    ),
+  'realtime.operation': z.strictObject({
+    operation: z.custom(isHttpOperation).refine((operation) => featureForOperation(operation) === 'realtime'),
     outcome: outcomeSchema,
-    'http.response.status_code': statusSchema.optional(),
+    feature: z.literal('realtime'),
+    'error.category': errorCategorySchema,
   }),
   'job.execute': z.strictObject({ operation: z.literal('job.execute'), outcome: outcomeSchema }),
   'frontend.error': frontendErrorAttributes,
   'frontend.performance': frontendPerformanceAttributes,
   'frontend.flow': z
     .strictObject({
+      feature: featureSchema,
       flow: z.string(),
       outcome: z.string(),
       duration_ms: z.number(),
     })
-    .refine(({ flow, outcome, duration_ms }) =>
-      isBrowserActivity({ kind: 'flow', flow, outcome, durationMs: duration_ms }),
-    ),
+    .refine(({ feature, flow, outcome, duration_ms }) => {
+      const activity = { kind: 'flow', flow, outcome, durationMs: duration_ms };
+
+      return isBrowserActivity(activity) && activity.kind === 'flow' && browserFlowFeature(activity.flow) === feature;
+    }),
   'frontend.vault.phase': z
     .strictObject({
+      feature: z.literal('vault'),
       phase: z.string(),
       outcome: z.string(),
       duration_ms: z.number(),
@@ -98,24 +138,48 @@ const spanAttributes = {
     ),
   'frontend.product.flow': z
     .strictObject({
+      feature: featureSchema,
       flow: z.string(),
       phase: z.string(),
       outcome: z.string(),
       duration_ms: z.number(),
     })
-    .refine(({ flow, phase, outcome, duration_ms }) =>
-      isBrowserActivity({ kind: 'product_flow', flow, phase, outcome, durationMs: duration_ms }),
-    ),
+    .refine(({ feature, flow, phase, outcome, duration_ms }) => {
+      const activity = { kind: 'product_flow', flow, phase, outcome, durationMs: duration_ms };
+
+      return (
+        isBrowserActivity(activity) && activity.kind === 'product_flow' && productFlowFeature(activity.flow) === feature
+      );
+    }),
   'frontend.product.usage': z
-    .strictObject({ feature: z.string(), event: z.string() })
-    .refine(({ feature, event }) => isBrowserActivity({ kind: 'product_usage', feature, event })),
+    .strictObject({ feature: featureSchema, flow: z.string(), event: z.string() })
+    .refine(({ feature, flow, event }) => {
+      const activity = { kind: 'product_usage', feature: flow, event };
+
+      return (
+        isBrowserActivity(activity) &&
+        activity.kind === 'product_usage' &&
+        productFlowFeature(activity.feature) === feature
+      );
+    }),
+  'frontend.usage': z.strictObject({ feature: featureSchema, event: z.string() }).refine(({ feature, event }) => {
+    const activity = { kind: 'usage', event };
+
+    return isBrowserActivity(activity) && activity.kind === 'usage' && browserUsageFeature(activity.event) === feature;
+  }),
   'agent.runtime': z
-    .strictObject({ name: z.string(), outcome: z.string(), duration_ms: z.number() })
-    .refine(
-      ({ name, outcome, duration_ms }) =>
-        runtimeActivitySchema.safeParse({ name, outcome, durationMs: duration_ms }).success,
-    ),
-  'auth.session.lost': z.strictObject({}),
+    .strictObject({
+      feature: z.enum(['runtime', 'mcp']),
+      name: z.string(),
+      outcome: z.string(),
+      duration_ms: z.number(),
+    })
+    .refine(({ feature, name, outcome, duration_ms }) => {
+      const activity = runtimeActivitySchema.safeParse({ name, outcome, durationMs: duration_ms });
+
+      return activity.success && runtimeActivityFeature(activity.data.name) === feature;
+    }),
+  'auth.session.lost': z.strictObject({ feature: z.literal('auth') }),
 };
 const spanIdentity = z.strictObject({
   name: z.enum(Object.keys(spanAttributes) as (keyof typeof spanAttributes)[]),
@@ -303,7 +367,12 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
   const { records, logs, traces, decoded } = snapshot;
   const log = records.find((record) => 'requestId' in record && record.requestId === expected[0].requestId);
   const seededAmount = '743291';
-  const httpAttributes = { operation: 'vault.sync.push', outcome: 'success' };
+  const httpAttributes = {
+    operation: 'vault.sync.push',
+    outcome: 'success',
+    feature: 'vault',
+    'error.category': 'none',
+  };
   const performanceAttributes = {
     operation: 'frontend.performance',
     outcome: 'success',
@@ -337,8 +406,8 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
   const timingAmount = '12683';
 
   for (const [name, attributes] of [
-    ['frontend.flow', { flow: 'vault_unlock', outcome: 'success' }],
-    ['frontend.vault.phase', { phase: 'first_verified_sync', outcome: 'success' }],
+    ['frontend.flow', { feature: 'vault', flow: 'vault_unlock', outcome: 'success' }],
+    ['frontend.vault.phase', { feature: 'vault', phase: 'first_verified_sync', outcome: 'success' }],
   ] as const) {
     const timing = decodeTraceExport(sampleTrace(name, { ...attributes, duration_ms: Number(timingAmount) }));
     const outOfBounds = decodeTraceExport(sampleTrace(name, { ...attributes, duration_ms: 3_600_001 }));
@@ -352,11 +421,37 @@ export async function waitForJourneyTelemetry(browserResponses: VaultResponse[],
   }
 
   const newReports = [
-    ['frontend.product.flow', { flow: 'budget', phase: 'save', outcome: 'success', duration_ms: 14 }],
-    ['frontend.product.usage', { feature: 'budget', event: 'finished' }],
-    ['agent.runtime', { name: 'nive_summary', outcome: 'rejected', duration_ms: 15 }],
-    ['http.request', { operation: 'household.invite.create', outcome: 'success', 'http.response.status_code': 201 }],
-    ['http.request', { operation: 'telemetry.runtime', outcome: 'success', 'http.response.status_code': 202 }],
+    ['frontend.usage', { feature: 'site', event: 'site_opened' }],
+    [
+      'realtime.operation',
+      { feature: 'realtime', operation: 'realtime.session.subscribe', outcome: 'success', 'error.category': 'none' },
+    ],
+    [
+      'frontend.product.flow',
+      { feature: 'budgets', flow: 'budget', phase: 'save', outcome: 'success', duration_ms: 14 },
+    ],
+    ['frontend.product.usage', { feature: 'budgets', flow: 'budget', event: 'finished' }],
+    ['agent.runtime', { feature: 'mcp', name: 'nive_summary', outcome: 'rejected', duration_ms: 15 }],
+    [
+      'http.request',
+      {
+        feature: 'household',
+        operation: 'household.invite.create',
+        outcome: 'success',
+        'error.category': 'none',
+        'http.response.status_code': 201,
+      },
+    ],
+    [
+      'http.request',
+      {
+        feature: 'runtime',
+        operation: 'telemetry.runtime',
+        outcome: 'success',
+        'error.category': 'none',
+        'http.response.status_code': 202,
+      },
+    ],
   ] as const;
 
   for (const [name, attributes] of newReports) {

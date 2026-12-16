@@ -30,7 +30,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(page).toHaveURL(pagePath);
 
-  await expect(page.getByRole('heading', { name: 'Observability', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Observability', exact: true, level: 1 })).toBeVisible();
 
   const operation = page.getByRole('row', { name: /observability\.example/ });
 
@@ -171,7 +171,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');
 
-  await expect(page.getByRole('heading', { name: 'Observabilidad', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Observabilidad', exact: true, level: 1 })).toBeVisible();
 
   await expect(page.locator('app-root')).toHaveClass(/\bdark\b/);
 

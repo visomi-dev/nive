@@ -3,12 +3,22 @@ import type { Page } from '@playwright/test';
 import { requests } from './support/consent-network';
 import { expect, openAccount, register, test } from './support/fixtures';
 
-import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
+import { browserConsentKey, browserPrivacyCopy, isBrowserActivity } from '@visomi-stack/web-shared-observability';
+
+function isProductActivity(payload: unknown): boolean {
+  return isBrowserActivity(payload) && (payload.kind === 'product_flow' || payload.kind === 'product_usage');
+}
 
 const activityResponse = (page: Page) =>
-  page.waitForResponse(
-    (response) => new URL(response.url()).pathname === '/telemetry/activity' && response.request().method() === 'POST',
-  );
+  page.waitForResponse((response) => {
+    const request = response.request();
+
+    return (
+      new URL(response.url()).pathname === '/telemetry/activity' &&
+      request.method() === 'POST' &&
+      isProductActivity(request.postDataJSON())
+    );
+  });
 
 const area = { tag: ['@consent', '@telemetry'] };
 
@@ -21,6 +31,8 @@ test(
     await page.emulateMedia({ colorScheme: 'light' });
 
     const observed = requests(page);
+    const productActivity = () =>
+      observed.filter(({ path, payload }) => path === '/telemetry/activity' && isProductActivity(payload));
     const advance = page.getByRole('button', { name: 'Continue', exact: true });
 
     const syntheticEmail = await register(page);
@@ -63,7 +75,7 @@ test(
     await expect(page.getByRole('heading', { name: 'What’s your budget?' })).toBeVisible();
 
     // The method step was already in progress when the grant was given.
-    expect(observed.filter(({ path }) => path === '/telemetry/activity')).toEqual([]);
+    expect(productActivity()).toEqual([]);
 
     const response = activityResponse(page);
 
@@ -109,7 +121,7 @@ test(
     await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeVisible();
 
     // A fresh grant cannot release either in-progress operation.
-    expect(observed.filter(({ path }) => path === '/telemetry/activity')).toHaveLength(1);
+    expect(productActivity()).toHaveLength(1);
 
     const usageRequest = activityResponse(page);
 
