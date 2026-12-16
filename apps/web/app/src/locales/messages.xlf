@@ -6140,14 +6140,14 @@
         <source>Continue your setup</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
-          <context context-type="linenumber">82,85</context>
+          <context context-type="linenumber">83,86</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingConnectAgent" datatype="html">
         <source>Connect my agent</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
-          <context context-type="linenumber">88,92</context>
+          <context context-type="linenumber">90,94</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
@@ -6162,7 +6162,7 @@
         <source>Unlock your vault</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
-          <context context-type="linenumber">93,94</context>
+          <context context-type="linenumber">95,96</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/agent/agent-setup.html</context>
@@ -6175,6 +6175,21 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">80,83</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedOpenVault" datatype="html">
+        <source>Open vault settings</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
+          <context context-type="linenumber">97,98</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">118,120</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">147,148</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdTitle" datatype="html">
@@ -7307,26 +7322,61 @@
           <context context-type="linenumber">4,6</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="shellExpandSidebar" datatype="html">
+        <source>Expand sidebar</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
+          <context context-type="linenumber">151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shellCollapseSidebar" datatype="html">
+        <source>Collapse sidebar</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
+          <context context-type="linenumber">152</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="shellAccountMenu" datatype="html">
+        <source>Account menu</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
+          <context context-type="linenumber">158</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNotFound" datatype="html">
+        <source>Page not found</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/not-found/not-found.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNotFoundDescription" datatype="html">
+        <source>Check the address, go to your account, or sign in.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/not-found/not-found.html</context>
+          <context context-type="linenumber">8,11</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="observabilityActivity" datatype="html">
         <source>Activity</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">4,6</context>
+          <context context-type="linenumber">6,8</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityCount" datatype="html">
         <source>Count</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">6,8</context>
+          <context context-type="linenumber">8,10</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">31,32</context>
+          <context context-type="linenumber">37,38</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">170,172</context>
+          <context context-type="linenumber">192,194</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
@@ -7334,18 +7384,41 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">88,89</context>
+          <context context-type="linenumber">90,91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityNotFound" datatype="html">
+        <source>Not found</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="linenumber">11,14</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="linenumber">43,44</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">164</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="linenumber">71,73</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="linenumber">95,96</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityFailureRate" datatype="html">
         <source>Failure rate</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">8,10</context>
+          <context context-type="linenumber">14,16</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">36,37</context>
+          <context context-type="linenumber">49,50</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
@@ -7353,52 +7426,33 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">73,75</context>
+          <context context-type="linenumber">75,77</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">98,99</context>
+          <context context-type="linenumber">105,106</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityCancelled" datatype="html">
         <source>Cancelled</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">10,12</context>
+          <context context-type="linenumber">16,18</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">41,42</context>
+          <context context-type="linenumber">54,55</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityP50" datatype="html">
         <source>p50 (ms)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">12,14</context>
+          <context context-type="linenumber">18,20</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">46,47</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">75,77</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">103,104</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityP95" datatype="html">
-        <source>p95 (ms)</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">14,18</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">51,52</context>
+          <context context-type="linenumber">59,60</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
@@ -7406,14 +7460,33 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">108,109</context>
+          <context context-type="linenumber">110,111</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityP95" datatype="html">
+        <source>p95 (ms)</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="linenumber">20,24</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="linenumber">64,65</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="linenumber">79,81</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="linenumber">115,116</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityOperation" datatype="html">
         <source>Operation</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">15</context>
+          <context context-type="linenumber">20</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
@@ -7424,46 +7497,46 @@
         <source>Product usage</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">16</context>
+          <context context-type="linenumber">21</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">157,159</context>
+          <context context-type="linenumber">177,179</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityProductPhase" datatype="html">
         <source>Nive flow phase</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">17</context>
+          <context context-type="linenumber">22</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityAgentActivity" datatype="html">
         <source>Runtime or MCP activity</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">18</context>
+          <context context-type="linenumber">23</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityFlow" datatype="html">
         <source>Browser flow</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">19</context>
+          <context context-type="linenumber">24</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityPhase" datatype="html">
         <source>Vault phase</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">20</context>
+          <context context-type="linenumber">25</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilitySignal" datatype="html">
         <source>Signal</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
-          <context context-type="linenumber">21</context>
+          <context context-type="linenumber">26</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityWindow" datatype="html">
@@ -7529,55 +7602,347 @@
           <context context-type="linenumber">87,89</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="observabilityNotFound" datatype="html">
-        <source>Not found</source>
+      <trans-unit id="observabilityCharts" datatype="html">
+        <source>Backend charts</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">11,14</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">92,94</context>
         </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityLimited" datatype="html">
+        <source> The query reached its search limit. The measurements may cover only part of the window. </source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
-          <context context-type="linenumber">43,44</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">164</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">71,73</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">95,96</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">97,99</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityCoveredRange" datatype="html">
         <source> Covered range (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">102,103</context>
+          <context context-type="linenumber">102,104</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityNoCoveredRange" datatype="html">
         <source>No complete time interval is available.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">105,108</context>
+          <context context-type="linenumber">106,109</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityFailureCount" datatype="html">
         <source> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">151,152</context>
+          <context context-type="linenumber">152,153</context>
         </context-group>
       </trans-unit>
       <trans-unit id="8821746490033479279" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {1 occurrence} other {<x id="INTERPOLATION"/> occurrences}}</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">152</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityNoFailures" datatype="html">
+        <source> No failures in the returned traces. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">167,168</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityUsageConsent" datatype="html">
+        <source>Activity shared with browser diagnostics consent.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">179,182</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityUsageEvent" datatype="html">
+        <source>Feature event</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">190,192</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityUsageEmpty" datatype="html">
+        <source>No product usage in the returned traces.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">210,214</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityLoading" datatype="html">
+        <source>Loading telemetry…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">218,222</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityExampleTitle" datatype="html">
+        <source>Telemetry example</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">224,226</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityExampleDescription" datatype="html">
+        <source> Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">227,231</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityExampleRun" datatype="html">
+        <source> Run example </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">239,242</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityExampleRunning" datatype="html">
+        <source>Running example…</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">244,245</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityExampleDone" datatype="html">
+        <source>Example completed.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">246,247</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityExampleError" datatype="html">
+        <source>The example could not complete.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="linenumber">248,251</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilitySummary" datatype="html">
+        <source>Operations and flows</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">82</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFailures" datatype="html">
+        <source>Recent failures</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">83</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilitySummaryEmpty" datatype="html">
+        <source>No matching operations or flows in this window.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">84</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityHousehold" datatype="html">
+        <source>Household operations</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">90</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityHouseholdFailures" datatype="html">
+        <source>Recent household failures</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityHouseholdEmpty" datatype="html">
+        <source>No household operations in the returned traces.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">92</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityProductFlows" datatype="html">
+        <source>Nive browser flows</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">98</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityProductFailures" datatype="html">
+        <source>Recent Nive browser flow failures</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">99</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityProductEmpty" datatype="html">
+        <source>No Nive browser flows in the returned traces.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">100</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityAgent" datatype="html">
+        <source>Agent</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">106</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityAgentFailures" datatype="html">
+        <source>Recent agent failures</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">107</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityAgentEmpty" datatype="html">
+        <source>No runtime or MCP activity in the returned traces.</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">108</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureApi" datatype="html">
+        <source>API</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">137</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureApp" datatype="html">
+        <source>Application</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">138</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureAuth" datatype="html">
+        <source>Authentication</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">139</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureOnboarding" datatype="html">
+        <source>Onboarding</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">140</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureHousehold" datatype="html">
+        <source>Household</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">141</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureAccounts" datatype="html">
+        <source>Accounts</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">142</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureTransactions" datatype="html">
+        <source>Transactions</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">143</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureBudgets" datatype="html">
+        <source>Budgets</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">144</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureDebtPlans" datatype="html">
+        <source>Debt plans</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">145</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureGoals" datatype="html">
+        <source>Goals</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">146</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureImports" datatype="html">
+        <source>Imports</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">147</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureShopping" datatype="html">
+        <source>Shopping</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">148</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureRuntime" datatype="html">
+        <source>CLI runtime</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">149</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureMcp" datatype="html">
+        <source>MCP</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">150</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureObservability" datatype="html">
+        <source>Observability</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">151</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureRealtime" datatype="html">
+        <source>Realtime</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">152</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureSite" datatype="html">
+        <source>Website</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">153</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFeatureVault" datatype="html">
+        <source>Vault</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">154</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityFailed" datatype="html">
+        <source>Error</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">157</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="observabilityRejected" datatype="html">
+        <source>Rejected</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="linenumber">158</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityFailureUnavailable" datatype="html">
@@ -7629,319 +7994,11 @@
           <context context-type="linenumber">166</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="observabilityLimited" datatype="html">
-        <source> The query reached its search limit. The measurements may cover only part of the window. </source>
+      <trans-unit id="observabilityBucketGaps" datatype="html">
+        <source> Gaps indicate buckets with no data because the search reached its limit. </source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">96,98</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityCharts" datatype="html">
-        <source>Backend charts</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">92,94</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityNoFailures" datatype="html">
-        <source> No failures in the returned traces. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">148,149</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityUsageConsent" datatype="html">
-        <source>Activity shared with browser diagnostics consent.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">159,161</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityUsageEvent" datatype="html">
-        <source>Feature event</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">168,170</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityUsageEmpty" datatype="html">
-        <source>No product usage in the returned traces.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">187,191</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityLoading" datatype="html">
-        <source>Loading telemetry…</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">195,199</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityExampleTitle" datatype="html">
-        <source>Telemetry example</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">201,203</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityExampleDescription" datatype="html">
-        <source> Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">204,208</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityExampleRun" datatype="html">
-        <source> Run example </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">216,219</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityExampleRunning" datatype="html">
-        <source>Running example…</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">221,222</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityExampleDone" datatype="html">
-        <source>Example completed.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">223,224</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityExampleError" datatype="html">
-        <source>The example could not complete.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
-          <context context-type="linenumber">225,228</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilitySummary" datatype="html">
-        <source>Operations and flows</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">81</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFailures" datatype="html">
-        <source>Recent failures</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">82</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilitySummaryEmpty" datatype="html">
-        <source>No matching operations or flows in this window.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">83</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityHousehold" datatype="html">
-        <source>Household operations</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">89</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityHouseholdFailures" datatype="html">
-        <source>Recent household failures</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">90</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityHouseholdEmpty" datatype="html">
-        <source>No household operations in the returned traces.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">91</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityProductFlows" datatype="html">
-        <source>Nive browser flows</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">97</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityProductFailures" datatype="html">
-        <source>Recent Nive browser flow failures</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">98</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityProductEmpty" datatype="html">
-        <source>No Nive browser flows in the returned traces.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">99</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityAgent" datatype="html">
-        <source>Agent</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">105</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityAgentFailures" datatype="html">
-        <source>Recent agent failures</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">106</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityAgentEmpty" datatype="html">
-        <source>No runtime or MCP activity in the returned traces.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">107</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureApi" datatype="html">
-        <source>API</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">136</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureApp" datatype="html">
-        <source>Application</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">137</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureAuth" datatype="html">
-        <source>Authentication</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">138</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureOnboarding" datatype="html">
-        <source>Onboarding</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">139</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureHousehold" datatype="html">
-        <source>Household</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">140</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureAccounts" datatype="html">
-        <source>Accounts</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">141</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureTransactions" datatype="html">
-        <source>Transactions</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">142</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureBudgets" datatype="html">
-        <source>Budgets</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">143</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureDebtPlans" datatype="html">
-        <source>Debt plans</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">144</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureGoals" datatype="html">
-        <source>Goals</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">145</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureImports" datatype="html">
-        <source>Imports</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">146</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureShopping" datatype="html">
-        <source>Shopping</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">147</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureRuntime" datatype="html">
-        <source>CLI runtime</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">148</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureMcp" datatype="html">
-        <source>MCP</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">149</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureObservability" datatype="html">
-        <source>Observability</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">150</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureRealtime" datatype="html">
-        <source>Realtime</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">151</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureSite" datatype="html">
-        <source>Website</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">152</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFeatureVault" datatype="html">
-        <source>Vault</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">153</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityFailed" datatype="html">
-        <source>Error</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">156</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityRejected" datatype="html">
-        <source>Rejected</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
-          <context context-type="linenumber">157</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="linenumber">9,13</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityVolume" datatype="html">
@@ -7965,20 +8022,6 @@
           <context context-type="linenumber">54,57</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="observabilityBucketGaps" datatype="html">
-        <source> Gaps indicate buckets with no data because the search reached its limit. </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">9,13</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="observabilityBucketNoData" datatype="html">
-        <source>No data</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">112,115</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="observabilityBucketValues" datatype="html">
         <source> View chart data by bucket (UTC) </source>
         <context-group purpose="location">
@@ -7997,46 +8040,18 @@
         <source>Failures</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">71,73</context>
+          <context context-type="linenumber">73,75</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
-          <context context-type="linenumber">93,94</context>
+          <context context-type="linenumber">100,101</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="shellExpandSidebar" datatype="html">
-        <source>Expand sidebar</source>
+      <trans-unit id="observabilityBucketNoData" datatype="html">
+        <source>No data</source>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
-          <context context-type="linenumber">151</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="shellCollapseSidebar" datatype="html">
-        <source>Collapse sidebar</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
-          <context context-type="linenumber">152</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="shellAccountMenu" datatype="html">
-        <source>Account menu</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
-          <context context-type="linenumber">158</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authNotFound" datatype="html">
-        <source>Page not found</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/not-found/not-found.html</context>
-          <context context-type="linenumber">6,8</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authNotFoundDescription" datatype="html">
-        <source>Check the address, go to your account, or sign in.</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/not-found/not-found.html</context>
-          <context context-type="linenumber">8,11</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="linenumber">119,122</context>
         </context-group>
       </trans-unit>
       <trans-unit id="settingsPrivacyDescription" datatype="html">
@@ -8755,21 +8770,6 @@
           <context context-type="linenumber">116,118</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="guidedOpenVault" datatype="html">
-        <source>Open vault settings</source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/home/home.html</context>
-          <context context-type="linenumber">95,96</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">118,120</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">147,148</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="guidedVaultStatus" datatype="html">
         <source> Your vault </source>
         <context-group purpose="location">
@@ -8812,13 +8812,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">144,147</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="guidedProgress" datatype="html">
-        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">317,319</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedPreparing" datatype="html">
@@ -8901,6 +8894,13 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">354,355</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedProgress" datatype="html">
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">317,319</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSavingsTargetLabel" datatype="html">
