@@ -29,7 +29,11 @@ are excluded. This counts page openings and provides no estimate of unique
 visitors. Privacy signals, offline clients, blocking and rate limits can reduce
 the counts.
 
-The receiver checks the exact configured origin, honors the GPC and DNT
+The same browser choice controls [feature activity](observability-dashboard.md#feature-catalog-and-consent).
+That activity uses a separate fixed event catalog and goes to the trace intake.
+Visit counters still use only the page categories above.
+
+The visit receiver checks the exact configured origin, honors the GPC and DNT
 request headers, bounds all input and uses a global process rate limit. Each
 view contains only the allowlisted category and language. The receiver adds
 the fixed deployment site key. The browser sends no credentials, referrer,

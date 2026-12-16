@@ -378,10 +378,11 @@ application delivery. Explicit test exporters retain precedence.
 The HTTP/job capture policy permits only the following fields. Browser errors use
 the separate explicit allowlist under [Browser error reporting](#browser-error-reporting):
 
-- Span names `http.request` and `job.execute`, random trace/span IDs, timing,
+- Operational span names `http.request`, `job.execute`, and `realtime.operation`, random trace/span IDs, timing,
   kind and status code; no status messages, events, links or baggage.
 - Attributes `operation`, controlled `outcome`, and validated numeric
-  `http.response.status_code` for HTTP completions. Auth and vault operations use
+  `http.response.status_code` for HTTP completions, plus `feature` and
+  `error.category` for reviewed HTTP and realtime operations. API operations use
   [the reviewed operation table](../libs/web/backend/shared/src/lib/observability/lib/http-operations.ts),
   matched through static Express route contracts before auth and request validation.
   Operation outcomes are `success` for completed responses below HTTP 400,
@@ -478,13 +479,13 @@ URL. The local smoke check verifies the query API with synthetic traces.
 
 The report queries the Jaeger v3 HTTP API and counts stored gateway spans
 within the requested window, up to the 48-hour retention. It lists counts, failure rates, cancellations, nearest-rank
-p50/p95 durations and recent failure timestamps. Server rejections and errors and browser
+p50/p95 durations, feature labels, and recent failure timestamps. Server rejections and errors and browser
 errors count as failures. Cancellations appear separately and remain in the
 denominator. Session loss is an error signal without a duration. Missing rows
 mean no matching stored events in the window. For an individual trace, open the
 Jaeger UI through the same tunnel and search `http.request`, `frontend.flow`,
-`frontend.vault.phase`, or `auth.session.lost` under `web-gateway`. Filter using
-`operation`, `flow` or `phase` as applicable.
+`frontend.vault.phase`, `frontend.usage`, `realtime.operation`, or `auth.session.lost`
+under `web-gateway`. Filter using `feature`, `operation`, `flow` or `phase` as applicable.
 
 The authenticated app also offers a bounded dashboard and an instrumentation
 example. See [owner observability setup](observability-dashboard.md).
