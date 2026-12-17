@@ -546,7 +546,7 @@ test('removes the placeholder after a blocked Google script and keeps the retry 
 
   await expect(page.getByRole('button', { name: 'Try Google again', exact: true })).toBeEnabled();
 
-  await expect(page.getByRole('alert')).toContainText('We couldn’t complete this action.');
+  await expect(page.getByRole('alert')).toContainText("That didn't work. Try again or sign in another way.");
 
   await expect(page.locator('[data-google-skeleton]')).toHaveCount(0);
 

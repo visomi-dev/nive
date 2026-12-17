@@ -141,6 +141,7 @@ export class Accounts {
     }
 
     this.saved.set(null);
+    this.saveError.set('');
 
     const draft = this.draft();
     const name = ledgerLabel.safeParse(draft.name);
@@ -192,6 +193,7 @@ export class Accounts {
 
   protected async rename(event: Event, formElement: HTMLFormElement, id: string): Promise<void> {
     event.preventDefault();
+    this.saveError.set('');
 
     const name = ledgerLabel.safeParse(new FormData(formElement).get('name'));
 
@@ -233,6 +235,8 @@ export class Accounts {
     if (!this.canWrite()) {
       return;
     }
+
+    this.saveError.set('');
 
     const profile = this.editProfileFields()?.readProfile();
 

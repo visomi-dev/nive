@@ -181,14 +181,14 @@ export class ImportAccount {
   protected readonly budgetPeriod = budgetLinePeriod;
   protected readonly reasons: Record<ImportReconciliationRow['reason'], string> = {
     new: $localize`:@@importReasonNew:New movement`,
-    recorded_bank_reference: $localize`:@@importReasonBankRecorded:Bank reference already recorded for this account and movement type`,
+    recorded_bank_reference: $localize`:@@importReasonBankRecorded:Already in Nive.`,
     voided_bank_reference: $localize`:@@importReasonVoided:This bank reference appears only on voided movements. Choose whether to add or skip this row.`,
     recorded_cfdi_reference: $localize`:@@importReasonInvoiceRecorded:Invoice reference already recorded`,
     voided_cfdi_reference: $localize`:@@importReasonInvoiceVoided:This invoice reference appears only on voided movements. Confirm settlement to add this row, or skip it.`,
     repeated_reference: $localize`:@@importReasonRepeated:Reference repeated in this batch`,
     possible_match: $localize`:@@importReasonMatch:Possible match with an existing movement`,
     historical_match: $localize`:@@importReasonHistory:Matches an earlier version of a movement`,
-    competing_match: $localize`:@@importReasonCompeting:Another row in this batch may claim the same movement`,
+    competing_match: $localize`:@@importReasonCompeting:Two rows look like the same movement. Pick one.`,
     cfdi_evidence: $localize`:@@importReasonInvoice:Link the invoice to a payment, confirm settlement to add a movement, or skip it.`,
     legacy_transfer_match: $localize`:@@importReasonLegacyTransfer:This payment may already be recorded as income or expense. Check the earlier movement before adding a transfer.`,
     transfer_account_invalid: $localize`:@@importReasonTransferAccount:Choose two different active accounts with the same currency.`,

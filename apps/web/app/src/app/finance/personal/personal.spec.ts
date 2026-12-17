@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -12,7 +13,7 @@ import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 import { PersonalFinance } from './personal';
 
-async function setupVault(method: WrappingContext['method'] | null, ledger: Ledger = emptyLedger()) {
+async function setupVault(method: WrappingContext['method'] | null, ledger: Ledger = emptyLedger(), detect = vi.fn()) {
   const ready = signal(false);
   const canWriteObject = signal(false);
   let submittedPin: string | undefined;
@@ -40,7 +41,7 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
             open,
             ready,
             upgradeRequired: () => false,
-            detect: vi.fn(),
+            detect,
             lock: () => ready.set(false),
             ledger: () => (ready() ? ledger : null),
             configured: () => method !== null,
@@ -86,6 +87,16 @@ it('links to shared vault setup when the browser has no binding', async () => {
   expect(link?.getAttribute('href')).toBe('/vault');
   expect(host.querySelector('#personal-pin')).toBeNull();
   expect(open).not.toHaveBeenCalled();
+});
+
+it('shows one connection error when vault discovery cannot reach the server', async () => {
+  const detect = vi.fn().mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+  const { host } = await setupVault('passkey-prf', emptyLedger(), detect);
+
+  const alerts = [...host.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent?.trim());
+
+  expect(detect).toHaveBeenCalledOnce();
+  expect(alerts).toEqual(["Couldn't connect. Try again when the connection is back."]);
 });
 
 it('asks for the existing PIN even with PRF available and allows retry after a wrong PIN', async () => {

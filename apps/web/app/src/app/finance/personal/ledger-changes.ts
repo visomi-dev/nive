@@ -1,4 +1,5 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 import { filter, firstValueFrom } from 'rxjs';
+import { ZodError } from 'zod';
 
 import { PendingUploadError } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -20,13 +22,27 @@ import { vaultErrorCode } from '../../shared/vault/vault-messages';
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 
+export function personalConnectionError(error: unknown): string {
+  if (error instanceof HttpErrorResponse && error.status === 0) {
+    return $localize`:@@personalActionOffline:Couldn't connect. Try again when the connection is back.`;
+  }
+
+  return '';
+}
+
 export function ledgerChangeError(error: unknown): string {
   if (error instanceof LedgerUpgradeRequired) {
     return ledgerUpgradeMessage();
   }
 
-  if (vaultErrorCode(error) === 'revision-conflict') {
+  const code = vaultErrorCode(error);
+
+  if (code === 'revision-conflict') {
     return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
+  }
+
+  if (code === 'locked' || code === 'stale-operation') {
+    return $localize`:@@personalActionVaultLocked:Open your vault to save this.`;
   }
 
   if (error instanceof PendingUploadError) {
@@ -49,8 +65,16 @@ export function ledgerChangeError(error: unknown): string {
     case 'shopping_item_limit':
       return $localize`:@@shoppingItemLimit:A shopping list can hold up to ${maxShoppingItems}:limit: items, including purchased items.`;
     default:
-      return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
+      return personalSaveFailure(error);
   }
+}
+
+function personalSaveFailure(error: unknown): string {
+  if (error instanceof ZodError) {
+    return $localize`:@@personalActionInvalid:Check the details you entered and try again.`;
+  }
+
+  return personalConnectionError(error) || $localize`:@@personalActionError:We couldn't save this. Try again.`;
 }
 
 export function ledgerUpgradeMessage(): string {

@@ -165,5 +165,5 @@ export function errorMessage(error: unknown): string {
     return $localize`:@@authProofInvalid:We couldn’t verify these details. Check them and try again. If the request expired, start again.`;
   }
 
-  return $localize`:@@authOperationFailed:We couldn’t complete this action. Try again or choose another method.`;
+  return $localize`:@@authOperationFailed:That didn't work. Try again or sign in another way.`;
 }

@@ -3,13 +3,14 @@
 
   @if (ledger(); as ledger) {
     <div [hidden]="editing()">
-      <app-movement-editor [save]="save" />
+      <app-movement-editor [save]="save" (submit)="error.set('')" />
     </div>
 
     @if (editing(); as entry) {
       <app-movement-editor
         [original]="entry"
         [save]="save"
+        (submit)="error.set('')"
         (saved)="finishEditing($event)"
         (cancelled)="finishEditing(entry.id)"
       />

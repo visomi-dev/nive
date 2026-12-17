@@ -25,7 +25,7 @@ import { Button, Card, Field, Heading, LinkButton, PinInput, Text } from '../../
 
 import { Accounts } from './accounts/accounts';
 import { Budgets } from './budgets/budgets';
-import { LedgerChanges, ledgerUpgradeMessage } from './ledger-changes';
+import { LedgerChanges, ledgerUpgradeMessage, personalConnectionError } from './ledger-changes';
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
 import { LedgerStore } from './ledger-store';
@@ -80,7 +80,6 @@ export class PersonalFinance {
   protected readonly importResult = signal<{ accounts: boolean; movements: boolean; budgets: boolean } | null>(null);
   protected readonly importedPeriod = signal<BudgetPeriod | null>(null);
   protected readonly busy = signal(false);
-  protected readonly feedback = signal(false);
   protected readonly vaultNotice = signal('');
   protected readonly pinDraft = signal('');
   protected readonly pinError = signal('');
@@ -188,7 +187,6 @@ export class PersonalFinance {
     this.store.lock();
     this.importResult.set(null);
     this.importedPeriod.set(null);
-    this.feedback.set(false);
     this.vaultNotice.set('');
     this.vaultFocus.set(true);
   }
@@ -214,17 +212,14 @@ export class PersonalFinance {
     }
 
     this.busy.set(true);
-    this.feedback.set(false);
     this.vaultNotice.set('');
 
     try {
       await action();
     } catch (error) {
-      if (vaultErrorCode(error) === 'revision-conflict') {
-        this.vaultNotice.set(vaultMessage('revision-conflict'));
-      }
-
-      this.feedback.set(true);
+      this.vaultNotice.set(
+        personalConnectionError(error) || this.workspace.notice() || vaultMessage(vaultErrorCode(error)),
+      );
     } finally {
       this.busy.set(false);
     }

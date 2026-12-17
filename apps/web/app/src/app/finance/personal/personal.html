@@ -204,10 +204,4 @@
 
     <app-personal-movements [hidden]="!!setup() || webStep() === 'account'" [(month)]="month" />
   }
-
-  @if (feedback()) {
-    <p appUI role="alert" i18n="@@personalActionError">
-      The action could not be completed. Check your input, passkey, vault and connection.
-    </p>
-  }
 </section>
