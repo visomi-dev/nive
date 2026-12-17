@@ -13,7 +13,9 @@
     <app-google-progress [active]="googlePending" intent="link" />
 
     <div class="flex min-w-0 flex-col gap-6" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
-      @if (pending()) {
+      @if (action.loading()) {
+        <app-loading-skeleton shape="form" />
+      } @else if (pending()) {
         <app-code-entry [busy]="action.busy()" (confirmed)="verify($event)" [loading]="action.pending() === 'verify'" />
       } @else if (session.providers()?.google?.enabled) {
         <app-google-button
@@ -57,10 +59,10 @@
                 <button
                   appUI
                   variant="danger"
-                  [disabled]="action.busy()"
+                  [disabled]="action.busy() && !(action.pending() === 'unlink:' + provider.id)"
                   (click)="unlink(provider.id)"
                   i18n="@@authConfirmRemove"
-                  [attr.aria-busy]="action.pending() === 'unlink:' + provider.id"
+                  [uiBusy]="action.pending() === 'unlink:' + provider.id"
                 >
                   Confirm removal
                 </button>

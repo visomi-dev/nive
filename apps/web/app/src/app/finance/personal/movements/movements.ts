@@ -18,7 +18,7 @@ import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import type { SharedExpenseDraft } from '../../../household/ledger/shared-expense-draft';
 import { Button, Card, Heading, Text } from '../../../ui';
-import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
+import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
 import { LedgerDate, LedgerMoney, movementName, sourceText } from '../ledger-view';
@@ -150,7 +150,9 @@ export class Movements {
     this.saved.set(null);
 
     try {
-      const result = await this.changes.save(operation, (before, after) => this.confirm(operation, before, after));
+      const result = await this.changes.save(operation, (before, after, commit) =>
+        this.confirm(operation, before, after, commit),
+      );
 
       this.saved.set(result ? operation.kind : null);
 
@@ -162,22 +164,25 @@ export class Movements {
     }
   };
 
-  private confirm(operation: FinanceOperation, before: Ledger, after: Ledger): Promise<boolean> {
+  private confirm(operation: FinanceOperation, before: Ledger, after: Ledger, commit: CommitLedgerChange) {
     if (operation.kind !== 'void_transaction' && operation.kind !== 'edit_transaction') {
-      return Promise.resolve(false);
+      return Promise.resolve(null);
     }
 
     const entry = ledgerMovement(before, operation.movementId);
     const facts = movementFacts(before, entry, this.locale);
 
     if (operation.kind === 'void_transaction') {
-      return this.confirmation().request({
-        title: $localize`:@@personalVoidTitle:Void movement?`,
-        description: $localize`:@@personalVoidDescription:You’ll still see the transaction in the list. It will no longer count toward balances, totals or budgets.`,
-        lines: facts.map(({ label, value }) => $localize`:@@personalConfirmFact:${label}:label:: ${value}:value:`),
-        destructive: true,
-        action: $localize`:@@personalVoidAction:Void movement`,
-      });
+      return this.confirmation().request(
+        {
+          title: $localize`:@@personalVoidTitle:Void movement?`,
+          description: $localize`:@@personalVoidDescription:You’ll still see the transaction in the list. It will no longer count toward balances, totals or budgets.`,
+          lines: facts.map(({ label, value }) => $localize`:@@personalConfirmFact:${label}:label:: ${value}:value:`),
+          destructive: true,
+          action: $localize`:@@personalVoidAction:Void movement`,
+        },
+        commit,
+      );
     }
 
     const edited = movementFacts(after, ledgerMovement(after, entry.id), this.locale);
@@ -188,12 +193,15 @@ export class Movements {
     );
     const [kind, account, , amount, date] = facts;
 
-    return this.confirmation().request({
-      title: $localize`:@@personalConfirmEdit:Confirm movement edit`,
-      description: $localize`:@@personalConfirmEditIdentity:${kind.value}:kind: · ${date.value}:date: · ${account.value}:account: · ${amount.value}:amount:`,
-      lines,
-      action: $localize`:@@personalSaveMovementChanges:Save changes`,
-    });
+    return this.confirmation().request(
+      {
+        title: $localize`:@@personalConfirmEdit:Confirm movement edit`,
+        description: $localize`:@@personalConfirmEditIdentity:${kind.value}:kind: · ${date.value}:date: · ${account.value}:account: · ${amount.value}:amount:`,
+        lines,
+        action: $localize`:@@personalSaveMovementChanges:Save changes`,
+      },
+      commit,
+    );
   }
 
   private readonly focusRow = afterRenderEffect({

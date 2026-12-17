@@ -190,7 +190,7 @@
     @let target = formTarget()?.period ?? selected;
     <form
       class="grid gap-3"
-      (submit)="save($event)"
+      (submit)="saveBudget.track(save($event))"
       aria-labelledby="budget-form-title"
       aria-describedby="budget-form-period"
     >
@@ -271,7 +271,16 @@
       </div>
 
       <div class="flex flex-wrap gap-2">
-        <button appUI type="submit" [disabled]="!canWrite()" i18n="@@budgetSave">Save budget</button>
+        <button
+          appUI
+          #saveBudget="appButton"
+          uiBusyDelay="300"
+          type="submit"
+          [disabled]="!saveBudget.pending() && !canWrite()"
+          i18n="@@budgetSave"
+        >
+          Save budget
+        </button>
 
         @if (formTarget()) {
           <button
@@ -301,9 +310,12 @@
             <div class="flex flex-wrap gap-2">
               <button
                 appUI
+                #approveBudget="appButton"
+                [uiBusyPaused]="!!ledgerReview.pending()"
+                uiBusyDelay="300"
                 type="button"
-                [disabled]="!canWrite()"
-                (click)="approve(proposal)"
+                [disabled]="!approveBudget.pending() && !canWrite()"
+                (click)="approveBudget.track(approve(proposal))"
                 i18n="@@budgetCarryoverApprove"
               >
                 Approve carryover
@@ -342,4 +354,4 @@
   <p appUI role="status" [class.sr-only]="!feedback()">{{ feedback() }}</p>
 </section>
 
-<app-ledger-confirmation />
+<app-ledger-confirmation #ledgerReview />

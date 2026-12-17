@@ -34,7 +34,7 @@
   }
 
   @if (original() || activeAccounts().length || fields.accountId().value()) {
-    <form novalidate (submit)="submit($event)">
+    <form novalidate class="space-y-3" (submit)="submit($event)">
       <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
         @if (original(); as movement) {
           <p appUI class="sm:col-span-2">{{ movementName(movement.movement.kind) }}</p>
@@ -209,17 +209,35 @@
         <app-field class="min-w-0" [control-id]="prefix() + '-note'" label="Note" i18n-label="@@personalMovementNote">
           <input appUI [id]="prefix() + '-note'" [formField]="fields.note" />
         </app-field>
-
-        <div class="flex flex-wrap gap-2 sm:col-span-2">
-          @if (original()) {
-            <button appUI type="submit" [disabled]="!canSubmit()" i18n="@@personalSaveMovementChanges">
-              Save changes
-            </button>
-          } @else {
-            <button appUI type="submit" [disabled]="!canSubmit()" i18n="@@personalSaveMovement">Save movement</button>
-          }
-        </div>
       </fieldset>
+
+      <div class="flex flex-wrap gap-2">
+        @if (original()) {
+          <button
+            appUI
+            uiBusyDelay="300"
+            [uiBusy]="saving()"
+            [uiBusyPaused]="reviewing()"
+            type="submit"
+            [disabled]="!saving() && !canSubmit()"
+            i18n="@@personalSaveMovementChanges"
+          >
+            Save changes
+          </button>
+        } @else {
+          <button
+            appUI
+            uiBusyDelay="300"
+            [uiBusy]="saving()"
+            [uiBusyPaused]="reviewing()"
+            type="submit"
+            [disabled]="!saving() && !canSubmit()"
+            i18n="@@personalSaveMovement"
+          >
+            Save movement
+          </button>
+        }
+      </div>
     </form>
   }
 

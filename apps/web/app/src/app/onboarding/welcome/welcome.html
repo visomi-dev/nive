@@ -4,7 +4,15 @@
 @if (showAgent()) {
   <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
     @if (canFallBack()) {
-      <button appUI type="button" variant="secondary" (click)="useWeb()" i18n="@@guidedAgentUseWeb">
+      <button
+        appUI
+        #useWebButton="appButton"
+        uiBusyDelay="300"
+        type="button"
+        variant="secondary"
+        (click)="useWebButton.track(useWeb())"
+        i18n="@@guidedAgentUseWeb"
+      >
         Set up on the web
       </button>
     }
@@ -33,7 +41,15 @@
           </p>
         }
 
-        <button appUI type="button" variant="secondary" (click)="checkAgentPlan()" i18n="@@agentCheckAgain">
+        <button
+          appUI
+          #checkPlan="appButton"
+          uiBusyDelay="300"
+          type="button"
+          variant="secondary"
+          (click)="checkPlan.track(checkAgentPlan())"
+          i18n="@@agentCheckAgain"
+        >
           Check progress
         </button>
       } @else if (guidedSavings()) {
@@ -65,7 +81,16 @@
       }
 
       @if (canFallBack()) {
-        <button appUI type="button" variant="ghost" class="back" (click)="useWeb()" i18n="@@guidedAgentUseWeb">
+        <button
+          appUI
+          #useWebButton="appButton"
+          uiBusyDelay="300"
+          type="button"
+          variant="ghost"
+          class="back"
+          (click)="useWebButton.track(useWeb())"
+          i18n="@@guidedAgentUseWeb"
+        >
           Set up on the web
         </button>
       } @else {
@@ -76,14 +101,16 @@
 } @else {
   <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
     @if (!draft || state === 'checking') {
-      <h1 appUI appNavigationHeading id="welcome-title" i18n="@@guidedLoading">Checking your vault…</h1>
+      <h1 appUI appNavigationHeading id="welcome-title" i18n="@@welcomeSetupHeading">Set up Nive</h1>
+
+      <app-loading-skeleton shape="form" />
     } @else if (state === 'locked') {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@agentUnlock">
         Open your vault
       </h1>
 
       @if (workspace.showPin()) {
-        <form class="grid gap-4" (submit)="unlock($event)">
+        <form class="grid gap-4" (submit)="unlockPinButton.track(unlock($event))">
           <app-field
             control-id="guided-unlock-pin"
             label="Local unlock PIN"
@@ -102,10 +129,27 @@
             />
           </app-field>
 
-          <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@vaultPanelPinUnlock">Open with PIN</button>
+          <button
+            appUI
+            #unlockPinButton="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            [disabled]="!unlockPinButton.pending() && workspace.busy()"
+            i18n="@@vaultPanelPinUnlock"
+          >
+            Open with PIN
+          </button>
         </form>
       } @else if (workspace.showPrf()) {
-        <button appUI type="button" [disabled]="workspace.busy()" (click)="unlock()" i18n="@@personalVaultUnlock">
+        <button
+          appUI
+          #unlockPasskey="appButton"
+          uiBusyDelay="300"
+          type="button"
+          [disabled]="!unlockPasskey.pending() && workspace.busy()"
+          (click)="unlockPasskey.track(unlock())"
+          i18n="@@personalVaultUnlock"
+        >
           Open your vault
         </button>
 
@@ -126,10 +170,12 @@
 
       <button
         appUI
+        #retryVault="appButton"
+        uiBusyDelay="300"
         type="button"
         variant="secondary"
-        [disabled]="workspace.busy()"
-        (click)="retry()"
+        [disabled]="!retryVault.pending() && workspace.busy()"
+        (click)="retryVault.track(retry())"
         i18n="@@guidedRetry"
       >
         Try again
@@ -170,7 +216,9 @@
           }
           @case ('secure') {
             @if (state === 'empty') {
-              <h1 appUI id="welcome-title" aria-live="polite" i18n="@@guidedPreparing">Preparing your setup…</h1>
+              <h1 appUI appNavigationHeading id="welcome-title">{{ titles.secure }}</h1>
+
+              <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
             } @else {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titles.secure }}</h1>
 
@@ -190,7 +238,7 @@
                   <p appUI role="status">{{ workspace.notice() }}</p>
                 }
               } @else if (!error()) {
-                <p appUI role="status" i18n="@@guidedPreparing">Preparing your setup…</p>
+                <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
               }
             }
           }
@@ -258,17 +306,37 @@
             @if (debtAccount(); as debt) {
               <button
                 appUI
+                #openPlan="appButton"
+                uiBusyDelay="300"
                 type="button"
                 class="primary-action"
-                (click)="openDebtPlan(debt.id)"
+                (click)="openPlan.track(openDebtPlan(debt.id))"
                 i18n="@@guidedDebtPlanAction"
               >
                 Build your payment plan
               </button>
 
-              <button appUI type="button" variant="ghost" (click)="finish()" i18n="@@guidedFinish">Go to Home</button>
+              <button
+                appUI
+                #finishButton="appButton"
+                uiBusyDelay="300"
+                type="button"
+                variant="ghost"
+                (click)="finishButton.track(finish())"
+                i18n="@@guidedFinish"
+              >
+                Go to Home
+              </button>
             } @else {
-              <button appUI type="button" class="primary-action" (click)="finish()" i18n="@@guidedFinish">
+              <button
+                appUI
+                #finishButton="appButton"
+                uiBusyDelay="300"
+                type="button"
+                class="primary-action"
+                (click)="finishButton.track(finish())"
+                i18n="@@guidedFinish"
+              >
                 Go to Home
               </button>
             }
@@ -280,10 +348,12 @@
 
           <button
             appUI
+            #retryVault="appButton"
+            uiBusyDelay="300"
             type="button"
             variant="secondary"
-            [disabled]="workspace.busy()"
-            (click)="retry()"
+            [disabled]="!retryVault.pending() && workspace.busy()"
+            (click)="retryVault.track(retry())"
             i18n="@@guidedRetry"
           >
             Try again

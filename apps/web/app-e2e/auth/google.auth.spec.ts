@@ -315,13 +315,13 @@ for (const locale of ['en', 'es']) {
 
         await expect(progress).toBeVisible();
 
-        await expect(page.locator('app-sign-in h1')).toBeFocused();
+        await expect(providerMount).toBeFocused();
 
-        await expect(passkey).toBeHidden();
+        await expect(providerMount).toBeVisible();
 
-        await expect(password).toBeHidden();
+        await expect(passkey).toBeDisabled();
 
-        await expect(providerMount).toBeHidden();
+        await expect(page.locator('app-google-button [appUI="loader"]')).toBeVisible();
 
         await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
 
@@ -329,7 +329,7 @@ for (const locale of ['en', 'es']) {
 
         await expect(providerMount).toHaveAttribute('data-renders', rendered!);
 
-        // GIS can deliver a duplicate even while the options are hidden.
+        // GIS can deliver a duplicate during credential exchange.
         await providerMount.evaluate((element: HTMLButtonElement) => element.click());
 
         await expect.poll(() => attempts).toBe(1);
@@ -345,7 +345,7 @@ for (const locale of ['en', 'es']) {
 
       await expect(retry).toBeEnabled();
 
-      await expect(progress).toBeHidden();
+      await expect(progress).toHaveCount(0);
 
       await expect(passkey).toBeVisible();
 

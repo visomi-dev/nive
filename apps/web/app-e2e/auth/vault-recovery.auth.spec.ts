@@ -728,7 +728,9 @@ test(
 
       await peer.getByRole('button', { name: 'Use a passkey', exact: true }).click();
 
-      await expect(peer.getByRole('status').filter({ hasText: 'Unlock canceled' })).toBeVisible({ timeout: 30_000 });
+      await expect(
+        peer.getByRole('status').filter({ hasText: 'You canceled the request. Your vault is still locked.' }),
+      ).toBeVisible({ timeout: 30_000 });
 
       const afterCreate = await credentialIds();
 

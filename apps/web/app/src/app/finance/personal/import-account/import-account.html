@@ -367,7 +367,14 @@
         </p>
       }
 
-      <button appUI type="submit" [disabled]="!matched() || busy() || reviewing()" i18n="@@personalReviewValues">
+      <button
+        appUI
+        uiBusyDelay="300"
+        [uiBusy]="reviewing()"
+        type="submit"
+        [disabled]="!reviewing() && (!matched() || busy() || reviewing())"
+        i18n="@@personalReviewValues"
+      >
         Review exact values
       </button>
     </form>

@@ -82,6 +82,7 @@ export function ledgerUpgradeMessage(): string {
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];
+export type CommitLedgerChange = () => Promise<WriteReference>;
 
 @Service({ autoProvided: false })
 export class LedgerChanges {
@@ -101,7 +102,7 @@ export class LedgerChanges {
 
   async save(
     operation: FinanceOperation,
-    confirm?: (before: Ledger, after: Ledger) => Promise<boolean>,
+    confirm?: (before: Ledger, after: Ledger, commit: CommitLedgerChange) => Promise<WriteReference | null>,
   ): Promise<WriteReference | null> {
     if (this.busy()) {
       return null;
@@ -117,14 +118,23 @@ export class LedgerChanges {
       today,
     );
 
-    if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
-      const approved = await confirm?.(ledger, updated.ledger);
+    const commit = () => this.commit(ledger, operation, updated, current);
 
-      if (!approved) {
-        return null;
-      }
+    if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
+      const result = await confirm?.(ledger, updated.ledger, commit);
+
+      return result ?? null;
     }
 
+    return commit();
+  }
+
+  private async commit(
+    ledger: Ledger,
+    operation: FinanceOperation,
+    updated: Awaited<ReturnType<typeof applyFinanceOperation>>,
+    current: () => boolean,
+  ): Promise<WriteReference> {
     if (this.busy()) {
       throw new Error('ledger_busy');
     }

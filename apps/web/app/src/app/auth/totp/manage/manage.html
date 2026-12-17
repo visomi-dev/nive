@@ -8,7 +8,9 @@
     </p>
   </header>
 
-  @if (codes().length) {
+  @if (action.loading()) {
+    <app-loading-skeleton shape="form" />
+  } @else if (codes().length) {
     <app-backup-display [codes]="codes()" />
   } @else if (setup(); as pending) {
     <app-totp-qr [uri]="pending.uri" />
@@ -58,10 +60,10 @@
           <button
             appUI
             variant="danger"
-            [disabled]="action.busy()"
+            [disabled]="action.busy() && !(action.pending() === 'remove')"
             (click)="remove()"
             i18n="@@authConfirm"
-            [attr.aria-busy]="action.pending() === 'remove'"
+            [uiBusy]="action.pending() === 'remove'"
           >
             Confirm
           </button>
@@ -73,11 +75,11 @@
   } @else if (session.providers()?.totp) {
     <button
       appUI
-      [disabled]="action.busy()"
+      [disabled]="action.busy() && !(action.pending() === 'start')"
       (click)="start()"
       i18n="@@authEnableTotp"
       class="w-full sm:w-fit"
-      [attr.aria-busy]="action.pending() === 'start'"
+      [uiBusy]="action.pending() === 'start'"
     >
       Set up authenticator
     </button>

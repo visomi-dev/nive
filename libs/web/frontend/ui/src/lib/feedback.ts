@@ -13,6 +13,6 @@ export const loader = {
 
 export const skeleton = {
   classes(): string {
-    return ['pointer-events-none rounded-md border', toneClasses.neutral].join(' ');
+    return ['pointer-events-none rounded-md border motion-safe:animate-pulse', toneClasses.neutral].join(' ');
   },
 } as const;

@@ -7,7 +7,7 @@ import { ExampleVaultDevices } from '../../../db/example-vault-devices/example-v
 import { vaultTargetSchema } from '../../../db/vault-contracts';
 import { VaultProfile } from '../../../db/vault-profile';
 import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Heading, Text, Link, Card } from '../../../ui';
+import { LoadingSkeleton, Heading, Text, Link, Card } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
@@ -16,7 +16,17 @@ import { Session } from '../session';
 
 @Component({
   selector: 'app-security',
-  imports: [NavigationHeading, Heading, Text, Link, Card, RouterLink, AuthFeedback, ExampleVaultDevices],
+  imports: [
+    LoadingSkeleton,
+    NavigationHeading,
+    Heading,
+    Text,
+    Link,
+    Card,
+    RouterLink,
+    AuthFeedback,
+    ExampleVaultDevices,
+  ],
   providers: [Action, AuthHttp, Methods, VaultProfile],
   templateUrl: './security.html',
 })
@@ -89,13 +99,16 @@ export class Security {
 
     untracked(
       () =>
-        void this.action.run(async () => {
-          const methods = await this.api.list();
+        void this.action.run(
+          async () => {
+            const methods = await this.api.list();
 
-          this.methods.set(methods);
+            this.methods.set(methods);
 
-          await this.session.loadProviders();
-        }),
+            await this.session.loadProviders();
+          },
+          { name: 'load' },
+        ),
     );
   });
 }

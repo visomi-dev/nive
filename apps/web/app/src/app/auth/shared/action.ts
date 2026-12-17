@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Service, afterNextRender, inject, signal } from '@angular/core';
+import { DestroyRef, Service, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 
 import { Session } from '../session/session';
@@ -13,17 +13,21 @@ export class Action {
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly busyState = signal(true);
+  private readonly busyState = signal(false);
+  private readonly ready = signal(false);
   private readonly errorState = signal('');
   private readonly errorFocusState = signal(0);
   private readonly noticeState = signal('');
   private readonly pendingState = signal<string | null>(null);
 
-  readonly busy = this.busyState.asReadonly();
+  readonly busy = computed(() => !this.ready() || this.busyState());
+
+  readonly pending = this.pendingState.asReadonly();
+  readonly loading = computed(() => !this.ready() || this.pending() === 'load');
+
   readonly error = this.errorState.asReadonly();
   readonly errorFocus = this.errorFocusState.asReadonly();
   readonly notice = this.noticeState.asReadonly();
-  readonly pending = this.pendingState.asReadonly();
 
   setProcessing(active: boolean): void {
     if (this.destroyRef.destroyed) {
@@ -31,7 +35,7 @@ export class Action {
     }
 
     this.busyState.set(active);
-    this.pendingState.set(active ? 'provider' : null);
+    this.pendingState.set(active ? 'google-button' : null);
   }
 
   setError(message: string): void {
@@ -120,7 +124,7 @@ export class Action {
   }
 
   // Native controls remain disabled until their form bindings are hydrated.
-  private readonly initialize = afterNextRender(() => this.busyState.set(false));
+  private readonly initialize = afterNextRender(() => this.ready.set(true));
 }
 
 export function errorMessage(error: unknown): string {

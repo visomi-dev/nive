@@ -199,7 +199,7 @@ test(
       await selectTransfer(card, 'credit', checking);
 
       const link = review.getByRole('radio', {
-        name: /Link evidence.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
+        name: /Link to transaction.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
       });
 
       await expect(link).toBeVisible();
@@ -499,7 +499,7 @@ test(
 
     await expect(refundRow.getByRole('radio', { name: 'Add movement' })).toBeChecked();
 
-    await expect(refundRow.getByRole('radio', { name: /Link evidence/ })).toHaveCount(0);
+    await expect(refundRow.getByRole('radio', { name: /Link to transaction/ })).toHaveCount(0);
 
     await expect(postRow.getByRole('radio', { checked: true })).toHaveCount(0);
 

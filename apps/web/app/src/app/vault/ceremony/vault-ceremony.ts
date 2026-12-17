@@ -4,7 +4,7 @@ import type { ElementRef } from '@angular/core';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
-import { Alert, Button, Card, Divider, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
+import { Alert, Button, Card, CenteredLoader, Divider, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
 
 @Component({
   selector: 'app-vault-ceremony',
@@ -12,6 +12,7 @@ import { Alert, Button, Card, Divider, Field, Heading, LinkButton, PinInput, Tex
     Alert,
     Button,
     Card,
+    CenteredLoader,
     Divider,
     Field,
     Heading,
@@ -40,8 +41,8 @@ export class VaultCeremony {
   readonly guided = input(false);
   readonly recoveryConfirmed = output();
 
-  protected copyRecoveryKey(): void {
-    void this.workspace.privateResource.recovery.copyRecoveryKey(this.document.defaultView?.navigator.clipboard);
+  protected copyRecoveryKey(): Promise<void> {
+    return this.workspace.privateResource.recovery.copyRecoveryKey(this.document.defaultView?.navigator.clipboard);
   }
 
   protected confirmRecovery(): void {

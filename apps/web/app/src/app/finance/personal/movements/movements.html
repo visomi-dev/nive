@@ -3,11 +3,12 @@
 
   @if (ledger(); as ledger) {
     <div [hidden]="editing()">
-      <app-movement-editor [save]="save" (submit)="error.set('')" />
+      <app-movement-editor [reviewing]="!!ledgerReview.pending()" [save]="save" (submit)="error.set('')" />
     </div>
 
     @if (editing(); as entry) {
       <app-movement-editor
+        [reviewing]="!!ledgerReview.pending()"
         [original]="entry"
         [save]="save"
         (submit)="error.set('')"
@@ -179,11 +180,14 @@
 
               <button
                 appUI
+                #voidButton="appButton"
+                [uiBusyPaused]="!!ledgerReview.pending()"
+                uiBusyDelay="300"
                 type="button"
                 size="sm"
                 variant="secondary"
-                [disabled]="!canWrite() || !!editing()"
-                (click)="voidMovement(entry.id)"
+                [disabled]="!voidButton.pending() && (!canWrite() || !!editing())"
+                (click)="voidButton.track(voidMovement(entry.id))"
                 i18n="@@personalVoid"
               >
                 Void transaction
@@ -236,4 +240,4 @@
   }
 </section>
 
-<app-ledger-confirmation />
+<app-ledger-confirmation #ledgerReview />

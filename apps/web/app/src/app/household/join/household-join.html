@@ -3,7 +3,7 @@
 
   <section appUI="card" class="grid gap-4" [attr.aria-busy]="loading() || busy()">
     @if (loading()) {
-      <p role="status" i18n="@@householdLoadingInvitation">Loading your invitation…</p>
+      <app-loading-skeleton shape="form" />
     } @else if (!session.full()) {
       @if (session.snapshot().access === 'unverified') {
         <p i18n="@@householdVerifyInviteEmail">Verify the invited email address, then reopen the invitation.</p>
@@ -28,10 +28,12 @@
 
         <button
           appUI
+          #finishJoin="appButton"
+          uiBusyDelay="300"
           type="button"
           class="w-fit"
-          [disabled]="busy()"
-          (click)="finish()"
+          [disabled]="!finishJoin.pending() && busy()"
+          (click)="finishJoin.track(finish())"
           i18n="@@householdFinishJoining"
         >
           Finish joining
@@ -43,10 +45,12 @@
 
         <button
           appUI
+          #restart="appButton"
+          uiBusyDelay="300"
           type="button"
           class="w-fit"
-          [disabled]="busy()"
-          (click)="startOver()"
+          [disabled]="!restart.pending() && busy()"
+          (click)="restart.track(startOver())"
           i18n="@@householdRestartJoin"
         >
           Start again
@@ -63,7 +67,7 @@
 
           <p class="font-mono text-lg" data-testid="household-pairing-code">{{ code }}</p>
         } @else {
-          <p role="status" i18n="@@householdCheckingApproval">Checking household approval…</p>
+          <app-loading-skeleton shape="rows" />
         }
       }
     } @else if (preview(); as invite) {
@@ -99,10 +103,12 @@
 
           <button
             appUI
+            #requestPin="appButton"
+            uiBusyDelay="300"
             type="button"
             class="w-fit"
-            [disabled]="busy()"
-            (click)="request(true)"
+            [disabled]="!requestPin.pending() && busy()"
+            (click)="requestPin.track(request(true))"
             i18n="@@householdRequestWithPin"
           >
             Set PIN and request approval
@@ -110,10 +116,12 @@
         } @else {
           <button
             appUI
+            #requestPasskey="appButton"
+            uiBusyDelay="300"
             type="button"
             class="w-fit"
-            [disabled]="busy()"
-            (click)="request(false)"
+            [disabled]="!requestPasskey.pending() && busy()"
+            (click)="requestPasskey.track(request(false))"
             i18n="@@householdUsePasskey"
           >
             Set up with your passkey
@@ -138,10 +146,6 @@
       <button appUI type="button" class="w-fit" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
         Use your passkey
       </button>
-    }
-
-    @if (busy() && !passkeyAction()) {
-      <p role="status" i18n="@@householdPreparingDevice">Preparing your device…</p>
     }
 
     @if (error()) {

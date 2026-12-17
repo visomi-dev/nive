@@ -3,7 +3,7 @@ import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link, Card } from '../../../ui';
+import { LoadingSkeleton, Button, Heading, Text, Link, Card } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
@@ -13,7 +13,7 @@ import { Session } from '../session';
 
 @Component({
   selector: 'app-sessions',
-  imports: [NavigationHeading, Button, Heading, Text, Link, Card, RouterLink, AuthFeedback, DatePipe],
+  imports: [LoadingSkeleton, NavigationHeading, Button, Heading, Text, Link, Card, RouterLink, AuthFeedback, DatePipe],
   providers: [Action, AuthHttp, Methods],
   templateUrl: './sessions.html',
 })
@@ -97,5 +97,5 @@ export class Sessions {
     this.confirm.update((current) => (current === id ? null : id));
   }
 
-  private readonly initialize = afterNextRender(() => void this.action.run(() => this.reload()));
+  private readonly initialize = afterNextRender(() => void this.action.run(() => this.reload(), { name: 'load' }));
 }

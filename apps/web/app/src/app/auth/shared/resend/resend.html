@@ -3,9 +3,9 @@
     appUI
     variant="secondary"
     class="w-full"
-    [disabled]="remaining() > 0 || action.busy()"
+    [disabled]="action.pending() !== 'resend' && (remaining() > 0 || action.busy())"
     (click)="resend()"
-    [attr.aria-busy]="action.pending() === 'resend'"
+    [uiBusy]="action.pending() === 'resend'"
   >
     <span i18n="@@authResend">Send a new code</span>
 

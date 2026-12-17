@@ -62,7 +62,7 @@
           </div>
 
           @if (member.id === owner().id && renaming()) {
-            <form #renameForm class="grid gap-3" (submit)="rename($event, renameForm)">
+            <form #renameForm class="grid gap-3" (submit)="saveName.track(rename($event, renameForm))">
               <app-field control-id="household-rename" label="Display name" i18n-label="@@householdName">
                 <input
                   #renameInput
@@ -76,7 +76,16 @@
               </app-field>
 
               <div class="flex flex-wrap gap-2">
-                <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveName">Save name</button>
+                <button
+                  appUI
+                  #saveName="appButton"
+                  uiBusyDelay="300"
+                  type="submit"
+                  [disabled]="!saveName.pending() && !canWrite"
+                  i18n="@@householdSaveName"
+                >
+                  Save name
+                </button>
 
                 <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
               </div>
@@ -112,7 +121,7 @@
         #entryForm
         class="grid gap-3"
         aria-labelledby="household-editor"
-        (submit)="submitEntry($event, entryForm, editor)"
+        (submit)="saveEntry.track(submitEntry($event, entryForm, editor))"
       >
         <h3 appUI uiSize="sm" id="household-editor">
           @if (editor.kind === 'expense') {
@@ -191,7 +200,16 @@
         </app-field>
 
         <div class="flex flex-wrap gap-2">
-          <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveEntry">Save transaction</button>
+          <button
+            appUI
+            #saveEntry="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            [disabled]="!saveEntry.pending() && !canWrite"
+            i18n="@@householdSaveEntry"
+          >
+            Save transaction
+          </button>
 
           <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
         </div>
@@ -237,10 +255,12 @@
               <button
                 #confirmButton
                 appUI
+                #voidEntry="appButton"
+                uiBusyDelay="300"
                 type="button"
                 variant="danger"
-                [disabled]="!canWrite"
-                (click)="confirmVoid(pending)"
+                [disabled]="!voidEntry.pending() && !canWrite"
+                (click)="voidEntry.track(confirmVoid(pending))"
                 i18n="@@householdConfirmVoid"
               >
                 Void transaction
@@ -304,7 +324,7 @@
         #recurringForm
         class="grid gap-3"
         aria-labelledby="household-recurring-editor"
-        (submit)="submitRecurring($event, recurringForm, editor)"
+        (submit)="saveSchedule.track(submitRecurring($event, recurringForm, editor))"
       >
         <h3 appUI uiSize="sm" id="household-recurring-editor">
           @if (editor.entry) {
@@ -373,7 +393,14 @@
         </app-field>
 
         <div class="flex flex-wrap gap-2">
-          <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveRecurring">
+          <button
+            appUI
+            #saveSchedule="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            [disabled]="!saveSchedule.pending() && !canWrite"
+            i18n="@@householdSaveRecurring"
+          >
             Save recurring expense
           </button>
 
@@ -416,11 +443,13 @@
 
             <button
               appUI
+              #toggleSchedule="appButton"
+              uiBusyDelay="300"
               type="button"
               variant="ghost"
-              [disabled]="!canWrite || editing()"
+              [disabled]="!toggleSchedule.pending() && (!canWrite || editing())"
               [attr.aria-describedby]="'household-recurring-item-' + item.id"
-              (click)="toggleRecurring(item)"
+              (click)="toggleSchedule.track(toggleRecurring(item))"
             >
               @if (item.active) {
                 <ng-container i18n="@@householdPauseRecurring">Pause recurring expense</ng-container>
@@ -466,7 +495,7 @@
         <form
           class="grid gap-3"
           aria-labelledby="household-recurring-review"
-          (submit)="$event.preventDefault(); confirmRecurring(pending)"
+          (submit)="$event.preventDefault(); recordEntry.track(confirmRecurring(pending))"
         >
           <h4 appUI uiSize="sm" id="household-recurring-review" i18n="@@householdConfirmRecurring">
             Record recurring expense?
@@ -497,7 +526,15 @@
           </dl>
 
           <div class="flex flex-wrap gap-2">
-            <button #postButton appUI type="submit" [disabled]="!canWrite" i18n="@@householdRecordRecurring">
+            <button
+              #postButton
+              appUI
+              #recordEntry="appButton"
+              uiBusyDelay="300"
+              type="submit"
+              [disabled]="!recordEntry.pending() && !canWrite"
+              i18n="@@householdRecordRecurring"
+            >
               Record expense
             </button>
 

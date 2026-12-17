@@ -42,8 +42,10 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
 
       <button
         appUI
+        uiBusyDelay="300"
+        [uiBusy]="validating() || busy()"
         type="button"
-        [disabled]="busy() || validating() || !complete()"
+        [disabled]="!(validating() || busy()) && (busy() || validating() || !complete())"
         (click)="approve($event)"
         i18n="@@importApprove"
       >

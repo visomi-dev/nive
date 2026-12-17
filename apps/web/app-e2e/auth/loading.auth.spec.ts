@@ -49,15 +49,44 @@ for (const locale of ['en', 'es'] as const) {
 
         await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-        await page.goto(`/app/${locale}/auth/sign-in${suffix}`);
+        let hydrate!: () => void;
+        const hydration = new Promise<void>((resolve) => {
+          hydrate = resolve;
+        });
+
+        await page.route(
+          /\/main-[^/]+\.js$/,
+          async (route) => {
+            await hydration;
+
+            await route.continue();
+          },
+          { times: 1 },
+        );
+
+        const button = page.getByRole('button', { name, exact: true });
+
+        try {
+          await page.goto(`/app/${locale}/auth/sign-in${suffix}`, { waitUntil: 'commit' });
+
+          await expect(button).toBeDisabled();
+
+          await expect(page.locator('app-auth-feedback [appUI="loader"], button[aria-busy="true"]')).toHaveCount(0);
+
+          await expect(page.locator('[data-button-progress]')).toBeEmpty();
+        } finally {
+          hydrate();
+        }
 
         await prepare?.(page);
 
         await expect(page.locator('html')).not.toHaveAttribute('data-csp-violation');
 
-        const button = page.getByRole('button', { name, exact: true });
-
         await expect(button).toBeEnabled();
+
+        await expect(page.locator('app-auth-feedback [appUI="loader"], button[aria-busy="true"]')).toHaveCount(0);
+
+        await expect(page.locator('[data-button-progress]')).toBeEmpty();
 
         await page.evaluate(() => document.fonts.ready);
 
@@ -77,11 +106,15 @@ for (const locale of ['en', 'es'] as const) {
         });
 
         try {
-          await button.click();
+          await button.focus();
+
+          await button.press('Enter');
 
           await expect(button).toHaveAttribute('aria-busy', 'true');
 
-          await expect(button).toBeDisabled();
+          await expect(button).toHaveAttribute('aria-disabled', 'true');
+
+          await expect(button).toBeFocused();
 
           await expect(button).toHaveText(name);
 
@@ -109,11 +142,10 @@ for (const locale of ['en', 'es'] as const) {
 
           expect(during?.width).toBe(before?.width);
           expect(during?.height).toBe(before?.height);
-          const feedback = page
-            .locator('app-auth-feedback')
-            .filter({ has: page.getByRole('status', { name: /Working|Procesando/ }) });
 
-          await expect(feedback).toHaveClass(/sr-only/);
+          await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
+
+          await expect(page.locator('[aria-live=polite][data-button-progress]')).toHaveText(/Working on it|En curso/);
 
           expect(failures).toEqual([]);
           const firstFrame = await button.screenshot({ caret: 'initial' });

@@ -6,7 +6,7 @@ import { firstValueFrom } from 'rxjs';
 
 import { isAdminSession, Session } from '../../auth/session/session';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { Alert, Button, Card, Code, Heading, Label, Loader, Select, Text } from '../../ui';
+import { Skeleton, LoadingSkeleton, Alert, Button, Card, Code, Heading, Label, Select, Text } from '../../ui';
 import { BrowserTelemetry, measureFlow } from '../browser-telemetry';
 
 import { ObservabilityDashboardApi } from './dashboard-api';
@@ -27,13 +27,14 @@ import {
 @Component({
   selector: 'app-observability-dashboard',
   imports: [
+    Skeleton,
+    LoadingSkeleton,
     Alert,
     Button,
     Card,
     Code,
     Heading,
     Label,
-    Loader,
     Select,
     Text,
     NavigationHeading,
@@ -192,10 +193,12 @@ export class ObservabilityDashboard {
     void this.refresh();
   }
 
-  protected async refresh(): Promise<void> {
+  protected async refresh(keepContent = false): Promise<void> {
     const request = ++this.request;
 
-    this.result.set(null);
+    if (!keepContent) {
+      this.result.set(null);
+    }
 
     try {
       const result = await firstValueFrom(this.api.snapshot(this.selection()).pipe(takeUntilDestroyed(this.destroy)));

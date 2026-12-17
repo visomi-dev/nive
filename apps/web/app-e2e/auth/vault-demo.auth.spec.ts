@@ -308,7 +308,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await expect(page.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'You canceled the request.' })).toBeVisible();
 
       await page.goto(directory);
 
@@ -472,7 +472,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await expect(page.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'You canceled the request.' })).toBeVisible();
 
       const afterCancellation = await credentialIds();
 

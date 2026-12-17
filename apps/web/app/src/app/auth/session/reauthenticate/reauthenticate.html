@@ -11,7 +11,9 @@
     <app-google-progress [active]="googlePending" intent="reauth" />
 
     <div class="flex min-w-0 flex-col gap-6" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null">
-      @if (pending()) {
+      @if (action.loading()) {
+        <app-loading-skeleton shape="form" />
+      } @else if (pending()) {
         @if (pending()?.method === 'google') {
           <p appUI tone="muted" i18n="@@authGoogleVerifyDescription">
             Enter the code we sent to your email to finish signing in with Google.
@@ -44,10 +46,10 @@
           <button
             appUI
             class="w-full"
-            [disabled]="action.busy()"
+            [disabled]="action.busy() && !(action.pending() === 'passkey')"
             (click)="passkey()"
             i18n="@@authConfirmPasskey"
-            [attr.aria-busy]="action.pending() === 'passkey'"
+            [uiBusy]="action.pending() === 'passkey'"
           >
             Confirm with a passkey
           </button>
@@ -112,9 +114,9 @@
                 type="submit"
                 [variant]="otherMethods() ? 'secondary' : 'primary'"
                 class="w-full"
-                [disabled]="action.busy()"
+                [disabled]="action.busy() && !(action.pending() === 'password')"
                 i18n="@@authConfirmPassword"
-                [attr.aria-busy]="action.pending() === 'password'"
+                [uiBusy]="action.pending() === 'password'"
               >
                 Continue
               </button>

@@ -39,7 +39,9 @@
     }
   }
 
-  @if (!vaultTarget) {
+  @if (action.loading()) {
+    <app-loading-skeleton shape="cards" />
+  } @else if (!vaultTarget) {
     <div class="grid gap-4 sm:grid-cols-2">
       <section appUI="card">
         <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>

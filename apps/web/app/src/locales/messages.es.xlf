@@ -890,10 +890,6 @@
         <source>Verification code</source>
         <target>Código de verificación</target>
       </trans-unit>
-      <trans-unit id="authWorking" datatype="html">
-        <source>Working…</source>
-        <target>Procesando…</target>
-      </trans-unit>
       <trans-unit id="authRequired" datatype="html">
         <source>Complete this field.</source>
         <target>Completa este campo.</target>
@@ -1053,10 +1049,6 @@
       <trans-unit id="authPasskeyNotUsed" datatype="html">
         <source>Not used yet</source>
         <target>Aún no se ha usado</target>
-      </trans-unit>
-      <trans-unit id="authPasswordSaving" datatype="html">
-        <source>Saving your password</source>
-        <target>Guardando tu contraseña</target>
       </trans-unit>
       <trans-unit id="authPasswordSavedDescription" datatype="html">
         <source>Use your new password the next time you sign in. You’ll still need a verification code.</source>
@@ -1338,10 +1330,6 @@
         <source>The Vault backup service is unavailable right now.</source>
         <target>El servicio de respaldo de la bóveda no está disponible en este momento.</target>
       </trans-unit>
-      <trans-unit id="vaultLoading" datatype="html">
-        <source>Loading the vault…</source>
-        <target>Cargando la bóveda…</target>
-      </trans-unit>
       <trans-unit id="vaultWriterSyncRequired" datatype="html">
         <source>Sync to make changes. You can still read the vault.</source>
         <target>Sincroniza para editar. Puedes seguir consultando la bóveda.</target>
@@ -1417,10 +1405,6 @@
       <trans-unit id="exampleRetryWorkspaces" datatype="html">
         <source> Reload your vaults </source>
         <target>Volver a cargar tus bóvedas</target>
-      </trans-unit>
-      <trans-unit id="exampleLoadingWorkspaces" datatype="html">
-        <source>Loading your vaults…</source>
-        <target>Cargando tus bóvedas…</target>
       </trans-unit>
       <trans-unit id="personalFinanceTitle" datatype="html">
         <source> Personal finances </source>
@@ -1698,10 +1682,6 @@
         <source> Add transactions without a file </source>
         <target>Agregar movimientos sin archivo</target>
       </trans-unit>
-      <trans-unit id="onboardingCheckingVault" datatype="html">
-        <source>Checking your vault…</source>
-        <target>Comprobando tu bóveda…</target>
-      </trans-unit>
       <trans-unit id="onboardingRetryVault" datatype="html">
         <source>Check vault again</source>
         <target>Volver a comprobar la bóveda</target>
@@ -1845,10 +1825,6 @@
       <trans-unit id="vaultPairingReviewEnded" datatype="html">
         <source>The code wasn’t confirmed or the request was cancelled. Start again on the new device.</source>
         <target>No se confirmó el código o se canceló la solicitud. Vuelve a empezar en el dispositivo nuevo.</target>
-      </trans-unit>
-      <trans-unit id="vaultPairingLoadingReview" datatype="html">
-        <source>Loading pairing request…</source>
-        <target>Cargando la solicitud de vinculación…</target>
       </trans-unit>
       <trans-unit id="vaultPairingStartOnNewDevice" datatype="html">
         <source> On the new device, select this vault in Vault, choose “Link a device,” and request pairing. </source>
@@ -2566,10 +2542,6 @@
         <source>Back to Home</source>
         <target>Volver a Inicio</target>
       </trans-unit>
-      <trans-unit id="agentChecking" datatype="html">
-        <source>Checking your setup</source>
-        <target>Comprobando tu configuración</target>
-      </trans-unit>
       <trans-unit id="agentInstall" datatype="html">
         <source>Install the runtime</source>
         <target>Instala el entorno local</target>
@@ -3266,14 +3238,6 @@
           <context context-type="linenumber">2,3</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdLoadingInvitation" datatype="html">
-        <source>Loading your invitation…</source>
-        <target>Cargando tu invitación…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">5,7</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdVerifyInviteEmail" datatype="html">
         <source>Verify the invited email address, then reopen the invitation.</source>
         <target>Verifica el correo electrónico de la invitación y vuelve a abrirla.</target>
@@ -3354,14 +3318,6 @@
           <context context-type="linenumber">33,34</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdCheckingApproval" datatype="html">
-        <source>Checking household approval…</source>
-        <target>Comprobando la aprobación del hogar…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">36,39</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdInvitedAs" datatype="html">
         <source>You’re invited to join as <x id="INTERPOLATION" equiv-text="{{ invite.label }}"/></source>
         <target>Te invitaron a unirte como <x id="INTERPOLATION" equiv-text="{{ invite.label }}"/></target>
@@ -3438,14 +3394,6 @@
           <context context-type="linenumber">142,145</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdPreparingDevice" datatype="html">
-        <source>Preparing your device…</source>
-        <target>Preparando tu dispositivo…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
-          <context context-type="linenumber">73,76</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdMembers" datatype="html">
         <source> Household members </source>
         <target>Integrantes del hogar</target>
@@ -3484,14 +3432,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">28,30</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdMembersLoading" datatype="html">
-        <source>Loading household members…</source>
-        <target>Cargando integrantes del hogar…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">31,35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdMembersUnavailable" datatype="html">
@@ -3684,14 +3624,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">137,138</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="householdCheckingEnrollment" datatype="html">
-        <source>Checking the invited device…</source>
-        <target>Verificando el dispositivo invitado…</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">145,150</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRefreshMembers" datatype="html">
@@ -4526,10 +4458,6 @@
         <source>6 digits</source>
         <target>6 dígitos</target>
       </trans-unit>
-      <trans-unit id="guidedLoading" datatype="html">
-        <source>Checking your vault…</source>
-        <target>Revisando tu bóveda…</target>
-      </trans-unit>
       <trans-unit id="guidedLinkExisting" datatype="html">
         <source>Link this browser to your existing vault.</source>
         <target>Vincula este navegador a tu bóveda.</target>
@@ -4934,10 +4862,6 @@
         <source> No failures in the returned traces. </source>
         <target>No hay fallas en las trazas devueltas.</target>
       </trans-unit>
-      <trans-unit id="observabilityLoading" datatype="html">
-        <source>Loading telemetry…</source>
-        <target>Cargando telemetría…</target>
-      </trans-unit>
       <trans-unit id="observabilityExampleTitle" datatype="html">
         <source>Telemetry example</source>
         <target>Ejemplo de telemetría</target>
@@ -4949,10 +4873,6 @@
       <trans-unit id="observabilityExampleRun" datatype="html">
         <source> Run example </source>
         <target>Ejecutar ejemplo</target>
-      </trans-unit>
-      <trans-unit id="observabilityExampleRunning" datatype="html">
-        <source>Running example…</source>
-        <target>Ejecutando el ejemplo…</target>
       </trans-unit>
       <trans-unit id="observabilityExampleDone" datatype="html">
         <source>Example completed.</source>
@@ -5189,6 +5109,34 @@
       <trans-unit id="observabilityErrors" datatype="html">
         <source>Failures</source>
         <target>Fallas</target>
+      </trans-unit>
+      <trans-unit id="buttonWorking" datatype="html">
+        <source>Working on it…</source>
+        <target>En curso…</target>
+      </trans-unit>
+      <trans-unit id="contentLoading" datatype="html">
+        <source>Loading…</source>
+        <target>Cargando…</target>
+      </trans-unit>
+      <trans-unit id="agentSetupHeading" datatype="html">
+        <source>Set up your agent</source>
+        <target>Configura tu agente</target>
+      </trans-unit>
+      <trans-unit id="welcomeSetupHeading" datatype="html">
+        <source>Set up Nive</source>
+        <target>Configura Nive</target>
+      </trans-unit>
+      <trans-unit id="vaultOpening" datatype="html">
+        <source>Opening your vault…</source>
+        <target>Abriendo tu bóveda…</target>
+      </trans-unit>
+      <trans-unit id="vaultPreparing" datatype="html">
+        <source>Preparing your vault…</source>
+        <target>Preparando tu bóveda…</target>
+      </trans-unit>
+      <trans-unit id="importReadingFile" datatype="html">
+        <source>Reading your file…</source>
+        <target>Leyendo tu archivo…</target>
       </trans-unit>
     </body>
   </file>

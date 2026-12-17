@@ -115,7 +115,7 @@ export class DeviceReview {
           this.kind.set(review.kind);
           this.status.set(review.status);
         },
-        { signal: abortSignal },
+        { signal: abortSignal, name: 'load' },
       );
     }
   }

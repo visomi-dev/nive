@@ -15,7 +15,7 @@ import {
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { activityFailure, BrowserTelemetry } from '../../../observability/browser-telemetry';
-import { Button, Disclosure, Field, Select, Text } from '../../../ui';
+import { Button, Loader, Disclosure, Field, Select, Text } from '../../../ui';
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
 
@@ -31,7 +31,7 @@ type Proposal = {
 
 @Component({
   selector: 'app-local-import',
-  imports: [Button, Disclosure, Field, Select, Text, ImportReview, NgTemplateOutlet],
+  imports: [Loader, Button, Disclosure, Field, Select, Text, ImportReview, NgTemplateOutlet],
   template: `
     @if (request()) {
       <ng-container *ngTemplateOutlet="importer" />
@@ -54,7 +54,7 @@ type Proposal = {
             [batch]="value.batch"
             [options]="value.rowOptions"
             [before]="value.before"
-            [busy]="busy()"
+            [busy]="saving()"
             (approved)="save($event)"
             (rejected)="clear()"
           />
@@ -78,8 +78,16 @@ type Proposal = {
             />
           </app-field>
 
+          <div role="status" class="flex items-center gap-2 text-sm empty:hidden">
+            @if (fileReading()) {
+              <span appUI="loader" aria-hidden="true"></span>
+
+              <span i18n="@@importReadingFile">Reading your file…</span>
+            }
+          </div>
+
           @if (records(); as table) {
-            <form #form class="grid gap-2 sm:grid-cols-3" (submit)="map($event, form)">
+            <form #form class="grid gap-2 sm:grid-cols-3" (submit)="reviewRows.track(map($event, form))">
               @for (field of fields; track field) {
                 <label
                   >{{ fieldLabels[field]
@@ -95,7 +103,9 @@ type Proposal = {
                 >
               }
 
-              <button appUI type="submit" i18n="@@importMap">Review assigned rows</button>
+              <button appUI #reviewRows="appButton" uiBusyDelay="300" type="submit" i18n="@@importMap">
+                Review assigned rows
+              </button>
             </form>
           }
         }
@@ -132,6 +142,8 @@ export class LocalImport {
   protected readonly duplicate = signal(false);
   protected readonly stale = signal(false);
   protected readonly saved = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly fileReading = signal(false);
 
   protected readonly fields = columns;
   protected readonly fieldLabels = {
@@ -170,6 +182,7 @@ export class LocalImport {
     picker.value = '';
     this.clear();
     this.busy.set(true);
+    this.fileReading.set(true);
 
     try {
       const read = await this.readFile(file);
@@ -179,6 +192,7 @@ export class LocalImport {
       timing?.(activityFailure(error));
       this.error.set(true);
     } finally {
+      this.fileReading.set(false);
       this.busy.set(false);
     }
   }
@@ -230,6 +244,7 @@ export class LocalImport {
     const timing = this.telemetry?.productPhase('import', 'save');
 
     this.busy.set(true);
+    this.saving.set(true);
     this.error.set(false);
     this.stale.set(false);
 
@@ -277,6 +292,7 @@ export class LocalImport {
         this.error.set(true);
       }
     } finally {
+      this.saving.set(false);
       this.busy.set(false);
     }
   }

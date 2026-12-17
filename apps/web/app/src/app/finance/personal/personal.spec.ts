@@ -13,9 +13,18 @@ import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 import { PersonalFinance } from './personal';
 
-async function setupVault(method: WrappingContext['method'] | null, ledger: Ledger = emptyLedger(), detect = vi.fn()) {
+async function setupVault(
+  method: WrappingContext['method'] | null | undefined,
+  ledger: Ledger = emptyLedger(),
+  detect?: () => Promise<void>,
+) {
   const ready = signal(false);
   const canWriteObject = signal(false);
+  const unlockMethod = signal(method);
+  let finishDiscovery!: () => void;
+  const discovery = new Promise<void>((resolve) => {
+    finishDiscovery = resolve;
+  });
   let submittedPin: string | undefined;
   const open = vi.fn(async (pin?: Uint8Array) => {
     submittedPin = pin && new TextDecoder().decode(pin);
@@ -41,11 +50,11 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
             open,
             ready,
             upgradeRequired: () => false,
-            detect,
+            detect: detect ?? (() => (method === undefined ? discovery : Promise.resolve())),
             lock: () => ready.set(false),
             ledger: () => (ready() ? ledger : null),
-            configured: () => method !== null,
-            unlockMethod: () => method,
+            configured: () => (unlockMethod() === undefined ? null : unlockMethod() !== null),
+            unlockMethod,
           },
         },
       ],
@@ -65,7 +74,7 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
   await fixture.whenStable();
 
   await vi.waitFor(() => {
-    if (method === null) {
+    if (!method) {
       return;
     }
 
@@ -74,7 +83,17 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
     expect(button(name)?.disabled).toBe(false);
   });
 
-  return { fixture, host, button, fill, open, canWriteObject, getPin: () => submittedPin };
+  return {
+    fixture,
+    host,
+    button,
+    fill,
+    open,
+    canWriteObject,
+    finishDiscovery,
+    unlockMethod,
+    getPin: () => submittedPin,
+  };
 }
 
 it('links to shared vault setup when the browser has no binding', async () => {
@@ -195,4 +214,24 @@ it.each([
   expect(host.querySelector('section[aria-labelledby="personal-vault"] [role="alert"]')?.textContent).toBe(message);
   expect(host.querySelector('#personal-pin')?.getAttribute('aria-invalid')).toBeNull();
   expect(host.querySelector('#personal-pin')?.getAttribute('aria-describedby')).toBe('personal-pin-help');
+});
+
+it('paints Personal finances and the vault card while the binding is being checked', async () => {
+  const { host, finishDiscovery, unlockMethod } = await setupVault(undefined);
+  const heading = host.querySelector('h1');
+  const vaultHeading = host.querySelector('#personal-vault');
+
+  expect(heading?.textContent).toContain('Personal finances');
+  expect(host.querySelector('app-loading-skeleton[shape="form"]')).not.toBeNull();
+  expect(host.querySelector('app-loading-skeleton[shape="summary"]')).not.toBeNull();
+  expect(host.querySelector('app-centered-loader')).toBeNull();
+
+  unlockMethod.set('pin-argon2id');
+  finishDiscovery();
+
+  await vi.waitFor(() => expect(host.querySelector('#personal-pin')).not.toBeNull());
+
+  expect(host.querySelector('app-loading-skeleton')).toBeNull();
+  expect(host.querySelector('h1')).toBe(heading);
+  expect(host.querySelector('#personal-vault')).toBe(vaultHeading);
 });

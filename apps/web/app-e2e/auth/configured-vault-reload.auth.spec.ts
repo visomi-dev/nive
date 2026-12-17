@@ -198,7 +198,9 @@ test(
 
     await unlock.click();
 
-    await expect(page.getByRole('status').filter({ hasText: 'Unlock canceled.' })).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'You canceled the request. Your vault is still locked.' }),
+    ).toBeVisible();
 
     await expect(page).toHaveURL(unlockUrl);
 

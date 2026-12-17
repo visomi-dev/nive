@@ -1,17 +1,27 @@
-<p appUI role="status" class="flex items-center gap-3">
+@if (centered()) {
   @if (active()) {
-    <span appUI="loader" aria-hidden="true"></span>
+    <app-centered-loader>
+      <ng-container [ngTemplateOutlet]="message" />
+    </app-centered-loader>
+  }
+} @else {
+  <span role="status" class="sr-only">
+    @if (active()) {
+      <ng-container [ngTemplateOutlet]="message" />
+    }
+  </span>
+}
 
-    @switch (intent()) {
-      @case ('link') {
-        <span i18n="@@authGoogleLinkProgress">Linking your Google account…</span>
-      }
-      @case ('reauth') {
-        <span i18n="@@authGoogleReauthProgress">Confirming with Google…</span>
-      }
-      @default {
-        <span i18n="@@authGoogleSignInProgress">Signing in with Google…</span>
-      }
+<ng-template #message>
+  @switch (intent()) {
+    @case ('link') {
+      <span i18n="@@authGoogleLinkProgress">Linking your Google account…</span>
+    }
+    @case ('reauth') {
+      <span i18n="@@authGoogleReauthProgress">Confirming with Google…</span>
+    }
+    @default {
+      <span i18n="@@authGoogleSignInProgress">Signing in with Google…</span>
     }
   }
-</p>
+</ng-template>

@@ -27,10 +27,10 @@
       <button
         appUI
         class="w-full"
-        [disabled]="action.busy()"
+        [disabled]="action.busy() && !(action.pending() === 'consume')"
         (click)="consume()"
         i18n="@@authContinueRecovery"
-        [attr.aria-busy]="action.pending() === 'consume'"
+        [uiBusy]="action.pending() === 'consume'"
       >
         Continue recovery
       </button>
@@ -41,10 +41,10 @@
         appUI
         variant="secondary"
         class="w-full"
-        [disabled]="action.busy()"
+        [disabled]="action.busy() && !(action.pending() === 'cancel')"
         (click)="cancel()"
         i18n="@@authCancelRequest"
-        [attr.aria-busy]="action.pending() === 'cancel'"
+        [uiBusy]="action.pending() === 'cancel'"
       >
         Cancel request
       </button>

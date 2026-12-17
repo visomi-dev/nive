@@ -381,7 +381,9 @@ test(
 
       await recipient.getByRole('button', { name: 'Request to link with a passkey' }).click();
 
-      await expect(recipient.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
+      await expect(
+        recipient.getByRole('status').filter({ hasText: 'You canceled the request. Your vault is still locked.' }),
+      ).toBeVisible();
 
       const afterCancellation = await ids();
 

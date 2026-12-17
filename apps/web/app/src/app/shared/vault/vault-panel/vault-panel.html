@@ -35,7 +35,14 @@
 
   <div class="flex flex-wrap gap-3">
     @if (!allowInitialize() || sample() === undefined) {
-      <button appUI type="button" [disabled]="busy() || ready()" (click)="unlock()">
+      <button
+        appUI
+        #unlockVault="appButton"
+        uiBusyDelay="300"
+        type="button"
+        [disabled]="!unlockVault.pending() && (busy() || ready())"
+        (click)="unlockVault.track(unlock())"
+      >
         @if (binding().method === 'pin-argon2id') {
           <span i18n="@@vaultPanelPinUnlock">Open with PIN</span>
         } @else {
@@ -45,7 +52,15 @@
     }
 
     @if (allowInitialize()) {
-      <button appUI type="button" variant="secondary" [disabled]="busy() || ready()" (click)="unlock(true)">
+      <button
+        appUI
+        #createVault="appButton"
+        uiBusyDelay="300"
+        type="button"
+        variant="secondary"
+        [disabled]="!createVault.pending() && (busy() || ready())"
+        (click)="createVault.track(unlock(true))"
+      >
         @if (sample() === undefined) {
           <span i18n="@@vaultInitialize">Set up an empty vault on this device</span>
         } @else {
@@ -59,11 +74,20 @@
 
   @if (ready()) {
     @if (sample() !== undefined) {
-      <button appUI type="button" variant="secondary" [disabled]="busy()" (click)="read()" i18n="@@vaultDemoRead">
+      <button
+        appUI
+        #readVault="appButton"
+        uiBusyDelay="300"
+        type="button"
+        variant="secondary"
+        [disabled]="!readVault.pending() && busy()"
+        (click)="readVault.track(read())"
+        i18n="@@vaultDemoRead"
+      >
         Open the example note
       </button>
     } @else {
-      <form class="space-y-4" (submit)="$event.preventDefault(); save()">
+      <form class="space-y-4" (submit)="$event.preventDefault(); saveVault.track(save())">
         <app-field
           [control-id]="controlId()"
           #field="appField"
@@ -89,9 +113,27 @@
         </app-field>
 
         <div class="flex flex-wrap gap-3">
-          <button appUI type="submit" [disabled]="busy()" i18n="@@vaultSave">Save encrypted change</button>
+          <button
+            appUI
+            #saveVault="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            [disabled]="!saveVault.pending() && busy()"
+            i18n="@@vaultSave"
+          >
+            Save encrypted change
+          </button>
 
-          <button appUI type="button" variant="secondary" [disabled]="busy()" (click)="read()" i18n="@@vaultRead">
+          <button
+            appUI
+            #readVault="appButton"
+            uiBusyDelay="300"
+            type="button"
+            variant="secondary"
+            [disabled]="!readVault.pending() && busy()"
+            (click)="readVault.track(read())"
+            i18n="@@vaultRead"
+          >
             Read on this device
           </button>
         </div>

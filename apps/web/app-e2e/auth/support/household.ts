@@ -109,7 +109,11 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   await owner.getByRole('button', { name: 'Approve device' }).click();
 
-  await expect(owner.getByText('Membership approved.', { exact: false })).toBeVisible({ timeout: 35_000 });
+  await expect(
+    owner.getByText('You approved the device. Ask the invitee to finish linking it.', { exact: true }),
+  ).toBeVisible({
+    timeout: 35_000,
+  });
 
   await recipient.getByRole('button', { name: 'Finish joining' }).click();
 

@@ -1,5 +1,6 @@
-<div class="mx-auto grid w-full max-w-sm gap-4 py-6" [attr.aria-busy]="workspace.busy()">
-  @if (workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady()) {
+<div class="mx-auto grid w-full max-w-sm gap-4 py-6">
+  @let locked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
+  @if (locked || (!workspace.vaultReady() && !workspace.notice())) {
     <section appUI="card" padding="lg" aria-labelledby="locked-vault-heading">
       <header class="grid justify-items-center gap-3 text-center">
         <svg
@@ -23,60 +24,73 @@
           <h1 appUI appNavigationHeading id="locked-vault-heading" i18n="@@vaultLockedHeading">Open your vault</h1>
         }
 
-        @if (workspace.hasAlternate()) {
-          <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to open your vault.</p>
-        } @else if (workspace.showPrf()) {
-          <p appUI tone="muted" i18n="@@vaultUnlockPasskeySession">Open your vault to see your money.</p>
-        } @else if (workspace.showPin()) {
-          <p appUI tone="muted" i18n="@@vaultUnlockPinSession">Use your PIN to view your data.</p>
+        @if (locked) {
+          @if (workspace.hasAlternate()) {
+            <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to open your vault.</p>
+          } @else if (workspace.showPrf()) {
+            <p appUI tone="muted" i18n="@@vaultUnlockPasskeySession">Open your vault to see your money.</p>
+          } @else if (workspace.showPin()) {
+            <p appUI tone="muted" i18n="@@vaultUnlockPinSession">Use your PIN to view your data.</p>
+          }
         }
       </header>
 
-      @if (workspace.showPrf()) {
-        <button
-          appUI
-          type="button"
-          class="w-full"
-          [disabled]="!workspace.available() || workspace.busy()"
-          [attr.aria-busy]="workspace.busy()"
-          (click)="workspace.unlock()"
-          i18n="@@vaultUsePasskey"
-        >
-          Use a passkey
-        </button>
-      }
+      @if (!locked) {
+        <app-loading-skeleton shape="form" />
+      } @else {
+        @if (workspace.showPrf()) {
+          <button
+            appUI
+            #passkeyButton="appButton"
+            uiBusyDelay="300"
+            type="button"
+            class="w-full"
+            [disabled]="!passkeyButton.pending() && (!workspace.available() || workspace.busy())"
+            (click)="passkeyButton.track(workspace.unlock())"
+            i18n="@@vaultUsePasskey"
+          >
+            Use a passkey
+          </button>
+        }
 
-      @if (workspace.showPin()) {
-        <app-field
-          class="min-w-0"
-          control-id="vault-pin"
-          label="Local unlock PIN"
-          i18n-label="@@vaultPinLabel"
-          description="6 digits"
-          i18n-description="@@vaultPinLength"
-          description-hidden
-        >
-          <app-pin-input
-            required
-            [digits]="6"
-            [disabled]="!workspace.canUnlockPin() || workspace.busy()"
-            [value]="workspace.pinDraft()"
-            (valueChange)="workspace.pinDraft.set($event)"
-            (completed)="!workspace.busy() && workspace.unlockWithPin()"
-          />
-        </app-field>
+        @if (workspace.showPin()) {
+          <app-field
+            class="min-w-0"
+            control-id="vault-pin"
+            label="Local unlock PIN"
+            i18n-label="@@vaultPinLabel"
+            description="6 digits"
+            i18n-description="@@vaultPinLength"
+            description-hidden
+          >
+            <app-pin-input
+              required
+              [digits]="6"
+              [disabled]="!workspace.canUnlockPin() || workspace.busy()"
+              [value]="workspace.pinDraft()"
+              (valueChange)="workspace.pinDraft.set($event)"
+              (completed)="unlockPin()"
+            />
+          </app-field>
+
+          <span aria-live="polite" class="flex items-center gap-2 text-sm empty:hidden">
+            @if (pinPending()) {
+              <span appUI="loader" aria-hidden="true"></span>
+
+              <ng-container i18n="@@vaultOpening">Opening your vault…</ng-container>
+            }
+          </span>
+        }
       }
     </section>
 
-    @if (workspace.available() && workspace.canPair() && workspace.pairingParams(); as target) {
+    @if (locked && workspace.available() && workspace.canPair() && workspace.pairingParams(); as target) {
       <div class="text-center">
         <a appUI variant="muted" routerLink="/security" [queryParams]="target" i18n="@@vaultUnlockLinkAnotherDevice">
           Link another device
         </a>
       </div>
     }
-  } @else if (!workspace.notice()) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
   }
 
   @if (workspace.notice()) {

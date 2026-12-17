@@ -17,7 +17,7 @@
     />
   </app-field>
 
-  <button appUI class="w-full" type="submit" [disabled]="busy()" [attr.aria-busy]="loading() ?? busy()">
+  <button appUI class="w-full" type="submit" [disabled]="busy() && !loading()" [uiBusy]="loading()">
     {{ label() }}
   </button>
 </form>
