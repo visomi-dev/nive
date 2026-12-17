@@ -14,7 +14,7 @@ for (const locale of ['en', 'es']) {
         await page.goto(`/${locale}/`);
 
         const header = page.locator('[data-site-header]');
-        const label = locale === 'en' ? 'Get started' : 'Empezar';
+        const label = locale === 'en' ? 'Create my vault' : 'Crear mi bóveda';
         const link = header.getByRole('link', { name: label, exact: true });
 
         await expect(link).toHaveAttribute('href', `/app/${locale}/auth/sign-up`);
@@ -196,7 +196,7 @@ test(
           .getByRole('link', { name: 'Español', exact: true }),
       ).toHaveAttribute('hreflang', 'es');
 
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Life moves. Your money makes sense.');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Next month’s budget, built by your agent.');
 
       await page.goto('/es/');
 
@@ -205,6 +205,10 @@ test(
       await question.click();
 
       await expect(question.locator('..')).toHaveAttribute('open', '');
+
+      await expect(question.locator('..')).toContainText(
+        'El importador web acepta CSV y XML de CFDI 4.0 y no admite PDF.',
+      );
     } finally {
       await context.close();
     }
@@ -348,13 +352,35 @@ test(
     expect(sharedSvg).toMatch(/^<svg\b/);
     expect(legacySvg).toBe(sharedSvg);
 
-    for (const locale of ['en', 'es']) {
+    for (const { locale, title, description, alt } of [
+      {
+        locale: 'es',
+        title: 'Presupuesto y plan de deudas con tu agente de IA · Nive',
+        description:
+          'Dale a tu agente tus estados de cuenta y facturas CFDI. Te propone un presupuesto, un plan de deudas y uno de ahorro para que los revises y apruebes.',
+        alt: 'Nive: Tu presupuesto del próximo mes, armado por tu agente. A la derecha, un presupuesto de ejemplo para el próximo mes en pesos mexicanos.',
+      },
+      {
+        locale: 'en',
+        title: 'Budget and debt planning with your AI agent · Nive',
+        description:
+          'Share bank statements and CFDI invoices with your agent to draft a budget, a debt payoff plan or a savings plan. Review each plan before it’s saved.',
+        alt: 'Nive: Next month’s budget, built by your agent. A sample budget card on the right shows what’s left to spend next month in Mexican pesos.',
+      },
+    ]) {
       await page.goto(`/${locale}/`);
 
-      const image = page.locator('meta[property="og:image"]');
       const asset = `/images/seo/${locale}/home.png`;
 
-      await expect(image).toHaveAttribute('content', publicOrigin + asset);
+      await expect(page).toHaveTitle(title);
+
+      await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', description);
+
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', publicOrigin + asset);
+
+      await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute('content', alt);
+
+      await expect(page.locator('meta[name="twitter:image:alt"]')).toHaveAttribute('content', alt);
 
       const response = await request.get(asset);
 
@@ -363,11 +389,13 @@ test(
 
       await page.goto(`/social-image-previews/${locale}/home.html`);
 
-      await expect(page.getByRole('img')).toBeVisible();
+      const preview = page.getByRole('img', { name: alt });
 
-      const loaded = await page.getByRole('img').evaluate((node: HTMLImageElement) => node.naturalWidth);
+      await expect(preview).toBeVisible();
 
-      expect(loaded).toBe(1200);
+      const dimensions = await preview.evaluate((node: HTMLImageElement) => [node.naturalWidth, node.naturalHeight]);
+
+      expect(dimensions).toEqual([1200, 630]);
     }
   },
 );

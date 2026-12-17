@@ -14,8 +14,7 @@ export type HelpCopy = {
 const englishHelpCopy: HelpCopy = {
   title: 'A good place to start.',
   description: 'Bring your history together, make a plan and keep your personal space your own.',
-  availability:
-    'You can create an account and get started with Personal finances and Vault. Some features below are planned.',
+  availability: 'Open Personal finances to add an account or prepare an import.',
   back: 'Back to Nive',
   home: 'Home',
   open: 'Open the app',
@@ -26,7 +25,7 @@ const englishHelpCopy: HelpCopy = {
     },
     {
       title: 'Keep your recovery key safe',
-      body: 'Your recovery key unlocks your financial data. Save a copy somewhere safe before continuing. If you lose it, resetting your account password will not restore access to that data.',
+      body: 'Save a copy somewhere safe. If you lose the key and can’t open the vault on any device, resetting your account password won’t restore access to your financial data.',
     },
     {
       title: 'Add your accounts',
@@ -34,7 +33,7 @@ const englishHelpCopy: HelpCopy = {
     },
     {
       title: 'Bring in your documents',
-      body: 'Import a bank CSV or CFDI 4.0 XML invoice. Review entries that need your attention. Nive does not connect to your bank, and PDF files are not supported.',
+      body: 'Import a bank CSV or CFDI 4.0 XML invoice. Review entries that need your attention. Nive doesn’t connect to your bank. The web importer doesn’t open PDFs.',
     },
     {
       title: 'Plan your spending',

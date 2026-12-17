@@ -11,7 +11,7 @@ const { locale, page, title, description } = Astro.props;
 const origin = Astro.site ?? Astro.url.origin;
 const canonical = new URL(sitePath(locale, page), origin);
 const image = new URL(`/images/seo/${locale}/home.png`, origin);
-const imageAlt = `Nive: ${getSiteContent(locale).title}`;
+const imageAlt = getSiteContent(locale).socialImageAlt;
 ---
 
 <BaseLayout locale={locale} title={title} description={description}>
