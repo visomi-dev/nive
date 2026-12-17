@@ -10,7 +10,6 @@ export type MarketingCopy = {
   start: string;
   explore: string;
   heroNote: string;
-  availability: string;
   preview: {
     label: string;
     space: string;
@@ -33,12 +32,11 @@ const englishMarketingCopy: MarketingCopy = {
   skip: 'Skip to content',
   home: 'Home',
   navigationLabel: 'Main navigation',
-  navigation: ['Your money', 'How it works', 'Your privacy'],
+  navigation: ['Budget and plans', 'How it works', 'Privacy'],
   signIn: 'Sign in',
-  start: 'Get started',
+  start: 'Create my vault',
   explore: 'See how it works',
-  heroNote: 'Start for yourself. Share only when you choose.',
-  availability: 'Budgeting, imports and family spaces are still in development.',
+  heroNote: 'Works with MCP-compatible agents such as Claude or Codex. We never ask for your bank password.',
   preview: {
     label: 'Illustrative example · MXN',
     space: 'My space',
@@ -49,91 +47,102 @@ const englishMarketingCopy: MarketingCopy = {
     categories: ['Groceries', 'Home', 'A little for you'],
   },
   product: {
-    eyebrow: 'Less keeping track. More perspective.',
-    title: 'Make room for real life.',
-    body: 'Your money has a story. Bring the pieces together, see where you stand and make a plan that fits.',
+    eyebrow: 'Personal finances',
+    title: 'Plan for next month',
+    body: 'Build on your recorded spending and income to set a budget and see what’s left for debt payments and savings.',
     cards: [
       {
-        title: 'Your history, in one place.',
-        body: 'Bring in bank CSV files and CFDI 4.0 invoices. Review what needs your attention, without entering every purchase by hand.',
-        tag: 'Start with your documents',
+        title: 'Next month’s budget',
+        body: 'Start with what you’ve spent. See which months the suggested amounts are based on and adjust them before you approve.',
+        tag: 'Limits by category',
       },
       {
-        title: 'A plan you can understand.',
-        body: 'Use your history to prepare a budget. See the reasons, adjust the amounts and decide what to keep.',
-        tag: 'You have the final say',
+        title: 'Debt payoff plan',
+        body: 'Set a monthly payment limit. See which cards or loans to pay first and when you could be debt-free.',
+        tag: 'Payment schedule',
       },
       {
-        title: 'Small purchases. Bigger picture.',
-        body: 'Keep shopping lists alongside your budget. Separate estimates from what you actually spend.',
-        tag: 'Plan before you spend',
+        title: 'Savings plan',
+        body: 'See what you could set aside for each goal after expenses and scheduled debt payments.',
+        tag: 'Contributions by goal',
       },
     ],
   },
   steps: {
-    eyebrow: 'A simpler starting point',
-    title: 'From scattered files to a next step.',
+    eyebrow: 'Vault setup',
+    title: 'How it works',
     items: [
-      { title: 'Create your private space.', body: 'Set up your vault and save your recovery key somewhere safe.' },
       {
-        title: 'Bring your history.',
-        body: 'Upload a bank CSV or CFDI 4.0 XML file. Check any entries that need a decision.',
+        title: 'Create your vault',
+        body: 'Set up a vault in Nive and store your recovery key somewhere safe before adding your accounts.',
       },
       {
-        title: 'Find your own rhythm.',
-        body: 'Review a budget, follow your spending and use what you learn to plan the next period.',
+        title: 'Connect your agent',
+        body: 'Set up the nive command in your terminal and approve the device in Nive. Add the Nive MCP server to your agent.',
+      },
+      {
+        title: 'Review a file import',
+        body: 'Share your bank CSVs and CFDI XML invoices with your agent. Check the transactions it proposes before you approve the import.',
       },
     ],
   },
   privacy: {
-    eyebrow: 'Personal means personal',
-    title: 'Your money.\nYour space.',
-    body: 'Your personal accounts stay separate from your household. Joining a family does not give anyone access to your personal financial history.',
-    recovery: 'A key worth keeping.',
+    eyebrow: 'Agent access',
+    title: 'Approve plans before they’re saved',
+    body: 'Your agent can read your accounts and draft imports and plans. If you decline a proposal, your transactions and plans stay as they were. Some individual changes take effect immediately. To cut off agent access, lock its vault in the terminal or revoke its device in Nive on the web.',
+    recovery: 'Save your recovery key',
     recoveryBody:
-      'Your recovery key opens your financial data. Save a copy somewhere safe. If you lose it, resetting your account password will not restore access to that data.',
-    link: 'Read the getting-started guide',
+      'Keep a copy somewhere safe. If you lose it and can’t open the vault on any device, resetting your account password won’t restore access to your financial data.',
+    link: 'Read the getting started guide',
   },
   family: {
-    eyebrow: 'Life is shared. Not everything has to be.',
-    title: 'A little more together.',
-    body: 'Give household plans a place of their own. Coordinate purchases and contributions without mixing them with your personal accounts.',
+    eyebrow: 'Household finances',
+    title: 'Manage shared expenses',
+    body: 'Create a household space for the expenses you share. The people you invite get access to that space.',
     points: [
-      'Separate personal and family spaces',
-      'Shared shopping lists and household bills',
-      'Clear contributions and recorded spending',
+      'Separate vaults for personal and household finances',
+      'Expenses tracked by household member',
+      'Contributions visible to household members',
     ],
   },
   faq: {
-    title: 'Good questions. Clear answers.',
+    title: 'Frequently asked questions',
     items: [
       {
-        question: 'Do I need to create a family?',
+        question: 'Does Nive connect to my bank?',
         answer:
-          'No. Start with your own private vault. A separate family space is optional, and you can create one when you want to coordinate household finances.',
+          'No. Export a CSV statement from your bank and share it with your agent. Nive never asks for your bank password. The web importer takes CSV files and CFDI 4.0 XML invoices. It doesn’t open PDFs.',
       },
       {
-        question: 'Can Nive connect to my bank?',
+        question: 'Do I need to know how to code?',
         answer:
-          'Nive does not connect to your bank or move money. The planned options are importing a bank CSV file or a CFDI 4.0 XML invoice and recording a transaction yourself. PDF imports are not supported.',
+          'No. Set up the nive command from a terminal and add the Nive MCP server to your agent. Review plans in your client if it supports approval, or use the terminal.',
       },
       {
-        question: 'Will a suggested budget change my balances?',
+        question: 'Can a plan change my account balances?',
         answer:
-          'No. A proposed budget is a plan for you to review and approve. Estimates and drafts are separate from recorded transactions.',
+          'A budget, debt payoff plan or savings plan sets out what you intend to do. Your balances change when you record transactions, including when you approve an import that records them.',
       },
       {
         question: 'What if I lose my recovery key?',
         answer:
-          'Keep a safe copy before you start. If you lose the key, changing your account password will not restore access to the financial data protected by it.',
+          'If you can still open the vault on a device, use it to create a new key. If you’ve also lost access on all your devices, a password reset won’t get you back into the vault.',
+      },
+      {
+        question: 'Do I need a household space?',
+        answer:
+          'You can start with just your personal vault and add a household space when you want to share expenses.',
       },
     ],
   },
-  closing: { title: 'A clearer view.\nA calmer next step.', body: 'Make a little space for your money today.' },
+  closing: {
+    title: 'Build your first budget with your agent',
+    body: 'Start with a CSV statement from your bank.',
+  },
   footer: {
-    line: 'A place for your money. Room for your life.',
+    line: 'Personal and household finances',
     help: 'Getting started',
-    note: 'Nive helps you organize and plan. It does not hold or move your money.',
+    note: 'Nive helps you track and plan your money. It doesn’t hold or move it.',
   },
 };
 

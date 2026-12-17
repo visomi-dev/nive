@@ -3,24 +3,32 @@ import type { SiteLocale } from './site';
 type SiteCopy = {
   description: string;
   eyebrow: string;
+  headline: string;
   hero: string;
+  socialImageAlt: string;
   title: string;
 };
 
 const siteContent: Record<SiteLocale, SiteCopy> = {
-  en: {
-    eyebrow: 'Your money, with a little more clarity',
-    title: 'Life moves. Your money makes sense.',
-    description:
-      'Nive helps you organize your money in a private space, with separate family spaces when you need them.',
-    hero: 'See which payments are covered, how much is left and what carries into your next budget period. Use what happened this period to plan the next.',
-  },
   es: {
-    eyebrow: 'Entiende mejor tu dinero',
-    title: 'Tus finanzas, más claras. Tu vida cambia.',
+    eyebrow: 'Tu bóveda cifrada',
+    headline: 'Tu presupuesto del próximo mes, armado por tu agente.',
+    title: 'Presupuesto y plan de deudas con tu agente de IA',
     description:
-      'Nive te ayuda a organizar tus finanzas en un espacio privado y a compartir las del hogar en un espacio separado, si lo necesitas.',
-    hero: 'Consulta qué pagos están cubiertos, cuánto queda y qué saldo pasa al próximo periodo. Usa lo que pasó en este periodo para planear el siguiente.',
+      'Dale a tu agente tus estados de cuenta y facturas CFDI. Te propone un presupuesto, un plan de deudas y uno de ahorro para que los revises y apruebes.',
+    hero: 'Dale a tu agente, como Claude o Codex, tus estados de cuenta en CSV y tus facturas CFDI. Revisa qué movimientos entran a tu bóveda y aprueba tu presupuesto, tu plan de deudas o tu plan de ahorro.',
+    socialImageAlt:
+      'Nive: Tu presupuesto del próximo mes, armado por tu agente. A la derecha, un presupuesto de ejemplo para el próximo mes en pesos mexicanos.',
+  },
+  en: {
+    eyebrow: 'Your encrypted vault',
+    headline: 'Next month’s budget, built by your agent.',
+    title: 'Budget and debt planning with your AI agent',
+    description:
+      'Share bank statements and CFDI invoices with your agent to draft a budget, a debt payoff plan or a savings plan. Review each plan before it’s saved.',
+    hero: 'Give your bank CSVs and CFDI invoices to your agent, such as Claude or Codex. Review what goes into your vault, then ask for a budget, a debt payoff schedule or a savings plan you can approve.',
+    socialImageAlt:
+      'Nive: Next month’s budget, built by your agent. A sample budget card on the right shows what’s left to spend next month in Mexican pesos.',
   },
 };
 
