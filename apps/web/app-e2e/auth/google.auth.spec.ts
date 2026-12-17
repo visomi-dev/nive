@@ -259,18 +259,15 @@ for (const locale of ['en', 'es']) {
       const providerMount = page.locator('button[data-google-locale]');
       const container = page.locator('app-google-button div[aria-busy]');
       const passkey = page.getByRole('button', {
-        name:
-          locale === 'en'
-            ? 'Use a passkey you set up for Nive'
-            : 'Usa una clave de acceso que ya configuraste para Nive',
+        name: locale === 'en' ? 'Sign in with a passkey' : 'Entrar con llave de acceso',
         exact: true,
       });
       const password = page.getByRole('link', {
-        name: locale === 'en' ? 'Sign in with a password' : 'Inicia sesión con una contraseña',
+        name: locale === 'en' ? 'Sign in with a password' : 'Entrar con contraseña',
         exact: true,
       });
       const progress = page.getByRole('status').filter({
-        hasText: locale === 'en' ? 'Signing in with Google…' : 'Iniciando sesión con Google…',
+        hasText: locale === 'en' ? 'Signing in with Google…' : 'Entrando con Google…',
       });
 
       await expect(provider).toHaveAttribute('data-google-locale', locale);

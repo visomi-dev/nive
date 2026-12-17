@@ -90,7 +90,7 @@ export function welcomeEntryIssue(state: ReturnType<WelcomeEntry['state']>): str
     case 'upgrade-required':
       return ledgerUpgradeMessage();
     case 'corrupt':
-      return $localize`:@@guidedLedgerCorrupt:Nive couldn’t read your ledger.`;
+      return $localize`:@@guidedLedgerCorrupt:We couldn't open your data on this device. Try syncing again.`;
     case 'pending-sync':
       return $localize`:@@guidedPendingSync:Sync your vault to continue.`;
     case 'unavailable':

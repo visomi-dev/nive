@@ -97,7 +97,7 @@ it('resumes a saved choice and hides the decision cards while the vault is locke
 
   await fixture.whenStable();
 
-  expect(host.querySelector('h1')?.textContent).toContain('Unlock your vault');
+  expect(host.querySelector('h1')?.textContent).toContain('Open your vault');
   expect(host.querySelector('fieldset')).toBeNull();
 });
 

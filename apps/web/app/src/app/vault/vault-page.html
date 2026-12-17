@@ -61,7 +61,7 @@
                     (click)="workspace.openWorkspace(item)"
                     i18n="@@vaultOpenWorkspace"
                   >
-                    Open vault
+                    Open your vault
                   </button>
 
                   <details appUI appearance="subtle">
@@ -412,12 +412,4 @@
       </div>
     </details>
   }
-</ng-template>
-
-<ng-template #pinWarning>
-  <ng-container i18n="@@vaultPinWarning">
-    If passkeys aren’t supported, you can use a 6-digit PIN. Anyone with a copy of your encrypted data can try every PIN
-    offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock offline if you’re
-    already signed in.
-  </ng-container>
 </ng-template>

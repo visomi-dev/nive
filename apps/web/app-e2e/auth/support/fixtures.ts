@@ -192,7 +192,7 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible({ timeout: 15000 });
 

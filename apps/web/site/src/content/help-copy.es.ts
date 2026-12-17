@@ -18,6 +18,11 @@ export const spanishHelpCopy: HelpCopy = {
       body: 'Guarda una copia en un lugar seguro antes de continuar. Si pierdes la clave y ya no puedes abrir tu bóveda en ningún dispositivo, restablecer tu contraseña no te devolverá el acceso a tus datos financieros.',
     },
     {
+      id: 'vault-pin',
+      title: 'PIN para abrir tu bóveda',
+      body: 'Con una copia de tu bóveda cifrada, alguien puede probar todos los PIN de seis dígitos sin conexión.',
+    },
+    {
       title: 'Agrega tus cuentas',
       body: 'Agrega efectivo, cuentas bancarias y tarjetas de crédito. Indica el saldo inicial y su fecha para que tu historial empiece con el monto correcto.',
     },

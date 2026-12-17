@@ -52,8 +52,8 @@ export class ManagePasskeys {
   });
 
   readonly nameLabel = $localize`:@@authPasskeyName:Passkey name`;
-  readonly syncedLabel = $localize`:@@authPasskeySynced:Synced passkey`;
-  readonly syncableLabel = $localize`:@@authPasskeySyncable:Syncable passkey`;
+  readonly syncedLabel = $localize`:@@authPasskeySynced:Saved to your Apple or Google account`;
+  readonly syncableLabel = $localize`:@@authPasskeySyncable:Saved to your Apple or Google account`;
   readonly deviceBoundLabel = $localize`:@@authPasskeyDeviceBound:Device-bound passkey`;
 
   displayName(key: Passkey): string {

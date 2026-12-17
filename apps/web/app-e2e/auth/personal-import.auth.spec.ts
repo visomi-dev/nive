@@ -113,7 +113,7 @@ test(
 
       await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
+      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
 
@@ -310,7 +310,7 @@ async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
 
 const unlockButton = (page: Page, method: 'passkey' | 'pin') =>
   page.getByRole('button', {
-    name: method === 'passkey' ? 'Unlock with vault passkey' : 'Unlock with PIN',
+    name: method === 'passkey' ? 'Open your vault' : 'Open with PIN',
     exact: true,
   });
 

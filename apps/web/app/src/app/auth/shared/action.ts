@@ -136,7 +136,7 @@ export function errorMessage(error: unknown): string {
     error instanceof Error &&
     (error.message === 'passkey_unavailable' || ['NotSupportedError', 'SecurityError'].includes(error.name))
   ) {
-    return $localize`:@@authPasskeyUnavailable:You can’t use a passkey in this browser or at this address. Choose another way to sign in.`;
+    return $localize`:@@authPasskeyUnavailable:This browser can't use passkeys. Sign in with a code by email instead.`;
   }
 
   if (error instanceof HttpErrorResponse) {

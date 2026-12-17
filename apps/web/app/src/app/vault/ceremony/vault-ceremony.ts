@@ -3,11 +3,24 @@ import { Component, afterNextRender, afterRenderEffect, inject, input, output, s
 import type { ElementRef } from '@angular/core';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import { Alert, Button, Card, Divider, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
 
 @Component({
   selector: 'app-vault-ceremony',
-  imports: [Alert, Button, Card, Divider, Field, Heading, LinkButton, PinInput, Text, NgTemplateOutlet],
+  imports: [
+    Alert,
+    Button,
+    Card,
+    Divider,
+    Field,
+    Heading,
+    LinkButton,
+    PinInput,
+    Text,
+    NgTemplateOutlet,
+    VaultPinHelpLink,
+  ],
   templateUrl: './vault-ceremony.html',
 })
 export class VaultCeremony {

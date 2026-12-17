@@ -88,7 +88,7 @@
       </div>
     } @else if (pairing.paired()) {
       @if (!runtimePairing()) {
-        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
+        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open your vault</a>
       }
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
@@ -187,10 +187,10 @@
         @if (pairingPrimaryPrompt(); as prompt) {
           <p appUI role="status">{{ prompt }}</p>
         } @else {
-          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock the vault on this device before approving another one.</p>
+          <p appUI i18n="@@vaultDevicesUnlockFirst">Open the vault on this device before approving another one.</p>
         }
 
-        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open vault</a>
+        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open your vault</a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {
@@ -316,7 +316,7 @@
 
               <button appUI type="submit" class="w-full sm:w-fit">
                 @if (request.context.method === 'pin-argon2id') {
-                  <span i18n="@@vaultPairingUnlockToFinish">Unlock to finish linking</span>
+                  <span i18n="@@vaultPairingUnlockToFinish">Open the vault to finish linking</span>
                 } @else {
                   <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
                 }
@@ -451,7 +451,7 @@
 
 @if (backed() && primaryMethod()) {
   <section appUI="card" aria-labelledby="vault-local-methods" [attr.aria-busy]="methodBusy()">
-    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Unlock methods on this device</h2>
+    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Ways to open your vault</h2>
 
     <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
 
@@ -473,7 +473,7 @@
 
     @if (!alternate()) {
       @if (!usableMethods()) {
-        <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
+        <p appUI i18n="@@vaultUnlockBeforeAdding">Open this vault to add another method.</p>
       } @else if (primaryMethod() === 'pin-argon2id') {
         <button
           appUI
@@ -490,9 +490,12 @@
           <summary i18n="@@vaultAddLocalPin">Add a PIN</summary>
 
           <form class="grid max-w-md gap-4" (submit)="enrollAlternate($event)">
-            <div appUI="alert" tone="warning" id="vault-pin-protection-warning" i18n="@@vaultAlternatePinWarning">
-              Anyone with a copy of this browser’s data can guess a 6-digit PIN offline. Adding a PIN lowers the
-              protection of this device’s vault.
+            <div appUI="alert" tone="warning" id="vault-pin-protection-warning">
+              <ng-container i18n="@@vaultAlternatePinWarning">
+                A PIN is easier to guess than a passkey. Adding one lowers the protection of your vault on this device.
+              </ng-container>
+
+              <app-vault-pin-help-link />
             </div>
 
             <app-field control-id="vault-alternate-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">
@@ -579,9 +582,12 @@
 <ng-template #requestActions>
   @if (pairing.capabilities.prf() === 'unavailable' || pairing.pinSelected()) {
     <form class="space-y-3" (submit)="$event.preventDefault(); pairing.request(true)">
-      <p appUI tone="muted" i18n="@@vaultPairPinHelp">
-        A local PIN unlocks this vault on this device. Someone with a copy of its encrypted storage can try PINs
-        offline.
+      <p appUI tone="muted">
+        <ng-container i18n="@@vaultPairPinHelp">
+          A local PIN opens this vault on this device. It's easier to guess than a passkey.
+        </ng-container>
+
+        <app-vault-pin-help-link />
       </p>
 
       <app-field control-id="vault-pairing-pin" label="Local unlock PIN" i18n-label="@@vaultPinLabel">

@@ -163,7 +163,7 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
     } finally {

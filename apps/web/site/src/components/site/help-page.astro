@@ -62,7 +62,7 @@ const copy = getHelpCopy(locale);
 
       <ol class="mt-12 grid gap-4">
         {copy.topics.map((topic, index) => (
-          <li class="flex gap-5 rounded-panel bg-surface p-6 md:p-8">
+          <li id={topic.id} class="flex gap-5 rounded-panel bg-surface p-6 md:p-8">
             <span class="pt-1 text-sm font-bold text-brand">0{index + 1}</span>
 
             <div class="min-w-0">

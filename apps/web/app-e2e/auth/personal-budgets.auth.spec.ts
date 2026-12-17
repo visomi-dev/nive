@@ -199,7 +199,7 @@ test(
 
       await pin.fill(vaultPin);
 
-      await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+      await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
 

@@ -181,11 +181,11 @@ test(
 
       await page.reload();
 
-      await expect(heading(page, 'Unlock your vault')).toBeFocused();
+      await expect(heading(page, 'Open your vault')).toBeFocused();
 
       await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
 
-      await button(page, 'Unlock with PIN').click();
+      await button(page, 'Open with PIN').click();
 
       await expect(waiting).toBeFocused();
 
@@ -246,7 +246,7 @@ test(
 
     await button(page, 'Set up on the web').click();
 
-    await expect(heading(page, 'How do you want to protect your information?')).toBeFocused();
+    await expect(heading(page, 'How do you want to open your vault?')).toBeFocused();
 
     await button(page, 'Back').click();
 
@@ -269,7 +269,7 @@ test(
     // Exercise the legacy Personal entry directly.
     await page.goto('/app/en/personal?setup=web');
 
-    await expect(heading(page, 'Set up or unlock your vault')).toBeFocused();
+    await expect(heading(page, 'Set up or open your vault')).toBeFocused();
 
     await setupPersonalVault(page, 'pin');
 

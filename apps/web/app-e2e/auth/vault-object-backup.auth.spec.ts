@@ -439,7 +439,7 @@ test(
 
       expect(deniedDelivery.status()).toBe(404);
 
-      await expect(recipient.getByRole('link', { name: 'Open vault' })).toHaveCount(0);
+      await expect(recipient.getByRole('link', { name: 'Open your vault' })).toHaveCount(0);
 
       await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
@@ -460,7 +460,7 @@ test(
 
       await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
 
-      await expect(recipient.getByRole('link', { name: 'Open vault' })).toBeVisible({ timeout: 25_000 });
+      await expect(recipient.getByRole('link', { name: 'Open your vault' })).toBeVisible({ timeout: 25_000 });
 
       const replace = async (body: string) => {
         const result = await s3('PUT', object.key, body);
@@ -472,7 +472,7 @@ test(
 
       const [failed] = await Promise.all([
         recipient.waitForResponse((response) => response.url().endsWith('/sync/pull')),
-        recipient.getByRole('link', { name: 'Open vault' }).click(),
+        recipient.getByRole('link', { name: 'Open your vault' }).click(),
       ]);
 
       await expect(recipient).toHaveURL(workspace.href);
@@ -573,7 +573,7 @@ test(
 
       await recipient.evaluate(() => window.dispatchEvent(new Event('pagehide')));
 
-      await expect(recipient.getByRole('button', { name: 'Unlock with vault passkey' })).toBeVisible();
+      await expect(recipient.getByRole('button', { name: 'Open your vault' })).toBeVisible();
 
       await publishLedgerAccount(page, offlineNote);
 
@@ -583,7 +583,7 @@ test(
 
       expect(hints).toEqual([['vault:changed', 2]]);
 
-      await recipient.getByRole('button', { name: 'Unlock with vault passkey' }).click();
+      await recipient.getByRole('button', { name: 'Open your vault' }).click();
 
       await expect(ledgerAccount(recipient, offlineNote)).toBeVisible();
 
@@ -603,15 +603,15 @@ test(
 
       await expect(recipient).toHaveURL(vaultUnlockUrl(localized));
 
-      await expect(recipient.getByRole('heading', { name: 'Abre tu bóveda', level: 1 })).toBeVisible();
+      await expect(recipient.getByRole('heading', { name: 'Abrir tu bóveda', level: 1 })).toBeVisible();
 
       await expect(recipient.getByText(note, { exact: true })).toHaveCount(0);
 
-      const locked = recipient.getByRole('region', { name: 'Abre tu bóveda', exact: true });
+      const locked = recipient.getByRole('region', { name: 'Abrir tu bóveda', exact: true });
 
-      await expect(locked.getByText('Usa tu llave de acceso para ver tus datos.', { exact: true })).toBeVisible();
+      await expect(locked.getByText('Abre tu bóveda para ver tu dinero.', { exact: true })).toBeVisible();
 
-      await locked.getByRole('button', { name: 'Usar passkey', exact: true }).click();
+      await locked.getByRole('button', { name: 'Usar llave de acceso', exact: true }).click();
 
       await expectLedgerAccount(recipient, offlineNote);
 

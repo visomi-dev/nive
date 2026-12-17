@@ -69,7 +69,7 @@ export class Account {
         this.pending.set(null);
         this.action.setNotice(
           result.notificationSent === false
-            ? $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`
+            ? $localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`
             : $localize`:@@authEmailChanged:Email updated.`,
         );
       },

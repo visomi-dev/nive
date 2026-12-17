@@ -236,7 +236,7 @@
       </trans-unit>
       <trans-unit id="authDeviceApprovalDescription" datatype="html">
         <source>Ask for approval to set up a new sign-in method. Approve the request from another session where you’re already signed in.</source>
-        <target>Solicita permiso para configurar otra forma de iniciar sesión. Aprueba la solicitud desde otra sesión que ya tengas abierta.</target>
+        <target>Solicita permiso para configurar otra forma de entrar. Aprueba la solicitud desde otra sesión que ya tengas abierta.</target>
       </trans-unit>
       <trans-unit id="authBackRecovery" datatype="html">
         <source>Back to recovery</source>
@@ -248,7 +248,7 @@
       </trans-unit>
       <trans-unit id="authDeviceApproved" datatype="html">
         <source>Request approved. Continue to set up a new sign-in method.</source>
-        <target>Solicitud aprobada. Continúa para configurar otra forma de iniciar sesión.</target>
+        <target>Solicitud aprobada. Continúa para configurar otra forma de entrar.</target>
       </trans-unit>
       <trans-unit id="authDeviceDenied" datatype="html">
         <source>This request was declined.</source>
@@ -272,11 +272,11 @@
       </trans-unit>
       <trans-unit id="authReviewDeviceWarning" datatype="html">
         <source>Approve only if you started this request. Approval lets someone set up a new sign-in method for your account.</source>
-        <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, permites que se configure otra forma de iniciar sesión en tu cuenta.</target>
+        <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, permites que se configure otra forma de entrar en tu cuenta.</target>
       </trans-unit>
       <trans-unit id="authReviewLocalAgentWarning" datatype="html">
-        <source>Approve only if you started this request. Approval signs in a Nive local agent with access to your vault and finance APIs.</source>
-        <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, el agente local de Nive inicia sesión con acceso a las API de tu bóveda y tus finanzas.</target>
+        <source> Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes. </source>
+        <target>Aprueba solo si acabas de pedirle a tu agente que se conecte. Podrá leer tus cuentas y proponerte cambios.</target>
       </trans-unit>
       <trans-unit id="authApproveDevice" datatype="html">
         <source>Approve request</source>
@@ -327,8 +327,8 @@
         <target>Revisa tu correo para ver el nuevo código.</target>
       </trans-unit>
       <trans-unit id="authNotificationFailed" datatype="html">
-        <source>The change was saved, but the notification could not be sent.</source>
-        <target>El cambio se guardó, pero no se pudo enviar la notificación.</target>
+        <source>Saved, but we couldn&apos;t send the notice email.</source>
+        <target>Se guardó, pero no pudimos mandarte el correo de aviso.</target>
       </trans-unit>
       <trans-unit id="authEmailChanged" datatype="html">
         <source>Email updated.</source>
@@ -340,7 +340,7 @@
       </trans-unit>
       <trans-unit id="authVerifyEmailDescription" datatype="html">
         <source>We created your account. Verify your email to finish signing in.</source>
-        <target>Tu cuenta ya está creada. Verifica tu correo para terminar de iniciar sesión.</target>
+        <target>Tu cuenta ya está creada. Verifica tu correo para terminar de entrar.</target>
       </trans-unit>
       <trans-unit id="authEmailRestart" datatype="html">
         <source>Request a new code to verify your email.</source>
@@ -368,7 +368,7 @@
       </trans-unit>
       <trans-unit id="authGoogleSignInProgress" datatype="html">
         <source>Signing in with Google…</source>
-        <target>Iniciando sesión con Google…</target>
+        <target>Entrando con Google…</target>
       </trans-unit>
       <trans-unit id="authManageGoogle" datatype="html">
         <source>Manage Google</source>
@@ -376,7 +376,7 @@
       </trans-unit>
       <trans-unit id="authGoogleManageDescription" datatype="html">
         <source>Link Google so you can use it to sign in. Confirm that it’s you before linking or unlinking it.</source>
-        <target>Vincula tu cuenta de Google para iniciar sesión con ella. Para vincularla o desvincularla, confirma que eres tú.</target>
+        <target>Vincula tu cuenta de Google para entrar con ella. Para vincularla o desvincularla, confirma que eres tú.</target>
       </trans-unit>
       <trans-unit id="authGoogleLinked" datatype="html">
         <source>Google is linked to your account.</source>
@@ -388,7 +388,7 @@
       </trans-unit>
       <trans-unit id="authUnlinkGoogleConfirm" datatype="html">
         <source>Unlink Google? This ends sessions that use it. Keep another way to sign in.</source>
-        <target>¿Quieres desvincular Google? Se cerrarán las sesiones que usan Google. Conserva otra forma de iniciar sesión.</target>
+        <target>¿Quieres desvincular Google? Se cerrarán las sesiones que usan Google. Conserva otra forma de entrar.</target>
       </trans-unit>
       <trans-unit id="authConfirmRemove" datatype="html">
         <source>Confirm removal</source>
@@ -396,11 +396,11 @@
       </trans-unit>
       <trans-unit id="authGoogleVerifyTitle" datatype="html">
         <source>Verify your email for Google sign-in</source>
-        <target>Verifica tu correo para iniciar sesión con Google</target>
+        <target>Verifica tu correo para entrar con Google</target>
       </trans-unit>
       <trans-unit id="authGoogleVerifyDescription" datatype="html">
         <source>Enter the code we sent to your email to finish signing in with Google.</source>
-        <target>Escribe el código que enviamos a tu correo para terminar de iniciar sesión con Google.</target>
+        <target>Escribe el código que enviamos a tu correo para terminar de entrar con Google.</target>
       </trans-unit>
       <trans-unit id="authRestartChallenge" datatype="html">
         <source>We couldn’t resume verification. Start again to request a new code.</source>
@@ -408,7 +408,7 @@
       </trans-unit>
       <trans-unit id="authBackSignIn" datatype="html">
         <source>Back to sign in</source>
-        <target>Volver a iniciar sesión</target>
+        <target>Volver a entrar</target>
       </trans-unit>
       <trans-unit id="authHome" datatype="html">
         <source>Home</source>
@@ -424,7 +424,7 @@
       </trans-unit>
       <trans-unit id="authSessionUnavailable" datatype="html">
         <source>Your session changed or we couldn’t verify it. Sign in again to continue.</source>
-        <target>Tu sesión cambió o no pudimos verificarla. Vuelve a iniciar sesión para continuar.</target>
+        <target>Tu sesión cambió o no pudimos verificarla. Vuelve a entrar para continuar.</target>
       </trans-unit>
       <trans-unit id="authWelcome" datatype="html">
         <source>Home</source>
@@ -440,7 +440,7 @@
       </trans-unit>
       <trans-unit id="authNotFoundDescription" datatype="html">
         <source>Check the address, go to your account, or sign in.</source>
-        <target>Revisa la dirección, ve a tu cuenta o inicia sesión.</target>
+        <target>Revisa la dirección, ve a tu cuenta o entra.</target>
       </trans-unit>
       <trans-unit id="authContinue" datatype="html">
         <source>Continue</source>
@@ -448,15 +448,15 @@
       </trans-unit>
       <trans-unit id="authPasskeys" datatype="html">
         <source>Passkeys</source>
-        <target>Claves de acceso</target>
+        <target>Llaves de acceso</target>
       </trans-unit>
       <trans-unit id="authPasskeysManageDescription" datatype="html">
         <source>Add a passkey or rename one so you can recognize it. Removing a passkey ends sessions that used it.</source>
-        <target>Agrega una clave de acceso o cámbiale el nombre para reconocerla. Si la eliminas, se cierran las sesiones que la usaron.</target>
+        <target>Agrega una llave de acceso o cámbiale el nombre para reconocerla. Si la eliminas, se cierran las sesiones que la usaron.</target>
       </trans-unit>
       <trans-unit id="authAddPasskey" datatype="html">
         <source>Add a passkey</source>
-        <target>Agregar clave de acceso</target>
+        <target>Agregar llave de acceso</target>
       </trans-unit>
       <trans-unit id="authSave" datatype="html">
         <source>Save</source>
@@ -472,43 +472,43 @@
       </trans-unit>
       <trans-unit id="authRemovePasskeyConfirm" datatype="html">
         <source>Remove this passkey? This ends sessions that used it. Keep another way to sign in.</source>
-        <target>¿Quieres eliminar esta clave de acceso? Se cerrarán las sesiones que la usaron. Conserva otra forma de iniciar sesión.</target>
+        <target>¿Quieres eliminar esta llave de acceso? Se cerrarán las sesiones que la usaron. Conserva otra forma de entrar.</target>
       </trans-unit>
       <trans-unit id="authPasskeyName" datatype="html">
         <source>Passkey name</source>
-        <target>Nombre de la clave de acceso</target>
+        <target>Nombre de la llave de acceso</target>
       </trans-unit>
       <trans-unit id="authPasskeyAdded" datatype="html">
         <source>Passkey added.</source>
-        <target>Clave de acceso agregada.</target>
+        <target>Llave de acceso agregada.</target>
       </trans-unit>
       <trans-unit id="authSignInHeading" datatype="html">
         <source>Sign-in options</source>
-        <target>Opciones para iniciar sesión</target>
+        <target>Opciones para entrar</target>
       </trans-unit>
       <trans-unit id="authSignInDescription" datatype="html">
-        <source>A passkey can use your device’s screen lock to sign you in.</source>
-        <target>Con una clave de acceso puedes iniciar sesión usando el bloqueo de pantalla de tu dispositivo.</target>
+        <source>Sign in with your face, fingerprint or phone PIN.</source>
+        <target>Entra con tu rostro, tu huella o el PIN de tu teléfono.</target>
       </trans-unit>
       <trans-unit id="authNoConnection" datatype="html">
         <source> No connection. Go online to sign in. </source>
-        <target>No hay conexión. Conéctate para iniciar sesión.</target>
+        <target>No hay conexión. Conéctate para entrar.</target>
       </trans-unit>
       <trans-unit id="authUnavailable" datatype="html">
         <source>Sign-in is temporarily unavailable. Try again later.</source>
-        <target>Por ahora no puedes iniciar sesión. Intenta más tarde.</target>
+        <target>Por ahora no puedes entrar. Intenta más tarde.</target>
       </trans-unit>
       <trans-unit id="authNetworkError" datatype="html">
         <source>We couldn’t connect to the sign-in service. Check your connection and try again.</source>
-        <target>No pudimos conectar con el servicio de inicio de sesión. Revisa tu conexión e intenta de nuevo.</target>
+        <target>No pudimos conectar con Nive. Revisa tu conexión e intenta de nuevo.</target>
       </trans-unit>
       <trans-unit id="authRetry" datatype="html">
         <source>Try again</source>
         <target>Intentar de nuevo</target>
       </trans-unit>
       <trans-unit id="authSignInPasskey" datatype="html">
-        <source>Use a passkey you set up for Nive</source>
-        <target>Usa una clave de acceso que ya configuraste para Nive</target>
+        <source> Sign in with a passkey </source>
+        <target>Entrar con llave de acceso</target>
       </trans-unit>
       <trans-unit id="authUsePassword" datatype="html">
         <source>Use a password</source>
@@ -531,8 +531,8 @@
         <target>Crea una cuenta</target>
       </trans-unit>
       <trans-unit id="authSignUpDescription" datatype="html">
-        <source>Set up a passkey and verify your email.</source>
-        <target>Configura una clave de acceso y verifica tu correo.</target>
+        <source>No password to remember. Your phone or computer is your key.</source>
+        <target>Sin contraseña que recordar. Tu teléfono o tu computadora son tu llave.</target>
       </trans-unit>
       <trans-unit id="authSignUpPassword" datatype="html">
         <source>Create an account with a password</source>
@@ -544,11 +544,11 @@
       </trans-unit>
       <trans-unit id="authSignIn" datatype="html">
         <source>Sign in</source>
-        <target>Iniciar sesión</target>
+        <target>Entrar</target>
       </trans-unit>
       <trans-unit id="authCreatePasskeyAccount" datatype="html">
-        <source>Create account with a passkey</source>
-        <target>Crear cuenta con una clave de acceso</target>
+        <source>Create account</source>
+        <target>Crear cuenta</target>
       </trans-unit>
       <trans-unit id="authForgotPassword" datatype="html">
         <source>Forgot your password?</source>
@@ -564,7 +564,7 @@
       </trans-unit>
       <trans-unit id="authPasswordSignInTitle" datatype="html">
         <source>Sign in with a password</source>
-        <target>Inicia sesión con contraseña</target>
+        <target>Entrar con contraseña</target>
       </trans-unit>
       <trans-unit id="authPasswordSignupDescription" datatype="html">
         <source>Choose a password, then verify your email.</source>
@@ -600,7 +600,7 @@
       </trans-unit>
       <trans-unit id="authPasswordManageDescription" datatype="html">
         <source>Confirm that it’s you before adding or changing a password. Signing in with a password always requires a second step.</source>
-        <target>Confirma que eres tú antes de agregar o cambiar una contraseña. Si inicias sesión con contraseña, siempre hay un segundo paso.</target>
+        <target>Confirma que eres tú antes de agregar o cambiar una contraseña. Si entras con contraseña, siempre hay un segundo paso.</target>
       </trans-unit>
       <trans-unit id="authTogglePassword" datatype="html">
         <source>Show or hide password</source>
@@ -616,7 +616,7 @@
       </trans-unit>
       <trans-unit id="authRemovePasswordConfirm" datatype="html">
         <source>Remove your password? This ends sessions that used it. Keep another way to sign in.</source>
-        <target>¿Quieres eliminar tu contraseña? Se cerrarán las sesiones que la usaron. Conserva otra forma de iniciar sesión.</target>
+        <target>¿Quieres eliminar tu contraseña? Se cerrarán las sesiones que la usaron. Conserva otra forma de entrar.</target>
       </trans-unit>
       <trans-unit id="authNewPassword" datatype="html">
         <source>New password</source>
@@ -632,7 +632,7 @@
       </trans-unit>
       <trans-unit id="authConfirmPasskey" datatype="html">
         <source>Confirm with a passkey</source>
-        <target>Confirmar con una clave de acceso</target>
+        <target>Confirmar con una llave de acceso</target>
       </trans-unit>
       <trans-unit id="authConfirmPassword" datatype="html">
         <source>Continue</source>
@@ -651,8 +651,8 @@
         <target>Restablece tu contraseña</target>
       </trans-unit>
       <trans-unit id="authRecoveryUniform" datatype="html">
-        <source>If you can use this email to recover your account, we’ll send a code. We may ask for another verification step.</source>
-        <target>Si puedes recuperar tu cuenta con este correo, te enviaremos un código. Es posible que te pidamos otro paso de verificación.</target>
+        <source> If this email has a Nive account, we&apos;ll send a code. </source>
+        <target>Si este correo tiene cuenta en Nive, te enviaremos un código.</target>
       </trans-unit>
       <trans-unit id="authResetTitle" datatype="html">
         <source>Choose a new password</source>
@@ -660,7 +660,7 @@
       </trans-unit>
       <trans-unit id="authResetDone" datatype="html">
         <source>Password reset. Sign in with your new password.</source>
-        <target>Se restableció tu contraseña. Inicia sesión con la nueva.</target>
+        <target>Se restableció tu contraseña. Entra con la nueva.</target>
       </trans-unit>
       <trans-unit id="authNoExtraFactor" datatype="html">
         <source>No additional code</source>
@@ -692,7 +692,7 @@
       </trans-unit>
       <trans-unit id="authConfirmSignIn" datatype="html">
         <source>Confirm your sign-in</source>
-        <target>Confirma tu inicio de sesión</target>
+        <target>Confirma que eres tú</target>
       </trans-unit>
       <trans-unit id="authEmailFactorHint" datatype="html">
         <source>Enter the code we sent to your email.</source>
@@ -712,11 +712,11 @@
       </trans-unit>
       <trans-unit id="authEnrollTitle" datatype="html">
         <source>Set up a new way to sign in</source>
-        <target>Configura otra forma de iniciar sesión</target>
+        <target>Configura otra forma de entrar</target>
       </trans-unit>
       <trans-unit id="authEnrollDescription" datatype="html">
         <source>You’ve verified your recovery request. Set up and verify a new sign-in method to get back into your account.</source>
-        <target>Ya verificaste tu solicitud de recuperación. Configura y verifica otra forma de iniciar sesión para volver a entrar a tu cuenta.</target>
+        <target>Ya verificaste tu solicitud de recuperación. Configura y verifica otra forma de entrar para volver a entrar a tu cuenta.</target>
       </trans-unit>
       <trans-unit id="authReplacementPasswordHint" datatype="html">
         <source>Verify your new password with a code from your authenticator app or a backup code.</source>
@@ -728,15 +728,15 @@
       </trans-unit>
       <trans-unit id="authReplacementPasskeyHint" datatype="html">
         <source>Sign in with the new passkey to finish recovering your account.</source>
-        <target>Inicia sesión con tu nueva clave de acceso para terminar de recuperar tu cuenta.</target>
+        <target>Entra con tu nueva llave de acceso para terminar de recuperar tu cuenta.</target>
       </trans-unit>
       <trans-unit id="authVerifyPasskey" datatype="html">
         <source>Verify new passkey</source>
-        <target>Verificar la nueva clave de acceso</target>
+        <target>Verificar la nueva llave de acceso</target>
       </trans-unit>
       <trans-unit id="authCreateReplacementPasskey" datatype="html">
         <source>Create a new passkey</source>
-        <target>Crear una clave de acceso nueva</target>
+        <target>Crear una llave de acceso nueva</target>
       </trans-unit>
       <trans-unit id="authRecoverTitle" datatype="html">
         <source>Recover your account</source>
@@ -768,19 +768,19 @@
       </trans-unit>
       <trans-unit id="authReauthDescription" datatype="html">
         <source>Use one of your sign-in methods to confirm it’s you. You can review the security change again afterward.</source>
-        <target>Usa una de tus formas de iniciar sesión para confirmar que eres tú. Después podrás revisar el cambio de seguridad.</target>
+        <target>Usa una de tus formas de entrar para confirmar que eres tú. Después podrás revisar el cambio de seguridad.</target>
       </trans-unit>
       <trans-unit id="authSecurityDescription" datatype="html">
         <source>Manage sign-in methods, verification, and open sessions.</source>
-        <target>Administra tus formas de iniciar sesión, la verificación y las sesiones abiertas.</target>
+        <target>Administra tus formas de entrar, la verificación y las sesiones abiertas.</target>
       </trans-unit>
       <trans-unit id="authPasskeysDescription" datatype="html">
-        <source>Sign in using your screen lock or a security key.</source>
-        <target>Inicia sesión con el bloqueo de pantalla de tu dispositivo o con una llave de seguridad.</target>
+        <source>The devices and keys you can sign in with.</source>
+        <target>Los dispositivos y llaves con los que puedes entrar.</target>
       </trans-unit>
       <trans-unit id="authManagePasskeys" datatype="html">
         <source>Manage passkeys</source>
-        <target>Administrar claves de acceso</target>
+        <target>Administrar llaves de acceso</target>
       </trans-unit>
       <trans-unit id="authManageAuthenticator" datatype="html">
         <source>Manage authenticator</source>
@@ -824,7 +824,7 @@
       </trans-unit>
       <trans-unit id="authEndOtherConfirm" datatype="html">
         <source>End all other sessions? You’ll need to sign in again to use them.</source>
-        <target>¿Quieres cerrar las demás sesiones? Tendrás que volver a iniciar sesión para usarlas.</target>
+        <target>¿Quieres cerrar las demás sesiones? Tendrás que volver a entrar para usarlas.</target>
       </trans-unit>
       <trans-unit id="authConfirm" datatype="html">
         <source>Confirm</source>
@@ -864,7 +864,7 @@
       </trans-unit>
       <trans-unit id="authCancelled" datatype="html">
         <source>The request was canceled or you didn’t select a credential. Try again or choose another way to sign in.</source>
-        <target>Se canceló la solicitud o no elegiste una credencial. Intenta de nuevo o elige otra forma de iniciar sesión.</target>
+        <target>Se canceló la solicitud o no elegiste una credencial. Intenta de nuevo o elige otra forma de entrar.</target>
       </trans-unit>
       <trans-unit id="authRateLimited" datatype="html">
         <source>Too many attempts. Wait a moment and try again.</source>
@@ -876,7 +876,7 @@
       </trans-unit>
       <trans-unit id="authConflict" datatype="html">
         <source>We couldn’t make this change. Keep a working sign-in method, refresh the page, and try again.</source>
-        <target>No pudimos hacer el cambio. Conserva una forma de iniciar sesión que funcione, actualiza la página e intenta de nuevo.</target>
+        <target>No pudimos hacer el cambio. Conserva una forma de entrar que funcione, actualiza la página e intenta de nuevo.</target>
       </trans-unit>
       <trans-unit id="authProofInvalid" datatype="html">
         <source>We couldn’t verify these details. Check them and try again. If the request expired, start again.</source>
@@ -940,7 +940,7 @@
       </trans-unit>
       <trans-unit id="authTotpDescription" datatype="html">
         <source>The app gives you a code when you sign in with a password. Save your backup codes in case you lose access to the app.</source>
-        <target>Al iniciar sesión con contraseña, la app te da un código. Guarda los códigos de respaldo por si pierdes acceso a la app.</target>
+        <target>Al entrar con contraseña, la app te da un código. Guarda los códigos de respaldo por si pierdes acceso a la app.</target>
       </trans-unit>
       <trans-unit id="authManualKey" datatype="html">
         <source>Or enter this key in your authenticator app:</source>
@@ -956,7 +956,7 @@
       </trans-unit>
       <trans-unit id="authDisableTotpConfirm" datatype="html">
         <source>Disable your authenticator app? Its backup codes will stop working. We’ll send a code by email when you sign in with a password.</source>
-        <target>¿Quieres desactivar la app autenticadora? Sus códigos de respaldo dejarán de funcionar. Cuando inicies sesión con contraseña, te enviaremos un código por correo.</target>
+        <target>¿Quieres desactivar la app autenticadora? Sus códigos de respaldo dejarán de funcionar. Cuando entres a tu cuenta con contraseña, te enviaremos un código por correo.</target>
       </trans-unit>
       <trans-unit id="authEnableTotp" datatype="html">
         <source>Set up authenticator</source>
@@ -979,12 +979,12 @@
         <target>Ya no puedes continuar con esta verificación. Cierra sesión y vuelve a iniciar la recuperación.</target>
       </trans-unit>
       <trans-unit id="authPasskeyUnavailable" datatype="html">
-        <source>You can’t use a passkey in this browser or at this address. Choose another way to sign in.</source>
-        <target>No puedes usar una clave de acceso en este navegador o en esta dirección. Elige otra forma de iniciar sesión.</target>
+        <source>This browser can&apos;t use passkeys. Sign in with a code by email instead.</source>
+        <target>Este navegador no admite llaves de acceso. Entra con un código por correo.</target>
       </trans-unit>
       <trans-unit id="authMethodPasskey" datatype="html">
         <source>Passkey</source>
-        <target>Clave de acceso</target>
+        <target>Llave de acceso</target>
       </trans-unit>
       <trans-unit id="authMethodRecovery" datatype="html">
         <source>Recovery</source>
@@ -1004,11 +1004,11 @@
       </trans-unit>
       <trans-unit id="authGoogleUnavailable" datatype="html">
         <source>You can’t sign in with Google right now. Go to Security to manage your other sign-in methods.</source>
-        <target>Por ahora no puedes iniciar sesión con Google. Ve a Seguridad para administrar tus otras formas de iniciar sesión.</target>
+        <target>Por ahora no puedes entrar con Google. Ve a Seguridad para administrar tus otras formas de entrar.</target>
       </trans-unit>
       <trans-unit id="authNoPasskeys" datatype="html">
         <source>You don’t have any passkeys. Add one to sign in with your device’s screen lock.</source>
-        <target>Todavía no tienes claves de acceso. Agrega una para iniciar sesión con el bloqueo de pantalla de tu dispositivo.</target>
+        <target>Todavía no tienes llaves de acceso. Agrega una para entrar con el bloqueo de pantalla de tu dispositivo.</target>
       </trans-unit>
       <trans-unit id="authReplacementEmailRestart" datatype="html">
         <source>If the email doesn’t arrive, start again and enter your new password to request another code.</source>
@@ -1023,16 +1023,16 @@
         <target>Cerrar navegación</target>
       </trans-unit>
       <trans-unit id="authPasskeySynced" datatype="html">
-        <source>Synced passkey</source>
-        <target>Clave de acceso sincronizada</target>
+        <source>Saved to your Apple or Google account</source>
+        <target>Guardada en tu cuenta de Apple o Google</target>
       </trans-unit>
       <trans-unit id="authPasskeySyncable" datatype="html">
-        <source>Syncable passkey</source>
-        <target>Clave de acceso sincronizable</target>
+        <source>Saved to your Apple or Google account</source>
+        <target>Guardada en tu cuenta de Apple o Google</target>
       </trans-unit>
       <trans-unit id="authPasskeyDeviceBound" datatype="html">
         <source>Device-bound passkey</source>
-        <target>Clave vinculada a un dispositivo</target>
+        <target>Llave de acceso vinculada a un dispositivo</target>
       </trans-unit>
       <trans-unit id="authPasskeyCreatedWith" datatype="html">
         <source>Created with</source>
@@ -1060,7 +1060,7 @@
       </trans-unit>
       <trans-unit id="authPasswordSavedDescription" datatype="html">
         <source>Use your new password the next time you sign in. You’ll still need a verification code.</source>
-        <target>Usa tu nueva contraseña la próxima vez que inicies sesión. Todavía necesitarás un código de verificación.</target>
+        <target>Usa tu nueva contraseña la próxima vez que entres a tu cuenta. Todavía necesitarás un código de verificación.</target>
       </trans-unit>
       <trans-unit id="authPasswordChangeAgain" datatype="html">
         <source>Change password again</source>
@@ -1080,7 +1080,7 @@
       </trans-unit>
       <trans-unit id="vaultReady" datatype="html">
         <source>Unlocked on this device.</source>
-        <target>Desbloqueado en este dispositivo.</target>
+        <target>Abierta en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultCorrupt" datatype="html">
         <source>We couldn’t verify the encrypted data. Keep the encrypted copy and restore from a trusted backup.</source>
@@ -1131,8 +1131,12 @@
         <target>Venció el plazo de reintento de este cambio pendiente. Conserva la copia cifrada, sincroniza y resuelve el cambio explícitamente antes de crear una nueva operación.</target>
       </trans-unit>
       <trans-unit id="vaultPinWarning" datatype="html">
-        <source>If passkeys aren’t supported, you can use a 6-digit PIN. Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock offline if you’re already signed in.</source>
-        <target>Si tu dispositivo no admite claves de acceso, puedes usar un PIN de 6 dígitos. Quien tenga una copia de tus datos cifrados puede probar todos los PIN sin conexión. Por eso, un PIN protege menos que una clave de acceso. Para configurarlo necesitas conexión. Después puedes desbloquear sin conexión si ya iniciaste sesión.</target>
+        <source> Use a PIN only if this device has no face or fingerprint unlock. It&apos;s easier to guess than a passkey. </source>
+        <target>Usa un PIN solo si este equipo no tiene rostro ni huella. Es más fácil de adivinar que una llave de acceso.</target>
+      </trans-unit>
+      <trans-unit id="vaultPinHelpLink" datatype="html">
+        <source>Read about PIN risks</source>
+        <target>Conoce los riesgos del PIN</target>
       </trans-unit>
       <trans-unit id="vaultPinLength" datatype="html">
         <source>6 digits</source>
@@ -1196,11 +1200,11 @@
       </trans-unit>
       <trans-unit id="vaultDevicesDescription" datatype="html">
         <source>Open this page on both devices and sign in to the same account. Approve the new device from the one where you can already open the vault.</source>
-        <target>Abre esta página en ambos dispositivos e inicia sesión con la misma cuenta. Aprueba el nuevo dispositivo desde el que ya puede abrir la bóveda.</target>
+        <target>Abre esta página en ambos dispositivos y entra con la misma cuenta. Aprueba el nuevo dispositivo desde el que ya puede abrir la bóveda.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesOpen" datatype="html">
-        <source>Open vault</source>
-        <target>Abrir bóveda</target>
+        <source>Open your vault</source>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="vaultDevicesApproverFingerprint" datatype="html">
         <source>Approving device fingerprint</source>
@@ -1271,8 +1275,8 @@
         <target>Aprobar este dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultDevicesUnlockFirst" datatype="html">
-        <source>Unlock the vault on this device before approving another one.</source>
-        <target>Desbloquea la bóveda en este dispositivo para poder aprobar el otro.</target>
+        <source>Open the vault on this device before approving another one.</source>
+        <target>Abre la bóveda en este dispositivo antes de aprobar otro.</target>
       </trans-unit>
       <trans-unit id="vaultDevicesFinishInstructions" datatype="html">
         <source> Share the request and fingerprint with the approving device. Then enter the fingerprint you see directly on that device. </source>
@@ -1288,7 +1292,7 @@
       </trans-unit>
       <trans-unit id="vaultDevicesRequestWithPasskey" datatype="html">
         <source> Request pairing with a passkey </source>
-        <target>Solicitar vinculación con clave de acceso</target>
+        <target>Solicitar vinculación con llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultDevicesApproved" datatype="html">
         <source>Device approved. Finish on the other device.</source>
@@ -1344,11 +1348,11 @@
       </trans-unit>
       <trans-unit id="vaultPrfSetup" datatype="html">
         <source>Set up with a passkey</source>
-        <target>Configurar con una clave de acceso</target>
+        <target>Configurar con una llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultSetupPrfUnavailable" datatype="html">
         <source>Passkey unlock is unavailable here.</source>
-        <target>El desbloqueo con clave de acceso no está disponible en este dispositivo.</target>
+        <target>Aquí no puedes abrir tu bóveda con una llave de acceso.</target>
       </trans-unit>
       <trans-unit id="vaultPinSetup" datatype="html">
         <source>Set up with PIN</source>
@@ -1356,27 +1360,27 @@
       </trans-unit>
       <trans-unit id="vaultSetupConfirm" datatype="html">
         <source>Use a passkey already registered to this account.</source>
-        <target>Usa una clave de acceso que ya esté registrada en esta cuenta.</target>
+        <target>Usa una llave de acceso que ya esté registrada en esta cuenta.</target>
       </trans-unit>
       <trans-unit id="vaultPasskeyNotRegistered" datatype="html">
         <source>Use a passkey registered to this account. You can manage your passkeys in Security.</source>
-        <target>Usa una clave de acceso registrada en esta cuenta. Puedes administrar tus claves de acceso en Seguridad.</target>
+        <target>Usa una llave de acceso registrada en esta cuenta. Puedes administrar tus llaves de acceso en Seguridad.</target>
       </trans-unit>
       <trans-unit id="vaultPairDesktop" datatype="html">
         <source>If your passkey is on your phone, choose that option in the browser and scan the QR code. Keep Bluetooth on for both devices. If passkey unlock is unavailable, you can set a PIN on this device.</source>
-        <target>Si tienes la clave de acceso en tu teléfono, elige esa opción en el navegador y escanea el código QR. Activa Bluetooth en ambos dispositivos. Si tu equipo no admite este tipo de desbloqueo, puedes configurar un PIN local.</target>
+        <target>Si tienes la llave de acceso en tu teléfono, elige esa opción en el navegador y escanea el código QR. Activa Bluetooth en ambos dispositivos. Si tu equipo no admite este tipo de desbloqueo, puedes configurar un PIN local.</target>
       </trans-unit>
       <trans-unit id="vaultLockNow" datatype="html">
         <source>Lock vault now</source>
         <target>Bloquear bóveda ahora</target>
       </trans-unit>
       <trans-unit id="vaultLockedHeading" datatype="html">
-        <source>Unlock your vault</source>
-        <target>Abre tu bóveda</target>
+        <source>Open your vault</source>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="vaultUnlockPasskeySession" datatype="html">
-        <source>Use your passkey to view your data.</source>
-        <target>Usa tu llave de acceso para ver tus datos.</target>
+        <source>Open your vault to see your money.</source>
+        <target>Abre tu bóveda para ver tu dinero.</target>
       </trans-unit>
       <trans-unit id="vaultUnlockPinSession" datatype="html">
         <source>Use your PIN to view your data.</source>
@@ -1384,7 +1388,7 @@
       </trans-unit>
       <trans-unit id="vaultUsePasskey" datatype="html">
         <source>Use a passkey</source>
-        <target>Usar passkey</target>
+        <target>Usar llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultUnlockLinkAnotherDevice" datatype="html">
         <source>Link another device</source>
@@ -1399,8 +1403,8 @@
         <target>Tus bóvedas</target>
       </trans-unit>
       <trans-unit id="vaultOpenWorkspace" datatype="html">
-        <source>Open vault</source>
-        <target>Abrir bóveda</target>
+        <source> Open your vault </source>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="exampleWorkspaceReference" datatype="html">
         <source>ID <x id="INTERPOLATION" equiv-text="{{ item.scopeId }}"/></source>
@@ -1439,12 +1443,12 @@
         <target>Bloquear bóveda</target>
       </trans-unit>
       <trans-unit id="vaultPanelPinUnlock" datatype="html">
-        <source> Unlock with PIN </source>
-        <target>Desbloquear con el PIN</target>
+        <source> Open with PIN </source>
+        <target>Abrir con PIN</target>
       </trans-unit>
       <trans-unit id="personalVaultUnlock" datatype="html">
-        <source>Unlock with vault passkey</source>
-        <target>Desbloquear con la llave de la bóveda</target>
+        <source> Open your vault </source>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="personalAccounts" datatype="html">
         <source>Accounts and balances</source>
@@ -1736,15 +1740,15 @@
       </trans-unit>
       <trans-unit id="vaultRestoreHelp" datatype="html">
         <source> Choose the .txt file or paste the recovery key you saved for this vault, then choose how to unlock it on this device. </source>
-        <target>Selecciona el archivo .txt o pega la clave de recuperación que guardaste para esta bóveda. Luego elige cómo desbloquearla en este dispositivo.</target>
+        <target>Selecciona el archivo .txt o pega la clave de recuperación que guardaste para esta bóveda. Luego elige cómo abrirla en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryFile" datatype="html">
         <source>Vault recovery key file</source>
         <target>Archivo de la clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultPairPinHelp" datatype="html">
-        <source>A local PIN unlocks this vault on this device. Someone with a copy of its encrypted storage can try PINs offline.</source>
-        <target>Un PIN local abre esta bóveda en este dispositivo. Alguien con una copia del almacenamiento cifrado puede probar combinaciones sin conexión.</target>
+        <source> A local PIN opens this vault on this device. It&apos;s easier to guess than a passkey. </source>
+        <target>Un PIN local abre esta bóveda en este dispositivo. Es más fácil de adivinar que una llave de acceso.</target>
       </trans-unit>
       <trans-unit id="vaultRecoverPin" datatype="html">
         <source>Recover with PIN</source>
@@ -1923,8 +1927,8 @@
         <target>Terminando la vinculación en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingUnlockToFinish" datatype="html">
-        <source>Unlock to finish linking</source>
-        <target>Desbloquear para terminar la vinculación</target>
+        <source>Open the vault to finish linking</source>
+        <target>Abrir la bóveda para terminar de vincular</target>
       </trans-unit>
       <trans-unit id="vaultPairingUseDevice" datatype="html">
         <source>Use device pairing instead</source>
@@ -1932,7 +1936,7 @@
       </trans-unit>
       <trans-unit id="vaultPairingPhoneHelp" datatype="html">
         <source>To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices.</source>
-        <target>Para usar la clave de acceso de tu teléfono, sigue las instrucciones del código QR en el navegador y activa Bluetooth en ambos dispositivos.</target>
+        <target>Para usar la llave de acceso de tu teléfono, sigue las instrucciones del código QR en el navegador y activa Bluetooth en ambos dispositivos.</target>
       </trans-unit>
       <trans-unit id="vaultPairingSpokenCode" datatype="html">
         <source>Pairing code, <x id="digits" equiv-text="digits"/></source>
@@ -1955,8 +1959,8 @@
         <target>Descarga o copia la clave para habilitar la confirmación.</target>
       </trans-unit>
       <trans-unit id="vaultSetupMethodTitle" datatype="html">
-        <source>Choose an unlock method</source>
-        <target>Elige un método de desbloqueo</target>
+        <source>Choose how to open your vault</source>
+        <target>Elige cómo abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="vaultAccessHeading" datatype="html">
         <source>Vault access</source>
@@ -2027,8 +2031,8 @@
         <target>La bóveda está protegida. Guarda un archivo de recuperación nuevo. Los archivos de recuperación anteriores ya no funcionan.</target>
       </trans-unit>
       <trans-unit id="vaultUnlockToUpdate" datatype="html">
-        <source>Unlock with your passkey to update this device.</source>
-        <target>Desbloquea con tu llave de acceso para actualizar este dispositivo.</target>
+        <source>Open your vault with your passkey to update this device.</source>
+        <target>Abre tu bóveda con tu llave de acceso para actualizar este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultSyncLastSuccess" datatype="html">
         <source>Last synced</source>
@@ -2047,8 +2051,8 @@
         <target>O pega tu clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultLocalMethodsHeading" datatype="html">
-        <source>Unlock methods on this device</source>
-        <target>Métodos de desbloqueo en este dispositivo</target>
+        <source>Ways to open your vault</source>
+        <target>Formas de abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="vaultLocalMethodsScope" datatype="html">
         <source>These settings apply to this browser on this device.</source>
@@ -2060,7 +2064,7 @@
       </trans-unit>
       <trans-unit id="vaultPrimaryPasskey" datatype="html">
         <source>Passkey (primary)</source>
-        <target>Clave de acceso (principal)</target>
+        <target>Llave de acceso (principal)</target>
       </trans-unit>
       <trans-unit id="vaultAlternatePin" datatype="html">
         <source>PIN</source>
@@ -2068,23 +2072,23 @@
       </trans-unit>
       <trans-unit id="vaultAlternatePasskey" datatype="html">
         <source>Passkey</source>
-        <target>Clave de acceso</target>
+        <target>Llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultUnlockBeforeAdding" datatype="html">
-        <source>Unlock this vault to add another method.</source>
-        <target>Desbloquea esta bóveda para agregar otro método.</target>
+        <source>Open this vault to add another method.</source>
+        <target>Abre esta bóveda para agregar otro método.</target>
       </trans-unit>
       <trans-unit id="vaultAddLocalPasskey" datatype="html">
         <source> Add a passkey </source>
-        <target>Agregar una clave de acceso</target>
+        <target>Agregar una llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultAddLocalPin" datatype="html">
         <source>Add a PIN</source>
         <target>Agregar un PIN</target>
       </trans-unit>
       <trans-unit id="vaultAlternatePinWarning" datatype="html">
-        <source> Anyone with a copy of this browser’s data can guess a 6-digit PIN offline. Adding a PIN lowers the protection of this device’s vault. </source>
-        <target>Cualquiera que tenga una copia de los datos de este navegador puede probar combinaciones del PIN de 6 dígitos sin conexión. Agregar un PIN reduce la protección de la bóveda en este dispositivo.</target>
+        <source> A PIN is easier to guess than a passkey. Adding one lowers the protection of your vault on this device. </source>
+        <target>Un PIN es más fácil de adivinar que una llave de acceso. Agregarlo reduce la protección de tu bóveda en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultAlternatePinConsent" datatype="html">
         <source>I understand and want to add a PIN.</source>
@@ -2138,37 +2142,33 @@
         <source>or</source>
         <target>o</target>
       </trans-unit>
-      <trans-unit id="vaultPinRisk" datatype="html">
-        <source> Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a passkey. </source>
-        <target>Quien tenga una copia de tus datos cifrados puede probar todos los PIN sin conexión, por lo que un PIN ofrece menos protección que una clave de acceso.</target>
-      </trans-unit>
       <trans-unit id="vaultPinConnectionHelp" datatype="html">
-        <source> Setup requires a connection. After setup, you can unlock offline if you’re already signed in. </source>
-        <target>La configuración requiere conexión. Después, puedes desbloquear la bóveda sin conexión si ya iniciaste sesión.</target>
+        <source> Setup requires a connection. After setup, you can open your vault offline if you’re already signed in. </source>
+        <target>Necesitas conexión para configurar el PIN. Después puedes abrir tu bóveda sin conexión si ya entraste a tu cuenta.</target>
       </trans-unit>
       <trans-unit id="vaultAlternativePasskey" datatype="html">
         <source> Use a passkey instead </source>
-        <target>Usar una clave de acceso en su lugar</target>
+        <target>Usar una llave de acceso en su lugar</target>
       </trans-unit>
       <trans-unit id="vaultPrimaryPinRequired" datatype="html">
         <source>Lock the vault and unlock with your primary PIN to continue.</source>
-        <target>Bloquea la bóveda y desbloquéala con tu PIN principal para continuar.</target>
+        <target>Bloquea la bóveda y ábrela con tu PIN principal para continuar.</target>
       </trans-unit>
       <trans-unit id="vaultPrimaryPasskeyRequired" datatype="html">
         <source>Lock the vault and unlock with your primary passkey to continue.</source>
-        <target>Bloquea la bóveda y desbloquéala con tu clave de acceso principal para continuar.</target>
+        <target>Bloquea la bóveda y ábrela con tu llave de acceso principal para continuar.</target>
       </trans-unit>
       <trans-unit id="vaultAlternatePinRetry" datatype="html">
         <source>That PIN didn’t unlock the vault. Try again or use your passkey.</source>
-        <target>Ese PIN no desbloqueó la bóveda. Intenta de nuevo o usa tu clave de acceso.</target>
+        <target>Ese PIN no abrió la bóveda. Intenta de nuevo o usa tu llave de acceso.</target>
       </trans-unit>
       <trans-unit id="vaultSyncShortComplete" datatype="html">
         <source> Synced </source>
         <target>Al día</target>
       </trans-unit>
       <trans-unit id="vaultUnlockBothMethods" datatype="html">
-        <source>Use your passkey or PIN to unlock this vault.</source>
-        <target>Usa tu clave de acceso o tu PIN para desbloquear esta bóveda.</target>
+        <source>Use your passkey or PIN to open your vault.</source>
+        <target>Usa tu llave de acceso o tu PIN para abrir tu bóveda.</target>
       </trans-unit>
       <trans-unit id="homeIntroduction" datatype="html">
         <source>Use Nive to organize your personal finances.</source>
@@ -2467,8 +2467,8 @@
         <target>Agrega tu primer movimiento</target>
       </trans-unit>
       <trans-unit id="webSetupVault" datatype="html">
-        <source>Set up or unlock your vault</source>
-        <target>Configura o desbloquea tu bóveda</target>
+        <source>Set up or open your vault</source>
+        <target>Configura o abre tu bóveda</target>
       </trans-unit>
       <trans-unit id="webSetupAccountComplete" datatype="html">
         <source>First account added.</source>
@@ -2483,8 +2483,8 @@
         <target>Conectar mi agente</target>
       </trans-unit>
       <trans-unit id="agentUnlock" datatype="html">
-        <source>Unlock your vault</source>
-        <target>Desbloquea tu bóveda</target>
+        <source>Open your vault</source>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="agentProgress" datatype="html">
         <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of 5</source>
@@ -2504,7 +2504,7 @@
       </trans-unit>
       <trans-unit id="agentContinue" datatype="html">
         <source> Continue to sign-in </source>
-        <target>Continuar al inicio de sesión</target>
+        <target>Entrar con tu agente</target>
       </trans-unit>
       <trans-unit id="agentLoginHelp" datatype="html">
         <source> Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code from the terminal. </source>
@@ -2532,7 +2532,7 @@
       </trans-unit>
       <trans-unit id="agentOpenVault" datatype="html">
         <source>Open your vault</source>
-        <target>Abre tu bóveda</target>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="agentPairHelp" datatype="html">
         <source> Request pairing here. Keep this page open while you approve the request in the runtime. </source>
@@ -2543,8 +2543,8 @@
         <target>El navegador está vinculado. Esperando la primera sincronización de la bóveda…</target>
       </trans-unit>
       <trans-unit id="agentUnlockHelp" datatype="html">
-        <source>Unlock this browser’s vault to check where you left off.</source>
-        <target>Desbloquea la bóveda en este navegador para ver dónde te quedaste.</target>
+        <source>Open your vault in this browser to see where you left off.</source>
+        <target>Abre tu bóveda en este navegador para ver dónde te quedaste.</target>
       </trans-unit>
       <trans-unit id="agentFirstPrompt" datatype="html">
         <source>Try asking your agent “Set up my budget with my accounts.”</source>
@@ -2576,7 +2576,7 @@
       </trans-unit>
       <trans-unit id="agentSignIn" datatype="html">
         <source>Sign in the agent</source>
-        <target>Inicia sesión con tu agente</target>
+        <target>Conecta tu agente a tu cuenta</target>
       </trans-unit>
       <trans-unit id="agentInit" datatype="html">
         <source>Create the vault from the agent</source>
@@ -2628,7 +2628,7 @@
       </trans-unit>
       <trans-unit id="agentCopyLogin" datatype="html">
         <source>Copy sign-in command</source>
-        <target>Copiar el comando de inicio de sesión</target>
+        <target>Copiar comando para entrar</target>
       </trans-unit>
       <trans-unit id="agentCopyInit" datatype="html">
         <source>Copy vault creation command</source>
@@ -3292,7 +3292,7 @@
       </trans-unit>
       <trans-unit id="householdInviteSignIn" datatype="html">
         <source>Sign in with the verified email address that received this invitation.</source>
-        <target>Inicia sesión con el correo verificado al que se envió esta invitación.</target>
+        <target>Entra con el correo verificado al que se envió esta invitación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">11,12</context>
@@ -3300,7 +3300,7 @@
       </trans-unit>
       <trans-unit id="householdInviteSignInAction" datatype="html">
         <source>Sign in</source>
-        <target>Iniciar sesión</target>
+        <target>Entrar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">12,14</context>
@@ -3412,7 +3412,7 @@
       </trans-unit>
       <trans-unit id="householdUsePasskey" datatype="html">
         <source> Set up with your passkey </source>
-        <target>Configurar con tu clave de acceso</target>
+        <target>Configurar con tu llave de acceso</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">61,63</context>
@@ -3428,7 +3428,7 @@
       </trans-unit>
       <trans-unit id="householdContinuePasskey" datatype="html">
         <source>Continue with passkey</source>
-        <target>Continuar con la clave de acceso</target>
+        <target>Continuar con la llave de acceso</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">70,72</context>
@@ -3768,7 +3768,7 @@
       </trans-unit>
       <trans-unit id="householdInviteUnavailable" datatype="html">
         <source>This invitation is unavailable. Check that you’re signed in with the invited email address, or ask for a new link.</source>
-        <target>Esta invitación no está disponible. Comprueba que iniciaste sesión con el correo invitado o pide un enlace nuevo.</target>
+        <target>Esta invitación no está disponible. Comprueba que entraste a tu cuenta con el correo invitado o pide un enlace nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">52</context>
@@ -4328,7 +4328,7 @@
       </trans-unit>
       <trans-unit id="authSignInWithPassword" datatype="html">
         <source>Sign in with a password</source>
-        <target>Inicia sesión con una contraseña</target>
+        <target>Entrar con contraseña</target>
       </trans-unit>
       <trans-unit id="personalAddAnAccount" datatype="html">
         <source>Add an account</source>
@@ -4376,7 +4376,7 @@
       </trans-unit>
       <trans-unit id="vaultPinRetry" datatype="html">
         <source>This PIN didn&apos;t unlock the vault. Check it and try again.</source>
-        <target>Este PIN no desbloqueó la bóveda. Revísalo y vuelve a intentarlo.</target>
+        <target>Este PIN no abrió la bóveda. Revísalo y vuelve a intentarlo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingResumePin" datatype="html">
         <source>We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.</source>
@@ -4459,8 +4459,8 @@
         <target>¿Cuál es tu presupuesto?</target>
       </trans-unit>
       <trans-unit id="guidedSecureTitle" datatype="html">
-        <source>How do you want to protect your information?</source>
-        <target>¿Cómo proteges tu información?</target>
+        <source>How do you want to open your vault?</source>
+        <target>¿Cómo quieres abrir tu bóveda?</target>
       </trans-unit>
       <trans-unit id="guidedGoalSpend" datatype="html">
         <source>Control spending</source>
@@ -4515,8 +4515,8 @@
         <target>Al mes</target>
       </trans-unit>
       <trans-unit id="guidedPasskeyHint" datatype="html">
-        <source>Use your device</source>
-        <target>Usa tu dispositivo</target>
+        <source>Face or fingerprint</source>
+        <target>Rostro o huella</target>
       </trans-unit>
       <trans-unit id="guidedPin" datatype="html">
         <source>PIN</source>
@@ -4543,8 +4543,8 @@
         <target>Tu bóveda</target>
       </trans-unit>
       <trans-unit id="guidedLedgerCorrupt" datatype="html">
-        <source>Nive couldn’t read your ledger.</source>
-        <target>Nive no pudo leer tus registros.</target>
+        <source>We couldn&apos;t open your data on this device. Try syncing again.</source>
+        <target>No pudimos abrir tus datos en este equipo. Vuelve a sincronizar.</target>
       </trans-unit>
       <trans-unit id="guidedPendingSync" datatype="html">
         <source>Sync your vault to continue.</source>
@@ -4675,8 +4675,8 @@
         <target>Espera el plan de tu agente</target>
       </trans-unit>
       <trans-unit id="guidedAgentApprove" datatype="html">
-        <source> Copy the prompt and approve the matching plan in your terminal or MCP client. </source>
-        <target>Copia la indicación y aprueba el plan en tu terminal o cliente MCP.</target>
+        <source> Paste this into Claude or Codex. Approve the plan when it asks. </source>
+        <target>Pega esto en Claude o Codex. Aprueba el plan cuando te lo pida.</target>
       </trans-unit>
       <trans-unit id="guidedAgentMismatch" datatype="html">
         <source>The saved plan doesn’t match your choices yet.</source>

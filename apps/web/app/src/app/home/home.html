@@ -92,7 +92,7 @@
     }
   </div>
 } @else if (state() === 'locked') {
-  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
+  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Open your vault</a>
 } @else if (state() === 'pending-setup') {
   <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
 } @else if (vaultIssue(); as message) {

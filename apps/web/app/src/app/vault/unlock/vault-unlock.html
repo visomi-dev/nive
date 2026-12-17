@@ -18,15 +18,15 @@
         </svg>
 
         @if (embedded()) {
-          <h2 appUI uiSize="sm" id="locked-vault-heading" i18n="@@vaultLockedHeading">Unlock your vault</h2>
+          <h2 appUI uiSize="sm" id="locked-vault-heading" i18n="@@vaultLockedHeading">Open your vault</h2>
         } @else {
-          <h1 appUI appNavigationHeading id="locked-vault-heading" i18n="@@vaultLockedHeading">Unlock your vault</h1>
+          <h1 appUI appNavigationHeading id="locked-vault-heading" i18n="@@vaultLockedHeading">Open your vault</h1>
         }
 
         @if (workspace.hasAlternate()) {
-          <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to unlock this vault.</p>
+          <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to open your vault.</p>
         } @else if (workspace.showPrf()) {
-          <p appUI tone="muted" i18n="@@vaultUnlockPasskeySession">Use your passkey to view your data.</p>
+          <p appUI tone="muted" i18n="@@vaultUnlockPasskeySession">Open your vault to see your money.</p>
         } @else if (workspace.showPin()) {
           <p appUI tone="muted" i18n="@@vaultUnlockPinSession">Use your PIN to view your data.</p>
         }

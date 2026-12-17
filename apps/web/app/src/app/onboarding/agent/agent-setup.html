@@ -135,10 +135,10 @@
         </p>
       }
       @case ('locked') {
-        <p appUI tone="muted" i18n="@@agentUnlockHelp">Unlock this browser’s vault to check where you left off.</p>
+        <p appUI tone="muted" i18n="@@agentUnlockHelp">Open your vault in this browser to see where you left off.</p>
 
         <a appUI="button" routerLink="/vault" [queryParams]="{ personalSetup: 'connect-agent' }" i18n="@@agentUnlock">
-          Unlock your vault
+          Open your vault
         </a>
       }
       @case ('done') {

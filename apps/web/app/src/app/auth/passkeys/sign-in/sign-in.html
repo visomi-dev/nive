@@ -4,7 +4,7 @@
   <header class="space-y-3">
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignInHeading">Sign-in options</h1>
 
-    <p appUI tone="muted" i18n="@@authSignInDescription">A passkey can use your device’s screen lock to sign you in.</p>
+    <p appUI tone="muted" i18n="@@authSignInDescription">Sign in with your face, fingerprint or phone PIN.</p>
   </header>
 
   <div class="relative">
@@ -43,7 +43,7 @@
           [attr.aria-busy]="action.pending() === 'passkey'"
           i18n="@@authSignInPasskey"
         >
-          Use a passkey you set up for Nive
+          Sign in with a passkey
         </button>
 
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
