@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
-import { inject } from '@visomi-stack/backend-shared';
+import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
@@ -53,7 +53,7 @@ export class Google {
     return { flowId: flow.id, nonce, clientId: this.config.googleClientId, expiresAt: flow.expiresAt };
   }
 
-  async complete(sid: string, id: string, idToken: string, current?: Express.User) {
+  async complete(sid: string, id: string, idToken: string, locale: MailLocale, current?: Express.User) {
     if (!this.config.googleClientId) {
       throw new HttpError(404, 'google_disabled');
     }
@@ -94,7 +94,7 @@ export class Google {
           email,
           data: { issuer, subject, providerEmail: email },
         },
-        true,
+        locale,
       );
 
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, id));

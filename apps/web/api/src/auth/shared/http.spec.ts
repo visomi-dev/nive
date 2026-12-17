@@ -1,10 +1,10 @@
-import type { Request } from 'express';
+import { request as expressRequest, type Request } from 'express';
 import { describe, expect, it, vi } from 'vitest';
 
 import { passwordContracts } from '../password/contract';
 
 import { factorSchema, identifierSchema } from './contracts';
-import { destroySession, sessionView } from './http';
+import { destroySession, resolveMailLocale, sessionView } from './http';
 import { requireFull, validPrincipal } from './identity';
 
 describe('public authentication parsing and session projection', () => {
@@ -56,5 +56,24 @@ describe('public authentication parsing and session projection', () => {
         emailVerified: false,
       }),
     ).toThrow('account_verification_required');
+  });
+});
+
+describe('authentication mail language', () => {
+  it.each([
+    ['prefers explicit English', 'en', 'es-MX', 'en'],
+    ['prefers explicit Spanish', 'es', 'en-US', 'es'],
+    ['honors browser language weights and regional variants', undefined, 'fr-CA, es-MX;q=0.4, en-US;q=0.8', 'en'],
+    ['ignores browser languages excluded with zero weight', undefined, 'en-US;q=0, es-MX;q=0.5', 'es'],
+    ['accepts only the allowlisted explicit values', 'en-US', 'es-MX', 'es'],
+    ['falls back to the browser for an invalid value', 'invalid', 'en-GB', 'en'],
+    ['defaults to Spanish for unsupported browser languages', undefined, 'fr-CA', 'es'],
+    ['defaults to Spanish when the language is missing', undefined, undefined, 'es'],
+  ])('%s', (_scenario, explicit, accepted, expected) => {
+    const request: Request = Object.assign(Object.create(expressRequest), {
+      headers: { 'x-auth-locale': explicit, 'accept-language': accepted },
+    });
+
+    expect(resolveMailLocale(request)).toBe(expected);
   });
 });

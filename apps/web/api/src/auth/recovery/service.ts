@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
-import { inject } from '@visomi-stack/backend-shared';
+import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 
 import { validateApproval } from '../devices/service';
@@ -65,7 +65,7 @@ export class Recovery {
   private readonly proofs = inject(Flows);
   private readonly factors = inject(Factors);
 
-  async request(sid: string, input: string, reset = false, current?: Express.User) {
+  async request(sid: string, input: string, locale: MailLocale, reset = false, current?: Express.User) {
     const email = normalizeEmail(input);
 
     await this.proofs.limit(reset ? 'password-reset' : 'recovery', email, 5);
@@ -111,7 +111,7 @@ export class Recovery {
           sid,
           flow.purpose,
           { userId: user.id, authVersion: user.authVersion, email, data: flow.data },
-          true,
+          locale,
         );
 
         await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
@@ -232,7 +232,7 @@ export class Recovery {
     });
   }
 
-  async password(sid: string, current: Express.User, password: string) {
+  async password(sid: string, current: Express.User, password: string, locale: MailLocale) {
     if (!current.grantId || !['recovery', 'enrollment'].includes(current.level ?? '')) {
       throw unavailable();
     }
@@ -268,7 +268,7 @@ export class Recovery {
           factorId: enrollment?.id,
         },
       },
-      !enrollment,
+      enrollment ? undefined : locale,
     );
 
     return { flowId: flow.id, factor: enrollment ? 'totp' : 'email', expiresAt: flow.expiresAt };

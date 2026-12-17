@@ -1,4 +1,4 @@
-import { IncomingMessage, ServerResponse } from 'node:http';
+import { IncomingMessage, ServerResponse, type IncomingHttpHeaders } from 'node:http';
 import { Socket } from 'node:net';
 
 import { AuthHttpError, HttpError, httpErrorHandler } from '@visomi-stack/web-backend-shared';
@@ -170,7 +170,7 @@ function routerFixture() {
     method: string,
     path: string,
     body?: unknown,
-    options: { user?: Express.User; raw?: string; origin?: string } = {},
+    options: { user?: Express.User; raw?: string; origin?: string; headers?: IncomingHttpHeaders } = {},
   ) => {
     const request = new IncomingMessage(new Socket()) as Request;
     const output = new ServerResponse(request);
@@ -178,7 +178,7 @@ function routerFixture() {
 
     request.method = method;
     request.url = `/auth${path}`;
-    request.headers = { origin: options.origin ?? config.origin, 'x-csrf-token': 'synthetic_csrf' };
+    request.headers = { origin: options.origin ?? config.origin, 'x-csrf-token': 'synthetic_csrf', ...options.headers };
 
     if (data !== undefined) {
       request.headers['content-type'] = 'application/json';
@@ -218,10 +218,20 @@ function routerFixture() {
     );
   };
 
-  return { dispatch, passkeys, database, save, destroy, logIn, requireInitialized, requestLimits };
+  return { dispatch, passkeys, database, save, destroy, logIn, requireInitialized, requestLimits, email };
 }
 
 describe('authentication router decisions and delegation', () => {
+  it('passes the app language to the email verification sender', async () => {
+    const { dispatch, email } = routerFixture();
+    const headers = { 'x-auth-locale': 'en', 'accept-language': 'es-MX' };
+
+    const result = await dispatch('POST', '/email/request', {}, { user, headers });
+
+    expect(result.status).toBe(202);
+    expect(email.emailStart).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, 'en', undefined);
+  });
+
   it('keeps separately composed runtimes isolated when their routes run concurrently', async () => {
     const first = routerFixture();
     const second = routerFixture();

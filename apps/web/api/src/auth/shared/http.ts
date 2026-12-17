@@ -1,7 +1,18 @@
+import type { MailLocale } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 
 import { isBrowserAdmin, validPrincipal, type Principal } from './identity';
+
+export function resolveMailLocale(request: Request): MailLocale {
+  const explicit = request.get('x-auth-locale');
+
+  if (explicit === 'es' || explicit === 'en') {
+    return explicit;
+  }
+
+  return request.acceptsLanguages('es', 'en') === 'en' ? 'en' : 'es';
+}
 
 export function saveSession(request: Request): Promise<void> {
   return new Promise((resolve, reject) =>

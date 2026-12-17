@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
-import { AuthMail, inject } from '@visomi-stack/backend-shared';
+import { AuthMail, inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 
@@ -39,11 +39,13 @@ export class Flows {
     }
   }
 
-  async create(sid: string, purpose: Flow['purpose'], input: FlowInput = {}, send = false) {
-    const issued = await this.database.transaction((tx) => this.issue(tx, sid, purpose, input, send));
+  async create(sid: string, purpose: Flow['purpose'], input: FlowInput = {}, mailLocale?: MailLocale) {
+    const issued = await this.database.transaction((tx) =>
+      this.issue(tx, sid, purpose, input, mailLocale !== undefined),
+    );
 
-    if (send) {
-      await this.deliver(issued.flow, issued.code);
+    if (mailLocale) {
+      await this.deliver(issued.flow, issued.code, mailLocale);
     }
 
     return issued.flow;
@@ -71,9 +73,9 @@ export class Flows {
     return { flow, code };
   }
 
-  async deliver(flow: Flow, code: string) {
+  async deliver(flow: Flow, code: string, locale: MailLocale) {
     try {
-      await this.mail.code(flow.email!, flow.purpose, code);
+      await this.mail.code(flow.email!, flow.purpose, code, locale);
     } catch {
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
 
@@ -146,7 +148,7 @@ export class Flows {
     }
   }
 
-  async resend(sid: string, id: string) {
+  async resend(sid: string, id: string, locale: MailLocale) {
     await this.limit('resend', sid);
 
     const code = pin();
@@ -183,7 +185,7 @@ export class Flows {
     }
 
     try {
-      await this.mail.code(flow.email!, flow.purpose, code);
+      await this.mail.code(flow.email!, flow.purpose, code, locale);
     } catch {
       await this.database.update(flows).set({ consumedAt: new Date() }).where(eq(flows.id, flow.id));
 

@@ -1,7 +1,7 @@
-<mjml lang="en">
+<mjml lang="{{ locale }}">
   <mj-head>
     <mj-title>{{ title }}</mj-title>
-    <mj-preview><!-- preview --></mj-preview>
+    <mj-preview>{{ description }}</mj-preview>
     <mj-raw>
       <meta name="color-scheme" content="light dark" /> <meta name="supported-color-schemes" content="light dark" />
     </mj-raw>

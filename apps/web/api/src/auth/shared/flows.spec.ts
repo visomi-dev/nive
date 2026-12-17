@@ -1,5 +1,5 @@
 import { AuthMail } from '@visomi-stack/backend-shared';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import { config, flow, quietMail, session, storage } from '../../../tests/support/auth-state';
 import { authService } from '../../../tests/support/injection';
@@ -39,9 +39,23 @@ it('refuses code resend when the flow has no deliverable email, is exhausted, or
     const f = storage([[{ attempts: 1 }], [session], [state]]);
 
     await expect(
-      authService(Flows, f.db, config, [{ provide: AuthMail, useValue: quietMail }]).resend(session.sid, flow.id),
+      authService(Flows, f.db, config, [{ provide: AuthMail, useValue: quietMail }]).resend(session.sid, flow.id, 'en'),
     ).rejects.toMatchObject({
       code: 'verification_failed',
     });
   }
+});
+
+it('resends in the current mail locale and keeps the original expiry', async () => {
+  const state = { ...flow, purpose: 'email_verify', codeHash: 'synthetic', lastSentAt: null };
+  const f = storage([[{ attempts: 1 }], [session], [state], [state]]);
+  const code = vi.fn();
+  const proofs = authService(Flows, f.db, config, [{ provide: AuthMail, useValue: { code } }]);
+
+  await expect(proofs.resend(session.sid, flow.id, 'es')).resolves.toEqual({
+    flowId: flow.id,
+    expiresAt: flow.expiresAt,
+  });
+
+  expect(code).toHaveBeenCalledExactlyOnceWith(state.email, 'email_verify', expect.stringMatching(/^\d{6}$/), 'es');
 });

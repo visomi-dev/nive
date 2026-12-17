@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { Session } from '../session/session';
@@ -15,6 +16,7 @@ it('aborts a superseded verification before its response can change the session'
       provideHttpClient(),
       provideHttpClientTesting(),
       AuthHttp,
+      { provide: LOCALE_ID, useValue: 'es-MX' },
       {
         provide: Session,
         useValue: {
@@ -36,6 +38,8 @@ it('aborts a superseded verification before its response can change the session'
 
   const request = http.expectOne('/api/auth/passkeys/authentication/verify');
 
+  expect(request.request.headers.get('x-auth-locale')).toBe('es');
+
   controller.abort();
 
   await failure;
@@ -54,6 +58,7 @@ it('cancels an in-flight security change when logout begins', async () => {
       provideHttpClient(),
       provideHttpClientTesting(),
       AuthHttp,
+      { provide: LOCALE_ID, useValue: 'en-US' },
       {
         provide: Session,
         useValue: {
@@ -73,6 +78,8 @@ it('cancels an in-flight security change when logout begins', async () => {
   await Promise.resolve();
 
   const request = http.expectOne('/api/auth/password/change');
+
+  expect(request.request.headers.get('x-auth-locale')).toBe('en');
 
   cancellation.abort();
   expect(request.cancelled).toBe(true);
