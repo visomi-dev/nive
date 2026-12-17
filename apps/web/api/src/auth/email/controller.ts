@@ -1,7 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import { requirePrincipal } from '../shared/http';
+import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { EmailIdentity } from '../email/service';
 import { SessionResponses } from '../sessions/response';
 import { Flows } from '../shared/flows';
@@ -22,7 +22,12 @@ export class EmailController {
   private readonly responses = inject(SessionResponses);
 
   async requestVerification(request: Request, response: Response, input: RequestVerificationInput) {
-    const pending = await this.email.emailStart(request.sessionID, requirePrincipal(request), input.body.email);
+    const pending = await this.email.emailStart(
+      request.sessionID,
+      requirePrincipal(request),
+      resolveMailLocale(request),
+      input.body.email,
+    );
 
     response.status(202).json(pending);
   }
@@ -39,7 +44,13 @@ export class EmailController {
   }
 
   async requestEmailChange(request: Request, response: Response, input: RequestEmailChangeInput) {
-    const pending = await this.email.emailStart(request.sessionID, requirePrincipal(request), input.body.email, true);
+    const pending = await this.email.emailStart(
+      request.sessionID,
+      requirePrincipal(request),
+      resolveMailLocale(request),
+      input.body.email,
+      true,
+    );
 
     response.status(202).json(pending);
   }
@@ -52,13 +63,17 @@ export class EmailController {
       input.body.code,
       true,
     );
-    const notificationSent = await this.notifications.notify(changed.previousEmail, 'email_changed');
+    const notificationSent = await this.notifications.notify(
+      changed.previousEmail,
+      'email_changed',
+      resolveMailLocale(request),
+    );
 
     await this.responses.send(request, response, changed.user, { notificationSent });
   }
 
   async resendChallenge(request: Request, response: Response, input: ResendChallengeInput) {
-    const pending = await this.flows.resend(request.sessionID, input.body.flowId);
+    const pending = await this.flows.resend(request.sessionID, input.body.flowId, resolveMailLocale(request));
 
     response.status(202).json(pending);
   }

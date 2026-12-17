@@ -1,6 +1,6 @@
 import type { HttpHeaders } from '@angular/common/http';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Service, inject } from '@angular/core';
+import { DestroyRef, LOCALE_ID, Service, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NEVER, firstValueFrom, fromEvent, takeUntil, tap } from 'rxjs';
 
@@ -12,6 +12,7 @@ export class AuthHttp {
   private readonly http = inject(HttpClient);
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly locale = inject(LOCALE_ID).startsWith('es') ? 'es' : 'en';
 
   async request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const version = this.session.operationVersion();
@@ -30,8 +31,9 @@ export class AuthHttp {
         throw new DOMException('Cancelled', 'AbortError');
       }
 
+      const headers = { 'x-auth-locale': this.locale };
       const result = await firstValueFrom(
-        this.http.request<T>(method, `/api/auth${path}`, { body, transferCache: false }).pipe(
+        this.http.request<T>(method, `/api/auth${path}`, { body, headers, transferCache: false }).pipe(
           takeUntilDestroyed(this.destroyRef),
           takeUntil(fromEvent(cancellation, 'abort')),
           takeUntil(signal ? fromEvent(signal, 'abort') : NEVER),

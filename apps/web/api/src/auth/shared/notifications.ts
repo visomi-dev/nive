@@ -1,15 +1,15 @@
-import { AuthMail, inject, type SecurityNotice } from '@visomi-stack/backend-shared';
+import { AuthMail, inject, type MailLocale, type SecurityNotice } from '@visomi-stack/backend-shared';
 
 export class SecurityNotifications {
   private readonly mail = inject(AuthMail);
 
-  async notify(email: string | null, notice: SecurityNotice) {
+  async notify(email: string | null, notice: SecurityNotice, locale: MailLocale) {
     if (!email) {
       return false;
     }
 
     try {
-      await this.mail.notice(email, notice);
+      await this.mail.notice(email, notice, locale);
 
       return true;
     } catch {

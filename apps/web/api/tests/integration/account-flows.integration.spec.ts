@@ -372,13 +372,24 @@ describe('account access through real SMTP and PostgreSQL', () => {
       code: f.lastCode(nextEmail),
     });
 
-    expect(updated.data.user.email).toBe(nextEmail);
-    expect(f.messages.some((message) => message.to === email && message.raw.includes('email address changed'))).toBe(
-      true,
+    expect(updated.data).toMatchObject({ user: { email: nextEmail }, notificationSent: true });
+    expect(
+      f.messages.some((message) => message.to === email && message.raw.includes('El correo de tu cuenta de Nive')),
+    ).toBe(true);
+    const result19 = await browser.call(
+      'POST',
+      '/password/change',
+      { password: 'New synthetic password 56!' },
+      { 'x-auth-locale': 'en', 'accept-language': 'es-MX' },
     );
-    const result19 = await browser.call('POST', '/password/change', { password: 'New synthetic password 56!' });
 
     expect(result19.status).toBe(200);
+    expect(result19.data.notificationSent).toBe(true);
+    expect(
+      f.messages.some(
+        (message) => message.to === nextEmail && message.raw.includes('Subject: Your password settings changed'),
+      ),
+    ).toBe(true);
     const listed = await browser.call('GET', '/sessions');
 
     expect(listed.data.sessions).toHaveLength(1);

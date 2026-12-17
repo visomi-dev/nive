@@ -96,7 +96,7 @@ it('rejects claiming an unverified duplicate after another identity verified its
 it('rejects a missing reauthentication identity', async () => {
   const missing = passwords([[{ attempts: 1 }], []], flow);
 
-  await expect(missing.passwords.reauthStart(session.sid, current, 'Synthetic password!')).rejects.toMatchObject({
+  await expect(missing.passwords.reauthStart(session.sid, current, 'Synthetic password!', 'en')).rejects.toMatchObject({
     code: 'verification_failed',
   });
 });

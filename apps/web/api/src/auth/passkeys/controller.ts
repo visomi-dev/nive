@@ -5,7 +5,7 @@ import type { Request, Response } from 'express';
 import { EmailIdentity } from '../email/service';
 import { Passkeys } from '../passkeys/service';
 import { SessionResponses } from '../sessions/response';
-import { requirePrincipal, sessionView } from '../shared/http';
+import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
 import { SecurityNotifications } from '../shared/notifications';
 
 import type {
@@ -52,7 +52,7 @@ export class PasskeysController {
     let verification = {};
 
     if (result.level === 'unverified' && result.email) {
-      const result1 = await this.email.emailStart(request.sessionID, result);
+      const result1 = await this.email.emailStart(request.sessionID, result, resolveMailLocale(request));
 
       verification = result1;
     }
@@ -83,7 +83,7 @@ export class PasskeysController {
     await this.responses.establish(request, result);
 
     if (recovering && result.level === 'full') {
-      await this.notifications.notify(result.email, 'passkey_recovered');
+      await this.notifications.notify(result.email, 'passkey_recovered', resolveMailLocale(request));
     }
 
     response.json(sessionView(request));

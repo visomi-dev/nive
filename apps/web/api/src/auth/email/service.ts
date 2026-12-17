@@ -1,5 +1,5 @@
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
-import { inject } from '@visomi-stack/backend-shared';
+import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, desc, eq, gt, isNotNull, isNull, ne } from 'drizzle-orm';
 
@@ -18,7 +18,7 @@ export class EmailIdentity {
 
   readonly flows = inject(Flows);
 
-  async emailStart(sid: string, current: Express.User, input?: string, change = false) {
+  async emailStart(sid: string, current: Express.User, locale: MailLocale, input?: string, change = false) {
     if (change) {
       requireFull(current);
       requireFresh(current, this.config);
@@ -88,7 +88,7 @@ export class EmailIdentity {
       );
     });
 
-    await this.flows.deliver(issued.flow, issued.code);
+    await this.flows.deliver(issued.flow, issued.code, locale);
 
     const { flow } = issued;
 

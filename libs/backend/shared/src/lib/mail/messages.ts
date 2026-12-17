@@ -5,34 +5,112 @@ import { templates } from './templates.generated';
 
 export const MAIL_ORIGIN = new InjectionToken<string>('canonical mail asset origin');
 
+const spanish = {
+  verification: {
+    email_verify: ['Tu código de Nive', 'Escríbelo para terminar de crear tu cuenta.'],
+    email_change: ['Confirma tu nuevo correo', 'Escribe este código para cambiar el correo de tu cuenta.'],
+    password_login: [
+      'Tu código para entrar',
+      'Alguien (seguramente tú) está entrando a Nive. Escribe este código para entrar.',
+    ],
+    password_reset: ['Restablece tu contraseña', 'Escribe este código para elegir una contraseña nueva.'],
+    recovery: ['Recupera tu cuenta', 'Escribe este código para empezar a recuperar tu cuenta.'],
+    google_login: ['Entra a Nive con Google', 'Escribe este código para terminar de entrar con Google.'],
+    google_link: ['Vincula Google a Nive', 'Escribe este código para vincular Google a tu cuenta.'],
+    google_reauth: ['Confirma tu identidad con Google', 'Escribe este código para confirmar que eres tú.'],
+    enrollment: [
+      'Confirma tu nueva forma de entrar',
+      'Escribe este código para terminar de configurar tu nueva forma de entrar.',
+    ],
+    reauth: ['Confirma que eres tú', 'Escribe este código para seguir con el cambio en tu cuenta.'],
+  },
+  security: {
+    email_changed: ['Cambió tu correo', 'El correo de tu cuenta de Nive cambió.'],
+    password_changed: [
+      'Cambió tu configuración de contraseña',
+      'Se agregó, cambió o quitó la contraseña de tu cuenta de Nive.',
+    ],
+    google_unlinked: ['Google se desvinculó de Nive', 'Ya no puedes entrar a esta cuenta de Nive con Google.'],
+    totp_enabled: [
+      'App de autenticación activada',
+      'Ya puedes usar códigos de tu app de autenticación para confirmar que eres tú.',
+    ],
+    totp_disabled: ['App de autenticación eliminada', 'Tu cuenta de Nive ya no te pedirá códigos de esa app.'],
+    password_reset: ['Se restableció tu contraseña', 'La contraseña de tu cuenta de Nive se reemplazó por una nueva.'],
+    recovery_authorized: [
+      'Se autorizó recuperar tu cuenta',
+      'Se completaron las verificaciones para recuperar el acceso a tu cuenta de Nive.',
+    ],
+    password_recovered: ['Cuenta recuperada con contraseña', 'Ya puedes entrar a Nive con la nueva contraseña.'],
+    passkey_recovered: ['Cuenta recuperada con llave de acceso', 'Ya puedes entrar a Nive con tu llave de acceso.'],
+  },
+} as const;
+
+export type MailLocale = 'es' | 'en';
+export type CodePurpose = keyof typeof spanish.verification;
+export type SecurityNotice = keyof typeof spanish.security;
+
+type MessageKind = keyof typeof spanish;
+type MessageCopy = readonly [title: string, description: string];
+
 const copy = {
-  email_verify: ['Verify your email', 'Enter this code to finish setting up your account.'],
-  email_change: ['Confirm your new email', 'Enter this code to change your email address.'],
-  password_login: ['Confirm your sign-in', 'Enter this code to finish signing in.'],
-  password_reset: ['Reset your password', 'Enter this code to reset your password.'],
-  recovery: ['Recover your account', 'Enter this code to start account recovery.'],
-  google_login: ['Verify your email', 'Enter this code to confirm your email for Google sign-in.'],
-  google_link: ['Verify your email', 'Enter this code to link Google to your account.'],
-  google_reauth: ['Confirm your email', 'Enter this code to confirm your Google identity.'],
-  enrollment: ['Confirm your new password', 'Enter this code to finish setting up your new sign-in method.'],
-  reauth: ['Confirm your identity', 'Enter this code to confirm your identity.'],
-} as const;
+  es: spanish,
+  en: {
+    verification: {
+      email_verify: ['Your Nive code', 'Enter it to finish creating your account.'],
+      email_change: ['Confirm your new email', 'Enter this code to update the email address on your Nive account.'],
+      password_login: [
+        'Your sign-in code',
+        'Someone (hopefully you) is signing in to Nive. Use this code to finish signing in.',
+      ],
+      password_reset: ['Reset your password', 'Use this code to set a new password.'],
+      recovery: ['Recover your account', 'Enter this code to start getting back into your Nive account.'],
+      google_login: ['Sign in to Nive with Google', 'Use this code to finish signing in with Google.'],
+      google_link: ['Link Google to Nive', 'Enter this code to connect your Google account to Nive.'],
+      google_reauth: ['Confirm your identity with Google', 'Use this code to confirm it’s you.'],
+      enrollment: ['Confirm your new sign-in method', 'Enter this code to finish adding your new sign-in method.'],
+      reauth: ['Confirm it’s you', 'Enter this code to continue making changes to your account.'],
+    },
+    security: {
+      email_changed: ['Your email address changed', 'Your Nive account now uses a different email address.'],
+      password_changed: [
+        'Your password settings changed',
+        'A password was added, updated or removed on your Nive account.',
+      ],
+      google_unlinked: [
+        'Google was unlinked from Nive',
+        'You can no longer use Google to sign in to this Nive account.',
+      ],
+      totp_enabled: [
+        'Authenticator app added',
+        'You can now use codes from your authenticator app to confirm it’s you.',
+      ],
+      totp_disabled: ['Authenticator app removed', 'Nive will no longer ask for codes from that app.'],
+      password_reset: ['Your password was reset', 'Your Nive account now has a new password.'],
+      recovery_authorized: [
+        'Account recovery was approved',
+        'The checks to recover access to your Nive account are complete.',
+      ],
+      password_recovered: ['Account recovered with a password', 'You can now sign in to Nive with your new password.'],
+      passkey_recovered: ['Account recovered with a passkey', 'You can now sign in to Nive with your passkey.'],
+    },
+  },
+} satisfies Record<
+  MailLocale,
+  { verification: Record<CodePurpose, MessageCopy>; security: Record<SecurityNotice, MessageCopy> }
+>;
 
-const notices = {
-  email_changed: 'Your account email address changed.',
-  password_changed: 'Your password settings changed.',
-  google_unlinked: 'Google was disconnected from your account.',
-  totp_enabled: 'An authenticator app was enabled for your account.',
-  totp_disabled: 'Your authenticator app was removed.',
-  password_reset: 'Your password was reset.',
-  recovery_authorized: 'Account recovery was authorized.',
-  password_recovered: 'Account recovery completed with a new password.',
-  passkey_recovered: 'Account recovery completed with a new passkey.',
-} as const;
+const footers = {
+  es: {
+    verification: 'Vence en un máximo de 10 minutos. ¿No lo pediste? Puedes ignorar este correo.',
+    security: '¿No fuiste tú? Recupera tu cuenta desde la página para entrar.',
+  },
+  en: {
+    verification: 'This code is valid for up to 10 minutes. Didn’t ask for it? You can ignore this email.',
+    security: 'Wasn’t you? Recover your account from the sign-in page now.',
+  },
+} satisfies Record<MailLocale, Record<MessageKind, string>>;
 
-export type SecurityNotice = keyof typeof notices;
-
-export type CodePurpose = keyof typeof copy;
 const escape = (value: string) =>
   value
     .replaceAll('&', '&amp;')
@@ -43,21 +121,30 @@ const escape = (value: string) =>
 
 export function renderMessage(
   origin: string,
-  kind: 'verification' | 'security',
-  title: string,
-  description: string,
+  kind: MessageKind,
+  locale: MailLocale,
+  [title, description]: MessageCopy,
   code = '',
 ) {
-  const fields = { title, description, code, origin: new URL(origin).origin };
+  const footer = footers[locale][kind];
+  const fields = {
+    title,
+    description,
+    code,
+    footer,
+    locale,
+    roleDescription: locale === 'es' ? 'correo electrónico' : 'email',
+    origin: new URL(origin).origin,
+  };
   const html = templates[kind].replaceAll(
-    /\{\{\s*(title|description|code|origin)\s*\}\}/g,
+    /\{\{\s*(title|description|code|footer|locale|roleDescription|origin)\s*\}\}/g,
     (_match, field: keyof typeof fields) => escape(fields[field]),
   );
 
   return {
     subject: title,
     html,
-    text: `${title}\n\n${description}\n\n${code ? `${code}\n\nThis code expires in 10 minutes. Ignore this email if you didn’t request it.` : 'If you did not make this change, recover your account from the sign-in page.'}`,
+    text: [title, description, ...(code ? [code] : []), footer].join('\n\n'),
   };
 }
 
@@ -65,21 +152,7 @@ export class AuthMail {
   private readonly transport = inject<MailTransport>(MAIL_TRANSPORT, { optional: true });
   private readonly origin = inject(MAIL_ORIGIN, { optional: true });
 
-  async code(to: string, purpose: CodePurpose, code: string) {
-    if (!this.transport || !this.origin) {
-      throw new Error('mail_unavailable');
-    }
-
-    const [title, description] = copy[purpose];
-
-    try {
-      await this.transport.send({ to, ...renderMessage(this.origin, 'verification', title, description, code) });
-    } catch {
-      throw new Error('mail_unavailable');
-    }
-  }
-
-  async notice(to: string, notice: SecurityNotice) {
+  async code(to: string, purpose: CodePurpose, code: string, locale: MailLocale) {
     if (!this.transport || !this.origin) {
       throw new Error('mail_unavailable');
     }
@@ -87,7 +160,22 @@ export class AuthMail {
     try {
       await this.transport.send({
         to,
-        ...renderMessage(this.origin, 'security', 'Account security update', notices[notice]),
+        ...renderMessage(this.origin, 'verification', locale, copy[locale].verification[purpose], code),
+      });
+    } catch {
+      throw new Error('mail_unavailable');
+    }
+  }
+
+  async notice(to: string, notice: SecurityNotice, locale: MailLocale) {
+    if (!this.transport || !this.origin) {
+      throw new Error('mail_unavailable');
+    }
+
+    try {
+      await this.transport.send({
+        to,
+        ...renderMessage(this.origin, 'security', locale, copy[locale].security[notice]),
       });
     } catch {
       throw new Error('mail_unavailable');

@@ -11,6 +11,4 @@
   padding="20px 12px"
   >{{ code }}</mj-text
 >
-<mj-text css-class="mail-muted" font-size="14px" color="#52665b" padding-top="22px"
-  >This code expires in 10 minutes. Ignore this email if you didn’t request it.</mj-text
->
+<mj-text css-class="mail-muted" font-size="14px" color="#52665b" padding-top="22px">{{ footer }}</mj-text>

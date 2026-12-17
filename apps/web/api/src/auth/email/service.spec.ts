@@ -21,6 +21,6 @@ it('rejects foreign verification and switching an unverified address', async () 
   const changing = authService(EmailIdentity, change.db, config, [{ provide: AuthMail, useValue: quietMail }]);
 
   await expect(
-    changing.emailStart(session.sid, { ...current, level: 'unverified' }, 'other@example.test'),
+    changing.emailStart(session.sid, { ...current, level: 'unverified' }, 'en', 'other@example.test'),
   ).rejects.toMatchObject({ code: 'email_change_required' });
 });
