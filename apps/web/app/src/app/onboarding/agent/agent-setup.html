@@ -31,7 +31,7 @@
 
     @switch (step()) {
       @case ('checking') {
-        <p appUI tone="muted" role="status" i18n="@@onboardingCheckingVault">Checking your vault…</p>
+        <app-loading-skeleton shape="form" />
       }
       @case ('install') {
         <p appUI tone="muted" i18n="@@agentInstallHelp">
@@ -59,7 +59,7 @@
 
         <app-copy-code [label]="loginLabel" [code]="login()" />
 
-        <form class="grid min-w-0 gap-3" (submit)="review($event, link)">
+        <form class="grid min-w-0 gap-3" (submit)="reviewRequest.track(review($event, link))">
           <app-field
             control-id="agent-review-link"
             label="Approval link"
@@ -79,7 +79,16 @@
             />
           </app-field>
 
-          <button appUI type="submit" class="justify-self-start" i18n="@@agentReviewAction">Review request</button>
+          <button
+            appUI
+            #reviewRequest="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            class="justify-self-start"
+            i18n="@@agentReviewAction"
+          >
+            Review request
+          </button>
         </form>
 
         @if (requestId()) {
@@ -156,7 +165,17 @@
     @if (setupError()) {
       <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
 
-      <button appUI variant="secondary" type="button" (click)="refresh()" i18n="@@agentCheckAgain">Check again</button>
+      <button
+        appUI
+        #checkAgain="appButton"
+        uiBusyDelay="300"
+        variant="secondary"
+        type="button"
+        (click)="checkAgain.track(checkAgainNow())"
+        i18n="@@agentCheckAgain"
+      >
+        Check again
+      </button>
     }
   </div>
 

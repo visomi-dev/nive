@@ -137,6 +137,7 @@ export const uiDocs = {
       'input-group': 'Input groups',
       alert: 'Inline alerts',
       loader: 'Loaders',
+      skeleton: 'Content skeleton',
       disclosure: 'Disclosures',
       dialog: 'Dialogs',
     },
@@ -289,6 +290,7 @@ export const uiDocs = {
       'input-group': 'Campos con adornos',
       alert: 'Avisos en línea',
       loader: 'Indicadores de carga',
+      skeleton: 'Esqueleto de contenido',
       disclosure: 'Contenido expandible',
       dialog: 'Diálogos',
     },
@@ -325,7 +327,7 @@ export const componentGroups = {
     'radio-card',
     'input-group',
   ],
-  feedback: ['alert', 'loader', 'disclosure', 'dialog'],
+  feedback: ['alert', 'loader', 'skeleton', 'disclosure', 'dialog'],
 } as const;
 
 export const recipeNames = {
@@ -364,6 +366,7 @@ export const recipeNames = {
   'input-group': 'inputGroup',
   alert: 'alert',
   loader: 'loader',
+  skeleton: 'skeleton',
   disclosure: 'disclosure',
   dialog: 'dialog',
 } as const;

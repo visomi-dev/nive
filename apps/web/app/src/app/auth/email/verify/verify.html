@@ -27,10 +27,10 @@
       <button
         appUI
         class="w-full"
-        [disabled]="action.busy()"
+        [disabled]="action.busy() && !(action.pending() === 'request')"
         (click)="request()"
         i18n="@@authRequestCode"
-        [attr.aria-busy]="action.pending() === 'request'"
+        [uiBusy]="action.pending() === 'request'"
       >
         Request a code
       </button>
@@ -43,10 +43,10 @@
     appUI
     variant="secondary"
     class="w-full"
-    [disabled]="action.busy()"
+    [disabled]="action.busy() && !(action.pending() === 'logout')"
     (click)="logout()"
     i18n="@@authSignOut"
-    [attr.aria-busy]="action.pending() === 'logout'"
+    [uiBusy]="action.pending() === 'logout'"
   >
     Sign out
   </button>

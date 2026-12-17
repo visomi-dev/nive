@@ -92,6 +92,7 @@ export class MovementEditor {
   protected readonly goalError = signal('');
   protected readonly categoryError = signal('');
   protected readonly dateError = signal('');
+  protected readonly saving = signal(false);
 
   protected readonly fields = form(this.draft, movementForm);
 
@@ -153,6 +154,7 @@ export class MovementEditor {
 
   readonly saved = output<string>();
   readonly cancelled = output();
+  readonly reviewing = input(false);
 
   readonly save = input.required<(operation: FinanceOperation) => Promise<boolean>>();
 
@@ -169,7 +171,7 @@ export class MovementEditor {
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();
 
-    if (!this.canSubmit()) {
+    if (!this.canSubmit() || this.saving()) {
       return;
     }
 
@@ -193,30 +195,41 @@ export class MovementEditor {
       return;
     }
 
-    const original = this.original();
+    this.saving.set(true);
 
-    if (original) {
-      const changes = this.changesToMovement(original, movement, category);
+    try {
+      const original = this.original();
 
-      const saved = await this.applyEdit(original.id, changes);
+      if (original) {
+        const changes = this.changesToMovement(original, movement, category);
 
-      if (saved) {
-        this.saved.emit(original.id);
+        const saved = await this.applyEdit(original.id, changes);
+
+        if (saved) {
+          this.saved.emit(original.id);
+        }
+
+        return;
       }
 
-      return;
+      const movementId = crypto.randomUUID();
+
+      const saved = await this.save()({
+        kind: 'add_transaction',
+        movementId,
+        movement,
+        category: category || undefined,
+      });
+
+      if (!saved) {
+        return;
+      }
+
+      this.fields().reset(this.nextDraft(draft));
+      this.focusNewEntry.set(true);
+    } finally {
+      this.saving.set(false);
     }
-
-    const movementId = crypto.randomUUID();
-
-    const saved = await this.save()({ kind: 'add_transaction', movementId, movement, category: category || undefined });
-
-    if (!saved) {
-      return;
-    }
-
-    this.fields().reset(this.nextDraft(draft));
-    this.focusNewEntry.set(true);
   }
 
   private nextDraft(draft: MovementDraft): MovementDraft {

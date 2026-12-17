@@ -9,7 +9,7 @@
 >
   @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
   @if (workspace.loading() && !workspace.canUnlockPin()) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+    <app-loading-skeleton shape="rows" />
   } @else if (!workspace.canUnlockPin()) {
     <p role="status" i18n="@@vaultBackupUnavailable">The Vault backup service is unavailable right now.</p>
   } @else if (!workspace.target()) {
@@ -19,11 +19,13 @@
 
         <button
           appUI
+          #discover="appButton"
+          uiBusyDelay="300"
           type="button"
           variant="secondary"
           class="w-full sm:w-fit"
-          [disabled]="workspace.busy()"
-          (click)="workspace.discoverWorkspaces(failure.after)"
+          [disabled]="!discover.pending() && workspace.busy()"
+          (click)="discover.track(workspace.discoverWorkspaces(failure.after))"
           i18n="@@exampleRetryWorkspaces"
         >
           Retry loading workspaces
@@ -55,10 +57,12 @@
 
                   <button
                     appUI
+                    #openVault="appButton"
+                    uiBusyDelay="300"
                     type="button"
                     class="w-full sm:w-fit"
-                    [disabled]="workspace.busy() || item.deletingBackup"
-                    (click)="workspace.openWorkspace(item)"
+                    [disabled]="!openVault.pending() && (workspace.busy() || item.deletingBackup)"
+                    (click)="openVault.track(workspace.openWorkspace(item))"
                     i18n="@@vaultOpenWorkspace"
                   >
                     Open vault
@@ -87,11 +91,13 @@
                         <div class="flex flex-wrap gap-2">
                           <button
                             appUI
+                            #deleteVault="appButton"
+                            uiBusyDelay="300"
                             variant="danger"
                             type="button"
                             class="w-full sm:w-fit"
-                            [disabled]="workspace.busy()"
-                            (click)="workspace.deleteSelected()"
+                            [disabled]="!deleteVault.pending() && workspace.busy()"
+                            (click)="deleteVault.track(workspace.deleteSelected())"
                             i18n="@@vaultDeleteConfirm"
                           >
                             Permanently delete this vault
@@ -131,11 +137,13 @@
           @if (workspaces.next; as next) {
             <button
               appUI
+              #discover="appButton"
+              uiBusyDelay="300"
               type="button"
               variant="secondary"
               class="w-full sm:w-fit"
-              [disabled]="workspace.busy()"
-              (click)="workspace.discoverWorkspaces(next)"
+              [disabled]="!discover.pending() && workspace.busy()"
+              (click)="discover.track(workspace.discoverWorkspaces(next))"
               i18n="@@exampleMoreWorkspaces"
             >
               Show more workspaces
@@ -147,10 +155,12 @@
       @if (workspace.objectBackups()) {
         <button
           appUI
+          #createVault="appButton"
+          uiBusyDelay="300"
           type="button"
           class="w-full sm:w-fit"
-          [disabled]="workspace.busy()"
-          (click)="workspace.createWorkspace()"
+          [disabled]="!createVault.pending() && workspace.busy()"
+          (click)="createVault.track(workspace.createWorkspace())"
         >
           @if (workspaces.pendingSetup) {
             <span i18n="@@vaultResumeSetup">Continue vault setup</span>
@@ -166,12 +176,12 @@
         </p>
       }
     } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
-      <p role="status" i18n="@@exampleLoadingWorkspaces">Loading workspaces…</p>
+      <app-loading-skeleton shape="rows" />
     }
   } @else if (recoveryUrl || workspace.canInitialize()) {
     <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult = true" />
   } @else if (configuredVaultLocked) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+    <app-loading-skeleton shape="rows" />
   } @else {
     @if (workspace.vaultReady() && returnToAgent()) {
       <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
@@ -321,10 +331,12 @@
 
                 <button
                   appUI
+                  #confirmAccessButton="appButton"
+                  uiBusyDelay="300"
                   type="button"
                   class="w-full sm:w-fit"
-                  [disabled]="workspace.busy() || accessError()"
-                  (click)="confirmAccess(accessDialog)"
+                  [disabled]="!confirmAccessButton.pending() && (workspace.busy() || accessError())"
+                  (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
                   i18n="@@vaultAccessConfirm"
                 >
                   Confirm
@@ -400,11 +412,13 @@
 
         <button
           appUI
+          #enrollRecoveryButton="appButton"
+          uiBusyDelay="300"
           variant="secondary"
           type="button"
           class="w-full sm:w-fit"
-          [disabled]="workspace.interactiveBusy()"
-          (click)="workspace.enrollRecovery()"
+          [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
+          (click)="enrollRecoveryButton.track(workspace.enrollRecovery())"
           i18n="@@vaultAddRecovery"
         >
           Set up a recovery key

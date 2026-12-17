@@ -1,0 +1,65 @@
+<span class="sr-only" role="status" i18n="@@contentLoading">Loading…</span>
+
+<div aria-hidden="true">
+  @switch (shape()) {
+    @case ('form') {
+      <div class="grid gap-3">
+        <div appUI="skeleton" class="h-5 w-32"></div>
+
+        <div appUI="skeleton" class="h-11 w-full max-w-sm"></div>
+
+        <div appUI="skeleton" class="h-11 w-36"></div>
+      </div>
+    }
+    @case ('cards') {
+      <div class="grid gap-4 sm:grid-cols-2">
+        @for (card of [1, 2, 3, 4]; track card) {
+          <div appUI="card" class="min-h-40">
+            <div appUI="skeleton" class="h-6 w-28"></div>
+
+            <div appUI="skeleton" class="h-4 w-4/5"></div>
+
+            <div appUI="skeleton" class="mt-auto h-8 w-32"></div>
+          </div>
+        }
+      </div>
+    }
+    @case ('rows') {
+      <div class="grid gap-2">
+        @for (row of [1, 2, 3]; track row) {
+          <div class="flex min-h-11 flex-wrap items-center gap-3">
+            <div appUI="skeleton" class="h-5 w-36"></div>
+
+            <div appUI="skeleton" class="h-9 w-24"></div>
+          </div>
+        }
+      </div>
+    }
+    @case ('table') {
+      <div class="grid divide-y divide-zinc-200 dark:divide-zinc-700">
+        @for (row of [1, 2, 3, 4]; track row) {
+          <div class="grid min-h-11 grid-cols-[2fr_1fr_1fr] items-center gap-4">
+            <div appUI="skeleton" class="h-4 w-4/5"></div>
+
+            <div appUI="skeleton" class="h-4 w-2/3"></div>
+
+            <div appUI="skeleton" class="h-4 w-1/2"></div>
+          </div>
+        }
+      </div>
+    }
+    @case ('summary') {
+      <div class="grid gap-5 lg:grid-cols-2">
+        @for (column of [1, 2]; track column) {
+          <div class="space-y-2">
+            <div appUI="skeleton" class="h-6 w-48 max-w-full"></div>
+
+            <div appUI="skeleton" class="h-5 w-4/5"></div>
+
+            <div appUI="skeleton" class="h-5 w-20"></div>
+          </div>
+        }
+      </div>
+    }
+  }
+</div>

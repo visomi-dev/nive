@@ -17,11 +17,11 @@
     <button
       appUI
       variant="secondary"
-      [disabled]="action.busy()"
+      [disabled]="action.busy() && !(action.pending() === 'resend')"
       (click)="resend()"
       i18n="@@authResend"
       class="w-full sm:w-fit"
-      [attr.aria-busy]="action.pending() === 'resend'"
+      [uiBusy]="action.pending() === 'resend'"
     >
       Send a new code
     </button>

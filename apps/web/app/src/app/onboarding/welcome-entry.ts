@@ -73,8 +73,6 @@ export class WelcomeEntry {
   });
 
   async detect(): Promise<void> {
-    this.discovery.set('checking');
-
     try {
       await this.workspace.detectPersonal(true);
 

@@ -25,12 +25,7 @@
     }
   </div>
 
-  <app-auth-feedback
-    [action]="action"
-    [indicator]="action.pending() === null"
-    [class.invisible]="googlePending"
-    [attr.inert]="googlePending ? '' : null"
-  />
+  <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
 
   @if (!showContinue) {
     @if (session.providers()?.google?.enabled || session.providersLoading()) {

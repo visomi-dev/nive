@@ -1,5 +1,5 @@
 ---
-import { text } from '@visomi-stack/web-frontend-ui';
+import { skeleton, text } from '@visomi-stack/web-frontend-ui';
 import { uiDocs, type UiLocale } from '../../ui-docs';
 import Alert from '../alert.astro';
 import Loader from '../loader.astro';
@@ -61,6 +61,19 @@ const labels = uiDocs[locale];
     <Text as="span" ui-size="sm" tone="muted">
       {labels.loading}
     </Text>
+  </div>
+</Preview>
+
+<Preview
+  id="skeleton"
+  locale={locale}
+  angular={'<div appUI="skeleton" class="h-5 w-40"></div>'}
+  astro={'<div class:list={[skeleton.classes(), "h-5 w-40"]} aria-hidden="true"></div>'}
+>
+  <div class="space-y-2" aria-hidden="true">
+    <div class:list={[skeleton.classes(), 'h-5 w-40']}></div>
+
+    <div class:list={[skeleton.classes(), 'h-4 w-64 max-w-full']}></div>
   </div>
 </Preview>
 

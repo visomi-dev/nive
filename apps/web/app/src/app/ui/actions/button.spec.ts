@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { Button } from './button';
+import { ButtonProgress } from './button-progress';
 
 import type { ButtonSize, ButtonVariant } from '@visomi-stack/web-frontend-ui';
 
@@ -80,4 +81,83 @@ describe('native Angular button', () => {
       form.remove();
     }
   });
+});
+
+@Component({
+  imports: [Button],
+  template: `
+    <button appUI #save="appButton" uiBusyDelay="300" (click)="save.track(work())">Save</button>
+
+    <button appUI uiBusyDelay="300">Cancel</button>
+  `,
+})
+class PendingButton {
+  readonly work = vi.fn<() => Promise<void>>();
+}
+
+it('keeps focus, blocks repeated activation and announces only work that outlasts the delay', async () => {
+  const fixture = TestBed.createComponent(PendingButton);
+  const progress = TestBed.inject(ButtonProgress);
+
+  await fixture.whenStable();
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+  try {
+    const [save, cancel] = (fixture.nativeElement as HTMLElement).querySelectorAll('button');
+    const work = fixture.componentInstance.work;
+    let finish!: () => void;
+
+    work.mockResolvedValueOnce(undefined);
+    save.focus();
+    save.click();
+    fixture.detectChanges();
+
+    await Promise.resolve();
+
+    fixture.detectChanges();
+    vi.advanceTimersByTime(300);
+
+    expect(save.getAttribute('aria-busy')).toBe('false');
+    expect(progress.active()).toBe(false);
+
+    work.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+
+    save.click();
+    fixture.detectChanges();
+
+    expect(save.getAttribute('aria-disabled')).toBe('true');
+    expect(save.disabled).toBe(false);
+    expect(document.activeElement).toBe(save);
+
+    save.click();
+    expect(work).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(299);
+    fixture.detectChanges();
+    expect(save.getAttribute('aria-busy')).toBe('false');
+
+    vi.advanceTimersByTime(1);
+    fixture.detectChanges();
+    expect(save.getAttribute('aria-busy')).toBe('true');
+    expect(cancel.getAttribute('aria-busy')).toBe('false');
+    expect(progress.active()).toBe(true);
+
+    finish();
+
+    await Promise.resolve();
+
+    fixture.detectChanges();
+
+    expect(save.getAttribute('aria-busy')).toBe('false');
+    expect(save.hasAttribute('aria-disabled')).toBe(false);
+    expect(progress.active()).toBe(false);
+    expect(document.activeElement).toBe(save);
+  } finally {
+    vi.useRealTimers();
+  }
 });

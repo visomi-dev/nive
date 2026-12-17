@@ -11,18 +11,19 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { Button } from '../../../ui';
+import { Button, Loader } from '../../../ui';
 import type { Pending, SessionView } from '../../session/models';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthHttp } from '../../shared/http';
 import { Google } from '../google';
+import { GoogleProgress } from '../google-progress/google-progress';
 
 import { skeleton } from '@visomi-stack/web-frontend-ui';
 
 @Component({
   selector: 'app-google-button',
-  imports: [Button, AuthFeedback],
+  imports: [Button, Loader, AuthFeedback, GoogleProgress],
   providers: [Action, AuthHttp, Google],
   host: { class: 'flex w-full max-w-[400px] min-w-0 flex-col gap-3 self-center' },
   templateUrl: './google-button.html',
@@ -76,9 +77,12 @@ export class GoogleButton {
             }
           },
           failed: (error) => {
-            void this.action.run(async () => {
-              throw error;
-            });
+            void this.action.run(
+              async () => {
+                throw error;
+              },
+              { name: 'provider' },
+            );
           },
           allowed: () => !this.disabled(),
           processing: (active) => {

@@ -33,9 +33,9 @@
         <button
           appUI
           type="submit"
-          [disabled]="action.busy()"
+          [disabled]="action.busy() && !(action.pending() === 'approve')"
           i18n="@@authApproveDevice"
-          [attr.aria-busy]="action.pending() === 'approve'"
+          [uiBusy]="action.pending() === 'approve'"
         >
           Approve request
         </button>
@@ -44,10 +44,10 @@
           appUI
           type="button"
           variant="danger"
-          [disabled]="action.busy()"
+          [disabled]="action.busy() && !(action.pending() === 'deny')"
           (click)="decide($event, false)"
           i18n="@@authDenyDevice"
-          [attr.aria-busy]="action.pending() === 'deny'"
+          [uiBusy]="action.pending() === 'deny'"
         >
           Deny request
         </button>

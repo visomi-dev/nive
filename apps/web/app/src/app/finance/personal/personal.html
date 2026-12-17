@@ -60,7 +60,7 @@
         Lock vault
       </button>
     } @else if (usePin()) {
-      <form class="grid max-w-[33rem] gap-4" (submit)="open($event)">
+      <form class="grid max-w-[33rem] gap-4" (submit)="unlockPin.track(open($event))">
         <app-field
           control-id="personal-pin"
           label="Local unlock PIN"
@@ -79,12 +79,29 @@
           />
         </app-field>
 
-        <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@vaultPanelPinUnlock">
+        <button
+          appUI
+          #unlockPin="appButton"
+          uiBusyDelay="300"
+          type="submit"
+          class="justify-self-start"
+          [disabled]="!unlockPin.pending() && busy()"
+          i18n="@@vaultPanelPinUnlock"
+        >
           Unlock with PIN
         </button>
       </form>
     } @else if (store.configured() === true) {
-      <button #vaultButton appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultUnlock">
+      <button
+        #vaultButton
+        appUI
+        #unlockPasskey="appButton"
+        uiBusyDelay="300"
+        type="button"
+        [disabled]="!unlockPasskey.pending() && busy()"
+        (click)="unlockPasskey.track(open())"
+        i18n="@@personalVaultUnlock"
+      >
         Unlock with vault passkey
       </button>
     } @else if (store.configured() === false) {
@@ -96,10 +113,18 @@
       >
         Set up or link your vault
       </a>
-    } @else if (busy()) {
-      <p role="status" i18n="@@onboardingCheckingVault">Checking your vault…</p>
+    } @else if (store.configured() === null && !checkedVault()) {
+      <app-loading-skeleton shape="form" />
     } @else {
-      <button appUI type="button" variant="secondary" (click)="detectVault()" i18n="@@onboardingRetryVault">
+      <button
+        appUI
+        #checkVault="appButton"
+        uiBusyDelay="300"
+        type="button"
+        variant="secondary"
+        (click)="checkVault.track(detectVault())"
+        i18n="@@onboardingRetryVault"
+      >
         Check vault again
       </button>
     }
@@ -111,10 +136,12 @@
 
       <button
         appUI
+        #discard="appButton"
+        uiBusyDelay="300"
         type="button"
         variant="secondary"
-        [disabled]="workspace.busy()"
-        (click)="workspace.discardConflict()"
+        [disabled]="!discard.pending() && workspace.busy()"
+        (click)="discard.track(workspace.discardConflict())"
         i18n="@@personalDiscardPending"
       >
         Discard pending change and load ledger
@@ -129,6 +156,14 @@
       <p appUI role="alert">{{ notice }}</p>
     }
   </section>
+
+  @if (store.configured() === null && !checkedVault() && !setup() && !webSetup()) {
+    <section appUI="card" padding="sm" layout="plain" class="space-y-4">
+      <h2 appUI uiSize="md" i18n="@@personalToday">Today</h2>
+
+      <app-loading-skeleton shape="summary" />
+    </section>
+  }
 
   @if (store.ledger()) {
     @if (!setup() && !webSetup()) {

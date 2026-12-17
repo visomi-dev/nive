@@ -1,3 +1,9 @@
 <app-page-loader [active]="navigation.loading()" />
 
+<span aria-live="polite" aria-atomic="true" class="sr-only" data-button-progress>
+  @if (buttonProgress.active()) {
+    <ng-container i18n="@@buttonWorking">Working on it…</ng-container>
+  }
+</span>
+
 <router-outlet />

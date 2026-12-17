@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link, Field, Input, Disclosure } from '../../../ui';
+import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Disclosure } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
@@ -26,6 +26,7 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
 @Component({
   selector: 'app-reauthenticate',
   imports: [
+    LoadingSkeleton,
     NavigationHeading,
     Button,
     Heading,
@@ -189,12 +190,15 @@ export class Reauthenticate {
 
   private readonly initialize = afterNextRender(
     () =>
-      void this.action.run(async () => {
-        const methods = await this.methodApi.list();
+      void this.action.run(
+        async () => {
+          const methods = await this.methodApi.list();
 
-        await this.session.loadProviders();
+          await this.session.loadProviders();
 
-        this.methods.set(methods);
-      }),
+          this.methods.set(methods);
+        },
+        { name: 'load' },
+      ),
   );
 }

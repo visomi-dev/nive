@@ -1,6 +1,6 @@
 <form
   novalidate
-  [attr.aria-busy]="automatic() ? (loading() ?? busy()) : null"
+  [attr.aria-busy]="automatic() ? loading() : null"
   [attr.data-submitted]="attempted() ? '' : null"
   (submit)="verify($event)"
   class="space-y-5"
@@ -41,8 +41,8 @@
       appUI
       type="submit"
       class="w-full"
-      [disabled]="busy()"
-      [attr.aria-busy]="loading() ?? busy()"
+      [disabled]="busy() && !loading()"
+      [uiBusy]="loading()"
       i18n="@@authVerify"
     >
       Verify
@@ -52,7 +52,7 @@
 
 @if (automatic()) {
   <p role="status" class="mt-3 flex items-center gap-2 text-sm empty:hidden">
-    @if (loading() ?? busy()) {
+    @if (loading()) {
       <span appUI="loader" aria-hidden="true"></span>
 
       <span i18n="@@authVerifyingCode">Verifying code…</span>

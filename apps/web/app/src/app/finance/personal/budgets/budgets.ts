@@ -239,12 +239,15 @@ export class Budgets {
     this.clearMessages();
 
     try {
-      const saved = await this.changes.save({ kind: 'apply_carryover', proposal }, () =>
-        this.confirmation().request({
-          title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
-          lines: [this.explanation(proposal)],
-          action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
-        }),
+      const saved = await this.changes.save({ kind: 'apply_carryover', proposal }, (_before, _after, commit) =>
+        this.confirmation().request(
+          {
+            title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
+            lines: [this.explanation(proposal)],
+            action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
+          },
+          commit,
+        ),
       );
 
       if (saved) {

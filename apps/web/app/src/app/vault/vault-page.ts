@@ -5,7 +5,19 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { NavigationHeading } from '../shared/navigation-heading';
-import { Alert, Button, Card, Dialog, Disclosure, Field, Heading, LinkButton, PinInput, Text } from '../ui';
+import {
+  LoadingSkeleton,
+  Alert,
+  Button,
+  Card,
+  Dialog,
+  Disclosure,
+  Field,
+  Heading,
+  LinkButton,
+  PinInput,
+  Text,
+} from '../ui';
 import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultCeremony } from './ceremony/vault-ceremony';
@@ -14,6 +26,7 @@ import { VaultCeremony } from './ceremony/vault-ceremony';
   selector: 'app-vault-page',
   host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
+    LoadingSkeleton,
     Alert,
     Card,
     Dialog,

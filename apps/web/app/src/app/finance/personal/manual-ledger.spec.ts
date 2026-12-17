@@ -474,7 +474,7 @@ it('keeps an approved movement edit and shows an error when another save is stil
   try {
     await vi.waitFor(() => expect(changes.busy()).toBe(true));
 
-    const confirm = vi.fn(async () => true);
+    const confirm = vi.fn(async () => null);
 
     await expect(changes.save({ kind: 'void_transaction', movementId }, confirm)).resolves.toBeNull();
 
@@ -572,4 +572,45 @@ it('offers the account form before the first movement and clears every filter af
 
   expect(host.querySelector('[aria-label="Movement list"]')?.textContent).toContain('Synthetic note');
   expect(document.activeElement?.id).toBe('personal-movements');
+});
+
+it('shows a slow vault write on the movement confirmation button', async () => {
+  const { fixture, host, button, fill, submit, dialog, update } = setup(Movements, '2024-01-20');
+
+  button('Edit').click();
+
+  await fixture.whenStable();
+
+  fill('personal-edit-amount', '15');
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  const confirm = button('Save changes', dialog()!);
+
+  expect(confirm.getAttribute('aria-busy')).toBe('false');
+  expect(update).not.toHaveBeenCalled();
+
+  let release!: () => void;
+  const writing = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  update.mockReturnValueOnce(writing);
+
+  try {
+    confirm.focus();
+    confirm.click();
+
+    await vi.waitFor(() => expect(confirm.getAttribute('aria-busy')).toBe('true'));
+
+    expect(document.activeElement).toBe(confirm);
+    expect([...host.querySelectorAll('button[aria-busy="true"]')]).toEqual([confirm]);
+    confirm.click();
+    expect(update).toHaveBeenCalledOnce();
+  } finally {
+    release();
+  }
+
+  await vi.waitFor(() => expect(dialog()).toBeNull());
 });

@@ -48,7 +48,7 @@
         Record account value
       </summary>
 
-      <form novalidate (submit)="saveValuation($event)" class="mt-2">
+      <form novalidate (submit)="reviewValue.track(saveValuation($event))" class="mt-2 grid gap-3">
         <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
           <app-field
             [control-id]="prefix() + '-value'"
@@ -88,18 +88,27 @@
               [attr.aria-invalid]="valuationErrors().date ? 'true' : null"
             />
           </app-field>
-
-          <button appUI type="submit" class="justify-self-start" i18n="@@personalValuationReviewAction">
-            Review account value
-          </button>
         </fieldset>
+
+        <button
+          appUI
+          #reviewValue="appButton"
+          [uiBusyPaused]="!!ledgerReview.pending()"
+          uiBusyDelay="300"
+          type="submit"
+          [disabled]="!reviewValue.pending() && !editable()"
+          class="justify-self-start"
+          i18n="@@personalValuationReviewAction"
+        >
+          Review account value
+        </button>
       </form>
     </details>
 
     <details #goalPanel class="min-w-0" (toggle)="goalDisclosure(goalPanel.open)">
       <summary class="w-fit cursor-pointer font-medium ui-focus-ring" i18n="@@personalGoalAdd">Add goal</summary>
 
-      <form novalidate (submit)="saveGoal($event)" class="mt-2">
+      <form novalidate (submit)="reviewGoal.track(saveGoal($event))" class="mt-2 grid gap-3">
         <fieldset [disabled]="!editable()" class="grid min-w-0 gap-3 sm:grid-cols-2">
           <app-field
             [control-id]="prefix() + '-goal-name'"
@@ -172,13 +181,24 @@
               [attr.aria-invalid]="goalErrors().targetDate ? 'true' : null"
             />
           </app-field>
-
-          <button appUI type="submit" class="justify-self-start" i18n="@@personalGoalReviewAction">Review goal</button>
         </fieldset>
+
+        <button
+          appUI
+          #reviewGoal="appButton"
+          [uiBusyPaused]="!!ledgerReview.pending()"
+          uiBusyDelay="300"
+          type="submit"
+          [disabled]="!reviewGoal.pending() && !editable()"
+          class="justify-self-start"
+          i18n="@@personalGoalReviewAction"
+        >
+          Review goal
+        </button>
       </form>
     </details>
 
-    <app-ledger-confirmation />
+    <app-ledger-confirmation #ledgerReview />
   }
 
   @if (saveError(); as error) {

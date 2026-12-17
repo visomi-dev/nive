@@ -31,11 +31,13 @@
 
     <button
       appUI
+      #copyKeyButton="appButton"
+      uiBusyDelay="300"
       [variant]="prefersRecoveryCopy() ? 'primary' : 'secondary'"
       type="button"
       class="w-full sm:w-fit"
       aria-describedby="vault-recovery-copy-help"
-      (click)="copyRecoveryKey()"
+      (click)="copyKeyButton.track(copyRecoveryKey())"
       i18n="@@vaultCopyRecovery"
     >
       Copy recovery key
@@ -102,12 +104,14 @@
 
       <button
         appUI
+        #setupPasskey="appButton"
+        uiBusyDelay="300"
         type="button"
         class="w-full sm:w-fit"
         #passkeySetupButton
         aria-describedby="vault-passkey-help"
-        [disabled]="workspace.busy()"
-        (click)="workspace.unlock(true)"
+        [disabled]="!setupPasskey.pending() && workspace.busy()"
+        (click)="setupPasskey.track(workspace.unlock(true))"
         i18n="@@vaultPrfSetup"
       >
         Set up with a passkey
@@ -153,7 +157,7 @@
         <form
           class="grid gap-4"
           aria-describedby="vault-pin-warning"
-          (submit)="$event.preventDefault(); workspace.unlockWithPin(true)"
+          (submit)="$event.preventDefault(); setupPinButton.track(workspace.unlockWithPin(true))"
         >
           <ng-container [ngTemplateOutlet]="localPin" />
 
@@ -161,7 +165,15 @@
             <ng-container [ngTemplateOutlet]="confirmPin" />
           }
 
-          <button appUI type="submit" class="mt-2 w-full sm:w-fit" [disabled]="workspace.busy()" i18n="@@vaultPinSetup">
+          <button
+            appUI
+            #setupPinButton="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            class="mt-2 w-full sm:w-fit"
+            [disabled]="!setupPinButton.pending() && workspace.busy()"
+            i18n="@@vaultPinSetup"
+          >
             Set up with PIN
           </button>
         </form>
@@ -226,3 +238,7 @@
     />
   </app-field>
 </ng-template>
+
+@if (workspace.preparingVault()) {
+  <app-centered-loader aria-hidden="true" i18n="@@vaultPreparing">Preparing your vault…</app-centered-loader>
+}

@@ -92,7 +92,7 @@ async function startSignIn(page: Type<SignIn | SignUp>) {
   const fixture = TestBed.createComponent(page);
   const http = TestBed.inject(HttpTestingController);
   const root = fixture.nativeElement as HTMLElement;
-  const status = () => root.querySelector('app-google-progress [role="status"]');
+  const status = () => root.querySelector('app-google-progress app-centered-loader [role="status"]');
 
   fixture.detectChanges();
 
@@ -104,7 +104,7 @@ async function startSignIn(page: Type<SignIn | SignUp>) {
 
   await vi.waitFor(() => expect(renderButton).toHaveBeenCalledOnce());
 
-  expect(status()?.textContent?.trim()).toBe('');
+  expect(status()?.textContent?.trim() ?? '').toBe('');
 
   callback({ credential: 'synthetic-id-token' });
 
@@ -118,7 +118,10 @@ async function startSignIn(page: Type<SignIn | SignUp>) {
     expect(document.activeElement).toBe(root.querySelector('h1'));
   };
 
-  expectProgress();
+  expect(root.querySelector('app-google-button [aria-busy="true"]')).not.toBeNull();
+  expect(root.querySelector('app-google-button [appUI="loader"]')).not.toBeNull();
+  expect(root.querySelector('app-google-button [role="status"]')?.textContent?.trim()).toBe('Signing in with Google…');
+  expect(root.querySelector('app-google-button')?.closest('[inert]')).toBeNull();
 
   return { fixture, root, status, complete, expectProgress };
 }
@@ -160,7 +163,7 @@ describe.each([
     await fixture.whenStable();
 
     expect(router.url).toBe(`/${path}`);
-    expect(status()?.textContent?.trim()).toBe('');
+    expect(status()?.textContent?.trim() ?? '').toBe('');
   });
 
   it('restores the options and Google retry after a completion request fails', async () => {
@@ -168,10 +171,14 @@ describe.each([
 
     complete.flush({ error: 'google_token_invalid' }, { status: 401, statusText: 'Unauthorized' });
 
-    await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
+    await vi.waitFor(() => expect(status()?.textContent?.trim() ?? '').toBe(''));
 
     expect(root.querySelector('app-google-button')?.closest('[inert]')).toBeNull();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t verify these details.');
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t verify these details.'),
+    );
+
     expect(root.querySelector('app-google-button button')?.textContent).toContain('Try Google again');
     expect(document.activeElement).toBe(root.querySelector('[role="alert"]'));
   });
@@ -185,10 +192,14 @@ describe.each([
 
     complete.flush(emailChallenge);
 
-    await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
+    await vi.waitFor(() => expect(status()?.textContent?.trim() ?? '').toBe(''));
 
     expect(root.querySelector('app-google-button')?.closest('[inert]')).toBeNull();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.');
+
+    await vi.waitFor(() =>
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.'),
+    );
+
     expect(root.querySelector('app-google-button button')?.textContent).toContain('Try Google again');
   });
 
@@ -202,9 +213,11 @@ describe.each([
 
     complete.flush(session);
 
-    await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
+    await vi.waitFor(() => expect(status()?.textContent?.trim() ?? '').toBe(''));
 
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.');
+    await vi.waitFor(() =>
+      expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.'),
+    );
 
     const button = root.querySelector('button');
 

@@ -26,6 +26,8 @@ import { CopyCode } from '../../shared/copy-code/copy-code';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
 import { Alert, Button, Card, Field, Heading, Input, LinkButton, PinInput, Radio, RadioCard, Text } from '../../ui';
+import { CenteredLoader } from '../../ui/feedback/centered-loader';
+import { LoadingSkeleton } from '../../ui/feedback/loading-skeleton';
 import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
 import { AgentSetup } from '../agent/agent-setup';
 import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
@@ -55,6 +57,8 @@ import type { BrowserOutcome } from '@visomi-stack/web-shared-observability';
 @Component({
   selector: 'app-welcome',
   imports: [
+    CenteredLoader,
+    LoadingSkeleton,
     AgentSetup,
     Alert,
     Button,
@@ -209,7 +213,6 @@ export class Welcome {
       : welcomeBudgetScope(this.locale, this.today(), ledger, draft?.saveId);
   });
 
-  protected readonly debtPlanFragment = debtPlanFragment;
   protected readonly agentPromptLabel = $localize`:@@guidedAgentCopyPrompt:Copy goal prompt`;
   protected readonly titles = guidedTitles;
   protected readonly choices = guidedChoices(this.locale);
@@ -295,16 +298,16 @@ export class Welcome {
     this.update({ step }, 'cancelled');
   }
 
-  protected retry(): void {
+  protected retry(): Promise<void> {
     this.error.set('');
-    void this.entry.detect();
+
+    return this.entry.detect();
   }
 
   protected async unlock(event?: Event): Promise<void> {
     event?.preventDefault();
 
-    const value = this.unlockPin();
-    const pin = this.workspace.showPin() ? new TextEncoder().encode(value) : undefined;
+    const pin = this.workspace.showPin() ? new TextEncoder().encode(this.unlockPin()) : undefined;
 
     this.unlockPin.set('');
     this.unlockError.set('');
@@ -318,21 +321,19 @@ export class Welcome {
     }
   }
 
-  protected finish(): void {
-    this.activity.finish('achievement', 'success', true);
-    void this.leave('/home');
+  protected finish(): Promise<void> {
+    return this.leave('/home');
   }
 
   protected skipImport(): void {
     this.update({ step: 'achievement' }, 'cancelled');
   }
 
-  protected openDebtPlan(accountId: string): void {
-    this.activity.finish('achievement', 'success', true);
-    void this.leave('/personal', { fragment: debtPlanFragment(accountId) });
+  protected openDebtPlan(accountId: string): Promise<void> {
+    return this.leave('/personal', { fragment: debtPlanFragment(accountId) });
   }
 
-  protected useWeb(): void {
+  protected useWeb(): Promise<boolean> | void {
     const draft = this.draft();
     const target = this.agentTarget();
 
@@ -342,7 +343,8 @@ export class Welcome {
 
     this.agentConnected.set(false);
     this.update({ step: 'secure', method: 'web', agent: undefined }, 'cancelled');
-    void this.router.navigate(['/welcome'], { replaceUrl: true });
+
+    return this.router.navigate(['/welcome'], { replaceUrl: true });
   }
 
   protected async checkAgentPlan(): Promise<void> {
@@ -434,16 +436,15 @@ export class Welcome {
   }
 
   private async leave(path: string, extras?: UrlCreationOptions): Promise<void> {
+    this.activity.finish('achievement', 'success', true);
     this.operation.set('navigate');
 
     const navigated = await this.router.navigateByUrl(this.router.createUrlTree([path], extras), { replaceUrl: true });
 
-    if (navigated && this.view && this.ownerId) {
-      if (readCheckpoint(this.view, this.ownerId)?.saveId === this.draft()?.saveId) {
-        writeCheckpoint(this.view, this.ownerId, null);
-      }
-    } else {
+    if (!navigated || !this.view || !this.ownerId) {
       this.operation.set(null);
+    } else if (readCheckpoint(this.view, this.ownerId)?.saveId === this.draft()?.saveId) {
+      writeCheckpoint(this.view, this.ownerId, null);
     }
   }
 
@@ -518,7 +519,7 @@ export class Welcome {
 
   private resolveExisting(draft: WelcomeCheckpoint, saved: boolean, imported: boolean): void {
     if (!saved) {
-      this.finish();
+      void this.finish();
 
       return;
     }

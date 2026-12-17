@@ -58,9 +58,9 @@
         appUI
         type="submit"
         class="w-full"
-        [disabled]="action.busy()"
+        [disabled]="action.busy() && !(action.pending() === 'verify')"
         i18n="@@authVerify"
-        [attr.aria-busy]="action.pending() === 'verify'"
+        [uiBusy]="action.pending() === 'verify'"
       >
         Verify
       </button>

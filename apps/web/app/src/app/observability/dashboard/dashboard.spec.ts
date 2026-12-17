@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { ReplaySubject } from 'rxjs';
 
 import { Session } from '../../auth/session/session';
 
@@ -49,6 +49,8 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
     },
   };
 
+  const response = new ReplaySubject<ObservabilitySnapshot>(1);
+
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -56,7 +58,7 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
         provide: Session,
         useValue: { full: () => true, user: () => ({ role: 'admin' }), snapshot: () => ({ method: 'password' }) },
       },
-      { provide: ObservabilityDashboardApi, useValue: { snapshot: () => of(snapshot) } },
+      { provide: ObservabilityDashboardApi, useValue: { snapshot: () => response } },
     ],
   });
   const fixture = TestBed.createComponent(ObservabilityDashboard);
@@ -64,6 +66,24 @@ it('separates product flows and shows uncovered chart buckets as accessible gaps
   await fixture.whenStable();
 
   const view = fixture.nativeElement as HTMLElement;
+  const heading = view.querySelector('h1');
+  const placeholders = view.querySelector('[data-dashboard-skeleton]');
+
+  expect(heading?.textContent).toContain('Observability');
+  expect(placeholders?.querySelectorAll('[appUI="skeleton"]').length).toBeGreaterThan(20);
+  expect(placeholders?.querySelector('[data-loading-skeleton] [role="status"]')?.classList.contains('sr-only')).toBe(
+    true,
+  );
+
+  expect(placeholders?.querySelector('app-centered-loader')).toBeNull();
+  expect(view.textContent).not.toContain('Loading telemetry');
+
+  response.next(snapshot);
+
+  await vi.waitFor(() => expect(view.querySelector('[data-dashboard-skeleton]')).toBeNull());
+
+  expect(view.querySelector('h1')).toBe(heading);
+
   const general = view.querySelector('[aria-labelledby="observability-summary"]')!;
   const product = view.querySelector('[aria-labelledby="observability-product-flows"]')!;
   const generalFailures = general.querySelector('[aria-labelledby="observability-summary-failures"]')!;

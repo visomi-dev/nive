@@ -5,11 +5,3 @@
 @if (action().notice()) {
   <div appUI="alert" role="status">{{ action().notice() }}</div>
 }
-
-@if (action().busy()) {
-  @if (indicator() && action().pending() === null) {
-    <span appUI="loader" role="status" aria-label="Working…" i18n-aria-label="@@authWorking"></span>
-  } @else {
-    <span role="status" aria-label="Working…" i18n-aria-label="@@authWorking"></span>
-  }
-}

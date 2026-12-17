@@ -32,10 +32,10 @@
           <button
             appUI
             variant="danger"
-            [disabled]="action.busy()"
+            [disabled]="action.busy() && !(action.pending() === 'regenerate')"
             (click)="regenerate()"
             i18n="@@authConfirm"
-            [attr.aria-busy]="action.pending() === 'regenerate'"
+            [uiBusy]="action.pending() === 'regenerate'"
           >
             Confirm
           </button>

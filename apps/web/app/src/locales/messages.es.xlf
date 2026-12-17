@@ -5182,6 +5182,34 @@
         <source>Failures</source>
         <target>Fallas</target>
       </trans-unit>
+      <trans-unit id="buttonWorking" datatype="html">
+        <source>Working on it…</source>
+        <target>En curso…</target>
+      </trans-unit>
+      <trans-unit id="contentLoading" datatype="html">
+        <source>Loading…</source>
+        <target>Cargando…</target>
+      </trans-unit>
+      <trans-unit id="agentSetupHeading" datatype="html">
+        <source>Set up your agent</source>
+        <target>Configura tu agente</target>
+      </trans-unit>
+      <trans-unit id="welcomeSetupHeading" datatype="html">
+        <source>Set up Nive</source>
+        <target>Configura Nive</target>
+      </trans-unit>
+      <trans-unit id="vaultOpening" datatype="html">
+        <source>Opening your vault…</source>
+        <target>Abriendo tu bóveda…</target>
+      </trans-unit>
+      <trans-unit id="vaultPreparing" datatype="html">
+        <source>Preparing your vault…</source>
+        <target>Preparando tu bóveda…</target>
+      </trans-unit>
+      <trans-unit id="importReadingFile" datatype="html">
+        <source>Reading your file…</source>
+        <target>Leyendo tu archivo…</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

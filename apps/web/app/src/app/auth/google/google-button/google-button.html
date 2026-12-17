@@ -1,4 +1,4 @@
-<div class="flex w-full min-w-0 flex-col gap-3" [attr.inert]="disabled() ? '' : null">
+<div class="flex w-full min-w-0 flex-col gap-3" [attr.inert]="disabled() && !pending() ? '' : null">
   <div class="grid min-h-11 w-full min-w-0 items-center" [class.h-11]="intent() === 'login'">
     <!-- GIS owns its colors; matching its light color scheme keeps the iframe canvas transparent in dark mode. -->
     <div
@@ -6,21 +6,32 @@
       class="col-start-1 row-start-1 grid min-h-11 w-full min-w-0 items-center scheme-light"
       [class.invisible]="loading() || submitted()"
       [attr.aria-busy]="pending() || loading()"
+      [attr.aria-disabled]="pending() ? true : null"
     ></div>
+
+    @if (pending()) {
+      <span
+        class="pointer-events-none z-10 col-start-1 row-start-1 mr-3 justify-self-end"
+        appUI="loader"
+        aria-hidden="true"
+      ></span>
+    }
 
     @if (loading()) {
       <span [class]="skeleton + ' col-start-1 row-start-1 h-10 w-full'" aria-hidden="true" data-google-skeleton></span>
     }
   </div>
 
-  <app-auth-feedback [action]="action" [indicator]="false" />
+  <app-google-progress [centered]="false" [active]="pending()" [intent]="intent()" />
+
+  <app-auth-feedback [action]="action" />
 
   @if ((submitted() && !disabled()) || action.error() || action.pending() === 'retry') {
     <button
       appUI
       variant="secondary"
-      [disabled]="action.busy()"
-      [attr.aria-busy]="action.pending() === 'retry'"
+      [disabled]="action.busy() && !(action.pending() === 'retry')"
+      [uiBusy]="action.pending() === 'retry'"
       (click)="render(true)"
       i18n="@@authGoogleRetry"
     >
