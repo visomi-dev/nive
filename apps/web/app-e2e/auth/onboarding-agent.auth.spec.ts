@@ -78,13 +78,19 @@ test(
 
       await page.goto('/app/en/home');
 
+      await expect(link(page, 'Continue your setup').locator('app-welcome-art')).toBeVisible();
+
       await link(page, 'Connect my agent').click();
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
       await expect(page).toHaveURL('/app/en/welcome/agent');
 
-      await page.goto('/app/en/welcome');
+      await page.goto('/app/en/home');
+
+      await link(page, 'Continue your setup').click();
+
+      await expect(page).toHaveURL('/app/en/welcome');
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
@@ -240,7 +246,7 @@ test(
 
     await button(page, 'Set up on the web').click();
 
-    await expect(heading(page, 'Protect your information')).toBeFocused();
+    await expect(heading(page, 'How do you want to protect your information?')).toBeFocused();
 
     await button(page, 'Back').click();
 

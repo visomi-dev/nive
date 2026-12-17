@@ -213,6 +213,7 @@ export class Welcome {
   protected readonly agentPromptLabel = $localize`:@@guidedAgentCopyPrompt:Copy goal prompt`;
   protected readonly titles = guidedTitles;
   protected readonly choices = guidedChoices(this.locale);
+  protected readonly positions = [1, 2, 3, 4, 5, 6];
   protected readonly number = { goal: 1, method: 2, shape: 3, agent: 4, secure: 4, import: 5 };
 
   protected titleFor(step: ChoiceStep): string {

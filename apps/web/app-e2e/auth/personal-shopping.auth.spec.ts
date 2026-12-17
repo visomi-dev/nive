@@ -6,7 +6,9 @@ test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, h
 test('records a partial shopping purchase as one budget expense', { tag: '@personal' }, async ({ page }) => {
   await signup(page);
 
-  await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+  await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
+
+  await page.locator('#mobile-navigation').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
   await setupPersonalVault(page, 'pin', '048261');
 

@@ -75,14 +75,26 @@
   </article>
 }
 
-@if (showSetup()) {
-  <div class="mt-4 flex flex-wrap gap-2">
-    <a appUI="button" variant="secondary" routerLink="/welcome" i18n="@@guidedStart">Start guided setup</a>
+@if (resumeSetup()) {
+  <div class="setup-links">
+    <a appUI="button" variant="secondary" routerLink="/welcome" class="setup-link">
+      <app-welcome-art kind="account" prefix="home-resume" />
 
-    <a appUI="button" variant="secondary" routerLink="/welcome/agent" i18n="@@onboardingConnectAgent">
-      Connect my agent
+      <span i18n="@@guidedResume">Continue your setup</span>
     </a>
+
+    @if (eligibleForSetup()) {
+      <a appUI="button" variant="secondary" routerLink="/welcome/agent" class="setup-link">
+        <app-welcome-art kind="agent" />
+
+        <span i18n="@@onboardingConnectAgent">Connect my agent</span>
+      </a>
+    }
   </div>
 } @else if (state() === 'locked') {
   <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
+} @else if (state() === 'pending-setup') {
+  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
+} @else if (vaultIssue(); as message) {
+  <p appUI role="status" class="mt-4">{{ message }}</p>
 }

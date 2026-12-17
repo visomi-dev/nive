@@ -24,7 +24,7 @@ const locales = [
     method: 'How do you want to start?',
     web: 'On the web',
     shape: 'What’s your budget?',
-    secure: 'Protect your information',
+    secure: 'How do you want to protect your information?',
     advance: 'Continue',
     back: 'Back',
     account: 'Main account',
@@ -54,7 +54,7 @@ const locales = [
     method: '¿Cómo quieres empezar?',
     web: 'En la web',
     shape: '¿Cuál es tu presupuesto?',
-    secure: 'Protege tu información',
+    secure: '¿Cómo proteges tu información?',
     advance: 'Continuar',
     back: 'Atrás',
     account: 'Cuenta principal',
@@ -130,7 +130,7 @@ for (const copy of locales) {
 
       await expect(illustrations).toHaveCount(3);
 
-      await expect(illustrations.locator('.scene').first()).toHaveCSS('animation-name', 'none');
+      await expect(illustrations.locator('.ill').first()).toHaveCSS('animation-name', 'none');
 
       await page.keyboard.press('Tab');
 
@@ -296,7 +296,7 @@ test(
 
     await expect(page).toHaveURL('/app/en/home');
 
-    await expect(page.getByRole('link', { name: 'Start guided setup' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Continue your setup' })).toHaveCount(0);
   },
 );
 
@@ -313,7 +313,7 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await page.getByRole('link', { name: 'Home', exact: true }).first().click();
 
-  await page.getByRole('link', { name: 'Start guided setup', exact: true }).click();
+  await expect(heading(page, 'What do you want to achieve?')).toBeFocused();
 
   await button(page, 'Continue').click();
 
@@ -323,7 +323,7 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await expect(heading(page, 'Your budget is ready!')).toBeVisible();
 
-  await expect(heading(page, 'Protect your information')).toHaveCount(0);
+  await expect(heading(page, 'How do you want to protect your information?')).toHaveCount(0);
 });
 
 async function completeGuidedPinSetup(page: Page): Promise<void> {

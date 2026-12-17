@@ -46,6 +46,14 @@ test(
 
     await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
 
+    await main.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await brand.click();
+
+    await expect(main.getByRole('link', { name: 'Continue your setup', exact: true })).toBeVisible();
+
     await expect(navigation.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
     await expect(panel).toHaveCSS('border-radius', '0px');
@@ -353,6 +361,14 @@ test(
     await signup(page);
 
     const main = page.getByRole('main');
+
+    await main.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
+
+    await expect(main.getByRole('link', { name: 'Continue your setup' })).toBeVisible();
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 

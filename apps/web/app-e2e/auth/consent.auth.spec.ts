@@ -91,6 +91,10 @@ test(
 
     await expect(controls(page).notice).toBeVisible();
 
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
     await expect
       .poll(() => readFile(join(process.env['E2E_TELEMETRY_DIR']!, 'otlp-http-span.txt'), 'utf8').catch(() => ''))
       .toBe('http.request');
@@ -267,6 +271,8 @@ test(
     const beforeReload = observed.length;
 
     await page.goto('/app/es/home');
+
+    await expect(page.getByRole('link', { name: 'Continúa tu configuración', exact: true })).toBeVisible();
 
     const localized = controls(page, 'es');
 

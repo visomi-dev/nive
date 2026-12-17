@@ -1,19 +1,23 @@
-<mjml>
+<mjml lang="en">
   <mj-head>
     <mj-title>{{ title }}</mj-title>
     <mj-preview><!-- preview --></mj-preview>
+    <mj-raw>
+      <meta name="color-scheme" content="light dark" /> <meta name="supported-color-schemes" content="light dark" />
+    </mj-raw>
     <mj-attributes>
       <mj-all font-family="Arial, Helvetica, sans-serif" />
-      <mj-text color="#18181b" font-size="16px" line-height="1.65" padding="0 24px 20px" />
+      <mj-text color="#14201b" font-size="16px" line-height="1.55" padding="0 24px 20px" />
     </mj-attributes>
     <mj-style inline="inline">
       h1 {
         margin: 0;
-        font-size: 26px;
-        line-height: 1.3;
+        font-size: 28px;
+        line-height: 1.2;
         font-weight: 700;
       }
       .verification-code div {
+        font-variant-numeric: tabular-nums;
         overflow-wrap: anywhere;
         word-break: break-word;
       }
@@ -22,53 +26,47 @@
       @media (prefers-color-scheme: dark) {
         body,
         body > div {
-          background-color: #09090b !important;
-        }
-        .mail-footer div {
-          color: #a1a1aa !important;
+          background-color: #0c1311 !important;
         }
         .mail-card,
         .mail-card > table {
-          background-color: #18181b !important;
+          background-color: #192220 !important;
+        }
+        .mail-card > table > tbody > tr > td {
+          border-color: #8ee6b1 !important;
         }
         .mail-copy div,
         .mail-copy h1 {
-          color: #fafafa !important;
+          color: #f1f6f3 !important;
         }
         .mail-muted div {
-          color: #a1a1aa !important;
+          color: #afc2b7 !important;
+        }
+        .verification-code {
+          background-color: #0d241a !important;
         }
         .verification-code div {
-          color: #1e40af !important;
+          color: #d6f5a0 !important;
         }
       }
     </mj-style>
   </mj-head>
-  <mj-body background-color="#f4f4f5" width="560px">
-    <mj-wrapper padding="0 16px">
-      <mj-section padding="28px 0 20px">
-        <mj-column>
-          <mj-image src="{{ logoUrl }}" alt="Nive" width="206px" height="52px" align="left" padding="0 8px" />
-        </mj-column>
-      </mj-section>
+  <mj-body background-color="#edf2ef" width="520px">
+    <mj-wrapper padding="24px 16px">
       <mj-section
         css-class="mail-card"
         background-color="#ffffff"
-        border="1px solid #e4e4e7"
+        border-top="4px solid #176448"
         border-radius="16px"
-        padding="28px 0 8px"
+        padding="24px 0 4px"
       >
         <mj-column css-class="mail-copy">
+          <mj-image src="{{ logoUrl }}" alt="Nive" width="206px" height="52px" align="left" padding="0 24px 24px" />
           <mj-text
             ><h1>{{ title }}</h1></mj-text
           >
           <mj-text>{{ description }}</mj-text>
           <!-- content -->
-        </mj-column>
-      </mj-section>
-      <mj-section padding="20px 0 28px">
-        <mj-column>
-          <mj-text css-class="mail-footer" color="#71717a" font-size="12px" padding="0 8px">Nive</mj-text>
         </mj-column>
       </mj-section>
     </mj-wrapper>

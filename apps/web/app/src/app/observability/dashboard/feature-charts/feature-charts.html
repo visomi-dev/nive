@@ -68,6 +68,8 @@
 
           <th role="columnheader" scope="col" i18n="@@observabilityCount">Count</th>
 
+          <th role="columnheader" scope="col" i18n="@@observabilityNotFound">Not found</th>
+
           <th role="columnheader" scope="col" i18n="@@observabilityErrors">Failures</th>
 
           <th role="columnheader" scope="col" i18n="@@observabilityFailureRate">Failure rate</th>
@@ -90,13 +92,18 @@
               </td>
 
               <td role="cell">
+                <span data-slot="label" aria-hidden="true" i18n="@@observabilityNotFound">Not found</span>
+                {{ metrics.notFound | number }}
+              </td>
+
+              <td role="cell">
                 <span data-slot="label" aria-hidden="true" i18n="@@observabilityErrors">Failures</span>
                 {{ metrics.failed | number }}
               </td>
 
               <td role="cell">
                 <span data-slot="label" aria-hidden="true" i18n="@@observabilityFailureRate">Failure rate</span>
-                {{ metrics.count ? (metrics.failureRate | percent: '1.0-1') : '—' }}
+                {{ metrics.count > metrics.notFound ? (metrics.failureRate | percent: '1.0-1') : '—' }}
               </td>
 
               <td role="cell">
@@ -109,7 +116,7 @@
                 {{ metrics.p95 === null ? '—' : (metrics.p95 | number: '1.0-1') }}
               </td>
             } @else {
-              <td role="cell" colspan="5" i18n="@@observabilityBucketNoData">No data</td>
+              <td role="cell" colspan="6" i18n="@@observabilityBucketNoData">No data</td>
             }
           </tr>
         }

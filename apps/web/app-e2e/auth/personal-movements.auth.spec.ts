@@ -37,7 +37,7 @@ function localToday(): string {
 test('manages accounts and reconciles manual movements in a PIN vault', { tag: '@personal' }, async ({ page }) => {
   await signup(page);
 
-  await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+  await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
   await setupPersonalVault(page, 'pin');
 

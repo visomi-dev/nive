@@ -541,7 +541,9 @@ test(
 
     await page.goto('/app/en/home');
 
-    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(page).toHaveURL('/app/en/welcome');
+
+    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
     await expect(page.getByRole('region', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
   },
@@ -553,6 +555,15 @@ test(
   { tag: '@session' },
   async ({ page, browser }) => {
     const email = await signup(page);
+
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
+
+    await expect(page.getByRole('link', { name: 'Continue your setup', exact: true })).toBeVisible();
+
     const homeUrl = page.url();
 
     await expireSession(email);

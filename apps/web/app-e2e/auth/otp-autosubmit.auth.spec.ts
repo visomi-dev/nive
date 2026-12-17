@@ -58,13 +58,13 @@ async function autofill(input: Locator, code: string) {
   }, code);
 }
 
-async function expectHome(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+async function expectWelcome(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 }
 
 for (const [label, endpoint, start, retry, finish] of [
   ['account email', '**/api/auth/email/verify', startAccount, paste, continueAfterSignup],
-  ['new-device email', '**/api/auth/password/verify', startNewDevice, autofill, expectHome],
+  ['new-device email', '**/api/auth/password/verify', startNewDevice, autofill, expectWelcome],
 ] as const) {
   test(
     `${label} verifies a complete OTP exactly once and allows an explicit retry`,

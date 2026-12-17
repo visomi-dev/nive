@@ -4418,9 +4418,9 @@
         <source> Edit budget </source>
         <target>Editar presupuesto</target>
       </trans-unit>
-      <trans-unit id="guidedStart" datatype="html">
-        <source>Start guided setup</source>
-        <target>Empezar configuración guiada</target>
+      <trans-unit id="guidedResume" datatype="html">
+        <source>Continue your setup</source>
+        <target>Continúa tu configuración</target>
       </trans-unit>
       <trans-unit id="guidedAccountName" datatype="html">
         <source>Main account</source>
@@ -4451,8 +4451,8 @@
         <target>¿Cuál es tu presupuesto?</target>
       </trans-unit>
       <trans-unit id="guidedSecureTitle" datatype="html">
-        <source>Protect your information</source>
-        <target>Protege tu información</target>
+        <source>How do you want to protect your information?</source>
+        <target>¿Cómo proteges tu información?</target>
       </trans-unit>
       <trans-unit id="guidedGoalSpend" datatype="html">
         <source>Control spending</source>
@@ -4555,8 +4555,8 @@
         <target>La configuración de tu bóveda está en curso</target>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
-        <source> Step <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/> </source>
-        <target>Paso <x id="INTERPOLATION" equiv-text="{{ currentStep }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
+        <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
+        <target>Paso <x id="INTERPOLATION" equiv-text="{{ current }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></target>
       </trans-unit>
       <trans-unit id="guidedPreparing" datatype="html">
         <source>Preparing your setup…</source>
@@ -4829,6 +4829,54 @@
       <trans-unit id="observabilityDenied" datatype="html">
         <source> Access to observability is restricted to administrators. </source>
         <target>El acceso a observabilidad está restringido a administradores.</target>
+      </trans-unit>
+      <trans-unit id="observabilityNotFound" datatype="html">
+        <source>Not found</source>
+        <target>No encontrado</target>
+      </trans-unit>
+      <trans-unit id="observabilityCoveredRange" datatype="html">
+        <source> Covered range (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> </source>
+        <target> Periodo cubierto (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: &apos;medium&apos; : &apos;UTC&apos; }}"/> </target>
+      </trans-unit>
+      <trans-unit id="observabilityNoCoveredRange" datatype="html">
+        <source>No complete time interval is available.</source>
+        <target>No hay un intervalo de tiempo con cobertura completa.</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureCount" datatype="html">
+        <source> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </source>
+        <target> <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671"/> </target>
+      </trans-unit>
+      <trans-unit id="8821746490033479279" datatype="html">
+        <source>{VAR_PLURAL, plural, =1 {1 occurrence} other {<x id="INTERPOLATION"/> occurrences}}</source>
+        <target>{VAR_PLURAL, plural, =1 {1 ocurrencia} other {<x id="INTERPOLATION"/> ocurrencias}}</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureUnavailable" datatype="html">
+        <source>Unavailable</source>
+        <target>No disponible</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureInternal" datatype="html">
+        <source>Internal error</source>
+        <target>Error interno</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureInvalidRequest" datatype="html">
+        <source>Invalid request</source>
+        <target>Solicitud no válida</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureUnauthenticated" datatype="html">
+        <source>Unauthenticated</source>
+        <target>Sin autenticar</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureForbidden" datatype="html">
+        <source>Forbidden</source>
+        <target>Acceso prohibido</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureConflict" datatype="html">
+        <source>Conflict</source>
+        <target>Conflicto</target>
+      </trans-unit>
+      <trans-unit id="observabilityFailureRateLimited" datatype="html">
+        <source>Rate limited</source>
+        <target>Límite de solicitudes alcanzado</target>
       </trans-unit>
       <trans-unit id="observabilityLimited" datatype="html">
         <source> The query reached its search limit. The measurements may cover only part of the window. </source>

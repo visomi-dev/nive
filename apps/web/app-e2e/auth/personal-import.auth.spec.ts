@@ -35,7 +35,7 @@ test(
 
       const email = await signup(page);
 
-      await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+      await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
       const checking = 'Synthetic funding';
       const card = 'Synthetic card';
@@ -331,7 +331,7 @@ test(
 
     await signUpForImport(page, method);
 
-    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
     await page.getByRole('link', { name: 'Bring my transactions', exact: true }).click();
 
@@ -549,7 +549,7 @@ test(
 
     const email = await signUpForImport(page, method);
 
-    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
     const create = page.getByRole('link', { name: 'Set up or link your vault', exact: true });
     const locked = unlockButton(page, method);

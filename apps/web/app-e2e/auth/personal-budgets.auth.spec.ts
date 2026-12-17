@@ -27,7 +27,9 @@ test(
   async ({ page }) => {
     await signup(page);
 
-    await page.getByRole('main').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
+
+    await page.locator('#mobile-navigation').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
     const vaultPin = '048261';
 

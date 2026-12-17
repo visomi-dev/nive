@@ -57,7 +57,7 @@ export function renderMessage(
   return {
     subject: title,
     html,
-    text: `${title}\n\n${description}\n\n${code ? `${code}\n\nThis code expires in 10 minutes. If you did not request it, ignore this email.` : 'If you did not make this change, recover your account from the sign-in page.'}`,
+    text: `${title}\n\n${description}\n\n${code ? `${code}\n\nThis code expires in 10 minutes. Ignore this email if you didn’t request it.` : 'If you did not make this change, recover your account from the sign-in page.'}`,
   };
 }
 

@@ -12,6 +12,8 @@
 
   @if (agentConnected()) {
     <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
+      <ng-container *ngTemplateOutlet="progress; context: { current: number.agent }" />
+
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentWaiting">
         Waiting for your agent’s plan
       </h1>
@@ -147,9 +149,7 @@
         @if (draft.step !== 'secure' || state !== 'empty') {
           @let currentStep = draft.step === 'achievement' ? totalSteps() : number[draft.step];
 
-          <p appUI tone="muted" class="progress" i18n="@@guidedProgress">
-            Step {{ currentStep }} of {{ totalSteps() }}
-          </p>
+          <ng-container *ngTemplateOutlet="progress; context: { current: currentStep }" />
         }
 
         @switch (draft.step) {
@@ -198,6 +198,8 @@
             <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedImportTitle">
               Import movements
             </h1>
+
+            <app-welcome-art kind="movement" class="feature-art" />
 
             @if (importCount() === null) {
               <app-local-import #importer [request]="draft.importId" />
@@ -292,15 +294,7 @@
           }
         }
 
-        @if (draft.step === 'method') {
-          <button appUI type="button" variant="ghost" class="back" (click)="back('goal')" i18n="@@guidedBack">
-            Back
-          </button>
-        } @else if (draft.step === 'shape') {
-          <button appUI type="button" variant="ghost" class="back" (click)="back('method')" i18n="@@guidedBack">
-            Back
-          </button>
-        } @else if (draft.step === 'secure' && state !== 'empty') {
+        @if (draft.step === 'secure' && state !== 'empty') {
           <button
             appUI
             type="button"
@@ -318,8 +312,22 @@
   </section>
 }
 
+<ng-template #progress let-current="current">
+  <div class="step-progress">
+    <p appUI tone="muted" i18n="@@guidedProgress">Step {{ current }} of {{ totalSteps() }}</p>
+
+    <div class="step-dots" aria-hidden="true">
+      @for (position of positions.slice(0, totalSteps()); track position) {
+        <span [class.reached]="position <= current" [class.current]="position === current"></span>
+      }
+    </div>
+  </div>
+</ng-template>
+
 <ng-template #decision let-step="step" let-selected="selected">
-  <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titleFor(step) }}</h1>
+  @for (title of [titleFor(step)]; track title) {
+    <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ title }}</h1>
+  }
 
   <form class="decision" novalidate (submit)="advance($event)">
     <ng-container *ngTemplateOutlet="options; context: { step, selected }" />
@@ -336,7 +344,19 @@
       }
     }
 
-    <ng-container *ngTemplateOutlet="continueAction" />
+    <div class="decision-actions">
+      @if (step === 'method') {
+        <button appUI type="button" variant="ghost" class="back" (click)="back('goal')" i18n="@@guidedBack">
+          Back
+        </button>
+      } @else if (step !== 'goal') {
+        <button appUI type="button" variant="ghost" class="back" (click)="back('method')" i18n="@@guidedBack">
+          Back
+        </button>
+      }
+
+      <ng-container *ngTemplateOutlet="continueAction" />
+    </div>
   </form>
 </ng-template>
 

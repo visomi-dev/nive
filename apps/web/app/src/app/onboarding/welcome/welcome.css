@@ -1,41 +1,72 @@
 .welcome {
   display: grid;
-  gap: 1rem;
-  width: min(100%, 50rem);
+  gap: 1.125rem;
+  width: min(100%, 52rem);
   min-width: 0;
   margin: clamp(0.75rem, 4vh, 2.5rem) auto;
   background: var(--nive-surface);
   color: var(--nive-ink);
+  container-type: inline-size;
 }
 
 .welcome h1 {
-  font-size: clamp(1.75rem, 4vw, 2.65rem);
+  font-size: clamp(1.625rem, 4vw, 2.65rem);
   line-height: 1.13;
   text-wrap: balance;
 }
 
-.progress,
+.step-progress,
+.step-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.step-progress {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.step-dots span {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border: 1px solid var(--nive-muted);
+  border-radius: 50%;
+}
+
+.step-dots .reached {
+  border-color: var(--nive-brand);
+  background: var(--nive-brand);
+}
+
+.step-dots .current {
+  outline: 1px solid var(--nive-brand);
+  outline-offset: 2px;
+}
+
 .choice-copy span {
   color: var(--nive-muted);
 }
 
-.decision {
+.decision,
+.options {
   display: grid;
   gap: 1rem;
+  min-width: 0;
 }
 
 .options {
-  display: grid;
-  gap: 0.65rem;
-  min-width: 0;
+  gap: 0.625rem;
 }
 
 .options label {
   display: grid;
-  grid-template-columns: minmax(3.5rem, 25%) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(4.75rem, 27%) minmax(0, 1fr) auto;
+  gap: 0.625rem;
   align-items: center;
   min-width: 0;
-  padding: 0.6rem 0.75rem;
+  min-height: 44px;
+  padding: 0.65rem;
   border-color: var(--nive-muted);
   background: var(--nive-surface);
   color: var(--nive-ink);
@@ -57,38 +88,44 @@
 }
 
 .options input[type='radio'] {
-  flex-shrink: 0;
   accent-color: var(--nive-brand);
 }
 
 .choice-copy {
   display: grid;
   gap: 0.2rem;
+  overflow-wrap: anywhere;
 }
 
 .choice-copy strong {
-  font-size: 1rem;
   line-height: 1.25;
+}
+
+.decision-actions {
+  display: flex;
+  gap: 0.75rem;
 }
 
 .primary-action {
   width: 100%;
+  min-height: 44px;
 }
 
 .back {
   justify-self: start;
+  min-height: 44px;
 }
 
 .feature-art {
-  width: min(11rem, 100%);
+  width: min(14rem, 100%);
   justify-self: center;
 }
 
 .security-art {
-  width: min(6rem, 100%);
+  width: min(9rem, 100%);
 }
 
-@media (min-width: 640px) {
+@container (min-width: 36rem) {
   .options {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -98,16 +135,22 @@
   }
 
   .options label {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows: auto 1fr;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 126px 1fr;
     align-items: start;
     padding: 1rem;
   }
 
   .options app-welcome-art {
-    grid-column: 1 / -1;
-    width: min(100%, 10rem);
-    justify-self: center;
+    width: min(100%, 14.2rem);
+    place-self: center;
+  }
+
+  .options input[type='radio'] {
+    position: absolute;
+    inset-block-start: 1rem;
+    inset-inline-end: 1rem;
   }
 }
 
@@ -116,7 +159,14 @@
     border-color: Highlight;
   }
 
-  .options label:has(:focus-visible) {
+  .options label:has(:focus-visible),
+  .step-dots .current {
     outline-color: Highlight;
+  }
+
+  .step-dots .reached {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
   }
 }

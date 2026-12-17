@@ -36,6 +36,10 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(operation.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
 
+  await expect(
+    page.getByRole('table', { name: 'Operations and flows' }).getByRole('columnheader', { name: 'Not found' }),
+  ).toBeAttached();
+
   await expect(operation.getByRole('cell', { name: '20', exact: true })).toBeVisible();
 
   await expect(operation.getByRole('cell', { name: '100', exact: true })).toBeVisible();
@@ -46,7 +50,11 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   const failures = page.getByRole('region', { name: 'Recent failures' });
 
-  await expect(failures).toContainText('observability.example');
+  const exampleFailure = failures.getByRole('listitem').filter({ hasText: 'observability.example' });
+
+  await expect(exampleFailure).toContainText('Rejected');
+
+  await expect(exampleFailure).toContainText('1 occurrence');
 
   await expect(failures).toContainText('telemetry_example');
 
@@ -188,6 +196,10 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   await expect(householdTable).toBeVisible();
 
   await expect(householdTable.getByRole('columnheader', { name: 'Tasa de fallas' })).toBeAttached();
+
+  await expect(householdTable.getByRole('columnheader', { name: 'No encontrado' })).toBeAttached();
+
+  await expect(page.getByRole('region', { name: 'Fallas recientes del hogar' })).toContainText('1 ocurrencia');
 
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
 

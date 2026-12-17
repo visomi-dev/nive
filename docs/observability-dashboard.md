@@ -14,20 +14,38 @@ match. Consented activity for the selected feature stays visible. Each feature's
 and show volume, failure rate, and nearest-rank p50 and p95 latency in
 milliseconds. Expand **View chart data by bucket (UTC)** for the underlying
 numbers. A fully covered bucket without requests has zero count and omits the
-failure-rate and latency points. Rejected and errored spans count as failures. Cancellations have
-a separate count and remain in the denominator.
+failure-rate and latency points. Rejected and errored spans count as failures.
+Cancellations have a separate count and remain in the denominator.
+
+The **Not found** column counts rejected 404s for the reviewed `site.page`,
+`site.unmatched`, and `app.render` operations. These public-page misses,
+including bot requests to unknown pages, still contribute to volume and
+latency. They are excluded from both parts of the failure rate and from the
+failure list. A rate is unavailable if all requests were public-page misses.
+404s from API operations, including unmatched API requests, and asset
+operations remain failures. Classification uses controlled operation names
+and the `not_found` category.
 
 Jaeger searches for up to 100 traces per service and span name. The dashboard
-shows a warning next to the charts when a search reaches that depth. Affected
-chart buckets that start before the oldest returned span have null metrics.
-The charts show these buckets as gaps and the table reads **No data**. This
-includes a partially covered bucket containing the oldest span. The Realtime
-chart requires coverage from both its gateway and standalone searches.
-Filters and summary rows apply to the returned sample. The
-command-line report can split full windows into smaller searches for a more
-complete count. Recent failures show UTC time, a controlled outcome, and the
-activity name. Household operations and runtime/MCP activity each retain a
-separate allowance of up to 20 recent failures. The **Operations and flows**
+uses Stack's coverage calculation when a search reaches that depth. Badger
+ranks each trace by its newest matching span. Coverage starts after the
+millisecond containing the oldest of those matches, allowing for ties at the
+cutoff. The warning gives the common covered UTC range across all searches,
+including both sources of Realtime spans. Summaries, usage, and failure groups
+use that interval. The warning states when no complete interval is available.
+
+Nive keeps the 12 bucket boundaries anchored to the requested window.
+Buckets that start before coverage have null metrics. The charts show
+gaps and the table reads **No data**, including for a bucket with only partial
+coverage. A summary can include the covered portion of such a bucket. The
+command-line report subdivides capped windows to recover older matches. It
+reports an error if a window of one second or less still reaches the cap.
+
+Recent failures group occurrences by reviewed activity and category, with
+the count and latest UTC time for each group. Older traces and activity that
+carry only an outcome use **Rejected** or **Error**. Household operations and
+runtime/MCP activity each retain a separate allowance of up to 20 failure
+groups. The **Operations and flows**
 section includes the general browser flows, vault phases, and session loss.
 **Nive browser flows** lists product-flow phases only. Find individual traces by
 activity and time through the [private Jaeger access path](deployment.md#auth-and-vault-health-report).

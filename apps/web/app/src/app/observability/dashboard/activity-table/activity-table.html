@@ -1,9 +1,15 @@
+@let notFoundId = heading() + '-not-found';
+
 <table appUI density="compact" mobileCards role="table" [attr.aria-labelledby]="heading()">
   <thead role="rowgroup">
     <tr role="row">
       <th role="columnheader" scope="col" [id]="heading() + '-name'" i18n="@@observabilityActivity">Activity</th>
 
       <th role="columnheader" scope="col" [id]="heading() + '-count'" i18n="@@observabilityCount">Count</th>
+
+      @if (showNotFound()) {
+        <th role="columnheader" scope="col" [id]="notFoundId" i18n="@@observabilityNotFound">Not found</th>
+      }
 
       <th role="columnheader" scope="col" [id]="heading() + '-rate'" i18n="@@observabilityFailureRate">Failure rate</th>
 
@@ -32,9 +38,16 @@
           {{ group.count | number }}
         </td>
 
+        @if (showNotFound()) {
+          <td role="cell" [attr.headers]="notFoundId + ' ' + rowId">
+            <span data-slot="label" aria-hidden="true" i18n="@@observabilityNotFound">Not found</span>
+            {{ group.notFound | number }}
+          </td>
+        }
+
         <td role="cell" [attr.headers]="heading() + '-rate ' + rowId">
           <span data-slot="label" aria-hidden="true" i18n="@@observabilityFailureRate">Failure rate</span>
-          {{ group.failureRate | percent: '1.0-1' }}
+          {{ group.count > group.notFound ? (group.failureRate | percent: '1.0-1') : '—' }}
         </td>
 
         <td role="cell" [attr.headers]="heading() + '-cancelled ' + rowId">

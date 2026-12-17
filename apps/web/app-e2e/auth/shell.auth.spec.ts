@@ -243,6 +243,10 @@ for (const locale of ['en', 'es']) {
 
         await signup(page);
 
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+        await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
         for (const route of ['home', 'account', 'security', 'home']) {
           await page.goto(`/app/${locale}/${route}`);
 

@@ -36,9 +36,12 @@ describe('private Jaeger query', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('marks the search limit and keeps household failures when other operations reach their cap', async () => {
-    const trace = syntheticJaegerTrace('http.request');
-    const household = syntheticJaegerTrace('http.request', Date.now() - 2_000, 'household.invite.create');
+  it('reports the common covered range and excludes cutoff ties from grouped failures', async () => {
+    const end = Date.now();
+
+    vi.spyOn(Date, 'now').mockReturnValue(end);
+    const trace = syntheticJaegerTrace('http.request', end - 1_000);
+    const household = syntheticJaegerTrace('http.request', end - 500, 'household.invite.create');
     const [resource] = trace.result.resourceSpans;
     const [scope] = resource.scopeSpans;
     const [, failed] = scope.spans;
@@ -46,6 +49,7 @@ describe('private Jaeger query', () => {
     scope.spans = Array.from({ length: 100 }, (_, index) => ({
       ...failed,
       traceId: (index + 1).toString(16).padStart(32, '0'),
+      ...(index < 2 && { startTimeUnixNano: `${end - 1_001}000000` }),
     }));
 
     const fetch = vi.fn((endpoint: URL) => {
@@ -62,10 +66,15 @@ describe('private Jaeger query', () => {
     expect(result).toMatchObject({
       state: 'ready',
       limited: true,
+      coveredRange: { start: end - 1_000, end },
       backend: {
         groups: [
           { name: 'household.invite.create', feature: 'household', count: 2, failureRate: 0.5 },
-          { name: 'observability.example', feature: 'observability', count: 100, failureRate: 1 },
+          { name: 'observability.example', feature: 'observability', count: 98, failureRate: 1 },
+        ],
+        failures: [
+          { name: 'household.invite.create', category: 'rejected', count: 1 },
+          { name: 'observability.example', category: 'rejected', count: 98 },
         ],
       },
     });
@@ -75,10 +84,43 @@ describe('private Jaeger query', () => {
     }
 
     expect(result.backend.series.every(({ buckets }) => buckets.every(({ metrics }) => metrics === null))).toBe(true);
-    expect(result.backend.failures).toHaveLength(21);
-    expect(result.backend.failures.at(-1)).toMatchObject({
-      key: 'operation household.invite.create',
-      outcome: 'rejected',
+  });
+
+  it('reports no covered interval when a browser search is capped at the window end', async () => {
+    const end = Date.now();
+
+    vi.spyOn(Date, 'now').mockReturnValue(end);
+    const browser = syntheticJaegerTrace('frontend.flow', end - 2);
+    const [scope] = browser.result.resourceSpans[0].scopeSpans;
+    const [, failure] = scope.spans;
+
+    scope.spans = Array.from({ length: 100 }, (_, index) => ({
+      ...failure,
+      traceId: (index + 1).toString(16).padStart(32, '0'),
+    }));
+
+    vi.stubGlobal('fetch', (endpoint: URL) => {
+      const operation = endpoint.searchParams.get('query.operationName');
+
+      if (operation === 'frontend.flow') {
+        return Response.json(browser);
+      }
+
+      return Response.json(operation === 'http.request' ? syntheticJaegerTrace(operation) : { result: {} });
+    });
+
+    const result = await createObservabilityQuery(configured)();
+
+    expect(result).toMatchObject({
+      state: 'ready',
+      limited: true,
+      coveredRange: null,
+      backend: {
+        groups: [],
+        failures: [],
+        series: [{ buckets: Array.from({ length: 12 }, () => ({ metrics: null })) }],
+      },
+      usage: { groups: [], failures: [] },
     });
   });
 
