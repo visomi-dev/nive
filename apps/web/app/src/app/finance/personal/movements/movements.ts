@@ -173,7 +173,7 @@ export class Movements {
     if (operation.kind === 'void_transaction') {
       return this.confirmation().request({
         title: $localize`:@@personalVoidTitle:Void movement?`,
-        description: $localize`:@@personalVoidDescription:The movement stays in the ledger. Its effect on balances, totals and budgets is reversed.`,
+        description: $localize`:@@personalVoidDescription:You’ll still see the transaction in the list. It will no longer count toward balances, totals or budgets.`,
         lines: facts.map(({ label, value }) => $localize`:@@personalConfirmFact:${label}:label:: ${value}:value:`),
         destructive: true,
         action: $localize`:@@personalVoidAction:Void movement`,

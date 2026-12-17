@@ -19,7 +19,7 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
   imports: [ImportAccount, Button, Heading],
   template: `
     <section class="space-y-4">
-      <h2 appUI uiSize="md" i18n="@@importHeading">Review import and budget plan</h2>
+      <h2 appUI uiSize="md" i18n="@@importHeading">Review import and budget</h2>
 
       @for (group of batch().groups; track group; let i = $index) {
         <app-import-account
@@ -47,7 +47,7 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         (click)="approve($event)"
         i18n="@@importApprove"
       >
-        Approve and save batch
+        Approve and save import
       </button>
 
       <button
@@ -58,7 +58,7 @@ export type ApprovedImport = { plan: FinalizedImportReconciliationPlan; accountI
         (click)="reject($event)"
         i18n="@@personalReject"
       >
-        Reject proposal
+        Reject plan
       </button>
     </section>
   `,

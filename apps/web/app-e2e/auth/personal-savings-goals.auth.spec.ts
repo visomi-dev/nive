@@ -60,11 +60,11 @@ test(
 
       await accounts.getByLabel('Goal name', { exact: true }).fill(goal);
 
-      await accounts.getByLabel('Target amount', { exact: true }).fill('1000.00');
+      await accounts.getByLabel('Goal amount', { exact: true }).fill('1000.00');
 
       await accounts.getByLabel('Start date', { exact: true }).fill(today);
 
-      await accounts.getByLabel('Target date', { exact: true }).fill(next.end);
+      await accounts.getByLabel('Goal date', { exact: true }).fill(next.end);
 
       await accounts.getByRole('button', { name: 'Review goal', exact: true }).click();
 

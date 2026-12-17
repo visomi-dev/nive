@@ -110,7 +110,7 @@ test(
 
       await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
 
-      await page.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+      await page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click();
 
       const code = page.getByRole('status', { name: /^Pairing code, / });
 
@@ -357,7 +357,7 @@ test(
         stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
       });
 
-      await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
+      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
       await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
 

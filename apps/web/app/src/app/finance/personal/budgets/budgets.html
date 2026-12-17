@@ -67,12 +67,12 @@
 
             @if (row.suspended) {
               <p appUI tone="muted" i18n="@@budgetGoalContributionSuspended">
-                Contributions are suspended because the destination account is archived. Review this contribution again.
+                The destination account is archived. Review this contribution.
               </p>
             } @else if (row.unfundedMinor !== '0') {
               <p appUI tone="muted" i18n="@@budgetGoalContributionUnfunded">
-                Scheduled contributions ended with {{ row.unfundedMinor | ledgerMoney: row.currency }} still unfunded.
-                Review this contribution again.
+                Your scheduled contributions ended {{ row.unfundedMinor | ledgerMoney: row.currency }} short of your
+                goal. Review the contribution.
               </p>
             } @else if (row.needsReview) {
               <p appUI tone="muted" i18n="@@budgetGoalContributionReview">
@@ -316,7 +316,7 @@
                 (click)="dismiss(proposal)"
                 i18n="@@budgetCarryoverDismiss"
               >
-                Dismiss
+                Dismiss carryover
               </button>
             </div>
           </li>
@@ -325,14 +325,14 @@
 
       @if (hasDismissed()) {
         <button appUI type="button" variant="secondary" (click)="showDismissed()" i18n="@@budgetShowDismissed">
-          Show dismissed proposals
+          Show dismissed carryovers
         </button>
       }
     </section>
   }
 
   @if (proposalError()) {
-    <p appUI role="alert" i18n="@@budgetProposalError">Carryover proposals could not be calculated.</p>
+    <p appUI role="alert" i18n="@@budgetProposalError">We couldn’t calculate the carryovers.</p>
   }
 
   @if (error(); as message) {

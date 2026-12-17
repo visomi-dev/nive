@@ -40,14 +40,14 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
     method: [
       {
         value: 'web',
-        title: $localize`:@@guidedMethodWeb:On the web`,
+        title: $localize`:@@guidedMethodWeb:Set up on the web`,
         hint: $localize`:@@guidedMethodWebHint:Set up here`,
         art: 'web',
       },
       {
         value: 'agent',
-        title: $localize`:@@guidedMethodAgent:With my agent`,
-        hint: $localize`:@@guidedMethodAgentHint:Review its proposal`,
+        title: $localize`:@@guidedMethodAgent:Use my agent`,
+        hint: $localize`:@@guidedMethodAgentHint:Approve the plan`,
         art: 'agent',
       },
       {

@@ -126,7 +126,7 @@ export class Accounts {
 
   protected readonly isSavingsDestination = isSavingsDestination;
   protected readonly debtPlanFragment = debtPlanFragment;
-  protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter a negative opening amount for debt you already owe.`;
+  protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter the debt balance as a negative amount.`;
   protected readonly currencies = currency.options;
   protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;
   protected readonly saving = this.changes.busy;
@@ -154,7 +154,7 @@ export class Accounts {
     try {
       openingMinor = parseMoney(draft.opening.trim() || '0', code);
     } catch {
-      this.amountError.set($localize`:@@personalOpeningInvalid:Enter a valid opening amount for this currency.`);
+      this.amountError.set($localize`:@@personalOpeningInvalid:Enter a valid opening balance in this currency.`);
     }
 
     if (!name.success || openingMinor === undefined) {
@@ -355,9 +355,9 @@ export class Accounts {
 
     return this.confirmation().request({
       title: before
-        ? $localize`:@@personalProfileReviewTitle:Save account type and terms?`
+        ? $localize`:@@personalProfileReviewTitle:Save these account details?`
         : $localize`:@@personalProfileAddTitle:Add this account?`,
-      description: before ? $localize`:@@personalProfileReviewHelp:The recorded balance stays the same.` : undefined,
+      description: before ? $localize`:@@personalProfileReviewHelp:Your balance stays the same.` : undefined,
       lines,
       action: before ? $localize`:@@personalProfileSave:Save account type` : this.addAccountLabel,
     });

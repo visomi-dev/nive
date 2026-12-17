@@ -23,7 +23,7 @@ const reviewNotice = (page: Page, url: URL) =>
 
 async function selectPairingPin(page: Page) {
   const localPin = page.getByLabel('Local unlock PIN', { exact: true });
-  const requestWithPasskey = page.getByRole('button', { name: 'Request pairing with a passkey', exact: true });
+  const requestWithPasskey = page.getByRole('button', { name: 'Request to link with a passkey', exact: true });
 
   // The passkey button is disabled while the browser's capability check is pending.
   await expect(localPin.or(requestWithPasskey)).toBeEnabled();
@@ -265,7 +265,7 @@ test(
 
       await peer.getByLabel('Confirm your new PIN').fill('208146');
 
-      const request = peer.getByRole('button', { name: 'Request pairing with PIN' });
+      const request = peer.getByRole('button', { name: 'Request to link with a PIN' });
       const waitForPublication = () => peer.waitForResponse((response) => response.url().endsWith('/devices/pairing'));
       const [first] = await Promise.all([waitForPublication(), request.click()]);
       const previous = first.request().postDataJSON();
@@ -425,7 +425,7 @@ async function confirmCustodyFallback(page: Page, required: boolean) {
     return;
   }
 
-  const continuation = page.getByRole('button', { name: 'Continue with your passkey', exact: true });
+  const continuation = page.getByRole('button', { name: 'Use a passkey', exact: true });
 
   await expect(continuation).toBeVisible();
 
@@ -511,7 +511,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await peer.getByRole('link', { name: 'Link a device' }).click();
 
-        await peer.getByRole('button', { name: 'Request pairing with a passkey', exact: true }).click();
+        await peer.getByRole('button', { name: 'Request to link with a passkey', exact: true }).click();
 
         const code = peer.getByRole('status', { name: /^Pairing code, / });
 

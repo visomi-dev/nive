@@ -150,7 +150,7 @@ export class HouseholdMembers {
       this.status.set($localize`:@@householdInviteCopied:Invitation link copied.`);
       this.clearLink();
     } catch {
-      this.error.set($localize`:@@householdInviteCopyError:Select and copy the invitation link manually.`);
+      this.error.set($localize`:@@householdInviteCopyError:We couldn’t copy the link. Select it and copy it.`);
     }
   }
 
@@ -247,7 +247,7 @@ export class HouseholdMembers {
         }
 
         this.status.set(
-          $localize`:@@householdMemberApproved:Membership approved. The invited device can finish joining.`,
+          $localize`:@@householdMemberApproved:You approved the device. Ask the invitee to finish linking it.`,
         );
 
         this.closeReview();

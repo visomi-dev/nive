@@ -2,11 +2,11 @@
   @switch (step()) {
     @case ('choose') {
       <h2 appUI appNavigationHeading [appHeadingFocus]="true" id="bring-movements-title" i18n="@@onboardingBring">
-        Bring my transactions
+        Import transactions
       </h2>
 
       <p appUI tone="muted" i18n="@@onboardingReviewFirst">
-        Choose how to prepare a batch. You review and approve it before it is saved.
+        Choose how to import your transactions. You can review them before saving.
       </p>
 
       <div class="flex flex-wrap gap-2">
@@ -15,7 +15,7 @@
         </a>
 
         <a appUI="button" variant="secondary" routerLink="/welcome/agent" i18n="@@onboardingConnectAgent">
-          Connect my agent
+          Link your agent
         </a>
       </div>
     }
@@ -43,6 +43,8 @@
       </a>
     }
 
-    <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">Start without files</a>
+    <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">
+      Add transactions without a file
+    </a>
   </div>
 </section>

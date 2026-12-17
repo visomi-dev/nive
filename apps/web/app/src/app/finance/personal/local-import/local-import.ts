@@ -95,7 +95,7 @@ type Proposal = {
                 >
               }
 
-              <button appUI type="submit" i18n="@@importMap">Review mapped rows</button>
+              <button appUI type="submit" i18n="@@importMap">Review assigned rows</button>
             </form>
           }
         }

@@ -27,7 +27,7 @@ test(
 
       await button(page, 'Continue').click();
 
-      await page.getByRole('radio', { name: 'With my agent', exact: true }).check();
+      await page.getByRole('radio', { name: 'Use my agent', exact: true }).check();
 
       await button(page, 'Continue').click();
 
@@ -41,7 +41,7 @@ test(
 
       await expect(page.getByRole('region', { name: 'Copy MCP configuration' })).toContainText(baseURL!);
 
-      await link(page, 'Continue to sign-in').click();
+      await link(page, 'Sign in to your account').click();
 
       await expect(heading(page, 'Sign in the agent')).toBeFocused();
 
@@ -78,9 +78,9 @@ test(
 
       await page.goto('/app/en/home');
 
-      await expect(link(page, 'Continue your setup').locator('app-welcome-art')).toBeVisible();
+      await expect(link(page, 'Resume setup').locator('app-welcome-art')).toBeVisible();
 
-      await link(page, 'Connect my agent').click();
+      await link(page, 'Link your agent').click();
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
@@ -88,7 +88,7 @@ test(
 
       await page.goto('/app/en/home');
 
-      await link(page, 'Continue your setup').click();
+      await link(page, 'Resume setup').click();
 
       await expect(page).toHaveURL('/app/en/welcome');
 
@@ -108,13 +108,13 @@ test(
         init.child.kill();
       }
 
-      await expect(heading(page, 'Pair this browser')).toBeFocused({ timeout: 35_000 });
+      await expect(heading(page, 'Link this browser')).toBeFocused({ timeout: 35_000 });
 
       await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
 
       await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
 
-      await button(page, 'Request pairing with PIN').click();
+      await button(page, 'Request to link with a PIN').click();
 
       const code = page.getByRole('status', { name: /^Pairing code, / });
       const command = page.getByRole('region', { name: 'Copy browser pairing command' });
@@ -141,8 +141,8 @@ test(
         pair.child.kill();
       }
 
-      const waiting = heading(page, 'Waiting for your agent’s plan');
-      const prompt = page.getByRole('region', { name: 'Copy goal prompt', exact: true });
+      const waiting = heading(page, 'Wait for your agent’s plan');
+      const prompt = page.getByRole('region', { name: 'Copy text for your agent', exact: true });
 
       await expect(waiting).toBeFocused();
 
@@ -177,7 +177,7 @@ test(
 
       await expect(page.getByText('If you declined the plan, ask your agent to prepare it again.')).toBeVisible();
 
-      await expect(button(page, 'Check again')).toBeEnabled();
+      await expect(button(page, 'Check progress')).toBeEnabled();
 
       await page.reload();
 
@@ -205,7 +205,7 @@ test(
         approve.child.kill();
       }
 
-      await expect(heading(page, 'Your budget is ready!')).toBeFocused();
+      await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
       await button(page, 'Go to Home').click();
 
@@ -232,7 +232,7 @@ test(
 
     await button(page, 'Continue').click();
 
-    await page.getByRole('radio', { name: 'With my agent', exact: true }).check();
+    await page.getByRole('radio', { name: 'Use my agent', exact: true }).check();
 
     await button(page, 'Continue').click();
 
@@ -310,6 +310,6 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    await expect(link(page, 'Connect my agent')).toHaveCount(0);
+    await expect(link(page, 'Link your agent')).toHaveCount(0);
   },
 );

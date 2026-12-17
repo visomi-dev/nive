@@ -127,14 +127,16 @@ it('opens Import after the goal save, and Skip advances to Achievement', async (
 
   expect(importer.request()).toBe(draft.importId);
 
-  const skip = [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Do it later');
+  const skip = [...host.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === 'Skip import for now',
+  );
 
   skip!.click();
 
   await fixture.whenStable();
 
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'achievement' });
-  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready!');
+  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
   expect(host.textContent).toContain('Step 6 of 6');
   expect(host.querySelector('app-local-import')).toBeNull();
   expect(host.textContent).not.toContain('movements imported');
@@ -168,6 +170,6 @@ it.each(['importId', 'saveId'] as const)('resumes Import and recovers an approve
   await fixture.whenStable();
 
   expect(readCheckpoint(window, account)).toEqual({ ...initial.draft, step: 'achievement' });
-  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready!');
+  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
   expect(host.textContent).toContain('1 movement imported');
 });

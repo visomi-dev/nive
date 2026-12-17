@@ -38,7 +38,7 @@ export function ledgerChangeError(error: unknown): string {
   const code = vaultErrorCode(error);
 
   if (code === 'revision-conflict') {
-    return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
+    return $localize`:@@personalRetryChange:Your data changed on another device. Review the changes and try again with the same form.`;
   }
 
   if (code === 'locked' || code === 'stale-operation') {
@@ -46,7 +46,7 @@ export function ledgerChangeError(error: unknown): string {
   }
 
   if (error instanceof PendingUploadError) {
-    return $localize`:@@personalPendingUpload:A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.`;
+    return $localize`:@@personalPendingUpload:An earlier change is still syncing. Reconnect and try again once it finishes, using the details already in the form.`;
   }
 
   switch (error instanceof Error && error.message) {
@@ -78,7 +78,7 @@ function personalSaveFailure(error: unknown): string {
 }
 
 export function ledgerUpgradeMessage(): string {
-  return $localize`:@@personalLedgerUpgradeRequired:This Personal ledger version requires an update. Update the Nive web app and runtime together.`;
+  return $localize`:@@personalLedgerUpgradeRequired:Update Nive on the web and on your device to open your accounts.`;
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];

@@ -54,13 +54,13 @@
       <button appUI type="button" #passkeyContinuation (click)="pairing.continueWithPasskey()">
         @switch (action) {
           @case ('approve') {
-            <span i18n="@@vaultPairingApprovePasskey">Approve</span>
+            <span i18n="@@vaultPairingApprovePasskey">Approve device</span>
           }
           @case ('finish') {
             <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
           }
           @default {
-            <span i18n="@@vaultPairingContinuePasskey">Continue with your passkey</span>
+            <span i18n="@@vaultPairingContinuePasskey">Use a passkey</span>
           }
         }
       </button>
@@ -110,8 +110,7 @@
               </li>
 
               <li i18n="@@vaultPairingEnterCodeHere">
-                When the pairing notice appears on this page, choose “Review request.” Enter the 8-digit code from the
-                new device here.
+                When the notice appears, choose “Review request.” Enter the 8-digit code from the new device.
               </li>
             </ol>
 
@@ -239,7 +238,9 @@
               </output>
 
               @if (runtimePairing()) {
-                <p appUI tone="muted" i18n="@@agentPairCodeHelp">Enter this eight-digit code when the runtime asks.</p>
+                <p appUI tone="muted" i18n="@@agentPairCodeHelp">
+                  Enter this 8-digit code when the terminal asks for it.
+                </p>
               } @else {
                 <p appUI tone="muted" i18n="@@vaultPairingLinkInstructions">
                   On a device that can already open this vault, choose “Review request” and enter this code.
@@ -316,7 +317,7 @@
 
               <button appUI type="submit" class="w-full sm:w-fit">
                 @if (request.context.method === 'pin-argon2id') {
-                  <span i18n="@@vaultPairingUnlockToFinish">Open the vault to finish linking</span>
+                  <span i18n="@@vaultPairingUnlockToFinish">Open your vault</span>
                 } @else {
                   <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
                 }
@@ -389,12 +390,11 @@
 
       @if (backed() && !runtimePairing()) {
         <details appUI>
-          <summary i18n="@@vaultRestoreFile">Recover with a saved key</summary>
+          <summary i18n="@@vaultRestoreFile">Use recovery key</summary>
 
           <div class="grid gap-3">
             <p appUI tone="muted" i18n="@@vaultRestoreHelp">
-              Choose the .txt file or paste the recovery key you saved for this vault, then choose how to unlock it on
-              this device.
+              Choose the .txt file or paste your recovery key. Then choose how to open your vault on this device.
             </p>
 
             <app-field control-id="recover-vault-file" label="Vault recovery key file" i18n-label="@@vaultRecoveryFile">
@@ -439,7 +439,7 @@
                 (click)="file.value = ''; pasted.value = ''; pairing.recoveryInput.set(null)"
                 i18n="@@vaultPairingUseDevice"
               >
-                Use device pairing instead
+                Link a device
               </button>
             }
           </div>
@@ -557,7 +557,7 @@
 }
 
 <ng-template #finishWithPasskeyLabel>
-  <span i18n="@@vaultPairingFinishPasskey">Finish linking with a passkey</span>
+  <span i18n="@@vaultPairingFinishPasskey">Link with a passkey</span>
 </ng-template>
 
 <ng-template #approverPin>
@@ -614,7 +614,7 @@
         @if (pairing.recoveryInput()) {
           <span i18n="@@vaultRecoverPin">Recover with PIN</span>
         } @else {
-          <span i18n="@@vaultDevicesRequestWithPin">Request pairing with PIN</span>
+          <span i18n="@@vaultDevicesRequestWithPin">Request to link with a PIN</span>
         }
       </button>
     </form>
@@ -636,7 +636,7 @@
       @if (pairing.recoveryInput()) {
         <span i18n="@@vaultRecoverPasskey">Recover with a passkey</span>
       } @else {
-        <span i18n="@@vaultDevicesRequestWithPasskey">Request pairing with a passkey</span>
+        <span i18n="@@vaultDevicesRequestWithPasskey">Request to link with a passkey</span>
       }
     </button>
 
@@ -670,7 +670,7 @@
             (click)="pairing.request(false, true)"
           >
             @if (pairing.hasDedicatedPasskey()) {
-              <span i18n="@@vaultResumeLocalCredential">Continue with this device’s passkey</span>
+              <span i18n="@@vaultResumeLocalCredential">Use this device’s passkey</span>
             } @else {
               <span i18n="@@vaultCreateLocalCredential">Create a new passkey for this device</span>
             }

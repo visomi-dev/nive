@@ -125,8 +125,8 @@ it('offers resume with a checkpoint and unlock when a locked vault has no checkp
 
   await fixture.whenStable();
 
-  expect(setupLink()?.textContent?.trim()).toBe('Connect my agent');
-  expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).toBe('Continue your setup');
+  expect(setupLink()?.textContent?.trim()).toBe('Link your agent');
+  expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).toBe('Resume setup');
   expect(navigate).not.toHaveBeenCalled();
 
   writeCheckpoint(window, owner, null);

@@ -134,7 +134,7 @@ it('keeps the vault link hidden while recovery replaces a competing setup wrappe
 
   view.detectChanges();
 
-  expect(element.textContent).toContain('Continue with this device’s passkey');
+  expect(element.textContent).toContain('Use this device’s passkey');
   expect(vaultLinks()).toHaveLength(0);
   expect(element.querySelector('#vault-local-methods')).toBeNull();
 

@@ -44,13 +44,13 @@
               }
               @case ('post') {
                 @if (row.source.format === 'cfdi') {
-                  <span i18n="@@importConfirmSettlement">Confirm settlement and add movement</span>
+                  <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                 } @else {
                   <span i18n="@@importPost">Add movement</span>
                 }
               }
               @case ('link') {
-                <span i18n="@@importLink">Link evidence to movement</span>
+                <span i18n="@@importLink">Link to transaction</span>
 
                 @if (row.kind === 'transfer') {
                   ·
@@ -245,9 +245,9 @@
             </label>
 
             @if (row.kind === 'transfer') {
-              <app-field [control-id]="row.id + '-side'" label="Statement direction" i18n-label="@@importTransferSide">
+              <app-field [control-id]="row.id + '-side'" label="Debit or credit" i18n-label="@@importTransferSide">
                 <select appUI [id]="row.id + '-side'" [(ngModel)]="row.side" (ngModelChange)="reclassify(row)">
-                  <option value="" i18n="@@importSelectTransferSide">Select a direction</option>
+                  <option value="" i18n="@@importSelectTransferSide">Choose debit or credit</option>
 
                   <option value="debit" i18n="@@importTransferDebit">Money left this account (debit)</option>
 
@@ -307,7 +307,7 @@
 
             @if (plan && entry && entry.reason !== 'account_unavailable') {
               <fieldset class="grid gap-2 sm:col-span-3">
-                <legend i18n="@@importDecision">Row decision</legend>
+                <legend i18n="@@importDecision">Action for this row</legend>
 
                 @if (entry.allowedChoices.includes('post')) {
                   <label>
@@ -320,7 +320,7 @@
                     />
 
                     @if (row.original.source.format === 'cfdi') {
-                      <span i18n="@@importConfirmSettlement">Confirm settlement and add movement</span>
+                      <span i18n="@@importConfirmSettlement">Confirm payment and add transaction</span>
                     } @else {
                       <span i18n="@@importPost">Add movement</span>
                     }
@@ -349,7 +349,7 @@
                       required
                     />
 
-                    <span i18n="@@importLink">Link evidence to movement</span>
+                    <span i18n="@@importLink">Link to transaction</span>
                     {{ number + 1 }} · {{ targetLabel(target) }}
                   </label>
                 }

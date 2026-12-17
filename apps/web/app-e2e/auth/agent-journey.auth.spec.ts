@@ -446,7 +446,7 @@ test(
       await test.step('Revoke the runtime and refuse its next read and write', async () => {
         await waitForRequestWindow();
 
-        await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
+        await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
         await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
 

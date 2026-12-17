@@ -103,7 +103,7 @@ export class AccountDebtPlan {
     } catch (error) {
       timing?.(activityFailure(error));
       this.feedback.set(
-        $localize`:@@personalDebtPlanInvalid:Enter a positive monthly amount and a future start month. Check that there is an outstanding debt in this currency.`,
+        $localize`:@@personalDebtPlanInvalid:Enter a monthly amount above zero and choose a future start month. Check that you owe money in this currency.`,
       );
     } finally {
       this.reviewing.set(false);

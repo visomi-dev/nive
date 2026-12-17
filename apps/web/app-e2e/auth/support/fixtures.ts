@@ -68,7 +68,7 @@ export async function requestPairingWithPin(page: Page): Promise<void> {
       (candidate) =>
         candidate.request().method() === 'POST' && /\/devices\/pairing\/[^/]+\/code$/.test(candidate.url()),
     ),
-    page.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click(),
+    page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click(),
   ]);
 
   expect(response.ok(), `Pairing code exchange returned HTTP ${response.status()}`).toBe(true);

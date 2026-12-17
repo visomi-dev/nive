@@ -4,7 +4,7 @@
   [hidden]="inline() && step() === 'done'"
 >
   <div class="flex flex-wrap items-center justify-between gap-2">
-    <p appUI tone="muted" i18n="@@onboardingConnectAgent">Connect my agent</p>
+    <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
 
     @if (number(); as current) {
       <p class="text-sm tabular-nums" i18n="@@agentProgress">Step {{ current }} of 5</p>
@@ -41,7 +41,9 @@
 
         <app-copy-code [label]="installLabel" [code]="install()" />
 
-        <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">Continue to sign-in</a>
+        <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">
+          Sign in to your account
+        </a>
 
         <h2 appUI uiSize="sm" i18n="@@agentMcpTitle">Connect an MCP client</h2>
 
@@ -53,8 +55,7 @@
       }
       @case ('sign-in') {
         <p appUI tone="muted" i18n="@@agentLoginHelp">
-          Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code
-          from the terminal.
+          Run the command in your terminal. Paste the approval link here and enter the 6-digit code from your terminal.
         </p>
 
         <app-copy-code [label]="loginLabel" [code]="login()" />
@@ -90,16 +91,15 @@
       }
       @case ('init') {
         <p appUI tone="muted" i18n="@@agentInitHelp">
-          Run this in the terminal. Set a vault PIN, save the recovery file somewhere safe, then type saved when
-          prompted. This step advances when your vault is ready.
+          Run the command in your terminal. Choose a PIN, save your recovery key and type saved when asked.
         </p>
 
         <app-copy-code [label]="initLabel" code="nive init" />
       }
       @case ('join') {
         <p appUI tone="muted" i18n="@@agentJoinHelp">
-          Your account already has a vault. Run this command and set a local PIN. In a browser that can open your vault,
-          choose Link a device, then Review request. Enter the eight-digit code from the terminal.
+          Run the command and choose a PIN. In a browser that can open your vault, choose “Link a device,” then “Review
+          request.” Enter the 8-digit code from the terminal.
         </p>
 
         <app-copy-code [label]="joinLabel" code="nive join" />
@@ -114,7 +114,7 @@
       }
       @case ('pair') {
         <p appUI tone="muted" i18n="@@agentPairHelp">
-          Request pairing here. Keep this page open while you approve the request in the runtime.
+          Request to link this browser and leave this page open while you approve the request in your terminal.
         </p>
 
         @if (target(); as vault) {
@@ -145,8 +145,8 @@
         <p appUI tone="muted" i18n="@@agentFirstPrompt">Try asking your agent “Set up my budget with my accounts.”</p>
 
         <p appUI tone="muted" i18n="@@agentApprovalRule">
-          Your agent shows the plan for sensitive changes, such as your initial accounts, transactions and budgets. You
-          approve it in the terminal or MCP client before it applies. Daily operations need no approval.
+          Approve plans for changes like your initial accounts, transactions and budgets in the terminal or your MCP
+          client. Your agent can handle day-to-day actions without approval.
         </p>
 
         <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
@@ -156,7 +156,9 @@
     @if (setupError()) {
       <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
 
-      <button appUI variant="secondary" type="button" (click)="refresh()" i18n="@@agentCheckAgain">Check again</button>
+      <button appUI variant="secondary" type="button" (click)="refresh()" i18n="@@agentCheckAgain">
+        Check progress
+      </button>
     }
   </div>
 

@@ -281,7 +281,9 @@ export class Shopping {
     });
 
     if (!operation.success) {
-      this.error.set($localize`:@@shoppingPurchaseInvalid:Select pending items and enter a valid purchase date.`);
+      this.error.set(
+        $localize`:@@shoppingPurchaseInvalid:Select the items you bought and enter a valid purchase date.`,
+      );
 
       return;
     }

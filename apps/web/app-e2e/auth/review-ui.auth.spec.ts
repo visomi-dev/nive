@@ -52,7 +52,7 @@ test(
 
     await brand.click();
 
-    await expect(main.getByRole('link', { name: 'Continue your setup', exact: true })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Resume setup', exact: true })).toBeVisible();
 
     await expect(navigation.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
 
@@ -368,7 +368,7 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
 
-    await expect(main.getByRole('link', { name: 'Continue your setup' })).toBeVisible();
+    await expect(main.getByRole('link', { name: 'Resume setup' })).toBeVisible();
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 

@@ -43,7 +43,7 @@ export async function addExpense(page: Page, description: string, participant?: 
 
   await page.getByLabel('Description', { exact: true }).fill(description);
 
-  const save = page.getByRole('button', { name: 'Save entry' });
+  const save = page.getByRole('button', { name: 'Save transaction' });
 
   await expect(save).toBeEnabled(householdSync);
 
@@ -70,7 +70,7 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   await recipient.goto(url);
 
-  await expect(recipient.getByText(/see all household history/)).toBeVisible();
+  await expect(recipient.getByText(/see the household’s full transaction history/)).toBeVisible();
 
   await expect(recipient.getByRole('heading', { name: 'Monthly totals' })).toHaveCount(0);
 
@@ -129,11 +129,11 @@ export async function createHousehold(owner: Page) {
 
   await saveRecoveryKey(owner);
 
-  await owner.getByLabel('Your display name').fill('Synthetic owner');
+  await owner.getByLabel('Display name').fill('Synthetic owner');
 
   await owner.getByLabel('Household currency').selectOption('MXN');
 
-  await owner.getByRole('button', { name: 'Start household ledger' }).click();
+  await owner.getByRole('button', { name: 'Save household details' }).click();
 
   await expect(owner.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
 
@@ -149,5 +149,5 @@ export async function removeHouseholdMember(owner: Page, name: string) {
 
   await owner.getByRole('button', { name: 'Remove member and rotate key' }).click();
 
-  await expect(owner.getByRole('heading', { name: 'Save your household recovery file' })).toBeVisible();
+  await expect(owner.getByRole('heading', { name: 'Save your household recovery key' })).toBeVisible();
 }

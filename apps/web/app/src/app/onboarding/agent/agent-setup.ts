@@ -37,8 +37,8 @@ const titles: Record<Step, string> = {
   install: $localize`:@@agentInstall:Install the runtime`,
   'sign-in': $localize`:@@agentSignIn:Sign in the agent`,
   init: $localize`:@@agentInit:Create the vault from the agent`,
-  join: $localize`:@@agentJoin:Join your existing vault`,
-  pair: $localize`:@@agentPair:Pair this browser`,
+  join: $localize`:@@agentJoin:Link your agent to your vault`,
+  pair: $localize`:@@agentPair:Link this browser`,
   syncing: $localize`:@@agentSync:Sync this browser`,
   locked: $localize`:@@agentUnlock:Open your vault`,
   done: $localize`:@@agentDone:Your agent and browser are connected`,
@@ -119,13 +119,13 @@ export class AgentSetup {
     switch (this.step()) {
       case 'init':
       case 'join':
-        return $localize`:@@agentSignInComplete:Agent signed in.`;
+        return $localize`:@@agentSignInComplete:Your agent is signed in.`;
       case 'pair':
-        return $localize`:@@agentVaultComplete:Agent linked to the vault.`;
+        return $localize`:@@agentVaultComplete:Your agent is linked.`;
       case 'syncing':
         return $localize`:@@agentPairComplete:Browser linked. Syncing the vault.`;
       case 'done':
-        return $localize`:@@agentSyncComplete:Browser linked and vault synced.`;
+        return $localize`:@@agentSyncComplete:You linked the browser and synced your vault.`;
       default:
         return '';
     }
@@ -164,7 +164,7 @@ export class AgentSetup {
   protected readonly configLabel = $localize`:@@agentCopyConfig:Copy MCP configuration`;
   protected readonly loginLabel = $localize`:@@agentCopyLogin:Copy sign-in command`;
   protected readonly initLabel = $localize`:@@agentCopyInit:Copy vault creation command`;
-  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy vault join command`;
+  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy command to link your agent`;
 
   readonly inline = input(false);
   readonly connected = output<boolean>();

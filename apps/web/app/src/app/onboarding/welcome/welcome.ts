@@ -210,7 +210,7 @@ export class Welcome {
   });
 
   protected readonly debtPlanFragment = debtPlanFragment;
-  protected readonly agentPromptLabel = $localize`:@@guidedAgentCopyPrompt:Copy goal prompt`;
+  protected readonly agentPromptLabel = $localize`:@@guidedAgentCopyPrompt:Copy text for your agent`;
   protected readonly titles = guidedTitles;
   protected readonly choices = guidedChoices(this.locale);
   protected readonly positions = [1, 2, 3, 4, 5, 6];

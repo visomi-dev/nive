@@ -12,10 +12,10 @@
         {{ result.throughDate | ledgerDate }}
       </p>
     } @else {
-      <p appUI tone="muted" i18n="@@personalValuationBaseline">This account value establishes the return baseline.</p>
+      <p appUI tone="muted" i18n="@@personalValuationBaseline">We’ll use this value to calculate your return.</p>
     }
   } @else {
-    <p appUI tone="muted" i18n="@@personalNoValuations">No account values recorded for this view.</p>
+    <p appUI tone="muted" i18n="@@personalNoValuations">You have no saved account values for this period.</p>
   }
 
   @if (data()?.goals?.length) {
@@ -73,7 +73,7 @@
             [control-id]="prefix() + '-value-date'"
             label="Valuation date"
             i18n-label="@@personalValuationDate"
-            description="Value at the end of this date."
+            description="Use the account value at the end of that day."
             i18n-description="@@personalValuationDateHelp"
             data-show-error
             [manual-error]="valuationErrors().date ?? ''"
@@ -120,7 +120,7 @@
 
           <app-field
             [control-id]="prefix() + '-goal-amount'"
-            label="Target amount"
+            label="Goal amount"
             i18n-label="@@personalGoalTargetAmount"
             [description]="code"
             data-show-error
@@ -157,7 +157,7 @@
 
           <app-field
             [control-id]="prefix() + '-goal-date'"
-            label="Target date"
+            label="Goal date"
             i18n-label="@@personalGoalTargetDate"
             data-show-error
             [manual-error]="goalErrors().targetDate ?? ''"

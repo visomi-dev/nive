@@ -325,7 +325,7 @@ export class Budgets {
     try {
       limitMinor = positiveMinor.parse(parseMoney(draft.amount.trim(), account.currency));
     } catch {
-      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a positive planned amount for this currency.`);
+      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a budget amount above zero in this currency.`);
 
       return;
     }

@@ -153,7 +153,7 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await peer.getByText('Use recovery key', { exact: true }).click();
 
       await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
 

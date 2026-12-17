@@ -467,7 +467,7 @@ test(
 
       await Promise.all([revalidated, reconciled]);
 
-      const conflict = page.getByRole('alert').filter({ hasText: 'Your pending ledger change conflicts' });
+      const conflict = page.getByRole('alert').filter({ hasText: 'Your change conflicts with a newer version.' });
 
       await expect(conflict).toBeVisible();
 
@@ -477,7 +477,7 @@ test(
 
       expect(pushes).toBe(0);
 
-      await page.getByRole('button', { name: 'Discard pending change and load ledger', exact: true }).click();
+      await page.getByRole('button', { name: 'Discard change and load synced version', exact: true }).click();
 
       await expect(conflict).toHaveCount(0);
 

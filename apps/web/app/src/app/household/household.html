@@ -42,7 +42,9 @@
   } @else if (workspace.vaultReady()) {
     @if (workspace.privateResource.conflict()) {
       <section appUI="card" aria-labelledby="household-conflict">
-        <h2 appUI uiSize="sm" id="household-conflict" i18n="@@householdConflict">The household ledger changed</h2>
+        <h2 appUI uiSize="sm" id="household-conflict" i18n="@@householdConflict">
+          Your household transactions changed
+        </h2>
 
         <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
 
@@ -70,10 +72,10 @@
       <app-household-ledger-view [ledger]="ledger" />
     } @else if (store.needsProfile() && store.canRenameOwner()) {
       <section appUI="card" class="max-w-xl" aria-labelledby="household-profile">
-        <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up the household ledger</h2>
+        <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up your household</h2>
 
         <form #profileForm class="grid gap-4" (submit)="saveProfile($event, profileForm)">
-          <app-field control-id="household-name" label="Your display name" i18n-label="@@householdName">
+          <app-field control-id="household-name" label="Display name" i18n-label="@@householdName">
             <input #profileName appUI id="household-name" name="name" maxlength="80" required />
           </app-field>
 
@@ -81,7 +83,7 @@
             control-id="household-currency"
             label="Household currency"
             i18n-label="@@householdCurrency"
-            description="All household entries will use this currency."
+            description="Your household expenses and contributions use this currency."
             i18n-description="@@householdCurrencyHelp"
             #currencyField="appField"
           >
@@ -102,7 +104,7 @@
 
           @if (profileError()) {
             <p role="alert" i18n="@@householdProfileError">
-              Couldn’t save the ledger. Check the name and currency and try again.
+              We couldn’t save your household details. Check the name and currency.
             </p>
           }
 
@@ -113,12 +115,12 @@
             [disabled]="!store.canWrite()"
             i18n="@@householdStartLedger"
           >
-            Start household ledger
+            Save household details
           </button>
         </form>
       </section>
     } @else if (store.unreadable()) {
-      <p role="alert" i18n="@@householdUnreadable">The household ledger couldn’t be read.</p>
+      <p role="alert" i18n="@@householdUnreadable">We couldn’t read the household transactions.</p>
     } @else {
       <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
     }
@@ -134,8 +136,8 @@
   } @else if (workspace.enrolled()) {
     <section appUI="card" class="max-w-xl">
       <p appUI i18n="@@vaultDeviceRestoreOptions">
-        To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key
-        in Vault devices.
+        Link this browser from a device that can open your vault. You can also use your recovery key under “Vault
+        devices.”
       </p>
 
       <a appUI="button" routerLink="/security" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">
@@ -147,8 +149,7 @@
   } @else if (canCreateHousehold()) {
     <section appUI="card" class="max-w-xl">
       <p appUI i18n="@@householdSeparate">
-        Record shared expenses and contributions in a separate vault with its own keys. Your personal finances stay in
-        your personal vault.
+        Save shared expenses and contributions in the household vault. Your personal finances stay in your own vault.
       </p>
 
       <button

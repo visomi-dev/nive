@@ -162,7 +162,7 @@ export function errorMessage(error: unknown): string {
       return $localize`:@@authConflict:We couldn’t make this change. Keep a working sign-in method, refresh the page, and try again.`;
     }
 
-    return $localize`:@@authProofInvalid:We couldn’t verify these details. Check them and try again. If the request expired, start again.`;
+    return $localize`:@@authProofInvalid:We couldn’t verify these details. Check them and try again, or start over if your request expired.`;
   }
 
   return $localize`:@@authOperationFailed:That didn't work. Try again or sign in another way.`;

@@ -63,7 +63,7 @@
 
           @if (member.id === owner().id && renaming()) {
             <form #renameForm class="grid gap-3" (submit)="rename($event, renameForm)">
-              <app-field control-id="household-rename" label="Your display name" i18n-label="@@householdName">
+              <app-field control-id="household-rename" label="Display name" i18n-label="@@householdName">
                 <input
                   #renameInput
                   appUI
@@ -191,7 +191,7 @@
         </app-field>
 
         <div class="flex flex-wrap gap-2">
-          <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveEntry">Save entry</button>
+          <button appUI type="submit" [disabled]="!canWrite" i18n="@@householdSaveEntry">Save transaction</button>
 
           <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
         </div>
@@ -230,7 +230,7 @@
 
           @if (voiding(row); as pending) {
             <p appUI i18n="@@householdVoidHelp">
-              Void this entry? It will stay in the list and be removed from totals.
+              Void this transaction? It stays in the list and comes out of your totals.
             </p>
 
             <div class="flex flex-wrap gap-2">
@@ -243,7 +243,7 @@
                 (click)="confirmVoid(pending)"
                 i18n="@@householdConfirmVoid"
               >
-                Confirm void
+                Void transaction
               </button>
 
               <button appUI type="button" variant="secondary" (click)="cancel()">{{ cancelLabel }}</button>
@@ -273,13 +273,13 @@
                 (click)="reviewVoid(row)"
                 i18n="@@householdVoid"
               >
-                Void
+                Void transaction
               </button>
             </div>
           }
         </li>
       } @empty {
-        <li appUI tone="muted" i18n="@@householdEmpty">No household entries yet.</li>
+        <li appUI tone="muted" i18n="@@householdEmpty">There are no household transactions yet.</li>
       }
     </ul>
   </section>
@@ -423,9 +423,9 @@
               (click)="toggleRecurring(item)"
             >
               @if (item.active) {
-                <ng-container i18n="@@householdPauseRecurring">Pause</ng-container>
+                <ng-container i18n="@@householdPauseRecurring">Pause recurring expense</ng-container>
               } @else {
-                <ng-container i18n="@@householdResumeRecurring">Resume</ng-container>
+                <ng-container i18n="@@householdResumeRecurring">Resume recurring expense</ng-container>
               }
             </button>
           </div>
@@ -454,7 +454,7 @@
               (click)="reviewRecurring(item)"
               i18n="@@householdReviewRecurring"
             >
-              Review and record
+              Review expense
             </button>
           </li>
         } @empty {

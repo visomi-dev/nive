@@ -187,7 +187,7 @@ export class AccountSavings {
     if (targetDate < startDate) {
       timing?.('error');
       this.goalErrors.set({
-        targetDate: $localize`:@@personalGoalDateOrder:Choose a target date on or after the start date.`,
+        targetDate: $localize`:@@personalGoalDateOrder:Choose a goal date on or after the start date.`,
       });
 
       return;

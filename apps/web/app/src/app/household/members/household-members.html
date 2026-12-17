@@ -65,7 +65,7 @@
   }
 
   @if (phase() === 'rotating') {
-    <p role="status" i18n="@@householdRotationPending">Household writes are paused until key rotation finishes.</p>
+    <p role="status" i18n="@@householdRotationPending">You can save household changes once the key change finishes.</p>
 
     @if (roster.canManage()) {
       <button appUI type="button" [disabled]="workspace.busy()" (click)="rotate()" i18n="@@householdFinishRotation">
@@ -75,7 +75,7 @@
   } @else if (needsRecovery()) {
     <section class="grid gap-2" aria-labelledby="household-recovery-heading">
       <h3 appUI uiSize="sm" id="household-recovery-heading" i18n="@@householdFreshRecovery">
-        Save your household recovery file
+        Save your household recovery key
       </h3>
 
       <p i18n="@@householdFreshRecoveryHelp">
@@ -233,7 +233,7 @@
       </h3>
 
       <p i18n="@@householdApprovalInstruction">
-        Enter the code shown on the invited device. Approval grants access to the full household history.
+        Enter the code from the invited device. Approving it gives access to the household’s full transaction history.
       </p>
 
       <form #reviewForm class="grid gap-3" (submit)="approve($event, reviewForm)">
@@ -265,7 +265,7 @@
 
       @if (passkeyAction()) {
         <button appUI type="button" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
-          Continue with passkey
+          Use your passkey
         </button>
       }
 

@@ -126,7 +126,7 @@ export class HouseholdLedgerView {
 
     if (draft.amount.currency !== this.ledger().currency) {
       this.error.set(
-        $localize`:@@householdSharedCurrencyMismatch:This expense uses a different currency from your household ledger.`,
+        $localize`:@@householdSharedCurrencyMismatch:This expense uses a different currency. Choose an expense in your household’s currency.`,
       );
 
       return;
@@ -345,7 +345,7 @@ export class HouseholdLedgerView {
       }
 
       this.cancel();
-      this.message.set($localize`:@@householdSaved:Household ledger updated.`);
+      this.message.set($localize`:@@householdSaved:Your household change was saved.`);
     } catch (error) {
       if (error instanceof Error && error.message === 'household_recurring_posted') {
         this.error.set(

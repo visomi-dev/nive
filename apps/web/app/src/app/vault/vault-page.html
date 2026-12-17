@@ -26,7 +26,7 @@
           (click)="workspace.discoverWorkspaces(failure.after)"
           i18n="@@exampleRetryWorkspaces"
         >
-          Retry loading workspaces
+          Reload your vaults
         </button>
       </div>
     }
@@ -138,7 +138,7 @@
               (click)="workspace.discoverWorkspaces(next)"
               i18n="@@exampleMoreWorkspaces"
             >
-              Show more workspaces
+              Show more vaults
             </button>
           }
         </section>
@@ -166,7 +166,7 @@
         </p>
       }
     } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
-      <p role="status" i18n="@@exampleLoadingWorkspaces">Loading workspaces…</p>
+      <p role="status" i18n="@@exampleLoadingWorkspaces">Loading your vaults…</p>
     }
   } @else if (recoveryUrl || workspace.canInitialize()) {
     <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult = true" />
@@ -182,8 +182,8 @@
     } @else if (workspace.canPair() && !workspace.hasBinding()) {
       <section appUI="card">
         <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          To open the vault in this browser, link it from a device that can open your vault or use your saved recovery
-          key in Vault devices.
+          Link this browser from a device that can open your vault. You can also use your recovery key under “Vault
+          devices.”
         </p>
 
         <ng-container [ngTemplateOutlet]="linkDevice" />
@@ -296,8 +296,7 @@
               }
 
               <p appUI i18n="@@vaultConfirmRecoveryReplacement">
-                Vault security will change. Save a new recovery file when prompted because earlier files will stop
-                working.
+                Save a new recovery key when prompted. Older recovery keys will stop working.
               </p>
 
               @if (accessError()) {
@@ -376,7 +375,9 @@
 <ng-template #manageRecovery>
   @if (canEnrollRecovery()) {
     @if (needsRecoveryFile()) {
-      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save a new recovery file. Earlier files no longer work.</p>
+      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
+        Save a new recovery key. Older recovery keys no longer work.
+      </p>
     }
 
     <details appUI [open]="needsRecoveryFile()">

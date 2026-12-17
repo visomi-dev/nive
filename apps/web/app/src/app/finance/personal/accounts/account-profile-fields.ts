@@ -300,7 +300,7 @@ export class AccountProfileFields {
 
   private errorFor(field: string, scheduleError: boolean): string {
     if (field === 'installmentMinor' && scheduleError) {
-      return $localize`:@@personalInstallmentScheduleInvalid:Check the installment amount and number of months against the purchase total.`;
+      return $localize`:@@personalInstallmentScheduleInvalid:Enter a monthly amount and number of months that match the purchase total.`;
     }
 
     switch (field) {
@@ -314,7 +314,7 @@ export class AccountProfileFields {
       case 'termMonths':
         return $localize`:@@personalLoanTermInvalid:Enter a whole number of months greater than zero.`;
       case 'months':
-        return $localize`:@@personalInstallmentMonthsInvalid:Enter at least two whole months.`;
+        return $localize`:@@personalInstallmentMonthsInvalid:Enter a whole number of months, starting at two.`;
       case 'firstDueMonth':
         return $localize`:@@personalFirstDueMonthInvalid:Enter a valid month in YYYY-MM format.`;
       default:

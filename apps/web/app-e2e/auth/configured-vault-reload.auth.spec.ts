@@ -491,9 +491,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Vincular un dispositivo', exact: true })).toBeVisible();
 
-    await expect(
-      page.getByRole('link', { name: 'Volver al espacio de trabajo de la bóveda', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Volver a tu bóveda', exact: true })).toBeVisible();
 
     const security = new URL(page.url());
 
@@ -562,7 +560,7 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
 
-    await expect(page.getByRole('link', { name: 'Continue your setup', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Resume setup', exact: true })).toBeVisible();
 
     const homeUrl = page.url();
 

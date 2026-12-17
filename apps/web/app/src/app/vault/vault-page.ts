@@ -161,7 +161,7 @@ export class VaultPage {
     const done = await this.workspace
       .changeMembership(
         decision,
-        $localize`:@@vaultRotationComplete:Vault secured. Save a new recovery file. Earlier recovery files no longer work.`,
+        $localize`:@@vaultRotationComplete:You’ve secured your vault. Save a new recovery key because older ones no longer work.`,
       )
       .finally(() => this.accessSubmitting.set(false));
 

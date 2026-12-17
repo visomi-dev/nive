@@ -715,8 +715,8 @@
         <target>Configura otra forma de entrar</target>
       </trans-unit>
       <trans-unit id="authEnrollDescription" datatype="html">
-        <source>You’ve verified your recovery request. Set up and verify a new sign-in method to get back into your account.</source>
-        <target>Ya verificaste tu solicitud de recuperación. Configura y verifica otra forma de entrar para volver a entrar a tu cuenta.</target>
+        <source> You’ve verified your recovery request. Set up and verify a new way to sign in. </source>
+        <target>Ya verificaste tu solicitud. Configura y verifica otra forma de entrar a tu cuenta.</target>
       </trans-unit>
       <trans-unit id="authReplacementPasswordHint" datatype="html">
         <source>Verify your new password with a code from your authenticator app or a backup code.</source>
@@ -879,8 +879,8 @@
         <target>No pudimos hacer el cambio. Conserva una forma de entrar que funcione, actualiza la página e intenta de nuevo.</target>
       </trans-unit>
       <trans-unit id="authProofInvalid" datatype="html">
-        <source>We couldn’t verify these details. Check them and try again. If the request expired, start again.</source>
-        <target>No pudimos verificar los datos. Revísalos e intenta de nuevo. Si la solicitud venció, vuelve a empezar.</target>
+        <source>We couldn’t verify these details. Check them and try again, or start over if your request expired.</source>
+        <target>No pudimos verificar los datos. Revisa los datos y vuelve a intentarlo, o empieza de nuevo si la solicitud venció.</target>
       </trans-unit>
       <trans-unit id="authOperationFailed" datatype="html">
         <source>That didn&apos;t work. Try again or sign in another way.</source>
@@ -1075,8 +1075,8 @@
         <target>Usar tu contraseña actual</target>
       </trans-unit>
       <trans-unit id="vaultLocked" datatype="html">
-        <source>Private resources are locked.</source>
-        <target>Los recursos privados están bloqueados.</target>
+        <source>Your vault is locked.</source>
+        <target>Tu bóveda está cerrada.</target>
       </trans-unit>
       <trans-unit id="vaultReady" datatype="html">
         <source>Unlocked on this device.</source>
@@ -1091,28 +1091,28 @@
         <target>Alcanzaste un límite de almacenamiento o cifrado.</target>
       </trans-unit>
       <trans-unit id="vaultPolicyMigrationRequired" datatype="html">
-        <source>This vault uses an older policy. Return to Your vaults. Keep any encrypted copies and recovery files from this vault.</source>
-        <target>Esta bóveda usa una política anterior. Regresa a Tus bóvedas. Conserva las copias cifradas y los archivos de recuperación de esta bóveda.</target>
+        <source>This vault needs an update. Go back to “Your vaults” and keep your encrypted copies and recovery keys.</source>
+        <target>Esta bóveda necesita actualizarse. Regresa a «Tus bóvedas» y conserva tus copias cifradas y claves de recuperación.</target>
       </trans-unit>
       <trans-unit id="vaultDraftAuthorizationLost" datatype="html">
         <source>This device can no longer sync this vault. Your draft is still stored here and locked.</source>
         <target>Este dispositivo ya no puede sincronizar esta bóveda. Tu borrador sigue guardado aquí y está bloqueado.</target>
       </trans-unit>
       <trans-unit id="vaultRecovery" datatype="html">
-        <source>This device doesn’t have a usable key. Use the product’s recovery or device approval process. Resetting a password won’t recover private data.</source>
-        <target>Este dispositivo no tiene una clave que pueda usar. Sigue el proceso de recuperación o aprobación de dispositivos. Restablecer la contraseña no recupera los datos privados.</target>
+        <source>Use your recovery key or link this device to open your vault. Resetting your password only restores access to your account.</source>
+        <target>Usa tu clave de recuperación o vincula este dispositivo para abrir tu bóveda. Restablecer la contraseña solo recupera el acceso a tu cuenta.</target>
       </trans-unit>
       <trans-unit id="vaultNoPrf" datatype="html">
-        <source>This credential or browser can’t unlock private resources. Use a compatible device. The server can’t unlock this resource.</source>
-        <target>Esta credencial o este navegador no puede desbloquear recursos privados. Usa un dispositivo compatible. El servidor no puede desbloquear este recurso.</target>
+        <source>This browser can’t open your vault with that passkey. Try a compatible device.</source>
+        <target>No puedes abrir la bóveda con esta llave de acceso en este navegador. Prueba en otro dispositivo compatible.</target>
       </trans-unit>
       <trans-unit id="vaultCancelled" datatype="html">
-        <source>Unlock canceled. Your private resources are still locked.</source>
-        <target>Se canceló el desbloqueo. Tus recursos privados siguen bloqueados.</target>
+        <source>You canceled the request. Your vault is still locked.</source>
+        <target>Cancelaste la solicitud. Tu bóveda sigue cerrada.</target>
       </trans-unit>
       <trans-unit id="vaultOrigin" datatype="html">
-        <source>This credential belongs to a different site. Go back to the site where you set it up.</source>
-        <target>Esta credencial pertenece a otro sitio. Vuelve al sitio donde la configuraste.</target>
+        <source>Use the passkey on the site where you set it up.</source>
+        <target>Usa la llave de acceso en el sitio donde la configuraste.</target>
       </trans-unit>
       <trans-unit id="vaultConflict" datatype="html">
         <source>There’s a newer encrypted change. Sync and resolve the conflict before trying again.</source>
@@ -1123,12 +1123,12 @@
         <target>El almacenamiento privado no está disponible en este dispositivo. El servidor no puede leer tus datos privados.</target>
       </trans-unit>
       <trans-unit id="vaultHistoryExpired" datatype="html">
-        <source>This device is older than the retained synchronization history. Keep its encrypted copy and pending changes. Recovery requires trusted client state; synchronization will not reset its checkpoint.</source>
-        <target>Este dispositivo es anterior al historial de sincronización conservado. Conserva su copia cifrada y los cambios pendientes. La recuperación requiere el estado de un cliente de confianza; la sincronización no restablecerá su checkpoint.</target>
+        <source>This device has been out of sync for too long. Keep its encrypted copy and pending changes, and recover your data from a trusted device.</source>
+        <target>Este dispositivo lleva demasiado tiempo sin sincronizarse. Conserva su copia cifrada y los cambios pendientes, y recupera tus datos desde un dispositivo de confianza.</target>
       </trans-unit>
       <trans-unit id="vaultOperationExpired" datatype="html">
-        <source>The retry window for this pending change expired. Keep the encrypted copy, synchronize, and explicitly resolve it before creating a new operation.</source>
-        <target>Venció el plazo de reintento de este cambio pendiente. Conserva la copia cifrada, sincroniza y resuelve el cambio explícitamente antes de crear una nueva operación.</target>
+        <source>The time to retry this change expired. Keep the encrypted copy, sync and resolve the pending change before saving another.</source>
+        <target>Venció el plazo para volver a guardar este cambio. Conserva la copia cifrada, sincroniza y resuelve el cambio pendiente antes de guardar otro.</target>
       </trans-unit>
       <trans-unit id="vaultPinWarning" datatype="html">
         <source> Use a PIN only if this device has no face or fingerprint unlock. It&apos;s easier to guess than a passkey. </source>
@@ -1236,7 +1236,7 @@
       </trans-unit>
       <trans-unit id="vaultPairingLinkInstructions" datatype="html">
         <source>On a device that can already open this vault, choose “Review request” and enter this code.</source>
-        <target>En un dispositivo que ya pueda abrir esta bóveda, elige “Revisar solicitud” e ingresa este código.</target>
+        <target>En un dispositivo que pueda abrir tu bóveda, elige «Revisar solicitud» y escribe este código.</target>
       </trans-unit>
       <trans-unit id="vaultPairingCopyLink" datatype="html">
         <source>Copy review link</source>
@@ -1287,11 +1287,11 @@
         <target>Terminar de vincular</target>
       </trans-unit>
       <trans-unit id="vaultDevicesRequestWithPin" datatype="html">
-        <source> Request pairing with PIN </source>
+        <source>Request to link with a PIN</source>
         <target>Solicitar vinculación con PIN</target>
       </trans-unit>
       <trans-unit id="vaultDevicesRequestWithPasskey" datatype="html">
-        <source> Request pairing with a passkey </source>
+        <source>Request to link with a passkey</source>
         <target>Solicitar vinculación con llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultDevicesApproved" datatype="html">
@@ -1323,16 +1323,16 @@
         <target>No se pudo sincronizar la bóveda</target>
       </trans-unit>
       <trans-unit id="vaultSyncRetry" datatype="html">
-        <source>Retry Vault sync</source>
-        <target>Reintentar sincronización de la bóveda</target>
+        <source>Sync vault again</source>
+        <target>Sincronizar bóveda de nuevo</target>
       </trans-unit>
       <trans-unit id="vaultBackupStorageDisabled" datatype="html">
         <source>Vault backups are unavailable right now. Try again later.</source>
         <target>Por ahora no se pueden guardar respaldos de la bóveda. Inténtalo más tarde.</target>
       </trans-unit>
       <trans-unit id="vaultBackupStorageRetry" datatype="html">
-        <source>We couldn’t verify the encrypted backup. Your local data is unchanged. Try again later.</source>
-        <target>No pudimos verificar el respaldo cifrado. Tus datos locales siguen intactos. Inténtalo más tarde.</target>
+        <source>We couldn’t verify your backup. Your data is still on this device, and you can try again later.</source>
+        <target>No pudimos verificar tu respaldo. Tus datos siguen en este dispositivo y puedes volver a intentar más tarde.</target>
       </trans-unit>
       <trans-unit id="vaultBackupUnavailable" datatype="html">
         <source>The Vault backup service is unavailable right now.</source>
@@ -1368,7 +1368,7 @@
       </trans-unit>
       <trans-unit id="vaultPairDesktop" datatype="html">
         <source>If your passkey is on your phone, choose that option in the browser and scan the QR code. Keep Bluetooth on for both devices. If passkey unlock is unavailable, you can set a PIN on this device.</source>
-        <target>Si tienes la llave de acceso en tu teléfono, elige esa opción en el navegador y escanea el código QR. Activa Bluetooth en ambos dispositivos. Si tu equipo no admite este tipo de desbloqueo, puedes configurar un PIN local.</target>
+        <target>Elige la opción de teléfono y escanea el código QR con Bluetooth activo en ambos dispositivos. Si tu equipo no admite esa opción, configura un PIN.</target>
       </trans-unit>
       <trans-unit id="vaultLockNow" datatype="html">
         <source>Lock vault now</source>
@@ -1411,16 +1411,16 @@
         <target>ID <x id="INTERPOLATION" equiv-text="{{ item.scopeId }}"/></target>
       </trans-unit>
       <trans-unit id="exampleMoreWorkspaces" datatype="html">
-        <source>Show more workspaces</source>
-        <target>Mostrar más espacios de trabajo</target>
+        <source> Show more vaults </source>
+        <target>Mostrar más bóvedas</target>
       </trans-unit>
       <trans-unit id="exampleRetryWorkspaces" datatype="html">
-        <source>Retry loading workspaces</source>
-        <target>Volver a cargar los espacios de trabajo</target>
+        <source> Reload your vaults </source>
+        <target>Volver a cargar tus bóvedas</target>
       </trans-unit>
       <trans-unit id="exampleLoadingWorkspaces" datatype="html">
-        <source>Loading workspaces…</source>
-        <target>Cargando espacios de trabajo…</target>
+        <source>Loading your vaults…</source>
+        <target>Cargando tus bóvedas…</target>
       </trans-unit>
       <trans-unit id="personalFinanceTitle" datatype="html">
         <source> Personal finances </source>
@@ -1431,8 +1431,8 @@
         <target>Finanzas personales</target>
       </trans-unit>
       <trans-unit id="personalVaultPrivacy" datatype="html">
-        <source>Your ledger is encrypted in your vault and syncs to linked devices.</source>
-        <target>Tus registros financieros se cifran en tu bóveda y se sincronizan con tus dispositivos vinculados.</target>
+        <source> Your vault encrypts your accounts and transactions and syncs them to your linked devices. </source>
+        <target>Tu bóveda cifra tus cuentas y movimientos, y los sincroniza con tus dispositivos vinculados.</target>
       </trans-unit>
       <trans-unit id="personalVaultHeading" datatype="html">
         <source>Vault</source>
@@ -1460,7 +1460,7 @@
       </trans-unit>
       <trans-unit id="personalAccountCurrency" datatype="html">
         <source>Currency</source>
-        <target>Divisa</target>
+        <target>Moneda</target>
       </trans-unit>
       <trans-unit id="personalAccountOpening" datatype="html">
         <source>Opening amount</source>
@@ -1500,7 +1500,7 @@
       </trans-unit>
       <trans-unit id="personalMovementAmount" datatype="html">
         <source>Amount</source>
-        <target>Importe</target>
+        <target>Monto</target>
       </trans-unit>
       <trans-unit id="personalMovementDate" datatype="html">
         <source>Date</source>
@@ -1527,8 +1527,8 @@
         <target>Destino</target>
       </trans-unit>
       <trans-unit id="personalReject" datatype="html">
-        <source> Reject proposal </source>
-        <target>Rechazar propuesta</target>
+        <source> Reject plan </source>
+        <target>Rechazar plan</target>
       </trans-unit>
       <trans-unit id="personalMovements" datatype="html">
         <source>Movements</source>
@@ -1583,28 +1583,28 @@
         <target>Transferencia</target>
       </trans-unit>
       <trans-unit id="importApprove" datatype="html">
-        <source>Approve and save batch</source>
-        <target>Aprobar y guardar lote</target>
+        <source> Approve and save import </source>
+        <target>Aprobar y guardar importación</target>
       </trans-unit>
       <trans-unit id="importBasis" datatype="html">
         <source>Historical months, separated by commas</source>
-        <target>Meses históricos, separados por comas</target>
+        <target>Meses del historial, separados por comas</target>
       </trans-unit>
       <trans-unit id="importCategory" datatype="html">
         <source>Budget category</source>
         <target>Categoría de presupuesto</target>
       </trans-unit>
       <trans-unit id="importDecision" datatype="html">
-        <source>Row decision</source>
-        <target>Decisión para esta fila</target>
+        <source>Action for this row</source>
+        <target>Acción para esta fila</target>
       </trans-unit>
       <trans-unit id="importEdit" datatype="html">
         <source>Edit account plan</source>
         <target>Editar plan de la cuenta</target>
       </trans-unit>
       <trans-unit id="importHeading" datatype="html">
-        <source>Review import and budget plan</source>
-        <target>Revisar importación y plan de presupuesto</target>
+        <source>Review import and budget</source>
+        <target>Revisar importación y presupuesto</target>
       </trans-unit>
       <trans-unit id="importInclude" datatype="html">
         <source>Include in plan</source>
@@ -1615,8 +1615,8 @@
         <target>Límite del periodo en unidades menores (sustituye el límite actual)</target>
       </trans-unit>
       <trans-unit id="importLink" datatype="html">
-        <source>Link evidence to movement</source>
-        <target>Vincular evidencia al movimiento</target>
+        <source>Link to transaction</source>
+        <target>Vincular al movimiento</target>
       </trans-unit>
       <trans-unit id="importLocal" datatype="html">
         <source>Import CSV or CFDI on this device</source>
@@ -1627,8 +1627,8 @@
         <target>Revisa el formato del archivo, el límite de 50 filas y que la bóveda esté abierta.</target>
       </trans-unit>
       <trans-unit id="importMap" datatype="html">
-        <source>Review mapped rows</source>
-        <target>Revisar filas mapeadas</target>
+        <source>Review assigned rows</source>
+        <target>Revisar filas asignadas</target>
       </trans-unit>
       <trans-unit id="importNewAccount" datatype="html">
         <source>Create account</source>
@@ -1636,7 +1636,7 @@
       </trans-unit>
       <trans-unit id="importObserved" datatype="html">
         <source>Observed spending</source>
-        <target>Gasto observado</target>
+        <target>Gasto detectado</target>
       </trans-unit>
       <trans-unit id="importPageLabel" datatype="html">
         <source>Page</source>
@@ -1675,12 +1675,12 @@
         <target>Este lote ya está en la bóveda.</target>
       </trans-unit>
       <trans-unit id="onboardingBring" datatype="html">
-        <source>Bring my transactions</source>
-        <target>Traer mis movimientos</target>
+        <source> Import transactions </source>
+        <target>Importar movimientos</target>
       </trans-unit>
       <trans-unit id="onboardingReviewFirst" datatype="html">
-        <source> Choose how to prepare a batch. You review and approve it before it is saved. </source>
-        <target> Elige cómo preparar un lote. Lo revisarás y aprobarás antes de guardarlo. </target>
+        <source> Choose how to import your transactions. You can review them before saving. </source>
+        <target> Elige cómo importar tus movimientos. Podrás revisarlos antes de guardarlos. </target>
       </trans-unit>
       <trans-unit id="onboardingLocal" datatype="html">
         <source>Import in Nive</source>
@@ -1695,8 +1695,8 @@
         <target>Opciones de importación</target>
       </trans-unit>
       <trans-unit id="onboardingManual" datatype="html">
-        <source>Start without files</source>
-        <target>Empezar sin archivos</target>
+        <source> Add transactions without a file </source>
+        <target>Agregar movimientos sin archivo</target>
       </trans-unit>
       <trans-unit id="onboardingCheckingVault" datatype="html">
         <source>Checking your vault…</source>
@@ -1735,12 +1735,12 @@
         <target>Confirma tu PIN local</target>
       </trans-unit>
       <trans-unit id="vaultRestoreFile" datatype="html">
-        <source>Recover with a saved key</source>
-        <target>Recuperar con una clave guardada</target>
+        <source>Use recovery key</source>
+        <target>Usar clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultRestoreHelp" datatype="html">
-        <source> Choose the .txt file or paste the recovery key you saved for this vault, then choose how to unlock it on this device. </source>
-        <target>Selecciona el archivo .txt o pega la clave de recuperación que guardaste para esta bóveda. Luego elige cómo abrirla en este dispositivo.</target>
+        <source> Choose the .txt file or paste your recovery key. Then choose how to open your vault on this device. </source>
+        <target>Elige el archivo .txt o pega tu clave de recuperación. Después elige cómo abrir tu bóveda en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultRecoveryFile" datatype="html">
         <source>Vault recovery key file</source>
@@ -1767,8 +1767,8 @@
         <target>Otras opciones de llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultResumeLocalCredential" datatype="html">
-        <source>Continue with this device’s passkey</source>
-        <target>Continuar con la llave de acceso de este dispositivo</target>
+        <source>Use this device’s passkey</source>
+        <target>Usar la llave de acceso de este dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultCreateLocalCredential" datatype="html">
         <source>Create a new passkey for this device</source>
@@ -1823,8 +1823,8 @@
         <target>Configurar una clave de recuperación</target>
       </trans-unit>
       <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
-        <source>To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key in Vault devices.</source>
-        <target>Para abrir la bóveda en este navegador, vincúlalo desde un dispositivo que pueda abrirla o usa tu clave de recuperación guardada en Dispositivos de la bóveda.</target>
+        <source> Link this browser from a device that can open your vault. You can also use your recovery key under “Vault devices.” </source>
+        <target>Vincula este navegador desde un dispositivo que pueda abrir tu bóveda. También puedes usar tu clave de recuperación en «Dispositivos de la bóveda».</target>
       </trans-unit>
       <trans-unit id="vaultDeletionPending" datatype="html">
         <source>Deletion is in progress. Return to Your vaults and retry deleting this vault in a minute.</source>
@@ -1835,12 +1835,12 @@
         <target>Caducó la configuración de recuperación. Vuelve a empezar y guarda el archivo nuevo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingBack" datatype="html">
-        <source>Back to vault workspace</source>
-        <target>Volver al espacio de trabajo de la bóveda</target>
+        <source> Back to your vault </source>
+        <target>Volver a tu bóveda</target>
       </trans-unit>
       <trans-unit id="vaultPairingReadRetry" datatype="html">
-        <source>Couldn’t load the pairing exchange. Enter the code again to retry.</source>
-        <target>No se pudo cargar el intercambio de vinculación. Vuelve a ingresar el código para reintentar.</target>
+        <source>We couldn’t load the request. Enter the code again.</source>
+        <target>No pudimos cargar la solicitud. Vuelve a escribir el código.</target>
       </trans-unit>
       <trans-unit id="vaultPairingReviewEnded" datatype="html">
         <source>The code wasn’t confirmed or the request was cancelled. Start again on the new device.</source>
@@ -1855,8 +1855,8 @@
         <target>En el dispositivo nuevo, selecciona esta bóveda en Bóveda, elige «Vincular un dispositivo» y solicita la vinculación.</target>
       </trans-unit>
       <trans-unit id="vaultPairingEnterCodeHere" datatype="html">
-        <source>When the pairing notice appears on this page, choose “Review request.” Enter the 8-digit code from the new device here.</source>
-        <target>Cuando aparezca el aviso de vinculación en esta página, elige “Revisar solicitud”. Ingresa aquí el código de 8 dígitos del dispositivo nuevo.</target>
+        <source> When the notice appears, choose “Review request.” Enter the 8-digit code from the new device. </source>
+        <target>Cuando aparezca el aviso, elige «Revisar solicitud». Escribe aquí el código de 8 dígitos del dispositivo nuevo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingRequestReady" datatype="html">
         <source>Request ready to review</source>
@@ -1864,7 +1864,7 @@
       </trans-unit>
       <trans-unit id="vaultPairingCodeInstructions" datatype="html">
         <source>Enter the 8-digit code shown on the new device.</source>
-        <target>Ingresa el código de 8 dígitos que aparece en el dispositivo nuevo.</target>
+        <target>Escribe el código de 8 dígitos que ves en el dispositivo nuevo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingPreparing" datatype="html">
         <source>Preparing to link the device…</source>
@@ -1883,16 +1883,16 @@
         <target>Verificando el código de vinculación…</target>
       </trans-unit>
       <trans-unit id="vaultPairingApprovePasskey" datatype="html">
-        <source>Approve</source>
-        <target>Aprobar</target>
+        <source>Approve device</source>
+        <target>Aprobar dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultPairingContinuePasskey" datatype="html">
-        <source>Continue with your passkey</source>
-        <target>Continuar con tu llave de acceso</target>
+        <source>Use a passkey</source>
+        <target>Usar llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultPairingFinishPasskey" datatype="html">
-        <source>Finish linking with a passkey</source>
-        <target>Terminar la vinculación con una llave de acceso</target>
+        <source>Link with a passkey</source>
+        <target>Vincular con llave de acceso</target>
       </trans-unit>
       <trans-unit id="vaultPairingCancelOperation" datatype="html">
         <source> Cancel </source>
@@ -1904,7 +1904,7 @@
       </trans-unit>
       <trans-unit id="vaultPairingCodeUnconfirmed" datatype="html">
         <source>The code couldn’t be confirmed. Start again and enter the new code on the device approving the request.</source>
-        <target>No se pudo confirmar el código. Vuelve a empezar e ingresa el código nuevo en el dispositivo que aprueba la solicitud.</target>
+        <target>No pudimos confirmar el código. Vuelve a empezar y escribe el nuevo código en el dispositivo que aprueba la solicitud.</target>
       </trans-unit>
       <trans-unit id="vaultPairingCodeExpired" datatype="html">
         <source>This pairing request expired. Start again to get a new code.</source>
@@ -1927,16 +1927,16 @@
         <target>Terminando la vinculación en este dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingUnlockToFinish" datatype="html">
-        <source>Open the vault to finish linking</source>
-        <target>Abrir la bóveda para terminar de vincular</target>
+        <source>Open your vault</source>
+        <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="vaultPairingUseDevice" datatype="html">
-        <source>Use device pairing instead</source>
-        <target>Vincular el dispositivo en su lugar</target>
+        <source> Link a device </source>
+        <target>Vincular un dispositivo</target>
       </trans-unit>
       <trans-unit id="vaultPairingPhoneHelp" datatype="html">
         <source>To use your phone’s passkey, follow the browser’s QR prompts and keep Bluetooth on for both devices.</source>
-        <target>Para usar la llave de acceso de tu teléfono, sigue las instrucciones del código QR en el navegador y activa Bluetooth en ambos dispositivos.</target>
+        <target>Sigue las instrucciones del navegador para escanear el código QR con tu teléfono. Activa Bluetooth en ambos dispositivos.</target>
       </trans-unit>
       <trans-unit id="vaultPairingSpokenCode" datatype="html">
         <source>Pairing code, <x id="digits" equiv-text="digits"/></source>
@@ -2003,8 +2003,8 @@
         <target>Los dispositivos y las claves de recuperación de esta lista perderán el acceso a los datos nuevos.</target>
       </trans-unit>
       <trans-unit id="vaultConfirmRecoveryReplacement" datatype="html">
-        <source>Vault security will change. Save a new recovery file when prompted because earlier files will stop working.</source>
-        <target>La seguridad de la bóveda cambiará. Guarda un archivo de recuperación nuevo cuando se te indique, porque los anteriores dejarán de funcionar.</target>
+        <source> Save a new recovery key when prompted. Older recovery keys will stop working. </source>
+        <target>Guarda una nueva clave de recuperación cuando te lo pidamos. Las anteriores dejarán de funcionar.</target>
       </trans-unit>
       <trans-unit id="vaultAccessRetry" datatype="html">
         <source>Vault access could not be updated. Close this dialog and review the current list before trying again.</source>
@@ -2019,16 +2019,16 @@
         <target>Confirmar</target>
       </trans-unit>
       <trans-unit id="vaultNewRecoveryNeeded" datatype="html">
-        <source>Save a new recovery file. Earlier files no longer work.</source>
-        <target>Guarda un archivo de recuperación nuevo. Los archivos anteriores ya no funcionan.</target>
+        <source> Save a new recovery key. Older recovery keys no longer work. </source>
+        <target>Guarda una nueva clave de recuperación. Las anteriores ya no funcionan.</target>
       </trans-unit>
       <trans-unit id="vaultLinkDeviceHelp" datatype="html">
         <source>Open this vault on another device.</source>
         <target>Abre esta bóveda en otro dispositivo.</target>
       </trans-unit>
       <trans-unit id="vaultRotationComplete" datatype="html">
-        <source>Vault secured. Save a new recovery file. Earlier recovery files no longer work.</source>
-        <target>La bóveda está protegida. Guarda un archivo de recuperación nuevo. Los archivos de recuperación anteriores ya no funcionan.</target>
+        <source>You’ve secured your vault. Save a new recovery key because older ones no longer work.</source>
+        <target>Ya protegiste tu bóveda. Guarda una nueva clave de recuperación porque las anteriores ya no funcionan.</target>
       </trans-unit>
       <trans-unit id="vaultUnlockToUpdate" datatype="html">
         <source>Open your vault with your passkey to update this device.</source>
@@ -2099,12 +2099,12 @@
         <target>Confirmar y agregar el PIN</target>
       </trans-unit>
       <trans-unit id="vaultAlternateAdded" datatype="html">
-        <source>Unlock method added in this browser on this device.</source>
-        <target>Se agregó el método de desbloqueo a este navegador en este dispositivo.</target>
+        <source>You can now open your vault with this method in this browser.</source>
+        <target>Ya puedes abrir tu bóveda con este método en este navegador.</target>
       </trans-unit>
       <trans-unit id="vaultAlternateCancelled" datatype="html">
-        <source>Adding an unlock method was canceled.</source>
-        <target>Se canceló la configuración del método de desbloqueo.</target>
+        <source>You canceled setup.</source>
+        <target>Cancelaste la configuración.</target>
       </trans-unit>
       <trans-unit id="vaultSetupProgressRecovery" datatype="html">
         <source>Step 2 of 3</source>
@@ -2183,12 +2183,12 @@
         <target>Configurar o vincular tu bóveda</target>
       </trans-unit>
       <trans-unit id="personalVaultSyncConflict" datatype="html">
-        <source>Your pending ledger change conflicts with a newer version. Load the synchronized ledger before trying again.</source>
-        <target>Tu cambio pendiente entra en conflicto con una versión más reciente. Carga los registros sincronizados antes de volver a intentarlo.</target>
+        <source> Your change conflicts with a newer version. Load the synced version and try again. </source>
+        <target>Una versión más reciente entra en conflicto con tu cambio. Carga la versión sincronizada y vuelve a intentarlo.</target>
       </trans-unit>
       <trans-unit id="personalDiscardPending" datatype="html">
-        <source>Discard pending change and load ledger</source>
-        <target>Descartar el cambio pendiente y cargar los registros</target>
+        <source> Discard change and load synced version </source>
+        <target>Descartar cambio y cargar versión sincronizada</target>
       </trans-unit>
       <trans-unit id="vaultBackupPending" datatype="html">
         <source>Saved on this device. Waiting for backup.</source>
@@ -2207,8 +2207,8 @@
         <target>Cambiar nombre</target>
       </trans-unit>
       <trans-unit id="personalArchive" datatype="html">
-        <source>Archive</source>
-        <target>Archivar</target>
+        <source> Archive account </source>
+        <target>Archivar cuenta</target>
       </trans-unit>
       <trans-unit id="personalSaveName" datatype="html">
         <source>Save name</source>
@@ -2219,8 +2219,8 @@
         <target>Cancelar</target>
       </trans-unit>
       <trans-unit id="personalOpeningInvalid" datatype="html">
-        <source>Enter a valid opening amount for this currency.</source>
-        <target>Ingresa un importe inicial válido para esta moneda.</target>
+        <source>Enter a valid opening balance in this currency.</source>
+        <target>Escribe un saldo inicial válido en esta moneda.</target>
       </trans-unit>
       <trans-unit id="personalRenameLabel" datatype="html">
         <source>Rename <x id="account" equiv-text="name"/></source>
@@ -2232,7 +2232,7 @@
       </trans-unit>
       <trans-unit id="personalNameInvalid" datatype="html">
         <source>Enter an account name.</source>
-        <target>Ingresa un nombre para la cuenta.</target>
+        <target>Escribe un nombre para la cuenta.</target>
       </trans-unit>
       <trans-unit id="personalArchiveTitle" datatype="html">
         <source>Archive account?</source>
@@ -2251,12 +2251,12 @@
         <target>Archivar cuenta</target>
       </trans-unit>
       <trans-unit id="personalRetryChange" datatype="html">
-        <source>The ledger changed on another device. Review the ledger and try again. Your form entries are still here.</source>
-        <target>El registro cambió en otro dispositivo. Revisa los datos y vuelve a intentarlo. Conservamos lo que ingresaste.</target>
+        <source>Your data changed on another device. Review the changes and try again with the same form.</source>
+        <target>Tus datos cambiaron en otro dispositivo. Revisa los cambios y vuelve a intentarlo con el mismo formulario.</target>
       </trans-unit>
       <trans-unit id="personalPendingUpload" datatype="html">
-        <source>A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.</source>
-        <target>Un cambio anterior sigue sincronizándose. Vuelve a conectarte para terminar y luego inténtalo de nuevo. Conservamos lo que ingresaste.</target>
+        <source>An earlier change is still syncing. Reconnect and try again once it finishes, using the details already in the form.</source>
+        <target>Todavía estamos sincronizando un cambio anterior. Conéctate y vuelve a intentar con los datos que ya escribiste.</target>
       </trans-unit>
       <trans-unit id="personalLedgerBusy" datatype="html">
         <source>Another change is still saving. Try again in a moment.</source>
@@ -2316,7 +2316,7 @@
       </trans-unit>
       <trans-unit id="personalCategoryInvalid" datatype="html">
         <source>Enter a category of up to 80 characters.</source>
-        <target>Ingresa una categoría de hasta 80 caracteres.</target>
+        <target>Escribe una categoría de hasta 80 caracteres.</target>
       </trans-unit>
       <trans-unit id="personalInvalidSource" datatype="html">
         <source>Select an active source account.</source>
@@ -2328,11 +2328,11 @@
       </trans-unit>
       <trans-unit id="personalInvalidAmount" datatype="html">
         <source>Enter a positive amount for this currency.</source>
-        <target>Ingresa un importe positivo para esta moneda.</target>
+        <target>Escribe un monto mayor que cero en esta moneda.</target>
       </trans-unit>
       <trans-unit id="personalInvalidDate" datatype="html">
         <source>Enter a valid date.</source>
-        <target>Ingresa una fecha válida.</target>
+        <target>Escribe una fecha válida.</target>
       </trans-unit>
       <trans-unit id="personalEmptyValue" datatype="html">
         <source>None</source>
@@ -2399,8 +2399,8 @@
         <target>Editar</target>
       </trans-unit>
       <trans-unit id="personalVoid" datatype="html">
-        <source>Void</source>
-        <target>Anular</target>
+        <source> Void transaction </source>
+        <target>Anular movimiento</target>
       </trans-unit>
       <trans-unit id="personalNoMatchingMovements" datatype="html">
         <source>No movements match these filters.</source>
@@ -2411,8 +2411,8 @@
         <target>¿Anular movimiento?</target>
       </trans-unit>
       <trans-unit id="personalVoidDescription" datatype="html">
-        <source>The movement stays in the ledger. Its effect on balances, totals and budgets is reversed.</source>
-        <target>El movimiento queda en el registro. Su efecto en los saldos, totales y presupuestos se revierte.</target>
+        <source>You’ll still see the transaction in the list. It will no longer count toward balances, totals or budgets.</source>
+        <target>Seguirás viendo el movimiento en la lista. Ya no contará en tus saldos, totales ni presupuestos.</target>
       </trans-unit>
       <trans-unit id="personalConfirmFact" datatype="html">
         <source><x id="label" equiv-text="label"/>: <x id="value" equiv-text="value"/></source>
@@ -2447,8 +2447,8 @@
         <target>Vincular un dispositivo</target>
       </trans-unit>
       <trans-unit id="agentPairCodeHelp" datatype="html">
-        <source>Enter this eight-digit code when the runtime asks.</source>
-        <target>Ingresa este código de ocho dígitos cuando el entorno local te lo pida.</target>
+        <source> Enter this 8-digit code when the terminal asks for it. </source>
+        <target>Escribe este código de 8 dígitos cuando te lo pida la terminal.</target>
       </trans-unit>
       <trans-unit id="agentCopyPair" datatype="html">
         <source>Copy browser pairing command</source>
@@ -2479,8 +2479,8 @@
         <target>La bóveda está lista.</target>
       </trans-unit>
       <trans-unit id="onboardingConnectAgent" datatype="html">
-        <source>Connect my agent</source>
-        <target>Conectar mi agente</target>
+        <source>Link your agent</source>
+        <target>Vincular a tu agente</target>
       </trans-unit>
       <trans-unit id="agentUnlock" datatype="html">
         <source>Open your vault</source>
@@ -2503,12 +2503,12 @@
         <target>Agrega este ejemplo a un cliente que use stdio y el formato de configuración mcpServers.</target>
       </trans-unit>
       <trans-unit id="agentContinue" datatype="html">
-        <source> Continue to sign-in </source>
-        <target>Entrar con tu agente</target>
+        <source> Sign in to your account </source>
+        <target>Entrar a tu cuenta</target>
       </trans-unit>
       <trans-unit id="agentLoginHelp" datatype="html">
-        <source> Run this command in your terminal. Paste the approval link printed by the CLI, then enter the six-digit code from the terminal. </source>
-        <target>Ejecuta este comando en tu terminal. Pega el enlace de aprobación que muestra la CLI e ingresa el código de seis dígitos de la terminal.</target>
+        <source> Run the command in your terminal. Paste the approval link here and enter the 6-digit code from your terminal. </source>
+        <target>Ejecuta el comando en tu terminal. Pega aquí el enlace de aprobación y escribe el código de 6 dígitos que ves en la terminal.</target>
       </trans-unit>
       <trans-unit id="agentReviewLink" datatype="html">
         <source>Approval link</source>
@@ -2523,20 +2523,20 @@
         <target>Instrucciones de instalación</target>
       </trans-unit>
       <trans-unit id="agentInitHelp" datatype="html">
-        <source> Run this in the terminal. Set a vault PIN, save the recovery file somewhere safe, then type saved when prompted. This step advances when your vault is ready. </source>
-        <target>Ejecuta el comando en la terminal. Define un PIN para la bóveda, guarda el archivo de recuperación en un lugar seguro y escribe saved cuando se te pida. El paso avanza cuando tu bóveda está lista.</target>
+        <source> Run the command in your terminal. Choose a PIN, save your recovery key and type saved when asked. </source>
+        <target>Ejecuta el comando en la terminal. Elige un PIN, guarda tu clave de recuperación y escribe saved cuando te lo pidan.</target>
       </trans-unit>
       <trans-unit id="agentJoinHelp" datatype="html">
-        <source> Your account already has a vault. Run this command and set a local PIN. In a browser that can open your vault, choose Link a device, then Review request. Enter the eight-digit code from the terminal. </source>
-        <target>Tu cuenta ya tiene una bóveda. Ejecuta el comando y define un PIN local. En un navegador que pueda abrir tu bóveda, elige Vincular un dispositivo y luego Revisar solicitud. Ingresa el código de ocho dígitos de la terminal.</target>
+        <source> Run the command and choose a PIN. In a browser that can open your vault, choose “Link a device,” then “Review request.” Enter the 8-digit code from the terminal. </source>
+        <target>Ejecuta el comando y elige un PIN. En un navegador donde puedas abrir tu bóveda, elige «Vincular un dispositivo» y «Revisar solicitud». Escribe el código de 8 dígitos de la terminal.</target>
       </trans-unit>
       <trans-unit id="agentOpenVault" datatype="html">
         <source>Open your vault</source>
         <target>Abrir tu bóveda</target>
       </trans-unit>
       <trans-unit id="agentPairHelp" datatype="html">
-        <source> Request pairing here. Keep this page open while you approve the request in the runtime. </source>
-        <target>Solicita la vinculación aquí. Mantén esta página abierta mientras apruebas la solicitud en el entorno local.</target>
+        <source> Request to link this browser and leave this page open while you approve the request in your terminal. </source>
+        <target>Solicita la vinculación y deja esta página abierta mientras apruebas la solicitud en la terminal.</target>
       </trans-unit>
       <trans-unit id="agentFirstPull" datatype="html">
         <source> This browser is linked. Waiting for the first vault sync… </source>
@@ -2551,16 +2551,16 @@
         <target>Prueba decirle a tu agente «Configura mi presupuesto con mis cuentas».</target>
       </trans-unit>
       <trans-unit id="agentApprovalRule" datatype="html">
-        <source> Your agent shows the plan for sensitive changes, such as your initial accounts, transactions and budgets. You approve it in the terminal or MCP client before it applies. Daily operations need no approval. </source>
-        <target>Tu agente muestra el plan para cambios delicados, como tus cuentas, movimientos y presupuestos iniciales. Apruébalo en la terminal o en el cliente MCP antes de que se aplique. Las operaciones diarias se aplican sin aprobación.</target>
+        <source> Approve plans for changes like your initial accounts, transactions and budgets in the terminal or your MCP client. Your agent can handle day-to-day actions without approval. </source>
+        <target>Aprueba los planes para cambios como tus cuentas, movimientos y presupuestos iniciales en la terminal o el cliente MCP. Tu agente puede hacer cambios diarios sin pedirte aprobación.</target>
       </trans-unit>
       <trans-unit id="agentCheckError" datatype="html">
         <source>Couldn’t check setup. Check your connection and try again.</source>
         <target>No se pudo comprobar tu configuración. Revisa tu conexión e inténtalo de nuevo.</target>
       </trans-unit>
       <trans-unit id="agentCheckAgain" datatype="html">
-        <source>Check again</source>
-        <target>Comprobar de nuevo</target>
+        <source> Check progress </source>
+        <target>Revisar avance</target>
       </trans-unit>
       <trans-unit id="agentBackHome" datatype="html">
         <source>Back to Home</source>
@@ -2583,11 +2583,11 @@
         <target>Crea la bóveda desde tu agente</target>
       </trans-unit>
       <trans-unit id="agentJoin" datatype="html">
-        <source>Join your existing vault</source>
-        <target>Vincula el agente a tu bóveda</target>
+        <source>Link your agent to your vault</source>
+        <target>Vincula tu agente a tu bóveda</target>
       </trans-unit>
       <trans-unit id="agentPair" datatype="html">
-        <source>Pair this browser</source>
+        <source>Link this browser</source>
         <target>Vincula este navegador</target>
       </trans-unit>
       <trans-unit id="agentSync" datatype="html">
@@ -2599,20 +2599,20 @@
         <target>Tu agente y navegador están conectados</target>
       </trans-unit>
       <trans-unit id="agentSignInComplete" datatype="html">
-        <source>Agent signed in.</source>
-        <target>El agente inició sesión.</target>
+        <source>Your agent is signed in.</source>
+        <target>Tu agente ya entró a tu cuenta.</target>
       </trans-unit>
       <trans-unit id="agentVaultComplete" datatype="html">
-        <source>Agent linked to the vault.</source>
-        <target>El agente está vinculado a la bóveda.</target>
+        <source>Your agent is linked.</source>
+        <target>Tu agente ya está vinculado.</target>
       </trans-unit>
       <trans-unit id="agentPairComplete" datatype="html">
         <source>Browser linked. Syncing the vault.</source>
         <target>Navegador vinculado. Sincronizando la bóveda.</target>
       </trans-unit>
       <trans-unit id="agentSyncComplete" datatype="html">
-        <source>Browser linked and vault synced.</source>
-        <target>Navegador vinculado y bóveda sincronizada.</target>
+        <source>You linked the browser and synced your vault.</source>
+        <target>Ya vinculaste el navegador y sincronizaste tu bóveda.</target>
       </trans-unit>
       <trans-unit id="agentInvalidLink" datatype="html">
         <source>Paste the approval link from your terminal for this Nive site.</source>
@@ -2635,8 +2635,8 @@
         <target>Copiar el comando para crear una bóveda</target>
       </trans-unit>
       <trans-unit id="agentCopyJoin" datatype="html">
-        <source>Copy vault join command</source>
-        <target>Copiar el comando para vincular el agente</target>
+        <source>Copy command to link your agent</source>
+        <target>Copiar comando para vincular tu agente</target>
       </trans-unit>
       <trans-unit id="onboardingSetUpWeb" datatype="html">
         <source> Set up on the web </source>
@@ -2695,12 +2695,12 @@
         <target>Pendiente</target>
       </trans-unit>
       <trans-unit id="budgetGoalContributionSuspended" datatype="html">
-        <source> Contributions are suspended because the destination account is archived. Review this contribution again. </source>
-        <target>Las aportaciones están suspendidas porque la cuenta de destino está archivada. Vuelve a revisar esta aportación.</target>
+        <source> The destination account is archived. Review this contribution. </source>
+        <target>La cuenta de destino está archivada. Revisa esta aportación.</target>
       </trans-unit>
       <trans-unit id="budgetGoalContributionUnfunded" datatype="html">
-        <source> Scheduled contributions ended with <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> still unfunded. Review this contribution again. </source>
-        <target>Las aportaciones programadas terminaron y aún faltan <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> para alcanzar la meta. Vuelve a revisar esta aportación.</target>
+        <source> Your scheduled contributions ended <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}"/> short of your goal. Review the contribution. </source>
+        <target>Terminaron las aportaciones y aún te faltan <x id="INTERPOLATION" equiv-text="{{ row.unfundedMinor | ledgerMoney: row.currency }}" /> para la meta. Revisa la aportación.</target>
       </trans-unit>
       <trans-unit id="budgetGoalContributionReview" datatype="html">
         <source> The debt plan changed. Review this contribution again. </source>
@@ -2771,28 +2771,28 @@
         <target>Aprobar traslado</target>
       </trans-unit>
       <trans-unit id="budgetCarryoverDismiss" datatype="html">
-        <source>Dismiss</source>
-        <target>Descartar</target>
+        <source> Dismiss carryover </source>
+        <target>Descartar traslado</target>
       </trans-unit>
       <trans-unit id="budgetShowDismissed" datatype="html">
-        <source>Show dismissed proposals</source>
-        <target>Mostrar propuestas descartadas</target>
+        <source> Show dismissed carryovers </source>
+        <target>Mostrar traslados descartados</target>
       </trans-unit>
       <trans-unit id="budgetProposalError" datatype="html">
-        <source>Carryover proposals could not be calculated.</source>
-        <target>No se pudieron calcular las propuestas de traslado.</target>
+        <source>We couldn’t calculate the carryovers.</source>
+        <target>No pudimos calcular los traslados de saldo.</target>
       </trans-unit>
       <trans-unit id="budgetCategoryRequired" datatype="html">
         <source>Enter a budget category.</source>
-        <target>Ingresa una categoría para el presupuesto.</target>
+        <target>Escribe una categoría para el presupuesto.</target>
       </trans-unit>
       <trans-unit id="budgetPeriodConflict" datatype="html">
         <source>This account and category already use a <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/> budget. Select that period kind to continue.</source>
         <target>Esta cuenta y categoría ya tienen un presupuesto con el tipo de periodo <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/>. Selecciónalo para continuar.</target>
       </trans-unit>
       <trans-unit id="budgetAmountInvalid" datatype="html">
-        <source>Enter a positive planned amount for this currency.</source>
-        <target>Ingresa un monto planeado mayor que cero para esta moneda.</target>
+        <source>Enter a budget amount above zero in this currency.</source>
+        <target>Escribe un monto mayor que cero en esta moneda.</target>
       </trans-unit>
       <trans-unit id="budgetSaved" datatype="html">
         <source>Budget saved.</source>
@@ -2887,8 +2887,8 @@
         <target>Todos los movimientos</target>
       </trans-unit>
       <trans-unit id="todaySummaryError" datatype="html">
-        <source>Couldn’t load today’s summary.</source>
-        <target>No se pudo cargar el resumen de hoy.</target>
+        <source>We couldn’t load your summary for today.</source>
+        <target>No pudimos cargar tu resumen de hoy.</target>
       </trans-unit>
       <trans-unit id="shoppingListLimit" datatype="html">
         <source>The vault can hold up to <x id="limit" equiv-text="maxShoppingLists"/> shopping lists, including archived lists.</source>
@@ -2924,7 +2924,7 @@
       </trans-unit>
       <trans-unit id="shoppingUnpriced" datatype="html">
         <source> <x id="ICU" equiv-text="{unpricedCount, plural, =1 {1 item has no estimate} other {{{ unpricedCount }} items have no estimate}}" xid="385511271601676910"/> </source>
-        <target><x id="ICU" equiv-text="{unpricedCount, plural, =1 {1 item has no estimate} other {{{ unpricedCount }} items have no estimate}}" xid="385511271601676910"/></target>
+        <target><x id="ICU" equiv-text="{unpricedCount, plural, =1 {1 artículo sin precio estimado} other {{{ unpricedCount }} artículos sin precio estimado}}" xid="385511271601676910"/></target>
       </trans-unit>
       <trans-unit id="2821029899139755490" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {1 item has no estimate} other {<x id="INTERPOLATION"/> items have no estimate}}</source>
@@ -2932,7 +2932,7 @@
       </trans-unit>
       <trans-unit id="shoppingEstimated" datatype="html">
         <source>Estimated <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></source>
-        <target>Estimado <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></target>
+        <target>Estimación: <x id="INTERPOLATION" equiv-text="{{ list.estimateMinor | ledgerMoney: list.currency }}"/></target>
       </trans-unit>
       <trans-unit id="shoppingOverBudget" datatype="html">
         <source> Over budget by <x id="INTERPOLATION" equiv-text="{{ budget.availableMinor.slice(1) | ledgerMoney: list.currency }}"/> </source>
@@ -2943,12 +2943,12 @@
         <target><x id="INTERPOLATION" equiv-text="{{ budget.availableMinor | ledgerMoney: list.currency }}"/> disponibles en este presupuesto</target>
       </trans-unit>
       <trans-unit id="shoppingOver" datatype="html">
-        <source>Estimate over by <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/></source>
-        <target>La estimación queda <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/> por encima del saldo disponible</target>
+        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/> over what’s available. </source>
+        <target>Calculas gastar <x id="INTERPOLATION" equiv-text="{{ difference | ledgerMoney: list.currency }}"/> más de lo disponible.</target>
       </trans-unit>
       <trans-unit id="shoppingUnder" datatype="html">
-        <source> Estimate under by <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/> </source>
-        <target>La estimación queda <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/> por debajo del saldo disponible</target>
+        <source> Your estimate is <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/> under what’s available. </source>
+        <target>Calculas gastar <x id="INTERPOLATION" equiv-text="{{ difference.slice(1) | ledgerMoney: list.currency }}"/> menos de lo disponible.</target>
       </trans-unit>
       <trans-unit id="shoppingNoBudget" datatype="html">
         <source>No budget for this period</source>
@@ -2959,8 +2959,8 @@
         <target>Artículos pendientes</target>
       </trans-unit>
       <trans-unit id="shoppingRemove" datatype="html">
-        <source>Remove</source>
-        <target>Quitar</target>
+        <source>Remove item</source>
+        <target>Quitar artículo</target>
       </trans-unit>
       <trans-unit id="shoppingNoPending" datatype="html">
         <source>No pending items.</source>
@@ -3031,8 +3031,8 @@
         <target>Se actualizó la lista de compras.</target>
       </trans-unit>
       <trans-unit id="shoppingPurchaseInvalid" datatype="html">
-        <source>Select pending items and enter a valid purchase date.</source>
-        <target>Selecciona los artículos pendientes e ingresa una fecha de compra válida.</target>
+        <source>Select the items you bought and enter a valid purchase date.</source>
+        <target>Elige los artículos que compraste y escribe una fecha de compra válida.</target>
       </trans-unit>
       <trans-unit id="shoppingPurchaseSaved" datatype="html">
         <source>Purchase recorded.</source>
@@ -3040,7 +3040,7 @@
       </trans-unit>
       <trans-unit id="shoppingAmountInvalid" datatype="html">
         <source>Enter a positive amount for this currency.</source>
-        <target>Ingresa un monto positivo en esta moneda.</target>
+        <target>Escribe un monto mayor que cero en esta moneda.</target>
       </trans-unit>
       <trans-unit id="householdTitle" datatype="html">
         <source>Household</source>
@@ -3055,8 +3055,8 @@
         <target>Conéctate a internet para abrir la bóveda de tu hogar.</target>
       </trans-unit>
       <trans-unit id="householdConflict" datatype="html">
-        <source>The household ledger changed</source>
-        <target>El registro del hogar cambió</target>
+        <source> Your household transactions changed </source>
+        <target>Los movimientos de tu hogar cambiaron</target>
       </trans-unit>
       <trans-unit id="householdConflictHelp" datatype="html">
         <source>Load the synced version before editing again.</source>
@@ -3075,40 +3075,40 @@
         <target>Reintentar respaldo</target>
       </trans-unit>
       <trans-unit id="householdProfile" datatype="html">
-        <source>Set up the household ledger</source>
-        <target>Configura el registro del hogar</target>
+        <source>Set up your household</source>
+        <target>Configura tu hogar</target>
       </trans-unit>
       <trans-unit id="householdName" datatype="html">
-        <source>Your display name</source>
-        <target>Tu nombre para mostrar</target>
+        <source>Display name</source>
+        <target>Nombre visible</target>
       </trans-unit>
       <trans-unit id="householdCurrency" datatype="html">
         <source>Household currency</source>
         <target>Moneda del hogar</target>
       </trans-unit>
       <trans-unit id="householdCurrencyHelp" datatype="html">
-        <source>All household entries will use this currency.</source>
-        <target>Todos los registros del hogar usarán esta moneda.</target>
+        <source>Your household expenses and contributions use this currency.</source>
+        <target>Los gastos y las aportaciones de tu hogar usarán esta moneda.</target>
       </trans-unit>
       <trans-unit id="householdChooseCurrency" datatype="html">
         <source>Choose a currency</source>
         <target>Elige una moneda</target>
       </trans-unit>
       <trans-unit id="householdProfileError" datatype="html">
-        <source>Couldn’t save the ledger. Check the name and currency and try again.</source>
-        <target>No se pudo guardar el registro. Revisa el nombre y la moneda e inténtalo de nuevo.</target>
+        <source> We couldn’t save your household details. Check the name and currency. </source>
+        <target>No pudimos guardar los datos de tu hogar. Revisa el nombre y la moneda.</target>
       </trans-unit>
       <trans-unit id="householdStartLedger" datatype="html">
-        <source> Start household ledger </source>
-        <target>Iniciar el registro del hogar</target>
+        <source> Save household details </source>
+        <target>Guardar datos del hogar</target>
       </trans-unit>
       <trans-unit id="householdUnreadable" datatype="html">
-        <source>The household ledger couldn’t be read.</source>
-        <target>No se pudo leer el registro del hogar.</target>
+        <source>We couldn’t read the household transactions.</source>
+        <target>No pudimos leer los movimientos del hogar.</target>
       </trans-unit>
       <trans-unit id="householdSeparate" datatype="html">
-        <source> Record shared expenses and contributions in a separate vault with its own keys. Your personal finances stay in your personal vault. </source>
-        <target>Registra gastos y aportaciones compartidas en una bóveda separada con sus propias llaves. Tus finanzas personales permanecen en tu bóveda personal.</target>
+        <source> Save shared expenses and contributions in the household vault. Your personal finances stay in your own vault. </source>
+        <target>Guarda gastos y aportaciones en la bóveda del hogar. Tus finanzas personales se quedan en tu bóveda.</target>
       </trans-unit>
       <trans-unit id="householdCreate" datatype="html">
         <source> Create household vault </source>
@@ -3187,8 +3187,8 @@
         <target>Monto</target>
       </trans-unit>
       <trans-unit id="householdSaveEntry" datatype="html">
-        <source>Save entry</source>
-        <target>Guardar registro</target>
+        <source>Save transaction</source>
+        <target>Guardar movimiento</target>
       </trans-unit>
       <trans-unit id="householdExpense" datatype="html">
         <source>Expense</source>
@@ -3199,12 +3199,12 @@
         <target>Aportación</target>
       </trans-unit>
       <trans-unit id="householdVoidHelp" datatype="html">
-        <source>Void this entry? It will stay in the list and be removed from totals.</source>
-        <target>¿Anular este registro? Seguirá en la lista y se excluirá de los totales.</target>
+        <source> Void this transaction? It stays in the list and comes out of your totals. </source>
+        <target>¿Anular este movimiento? Seguirás viéndolo en la lista, pero ya no contará en los totales.</target>
       </trans-unit>
       <trans-unit id="householdConfirmVoid" datatype="html">
-        <source> Confirm void </source>
-        <target>Confirmar anulación</target>
+        <source> Void transaction </source>
+        <target>Anular movimiento</target>
       </trans-unit>
       <trans-unit id="householdVoided" datatype="html">
         <source>Voided</source>
@@ -3215,12 +3215,12 @@
         <target>Editar</target>
       </trans-unit>
       <trans-unit id="householdVoid" datatype="html">
-        <source> Void </source>
-        <target>Anular</target>
+        <source> Void transaction </source>
+        <target>Anular movimiento</target>
       </trans-unit>
       <trans-unit id="householdEmpty" datatype="html">
-        <source>No household entries yet.</source>
-        <target>Todavía no hay registros del hogar.</target>
+        <source>There are no household transactions yet.</source>
+        <target>Todavía no hay movimientos del hogar.</target>
       </trans-unit>
       <trans-unit id="householdPayer" datatype="html">
         <source>Paid by</source>
@@ -3239,8 +3239,8 @@
         <target>Nota (opcional)</target>
       </trans-unit>
       <trans-unit id="householdSaved" datatype="html">
-        <source>Household ledger updated.</source>
-        <target>Se actualizó el registro del hogar.</target>
+        <source>Your household change was saved.</source>
+        <target>Se guardó el cambio en tu hogar.</target>
       </trans-unit>
       <trans-unit id="householdSaveError" datatype="html">
         <source>Couldn’t save the change. Check the details and try again.</source>
@@ -3339,8 +3339,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdAwaitingApproval" datatype="html">
-        <source>Waiting for an administrator to approve your device</source>
-        <target>Esperando que un administrador apruebe tu dispositivo</target>
+        <source> Waiting for device approval </source>
+        <target>Esperando aprobación del dispositivo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">31,32</context>
@@ -3371,8 +3371,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdJoinDisclosure" datatype="html">
-        <source> When an administrator approves your device, you’ll be able to see all household history, including entries from before you joined. Personal vaults stay private. </source>
-        <target>Cuando un administrador apruebe tu dispositivo, podrás ver todo el historial del hogar, incluidos los registros anteriores a tu ingreso. Las bóvedas personales siguen siendo privadas.</target>
+        <source> Once your device is approved, you can see the household’s full transaction history. Personal vaults stay private. </source>
+        <target>Cuando aprueben tu dispositivo, podrás ver todos los movimientos del hogar, incluso los anteriores a tu llegada. Las bóvedas personales siguen siendo privadas.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">43,45</context>
@@ -3427,8 +3427,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdContinuePasskey" datatype="html">
-        <source>Continue with passkey</source>
-        <target>Continuar con la llave de acceso</target>
+        <source> Use your passkey </source>
+        <target>Usar llave de acceso</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/join/household-join.html</context>
           <context context-type="linenumber">70,72</context>
@@ -3503,8 +3503,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdRotationPending" datatype="html">
-        <source>Household writes are paused until key rotation finishes.</source>
-        <target>Los cambios del hogar están en pausa hasta que termine la rotación de la clave.</target>
+        <source>You can save household changes once the key change finishes.</source>
+        <target>Podrás guardar cambios en tu hogar cuando termine el cambio de clave.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">39,41</context>
@@ -3519,8 +3519,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdFreshRecovery" datatype="html">
-        <source>Save your household recovery file</source>
-        <target>Guarda tu archivo de recuperación del hogar</target>
+        <source> Save your household recovery key </source>
+        <target>Guarda tu clave de recuperación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">47,48</context>
@@ -3663,8 +3663,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdApprovalInstruction" datatype="html">
-        <source>Enter the code shown on the invited device. Approval grants access to the full household history.</source>
-        <target>Ingresa el código que aparece en el dispositivo invitado. La aprobación da acceso a todo el historial del hogar.</target>
+        <source> Enter the code from the invited device. Approving it gives access to the household’s full transaction history. </source>
+        <target>Escribe el código del dispositivo invitado. Al aprobarlo, le das acceso a todos los movimientos del hogar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">126,127</context>
@@ -3727,16 +3727,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteCopyError" datatype="html">
-        <source>Select and copy the invitation link manually.</source>
-        <target>Selecciona y copia el enlace de invitación manualmente.</target>
+        <source>We couldn’t copy the link. Select it and copy it.</source>
+        <target>No pudimos copiar el enlace. Selecciónalo y cópialo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
           <context context-type="linenumber">110</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdMemberApproved" datatype="html">
-        <source>Membership approved. The invited device can finish joining.</source>
-        <target>Se aprobó el ingreso al hogar. El dispositivo invitado ya puede finalizar la vinculación.</target>
+        <source>You approved the device. Ask the invitee to finish linking it.</source>
+        <target>Aprobaste el dispositivo. Pídele a la persona invitada que termine de vincularlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/household/members/household-members.ts</context>
           <context context-type="linenumber">194</context>
@@ -3819,12 +3819,12 @@
         <target>En pausa</target>
       </trans-unit>
       <trans-unit id="householdPauseRecurring" datatype="html">
-        <source>Pause</source>
-        <target>Pausar</target>
+        <source>Pause recurring expense</source>
+        <target>Pausar gasto recurrente</target>
       </trans-unit>
       <trans-unit id="householdResumeRecurring" datatype="html">
-        <source>Resume</source>
-        <target>Reanudar</target>
+        <source>Resume recurring expense</source>
+        <target>Reanudar gasto recurrente</target>
       </trans-unit>
       <trans-unit id="householdNoRecurring" datatype="html">
         <source>No recurring expenses yet.</source>
@@ -3835,8 +3835,8 @@
         <target>Pendientes este mes</target>
       </trans-unit>
       <trans-unit id="householdReviewRecurring" datatype="html">
-        <source> Review and record </source>
-        <target> Revisar y registrar </target>
+        <source> Review expense </source>
+        <target> Revisar gasto </target>
       </trans-unit>
       <trans-unit id="householdNoRecurringDue" datatype="html">
         <source>No recurring expenses due this month.</source>
@@ -3851,8 +3851,8 @@
         <target> Registrar gasto </target>
       </trans-unit>
       <trans-unit id="householdSharedCurrencyMismatch" datatype="html">
-        <source>This expense uses a different currency from your household ledger.</source>
-        <target>La moneda de este gasto es distinta a la del registro del hogar.</target>
+        <source>This expense uses a different currency. Choose an expense in your household’s currency.</source>
+        <target>Este gasto usa otra moneda. Elige un gasto en la moneda de tu hogar.</target>
       </trans-unit>
       <trans-unit id="householdSharedExpense" datatype="html">
         <source>Shared expense</source>
@@ -3955,8 +3955,8 @@
         <target>Verifiqué los datos de origen de esta fila.</target>
       </trans-unit>
       <trans-unit id="importConfirmSettlement" datatype="html">
-        <source>Confirm settlement and add movement</source>
-        <target>Confirmar el pago y agregar el movimiento</target>
+        <source>Confirm payment and add transaction</source>
+        <target>Confirmar pago y agregar movimiento</target>
       </trans-unit>
       <trans-unit id="importAccountInvalid" datatype="html">
         <source> Check the account details and choose an available action for each row. </source>
@@ -3967,20 +3967,20 @@
         <target>Revisa las decisiones de todo el lote. Usa un grupo por cuenta del estado de cuenta y un vínculo por movimiento o lado de la transferencia.</target>
       </trans-unit>
       <trans-unit id="importTransferSide" datatype="html">
-        <source>Statement direction</source>
-        <target>Dirección en el estado de cuenta</target>
+        <source>Debit or credit</source>
+        <target>Cargo o abono</target>
       </trans-unit>
       <trans-unit id="importSelectTransferSide" datatype="html">
-        <source>Select a direction</source>
-        <target>Selecciona una dirección</target>
+        <source>Choose debit or credit</source>
+        <target>Elige cargo o abono</target>
       </trans-unit>
       <trans-unit id="importTransferDebit" datatype="html">
         <source>Money left this account (debit)</source>
-        <target>Salió dinero de esta cuenta (cargo)</target>
+        <target>Cargo: salió dinero de esta cuenta</target>
       </trans-unit>
       <trans-unit id="importTransferCredit" datatype="html">
         <source>Money entered this account (credit)</source>
-        <target>Entró dinero a esta cuenta (abono)</target>
+        <target>Abono: entró dinero a esta cuenta</target>
       </trans-unit>
       <trans-unit id="importTransferCounterparty" datatype="html">
         <source>Other account</source>
@@ -4076,39 +4076,39 @@
       </trans-unit>
       <trans-unit id="personalInstallmentAmount" datatype="html">
         <source>Amount per installment</source>
-        <target>Importe de cada mensualidad</target>
+        <target>Monto de cada mensualidad</target>
       </trans-unit>
       <trans-unit id="personalFirstDueMonth" datatype="html">
         <source>First due month (YYYY-MM)</source>
         <target>Mes del primer pago (AAAA-MM)</target>
       </trans-unit>
       <trans-unit id="personalInstallmentScheduleInvalid" datatype="html">
-        <source>Check the installment amount and number of months against the purchase total.</source>
-        <target>Verifica el importe de la mensualidad y el número de meses con el total de la compra.</target>
+        <source>Enter a monthly amount and number of months that match the purchase total.</source>
+        <target>Escribe un monto de mensualidad y un número de meses que coincidan con el total de la compra.</target>
       </trans-unit>
       <trans-unit id="personalAnnualRateInvalid" datatype="html">
         <source>Enter a nonnegative percentage with up to two decimal places.</source>
-        <target>Ingresa un porcentaje mayor o igual a cero con hasta dos decimales.</target>
+        <target>Escribe cero o un porcentaje positivo con hasta dos decimales.</target>
       </trans-unit>
       <trans-unit id="personalMonthDayInvalid" datatype="html">
         <source>Enter a day from 1 to 31.</source>
-        <target>Ingresa un día del 1 al 31.</target>
+        <target>Escribe un día del 1 al 31.</target>
       </trans-unit>
       <trans-unit id="personalLoanTermInvalid" datatype="html">
         <source>Enter a whole number of months greater than zero.</source>
-        <target>Ingresa un número entero de meses mayor que cero.</target>
+        <target>Escribe un número entero de meses mayor que cero.</target>
       </trans-unit>
       <trans-unit id="personalInstallmentMonthsInvalid" datatype="html">
-        <source>Enter at least two whole months.</source>
-        <target>Ingresa al menos dos meses completos.</target>
+        <source>Enter a whole number of months, starting at two.</source>
+        <target>Escribe un número entero de meses, a partir de dos.</target>
       </trans-unit>
       <trans-unit id="personalFirstDueMonthInvalid" datatype="html">
         <source>Enter a valid month in YYYY-MM format.</source>
-        <target>Ingresa un mes válido con el formato AAAA-MM.</target>
+        <target>Escribe un mes válido en formato AAAA-MM.</target>
       </trans-unit>
       <trans-unit id="personalPositiveDebtAmount" datatype="html">
         <source>Enter a positive amount for this currency.</source>
-        <target>Ingresa un importe positivo para esta moneda.</target>
+        <target>Escribe un monto mayor que cero en esta moneda.</target>
       </trans-unit>
       <trans-unit id="personalRecordedOwed" datatype="html">
         <source>· Amount owed <x id="INTERPOLATION" equiv-text="{{ owed | ledgerMoney: account.currency }}"/></source>
@@ -4123,8 +4123,8 @@
         <target> Guardar tipo de cuenta </target>
       </trans-unit>
       <trans-unit id="personalDebtOpeningHelp" datatype="html">
-        <source>Enter a negative opening amount for debt you already owe.</source>
-        <target>Ingresa un importe inicial negativo para la deuda que ya tienes.</target>
+        <source>Enter the debt balance as a negative amount.</source>
+        <target>Escribe el saldo de la deuda como un monto negativo.</target>
       </trans-unit>
       <trans-unit id="personalProfileEditLabel" datatype="html">
         <source>Edit account type for <x id="account" equiv-text="name"/></source>
@@ -4159,24 +4159,24 @@
         <target>Compra de <x id="total" equiv-text="total"/> · <x id="months" equiv-text="entry.months"/> meses · <x id="amount" equiv-text="installment"/> por mensualidad · Primer pago en <x id="date" equiv-text="month"/></target>
       </trans-unit>
       <trans-unit id="personalProfileReviewTitle" datatype="html">
-        <source>Save account type and terms?</source>
-        <target>¿Guardar el tipo de cuenta y sus condiciones?</target>
+        <source>Save these account details?</source>
+        <target>¿Guardar los datos de la cuenta?</target>
       </trans-unit>
       <trans-unit id="personalProfileAddTitle" datatype="html">
         <source>Add this account?</source>
         <target>¿Agregar esta cuenta?</target>
       </trans-unit>
       <trans-unit id="personalProfileReviewHelp" datatype="html">
-        <source>The recorded balance stays the same.</source>
-        <target>El saldo registrado se conserva.</target>
+        <source>Your balance stays the same.</source>
+        <target>Tu saldo se mantiene.</target>
       </trans-unit>
       <trans-unit id="personalLedgerUpgradeRequired" datatype="html">
-        <source>This Personal ledger version requires an update. Update the Nive web app and runtime together.</source>
-        <target>Esta versión del registro personal requiere una actualización. Actualiza la aplicación web de Nive y el entorno de ejecución al mismo tiempo.</target>
+        <source>Update Nive on the web and on your device to open your accounts.</source>
+        <target>Actualiza Nive en la web y en tu equipo para abrir tus cuentas.</target>
       </trans-unit>
       <trans-unit id="personalMinimumPaymentInvalid" datatype="html">
         <source>Enter zero or a positive amount for this currency.</source>
-        <target>Ingresa cero o un importe positivo para esta moneda.</target>
+        <target>Escribe cero o un monto positivo en esta moneda.</target>
       </trans-unit>
       <trans-unit id="personalLatestValuation" datatype="html">
         <source> Latest value <x id="INTERPOLATION" equiv-text="{{ value.valueMinor | ledgerMoney: code }}" /> on <x id="INTERPOLATION_1" equiv-text="{{ value.date | ledgerDate }}" /> </source>
@@ -4187,12 +4187,12 @@
         <target>Rendimiento de <x id="INTERPOLATION" equiv-text="{{ result.returnMinor | ledgerMoney: code }}" /> del <x id="INTERPOLATION_1" equiv-text="{{ result.fromDate | ledgerDate }}" /> al <x id="INTERPOLATION_2" equiv-text="{{ result.throughDate | ledgerDate }}" /></target>
       </trans-unit>
       <trans-unit id="personalValuationBaseline" datatype="html">
-        <source>This account value establishes the return baseline.</source>
-        <target>Este valor de la cuenta sirve como punto de partida para calcular el rendimiento.</target>
+        <source>We’ll use this value to calculate your return.</source>
+        <target>Usaremos este valor para calcular el rendimiento.</target>
       </trans-unit>
       <trans-unit id="personalNoValuations" datatype="html">
-        <source>No account values recorded for this view.</source>
-        <target>No hay valores de la cuenta registrados para este período.</target>
+        <source>You have no saved account values for this period.</source>
+        <target>No tienes valores guardados para este periodo.</target>
       </trans-unit>
       <trans-unit id="personalGoalProgress" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ item.progressMinor | ledgerMoney: code }}" /> of <x id="INTERPOLATION_1" equiv-text="{{ item.targetMinor | ledgerMoney: code }}" /> · Due <x id="INTERPOLATION_2" equiv-text="{{ item.targetDate | ledgerDate }}" /> </source>
@@ -4208,11 +4208,11 @@
       </trans-unit>
       <trans-unit id="personalValuationDate" datatype="html">
         <source>Valuation date</source>
-        <target>Fecha de valoración</target>
+        <target>Fecha de valuación</target>
       </trans-unit>
       <trans-unit id="personalValuationDateHelp" datatype="html">
-        <source>Value at the end of this date.</source>
-        <target>Valor al cierre de esta fecha.</target>
+        <source>Use the account value at the end of that day.</source>
+        <target>Usa el valor al cierre de ese día.</target>
       </trans-unit>
       <trans-unit id="personalValuationReviewAction" datatype="html">
         <source> Review account value </source>
@@ -4227,16 +4227,16 @@
         <target>Nombre de la meta</target>
       </trans-unit>
       <trans-unit id="personalGoalTargetAmount" datatype="html">
-        <source>Target amount</source>
-        <target>Monto objetivo</target>
+        <source>Goal amount</source>
+        <target>Monto de la meta</target>
       </trans-unit>
       <trans-unit id="personalGoalStartDate" datatype="html">
         <source>Start date</source>
         <target>Fecha de inicio</target>
       </trans-unit>
       <trans-unit id="personalGoalTargetDate" datatype="html">
-        <source>Target date</source>
-        <target>Fecha objetivo</target>
+        <source>Goal date</source>
+        <target>Fecha de la meta</target>
       </trans-unit>
       <trans-unit id="personalGoalReviewAction" datatype="html">
         <source>Review goal</source>
@@ -4252,15 +4252,15 @@
       </trans-unit>
       <trans-unit id="personalValuationAmountError" datatype="html">
         <source>Enter a valid account value for this currency.</source>
-        <target>Ingresa un valor de la cuenta válido para esta moneda.</target>
+        <target>Escribe un valor válido para la cuenta en esta moneda.</target>
       </trans-unit>
       <trans-unit id="personalGoalNameError" datatype="html">
         <source>Enter a goal name of up to 80 characters.</source>
-        <target>Ingresa un nombre de hasta 80 caracteres para la meta.</target>
+        <target>Escribe un nombre de hasta 80 caracteres para la meta.</target>
       </trans-unit>
       <trans-unit id="personalGoalDateOrder" datatype="html">
-        <source>Choose a target date on or after the start date.</source>
-        <target>Elige una fecha objetivo igual o posterior a la fecha de inicio.</target>
+        <source>Choose a goal date on or after the start date.</source>
+        <target>Elige una fecha para tu meta a partir de la fecha de inicio.</target>
       </trans-unit>
       <trans-unit id="personalValuationReview" datatype="html">
         <source><x id="account" equiv-text="account.name" /> · <x id="date" equiv-text="date(valuation.date)" /> · <x id="value" equiv-text="money(valuation.valueMinor)" /></source>
@@ -4348,7 +4348,7 @@
       </trans-unit>
       <trans-unit id="todayNetRecordedBalance" datatype="html">
         <source>Net recorded balance</source>
-        <target>Saldo neto registrado</target>
+        <target>Saldo neto</target>
       </trans-unit>
       <trans-unit id="todayBalanceDate" datatype="html">
         <source>As of <x id="INTERPOLATION" equiv-text="{{ today() | ledgerDate }}"/></source>
@@ -4379,8 +4379,8 @@
         <target>Este PIN no abrió la bóveda. Revísalo y vuelve a intentarlo.</target>
       </trans-unit>
       <trans-unit id="vaultPairingResumePin" datatype="html">
-        <source>We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.</source>
-        <target>No pudimos verificar la clave local del intento anterior. Para continuar, ingresa el PIN que usaste en ese intento.</target>
+        <source>We couldn’t verify the key on this device. Enter the PIN from your previous attempt.</source>
+        <target>No pudimos verificar la clave local. Escribe el PIN que usaste en el intento anterior.</target>
       </trans-unit>
       <trans-unit id="vaultOpenFailed" datatype="html">
         <source>Couldn’t open the vault. Try again.</source>
@@ -4427,8 +4427,8 @@
         <target>Editar presupuesto</target>
       </trans-unit>
       <trans-unit id="guidedResume" datatype="html">
-        <source>Continue your setup</source>
-        <target>Continúa tu configuración</target>
+        <source>Resume setup</source>
+        <target>Retomar configuración</target>
       </trans-unit>
       <trans-unit id="guidedAccountName" datatype="html">
         <source>Main account</source>
@@ -4487,20 +4487,20 @@
         <target>Ponle fecha a tu meta</target>
       </trans-unit>
       <trans-unit id="guidedMethodWeb" datatype="html">
-        <source>On the web</source>
-        <target>En la web</target>
+        <source>Set up on the web</source>
+        <target>Configurar en la web</target>
       </trans-unit>
       <trans-unit id="guidedMethodWebHint" datatype="html">
         <source>Set up here</source>
         <target>Configúralo aquí</target>
       </trans-unit>
       <trans-unit id="guidedMethodAgent" datatype="html">
-        <source>With my agent</source>
-        <target>Con mi agente</target>
+        <source>Use my agent</source>
+        <target>Usar mi agente</target>
       </trans-unit>
       <trans-unit id="guidedMethodAgentHint" datatype="html">
-        <source>Review its proposal</source>
-        <target>Revisa su propuesta</target>
+        <source>Approve the plan</source>
+        <target>Aprueba el plan</target>
       </trans-unit>
       <trans-unit id="guidedMethodImport" datatype="html">
         <source>Import a file</source>
@@ -4559,8 +4559,8 @@
         <target>Intentar de nuevo</target>
       </trans-unit>
       <trans-unit id="guidedPendingSetup" datatype="html">
-        <source> Vault setup is in progress </source>
-        <target>La configuración de tu bóveda está en curso</target>
+        <source> Setting up your vault </source>
+        <target>Tu bóveda se está configurando</target>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
         <source>Step <x id="INTERPOLATION" equiv-text="{{ current }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ totalSteps() }}"/></source>
@@ -4571,8 +4571,8 @@
         <target>Preparando tu configuración…</target>
       </trans-unit>
       <trans-unit id="guidedAchievement" datatype="html">
-        <source> Your budget is ready! </source>
-        <target>¡Tu presupuesto está listo!</target>
+        <source> Your budget is ready </source>
+        <target>Tu presupuesto está listo</target>
       </trans-unit>
       <trans-unit id="guidedFinish" datatype="html">
         <source>Go to Home</source>
@@ -4627,8 +4627,8 @@
         <target><x id="account" equiv-text="name"/> (MXN) · Fecha meta <x id="date" equiv-text="date"/>.</target>
       </trans-unit>
       <trans-unit id="guidedSavingsAchievement" datatype="html">
-        <source> Your savings goal is ready! </source>
-        <target>¡Tu meta de ahorro está lista!</target>
+        <source> Your savings goal is ready </source>
+        <target>Tu meta de ahorro está lista</target>
       </trans-unit>
       <trans-unit id="guidedSavingsTargetLabel" datatype="html">
         <source>Savings target (MXN)</source>
@@ -4647,12 +4647,12 @@
         <target>Importa movimientos</target>
       </trans-unit>
       <trans-unit id="guidedImportSkip" datatype="html">
-        <source> Do it later </source>
-        <target>Lo hago después</target>
+        <source> Skip import for now </source>
+        <target>Omitir importación por ahora</target>
       </trans-unit>
       <trans-unit id="guidedImportedCount" datatype="html">
         <source> <x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/> </source>
-        <target><x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/></target>
+        <target><x id="ICU" equiv-text="{count, plural, =1 {1 movimiento importado} other {{{ count }} movimientos importados}}" xid="591765817817055499"/></target>
       </trans-unit>
       <trans-unit id="1203736690841977044" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {1 movement imported} other {<x id="INTERPOLATION"/> movements imported}}</source>
@@ -4671,7 +4671,7 @@
         <target>Configurar en la web</target>
       </trans-unit>
       <trans-unit id="guidedAgentWaiting" datatype="html">
-        <source> Waiting for your agent’s plan </source>
+        <source> Wait for your agent’s plan </source>
         <target>Espera el plan de tu agente</target>
       </trans-unit>
       <trans-unit id="guidedAgentApprove" datatype="html">
@@ -4687,12 +4687,12 @@
         <target>Si rechazaste el plan, pide a tu agente que lo prepare de nuevo.</target>
       </trans-unit>
       <trans-unit id="guidedAgentConfirmAmount" datatype="html">
-        <source>Confirm your savings target to restore your prompt.</source>
-        <target>Confirma tu meta de ahorro para recuperar la indicación.</target>
+        <source> Confirm your savings amount to see the text for your agent again. </source>
+        <target>Confirma el monto para volver a ver el texto para tu agente.</target>
       </trans-unit>
       <trans-unit id="guidedAgentCopyPrompt" datatype="html">
-        <source>Copy goal prompt</source>
-        <target>Copiar indicación para la meta</target>
+        <source>Copy text for your agent</source>
+        <target>Copiar texto para tu agente</target>
       </trans-unit>
       <trans-unit id="guidedDebtTitle" datatype="html">
         <source>What type of debt do you have?</source>
@@ -4711,16 +4711,16 @@
         <target>Saldo pendiente (MXN)</target>
       </trans-unit>
       <trans-unit id="guidedDebtBalanceInvalid" datatype="html">
-        <source>Enter a valid balance greater than zero.</source>
-        <target>Ingresa un saldo válido mayor que cero.</target>
+        <source>Enter your outstanding balance. It must be above zero.</source>
+        <target>Escribe el saldo pendiente. Debe ser mayor que cero.</target>
       </trans-unit>
       <trans-unit id="guidedDebtSaveFailed" datatype="html">
         <source>Couldn’t save your debt account. Try again.</source>
         <target>No pudimos guardar tu cuenta de deuda. Intenta de nuevo.</target>
       </trans-unit>
       <trans-unit id="guidedDebtAchievement" datatype="html">
-        <source> Your debt is saved! </source>
-        <target>¡Tu deuda está guardada!</target>
+        <source> You saved your debt </source>
+        <target>Guardaste tu deuda</target>
       </trans-unit>
       <trans-unit id="guidedDebtPlanAction" datatype="html">
         <source> Build your payment plan </source>
@@ -4739,8 +4739,8 @@
         <target><x id="INTERPOLATION" equiv-text="{{ payment.paidMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ payment.plannedMinor | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> pagados este mes</target>
       </trans-unit>
       <trans-unit id="guidedAgentConfirmDebt" datatype="html">
-        <source> Re-enter the balance and terms to restore your debt prompt. </source>
-        <target>Vuelve a ingresar el saldo y los datos de tu deuda para recuperar la indicación.</target>
+        <source> Enter the debt balance and details again to see the text for your agent. </source>
+        <target>Vuelve a escribir el saldo y los datos de la deuda para ver el texto para tu agente.</target>
       </trans-unit>
       <trans-unit id="guidedAgentDebtPrompt" datatype="html">
         <source>Record my debt of <x id="balance" equiv-text="balance"/> using this account plan. Show it for my approval with nive_apply_plan or nive apply --plan. Then ask me for payment plan terms and use nive_propose_debt_plan or nive debt propose. Show me the payoff plan for separate approval.</source>
@@ -4788,15 +4788,15 @@
       </trans-unit>
       <trans-unit id="personalDebtPlanEstimate" datatype="html">
         <source> The estimate assumes no new borrowing. Record payments as transfers. </source>
-        <target>La estimación supone que no contraes nuevas deudas. Registra los pagos como transferencias.</target>
+        <target>El cálculo supone que no contraes más deudas. Registra tus pagos como transferencias.</target>
       </trans-unit>
       <trans-unit id="personalDebtPlanInfeasible" datatype="html">
-        <source> These terms did not produce a payoff plan. Review the debt terms or try a different monthly amount. </source>
-        <target>Con estos datos no se pudo calcular un plan de pago. Revisa los datos de tu deuda o prueba con otro monto mensual.</target>
+        <source> We couldn’t calculate a payment plan. Check your debt details or try another monthly amount. </source>
+        <target>No pudimos calcular un plan de pago. Revisa los datos de tu deuda o prueba con otro monto mensual.</target>
       </trans-unit>
       <trans-unit id="personalDebtPlanInvalid" datatype="html">
-        <source>Enter a positive monthly amount and a future start month. Check that there is an outstanding debt in this currency.</source>
-        <target>Ingresa un monto mensual mayor que cero y un mes de inicio futuro. Verifica que haya una deuda pendiente en esta divisa.</target>
+        <source>Enter a monthly amount above zero and choose a future start month. Check that you owe money in this currency.</source>
+        <target>Escribe un monto mensual mayor que cero y elige un mes futuro. Revisa que tengas deuda pendiente en esta moneda.</target>
       </trans-unit>
       <trans-unit id="personalDebtPlanApproveScope" datatype="html">
         <source>Applies to all included debts in <x id="currency" equiv-text="snapshot.currency"/> starting <x id="month" equiv-text="snapshot.startMonth"/>.</source>
@@ -5031,12 +5031,12 @@
         <target>Compartir diagnóstico y uso del navegador</target>
       </trans-unit>
       <trans-unit id="settingsTelemetryDescription" datatype="html">
-        <source> This also shares visit counts. Global Privacy Control and Do Not Track override this setting. </source>
-        <target>Esto también comparte los conteos de visitas. El Control Global de Privacidad y No rastrear tienen prioridad sobre esta configuración.</target>
+        <source> Turn this on to share visit counts too. Global Privacy Control and Do Not Track can override this setting. </source>
+        <target>Si lo activas, también compartes el número de visitas. Tu navegador puede bloquear el envío con Control Global de Privacidad o No rastrear.</target>
       </trans-unit>
       <trans-unit id="settingsPrivacyPolicy" datatype="html">
         <source> Privacy Policy </source>
-        <target>Política de Privacidad</target>
+        <target>Política de privacidad</target>
       </trans-unit>
       <trans-unit id="observabilityAgent" datatype="html">
         <source>Agent</source>

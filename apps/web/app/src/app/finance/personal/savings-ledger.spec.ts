@@ -46,7 +46,7 @@ it('reviews dated values and goals next to their destination account', async () 
 
   expect(ledger().valuations).toEqual([{ accountId: savingsId, date: '2026-10-31', valueMinor: '12000' }]);
   expect(savings.textContent).toContain('Latest value MXN\u00a0120.00');
-  expect(savings.textContent).toContain('establishes the return baseline');
+  expect(savings.textContent).toContain('We’ll use this value to calculate your return.');
 
   fill(`${prefix}-goal-name`, 'Synthetic reserve');
   fill(`${prefix}-goal-amount`, '150.00');

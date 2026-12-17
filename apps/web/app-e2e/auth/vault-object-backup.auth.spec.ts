@@ -332,7 +332,7 @@ test(
 
       await recipient.goto(workspace.href);
 
-      await expect(recipient.getByText(/To open the vault in this browser/)).toBeVisible();
+      await expect(recipient.getByText(/Link this browser from a device that can open your vault/)).toBeVisible();
 
       await expect(openPersonal(recipient)).toHaveCount(0);
 
@@ -379,7 +379,7 @@ test(
         });
       });
 
-      await recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click();
+      await recipient.getByRole('button', { name: 'Request to link with a passkey' }).click();
 
       await expect(recipient.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
 
@@ -389,7 +389,7 @@ test(
       const publish = () =>
         Promise.all([
           recipient.waitForResponse((response) => response.url().endsWith('/devices/pairing')),
-          recipient.getByRole('button', { name: 'Request pairing with a passkey' }).click(),
+          recipient.getByRole('button', { name: 'Request to link with a passkey' }).click(),
         ]);
       const [publication] = await publish();
 
@@ -458,7 +458,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      await recipient.getByRole('button', { name: 'Finish linking with a passkey' }).click({ timeout: 25_000 });
+      await recipient.getByRole('button', { name: 'Link with a passkey' }).click({ timeout: 25_000 });
 
       await expect(recipient.getByRole('link', { name: 'Open your vault' })).toBeVisible({ timeout: 25_000 });
 
@@ -480,14 +480,16 @@ test(
       expect(failed.status()).toBe(503);
 
       await expect(
-        recipient.getByText('We couldn’t verify the encrypted backup. Your local data is unchanged. Try again later.'),
+        recipient.getByText(
+          'We couldn’t verify your backup. Your data is still on this device, and you can try again later.',
+        ),
       ).toBeVisible();
 
       await expect(replicaLedger(recipient, objectId)).resolves.toEqual({});
 
       await replace(object.wire);
 
-      const retry = recipient.getByRole('button', { name: 'Retry Vault sync' });
+      const retry = recipient.getByRole('button', { name: 'Sync vault again' });
 
       await expect(retry).toBeVisible();
 

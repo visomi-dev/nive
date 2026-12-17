@@ -6,7 +6,7 @@ import { vaultMessage, vaultWorkspaceNotice } from './vault-messages';
 it('tells someone opening an older vault to keep their recovery material', () => {
   const error = new HttpErrorResponse({ status: 409, error: { error: 'policy_migration_required' } });
 
-  expect(vaultWorkspaceNotice(error, true, false)).toContain('Keep any encrypted copies and recovery files');
+  expect(vaultWorkspaceNotice(error, true, false)).toContain('keep your encrypted copies and recovery keys');
 });
 
 it.each([

@@ -53,7 +53,7 @@
         </button>
       } @else {
         <h2 #stepHeading appUI uiSize="sm" tabindex="-1" i18n="@@householdAwaitingApproval">
-          Waiting for an administrator to approve your device
+          Waiting for device approval
         </h2>
 
         @if (pairingCode(); as code) {
@@ -71,8 +71,8 @@
         <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
 
         <p id="household-join-disclosure" i18n="@@householdJoinDisclosure">
-          When an administrator approves your device, you’ll be able to see all household history, including entries
-          from before you joined. Personal vaults stay private.
+          Once your device is approved, you can see the household’s full transaction history. Personal vaults stay
+          private.
         </p>
 
         <button
@@ -136,7 +136,7 @@
 
     @if (passkeyAction()) {
       <button appUI type="button" class="w-fit" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
-        Continue with passkey
+        Use your passkey
       </button>
     }
 

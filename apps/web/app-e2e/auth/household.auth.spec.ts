@@ -37,11 +37,11 @@ test(
 
     await saveRecoveryKey(page);
 
-    await page.getByLabel('Your display name').fill('Synthetic owner');
+    await page.getByLabel('Display name').fill('Synthetic owner');
 
     await page.getByLabel('Household currency').selectOption('MXN');
 
-    await page.getByRole('button', { name: 'Start household ledger' }).click();
+    await page.getByRole('button', { name: 'Save household details' }).click();
 
     await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
 
@@ -70,7 +70,7 @@ test(
 
     await page.getByLabel('Description', { exact: true }).fill(expense);
 
-    await page.getByRole('button', { name: 'Save entry' }).press('Enter');
+    await page.getByRole('button', { name: 'Save transaction' }).press('Enter');
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible();
 
@@ -82,7 +82,7 @@ test(
 
     await page.getByLabel('Note (optional)', { exact: true }).fill(contribution);
 
-    await page.getByRole('button', { name: 'Save entry' }).click();
+    await page.getByRole('button', { name: 'Save transaction' }).click();
 
     await expect(page.getByText(contribution, { exact: false })).toBeVisible();
 

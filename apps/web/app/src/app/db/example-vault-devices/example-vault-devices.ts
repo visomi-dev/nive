@@ -194,7 +194,9 @@ export class ExampleVaultDevices {
 
       if (!cancellation.aborted && alternate) {
         this.alternate.set(alternate);
-        this.methodNotice.set($localize`:@@vaultAlternateAdded:Unlock method added in this browser on this device.`);
+        this.methodNotice.set(
+          $localize`:@@vaultAlternateAdded:You can now open your vault with this method in this browser.`,
+        );
       }
     } catch (error) {
       if (!cancellation.aborted) {
@@ -215,7 +217,7 @@ export class ExampleVaultDevices {
 
   private enrollmentNotice(code: string, method: WrappingContext['method']): string {
     if (code === 'cancelled') {
-      return $localize`:@@vaultAlternateCancelled:Adding an unlock method was canceled.`;
+      return $localize`:@@vaultAlternateCancelled:You canceled setup.`;
     }
 
     return code === 'primary-required' ? vaultPrimaryMessage(method) : vaultMessage(code);

@@ -86,7 +86,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   expect(list.textContent).toContain('1 item has no estimate');
   expect(list.textContent).toMatch(/MXN\s50\.00 available/);
-  expect(list.textContent).not.toMatch(/Estimated|Estimate (?:under|over)/);
+  expect(list.textContent).not.toMatch(/Estimated|Your estimate is/);
 
   button('Add item', list).click();
 
@@ -98,11 +98,11 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   await submit('shopping-item-name');
 
   expect(list.textContent).toContain('1 item has no estimate');
-  expect(list.textContent).not.toMatch(/Estimated|Estimate (?:under|over)/);
+  expect(list.textContent).not.toMatch(/Estimated|Your estimate is/);
 
   const bookmark = [...list.querySelectorAll('li')].find((item) => item.textContent?.includes('Bookmark'))!;
   const removeBookmark = [...bookmark.querySelectorAll('button')].find((entry) =>
-    entry.textContent?.trimStart().startsWith('Remove'),
+    entry.textContent?.trimStart().startsWith('Remove item'),
   )!;
 
   removeBookmark.click();
@@ -110,7 +110,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
   await fixture.whenStable();
 
   expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
-  expect(list.textContent).toMatch(/Estimate under by MXN\s38\.00/);
+  expect(list.textContent).toMatch(/Your estimate is MXN\s38\.00 under what’s available/);
   expect(ledger().movements).toEqual([]);
 
   button('Record purchase', list).click();
@@ -165,7 +165,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 
   expect(list.querySelector('[aria-label="Pending items"]')?.textContent).toContain('Notebook');
   expect(list.textContent).toMatch(/Estimated MXN\s12\.00/);
-  expect(list.textContent).toMatch(/Estimate over by MXN\s22\.00/);
+  expect(list.textContent).toMatch(/Your estimate is MXN\s22\.00 over what’s available/);
   expect(list.querySelector('a')).toBeNull();
 });
 

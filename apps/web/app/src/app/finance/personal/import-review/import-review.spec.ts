@@ -57,7 +57,7 @@ it('validates competing selections across the approved batch and only emits a va
   const submit = () =>
     fixture.debugElement
       .queryAll(By.css('button'))
-      .find((button) => button.nativeElement.textContent.trim() === 'Approve and save batch')!
+      .find((button) => button.nativeElement.textContent.trim() === 'Approve and save import')!
       .triggerEventHandler('click', { isTrusted: true });
   const rows = classified.rows.map((entry) => ({ ...entry, decision: { action: 'link' as const, targetId } }));
 
@@ -145,7 +145,7 @@ it('shows a planned transfer in the opposite statement group and validates both 
   };
 
   choose(first, 'Add movement');
-  choose(second, 'Link evidence to movement');
+  choose(second, 'Link to transaction');
 
   await fixture.whenStable();
 
@@ -155,7 +155,7 @@ it('shows a planned transfer in the opposite statement group and validates both 
 
   fixture.debugElement
     .queryAll(By.css('button'))
-    .find((button) => button.nativeElement.textContent.trim() === 'Approve and save batch')!
+    .find((button) => button.nativeElement.textContent.trim() === 'Approve and save import')!
     .triggerEventHandler('click', { isTrusted: true });
 
   await vi.waitFor(() => expect(approved).toHaveBeenCalledOnce());

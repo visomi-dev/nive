@@ -38,17 +38,19 @@
     }
 
     <p appUI tone="muted" i18n="@@personalVaultPrivacy">
-      Your ledger is encrypted in your vault and syncs to linked devices.
+      Your vault encrypts your accounts and transactions and syncs them to your linked devices.
     </p>
   </header>
 
   @if (setup(); as step) {
     <app-bring-movements [step]="step" />
   } @else if (requested() && !store.ledger()) {
-    <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">Start without files</a>
+    <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">
+      Add transactions without a file
+    </a>
   } @else if (!webSetup() && emptyWorkspace() && !importResult()) {
     <a appUI="button" routerLink="/personal" [queryParams]="{ setup: 'choose' }" i18n="@@onboardingBring">
-      Bring my transactions
+      Import transactions
     </a>
   }
 
@@ -106,7 +108,7 @@
 
     @if (store.ready() && workspace.privateResource.conflict()) {
       <p appUI role="alert" i18n="@@personalVaultSyncConflict">
-        Your pending ledger change conflicts with a newer version. Load the synchronized ledger before trying again.
+        Your change conflicts with a newer version. Load the synced version and try again.
       </p>
 
       <button
@@ -117,7 +119,7 @@
         (click)="workspace.discardConflict()"
         i18n="@@personalDiscardPending"
       >
-        Discard pending change and load ledger
+        Discard change and load synced version
       </button>
     } @else if (store.ready() && workspace.privateResource.pending()) {
       <p appUI role="status" i18n="@@vaultBackupPending">Saved on this device. Waiting for backup.</p>

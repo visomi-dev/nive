@@ -57,7 +57,7 @@ export async function expectPairedImportReplay(
   const upload = async (path: string) => {
     await importer.locator('input[type=file]').setInputFiles(path);
 
-    await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+    await importer.getByRole('button', { name: 'Review assigned rows' }).click();
   };
 
   await openLocalImporter(importer);
@@ -68,7 +68,7 @@ export async function expectPairedImportReplay(
 
   await expect(review.getByRole('radio')).toHaveCount(0);
 
-  await review.getByRole('button', { name: 'Reject proposal' }).click();
+  await review.getByRole('button', { name: 'Reject plan' }).click();
 
   const row: ImportRow = {
     source: { format: 'csv', row: 2 },
@@ -94,7 +94,7 @@ export async function expectPairedImportReplay(
 
   await review.getByRole('button', { name: 'Review exact values' }).click();
 
-  await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save batch' }).click());
+  await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
 

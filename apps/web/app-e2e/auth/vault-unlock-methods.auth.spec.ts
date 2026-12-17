@@ -135,9 +135,11 @@ for (const primary of ['PIN', 'passkey']) {
 
       await addAlternate(page, pinPrimary);
 
-      await expect(methods.getByRole('status')).toHaveText('Unlock method added in this browser on this device.');
+      await expect(methods.getByRole('status')).toHaveText(
+        'You can now open your vault with this method in this browser.',
+      );
 
-      await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
+      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
       await expectLedgerAccount(page, original);
 
@@ -176,7 +178,7 @@ for (const primary of ['PIN', 'passkey']) {
           .filter({ hasText: `Lock the vault and unlock with your primary ${primary} to continue.` }),
       ).toBeVisible();
 
-      await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
+      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
       await expectLedgerAccount(page, alternateEdit);
 
@@ -223,7 +225,7 @@ test('reports vault discovery failure and retries the directory request', { tag:
 
   await expect(page.getByText('Private storage is unavailable', { exact: false })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Retry loading workspaces' }).click();
+  await page.getByRole('button', { name: 'Reload your vaults' }).click();
 
   await expect(page.getByRole('button', { name: 'Set up my vault' })).toBeVisible();
 

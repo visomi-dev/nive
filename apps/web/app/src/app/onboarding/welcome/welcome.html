@@ -15,7 +15,7 @@
       <ng-container *ngTemplateOutlet="progress; context: { current: number.agent }" />
 
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentWaiting">
-        Waiting for your agent’s plan
+        Wait for your agent’s plan
       </h1>
 
       @if (agentPrompt(); as prompt) {
@@ -34,10 +34,12 @@
         }
 
         <button appUI type="button" variant="secondary" (click)="checkAgentPlan()" i18n="@@agentCheckAgain">
-          Check again
+          Check progress
         </button>
       } @else if (guidedSavings()) {
-        <p appUI tone="muted" i18n="@@guidedAgentConfirmAmount">Confirm your savings target to restore your prompt.</p>
+        <p appUI tone="muted" i18n="@@guidedAgentConfirmAmount">
+          Confirm your savings amount to see the text for your agent again.
+        </p>
 
         <form class="decision" novalidate (submit)="advance($event)">
           <ng-container *ngTemplateOutlet="savingsTarget" />
@@ -46,7 +48,7 @@
         </form>
       } @else if (draft; as active) {
         <p appUI tone="muted" i18n="@@guidedAgentConfirmDebt">
-          Re-enter the balance and terms to restore your debt prompt.
+          Enter the debt balance and details again to see the text for your agent.
         </p>
 
         <form class="decision" novalidate (submit)="advance($event)">
@@ -139,7 +141,7 @@
     } @else {
       @if (state === 'pending-setup' && (!hasCheckpoint() || afterSecure())) {
         <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
-          Vault setup is in progress
+          Setting up your vault
         </h1>
 
         <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
@@ -211,7 +213,7 @@
                 (click)="skipImport()"
                 i18n="@@guidedImportSkip"
               >
-                Do it later
+                Skip import for now
               </button>
             }
           }
@@ -224,15 +226,15 @@
                 id="welcome-title"
                 i18n="@@guidedSavingsAchievement"
               >
-                Your savings goal is ready!
+                Your savings goal is ready
               </h1>
             } @else if (draft.goal === 'debt') {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedDebtAchievement">
-                Your debt is saved!
+                You saved your debt
               </h1>
             } @else {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
-                Your budget is ready!
+                Your budget is ready
               </h1>
             }
 
