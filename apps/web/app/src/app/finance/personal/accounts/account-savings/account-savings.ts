@@ -99,6 +99,7 @@ export class AccountSavings {
 
   protected async saveValuation(event: Event): Promise<void> {
     event.preventDefault();
+    this.saveError.set('');
 
     const { date, value } = this.valuationDraft();
     const parsed = accountValuation.safeParse({
@@ -147,6 +148,7 @@ export class AccountSavings {
 
   protected async saveGoal(event: Event): Promise<void> {
     event.preventDefault();
+    this.saveError.set('');
 
     const timing = this.telemetry?.productPhase('goals', 'create');
 

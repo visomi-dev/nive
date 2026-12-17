@@ -188,7 +188,10 @@ describe.each([
     await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
 
     expect(root.querySelector('app-google-button')?.closest('[inert]')).toBeNull();
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      "That didn't work. Try again or sign in another way.",
+    );
+
     expect(root.querySelector('app-google-button button')?.textContent).toContain('Try Google again');
   });
 
@@ -204,7 +207,9 @@ describe.each([
 
     await vi.waitFor(() => expect(status()?.textContent?.trim()).toBe(''));
 
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('We couldn’t complete this action.');
+    expect(root.querySelector('[role="alert"]')?.textContent).toContain(
+      "That didn't work. Try again or sign in another way.",
+    );
 
     const button = root.querySelector('button');
 

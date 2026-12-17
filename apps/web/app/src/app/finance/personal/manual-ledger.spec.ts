@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { accountBalances, archiveAccount, editMovement, emptyLedger, postMovement } from '@nive/finance';
+import { accountBalances, archiveAccount, editMovement, emptyLedger, ledgerLabel, postMovement } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { PendingUploadError } from '../../db/vault-resource';
@@ -187,7 +188,14 @@ it('validates and reviews card terms and edits installment schedules without cha
 });
 
 it.each([
-  { error: new VaultError('locked'), message: 'Couldn’t save' },
+  { error: new VaultError('locked'), message: 'Open your vault to save this.' },
+  { error: new VaultError('stale-operation'), message: 'Open your vault to save this.' },
+  {
+    error: new HttpErrorResponse({ status: 0 }),
+    message: "Couldn't connect. Try again when the connection is back.",
+  },
+  { error: ledgerLabel.safeParse('').error, message: 'Check the details you entered and try again.' },
+  { error: new Error('Synthetic save failure'), message: "We couldn't save this. Try again." },
   { error: new VaultError('revision-conflict'), message: 'The ledger changed on another device' },
   { error: new PendingUploadError(), message: 'A previous change is still syncing' },
 ])('keeps the account draft and shows "$message" when a write is blocked', async ({ error, message }) => {
@@ -207,6 +215,27 @@ it.each([
   expect(host.querySelector('[role="status"]')?.textContent?.trim()).toBe('');
   expect(ledger().accounts).toHaveLength(2);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(message);
+});
+
+it('keeps an offline save pending for backup and clears the account form', async () => {
+  const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+
+  try {
+    const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());
+
+    fill('personal-account-name', 'Synthetic offline account');
+    queueWrite();
+    submit('personal-account-name');
+
+    await fixture.whenStable();
+
+    expect(ledger().accounts.at(-1)?.name).toBe('Synthetic offline account');
+    expect(pending()).toBe(true);
+    expect(value('personal-account-name')).toBe('');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    online.mockRestore();
+  }
 });
 
 it('keeps account entry when validation fails or the vault is unavailable for writing', async () => {
@@ -330,11 +359,20 @@ it('keeps movement entry when validation or an unavailable vault prevents the sa
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t save');
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Open your vault to save this.');
   expect(value('personal-add-account')).toBe(accountId);
   expect(value('personal-add-amount')).toBe(' 3.14 ');
   expect(value('personal-add-category')).toBe('Transport');
   expect(value('personal-add-note')).toBe('  Synthetic note  ');
+
+  fill('personal-add-amount', '0');
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('#personal-add-amount-error')?.textContent).toContain('positive amount');
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(update).toHaveBeenCalledOnce();
 });
 
 it('renames directly and archives only after confirmation', async () => {
