@@ -152,7 +152,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      const open = peer.getByRole('link', { name: 'Open vault', exact: true });
+      const open = peer.getByRole('link', { name: 'Open your vault', exact: true });
 
       await expect(open).toBeVisible({ timeout: 45_000 });
 
@@ -292,7 +292,7 @@ test(
 
       await selectRecover(recovered, freshFile, '371054');
 
-      await recovered.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await recovered.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(recovered, oldNote);
 
@@ -456,7 +456,9 @@ test(
         }),
       ).toBeVisible({ timeout: 30_000 });
 
-      await expect(peer.getByRole('link', { name: 'Open vault', exact: true })).toHaveCount(0, { timeout: 30_000 });
+      await expect(peer.getByRole('link', { name: 'Open your vault', exact: true })).toHaveCount(0, {
+        timeout: 30_000,
+      });
 
       await test.step('Retry committed recovery and read the restored ledger', async () => {
         await localPin(peer).fill(pin);
@@ -465,7 +467,7 @@ test(
 
         await recover.click();
 
-        const open = peer.getByRole('link', { name: 'Open vault', exact: true });
+        const open = peer.getByRole('link', { name: 'Open your vault', exact: true });
 
         await expect(open).toBeVisible({ timeout: 30_000 });
 
@@ -498,7 +500,7 @@ test(
 
       await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-      await expect(otherRow.getByRole('button', { name: /Open vault/ })).toBeVisible();
+      await expect(otherRow.getByRole('button', { name: /Open your vault/ })).toBeVisible();
 
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 
@@ -516,7 +518,7 @@ test(
       await peer
         .getByRole('listitem')
         .filter({ hasText: firstId })
-        .getByRole('button', { name: /Open vault/ })
+        .getByRole('button', { name: /Open your vault/ })
         .click();
 
       await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
@@ -619,7 +621,7 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, updated);
 
@@ -729,7 +731,7 @@ test(
 
       await peer.getByRole('button', { name: 'Finish linking with a passkey', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
 

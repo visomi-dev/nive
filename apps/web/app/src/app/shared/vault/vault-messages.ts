@@ -31,7 +31,8 @@ const vaultCorrupt = () =>
 const vaultQuota = () => $localize`:@@vaultQuota:You’ve reached a storage or encryption limit.`;
 const vaultRecovery = () =>
   $localize`:@@vaultRecovery:This device doesn’t have a usable key. Use the product’s recovery or device approval process. Resetting a password won’t recover private data.`;
-const vaultUnlockToUpdate = () => $localize`:@@vaultUnlockToUpdate:Unlock with your passkey to update this device.`;
+const vaultUnlockToUpdate = () =>
+  $localize`:@@vaultUnlockToUpdate:Open your vault with your passkey to update this device.`;
 const vaultNoPrf = () =>
   $localize`:@@vaultNoPrf:This credential or browser can’t unlock private resources. Use a compatible device. The server can’t unlock this resource.`;
 const vaultPasskeyNotRegistered = () =>

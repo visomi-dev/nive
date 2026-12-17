@@ -102,7 +102,7 @@ test(
 
       await page.goto('/app/en/vault');
 
-      await page.getByRole('button', { name: 'Open vault', exact: true }).click();
+      await page.getByRole('button', { name: 'Open your vault', exact: true }).click();
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -134,7 +134,7 @@ test(
         pair.child.kill();
       }
 
-      await page.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+      await page.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(page, () => openPersonal(page).click());
 
@@ -498,9 +498,9 @@ test(
 
         await expect(member.getByRole('heading', { name: 'Link a device', exact: true })).toBeVisible();
 
-        await expect(member.getByText('Unlock the vault on this device before approving another one.')).toBeVisible();
+        await expect(member.getByText('Open the vault on this device before approving another one.')).toBeVisible();
 
-        await member.getByRole('link', { name: 'Open vault', exact: true }).click();
+        await member.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
         await openHousehold(member, localPin);
 

@@ -10,7 +10,7 @@ export const guidedTitles = {
   shape: $localize`:@@guidedShapeTitle:What’s your budget?`,
   horizon: $localize`:@@guidedSavingsHorizon:When do you want to reach your goal?`,
   debtType: $localize`:@@guidedDebtTitle:What type of debt do you have?`,
-  secure: $localize`:@@guidedSecureTitle:How do you want to protect your information?`,
+  secure: $localize`:@@guidedSecureTitle:How do you want to open your vault?`,
 };
 
 export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
@@ -76,7 +76,7 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
       {
         value: 'passkey',
         title: $localize`:@@authMethodPasskey:Passkey`,
-        hint: $localize`:@@guidedPasskeyHint:Use your device`,
+        hint: $localize`:@@guidedPasskeyHint:Face or fingerprint`,
         art: 'passkey',
       },
       { value: 'pin', title: $localize`:@@guidedPin:PIN`, hint: $localize`:@@guidedPinHint:6 digits`, art: 'pin' },

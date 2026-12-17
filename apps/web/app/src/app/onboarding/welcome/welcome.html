@@ -20,7 +20,7 @@
 
       @if (agentPrompt(); as prompt) {
         <p appUI tone="muted" i18n="@@guidedAgentApprove">
-          Copy the prompt and approve the matching plan in your terminal or MCP client.
+          Paste this into Claude or Codex. Approve the plan when it asks.
         </p>
 
         <app-copy-code [wrap]="true" [label]="agentPromptLabel" [code]="prompt" />
@@ -77,7 +77,7 @@
       <h1 appUI appNavigationHeading id="welcome-title" i18n="@@guidedLoading">Checking your vault…</h1>
     } @else if (state === 'locked') {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@agentUnlock">
-        Unlock your vault
+        Open your vault
       </h1>
 
       @if (workspace.showPin()) {
@@ -100,13 +100,11 @@
             />
           </app-field>
 
-          <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@vaultPanelPinUnlock">
-            Unlock with PIN
-          </button>
+          <button appUI type="submit" [disabled]="workspace.busy()" i18n="@@vaultPanelPinUnlock">Open with PIN</button>
         </form>
       } @else if (workspace.showPrf()) {
         <button appUI type="button" [disabled]="workspace.busy()" (click)="unlock()" i18n="@@personalVaultUnlock">
-          Unlock with vault passkey
+          Open your vault
         </button>
 
         @if (unlockError()) {

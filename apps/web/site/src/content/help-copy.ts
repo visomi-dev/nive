@@ -8,7 +8,7 @@ export type HelpCopy = {
   back: string;
   home: string;
   open: string;
-  topics: { title: string; body: string }[];
+  topics: { id?: string; title: string; body: string }[];
 };
 
 const englishHelpCopy: HelpCopy = {
@@ -27,6 +27,11 @@ const englishHelpCopy: HelpCopy = {
     {
       title: 'Keep your recovery key safe',
       body: 'Your recovery key unlocks your financial data. Save a copy somewhere safe before continuing. If you lose it, resetting your account password will not restore access to that data.',
+    },
+    {
+      id: 'vault-pin',
+      title: 'Using a vault PIN',
+      body: 'Someone with a copy of your encrypted vault can try every six-digit PIN offline.',
     },
     {
       title: 'Add your accounts',

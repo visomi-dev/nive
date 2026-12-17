@@ -62,7 +62,14 @@ const credentials = [
 for (const [locale, names, never, rename, cancel, label] of [
   [
     'en',
-    ['Google Password Manager', 'Travel key', 'Device-bound passkey', 'Synced passkey', 'Syncable passkey', 'Passkey'],
+    [
+      'Google Password Manager',
+      'Travel key',
+      'Device-bound passkey',
+      'Saved to your Apple or Google account',
+      'Saved to your Apple or Google account',
+      'Passkey',
+    ],
     'Not used yet',
     'Rename',
     'Cancel',
@@ -73,15 +80,15 @@ for (const [locale, names, never, rename, cancel, label] of [
     [
       'Google Password Manager',
       'Travel key',
-      'Clave vinculada a un dispositivo',
-      'Clave de acceso sincronizada',
-      'Clave de acceso sincronizable',
+      'Llave de acceso vinculada a un dispositivo',
+      'Guardada en tu cuenta de Apple o Google',
+      'Guardada en tu cuenta de Apple o Google',
       'Passkey',
     ],
     'Aún no se ha usado',
     'Cambiar nombre',
     'Cancelar',
-    'Nombre de la clave de acceso',
+    'Nombre de la llave de acceso',
   ],
 ] as const) {
   test(

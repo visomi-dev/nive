@@ -90,7 +90,7 @@
         @if (enteringPin) {
           <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
         } @else {
-          <ng-container i18n="@@vaultSetupMethodTitle">Choose an unlock method</ng-container>
+          <ng-container i18n="@@vaultSetupMethodTitle">Choose how to open your vault</ng-container>
         }
       </h2>
     }
@@ -138,14 +138,17 @@
         <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
       }
 
-      <div appUI="alert" tone="warning" id="vault-pin-warning" i18n="@@vaultPinRisk">
-        Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a
-        passkey.
+      <div appUI="alert" tone="warning" id="vault-pin-warning">
+        <ng-container i18n="@@vaultPinWarning">
+          Use a PIN only if this device has no face or fingerprint unlock. It's easier to guess than a passkey.
+        </ng-container>
+
+        <app-vault-pin-help-link />
       </div>
 
       @if (!workspace.household) {
         <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">
-          Setup requires a connection. After setup, you can unlock offline if you’re already signed in.
+          Setup requires a connection. After setup, you can open your vault offline if you’re already signed in.
         </p>
       }
 

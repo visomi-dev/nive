@@ -40,7 +40,7 @@ const titles: Record<Step, string> = {
   join: $localize`:@@agentJoin:Join your existing vault`,
   pair: $localize`:@@agentPair:Pair this browser`,
   syncing: $localize`:@@agentSync:Sync this browser`,
-  locked: $localize`:@@agentUnlock:Unlock your vault`,
+  locked: $localize`:@@agentUnlock:Open your vault`,
   done: $localize`:@@agentDone:Your agent and browser are connected`,
 };
 

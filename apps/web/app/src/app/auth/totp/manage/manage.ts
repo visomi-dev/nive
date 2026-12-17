@@ -78,9 +78,7 @@ export class ManageTotp {
         this.enabled.set(true);
 
         if (result.notificationSent === false) {
-          this.action.setNotice(
-            $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`,
-          );
+          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
         }
       },
       { name: 'confirmCode' },
@@ -97,9 +95,7 @@ export class ManageTotp {
         this.codes.set([]);
 
         if (result.notificationSent === false) {
-          this.action.setNotice(
-            $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`,
-          );
+          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
         }
       },
       { name: 'remove' },

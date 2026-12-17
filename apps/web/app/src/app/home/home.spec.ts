@@ -135,7 +135,7 @@ it('offers resume with a checkpoint and unlock when a locked vault has no checkp
   await fixture.whenStable();
 
   expect(setupLink()).toBeNull();
-  expect(host.querySelector('a[href="/vault"]')?.textContent?.trim()).toBe('Unlock your vault');
+  expect(host.querySelector('a[href="/vault"]')?.textContent?.trim()).toBe('Open your vault');
 
   ready.set(true);
   ledger.set(emptyLedger());

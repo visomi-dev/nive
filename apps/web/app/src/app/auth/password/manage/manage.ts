@@ -132,7 +132,7 @@ export class ManagePassword {
         this.exists.set(false);
         this.action.setNotice(
           result?.notificationSent === false
-            ? $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`
+            ? $localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`
             : $localize`:@@authPasswordRemoved:Password removed.`,
         );
       },
@@ -177,7 +177,7 @@ export class ManagePassword {
       this.phase.set('saved');
       this.action.setNotice(
         result.notificationSent === false
-          ? $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`
+          ? $localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`
           : '',
       );
     } catch (error) {

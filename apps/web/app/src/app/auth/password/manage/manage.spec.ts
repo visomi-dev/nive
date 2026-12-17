@@ -170,7 +170,7 @@ it('requires an explicit new edit after success and keeps notification failure s
 
   expect(page.phase()).toBe('saved');
   expect(page.model().password).toBe('');
-  expect(page.action.notice()).toContain('notification could not be sent');
+  expect(page.action.notice()).toContain("Saved, but we couldn't send the notice email.");
   page.save(new Event('submit'));
 
   await fixture.whenStable();

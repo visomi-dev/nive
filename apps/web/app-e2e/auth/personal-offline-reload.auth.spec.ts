@@ -129,7 +129,7 @@ async function enterPin(page: Page): Promise<void> {
 
   await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-  await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+  await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 }
 
 test(
@@ -408,7 +408,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
@@ -507,7 +507,7 @@ test(
 
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-      await expect(page.getByText('No hay conexión. Conéctate para iniciar sesión.', { exact: true })).toBeVisible();
+      await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
 
       await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
     } finally {

@@ -92,9 +92,7 @@ export class ManageGoogle {
           await this.reload();
 
           if (result?.notificationSent === false) {
-            this.action.setNotice(
-              $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`,
-            );
+            this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
           }
         } else {
           await this.navigation.complete(result ?? undefined);

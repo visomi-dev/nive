@@ -31,7 +31,7 @@ async function signInWithoutRename(page: Page) {
     return () => calls;
   });
 
-  await page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
@@ -81,7 +81,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
     { times: 1 },
   );
 
-  await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
   const options = await registration;
 

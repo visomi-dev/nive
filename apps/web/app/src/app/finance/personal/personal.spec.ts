@@ -68,7 +68,7 @@ async function setupVault(method: WrappingContext['method'] | null, ledger: Ledg
       return;
     }
 
-    const name = method === 'pin-argon2id' ? 'Unlock with PIN' : 'Unlock with vault passkey';
+    const name = method === 'pin-argon2id' ? 'Open with PIN' : 'Open your vault';
 
     expect(button(name)?.disabled).toBe(false);
   });
@@ -92,11 +92,11 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   const { fixture, host, button, fill, open, getPin } = await setupVault('pin-argon2id');
 
   expect(host.querySelector('#personal-pin-confirm')).toBeNull();
-  expect(button('Unlock with vault passkey')).toBeUndefined();
+  expect(button('Open your vault')).toBeUndefined();
   open.mockRejectedValueOnce(new VaultError('pin-retry'));
 
   fill('personal-pin', '999999');
-  button('Unlock with PIN')?.click();
+  button('Open with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -121,7 +121,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   expect(pin?.getAttribute('aria-invalid')).toBeNull();
   expect(pin?.getAttribute('aria-describedby')).toBe('personal-pin-help');
   expect(host.querySelector('#personal-pin-error')?.textContent).toBe('');
-  button('Unlock with PIN')?.click();
+  button('Open with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -141,7 +141,7 @@ it('shows the saved half-month budget when the vault opens', async () => {
   });
 
   fill('personal-pin', '048261');
-  button('Unlock with PIN')?.click();
+  button('Open with PIN')?.click();
 
   await fixture.whenStable();
 
@@ -154,7 +154,7 @@ it('reopens an existing passkey vault with its passkey', async () => {
   const { fixture, host, button, open, canWriteObject } = await setupVault('passkey-prf');
 
   expect(host.querySelector('#personal-pin')).toBeNull();
-  button('Unlock with vault passkey')?.click();
+  button('Open your vault')?.click();
 
   await fixture.whenStable();
 
@@ -177,7 +177,7 @@ it.each([
 
   open.mockRejectedValueOnce(error);
   fill('personal-pin', '048261');
-  button('Unlock with PIN')?.click();
+  button('Open with PIN')?.click();
 
   await fixture.whenStable();
 

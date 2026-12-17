@@ -24,7 +24,7 @@ const locales = [
     method: 'How do you want to start?',
     web: 'On the web',
     shape: 'What’s your budget?',
-    secure: 'How do you want to protect your information?',
+    secure: 'How do you want to open your vault?',
     advance: 'Continue',
     back: 'Back',
     account: 'Main account',
@@ -32,8 +32,8 @@ const locales = [
     pin: 'Local unlock PIN',
     confirmPin: 'Confirm your new PIN',
     setPin: 'Set up with PIN',
-    locked: 'Unlock your vault',
-    unlock: 'Unlock with PIN',
+    locked: 'Open your vault',
+    unlock: 'Open with PIN',
     recovery: 'Download recovery key (.txt)',
     acknowledge: 'I saved my recovery key',
     achievement: 'Your budget is ready!',
@@ -54,7 +54,7 @@ const locales = [
     method: '¿Cómo quieres empezar?',
     web: 'En la web',
     shape: '¿Cuál es tu presupuesto?',
-    secure: '¿Cómo proteges tu información?',
+    secure: '¿Cómo quieres abrir tu bóveda?',
     advance: 'Continuar',
     back: 'Atrás',
     account: 'Cuenta principal',
@@ -62,8 +62,8 @@ const locales = [
     pin: 'PIN de desbloqueo local',
     confirmPin: 'Confirma tu nuevo PIN',
     setPin: 'Configurar con PIN',
-    locked: 'Desbloquea tu bóveda',
-    unlock: 'Desbloquear con el PIN',
+    locked: 'Abrir tu bóveda',
+    unlock: 'Abrir con PIN',
     recovery: 'Descargar clave de recuperación (.txt)',
     acknowledge: 'Ya guardé mi clave de recuperación',
     achievement: '¡Tu presupuesto está listo!',
@@ -280,11 +280,11 @@ test(
 
     await page.reload();
 
-    await expect(button(page, 'Unlock with PIN')).toBeVisible();
+    await expect(button(page, 'Open with PIN')).toBeVisible();
 
     await page.goto('/app/en/welcome');
 
-    await expect(heading(page, 'Unlock your vault')).toBeFocused();
+    await expect(heading(page, 'Open your vault')).toBeFocused();
 
     await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toHaveCount(0);
 
@@ -292,7 +292,7 @@ test(
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await button(page, 'Unlock with PIN').click();
+    await button(page, 'Open with PIN').click();
 
     await expect(page).toHaveURL('/app/en/home');
 
@@ -323,7 +323,7 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await expect(heading(page, 'Your budget is ready!')).toBeVisible();
 
-  await expect(heading(page, 'How do you want to protect your information?')).toHaveCount(0);
+  await expect(heading(page, 'How do you want to open your vault?')).toHaveCount(0);
 });
 
 async function completeGuidedPinSetup(page: Page): Promise<void> {
@@ -391,11 +391,11 @@ test(
 
     await page.reload();
 
-    await expect(heading(page, 'Unlock your vault')).toBeVisible();
+    await expect(heading(page, 'Open your vault')).toBeVisible();
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await button(page, 'Unlock with PIN').click();
+    await button(page, 'Open with PIN').click();
 
     await expect(achievement).toBeVisible();
 
@@ -556,7 +556,7 @@ async function reloadGuidedVault(page: Page): Promise<void> {
 
   await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-  await button(page, 'Unlock with PIN').click();
+  await button(page, 'Open with PIN').click();
 }
 
 test(

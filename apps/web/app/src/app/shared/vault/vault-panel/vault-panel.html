@@ -8,10 +8,7 @@
   <p role="status" aria-live="polite">{{ status() }}</p>
 
   @if (binding().method === 'pin-argon2id' && !ready()) {
-    <p appUI tone="muted" i18n="@@vaultPanelPinWarning">
-      This vault uses a PIN on this device. Anyone with a copy of the encrypted data can try PINs offline. A passkey
-      provides stronger protection.
-    </p>
+    <p appUI tone="muted" i18n="@@vaultPanelPinWarning">This vault uses a PIN on this device.</p>
 
     <app-field
       [control-id]="controlId() + '-pin'"
@@ -40,9 +37,9 @@
     @if (!allowInitialize() || sample() === undefined) {
       <button appUI type="button" [disabled]="busy() || ready()" (click)="unlock()">
         @if (binding().method === 'pin-argon2id') {
-          <span i18n="@@vaultPanelPinUnlock">Unlock with PIN</span>
+          <span i18n="@@vaultPanelPinUnlock">Open with PIN</span>
         } @else {
-          <span i18n="@@vaultUnlock">Unlock with a passkey</span>
+          <span i18n="@@vaultUsePasskey">Use a passkey</span>
         }
       </button>
     }

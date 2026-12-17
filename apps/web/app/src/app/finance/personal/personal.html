@@ -18,7 +18,7 @@
               <ng-container i18n="@@personalPageTitle">Personal finances</ng-container>
             }
             @default {
-              <ng-container i18n="@@webSetupVault">Set up or unlock your vault</ng-container>
+              <ng-container i18n="@@webSetupVault">Set up or open your vault</ng-container>
             }
           }
         </h1>
@@ -80,12 +80,12 @@
         </app-field>
 
         <button appUI type="submit" class="justify-self-start" [disabled]="busy()" i18n="@@vaultPanelPinUnlock">
-          Unlock with PIN
+          Open with PIN
         </button>
       </form>
     } @else if (store.configured() === true) {
       <button #vaultButton appUI type="button" [disabled]="busy()" (click)="open()" i18n="@@personalVaultUnlock">
-        Unlock with vault passkey
+        Open your vault
       </button>
     } @else if (store.configured() === false) {
       <a

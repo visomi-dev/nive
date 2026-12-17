@@ -13,7 +13,7 @@ import {
 } from './support/fixtures';
 
 const pin = '048261';
-const sectionTitle = 'Unlock methods on this device';
+const sectionTitle = 'Ways to open your vault';
 const localPin = 'Local unlock PIN';
 const synced = 'Vault synced';
 
@@ -28,7 +28,7 @@ async function lockAndReload(page: Page) {
 
   await account.getByRole('button', { name: 'Lock vault now', exact: true }).click();
 
-  const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
+  const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
 
   await expect(locked).toBeVisible();
 
@@ -81,7 +81,7 @@ async function addAlternate(page: Page, pinPrimary: boolean) {
   } else {
     await methods.getByText('Add a PIN', { exact: true }).click();
 
-    await expect(methods.getByText(/guess a 6-digit PIN offline/)).toBeVisible();
+    await expect(methods.getByText(/A PIN is easier to guess than a passkey/)).toBeVisible();
 
     await fillPin(page);
 

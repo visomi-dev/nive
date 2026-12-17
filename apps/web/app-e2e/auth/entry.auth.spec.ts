@@ -16,7 +16,7 @@ test(
       (url) => url.pathname === '/app/es/auth/sign-in' && url.searchParams.get('returnTo') === destination,
     );
 
-    await expect(page.getByRole('link', { name: 'Inicia sesión con una contraseña', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Entrar con contraseña', exact: true })).toBeVisible();
   },
 );
 
@@ -28,13 +28,11 @@ test(
 
     await page.goto('/app/es/auth/sign-in');
 
-    await expect(page.getByRole('heading', { name: 'Opciones para iniciar sesión', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Opciones para entrar', exact: true })).toBeVisible();
 
-    await expect(
-      page.getByRole('button', { name: 'Usa una clave de acceso que ya configuraste para Nive', exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Entrar con llave de acceso', exact: true })).toBeVisible();
 
-    await expect(page.getByRole('link', { name: 'Inicia sesión con una contraseña', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Entrar con contraseña', exact: true })).toBeVisible();
 
     const switcher = page.getByRole('button', { name: 'Tema oscuro', exact: true });
 
@@ -56,7 +54,7 @@ test(
 
     await page.screenshot({ path: info.outputPath('sign-in-es-mobile-dark.png'), animations: 'disabled' });
 
-    await page.getByRole('link', { name: 'Inicia sesión con una contraseña', exact: true }).click();
+    await page.getByRole('link', { name: 'Entrar con contraseña', exact: true }).click();
 
     await expect(page.getByRole('link', { name: 'English', exact: true })).toHaveAttribute(
       'href',
@@ -121,7 +119,7 @@ test(
 
     expect(overflow).toBe(false);
 
-    await expect(page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
   },
 );
 

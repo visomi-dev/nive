@@ -6,8 +6,7 @@
 
     @if (kind() === 'local-agent') {
       <p appUI tone="muted" i18n="@@authReviewLocalAgentWarning">
-        Approve only if you started this request. Approval signs in a Nive local agent with access to your vault and
-        finance APIs.
+        Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes.
       </p>
     } @else if (kind() === 'browser') {
       <p appUI tone="muted" i18n="@@authReviewDeviceWarning">

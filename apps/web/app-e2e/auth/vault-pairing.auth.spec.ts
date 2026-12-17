@@ -120,7 +120,7 @@ test(
       const localPin = peer.getByLabel('Local unlock PIN', { exact: true });
       const displayedCode = peer.getByRole('status', { name: /^Pairing code, / });
       const reviewLink = peer.getByRole('link', { name: 'Review link for the other device', exact: true });
-      const openNote = peer.getByRole('link', { name: 'Open vault', exact: true });
+      const openNote = peer.getByRole('link', { name: 'Open your vault', exact: true });
       const requestPairing = async () => {
         await localPin.fill(recipientPin);
 
@@ -306,7 +306,7 @@ test(
       await resumed.goto(relative.href);
 
       await expect(
-        resumed.getByText('Unlock the vault on this device before approving another one.', { exact: true }),
+        resumed.getByText('Open the vault on this device before approving another one.', { exact: true }),
       ).toBeVisible();
 
       await reviewNotice(page, relative).click();
@@ -324,7 +324,7 @@ test(
 
       await expect(displayedCode).toHaveCount(0);
 
-      await expect(peer.getByRole('link', { name: 'Open vault' })).toHaveCount(0);
+      await expect(peer.getByRole('link', { name: 'Open your vault' })).toHaveCount(0);
 
       await restart.click();
 
@@ -360,13 +360,13 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
 
-      await expect(peer.getByRole('link', { name: 'Open vault' })).toBeVisible({ timeout: 25_000 });
+      await expect(peer.getByRole('link', { name: 'Open your vault' })).toBeVisible({ timeout: 25_000 });
 
       await expect(peer.getByLabel('Approving device fingerprint', { exact: true })).toHaveCount(0);
 
       await expect(pin).toHaveCount(0);
 
-      await peer.getByRole('link', { name: 'Open vault' }).click();
+      await peer.getByRole('link', { name: 'Open your vault' }).click();
 
       await expectLedgerAccount(peer, note);
 
@@ -549,7 +549,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-        await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 30_000 });
+        await peer.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 30_000 });
 
         await expectLedgerAccount(peer, note);
 

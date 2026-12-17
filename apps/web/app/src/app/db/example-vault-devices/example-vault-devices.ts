@@ -35,6 +35,7 @@ import { CopyCode } from '../../shared/copy-code/copy-code';
 import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
+import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
 import { vaultLocalKey, type VaultTarget } from '../vault-contracts';
 import { withVaultPin } from '../vault-enrollment';
@@ -61,6 +62,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     Textarea,
     RouterLink,
     NgTemplateOutlet,
+    VaultPinHelpLink,
   ],
   providers: [ExampleVaultPairing],
   templateUrl: './example-vault-devices.html',

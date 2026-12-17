@@ -145,7 +145,7 @@ test(
     const url = page.url();
     const unlockUrl = vaultUnlockUrl(url);
     const personal = openPersonal(page);
-    const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
+    const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
     const unlock = locked.getByRole('button', { name: 'Use a passkey', exact: true });
 
     await expectLedgerAccount(page, note);
@@ -175,7 +175,7 @@ test(
 
     await expect(unlock).toBeEnabled();
 
-    await expect(locked.getByText('Use your passkey to view your data.', { exact: true })).toBeVisible();
+    await expect(locked.getByText('Open your vault to see your money.', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
@@ -258,7 +258,7 @@ test(
       page.waitForResponse(
         (response) => new URL(response.url()).pathname === '/api/auth/passkeys/authentication/verify',
       ),
-      page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click(),
+      page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(),
     ]);
 
     expect(verified.status()).toBe(200);
@@ -391,9 +391,9 @@ test(
 
     const url = page.url().replace('/app/en/', '/app/es/');
     const unlockUrl = vaultUnlockUrl(url);
-    const locked = page.getByRole('region', { name: 'Abre tu bóveda', exact: true });
+    const locked = page.getByRole('region', { name: 'Abrir tu bóveda', exact: true });
     const pin = locked.getByLabel('PIN de desbloqueo local', { exact: true });
-    const unlock = locked.getByRole('button', { name: 'Desbloquear con PIN', exact: true });
+    const unlock = locked.getByRole('button', { name: 'Abrir con PIN', exact: true });
     const personal = openPersonal(page);
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -418,7 +418,7 @@ test(
 
     await expect(personal).toHaveCount(0);
 
-    await expect(locked.getByRole('button', { name: 'Usar passkey', exact: true })).toHaveCount(0);
+    await expect(locked.getByRole('button', { name: 'Usar llave de acceso', exact: true })).toHaveCount(0);
 
     await expect(unlock).toHaveCount(0);
 
@@ -477,7 +477,7 @@ test(
 
     await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
 
-    await expect(page.getByRole('heading', { name: 'Abre tu bóveda', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Abrir tu bóveda', exact: true })).toBeVisible();
 
     const pairing = page.getByRole('link', { name: 'Vincular otro dispositivo', exact: true });
 
@@ -503,7 +503,7 @@ test(
     }
 
     await expect(
-      page.getByText('Desbloquea la bóveda en este dispositivo para poder aprobar el otro.', { exact: true }),
+      page.getByText('Abre la bóveda en este dispositivo antes de aprobar otro.', { exact: true }),
     ).toBeVisible();
   },
 );
@@ -522,7 +522,7 @@ test(
 
     await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
 
-    await expect(page.getByRole('region', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Open your vault', exact: true })).toHaveCount(0);
 
     const unsafe = new URL(vaultUnlockUrl(url));
 
@@ -545,7 +545,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
-    await expect(page.getByRole('region', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Open your vault', exact: true })).toHaveCount(0);
   },
 );
 
@@ -586,7 +586,7 @@ test(
         expectSignInRedirect(first.status(), first.headers()['location'], homeUrl);
         expect(session).toEqual({ status: 200, access: 'anonymous' });
 
-        await expect(tab.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true })).toBeVisible();
+        await expect(tab.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
       }
     } finally {
       await anonymous.close();
