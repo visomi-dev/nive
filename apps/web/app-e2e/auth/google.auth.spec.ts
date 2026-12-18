@@ -30,9 +30,12 @@ test(
       });
     });
 
-    await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=/home'));
+    const returnTo = new URLSearchParams({ returnTo: '/home' });
+    const signIn = `/en/auth/sign-in?${returnTo}`;
 
-    await expect(page).toHaveURL(new URL('/en/auth/sign-in?returnTo=/home', main).href);
+    await page.goto(surfacePath('auth', signIn));
+
+    await expect(page).toHaveURL(new URL(signIn, main).href);
 
     await expect(page.getByRole('button', { name: 'Synthetic Google account' })).toBeVisible();
 

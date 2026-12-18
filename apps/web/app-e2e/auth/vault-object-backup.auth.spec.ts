@@ -30,7 +30,8 @@ import {
   signup,
   passwordStart,
   vaultUnlockUrl,
-  surfacePath,
+  addSignInPasskey,
+  enrollVaultPasskey,
 } from './support/fixtures';
 
 function persistenceRequestBody(request: Request): string {
@@ -316,22 +317,20 @@ test(
 
       await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-      await recipient.goto(surfacePath('app', '/en/security/passkeys'));
+      await addSignInPasskey(recipient);
 
-      await recipient.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-      await expect(recipient.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+      await enrollVaultPasskey(recipient, workspace.href);
 
       const ids = async () => {
         const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
 
-        return result.credentials.map((c) => c.credentialId);
+        expect(result.credentials.map(({ rpId }) => rpId).sort()).toEqual(['nive.localhost', 'vault.nive.localhost']);
+
+        return result.credentials.map((c) => c.credentialId).sort();
       };
       const registered = await ids();
 
-      expect(registered).toHaveLength(1);
-
-      await recipient.goto(workspace.href);
+      expect(registered).toHaveLength(2);
 
       await expect(recipient.getByText(/Link this browser from a device that can open your vault/)).toBeVisible();
 

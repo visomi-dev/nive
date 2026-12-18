@@ -5,9 +5,25 @@
       aria-label="Primary navigation"
       i18n-aria-label="@@shellPrimary"
     >
-      <a appUI routerLink="/account" i18n="@@authAccount">Account</a>
+      <a
+        appUI
+        routerLink="/account"
+        routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
+        ariaCurrentWhenActive="page"
+        i18n="@@authAccount"
+      >
+        Account
+      </a>
 
-      <a appUI routerLink="/security" i18n="@@authSecurity">Security</a>
+      <a
+        appUI
+        routerLink="/security"
+        routerLinkActive="bg-zinc-200 dark:bg-zinc-800"
+        ariaCurrentWhenActive="page"
+        i18n="@@authSecurity"
+      >
+        Security
+      </a>
 
       @if (isAdmin()) {
         <a appUI routerLink="/admin/observability" i18n="@@observabilityTitle">Observability</a>

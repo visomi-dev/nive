@@ -107,7 +107,8 @@ test('limits source observation and preserves explicit database configuration', 
   assert.equal(new URL(env.DATABASE_URL).username, 'synthetic%40user');
   assert.equal(new URL(env.DATABASE_URL).password, 'synthetic%3Apassword');
   assert.equal(new URL(env.DATABASE_URL).port, '31007');
-  assert.equal(env.AUTH_ORIGIN, 'http://app.nive.localhost:8123');
+  assert.equal(env.AUTH_ORIGIN, 'http://auth.nive.localhost:8123');
+  assert.equal(env.APP_ORIGIN, 'http://app.nive.localhost:8123');
   assert.equal(env.SITE_ORIGIN, 'http://www.nive.localhost:8123');
   assert.equal(env.VAULT_ORIGIN, 'http://vault.nive.localhost:8123');
   assert.equal(env.LEGACY_ORIGIN, 'http://legacy.nive.localhost:8123');

@@ -148,46 +148,37 @@ export function createGatewayApp(options: GatewayOptions) {
       ...(supportsVault && options.backupObjects ? { backupObjects: options.backupObjects } : {}),
     });
 
-  const authApi = origins && createApi('auth');
-  const accountApi = origins && createApi('app');
   const vaultApi = createApi(origins ? 'vault' : undefined);
 
-  auth.use((request, response, next) => {
-    if (publicAuthApi(request.method, request.path)) {
-      return (authApi ?? vaultApi)(request, response, next);
-    }
-
-    if (/^\/(?:auth|api|socket\.io)(?:\/|$)/i.test(request.path)) {
-      response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
-
-      return;
-    }
-
-    next();
-  });
-  account.use('/api', markHttpOperation('api.unmatched'), (request, response, next) =>
-    isAccountApi(request.method, request.path) || /^\/admin\/observability(?:\/|$)/.test(request.path)
-      ? (accountApi ?? vaultApi)(request, response, next)
-      : response.status(404).json({ error: 'not_found' }),
-  );
-  vault.use('/api', markHttpOperation('api.unmatched'), (request, response, next) =>
-    !origins || isVaultApi(request.method, request.path)
-      ? vaultApi(request, response, next)
-      : response.status(404).json({ error: 'not_found' }),
-  );
-  vault.use('/socket.io', (_request, response) => response.sendStatus(404));
-
   if (origins) {
+    const authApi = createApi('auth');
+    const accountApi = createApi('app');
+
+    auth.use((request, response, next) => {
+      if (publicAuthApi(request.method, request.path)) {
+        return authApi(request, response, next);
+      }
+
+      if (/^\/(?:auth|api|socket\.io)(?:\/|$)/i.test(request.path)) {
+        response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
+
+        return;
+      }
+
+      next();
+    });
+    account.use('/api', markHttpOperation('api.unmatched'), (request, response, next) =>
+      isAccountApi(request.method, request.path) || /^\/admin\/observability(?:\/|$)/.test(request.path)
+        ? accountApi(request, response, next)
+        : response.status(404).json({ error: 'not_found' }),
+    );
+
     auth.get(['/', '/en', '/es', '/en/', '/es/'], (request, response) =>
       response.redirect(302, `/${request.path.startsWith('/es') ? 'es' : 'en'}/auth/sign-in`),
     );
-    vault.get(/^\/(en|es)\/security\/devices\/review$/, (request, response, next) => {
-      if (origins.app) {
-        return response.redirect(302, origins.app + request.originalUrl);
-      }
-
-      return next();
-    });
+    vault.get(/^\/(en|es)\/security\/devices\/review$/, (request, response) =>
+      response.redirect(302, origins.app + request.originalUrl),
+    );
     vault.get(/^\/(en|es)\/auth\//, (request, response, next) => {
       if (publicAuthDocument(request.path)) {
         response.set('cache-control', 'no-store').redirect(302, origins.auth + request.originalUrl);
@@ -198,6 +189,13 @@ export function createGatewayApp(options: GatewayOptions) {
       next();
     });
   }
+
+  vault.use('/api', markHttpOperation('api.unmatched'), (request, response, next) =>
+    !origins || isVaultApi(request.method, request.path)
+      ? vaultApi(request, response, next)
+      : response.status(404).json({ error: 'not_found' }),
+  );
+  vault.use('/socket.io', (_request, response) => response.sendStatus(404));
 
   registerAngular(auth, account, vault, options);
 
@@ -305,7 +303,7 @@ function registerAngular(auth: Router, account: Router, vault: Router, options: 
       documents.use(options.auth.middleware);
     }
 
-    if (surface === 'auth' && options.origins?.app) {
+    if (surface === 'auth') {
       documents.get(/^\/(en|es)\/auth\/sign-in(?:\/password)?$/, (request, response, next) => {
         if (options.auth?.snapshot?.(request)?.access !== 'full') {
           return next();

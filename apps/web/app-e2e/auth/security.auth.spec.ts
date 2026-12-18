@@ -300,8 +300,11 @@ test(
 
     await page.getByRole('button', { name: 'Change email', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('auth', '/en/auth/reauthenticate'));
+    await expect(page).toHaveURL(surfacePath('auth', '/en/auth/reauthenticate?returnTo=%2Faccount'));
 
-    await expect(page.getByRole('link', { name: 'Cancel', exact: true })).toHaveAttribute('href', '/en/security');
+    await expect(page.getByRole('link', { name: 'Cancel', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('app', '/en/account'),
+    );
   },
 );

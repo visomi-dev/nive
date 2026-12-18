@@ -69,7 +69,7 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
   'apps/web/app-e2e/auth/custody-migration.auth.spec.ts': ['@vault-unlock', '@gateway'],
   'apps/web/app-e2e/auth/legacy-redirect.auth.spec.ts': ['@gateway'],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
-  'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@backup', '@vault-unlock', '@sync', '@session'],
+  'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-reload.auth.spec.ts': ['@personal', '@sync', '@session', '@i18n'],
   'apps/web/app-e2e/auth/personal-vault-pairing.auth.spec.ts': ['@pairing', '@sync', '@backup'],

@@ -89,7 +89,7 @@ export class Passkeys {
     response: RegistrationResponseJSON,
     label: string | undefined,
     context?: { user?: Express.User; origin?: string; purpose?: 'sign-in' },
-  ): Promise<Principal>;
+  ): Promise<Principal & { credentialId: string }>;
   async register(
     sid: string,
     challengeId: string,
@@ -103,7 +103,7 @@ export class Passkeys {
     response: RegistrationResponseJSON,
     label: string | undefined,
     context: { user?: Express.User; origin?: string; purpose?: CredentialPurpose } = {},
-  ): Promise<Principal | void> {
+  ): Promise<(Principal & { credentialId: string }) | void> {
     const { user, origin = this.config.origin, purpose = 'sign-in' } = context;
 
     this.requireEnrollment(user, purpose);

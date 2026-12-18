@@ -184,7 +184,7 @@ export async function requestPairing(
 
     await api.request(`${path}/code`, wait, { step: 'r1', r1: attempt.r1 });
 
-    const review = new URL('/en/security', api.origin);
+    const review = new URL('/en/vault/pairing', api.origin);
     const { tenantId, scopeId } = workspaceTarget(binding.key);
 
     review.search = new URLSearchParams({

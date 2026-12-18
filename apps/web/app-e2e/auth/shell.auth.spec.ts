@@ -211,6 +211,8 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await menu.click();
 
+    await expect(dialog).toBeVisible();
+
     await page.setViewportSize({ width: 1280, height: 844 });
 
     await expect(dialog).toBeHidden();

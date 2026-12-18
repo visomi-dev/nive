@@ -14,7 +14,8 @@ import {
   virtualPasskey,
   saveRecoveryKey,
   observeBrowserActivities,
-  surfacePath,
+  addSignInPasskey,
+  enrollVaultPasskey,
 } from './support/fixtures';
 
 const reviewNotice = (page: Page, url: URL) =>
@@ -210,11 +211,7 @@ test(
 
     const email = await signup(page);
 
-    await page.goto(surfacePath('app', '/en/security/passkeys'));
-
-    await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-    await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+    await addSignInPasskey(page);
 
     await page.goto('/en/vault');
 
@@ -458,11 +455,7 @@ for (const firstOutputOnly of [false, true]) {
 
       const email = await signup(page);
 
-      await page.goto(surfacePath('app', '/en/security/passkeys'));
-
-      await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-      await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+      await addSignInPasskey(page);
 
       await page.goto('/en/vault');
 
@@ -506,13 +499,9 @@ for (const firstOutputOnly of [false, true]) {
 
         await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-        await peer.goto(surfacePath('app', '/en/security/passkeys'));
+        await addSignInPasskey(peer);
 
-        await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-        await expect(peer.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
-
-        await peer.goto(workspace);
+        await enrollVaultPasskey(peer, workspace);
 
         await peer.getByRole('link', { name: 'Link a device' }).click();
 

@@ -152,6 +152,33 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
       code: 'passkey_invalid',
     });
 
+    const wrongCredential = await vault.vaultAuthenticationOptions(f.sid, user);
+    const signInAssertion = f.device.authenticate(
+      wrongCredential.options.challenge,
+      vaultOrigin,
+      'vault.example.test',
+      {
+        userId: user.id,
+      },
+    );
+
+    await expect(
+      vault.verifyVaultAuthentication(f.sid, user, wrongCredential.challengeId, signInAssertion),
+    ).rejects.toMatchObject({ code: 'passkey_invalid' });
+
+    const rejected = await assertion();
+
+    vi.mocked(verifyAuthenticationResponse).mockResolvedValueOnce({ verified: false } as never);
+
+    await expect(vault.verifyVaultAuthentication(f.sid, user, rejected.id, rejected.response)).rejects.toMatchObject({
+      code: 'passkey_invalid',
+    });
+
+    const [unchanged] = await resource.db.select().from(credentials).where(eq(credentials.id, stored.id));
+
+    expect(unchanged.counter).toBe(stored.counter);
+    expect(unchanged.lastUsedAt).toBeNull();
+
     const valid = await assertion();
 
     await expect(vault.verifyVaultAuthentication(f.sid, user, valid.id, valid.response)).resolves.toBeUndefined();

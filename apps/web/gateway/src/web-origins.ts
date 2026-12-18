@@ -189,7 +189,7 @@ export function legacyRoutes(router: Router, origins: WebOrigins, directory?: st
       return;
     }
 
-    if (account && origins.app) {
+    if (account) {
       response.redirect(301, origins.app + path + suffix);
 
       return;

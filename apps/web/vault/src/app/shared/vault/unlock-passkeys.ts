@@ -2,6 +2,7 @@ import {
   bufferToBase64URLString,
   startRegistration,
   type PublicKeyCredentialCreationOptionsJSON,
+  WebAuthnError,
 } from '@simplewebauthn/browser';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -45,7 +46,17 @@ export async function enrollVaultPasskey(view: Window, signal: AbortSignal): Pro
     throw new VaultError('origin-mismatch');
   }
 
-  const response = await startRegistration({ optionsJSON: options.options });
+  const response = await startRegistration({ optionsJSON: options.options }).catch((error: unknown) => {
+    const cause = error instanceof WebAuthnError ? error.cause : undefined;
+    const aborted = error instanceof WebAuthnError && error.code === 'ERROR_CEREMONY_ABORTED';
+    const dismissed = cause instanceof DOMException && cause.name === 'NotAllowedError';
+
+    if (aborted || dismissed) {
+      throw new VaultError('cancelled');
+    }
+
+    throw error;
+  });
 
   signal.throwIfAborted();
 

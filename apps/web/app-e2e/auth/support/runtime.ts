@@ -52,7 +52,13 @@ export function runtimeProcess(env: NodeJS.ProcessEnv, args: string[], terminal 
     finished,
     output: () => stdout.replaceAll('\r', ''),
     respond: async (prompt: string, answer: string) => {
-      await expect.poll(() => stdout.includes(prompt), { message: 'Expected runtime CLI prompt' }).toBe(true);
+      const label = prompt.trim();
+
+      await expect
+        .poll(() => stdout.includes(prompt) || exited, { timeout: 30_000, message: `Expected runtime prompt ${label}` })
+        .toBe(true);
+
+      expect(stdout.includes(prompt), `Runtime exited before ${label}`).toBe(true);
 
       child.stdin.write(`${answer}\n`);
     },
@@ -303,7 +309,9 @@ export async function approveRuntimeAccount(page: Page, env: NodeJS.ProcessEnv, 
     const code = /^Pairing code: (\d{6})$/m.exec(command.output())![1];
     const url = /^Approve at: (.+)$/m.exec(command.output())![1];
 
-    await page.goto(url);
+    await page.goto(url, { waitUntil: 'commit' });
+
+    await expect(page).toHaveURL(url, { timeout: 30_000 });
 
     await page.getByLabel('Pairing code', { exact: true }).fill(code);
 

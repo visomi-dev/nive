@@ -16,6 +16,7 @@ import {
   surfaceURL,
   surfacePath,
 } from './support/fixtures';
+import { openPersonal } from './support/ledger';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -241,6 +242,8 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
   await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
 
   await saveRecoveryKey(page);
+
+  await expect(openPersonal(page)).toBeVisible();
 
   const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
   const unlock = result.credentials.find(({ rpId }) => rpId === 'vault.nive.localhost');

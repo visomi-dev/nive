@@ -17,7 +17,8 @@ import {
   test,
   virtualPasskey,
   vaultUnlockUrl,
-  surfacePath,
+  addSignInPasskey,
+  enrollVaultPasskey,
 } from './support/fixtures';
 
 const directory = '/en/vault';
@@ -623,15 +624,13 @@ test(
 
       await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-      await peer.goto(surfacePath('app', '/en/security/passkeys'));
+      await addSignInPasskey(peer);
 
-      await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-      await expect(peer.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+      await enrollVaultPasskey(peer, vault.url);
 
       const enrolled = await credentialIds();
 
-      await peer.goto(vault.url);
+      expect(enrolled).toHaveLength(2);
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 

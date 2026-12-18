@@ -234,6 +234,74 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
   return email;
 }
 
+export async function addSignInPasskey(page: Page): Promise<void> {
+  const manage = surfacePath('app', '/en/security/passkeys');
+
+  await page.goto(manage);
+
+  await page.getByRole('link', { name: 'Add a passkey', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'));
+
+  const [registration] = await Promise.all([
+    page.waitForResponse('**/auth/passkeys/registration/verify'),
+    page.getByRole('button', { name: 'Add a passkey', exact: true }).click(),
+  ]);
+
+  expect(registration.status()).toBe(201);
+
+  await expect(page).toHaveURL(manage);
+
+  await expect(page.getByRole('button', { name: 'Rename', exact: true }).first()).toBeVisible();
+}
+
+export async function enrollVaultPasskey(page: Page, url: string): Promise<void> {
+  // Seed an existing device passkey for journeys that exercise reusing one during pairing or recovery.
+  await page.goto(url);
+
+  await expect(page).toHaveURL(surfacePath('vault', url));
+
+  const result = await page.evaluate(async () => {
+    const session = await fetch('/api/auth/session');
+    const state: { csrfToken: string } = await session.json();
+    const { csrfToken } = state;
+    const endpoint = '/api/vault/unlock-passkeys/registration';
+    const post = (path: string, body: unknown) =>
+      fetch(`${endpoint}/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
+        body: JSON.stringify(body),
+      });
+    const pending = await post('options', {});
+
+    if (!pending.ok) {
+      throw new Error(`Vault registration options failed with ${pending.status}`);
+    }
+
+    const registration: {
+      challengeId: string;
+      options: Parameters<typeof PublicKeyCredential.parseCreationOptionsFromJSON>[0];
+    } = await pending.json();
+    const { challengeId, options } = registration;
+    const credential = await navigator.credentials.create({
+      publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+    });
+
+    if (!(credential instanceof PublicKeyCredential) || credential.getClientExtensionResults().prf?.enabled !== true) {
+      throw new Error('The virtual authenticator must create a PRF-enabled credential');
+    }
+
+    const verified = await post('verify', {
+      challengeId,
+      response: { ...credential.toJSON(), clientExtensionResults: {} },
+    });
+
+    return { status: verified.status, rpId: options.rp.id };
+  });
+
+  expect(result).toEqual({ status: 201, rpId: 'vault.nive.localhost' });
+}
+
 export async function virtualPasskey(page: Page, hasPrf = true) {
   const cdp = await page.context().newCDPSession(page);
 
@@ -251,10 +319,12 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
     },
   });
 
-  const credentialIds = async () => {
+  const credentialIds = async (rpId?: string) => {
     const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
 
-    return result.credentials.map(({ credentialId }) => credentialId);
+    return result.credentials
+      .filter((credential) => !rpId || credential.rpId === rpId)
+      .map(({ credentialId }) => credentialId);
   };
 
   return { cdp, authenticatorId, credentialIds };

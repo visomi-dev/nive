@@ -154,23 +154,29 @@ test(
       expect(hierarchy).toBe(true);
     });
 
-    for (const [path, action] of [
-      ['passkeys', 'Add a passkey'],
-      ['totp', 'Set up authenticator'],
-      ['recovery-codes', 'Replace backup codes'],
-      ['password', 'Remove password'],
-    ]) {
+    for (const [path, role, action] of [
+      ['passkeys', 'link', 'Add a passkey'],
+      ['totp', 'button', 'Set up authenticator'],
+      ['recovery-codes', 'button', 'Replace backup codes'],
+      ['password', 'button', 'Remove password'],
+    ] as const) {
       await page.goto(surfacePath('app', `/en/security/${path}`));
 
-      await expect(page.getByRole('button', { name: action, exact: true })).toBeEnabled();
+      const primaryAction = page.getByRole(role, { name: action, exact: true });
+
+      await expect(primaryAction).toBeEnabled();
 
       await reviewSizes(page, () =>
-        separated(
-          page.getByRole('button', { name: action, exact: true }),
-          page.getByRole('link', { name: 'Back to security', exact: true }),
-        ),
+        separated(primaryAction, page.getByRole('link', { name: 'Back to security', exact: true })),
       );
     }
+
+    await page.goto(surfacePath('app', '/en/security/passkeys'));
+
+    await expect(page.getByRole('link', { name: 'Add a passkey', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'),
+    );
 
     await page.route('**/api/auth/providers', (route) =>
       route.fulfill({
@@ -205,11 +211,12 @@ test(
 
       await cancel.scrollIntoViewIfNeeded();
 
-      const navigation = page.locator('nav[appUI="navbar"]');
+      const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
 
       const [button, bar] = await Promise.all([cancel.boundingBox(), navigation.boundingBox()]);
 
-      expect(button!.y + button!.height).toBeLessThanOrEqual(bar?.y ?? page.viewportSize()!.height);
+      expect(button!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+      expect(button!.y + button!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     });
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();

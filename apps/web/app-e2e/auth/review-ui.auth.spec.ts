@@ -220,21 +220,29 @@ test(
 
     await expect(privacy.getByText(policy)).toHaveCSS('position', 'absolute');
 
+    await expand.press('Enter');
+
+    await expect(sidebar).toHaveCSS('width', '272px');
+
     await openAccount(page);
 
     await account.locator('summary').filter({ hasText: 'Security settings' }).press('Enter');
 
-    await account.getByRole('link', { name: 'Sessions', exact: true }).click();
+    const desktopSessions = account.getByRole('link', { name: 'Sessions', exact: true });
 
-    await expect(page).toHaveURL(/\/security\/sessions$/);
+    await expect(desktopSessions).toHaveAttribute('href', surfacePath('app', '/en/security/sessions'));
+
+    await desktopSessions.press('Enter');
+
+    await expect(page).toHaveURL(surfacePath('app', '/en/security/sessions'));
 
     await expect(account).toBeHidden();
 
-    await expect(accountTrigger).toHaveClass(/bg-zinc-200/);
+    const security = page.getByRole('link', { name: 'Security', exact: true });
 
-    await expand.press('Enter');
+    await expect(security).toHaveAttribute('aria-current', 'page');
 
-    await expect(sidebar).toHaveCSS('width', '272px');
+    await expect(security).toHaveClass(/bg-zinc-200/);
 
     await page.setViewportSize({ width: 390, height: 844 });
 
@@ -242,7 +250,15 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/es\/security\/sessions$/);
+    await expect(page).toHaveURL(surfacePath('app', '/es/security/sessions'));
+
+    await page.setViewportSize({ width: 1680, height: 900 });
+
+    await page.getByRole('link', { name: 'Abre tu bóveda', exact: true }).click();
+
+    await expect(page).toHaveURL(surfacePath('vault', '/es/home'));
+
+    await page.setViewportSize({ width: 390, height: 844 });
 
     await expect(brand).toHaveCount(1);
 
@@ -338,7 +354,10 @@ test(
 
       await securitySettings.click();
 
-      await expect(drawer.getByRole('link', { name: 'Sesiones' })).toHaveAttribute('aria-current', 'page');
+      await expect(drawer.getByRole('link', { name: 'Sesiones', exact: true })).toHaveAttribute(
+        'href',
+        surfacePath('app', '/es/security/sessions'),
+      );
 
       await capture(page, info, `shell-mobile-account-${colorScheme}-nested-es.png`);
 
@@ -366,6 +385,18 @@ test(
     await expect(drawer).toBeHidden();
 
     await expect(menu).toBeFocused();
+
+    await menu.press('Enter');
+
+    await summary.press('Enter');
+
+    await disclosure.getByText('Configuración de seguridad', { exact: true }).click();
+
+    await drawer.getByRole('link', { name: 'Sesiones', exact: true }).press('Enter');
+
+    await expect(page).toHaveURL(surfacePath('app', '/es/security/sessions'));
+
+    await expect(page.getByRole('link', { name: 'Seguridad', exact: true })).toHaveAttribute('aria-current', 'page');
   },
 );
 

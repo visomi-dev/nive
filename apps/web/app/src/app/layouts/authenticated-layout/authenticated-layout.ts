@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Logout } from '@nive/web-angular/auth/session/logout';
 import { Session, isAdminSession } from '@nive/web-angular/auth/session/session';
 import { Action } from '@nive/web-angular/auth/shared/action';
@@ -12,7 +12,17 @@ import { AppShell, Button, Link, ThemeSwitcher } from '@nive/web-angular/ui';
 
 @Component({
   selector: 'app-authenticated-layout',
-  imports: [AppShell, RouterLink, RouterOutlet, AuthFeedback, LanguageSwitcher, Button, Link, ThemeSwitcher],
+  imports: [
+    AppShell,
+    RouterLink,
+    RouterLinkActive,
+    RouterOutlet,
+    AuthFeedback,
+    LanguageSwitcher,
+    Button,
+    Link,
+    ThemeSwitcher,
+  ],
   providers: [Action, AuthHttp, Logout],
   templateUrl: './authenticated-layout.html',
 })

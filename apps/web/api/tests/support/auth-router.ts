@@ -4,9 +4,12 @@ import { Socket } from 'node:net';
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 import express, { json } from 'express';
+import { MemoryStore } from 'express-rate-limit';
 import { vi } from 'vitest';
 
+import { createApp, type AppOptions } from '../../src/app';
 import { DevicesController } from '../../src/auth/devices/controller';
+import { Devices } from '../../src/auth/devices/service';
 import { EmailController } from '../../src/auth/email/controller';
 import { EmailIdentity } from '../../src/auth/email/service';
 import { GoogleController } from '../../src/auth/google/controller';
@@ -19,6 +22,7 @@ import { RecoveryController } from '../../src/auth/recovery/controller';
 import { authErrorHandler, createAuthRouter } from '../../src/auth/router';
 import type { AuthRuntime } from '../../src/auth/runtime';
 import { SessionsController } from '../../src/auth/sessions/controller';
+import { Sessions } from '../../src/auth/sessions/service';
 import { Authorization } from '../../src/auth/shared/authorization';
 import { authConfig } from '../../src/auth/shared/config';
 import { SecurityNotifications } from '../../src/auth/shared/notifications';
@@ -59,6 +63,7 @@ export function routerFixture(
     rpId: 'localhost',
     secret: 'synthetic-session-secret-with-32-bytes',
   }),
+  surface?: AppOptions['surface'],
 ) {
   const passkeys = {
     registrationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
@@ -77,8 +82,10 @@ export function routerFixture(
   const logIn = vi.fn((_user: Express.User, callback: (error?: Error) => void) => callback());
   const requireInitialized = vi.fn((_request: Request, _response: Response, next: (error?: Error) => void) => next());
   const database = storage().db;
-  const requestLimits = {};
+  const requestLimits = new MemoryStore();
   const notifications = { notify: vi.fn().mockResolvedValue(true) };
+  const devices = { request: vi.fn() };
+  const sessions = { listSessions: vi.fn() };
   const email = {
     emailStart: vi.fn().mockResolvedValue({ flowId: challengeId }),
   };
@@ -90,10 +97,17 @@ export function routerFixture(
     { provide: Passkeys, useValue: passkeys },
     { provide: EmailIdentity, useValue: email },
     { provide: SecurityNotifications, useValue: notifications },
+    ...(surface
+      ? [
+          { provide: Devices, useValue: devices },
+          { provide: Sessions, useValue: sessions },
+        ]
+      : []),
   ]);
   const authorization = injector.get<Authorization>(Authorization);
   const auth = {
     authenticated: authorization.authenticated.bind(authorization),
+    requireVerifiedSession: authorization.authenticated(),
     controllers: {
       devices: injector.get<DevicesController>(DevicesController),
       email: injector.get<EmailController>(EmailController),
@@ -116,14 +130,18 @@ export function routerFixture(
   } as unknown as AuthRuntime;
   const app = express();
 
-  app.use('/auth', createAuthRouter(auth), authErrorHandler);
-  app.use(
-    '/vault/unlock-passkeys',
-    json(),
-    createVaultPasskeyRouter(auth.controllers.passkeys, auth.authenticated),
-    authErrorHandler,
-  );
-  app.use(httpErrorHandler);
+  if (surface) {
+    app.use(createApp({ auth, surface, authMode: 'inherited' }));
+  } else {
+    app.use('/auth', createAuthRouter(auth), authErrorHandler);
+    app.use(
+      '/vault/unlock-passkeys',
+      json(),
+      createVaultPasskeyRouter(auth.controllers.passkeys, auth.authenticated),
+      authErrorHandler,
+    );
+    app.use(httpErrorHandler);
+  }
 
   const dispatch = (
     method: string,
@@ -136,7 +154,7 @@ export function routerFixture(
     const data = options.raw ?? (body === undefined ? undefined : JSON.stringify(body));
 
     request.method = method;
-    request.url = path.startsWith('/vault/') ? path : `/auth${path}`;
+    request.url = surface || path.startsWith('/vault/') ? path : `/auth${path}`;
     const origin = options.origin ?? config.origin;
 
     request.headers = { origin, host: new URL(origin).host, 'x-csrf-token': 'synthetic_csrf', ...options.headers };
@@ -179,5 +197,18 @@ export function routerFixture(
     );
   };
 
-  return { dispatch, passkeys, database, save, destroy, logIn, requireInitialized, requestLimits, email, handoff };
+  return {
+    dispatch,
+    passkeys,
+    database,
+    save,
+    destroy,
+    logIn,
+    requireInitialized,
+    requestLimits,
+    email,
+    handoff,
+    devices,
+    sessions,
+  };
 }
