@@ -1,6 +1,6 @@
 import { bootstrapDigest } from '@nive/finance';
 import { keyDomainId, vaultLocalKey, VaultError, syncWatchBody } from '@visomi-stack/shared-db';
-import { isVaultPin, signSyncRequest } from '@visomi-stack/web-frontend-db';
+import { signSyncRequest } from '@visomi-stack/web-frontend-db';
 import { type z } from 'zod';
 
 import type { AccountCredentials } from './account-credential';
@@ -9,11 +9,13 @@ import { financePlanDigest } from './finance-protocol';
 import { loadHousehold, runHouseholdLedger } from './household-ledger';
 import { newBinding, RuntimeCustody } from './vault-custody';
 import { signedOut, VaultHttp, VaultHttpError, vaultPath, type Target } from './vault-http';
+import type { RuntimeKeychain } from './vault-keychain';
 import { VaultLedger } from './vault-ledger';
 import {
   approvePairing,
   awaitPairing,
   installGrants,
+  initialKey,
   initialRoster,
   expiredUnapprovedPairing,
   prepareInitialMembership,
@@ -21,6 +23,8 @@ import {
   type PairingNotice,
 } from './vault-membership';
 import {
+  defaultUnlockIdle,
+  maxUnlockDuration,
   isHouseholdLedgerCommand,
   vaultCommand,
   type Approve,
@@ -30,14 +34,14 @@ import {
 } from './vault-protocol';
 import type { Enrollment, FileVaultStorage } from './vault-storage';
 
-const defaultIdle = 15 * 60 * 1000;
 const reconciliationTimeout = 15_000;
 
 export class VaultAgent {
   private custody?: RuntimeCustody;
   private opening?: RuntimeCustody;
-  private idle = defaultIdle;
+  private idle = defaultUnlockIdle;
   private timeout?: NodeJS.Timeout;
+  private unlockDeadline?: NodeJS.Timeout;
   private operation?: AbortController;
   private reconciliation?: Promise<void>;
   private stopWatching?: () => void;
@@ -47,10 +51,12 @@ export class VaultAgent {
     private readonly origin: string,
     private readonly storage: FileVaultStorage,
     private readonly household = false,
+    private readonly keychain?: RuntimeKeychain,
   ) {}
 
   lock(): void {
     clearTimeout(this.timeout);
+    clearTimeout(this.unlockDeadline);
     this.stopWatching?.();
     this.stopWatching = undefined;
     this.operation?.abort();
@@ -92,7 +98,7 @@ export class VaultAgent {
       }
 
       if (value.kind === 'vault-status' && !this.custody) {
-        return { status: this.lockedState() };
+        return { status: this.lockedState(), ...this.pinWrapping() };
       }
 
       if (isHouseholdLedgerCommand(value)) {
@@ -155,15 +161,15 @@ export class VaultAgent {
         case 'init':
           await this.init(api, password, value.recoveryPath, confirmSaved, signal);
 
-          return { status: 'initialized' };
+          return { status: 'initialized', ...this.pinWrapping() };
         case 'join':
           await this.join(api, password, notify, signal, target);
 
-          return { status: 'joined' };
+          return { status: 'joined', ...this.pinWrapping() };
         case 'unlock':
           await this.unlock(api, password, value.milliseconds, signal);
 
-          return { status: 'unlocked' };
+          return { status: 'unlocked', ...this.pinWrapping() };
       }
     } finally {
       password.fill(0);
@@ -177,7 +183,7 @@ export class VaultAgent {
     approve?: Approve,
   ) {
     if (value.kind === 'check-init') {
-      await this.initialKey(api, signal);
+      await initialKey(api, this.storage, signal);
 
       return { status: 'available' };
     }
@@ -196,7 +202,7 @@ export class VaultAgent {
     if (this.household) {
       await ledger.sync();
 
-      return { status: 'unlocked' };
+      return { status: 'unlocked', ...this.pinWrapping() };
     }
 
     if (value.kind === 'pair') {
@@ -210,17 +216,23 @@ export class VaultAgent {
     }
 
     if (value.kind === 'finance-write') {
-      return ledger.change(head, { requestId: value.requestId, operations: [value.operation] });
+      return ledger.change(
+        head,
+        { requestId: value.requestId, operations: [value.operation] },
+        undefined,
+        value.requireApproval,
+      );
     }
 
     if (value.kind === 'prepare-import') {
-      return ledger.prepareImport(head, value.batch);
+      return ledger.prepareImport(head, value.batch, value.readOnly);
     }
 
     const saved = await ledger.read();
 
     return {
       status: 'unlocked',
+      ...this.pinWrapping(),
       accounts: saved?.accounts.length ?? 0,
       transactions: saved?.movements.length ?? 0,
       budgets: saved?.budgets.length ?? 0,
@@ -284,23 +296,6 @@ export class VaultAgent {
     return ledger.change(head, value.plan, approved);
   }
 
-  private async initialKey(api: VaultHttp, signal: AbortSignal) {
-    const target = await api.workspace(signal, true);
-    const key = { ...vaultLocalKey(target), generation: 1 };
-
-    const roster = await api.roster(vaultPath(key), signal);
-
-    if (roster) {
-      throw new Error(this.storage.enrollment?.initializing ? 'init_resume' : 'vault_exists');
-    }
-
-    if (this.storage.enrollment && !this.storage.enrollment.initializing) {
-      throw new Error('vault_exists');
-    }
-
-    return key;
-  }
-
   private async init(
     api: VaultHttp,
     pin: Uint8Array,
@@ -308,7 +303,7 @@ export class VaultAgent {
     confirm: (signal: AbortSignal) => Promise<void>,
     signal: AbortSignal,
   ) {
-    const key = await this.initialKey(api, signal);
+    const key = await initialKey(api, this.storage, signal);
     const pending = this.storage.enrollment?.initializing;
 
     if (
@@ -336,7 +331,7 @@ export class VaultAgent {
 
       await new VaultLedger(this.storage, custody, { head, records }, api, signal).initialize(head);
 
-      this.activate(api, custody, head.pin.epoch, defaultIdle, signal);
+      this.activate(api, custody, head.pin.epoch, defaultUnlockIdle, signal);
     } catch (error) {
       custody.close();
 
@@ -391,7 +386,7 @@ export class VaultAgent {
 
       await (this.household ? ledger.sync() : ledger.read());
 
-      this.activate(api, custody, head.pin.epoch, defaultIdle, signal);
+      this.activate(api, custody, head.pin.epoch, defaultUnlockIdle, signal);
     } catch (error) {
       custody.close();
 
@@ -407,6 +402,7 @@ export class VaultAgent {
     const enrollment = this.requireEnrollment(api);
 
     clearTimeout(this.timeout);
+    clearTimeout(this.unlockDeadline);
     this.stopWatching?.();
     this.stopWatching = undefined;
     this.custody?.close();
@@ -417,6 +413,10 @@ export class VaultAgent {
     try {
       if (!enrollment.joining) {
         await custody.vault.unlock(binding);
+      }
+
+      if (this.keychain) {
+        await custody.protectPin(this.keychain, signal);
       }
 
       const { head, records, roster } = await this.finishEnrollment(api, custody, enrollment, signal);
@@ -452,32 +452,13 @@ export class VaultAgent {
   }
 
   private async openCustody(binding: Enrollment['binding'], pin: Uint8Array, signal: AbortSignal, provision = false) {
-    if (!isVaultPin(pin)) {
-      throw new VaultError('pin-invalid');
-    }
-
-    const custody = await RuntimeCustody.open(this.storage, binding, pin, signal);
+    const custody = await RuntimeCustody.open(this.storage, binding, pin, signal, this.keychain);
 
     this.opening = custody;
-    const cancel = () => custody.close();
 
-    signal.addEventListener('abort', cancel, { once: true });
+    await custody.unlockDevice(provision, signal, this.keychain);
 
-    try {
-      signal.throwIfAborted();
-
-      await custody.device.unlock(provision);
-
-      signal.throwIfAborted();
-
-      return custody;
-    } catch (error) {
-      custody.close();
-
-      throw error;
-    } finally {
-      signal.removeEventListener('abort', cancel);
-    }
+    return custody;
   }
 
   private async finishEnrollment(api: VaultHttp, custody: RuntimeCustody, enrollment: Enrollment, signal: AbortSignal) {
@@ -537,6 +518,14 @@ export class VaultAgent {
     return current;
   }
 
+  private pinWrapping() {
+    if (this.storage.enrollment && this.keychain) {
+      return { pinWrapping: this.storage.pinWrapping ?? ('pin-only-v1' as const) };
+    }
+
+    return undefined;
+  }
+
   private lockedState() {
     if (this.storage.revoked) {
       return 'revoked';
@@ -549,6 +538,7 @@ export class VaultAgent {
     signal.throwIfAborted();
     this.custody = custody;
     this.idle = milliseconds;
+    this.unlockDeadline = setTimeout(() => this.lock(), maxUnlockDuration);
     this.touch();
     this.watch(api, custody, epoch);
   }

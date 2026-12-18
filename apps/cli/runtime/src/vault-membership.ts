@@ -5,6 +5,7 @@ import {
   deviceProofMessage,
   deviceProofSchema,
   keyDomainId,
+  vaultLocalKey,
   membershipChange,
   membershipRecipient,
   pairingCodeExchangeSchema,
@@ -35,6 +36,23 @@ import { writePrivateFile, syncDirectory, type Enrollment, type FileVaultStorage
 
 export type Roster = ReturnType<typeof rosterSchema.parse>;
 export type PairingNotice = { pairingCode: string; reviewUrl: string };
+
+export async function initialKey(api: VaultHttp, storage: FileVaultStorage, signal: AbortSignal) {
+  const target = await api.workspace(signal, true);
+  const key = { ...vaultLocalKey(target), generation: 1 };
+
+  const roster = await api.roster(vaultPath(key), signal);
+
+  if (roster) {
+    throw new Error(storage.enrollment?.initializing ? 'init_resume' : 'vault_exists');
+  }
+
+  if (storage.enrollment && !storage.enrollment.initializing) {
+    throw new Error('vault_exists');
+  }
+
+  return key;
+}
 
 export async function verifiedRoster(api: VaultHttp, roster: Roster, key: Roster['key'], pin: MembershipPin) {
   const { ownerId } = api;

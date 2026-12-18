@@ -172,7 +172,7 @@ it.each(['--help', '-h'])('prints the bare invocation usage to stdout and succee
     'nive household unlock [--scope <id>] [--for <duration>]',
   ]);
   expect(lines).toContain('nive household status|link|lock [--scope <id>]');
-  expect(lines).toContain('Unlock duration: whole minutes (1m–480m) or whole hours (1h–8h).');
+  expect(lines).toContain('Unlock duration: whole minutes (1m–60m) or 1h.');
   expect(stderr).toBe('');
 
   await expect(run()).rejects.toMatchObject({ code: 1, stdout: '', stderr: stdout });

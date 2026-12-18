@@ -43,6 +43,7 @@ export const financeErrors = new Map([
   ['terminal_required', 'Approval requires an interactive terminal.'],
   ['invalid_plan', 'Enter a readable plan file containing valid JSON.'],
   ['plan_export_failed', 'Could not create the plan file. Choose an unused writable path.'],
+  ['plan_cleanup_failed', 'The plan was applied. Remove the exported plaintext file.'],
   [
     'import_conflict',
     'This requestId was used for a different import plan. Retry with the original approved plan or use a new UUID.',

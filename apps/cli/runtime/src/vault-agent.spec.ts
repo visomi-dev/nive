@@ -4,6 +4,8 @@ import { vaultLocalKey, type MembershipHead } from '@visomi-stack/shared-db';
 import { expect, it, vi } from 'vitest';
 
 import type { AccountCredentials } from './account-credential';
+import { maxUnlockDuration, vaultCommand } from './vault-protocol';
+import { parseDuration } from './vault-cli';
 import { VaultAgent } from './vault-agent';
 import { RuntimeCustody } from './vault-custody';
 import { VaultHttp, VaultHttpError } from './vault-http';
@@ -35,7 +37,8 @@ function setup(household = false) {
   };
   const custody = {
     binding,
-    device: { unlock: vi.fn(), sign: vi.fn() },
+    device: { sign: vi.fn() },
+    unlockDevice: vi.fn(),
     vault: {
       writer: { begin: vi.fn() },
       unlock: vi.fn(),
@@ -85,8 +88,8 @@ function setup(household = false) {
 
   vi.useFakeTimers();
 
-  const unlock = async () => {
-    await expect(invoke({ kind: 'unlock', pin: '024681', milliseconds: 60_000 })).resolves.toEqual({
+  const unlock = async (milliseconds = 60_000) => {
+    await expect(invoke({ kind: 'unlock', pin: '024681', milliseconds })).resolves.toEqual({
       status: 'unlocked',
     });
 
@@ -210,6 +213,30 @@ it('locks the household and revokes the enrollment when reconciliation reports l
     await expect(invoke({ kind: 'vault-status' })).resolves.toEqual({ status: 'revoked' });
 
     expect(open).toHaveBeenCalledTimes(2);
+  } finally {
+    cleanup();
+  }
+});
+
+it('caps an active runtime session at one hour even with continued vault use', async () => {
+  const { cleanup, invoke, unlock } = setup(true);
+
+  try {
+    expect(parseDuration('60m')).toBe(maxUnlockDuration);
+    expect(() => parseDuration('61m')).toThrow('invalid_duration');
+    expect(vaultCommand.safeParse({ kind: 'unlock', pin: '024681', milliseconds: maxUnlockDuration + 1 }).success).toBe(
+      false,
+    );
+
+    await unlock(maxUnlockDuration);
+
+    await vi.advanceTimersByTimeAsync(maxUnlockDuration - 1000);
+
+    await expect(invoke({ kind: 'vault-status' })).resolves.toMatchObject({ status: 'unlocked' });
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await expect(invoke({ kind: 'vault-status' })).resolves.toMatchObject({ status: 'locked' });
   } finally {
     cleanup();
   }

@@ -299,7 +299,7 @@ export class VaultLedger {
     }
   }
 
-  async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string) {
+  async change(head: MembershipHead, plan: ChangePlan, approvedDigest?: string, requireApproval = false) {
     const { ledger, revision } = await this.readPersonalSnapshot();
     const digest = await changePlanDigest(plan);
 
@@ -325,7 +325,7 @@ export class VaultLedger {
       ({ kind }) => kind === 'approve_debt_plan' || kind === 'cancel_debt_plan',
     );
 
-    if (sensitive && !approvedDigest) {
+    if ((sensitive || requireApproval) && !approvedDigest) {
       if (changesDebtPlan) {
         await previewDebtPlan(ledger, plan, today);
       }
@@ -333,6 +333,7 @@ export class VaultLedger {
       return financeReply.parse({
         status: 'approval_required',
         summary: changePlanSummary(plan),
+        ...(requireApproval && { plan }),
         ...(valuationIntent && {
           plan: {
             requestId: plan.requestId,
@@ -353,7 +354,7 @@ export class VaultLedger {
     return financeReply.parse({ status: 'applied', data: { results: applied.results } });
   }
 
-  async prepareImport(head: MembershipHead, batch: RuntimeImportBatch) {
+  async prepareImport(head: MembershipHead, batch: RuntimeImportBatch, readOnly = false) {
     const snapshot = await this.readPersonalSnapshot();
     const prepared = await prepareVaultImport(snapshot, batch);
 
@@ -361,7 +362,7 @@ export class VaultLedger {
       return prepared;
     }
 
-    if (prepared.updated !== snapshot.ledger) {
+    if (!readOnly && prepared.updated !== snapshot.ledger) {
       await this.writeObject(head, prepared.updated, snapshot.revision);
     }
 

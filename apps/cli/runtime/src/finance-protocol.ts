@@ -68,8 +68,13 @@ export const writeFinanceCommand = z.strictObject({
   kind: z.literal('finance-write'),
   requestId: z.uuid(),
   operation: financeOperation,
+  requireApproval: z.literal(true).optional(),
 });
-export const prepareImportCommand = z.strictObject({ kind: z.literal('prepare-import'), batch: importBatchInput });
+export const prepareImportCommand = z.strictObject({
+  kind: z.literal('prepare-import'),
+  batch: importBatchInput,
+  readOnly: z.literal(true).optional(),
+});
 export const financePlan = z.union([changePlanSchema, runtimeImportPlanSchema]);
 export const applyFinanceCommand = z.strictObject({
   kind: z.literal('apply-plan'),
