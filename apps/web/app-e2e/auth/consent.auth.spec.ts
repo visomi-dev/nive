@@ -58,6 +58,8 @@ test(
 
     await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
+    await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
+
     await page.locator('a[href$="/auth/sign-in/password"]').click();
 
     await expect(page).toHaveURL(
