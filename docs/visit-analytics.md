@@ -7,8 +7,8 @@ docs, and UI. Browser consent and visit collection run on the public site.
 
 Automatic sharing starts off. The in-flow notice offers equivalent buttons for
 the two choices. The public Privacy page explains the choice in English and
-Spanish and lets visitors change it. The website and app link to it from their
-footers. The public site stores the choice. It survives
+Spanish and lets visitors change it. You can open it from the site's footer
+or the Vault navigation. The public site stores the choice. It survives
 reload and responds to changes in other tabs. The browser keeps the decision in
 local storage and never transmits its local grant value. Unavailable storage
 fails closed. Global Privacy Control and Do Not Track take precedence over a
@@ -24,9 +24,9 @@ are excluded. This counts page openings and provides no estimate of unique
 visitors. Privacy signals, offline clients, blocking and rate limits can reduce
 the counts.
 
-The same browser choice controls [feature activity](observability-dashboard.md#feature-catalog-and-consent).
-That activity uses a separate fixed event catalog and goes to the trace intake.
-Visit counters still use only the page categories above.
+The same browser choice controls the public site's
+[page-open event](observability-dashboard.md#feature-catalog-and-consent).
+That event goes to the trace intake. Visit counters use the page categories above.
 
 The visit receiver checks the exact configured origin, honors the GPC and DNT
 request headers, bounds all input and uses a global process rate limit. Each

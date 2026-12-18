@@ -15,7 +15,7 @@ const vaultBackupStorageRetry = () =>
 const vaultOperationExpired = () =>
   $localize`:@@vaultOperationExpired:The time to retry this change expired. Keep the encrypted copy, sync and resolve the pending change before saving another.`;
 const vaultUnavailable = () =>
-  $localize`:@@vaultUnavailable:Private storage is unavailable on this device. The server can’t read your private data.`;
+  $localize`:@@vaultUnavailable:Private storage is unavailable on this device. Your vault is stored encrypted, and the server doesn’t have the key.`;
 
 const vaultPinRetry = () => $localize`:@@vaultPinRetry:This PIN didn't unlock the vault. Check it and try again.`;
 

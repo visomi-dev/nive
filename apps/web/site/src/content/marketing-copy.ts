@@ -9,6 +9,7 @@ export type MarketingCopy = {
   signIn: string;
   start: string;
   explore: string;
+  agentPrivacy: string;
   heroNote: string;
   preview: {
     label: string;
@@ -36,6 +37,7 @@ const englishMarketingCopy: MarketingCopy = {
   signIn: 'Sign in',
   start: 'Create my vault',
   explore: 'See how it works',
+  agentPrivacy: 'Your agent sees the data you share. Its provider processes that data under its own rules.',
   heroNote: 'Works with MCP-compatible agents such as Claude or Codex. We never ask for your bank password.',
   preview: {
     label: 'Illustrative example · MXN',

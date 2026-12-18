@@ -4,8 +4,7 @@ export const browserPrivacyCopy = {
     privacy: 'Privacy',
     privacyPolicy: 'Privacy Policy',
     reportsTitle: 'Error reports',
-    invitation:
-      'You can share visit counts, feature usage, performance data, sign-in and vault outcomes, and errors to improve Nive.',
+    invitation: 'Share visits, performance timings, and error categories from the public site to help improve it.',
     manualHeading: 'Send one error report',
     manualDetail:
       'When automatic sharing is off, this page can keep a short description of an unexpected error in memory for up to five minutes. You can review it, send it yourself, or discard it. Sending a report does not turn on automatic sharing.',
@@ -18,9 +17,9 @@ export const browserPrivacyCopy = {
     thanks: 'Thanks for sharing.',
     purposeLink: 'How we use this data',
     purpose: 'How we use the data you share',
-    analytics: 'We count visits by page category and language to see which parts of the site and app people use.',
+    analytics: 'We count visits to the public site by page category and language.',
     telemetry:
-      'We count predefined feature events and use timings, sign-in and vault outcomes, and predefined error categories to find slow pages and failed operations. We don’t send URLs, IDs for people or resources, account or vault data, or original error messages or stack traces.',
+      'We record page openings, timings, and predefined error categories on the public site. We don’t send URLs, IDs for people or resources, account or vault data, or original error messages or stack traces.',
     revoke:
       'Choose No thanks here to stop automatic sharing in this browser. You can return using the Privacy Policy link. Your choice doesn’t affect account access or server diagnostics.',
     pending: 'Error report available',
@@ -32,7 +31,7 @@ export const browserPrivacyCopy = {
     screen: 'Screen',
     exception: 'Unexpected error',
     rejection: 'Unhandled async error',
-    startup: 'Error starting the app',
+    startup: 'Error loading the page',
     unknownKind: 'Unclassified error',
     home: 'Home',
     ui: 'UI documentation',
@@ -50,7 +49,7 @@ export const browserPrivacyCopy = {
     privacyPolicy: 'Política de Privacidad',
     reportsTitle: 'Reportes de error',
     invitation:
-      'Puedes compartir datos de visitas, uso de funciones, rendimiento, resultados del inicio de sesión y de la bóveda, y errores para mejorar Nive.',
+      'Comparte visitas, mediciones de rendimiento y categorías de error para ayudar a mejorar el sitio público.',
     manualHeading: 'Enviar un reporte de error',
     manualDetail:
       'Si el envío automático está desactivado, esta página puede guardar en memoria una descripción breve de un error inesperado por hasta cinco minutos. Puedes revisarla y decidir si quieres enviar el reporte o descartarlo. Enviarlo no activa el envío automático.',
@@ -63,9 +62,9 @@ export const browserPrivacyCopy = {
     thanks: 'Gracias',
     purposeLink: 'Cómo usamos estos datos',
     purpose: 'Cómo usamos los datos que compartes',
-    analytics: 'Contamos las visitas por tipo de página e idioma para saber qué partes del sitio y de la app se usan.',
+    analytics: 'Contamos las visitas al sitio público por tipo de página e idioma.',
     telemetry:
-      'Contamos eventos predefinidos de uso de funciones y usamos mediciones de tiempo, resultados del inicio de sesión y del vault, y categorías de error predefinidas para detectar páginas lentas y operaciones fallidas. No enviamos direcciones web, identificadores de personas o recursos, datos de tu cuenta o del vault, ni mensajes originales o trazas de error.',
+      'Registramos la apertura de páginas, mediciones de tiempo y categorías de error predefinidas en el sitio público. No enviamos direcciones web, identificadores de personas o recursos, datos de tu cuenta o de tu bóveda, ni mensajes originales o trazas de error.',
     revoke:
       'Elige No compartir aquí para detener el envío automático en este navegador. Puedes volver desde el enlace Política de Privacidad. Tu decisión no afecta el acceso a tu cuenta ni los diagnósticos del servidor.',
     pending: 'Reporte de error disponible',
@@ -77,7 +76,7 @@ export const browserPrivacyCopy = {
     screen: 'Pantalla',
     exception: 'Error inesperado',
     rejection: 'Error asíncrono sin controlar',
-    startup: 'Error al iniciar la app',
+    startup: 'Error al cargar la página',
     unknownKind: 'Error sin clasificar',
     home: 'Inicio',
     ui: 'Documentación de interfaz',

@@ -60,12 +60,33 @@ for (const locale of ['en', 'es']) {
   test(`the ${locale} footer links to both localized legal documents`, { tag: '@site-pages' }, async ({ page }) => {
     await page.goto(`/${locale}/`);
 
+    const agentNotice =
+      locale === 'es'
+        ? 'Tu agente ve los datos que le compartes. Su proveedor los procesa con sus propias reglas.'
+        : 'Your agent sees the data you share. Its provider processes that data under its own rules.';
+
+    await expect(page.getByText(agentNotice, { exact: true })).toHaveCount(1);
+
     const documents = [
-      { path: 'privacy', title: locale === 'es' ? 'Política de Privacidad' : 'Privacy Policy' },
-      { path: 'terms', title: locale === 'es' ? 'Términos y Condiciones' : 'Terms and Conditions' },
+      {
+        path: 'privacy',
+        title: locale === 'es' ? 'Política de Privacidad' : 'Privacy Policy',
+        content:
+          locale === 'es'
+            ? 'Vemos el correo de tu cuenta y los correos de las personas que invitas a un hogar.'
+            : 'We see your account email and the email addresses of people you invite to a household.',
+      },
+      {
+        path: 'terms',
+        title: locale === 'es' ? 'Términos y Condiciones' : 'Terms and Conditions',
+        content:
+          locale === 'es'
+            ? 'Nuestros servidores guardan esos datos cifrados y no tienen las llaves para abrirlos.'
+            : 'Our servers store those records encrypted and don’t have the keys to open them.',
+      },
     ];
 
-    for (const { path, title } of documents) {
+    for (const { path, title, content } of documents) {
       const footer = page.getByRole('contentinfo');
       const link = footer.getByRole('link', { name: title, exact: true });
 
@@ -76,6 +97,8 @@ for (const locale of ['en', 'es']) {
       const main = page.getByRole('main');
 
       await expect(main.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
+
+      await expect(main.getByText(content, { exact: false })).toBeVisible();
 
       const sectionCount = await main.getByRole('heading', { level: 2 }).count();
 

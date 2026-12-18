@@ -18,7 +18,7 @@ export const termsPageCopy = {
       },
       {
         heading: 'Your data and encrypted vault',
-        body: 'Your financial records remain yours. Nive uses an end-to-end encrypted vault. The vault encrypts records on your device before syncing them. Nive cannot read vault contents. Keep your recovery key somewhere safe outside Nive and keep a backup of records you need. An account password reset does not recover your vault.',
+        body: 'Your financial records remain yours. The vault encrypts your records on your device before syncing. Our servers store those records encrypted and don’t have the keys to open them. We see account and usage data, such as your email address, when you save changes, and the size of your vault. Keep your recovery key somewhere safe outside Nive and keep a backup of records you need. An account password reset does not recover your vault.',
       },
       {
         heading: 'No financial advice',
@@ -60,7 +60,7 @@ export const termsPageCopy = {
       },
       {
         heading: 'Tus datos y tu bóveda cifrada',
-        body: 'Tus registros financieros te pertenecen. Nive usa una bóveda con cifrado de extremo a extremo. La bóveda cifra los registros en tu dispositivo antes de sincronizarlos. Nive no puede leer el contenido de tu bóveda. Guarda tu clave de recuperación en un lugar seguro fuera de Nive y conserva una copia de los registros que necesites. Restablecer la contraseña de tu cuenta no recupera tu bóveda.',
+        body: 'Tus registros financieros te pertenecen. La bóveda cifra tus datos financieros en tu dispositivo antes de sincronizarlos. Nuestros servidores guardan esos datos cifrados y no tienen las llaves para abrirlos. Vemos datos de cuenta y de uso, como tu correo, cuándo guardas cambios y el tamaño de tu bóveda. Guarda tu clave de recuperación en un lugar seguro fuera de Nive y conserva una copia de los registros que necesites. Restablecer la contraseña de tu cuenta no recupera tu bóveda.',
       },
       {
         heading: 'Sin asesoría financiera',
