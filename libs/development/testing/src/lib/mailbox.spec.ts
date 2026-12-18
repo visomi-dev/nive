@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -42,6 +42,35 @@ describe('isolated SMTP mailbox reader', () => {
       );
 
       await expect(readMailCode('synthetic@example.test')).rejects.toThrow('synthetic_mail_not_found');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('reads only newline-terminated records while another message is being appended', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'visomi-test-mailbox-'));
+    const mailbox = join(directory, 'mailbox.jsonl');
+    const recipient = 'synthetic@example.test';
+    const record = JSON.stringify({ to: recipient, raw: 'Code 654321' });
+
+    vi.stubEnv('E2E_TELEMETRY_DIR', directory);
+
+    try {
+      await writeFile(mailbox, `${JSON.stringify({ to: recipient, raw: 'Code 123456' })}\n${record.slice(0, -2)}`);
+
+      await expect(readMailCode(recipient)).resolves.toBe('123456');
+
+      await appendFile(mailbox, record.slice(-2));
+
+      await expect(readMailCode(recipient)).resolves.toBe('123456');
+
+      await appendFile(mailbox, '\n');
+
+      await expect(readMailCode(recipient)).resolves.toBe('654321');
+
+      await appendFile(mailbox, `${record.slice(0, -2)}\n`);
+
+      await expect(readMailCode(recipient)).rejects.toBeInstanceOf(SyntaxError);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }

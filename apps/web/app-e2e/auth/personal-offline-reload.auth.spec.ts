@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { unlink, writeFile } from 'node:fs/promises';
+import { unlinkSync, writeFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
@@ -28,6 +28,20 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
     const marker = browserName === 'firefox' ? randomBytes(16).toString('hex') : undefined;
     const gate = marker ? offlineGatePath(process.env['E2E_TELEMETRY_DIR']!, marker) : undefined;
     let closed = false;
+    const setGate = (offline: boolean) => {
+      if (!gate || offline === closed) {
+        return;
+      }
+
+      // Update the marker and its state together even if a test timeout starts fixture teardown.
+      if (offline) {
+        writeFileSync(gate, '');
+      } else {
+        unlinkSync(gate);
+      }
+
+      closed = offline;
+    };
 
     if (marker) {
       await context.addCookies([
@@ -37,11 +51,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
 
     try {
       await use(async (offline) => {
-        if (gate && offline !== closed) {
-          await (offline ? writeFile(gate, '') : unlink(gate));
-
-          closed = offline;
-        }
+        setGate(offline);
 
         await context.setOffline(offline);
 
@@ -57,9 +67,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
         expect(online.ok()).toBe(true);
       });
     } finally {
-      if (gate && closed) {
-        await unlink(gate);
-      }
+      setGate(false);
     }
   },
 });
@@ -315,27 +323,23 @@ test(
 
     await setOffline(true);
 
-    try {
-      await page.reload();
+    await page.reload();
 
-      await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
+    await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
 
-      await page.goto(personal);
+    await page.goto(personal);
 
-      await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
+    await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
 
-      await expect(page.getByRole('region', { name: 'Vault', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Vault', exact: true })).toHaveCount(0);
 
-      await expect(movements).toHaveCount(0);
+    await expect(movements).toHaveCount(0);
 
-      const stored = await inspectCache(page, [email, account, category, note]);
+    const stored = await inspectCache(page, [email, account, category, note]);
 
-      expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
-      expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
-      expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
-    } finally {
-      await setOffline(false);
-    }
+    expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
+    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
+    expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
   },
 );
 
@@ -428,6 +432,9 @@ test(
 
       await enterPin(page);
 
+      // Unlock focuses the vault control and can scroll the page during the next click.
+      await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeFocused();
+
       const original = page
         .getByRole('region', { name: 'Accounts and balances', exact: true })
         .getByRole('listitem')
@@ -485,8 +492,6 @@ test(
 
       await expect(ledgerAccount(page, remoteName)).toBeVisible();
     } finally {
-      await setOffline(false);
-
       await peerContext.close();
     }
   },
@@ -502,16 +507,12 @@ test(
 
     await setOffline(true);
 
-    try {
-      await page.goto('/app/es/personal');
+    await page.goto('/app/es/personal');
 
-      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-      await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
+    await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
 
-      await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
-    } finally {
-      await setOffline(false);
-    }
+    await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
   },
 );
