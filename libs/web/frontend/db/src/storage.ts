@@ -3,6 +3,8 @@ export { IndexedDbVaultStorage } from './lib/db/vault-storage';
 export { IndexedDbReplicaStorage } from './lib/db/replica-storage';
 export {
   copyCustody,
+  custodyComplete,
+  custodyReady,
   custodyReply,
   custodyRequest,
   custodyVerified,

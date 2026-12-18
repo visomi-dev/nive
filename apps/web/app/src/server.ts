@@ -70,6 +70,8 @@ export function createApp(
     ...process.env,
     VAULT_ORIGIN: options.origins?.vault ?? process.env['VAULT_ORIGIN'],
   });
+  // The worker caches the CSR document and its CSP as one response. Keep its bytes stable
+  // for the manifest hash. SSR documents use their own fresh per-response nonces.
   const shellNonce = options.origins && randomBytes(32).toString('base64');
   const splitShell = async (locale: string) => {
     const shell = await readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8');

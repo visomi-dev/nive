@@ -40,7 +40,7 @@ export async function readVaultBinding({
   read: ReadVaultBinding;
   session: VaultOperation;
   document: Document;
-  migration: CustodyMigration;
+  migration?: CustodyMigration;
 }): Promise<WrappingContext | undefined> {
   if (!document.defaultView) {
     throw new VaultError('unavailable');
@@ -52,7 +52,7 @@ export async function readVaultBinding({
   try {
     let wrapped = await read(storage, session.ownerId);
 
-    if (previousOrigin && (!wrapped || wrapped.context.origin === previousOrigin)) {
+    if (migration && previousOrigin && (!wrapped || wrapped.context.origin === previousOrigin)) {
       await migration.prepare(session.ownerId, session.signal);
 
       const copied = await read(storage, session.ownerId);

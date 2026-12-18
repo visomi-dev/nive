@@ -6,6 +6,10 @@ export function mainVaultOrigin(document?: Document | null): string | undefined 
   return document?.querySelector?.<HTMLMetaElement>('meta[name="vault-main-origin"]')?.content;
 }
 
+function completionKey(owner: string, origin: string): string {
+  return `nive:custody-migration:${origin}:${owner}`;
+}
+
 @Service()
 export class CustodyMigration {
   private readonly document = inject(DOCUMENT);
@@ -22,7 +26,7 @@ export class CustodyMigration {
     const view = this.document.defaultView;
     const origin = mainVaultOrigin(this.document);
 
-    if (!view || !origin || signal.aborted) {
+    if (!view || !origin || !view.navigator.onLine || signal.aborted) {
       return;
     }
 
@@ -32,12 +36,24 @@ export class CustodyMigration {
       return;
     }
 
+    try {
+      if (view.sessionStorage.getItem(completionKey(owner, origin)) === 'complete') {
+        return;
+      }
+    } catch {
+      // Migration still works in this document when session storage is unavailable.
+    }
+
     const nonce = view.crypto.randomUUID();
     const frame = this.document.createElement('iframe');
 
     frame.hidden = true;
     frame.sandbox.add('allow-scripts', 'allow-same-origin');
-    frame.src = new URL('/vault-migration', origin).href;
+    const url = new URL('/vault-migration', origin);
+
+    // The fragment supplies the challenge without sending it to the server.
+    url.hash = nonce;
+    frame.src = url.href;
 
     const ready = this.transfer(view, { frame, owner, nonce, origin }, signal).catch(() => {
       frame.remove();
@@ -57,8 +73,6 @@ export class CustodyMigration {
       },
       { once: true },
     );
-
-    this.document.body.append(frame);
 
     await ready;
   }
@@ -93,17 +107,30 @@ export class CustodyMigration {
     const sdk = await import('@visomi-stack/web-frontend-db/storage');
 
     session.throwIfAborted();
-    const signal = AbortSignal.any([session, AbortSignal.timeout(3500)]);
+    const received = new AbortController();
+    const signal = AbortSignal.any([session, received.signal, AbortSignal.timeout(3500)]);
 
     const snapshot = await new Promise<ReturnType<typeof sdk.custodyReply.parse>['snapshot']>((resolve) => {
-      // The bundle can finish loading before the lazy import on the parent.
-      const retry = view.setInterval(() => {
+      let loaded = false;
+      let ready = false;
+      let requested = false;
+      const request = () => {
+        if (!loaded || !ready || requested) {
+          return;
+        }
+
+        requested = true;
         frame.contentWindow?.postMessage({ action: 'read', nonce, owner }, origin);
-      }, 150);
-      const finish = (value: ReturnType<typeof sdk.custodyReply.parse>['snapshot']) => {
-        view.clearInterval(retry);
-        resolve(value);
       };
+
+      frame.addEventListener(
+        'load',
+        () => {
+          loaded = true;
+          request();
+        },
+        { once: true, signal },
+      );
 
       view.addEventListener(
         'message',
@@ -112,20 +139,60 @@ export class CustodyMigration {
             return;
           }
 
+          const handshake = sdk.custodyReady.safeParse(event.data);
+
+          if (handshake.success && handshake.data.nonce === nonce) {
+            ready = true;
+            request();
+
+            return;
+          }
+
           const parsed = sdk.custodyReply.safeParse(event.data);
 
-          if (parsed.success && parsed.data.nonce === nonce) {
-            finish(parsed.data.snapshot);
+          if (!requested || !parsed.success || parsed.data.nonce !== nonce) {
+            return;
           }
+
+          resolve(parsed.data.snapshot);
+          received.abort();
         },
         { signal },
       );
 
-      signal.addEventListener('abort', () => finish(null), { once: true });
+      signal.addEventListener('abort', () => resolve(null), { once: true });
+      this.document.body.append(frame);
     });
 
     if (snapshot && !session.aborted) {
-      return sdk.copyCustody(view.indexedDB, owner, origin, snapshot, session);
+      const committed = await sdk.copyCustody(view.indexedDB, owner, origin, snapshot, session);
+
+      if (committed.length) {
+        const complete = (event: MessageEvent<unknown>) => {
+          if (event.origin !== origin || event.source !== frame.contentWindow) {
+            return;
+          }
+
+          const parsed = sdk.custodyComplete.safeParse(event.data);
+
+          if (!parsed.success || parsed.data.nonce !== nonce) {
+            return;
+          }
+
+          view.removeEventListener('message', complete);
+          frame.remove();
+
+          try {
+            view.sessionStorage.setItem(completionKey(owner, origin), 'complete');
+          } catch {
+            // The completed exchange is still remembered in this document.
+          }
+        };
+
+        view.addEventListener('message', complete, { signal: session });
+
+        return committed;
+      }
     }
 
     frame.remove();

@@ -47,6 +47,7 @@ export const custodySnapshot = z.strictObject({
 
 type Snapshot = z.infer<typeof custodySnapshot>;
 
+export const custodyReady = z.strictObject({ action: z.literal('ready'), nonce });
 export const custodyRequest = z.strictObject({ action: z.literal('read'), nonce, owner: z.uuid() });
 export const custodyReply = z.strictObject({
   action: z.literal('snapshot'),
@@ -54,6 +55,7 @@ export const custodyReply = z.strictObject({
   snapshot: custodySnapshot.nullable(),
 });
 export const custodyVerified = z.strictObject({ action: z.literal('verified'), nonce, id: z.string().max(1024) });
+export const custodyComplete = z.strictObject({ action: z.literal('complete'), nonce });
 
 function open(factory: IDBFactory, owner: string) {
   return openDatabase(new VaultDatabase(owner, factory), factory, ['keys', 'units'], 'id');
@@ -204,11 +206,11 @@ export async function removeVerifiedCustody(
   owner: string,
   snapshot: Snapshot,
   id: string,
-): Promise<void> {
+): Promise<boolean> {
   const wrapper = snapshot.keys.find((row) => row.id === id);
 
   if (!wrapper) {
-    return;
+    return false;
   }
 
   const deviceId = keyDomainId(owner, deviceCustodyContext(wrapper.envelope.context).key);
@@ -217,7 +219,7 @@ export async function removeVerifiedCustody(
   const units = db.table<Snapshot['units'][number], string>('units');
 
   try {
-    await db.transaction('rw', db.keys, units, async () => {
+    const complete = await db.transaction('rw', db.keys, units, async () => {
       for (const record of snapshot.keys.filter(({ id: keyId }) => ids.includes(keyId))) {
         const current = await db.keys.get(record.id);
 
@@ -235,7 +237,13 @@ export async function removeVerifiedCustody(
           await units.delete(record.id);
         }
       }
+
+      const remaining = await db.keys.count();
+
+      return remaining === 0;
     });
+
+    return complete;
   } finally {
     db.close();
   }

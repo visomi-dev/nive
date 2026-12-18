@@ -1,6 +1,7 @@
 import './csp-validation';
 
 import {
+  custodyReady,
   custodyRequest,
   custodyVerified,
   readCustody,
@@ -8,17 +9,18 @@ import {
 } from '@visomi-stack/web-frontend-db/storage';
 
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
+const ready = custodyReady.safeParse({ action: 'ready', nonce: location.hash.slice(1) });
 let exchange: { nonce: string; owner: string; snapshot: Awaited<ReturnType<typeof readCustody>> } | undefined;
 let reading = false;
 
 window.addEventListener('message', (event: MessageEvent<unknown>) => {
-  if (window.parent === window || event.origin !== peer || event.source !== window.parent) {
+  if (!ready.success || window.parent === window || event.origin !== peer || event.source !== window.parent) {
     return;
   }
 
   const read = custodyRequest.safeParse(event.data);
 
-  if (read.success && !reading) {
+  if (read.success && read.data.nonce === ready.data.nonce && !reading) {
     reading = true;
     const { owner, nonce } = read.data;
 
@@ -34,7 +36,21 @@ window.addEventListener('message', (event: MessageEvent<unknown>) => {
 
   const verified = custodyVerified.safeParse(event.data);
 
-  if (verified.success && exchange?.snapshot && exchange.nonce === verified.data.nonce) {
-    void removeVerifiedCustody(indexedDB, exchange.owner, exchange.snapshot, verified.data.id).catch(() => undefined);
+  if (!verified.success || !exchange?.snapshot || exchange.nonce !== verified.data.nonce) {
+    return;
   }
+
+  const { owner, nonce, snapshot } = exchange;
+
+  void removeVerifiedCustody(indexedDB, owner, snapshot, verified.data.id)
+    .then((complete) => {
+      if (complete) {
+        window.parent.postMessage({ action: 'complete', nonce }, peer);
+      }
+    })
+    .catch(() => undefined);
 });
+
+if (ready.success && window.parent !== window) {
+  window.parent.postMessage(ready.data, peer);
+}

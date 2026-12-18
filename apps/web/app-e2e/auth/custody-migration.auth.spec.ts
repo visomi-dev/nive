@@ -75,6 +75,16 @@ test(
     tag: '@vault-unlock',
   },
   async ({ page, context, baseURL, browserName }) => {
+    const originErrors: string[] = [];
+
+    page.on('console', (message) => {
+      const text = message.text();
+
+      if (/unable to post message|target origin .* does not match/i.test(text)) {
+        originErrors.push(text);
+      }
+    });
+
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
     await signup(page);
@@ -159,13 +169,16 @@ test(
 
     expect(bridge.ok()).toBe(true);
     expect(unlock?.ok()).toBe(true);
-    const iframe = page.locator(`iframe[src="${migrationUrl}"]`);
+    const iframe = page.locator(`iframe[src^="${migrationUrl}#"]`);
     const migration = iframe.contentFrame().locator('html');
     const pinField = page.getByLabel('Local unlock PIN', { exact: true });
 
     // eslint-disable-next-line playwright/no-conditional-in-test -- WebKit's local fixture exercises the fallback.
     if (browserName === 'webkit') {
       await expectCustodyFallback(page, source, name, legacy);
+
+      // eslint-disable-next-line playwright/no-conditional-expect -- The WebKit fallback ends the migration flow here.
+      expect(originErrors).toEqual([]);
 
       return;
     }
@@ -203,5 +216,15 @@ test(
         return remaining.keys.length;
       })
       .toBe(0);
+
+    await expect(iframe).toHaveCount(0);
+
+    await page.reload();
+
+    await expect(pinField).toBeVisible();
+
+    await expect(iframe).toHaveCount(0);
+
+    expect(originErrors).toEqual([]);
   },
 );

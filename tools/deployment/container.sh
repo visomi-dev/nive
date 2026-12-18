@@ -7,7 +7,11 @@ container=visomi-stack-ci-$$
 
 "$engine" build --target runtime --tag "$image" .
 test "$("$engine" image inspect --format '{{.Config.User}}' "$image")" = node
-port=$(node -e 'const server = require("node:net").createServer(); server.listen(0, "127.0.0.1", () => { console.log(server.address().port); server.close(); });')
+port=$(node -e 'const server = require("node:net").createServer(); server.listen(0, "127.0.0.1", () => { process.stdout.write(String(server.address().port)); server.close(); });')
+if [[ ! "$port" =~ ^[0-9]+$ ]]; then
+  printf 'Expected a numeric loopback port, got %q\n' "$port" >&2
+  exit 1
+fi
 origin=http://localhost:$port
 vault_origin=http://127.0.0.1:$port
 "$engine" run --detach --read-only --tmpfs /tmp --name "$container" --publish "127.0.0.1:$port:8080" \

@@ -96,7 +96,7 @@
     "@nx/rolldown": "24.0.1",
     "@nx/vitest": "24.0.1",
     "@nx/workspace": "24.0.1",
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.0",
     "@stylistic/eslint-plugin": "5.10.0",
     "@swc/helpers": "0.5.23",
     "@tailwindcss/postcss": "4.3.3",

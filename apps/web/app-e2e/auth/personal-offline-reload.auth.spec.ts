@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { unlink, writeFile } from 'node:fs/promises';
+import { rm, unlink, writeFile } from 'node:fs/promises';
 
 import type { Page } from '@playwright/test';
 
@@ -57,8 +57,8 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
         expect(online.ok()).toBe(true);
       });
     } finally {
-      if (gate && closed) {
-        await unlink(gate);
+      if (gate) {
+        await rm(gate, { force: true });
       }
     }
   },
@@ -204,8 +204,14 @@ test(
 
     const shell = await page.reload();
     const shellHtml = await shell?.text();
+    const shellNonce = shellHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
     expect(shell?.ok()).toBe(true);
+    expect(shellNonce).toBeTruthy();
+    const shellPolicy = shell?.headers()['content-security-policy'];
+
+    expect(shellPolicy).toContain(`style-src 'self' 'nonce-${shellNonce}'`);
+    expect(shellPolicy).not.toContain("'unsafe-inline'");
     expect(shellHtml).toMatch(/<body[^>]*\bngcm/);
     expect(shellHtml).not.toContain('auth-initial-session');
     expect(shellHtml).not.toContain(email);
@@ -310,6 +316,7 @@ test(
     const nonce = renderedHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
     expect(nonce).toBeTruthy();
+    expect(nonce).not.toBe(shellNonce);
     expect(rendered?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`);
 
     await enterPin(page);
@@ -322,27 +329,23 @@ test(
 
     await setOffline(true);
 
-    try {
-      await page.reload();
+    await page.reload();
 
-      await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
+    await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
 
-      await page.goto(personal);
+    await page.goto(personal);
 
-      await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
+    await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
 
-      await expect(page.getByRole('region', { name: 'Vault', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Vault', exact: true })).toHaveCount(0);
 
-      await expect(movements).toHaveCount(0);
+    await expect(movements).toHaveCount(0);
 
-      const stored = await inspectCache(page, [email, account, category, note]);
+    const stored = await inspectCache(page, [email, account, category, note]);
 
-      expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
-      expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
-      expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
-    } finally {
-      await setOffline(false);
-    }
+    expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
+    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
+    expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
   },
 );
 
@@ -421,6 +424,8 @@ test(
 
       await expect(vaultSync(peer)).toHaveText('Vault synced');
 
+      await page.bringToFront();
+
       await page.goto(workspace);
 
       await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
@@ -492,8 +497,6 @@ test(
 
       await expect(ledgerAccount(page, remoteName)).toBeVisible();
     } finally {
-      await setOffline(false);
-
       await peerContext.close();
     }
   },
@@ -511,16 +514,12 @@ test(
 
     await setOffline(true);
 
-    try {
-      await page.goto('/app/es/personal');
+    await page.goto('/app/es/personal');
 
-      await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-      await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
+    await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
 
-      await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
-    } finally {
-      await setOffline(false);
-    }
+    await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
   },
 );
