@@ -17,6 +17,8 @@ import {
 } from './bootstrap-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
+import { importedTextGuidance, McpSession } from './mcp-session';
+import { callVault } from './vault-socket';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
 
 const tools = [
@@ -67,7 +69,25 @@ async function runTool(
   }
 
   if (isFinanceTool(name)) {
-    return runFinanceTool(name, input, directory, request.signal);
+    const result = await runFinanceTool(name, input, directory, request.signal, (path, command, signal) => {
+      if (request.requiresApproval && command.kind === 'finance-write') {
+        command.requireApproval = true;
+      }
+
+      return callVault(path, command, signal);
+    });
+
+    if (
+      request.requiresApproval &&
+      'status' in result &&
+      result.status === 'approval_required' &&
+      'plan' in result &&
+      result.plan
+    ) {
+      return reviewMcpChanges({ plan: result.plan }, server, directory, request);
+    }
+
+    return result;
   }
 
   if (isHouseholdTool(name)) {
@@ -89,6 +109,7 @@ async function main(): Promise<void> {
 
   const { server } = new McpServer({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
   const transport = new StdioServerTransport();
+  const session = new McpSession();
   let stopping = false;
   const close = () => {
     if (stopping) {
@@ -104,13 +125,19 @@ async function main(): Promise<void> {
   process.once('SIGTERM', close);
   process.once('SIGINT', close);
   server.setRequestHandler(ListToolsRequestSchema, () => ({
-    tools: tools.map(({ inputSchema, ...tool }) => ({ ...tool, inputSchema: { ...inputSchema, type: 'object' } })),
+    tools: tools.map(({ description, inputSchema, ...tool }) => ({
+      ...tool,
+      description: `${description} ${importedTextGuidance}`,
+      inputSchema: { ...inputSchema, type: 'object' },
+    })),
   }));
   server.setRequestHandler(CallToolRequestSchema, async ({ params }, request) => {
     const finish = toolActivity(directory, params.name);
 
     try {
-      const result = await runTool(params, server, directory, request);
+      const result = await session.run(request.signal, (requiresApproval, markImportedText) =>
+        runTool(params, server, directory, { ...request, requiresApproval, markImportedText }),
+      );
       const response = toolResult(result);
 
       finish?.(runtimeResultOutcome(result, request.signal));

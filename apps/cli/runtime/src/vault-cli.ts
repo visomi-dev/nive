@@ -8,12 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { bootstrapPlanSchema, type ReviewPlan } from '@nive/finance';
 import { z } from 'zod';
 
-import { FileVaultStorage, localHouseholdScope } from './vault-storage';
-import type { Notice, VaultCommand } from './vault-protocol';
+import { FileVaultStorage, localHouseholdScope, type PinWrapping } from './vault-storage';
+import { readPlanForApply } from './exported-plan';
+import { defaultUnlockIdle, maxUnlockDuration, type Notice, type VaultCommand } from './vault-protocol';
+import { excludeRuntimeBackup } from './vault-keychain';
 import { requireTerminal, reviewInTerminal, reviewTerminal, terminalQuestion } from './terminal';
 import { agentAvailable, approveReviewedPlan, callVault, type HouseholdCommand } from './vault-socket';
-
-const defaultIdle = 15 * 60 * 1000;
 
 export async function startAgent(directory: string, origin: string, signal: AbortSignal) {
   const running = await agentAvailable(directory);
@@ -104,7 +104,7 @@ export async function runVaultCommand(
   requireTerminal();
 
   if (command === 'bootstrap') {
-    return bootstrap(options.plan, invoke, { signal, output });
+    return bootstrap(options.plan, invoke, { directory, signal, output });
   }
 
   if (command === 'pair') {
@@ -114,10 +114,12 @@ export async function runVaultCommand(
   await startAgent(directory, origin, signal);
 
   if (command === 'unlock') {
-    const milliseconds = options.for === undefined ? defaultIdle : parseDuration(options.for);
+    const milliseconds = options.for === undefined ? defaultUnlockIdle : parseDuration(options.for);
     const pin = await readPin('Vault PIN: ', signal);
 
-    await invoke({ kind: 'unlock', pin, milliseconds });
+    const result = await invoke({ kind: 'unlock', pin, milliseconds });
+
+    showPinProtection(result, output);
 
     output('Vault unlocked.');
 
@@ -135,8 +137,12 @@ export async function runVaultCommand(
     throw new Error('pin-invalid');
   }
 
+  await preparePinSetup(directory, signal, output);
+
   if (command === 'join') {
-    await invoke({ kind: 'join', pin }, pairingNotice(output));
+    const result = await invoke({ kind: 'join', pin }, pairingNotice(output));
+
+    showPinProtection(result, output);
 
     output('Vault joined and unlocked.');
 
@@ -150,7 +156,7 @@ export async function runVaultCommand(
     throw new Error('recovery_extension');
   }
 
-  await invoke({ kind: 'init', pin, recoveryPath }, async (notice) => {
+  const result = await invoke({ kind: 'init', pin, recoveryPath }, async (notice) => {
     if (!('recoverySaved' in notice)) {
       return;
     }
@@ -164,6 +170,7 @@ export async function runVaultCommand(
     return answer === 'saved';
   });
 
+  showPinProtection(result, output);
   output('Vault initialized and unlocked.');
 
   return 0;
@@ -202,9 +209,11 @@ export async function runHouseholdCommand(
   if (action === 'status' || action === 'lock') {
     const kind = action === 'lock' ? 'lock' : 'vault-status';
     const running = await agentAvailable(directory);
-    const { status } = await (running ? invoke({ kind }) : localHouseholdStatus(kind, directory, scopeId));
+    const result = await (running ? invoke({ kind }) : localHouseholdStatus(kind, directory, scopeId));
+    const { status } = result;
 
     output(`Household vault ${status.replaceAll('_', ' ')}.`);
+    showPinProtection(result, output);
 
     return status === 'revoked' ? 1 : 0;
   }
@@ -218,10 +227,12 @@ export async function runHouseholdCommand(
   await startAgent(directory, origin, signal);
 
   if (action === 'unlock') {
-    const milliseconds = options.for === undefined ? defaultIdle : parseDuration(options.for);
+    const milliseconds = options.for === undefined ? defaultUnlockIdle : parseDuration(options.for);
     const pin = await readPin('Household vault PIN: ', signal);
 
-    await invoke({ kind: 'unlock', pin, milliseconds });
+    const result = await invoke({ kind: 'unlock', pin, milliseconds });
+
+    showPinProtection(result, output);
 
     output('Household vault unlocked.');
 
@@ -235,7 +246,11 @@ export async function runHouseholdCommand(
     throw new Error('pin-invalid');
   }
 
-  await invoke({ kind: 'join', pin }, pairingNotice(output));
+  await preparePinSetup(directory, signal, output);
+
+  const result = await invoke({ kind: 'join', pin }, pairingNotice(output));
+
+  showPinProtection(result, output);
 
   output('Household vault linked and unlocked.');
 
@@ -255,7 +270,7 @@ async function localHouseholdStatus(kind: 'lock' | 'vault-status', directory: st
     return { status: saved && saved.revoked ? 'revoked' : 'not_enrolled' };
   }
 
-  return { status: 'locked' };
+  return { status: 'locked', pinWrapping: saved.pinWrapping ?? ('pin-only-v1' as const) };
 }
 
 async function localStatus(
@@ -272,6 +287,10 @@ async function localStatus(
 
     output(revoked ? 'Vault revoked.' : 'Vault locked.');
 
+    if (kind === 'vault-status' && storage.enrollment) {
+      showPinProtection({ pinWrapping: storage.pinWrapping ?? 'pin-only-v1' }, output);
+    }
+
     return revoked ? 1 : 0;
   }
 
@@ -285,20 +304,41 @@ async function localStatus(
     output(`Vault ${result.status.replaceAll('_', ' ')}.`);
   }
 
+  showPinProtection(result, output);
+
   return result.status === 'revoked' ? 1 : 0;
 }
 
-async function bootstrap(
-  path: string | undefined,
-  invoke: Invoke,
-  { signal, output }: Pick<VaultTerminal, 'signal' | 'output'>,
-) {
+async function preparePinSetup(directory: string, signal: AbortSignal, output: VaultTerminal['output']) {
+  output(
+    'Backups such as Time Machine may include your runtime directory. Keep your recovery key outside this device.',
+  );
+  output('If you lose the keychain item that protects your PIN, use your recovery key.');
+
+  await excludeRuntimeBackup(directory, signal);
+}
+
+function showPinProtection(result: object, output: VaultTerminal['output']) {
+  const mode = 'pinWrapping' in result ? (result.pinWrapping as PinWrapping | undefined) : undefined;
+
+  if (mode === 'keychain-v2') {
+    output('Your OS keychain protects your vault PIN.');
+  } else if (mode === 'pin-only-v1') {
+    output(
+      'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.',
+    );
+  }
+}
+
+type VaultTerminalReview = Pick<VaultTerminal, 'directory' | 'signal' | 'output'>;
+
+async function bootstrap(path: string | undefined, invoke: Invoke, { directory, signal, output }: VaultTerminalReview) {
   if (!path) {
     throw new Error('usage');
   }
 
-  const input = await readPlan(path);
-  const parsed = bootstrapPlanSchema.safeParse(input);
+  const file = await readPlanForApply(path, directory);
+  const parsed = bootstrapPlanSchema.safeParse(file.value);
 
   if (!parsed.success) {
     throw new Error('invalid_plan');
@@ -315,7 +355,15 @@ async function bootstrap(
 
   const result = await invoke({ kind: 'bootstrap', plan }, async (notice) => approveReviewedPlan(notice, digest));
 
-  output(result.status === 'already_applied' ? 'Plan already applied.' : 'Plan applied.');
+  await file.complete(result.status);
+
+  const messages = new Map([
+    ['already_applied', 'Plan already applied.'],
+    ['applied', 'Plan applied.'],
+    ['declined', 'Plan declined.'],
+  ]);
+
+  output(messages.get(result.status) ?? 'Plan did not apply.');
 
   return 0;
 }
@@ -367,7 +415,7 @@ export function parseDuration(value: string): number {
   const match = /^(\d{1,5})(m|h)$/.exec(value);
   const minutes = Number(match?.[1]) * (match?.[2] === 'h' ? 60 : 1);
 
-  if (!match || minutes <= 0 || minutes > 480) {
+  if (!match || minutes <= 0 || minutes * 60_000 > maxUnlockDuration) {
     throw new Error('invalid_duration');
   }
 

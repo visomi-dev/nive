@@ -507,6 +507,8 @@ historical or unrelated results do not establish current coverage.
 
 ## Contribution conventions
 
+- For pull requests that touch vault code or dependencies, follow the [vault security review checklist](vault-security-review.md).
+
 - Keep changes small and reviewable. Discuss consequential choices before implementation.
 - Write documentation, code, and comments in English. Update documentation when behavior changes.
 - Keep feature logic close to its owner. Introduce shared abstractions when there is a concrete need.

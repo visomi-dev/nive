@@ -57,7 +57,12 @@ const legacyOutbox = runtimeOutbox
     needsRebase: true as const,
   }));
 const objectFence = syncStateUnitSchema.extend({ envelope: z.null() });
+
+export const pinWrappingSchema = z.enum(['pin-only-v1', 'keychain-v2']);
+export type PinWrapping = z.infer<typeof pinWrappingSchema>;
+
 const snapshot = z.strictObject({
+  pinWrapping: pinWrappingSchema.optional(),
   version: z.literal(1),
   revoked: z.boolean(),
   enrollment: enrollment.optional(),
@@ -191,6 +196,28 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     return structuredClone(this.state.enrollment);
   }
 
+  get pinWrapping(): PinWrapping | undefined {
+    return this.state.pinWrapping;
+  }
+
+  setPinWrapping(mode: PinWrapping, rewrap?: (envelope: WrappedKey) => Promise<WrappedKey>): Promise<void> {
+    return this.change(async (state) => {
+      if (state.pinWrapping === 'keychain-v2') {
+        throw new VaultError('revision-conflict');
+      }
+
+      if (rewrap) {
+        for (const row of Object.values(state.keys)) {
+          const envelope = await rewrap(row.envelope);
+
+          row.envelope = wrappedKeySchema.parse(envelope);
+        }
+      }
+
+      state.pinWrapping = mode;
+    });
+  }
+
   setEnrollment(value: Enrollment): Promise<void> {
     return this.change((state) => {
       state.enrollment = enrollment.parse(value);
@@ -200,7 +227,7 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
 
   reset(revoked = false): Promise<void> {
     return this.change((state) => {
-      Object.assign(state, initial(), { revoked, enrollment: undefined, outbox: undefined });
+      Object.assign(state, initial(), { revoked, enrollment: undefined, outbox: undefined, pinWrapping: undefined });
     });
   }
 
@@ -466,11 +493,12 @@ export class FileVaultStorage implements VaultStorage, ReplicaStorage {
     }
   }
 
-  private change(update: (draft: Snapshot) => void): Promise<void> {
+  private change(update: (draft: Snapshot) => void | Promise<void>): Promise<void> {
     const result = this.tail.then(async () => {
       const next = structuredClone(this.state);
 
-      update(next);
+      await update(next);
+
       const contents = JSON.stringify(next);
 
       if (Buffer.byteLength(contents) > 70_000_000) {

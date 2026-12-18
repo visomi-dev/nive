@@ -15,6 +15,7 @@ import { expect, it, vi } from 'vitest';
 
 import { reviewMcpBootstrap } from './bootstrap-mcp';
 import { reviewInTerminal } from './terminal';
+import type { RuntimeKeychain } from './vault-keychain';
 import { RuntimeCustody } from './vault-custody';
 import { AccountCredentials } from './account-credential';
 import { agentAvailable, callVault, socketPath, startVaultSocket } from './vault-socket';
@@ -134,7 +135,59 @@ it('wraps keys and identity, restores a device only with its PIN and erases wrap
 
       await expect(reopened.reserveEncryption(wrapperId, 1)).rejects.toThrow('quota');
 
-      await reopened.reset(true);
+      const unavailable: RuntimeKeychain = { read: async () => undefined, create: async () => undefined };
+
+      expect(reopened.pinWrapping).toBeUndefined();
+
+      await correct.protectPin(unavailable, signal);
+
+      const fallback = await FileVaultStorage.open(directory);
+
+      expect(fallback.pinWrapping).toBe('pin-only-v1');
+
+      const items = new Map<string, Buffer>();
+      const keychain: RuntimeKeychain = {
+        read: async (deviceId) => {
+          const item = items.get(deviceId);
+
+          return item && Buffer.from(item);
+        },
+        create: async (deviceId) => {
+          const item = Buffer.from(crypto.getRandomValues(new Uint8Array(32)));
+
+          items.set(deviceId, Buffer.from(item));
+
+          return item;
+        },
+      };
+
+      await correct.protectPin(keychain, signal);
+
+      const migrated = await FileVaultStorage.open(directory);
+
+      expect(migrated.pinWrapping).toBe('keychain-v2');
+
+      await expect(RuntimeCustody.open(migrated, binding, pin(), signal, unavailable)).rejects.toThrow(
+        'keychain_unavailable',
+      );
+
+      const bound = await RuntimeCustody.open(migrated, binding, pin(), signal, keychain);
+
+      try {
+        await bound.device.unlock();
+
+        await bound.vault.unlock(binding);
+
+        await expect(bound.device.publicKeys()).resolves.toEqual(keys);
+
+        await expect(migrated.reserveEncryption(wrapperId, 1)).rejects.toThrow('quota');
+
+        await expect(migrated.unit(id, objectId)).resolves.toEqual(envelope);
+      } finally {
+        bound.close();
+      }
+
+      await migrated.reset(true);
 
       const revoked = await FileVaultStorage.open(directory);
 

@@ -53,6 +53,7 @@ export const householdQuery = z.discriminatedUnion('query', [
 export const readHouseholdCommand = z.strictObject({ kind: z.literal('household-read'), read: householdQuery });
 export const writeHouseholdCommand = z.strictObject({
   kind: z.literal('household-write'),
+  requireApproval: z.literal(true).optional(),
   operations: z.array(householdOperation).min(1).max(20),
 });
 export const householdReadData = z.union([

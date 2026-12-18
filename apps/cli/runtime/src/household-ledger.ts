@@ -270,7 +270,7 @@ export async function runHouseholdLedger(
     return queryHousehold(current, value.read);
   }
 
-  return writeHousehold(load, value.operations, signal, approve);
+  return writeHousehold(load, value.operations, signal, approve, { requireApproval: value.requireApproval });
 }
 
 export async function writeHousehold(
@@ -278,7 +278,7 @@ export async function writeHousehold(
   operations: HouseholdOperation[],
   signal: AbortSignal,
   approve?: Approve,
-  today = localCalendarDate(new Date()),
+  { today = localCalendarDate(new Date()), requireApproval = false } = {},
 ) {
   let current = await load();
   const prepareChanges = (snapshot: HouseholdSnapshot) => {
@@ -298,7 +298,9 @@ export async function writeHousehold(
       .update(canonicalFinanceInput({ ...version(snapshot), changes: plan.changes, ledger: plan.updated }))
       .digest('hex');
 
-  if (prepared.reviewed) {
+  const needsApproval = prepared.reviewed || requireApproval;
+
+  if (needsApproval) {
     const { scopeId, revision } = current;
     const expected = digest(current, prepared);
     const lines = prepared.changes.map(({ operation, id, before, template, after }) =>
@@ -337,7 +339,7 @@ export async function writeHousehold(
 
   if (prepared.updated !== current.ledger) {
     await current.save(prepared.updated).catch((error: unknown) => {
-      if (prepared.reviewed && error instanceof Error && error.message === 'sync_conflict') {
+      if (needsApproval && error instanceof Error && error.message === 'sync_conflict') {
         throw new Error('plan_changed', { cause: error });
       }
 

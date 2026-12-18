@@ -13,8 +13,9 @@ import { AccountHttpError } from './account-client';
 import { AccountCredentials } from './account-credential';
 import { VaultAgent } from './vault-agent';
 import { householdActions, type Notice, type VaultCommand } from './vault-protocol';
+import type { RuntimeKeychain } from './vault-keychain';
 import { VaultHttp, VaultHttpError } from './vault-http';
-import { FileVaultStorage, localHouseholdScope } from './vault-storage';
+import { FileVaultStorage, localHouseholdScope, pinWrappingSchema } from './vault-storage';
 
 const householdCommand = householdScopeSelection.extend({
   kind: z.literal('household'),
@@ -38,6 +39,7 @@ const statusReply = z.strictObject({
   accounts: z.number().optional(),
   transactions: z.number().optional(),
   budgets: z.number().optional(),
+  pinWrapping: pinWrappingSchema.optional(),
 });
 const reply = z.union([
   z.strictObject({ notice: noticeSchema }),
@@ -53,6 +55,7 @@ const publicCodes = new Set([
   'busy',
   'cancelled',
   'init_resume',
+  'keychain_unavailable',
   'household_missing',
   'household_scope_required',
   'household_ledger_unreadable',
@@ -407,7 +410,7 @@ function listen(server: Server, path: string) {
   });
 }
 
-export async function startVaultSocket(directory: string, origin: string) {
+export async function startVaultSocket(directory: string, origin: string, keychain?: RuntimeKeychain) {
   const credentials = await AccountCredentials.open(directory);
   const canonicalDirectory = await realpath(directory);
   const path = socketPath(canonicalDirectory);
@@ -441,7 +444,7 @@ export async function startVaultSocket(directory: string, origin: string) {
 
     if (!opening) {
       opening = FileVaultStorage.open(canonicalDirectory, scopeId).then(
-        (storage) => new VaultAgent(credentials, origin, storage, true),
+        (storage) => new VaultAgent(credentials, origin, storage, true, keychain),
         (error: unknown) => {
           households.delete(scopeId);
 
@@ -524,7 +527,7 @@ export async function startVaultSocket(directory: string, origin: string) {
 
     const storage = await FileVaultStorage.open(directory);
 
-    personal = new VaultAgent(credentials, origin, storage);
+    personal = new VaultAgent(credentials, origin, storage, false, keychain);
 
     const mask = process.umask(0o177);
 
