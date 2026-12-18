@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs';
 
 import { bucket, defineRailway, github, image, preserve, project, ref, service, volume } from 'railway/iac';
 
-const publicHost = 'nive.visomi.dev';
-const vaultHost = `vault.${publicHost}`;
-const publicOrigin = `https://${publicHost}`;
+const apexHost = 'gonive.com';
+const siteHost = `www.${apexHost}`;
+const authHost = `app.${apexHost}`;
+const vaultHost = `vault.${apexHost}`;
+const legacyHost = 'nive.visomi.dev';
 const region = 'us-east4-eqdc4a';
 const postgresMount = '/var/lib/postgresql/data';
 const redisMount = '/data';
@@ -117,7 +119,9 @@ export default defineRailway((context) => {
   const gateway = service('web-gateway', {
     source: github('visomi-dev/nive', { branch: 'main', checkSuites: true }),
     domains: [
-      { domain: publicHost, port: 8080 },
+      { domain: siteHost, port: 8080 },
+      { domain: authHost, port: 8080 },
+      { domain: legacyHost, port: 8080 },
       { domain: vaultHost, port: 8080 },
     ],
     replicas: { [region]: 1 },
@@ -137,10 +141,13 @@ export default defineRailway((context) => {
     env: {
       PORT: '8080',
       DATABASE_URL: appDatabase.env.DATABASE_URL,
-      AUTH_ORIGIN: publicOrigin,
-      AUTH_RP_ID: publicHost,
+      SITE_ORIGIN: `https://${siteHost}`,
+      AUTH_ORIGIN: `https://${authHost}`,
+      APEX_ORIGIN: `https://${apexHost}`,
+      LEGACY_ORIGIN: `https://${legacyHost}`,
+      AUTH_RP_ID: apexHost,
       VAULT_ORIGIN: `https://${vaultHost}`,
-      NG_ALLOWED_HOSTS: `${publicHost},${vaultHost}`,
+      NG_ALLOWED_HOSTS: `${authHost},${vaultHost}`,
       SESSION_SECRET: preserve(),
       // One Railway HTTP ingress and only trusted private-network callers.
       AUTH_TRUST_PROXY: '1-hop',

@@ -1,10 +1,17 @@
 import { fileURLToPath } from 'node:url';
 
-import type { RequestHandler } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 
-export type SiteModule = { handler: RequestHandler; clientDirectory: string };
+type SiteHandler = (
+  request: Request,
+  response: Response,
+  next: NextFunction,
+  locals?: { authOrigin?: string; siteOrigin?: string },
+) => ReturnType<RequestHandler>;
 
-export function resolveSiteHandler(namespace: unknown): RequestHandler {
+export type SiteModule = { handler: SiteHandler; clientDirectory: string };
+
+export function resolveSiteHandler(namespace: unknown): SiteHandler {
   if (
     !namespace ||
     typeof namespace !== 'object' ||
@@ -14,7 +21,7 @@ export function resolveSiteHandler(namespace: unknown): RequestHandler {
     throw new Error('site_module_invalid');
   }
 
-  return namespace.handler as RequestHandler;
+  return namespace.handler as SiteHandler;
 }
 
 export async function loadSite(entry: URL): Promise<SiteModule> {

@@ -12,15 +12,16 @@ Follow the [locked installation](../README.md#install) before building.
 pnpm nx build cli-runtime
 nive_root="$PWD"
 nive() { node "$nive_root/dist/apps/cli/runtime/cli.mjs" "$@"; }
-export NIVE_WEB_ORIGIN="http://vault.localhost:$(pnpm --silent ports dev)"
+export NIVE_WEB_ORIGIN="http://vault.nive.localhost:$(pnpm --silent ports dev)"
 ```
 
 For local development, run the [gateway on the host](development.md#gateway-on-the-host)
 and configure its [private Vault bucket](development.md#private-bucket-for-local-vault)
 before initializing a vault.
 Set `NIVE_WEB_ORIGIN` to `VAULT_ORIGIN`, the same origin used by the signed-in browser.
-For local CLI use, your system resolver must map `vault.localhost` to loopback.
-For hosted Nive, use `https://vault.nive.visomi.dev`. Run `nive` without arguments
+For local CLI use, your system resolver must map `vault.nive.localhost` to loopback.
+For hosted Nive, use `https://vault.gonive.com`. The runtime defaults to
+`http://vault.nive.localhost:8080` for local development. Run `nive` without arguments
 to print usage to stderr and exit with status 1. Use `nive --help` or `nive -h`
 to print the same usage to stdout and exit with status 0.
 
@@ -50,6 +51,10 @@ Use this example for clients that accept TOML.
 command = "/absolute/path/to/node"
 args = ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
 ```
+
+The runtime asks the vault API for a local-agent approval. You approve the
+request from your signed-in vault browser. Browser sign-in and device approval
+requests for browser sessions start on the public auth host.
 
 ## Optional runtime telemetry
 

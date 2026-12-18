@@ -219,7 +219,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
         pending.challengeId,
         device.register(pending.options.challenge, config.origin, config.rpId),
         'Denied',
-        other.user,
+        { user: other.user },
       ),
     ).rejects.toMatchObject({ code: 'challenge_invalid' });
 

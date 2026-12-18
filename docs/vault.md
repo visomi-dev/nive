@@ -1,64 +1,59 @@
 # Web and Vault
 
-Open the app at `/app/en/` or `/app/es/` on your Nive origin. Sign up or sign in,
+Sign up or sign in at `https://app.gonive.com`,
 then complete email verification when prompted. In the onboarding screen, choose
 **Set up on the web** to create the vault in this browser, or **Connect my agent**
 to start with the [local runtime](runtime.md#onboarding).
 
-Open **Vault** in Nive at `/app/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
+Open **Vault** in Nive at `/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
 
 The gateway serves the Vault API at `/api/vault`. The standalone API serves it at `/vault`. Both require a verified session. See [backup and restore](persistence.md#backup-and-restore) for the database and bucket recovery procedure.
 
 ## Browser origins
 
-Use `https://vault.nive.visomi.dev` for sign-in, unlock, and all finance screens.
-The public site at `https://nive.visomi.dev` redirects old `/app/` links to the
-same path on the vault origin. The gateway serves both hosts from the same build. Each host has its own cookies
-and browser storage. The public host retires its old app service workers when
-clients reconnect. An already open offline app tab needs to reconnect and reload
-to move to the vault origin.
+The public site is at `https://www.gonive.com`. Sign in at `https://app.gonive.com`.
+After sign-in, your session moves to `https://vault.gonive.com`, where you open
+your vault and use the finance, household and settings screens. Both hosts use
+their own host-only session cookie. A single-use code, valid for 60 seconds,
+moves the authenticated session. Its exchange requires a browser-held verifier
+and a CSRF token from the vault origin.
 
-Email and passkey authentication use the vault origin. The WebAuthn RP ID stays
-`nive.visomi.dev`, so existing passkeys and their PRF output are usable on the
-vault host. If Google sign-in is enabled, the vault opens a dedicated public-host
-page. That page returns a one-time code in a URL fragment. The vault removes the
-fragment and exchanges the code for its host-only session with a same-origin
-POST. The code expires after 60 seconds, is stored as a digest, and requires the
-browser-held verifier and the vault session's CSRF token. The handoff supports
-sign-in. To confirm a security change, use a method available on the vault host.
+Create new passkeys after the move to `gonive.com`. The previous passkeys were
+registered to `nive.visomi.dev`. Choose **Use an email code** to recover access
+to your account and register again. Once the vault opens, **Create a new passkey**
+opens passkey settings. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
 
-The vault host disables browser analytics and telemetry. Its CSP permits local
-scripts, nonce-authorized Angular bootstrap and styles, and WebAssembly for
-Argon2id. Connections stay on the vault origin. The only permitted frame source
-is the public origin for custody migration.
+Angular, its API and realtime use the vault origin. The CSP limits connections
+to that origin and permits nonce-authorized scripts and styles and WebAssembly
+for Argon2id. Google’s script runs on the sign-in origin. The vault has no browser
+telemetry.
 
 ### Move an existing browser's custody
 
-When the vault looks for local custody and none exists, it opens a hidden
-migration document on the public origin. The document has its own CSP and can
-only be framed by the configured vault origin. Both documents check the exact
-origin, sending window, message schema, and fresh exchange nonce. The migration
-copies encrypted custody, alternate unlock records, and available encrypted
-replica data, including pending writes when the destination replica is empty.
-Existing ciphertext keeps its authenticated origin binding. WebAuthn assertions
-still have to come from the vault origin.
+Use the same browser profile that opened your vault before the move. Sign in,
+open **Vault**, and choose **Copy vault data from this browser**. This opens
+`https://nive.visomi.dev/vault-migration` in a top-level window. The page reads
+encrypted IndexedDB records and sends them to the vault window using
+`postMessage`. Both pages check the exact origin, sending window, message
+schema and a fresh nonce. The serialized transfer is capped at 8 MiB. The
+ciphertext retains its original authenticated origin binding. [Window messaging](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage)
 
-After normal unlock verifies the copied workspace key and signing identity, the
-migration frame removes the corresponding unchanged custody and enrollment
-records from the public host. The old encrypted replicas are retained. If the
-browser blocks access or the records are unavailable, link another device or
-use a recovery key. Recovery files bound to the previous public origin are
-still accepted. Version 4 files still require their passphrase. Server data
-stays available.
+The copy includes PIN-wrapped keys and the encrypted replica if the destination
+replica is empty. For a vault whose primary wrapper uses the old passkey, the
+copy keeps that wrapper and the matching device record only when a PIN alternate
+can open them. A vault with only an old-RP passkey wrapper needs recovery or
+device linking. The PRF output of the old passkey cannot be reproduced at the
+new RP ID.
 
-The HTTPS production hosts share the same scheme and registrable domain, so the
-frame and the previous top-level page have the same storage partition in
-Chromium. Browser policies can still deny storage. The development pair
-`localhost` and `vault.localhost` is cross-site in Chromium. Use
-`nive.localhost` and `vault.nive.localhost` with RP ID `nive.localhost` to test the
-same-site migration behavior. The local fixture migrates custody in Chromium
-and Firefox. In WebKit it offers device linking and recovery while retaining the
-original custody. [Chrome storage partitioning](https://developer.chrome.com/docs/privacy-security/storage-partitioning)
+Enter your PIN normally to open the copied vault. After the vault verifies the
+workspace key and device signing identity, the legacy page deletes the matching
+unchanged custody records. It retains legacy replicas and records for any
+other workspaces. If the popup is blocked, the transfer stalls, or you don’t
+have a usable PIN, open your vault with a recovery file or link a device.
+Version 4 recovery files still require their passphrase and can use the
+configured legacy origin. Keep that origin configured while any copied PIN
+wrappers or recovery files still use its binding. This transfer operates on browser storage. Server
+backups and membership data remain available.
 
 ## Storage availability
 

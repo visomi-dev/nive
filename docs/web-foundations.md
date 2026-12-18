@@ -63,11 +63,11 @@ below do not constitute a full accessibility conformance audit.
 
 ## Routes and runtime boundaries
 
-| Surface | English    | Spanish    | Runtime                                  |
-| ------- | ---------- | ---------- | ---------------------------------------- |
-| Website | `/en/`     | `/es/`     | Compiled Astro through Express gateway   |
-| Webapp  | `/app/en/` | `/app/es/` | Compiled Angular through Express gateway |
-| API     | `/api/`    | Same       | Existing embedded Express API            |
+| Surface | English | Spanish | Runtime                                  |
+| ------- | ------- | ------- | ---------------------------------------- |
+| Website | `/en/`  | `/es/`  | Compiled Astro through Express gateway   |
+| Webapp  | `/en/`  | `/es/`  | Compiled Angular through Express gateway |
+| API     | `/api/` | Same    | Existing embedded Express API            |
 
 The website root and standalone webapp root redirect to English. Astro messages
 live with the site. Angular uses XLIFF, localized build outputs and `withI18nSupport()` for hydration
@@ -104,7 +104,7 @@ and build-cache inputs until replacement versions pass the regressions.
 Nx builds `web-site`, `web-app` and `web-api` before the gateway. Preserve all four sibling
 output directories, including site chunks and client assets. The existing Docker
 build copies `dist/apps/web` into the runtime image; dependencies required there
-remain in the root production manifest. The gateway serves Angular at `/app/en/` and `/app/es/` alongside the website and API.
+remain in the root production manifest. The gateway serves Angular at `/en/` and `/es/` alongside the website and API.
 
 Angular's compiled `server/server.mjs` exports `createApp()` and `clientDirectory`.
 The gateway validates that contract, injects its existing observability runtime,
@@ -127,8 +127,8 @@ existing policy. The parent must supply the nonce when inheriting Helmet.
 See [Angular CSP guidance](https://angular.dev/best-practices/security#content-security-policy).
 
 Static middleware serves assets but skips HTML, including encoded `.html` paths.
-Angular's engine handles documents so `/app/en/index.html` follows Angular's
-route normalization and receives the same nonce transformation as `/app/en/`.
+Angular's engine handles documents so `/en/index.html` follows Angular's
+route normalization and receives the same nonce transformation as `/en/`.
 The generated `index.csr.html` remains in the build for Angular's internal use;
 requesting it directly falls through to a 404 instead of exposing its nonce placeholder.
 This is specific to our per-response CSP policy, not an Angular recommendation

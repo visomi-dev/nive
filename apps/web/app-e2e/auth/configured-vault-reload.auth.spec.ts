@@ -20,7 +20,7 @@ import {
 } from './support/session-reload';
 
 const note = 'Synthetic note already opened before reload';
-const vaultPath = '/app/en/vault';
+const vaultPath = '/en/vault';
 const vaultApi = '/api/vault/';
 
 async function hardReload(page: Page, url: string) {
@@ -88,8 +88,12 @@ function expectSignInRedirect(status: number, location: string | undefined, prot
   const redirect = new URL(location ?? '', target);
 
   expect(status).toBe(302);
-  expect(redirect.origin).toBe(target.origin);
-  expect(redirect.pathname).toBe('/app/en/auth/sign-in');
+  const auth = new URL(target);
+
+  auth.hostname = 'app.nive.localhost';
+
+  expect(redirect.origin).toBe(auth.origin);
+  expect(redirect.pathname).toBe('/en/auth/sign-in');
   expect(redirect.searchParams.get('returnTo')).toBe(
     target.pathname.endsWith('/home') ? '/home' : `/vault${target.search}`,
   );
@@ -99,7 +103,7 @@ function trackSignInVaultRequests(page: Page) {
   let signInReceived = false;
   let vaultRequests = 0;
   const markSignIn = (response: Response) => {
-    if (response.request().isNavigationRequest() && new URL(response.url()).pathname === '/app/en/auth/sign-in') {
+    if (response.request().isNavigationRequest() && new URL(response.url()).pathname === '/en/auth/sign-in') {
       signInReceived = true;
     }
   };
@@ -257,9 +261,7 @@ test(
 
     const beforeSignIn = assertions.length;
     const [verified] = await Promise.all([
-      page.waitForResponse(
-        (response) => new URL(response.url()).pathname === '/api/auth/passkeys/authentication/verify',
-      ),
+      page.waitForResponse((response) => new URL(response.url()).pathname === '/auth/passkeys/authentication/verify'),
       page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click(),
     ]);
 
@@ -274,7 +276,7 @@ test(
 
     const beforeHome = assertions.length;
 
-    await page.goto('/app/en/home');
+    await page.goto('/en/home');
 
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
@@ -354,7 +356,7 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    const url = page.url().replace('/app/en/', '/app/es/');
+    const url = page.url().replace('/en/', '/es/');
     const unlockUrl = vaultUnlockUrl(url);
     const pin = page.getByLabel('PIN de desbloqueo local', { exact: true });
 
@@ -391,7 +393,7 @@ test(
 
     await publishLedgerAccount(page, note);
 
-    const url = page.url().replace('/app/en/', '/app/es/');
+    const url = page.url().replace('/en/', '/es/');
     const unlockUrl = vaultUnlockUrl(url);
     const locked = page.getByRole('region', { name: 'Abrir tu bóveda', exact: true });
     const pin = locked.getByLabel('PIN de desbloqueo local', { exact: true });
@@ -471,7 +473,7 @@ test(
   async ({ page }, info) => {
     await setupPinVault(page);
 
-    const url = page.url().replace('/app/en/', '/app/es/');
+    const url = page.url().replace('/en/', '/es/');
     const unlockUrl = vaultUnlockUrl(url);
     const target = new URL(url).searchParams;
 
@@ -539,9 +541,9 @@ test(
 
     await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
 
-    await page.goto('/app/en/home');
+    await page.goto('/en/home');
 
-    await expect(page).toHaveURL('/app/en/welcome');
+    await expect(page).toHaveURL('/en/welcome');
 
     await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 

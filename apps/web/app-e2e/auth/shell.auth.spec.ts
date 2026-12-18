@@ -53,7 +53,7 @@ test('animates an open mobile menu when the system theme changes', area, async (
 
   await signup(page);
 
-  await page.goto('/app/en/home');
+  await page.goto('/en/home');
 
   await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
 
@@ -203,7 +203,7 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await account.getByRole('link', { name: locale === 'en' ? 'Account' : 'Cuenta', exact: true }).click();
 
-    await expect(page).toHaveURL(`/app/${locale}/account`);
+    await expect(page).toHaveURL(`/${locale}/account`);
 
     await expect(dialog).toBeHidden();
 
@@ -248,7 +248,7 @@ for (const locale of ['en', 'es']) {
         await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
 
         for (const route of ['home', 'account', 'security', 'home']) {
-          await page.goto(`/app/${locale}/${route}`);
+          await page.goto(`/${locale}/${route}`);
 
           const main = page.getByRole('main');
           const header = page.locator('header[app-topbar]');
@@ -308,11 +308,13 @@ for (const locale of ['en', 'es']) {
 
         await checkNavigation(page, locale, width, info);
 
-        await expect(page).toHaveURL(`/app/${locale}/auth/sign-in`);
+        await expect(page).toHaveURL(
+          (url) => url.hostname === 'app.nive.localhost' && url.pathname === `/${locale}/auth/sign-in`,
+        );
 
         await page.setViewportSize({ width, height: 390 });
 
-        await page.goto(`/app/${locale}/auth/sign-up/password`);
+        await page.goto(`/${locale}/auth/sign-up/password`);
 
         await page.mouse.move(width / 2, 200);
 

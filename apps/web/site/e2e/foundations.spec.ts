@@ -87,15 +87,21 @@ for (const locale of ['en', 'es']) {
       const missing0 = await request.get('/api/missing');
 
       expect(missing0.status()).toBe(404);
-      const appPath = '/app/es/missing';
+      const appPath = '/es/missing';
       const vaultPage = new URL(appPath, response.url());
 
-      vaultPage.hostname = 'vault.localhost';
+      vaultPage.hostname = 'vault.nive.localhost';
 
       const redirect = await request.get(appPath, { maxRedirects: 0 });
 
-      expect(redirect.status()).toBe(302);
-      expect(redirect.headers()['location']).toBe(vaultPage.href);
+      expect(redirect.status()).toBe(404);
+      expect(redirect.headers()['location']).toBeUndefined();
+      const missingVault = await request.get(vaultPage.href);
+
+      expect(missingVault.status()).toBe(404);
+
+      await expect(missingVault.text()).resolves.toContain('Página no encontrada');
+
       const missing2 = await request.get('/missing/');
 
       expect(missing2.status()).toBe(404);

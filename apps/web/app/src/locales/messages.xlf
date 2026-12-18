@@ -9870,6 +9870,24 @@
           <context context-type="linenumber">177</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="authMigrationPasskeys" datatype="html">
+        <source>If you used a passkey before the move to <x id="INTERPOLATION" equiv-text="{{ domain }}"/>, use an email code and create a new passkey.</source>
+      </trans-unit>
+      <trans-unit id="authMigrationEmailCode" datatype="html">
+        <source>Use an email code</source>
+      </trans-unit>
+      <trans-unit id="vaultMigrationMethods" datatype="html">
+        <source>After the move to <x id="INTERPOLATION" equiv-text="{{ migrationDomain() }}"/>, use your PIN, recovery file or a linked device to open your vault.</source>
+      </trans-unit>
+      <trans-unit id="vaultMigrationNewPasskey" datatype="html">
+        <source>Create a new passkey</source>
+      </trans-unit>
+      <trans-unit id="vaultMigrationCopy" datatype="html">
+        <source>Copy vault data from this browser</source>
+      </trans-unit>
+      <trans-unit id="vaultMigrationCopyFailed" datatype="html">
+        <source>We couldn’t copy a vault you can open with a PIN. Use your recovery file or link another device.</source>
+      </trans-unit>
     </body>
   </file>
 </xliff>

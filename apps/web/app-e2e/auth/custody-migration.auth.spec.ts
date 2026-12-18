@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { wrappedKeySchema } from '@visomi-stack/shared-db';
 import { PinUnlock, WebCryptoCipher } from '@visomi-stack/web-frontend-db';
 
-import { expect, saveRecoveryKey, signup, test } from './support/fixtures';
+import { expect, saveRecoveryKey, signup, surfaceURL, test } from './support/fixtures';
 import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 
 const note = 'Synthetic ledger account from the public origin';
@@ -59,22 +59,12 @@ async function custodyRows(
   );
 }
 
-async function expectCustodyFallback(page: Page, source: Page, name: string, legacy: unknown[]): Promise<void> {
-  await expect(page.getByText(/Link this browser from a device that can open your vault/)).toBeVisible();
-
-  await expect(page.getByRole('link', { name: 'Link a device', exact: true })).toBeVisible();
-
-  const retained = await custodyRows(source, name);
-
-  expect(retained.keys).toEqual(legacy);
-}
-
 test(
-  'moves legacy custody after unlock or preserves it when frame storage is unavailable',
+  'copies legacy custody in a top-level popup and deletes it after PIN unlock',
   {
     tag: '@vault-unlock',
   },
-  async ({ page, context, baseURL, browserName }) => {
+  async ({ page, context, baseURL }) => {
     const originErrors: string[] = [];
 
     page.on('console', (message) => {
@@ -89,7 +79,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/app/en/vault');
+    await page.goto('/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -106,10 +96,7 @@ test(
     await publishLedgerAccount(page, note);
 
     const personal = page.url();
-    const current = new URL(baseURL!);
-    const previous = new URL(current);
-
-    previous.hostname = 'nive.localhost';
+    const previous = new URL(surfaceURL(baseURL!, 'legacy', '/'));
     const state = await context.request.get('/api/auth/session');
     const { user } = await state.json();
     const name = `visomi-vault:${user.id}`;
@@ -155,50 +142,76 @@ test(
 
     await custodyRows(source, name, { keys: legacy, units: saved.units });
 
-    await context.addInitScript((origin) => {
-      if (location.origin === origin && window.parent !== window) {
-        window.addEventListener('message', (event) => {
-          if (event.source === window.parent && event.data?.action === 'read') {
-            document.documentElement.dataset['migrationNonce'] = event.data.nonce;
-          }
-        });
-      }
+    await page.goto('/en/vault');
+
+    await page.getByRole('button', { name: 'Open your vault', exact: true }).click();
+
+    await expect(page.getByRole('link', { name: 'Link a device', exact: true })).toBeVisible();
+
+    const copy = page.getByRole('button', { name: 'Copy vault data from this browser' });
+
+    await page.evaluate(() => {
+      const open = window.open;
+
+      window.open = () => {
+        window.open = open;
+
+        return null;
+      };
+    });
+
+    await copy.click();
+
+    await expect(page.getByText(/We couldn’t copy a vault you can open with a PIN/)).toBeVisible();
+
+    const retainedAfterFailure = await custodyRows(source, name);
+
+    expect(retainedAfterFailure.keys).toEqual(legacy);
+
+    await page.evaluate((origin) => {
+      window.addEventListener('message', (event) => {
+        if (event.origin !== origin || typeof event.data !== 'string' || !event.data.startsWith('{')) {
+          return;
+        }
+
+        const message = JSON.parse(event.data) as { action?: string; nonce?: string };
+
+        if (message.action === 'snapshot' && message.nonce) {
+          document.documentElement.dataset['migrationNonce'] = message.nonce;
+        }
+      });
     }, previous.origin);
 
-    const [bridge, unlock] = await Promise.all([page.waitForResponse(migrationUrl), page.goto(personal)]);
+    const [popup] = await Promise.all([page.waitForEvent('popup'), copy.click()]);
 
-    expect(bridge.ok()).toBe(true);
-    expect(unlock?.ok()).toBe(true);
-    const iframe = page.locator(`iframe[src^="${migrationUrl}#"]`);
-    const migration = iframe.contentFrame().locator('html');
+    await expect(popup).toHaveURL(`${migrationUrl}?lang=en`);
+
     const pinField = page.getByLabel('Local unlock PIN', { exact: true });
 
-    // eslint-disable-next-line playwright/no-conditional-in-test -- WebKit's local fixture exercises the fallback.
-    if (browserName === 'webkit') {
-      await expectCustodyFallback(page, source, name, legacy);
+    await expect(pinField).toBeVisible({ timeout: 12000 });
 
-      // eslint-disable-next-line playwright/no-conditional-expect -- The WebKit fallback ends the migration flow here.
-      expect(originErrors).toEqual([]);
+    const retainedBeforeUnlock = await custodyRows(source, name);
 
-      return;
-    }
-
-    await expect(pinField).toBeVisible();
+    expect(retainedBeforeUnlock.keys).toEqual(legacy);
 
     // A forged origin cannot authorize deletion even if the sender reference and message fields match.
-    await expect(migration).toHaveAttribute('data-migration-nonce', /[\da-f-]{36}/);
+    const root = page.locator('html');
 
-    await migration.evaluate(
-      (root, { id }) => {
+    await expect(root).toHaveAttribute('data-migration-nonce', /[\da-f-]{36}/);
+
+    const migrationNonce = await root.getAttribute('data-migration-nonce');
+
+    await popup.evaluate(
+      ({ id, nonce }) => {
         const forged = new MessageEvent('message', {
           origin: location.origin,
-          data: { action: 'verified', nonce: (root as HTMLElement).dataset['migrationNonce'], id },
+          data: { action: 'verified', nonce, id },
         });
 
-        Object.defineProperty(forged, 'source', { value: window.parent });
+        Object.defineProperty(forged, 'source', { value: window.opener });
         dispatchEvent(forged);
       },
-      { id: (legacy[0] as { id: string }).id },
+      { id: (legacy[0] as { id: string }).id, nonce: migrationNonce },
     );
 
     const retained = await custodyRows(source, name);
@@ -207,7 +220,7 @@ test(
 
     await pinField.fill('048261');
 
-    await expectLedgerAccount(page, note);
+    await expect(page.getByRole('link', { name: 'Create a new passkey', exact: true })).toBeVisible();
 
     await expect
       .poll(async () => {
@@ -217,13 +230,19 @@ test(
       })
       .toBe(0);
 
-    await expect(iframe).toHaveCount(0);
+    expect(popup.isClosed()).toBe(true);
+
+    await page.goto(personal);
+
+    await pinField.fill('048261');
+
+    await expectLedgerAccount(page, note);
 
     await page.reload();
 
     await expect(pinField).toBeVisible();
 
-    await expect(iframe).toHaveCount(0);
+    expect(popup.isClosed()).toBe(true);
 
     expect(originErrors).toEqual([]);
   },

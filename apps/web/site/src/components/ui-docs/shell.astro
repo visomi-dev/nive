@@ -37,7 +37,7 @@ const labels = uiDocs[locale];
   id="sidebar"
   locale={locale}
   angular={
-    '<app-sidebar label="Primary">\n  <img data-slot="brand" src="brand/logotype-nive.svg" alt="Nive" />\n  <a appUI="nav-item" href="/app/en/" aria-current="page">Overview</a>\n  <a data-slot="footer" href="/help">Help</a>\n</app-sidebar>'
+    '<app-sidebar label="Primary">\n  <img data-slot="brand" src="brand/logotype-nive.svg" alt="Nive" />\n  <a appUI="nav-item" href="/en/" aria-current="page">Overview</a>\n  <a data-slot="footer" href="/help">Help</a>\n</app-sidebar>'
   }
   astro={
     '<Sidebar label="Primary">\n  <img slot="brand" src={logotype} alt="Nive" />\n  <NavItem href="/en/" aria-current="page">Overview</NavItem>\n  <a slot="footer" href="/help">Help</a>\n</Sidebar>'
@@ -90,7 +90,7 @@ const labels = uiDocs[locale];
   id="navbar"
   locale={locale}
   angular={
-    '<nav appUI="navbar" aria-label="Primary">\n  <a appUI="nav-item" placement="navbar" href="/app/en/" aria-current="page">Overview</a>\n  <a appUI="nav-item" placement="navbar" href="/app/en/settings/">Settings</a>\n</nav>'
+    '<nav appUI="navbar" aria-label="Primary">\n  <a appUI="nav-item" placement="navbar" href="/en/" aria-current="page">Overview</a>\n  <a appUI="nav-item" placement="navbar" href="/en/settings/">Settings</a>\n</nav>'
   }
   astro={
     '<Navbar aria-label="Primary">\n  <NavItem placement="navbar" href="/en/" aria-current="page">Overview</NavItem>\n  <NavItem placement="navbar" href="/en/settings/">Settings</NavItem>\n</Navbar>'

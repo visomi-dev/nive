@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { provideServiceWorker } from '@angular/service-worker';
 
-import { mainVaultOrigin } from './shared/vault/custody-migration';
+import { webSurface } from './shared/web-surface';
 import { appConfig } from './app.config';
 import { authInterceptor } from './auth/session/interceptor';
 import { BrowserRealtimeSession } from './auth/session/browser-realtime-session';
@@ -17,8 +17,8 @@ import { BrowserSession } from './auth/session/browser-session';
 import { Session } from './auth/session/session';
 import { BrowserErrors } from './observability/browser-errors';
 
-const vault = typeof document !== 'undefined' && Boolean(mainVaultOrigin(document));
-const baseHref = /^\/app\/(en|es)\//.exec(globalThis.location?.pathname ?? '')?.[0] ?? '/app/';
+const surface = typeof document === 'undefined' ? undefined : webSurface(document);
+const baseHref = /^\/(en|es)\//.exec(globalThis.location?.pathname ?? '')?.[0] ?? '/';
 
 const browserConfig: ApplicationConfig = {
   providers: [
@@ -28,10 +28,10 @@ const browserConfig: ApplicationConfig = {
     BrowserErrors,
     { provide: ErrorHandler, useExisting: BrowserErrors },
     provideBrowserGlobalErrorListeners(),
-    ...(vault ? [{ provide: APP_BASE_HREF, useValue: baseHref }] : []),
+    ...(surface ? [{ provide: APP_BASE_HREF, useValue: baseHref }] : []),
     provideHttpClient(withInterceptors([authInterceptor])),
-    provideServiceWorker(vault ? `${baseHref}app-shell-worker.js` : 'app-shell-worker.js', {
-      enabled: !isDevMode(),
+    provideServiceWorker(surface === 'vault' ? `${baseHref}app-shell-worker.js` : 'app-shell-worker.js', {
+      enabled: !isDevMode() && surface !== 'auth',
       registrationStrategy: 'registerImmediately',
       updateViaCache: 'none',
     }),

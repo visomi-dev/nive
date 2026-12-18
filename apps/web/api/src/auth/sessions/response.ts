@@ -13,9 +13,7 @@ export class SessionResponses {
   private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly recovery = inject(Recovery);
 
-  async establish(request: Request, user: Principal): Promise<void> {
-    const previous = request.sessionID;
-
+  async establish(request: Request, user: Principal, previous = request.sessionID): Promise<void> {
     await new Promise<void>((resolve, reject) =>
       request.logIn(user, (error) => (error ? reject(new HttpError(503, 'session_unavailable')) : resolve())),
     );
@@ -42,7 +40,11 @@ export class SessionResponses {
     } else {
       await destroySession(request);
 
-      response.clearCookie(this.config.cookieName, {
+      const authOrigin = this.config.authOrigin ?? this.config.mainOrigin;
+      const cookie =
+        authOrigin && request.get('origin') === authOrigin ? this.config.authCookieName : this.config.cookieName;
+
+      response.clearCookie(cookie, {
         httpOnly: true,
         secure: this.config.secure,
         sameSite: 'lax',

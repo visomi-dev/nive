@@ -101,7 +101,7 @@ for (const [locale, names, never, rename, cancel, label] of [
 
       await page.route('**/api/auth/passkeys', (route) => route.fulfill({ json: { credentials } }));
 
-      await page.goto(`/app/${locale}/security/passkeys`);
+      await page.goto(`/${locale}/security/passkeys`);
 
       const cards = page.locator('app-manage-passkeys section[appUI="card"]');
 

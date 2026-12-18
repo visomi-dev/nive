@@ -1,56 +1,57 @@
 import './csp-validation';
 
 import {
-  custodyReady,
   custodyRequest,
   custodyVerified,
+  encodeCustodyReply,
   readCustody,
   removeVerifiedCustody,
 } from '@visomi-stack/web-frontend-db/storage';
 
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
-const ready = custodyReady.safeParse({ action: 'ready', nonce: location.hash.slice(1) });
+const opener: Window | null = window.opener;
 let exchange: { nonce: string; owner: string; snapshot: Awaited<ReturnType<typeof readCustody>> } | undefined;
-let reading = false;
 
-window.addEventListener('message', (event: MessageEvent<unknown>) => {
-  if (!ready.success || window.parent === window || event.origin !== peer || event.source !== window.parent) {
-    return;
-  }
+if (opener && window.top === window) {
+  window.addEventListener('message', (event: MessageEvent<unknown>) => {
+    if (event.origin !== peer || event.source !== opener) {
+      return;
+    }
 
-  const read = custodyRequest.safeParse(event.data);
+    const read = custodyRequest.safeParse(event.data);
 
-  if (read.success && read.data.nonce === ready.data.nonce && !reading) {
-    reading = true;
-    const { owner, nonce } = read.data;
+    if (read.success && !exchange) {
+      const { owner, nonce } = read.data;
 
-    void readCustody(indexedDB, owner, location.origin)
-      .catch(() => null)
-      .then((snapshot) => {
-        exchange = { owner, nonce, snapshot };
-        window.parent.postMessage({ action: 'snapshot', nonce, snapshot }, peer);
-      });
+      exchange = { owner, nonce, snapshot: null };
+      void readCustody(indexedDB, owner, location.origin)
+        .then((snapshot) => {
+          const payload = encodeCustodyReply(snapshot, nonce);
 
-    return;
-  }
+          exchange = { owner, nonce, snapshot: payload ? snapshot : null };
+          opener.postMessage(payload ?? '', peer);
+        })
+        .catch(() => opener.postMessage('', peer));
 
-  const verified = custodyVerified.safeParse(event.data);
+      return;
+    }
 
-  if (!verified.success || !exchange?.snapshot || exchange.nonce !== verified.data.nonce) {
-    return;
-  }
+    const verified = custodyVerified.safeParse(event.data);
 
-  const { owner, nonce, snapshot } = exchange;
+    if (!verified.success || !exchange?.snapshot || exchange.nonce !== verified.data.nonce) {
+      return;
+    }
 
-  void removeVerifiedCustody(indexedDB, owner, snapshot, verified.data.id)
-    .then((complete) => {
-      if (complete) {
-        window.parent.postMessage({ action: 'complete', nonce }, peer);
-      }
-    })
-    .catch(() => undefined);
-});
+    const { owner, nonce, snapshot } = exchange;
 
-if (ready.success && window.parent !== window) {
-  window.parent.postMessage(ready.data, peer);
+    void removeVerifiedCustody(indexedDB, owner, snapshot, verified.data.id)
+      .then((complete) => {
+        if (complete) {
+          opener.postMessage({ action: 'complete', nonce }, peer);
+        }
+      })
+      .catch(() => undefined);
+  });
+
+  opener.postMessage('custody-ready', peer);
 }

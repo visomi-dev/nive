@@ -22,8 +22,8 @@ const hero = getSiteContent(locale);
 const copy = getMarketingCopy(locale);
 const sectionIds = ['your-money', 'how-it-works', 'privacy'];
 const labels = siteCopy[locale];
-const appUrl = applicationPath(locale);
-const startUrl = appUrl + 'auth/sign-up';
+const appUrl = applicationPath(locale, Astro.locals);
+const startUrl = applicationPath(locale, Astro.locals, 'sign-up');
 const helpUrl = sitePath(locale, 'help');
 ---
 
@@ -63,7 +63,7 @@ const helpUrl = sitePath(locale, 'help');
         <ThemeSwitcher label={labels.themeToggle} />
 
         <Link
-          href={appUrl + 'auth/sign-in'}
+          href={appUrl}
           underline="none"
           class="marketing-link hidden rounded-full px-3 py-3 text-sm font-semibold sm:inline-flex"
         >

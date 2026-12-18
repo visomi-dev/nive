@@ -91,7 +91,7 @@ async function bootstrap(): Promise<void> {
     }
 
     const config = api.authConfig({
-      origin: process.env.AUTH_ORIGIN!,
+      origin: process.env.VAULT_ORIGIN ?? process.env.AUTH_ORIGIN!,
       rpId: process.env.AUTH_RP_ID!,
       secret: process.env.SESSION_SECRET!,
     });

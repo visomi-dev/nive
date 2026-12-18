@@ -181,7 +181,7 @@ query Jaeger set it in their own environment.
    backup round trip and a synthetic server trace through the private collector.
 5. Railway's IaC planner does not register a new custom domain. After the
    gateway exists, register it once with
-   `railway domain nive.visomi.dev --port 8080 --service web-gateway`.
+   `railway domain www.gonive.com --port 8080 --service web-gateway`.
    Use the returned DNS records to update only the Nive hostname. Publish the
    CNAME in DNS-only mode and add the Railway verification TXT record. Wait
    for ownership verification and the HTTPS certificate. Keep this hostname
@@ -196,7 +196,7 @@ query Jaeger set it in their own environment.
 After a release passes its health checks, verify its public origin.
 
 ```sh
-node tools/deployment/smoke.mjs https://nive.visomi.dev https://vault.nive.visomi.dev
+node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com https://app.gonive.com https://nive.visomi.dev https://gonive.com
 ```
 
 Check that a fresh browser can reach sign-in from the app entry point, read an
@@ -278,17 +278,37 @@ exporter agree.
 
 ## Authentication configuration
 
-Attach `nive.visomi.dev` and `vault.nive.visomi.dev` to the same `web-gateway`
-service on port 8080. Create the CNAME and TXT records Railway provides for the
-vault domain, then verify routing and TLS for both hosts. Use `/healthz` for the
-Railway startup probe. The deploy configuration sets `AUTH_ORIGIN` to the public
-origin, `VAULT_ORIGIN` to the vault origin, and `NG_ALLOWED_HOSTS` to both
-hostnames. Keep `AUTH_RP_ID=nive.visomi.dev`. If enabling Google later, authorize
-only the public origin in the Google OAuth client. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
+Attach the public hosts to the existing `web-gateway` service on port 8080.
+Use `/healthz` as the Railway startup probe. Apply the gateway's values together
+when rolling out the image.
+
+| Gateway setting    | Value                             | Purpose                                                        |
+| ------------------ | --------------------------------- | -------------------------------------------------------------- |
+| `SITE_ORIGIN`      | `https://www.gonive.com`          | Astro and public site telemetry                                |
+| `AUTH_ORIGIN`      | `https://app.gonive.com`          | Sign-in pages and same-origin `/auth` endpoints                |
+| `VAULT_ORIGIN`     | `https://vault.gonive.com`        | Angular, reserved `/api`, and Socket.IO                        |
+| `APEX_ORIGIN`      | `https://gonive.com`              | Optional 301 to the site when the apex reaches the gateway     |
+| `LEGACY_ORIGIN`    | `https://nive.visomi.dev`         | 301 mappings, custody migration page and old worker retirement |
+| `AUTH_RP_ID`       | `gonive.com`                      | Shared WebAuthn RP ID for sign-in and vault ceremonies         |
+| `NG_ALLOWED_HOSTS` | `app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                          |
+
+The Railway profile lists the three new subdomains and the legacy domain on
+this one service. Set Railway's reported CNAME and verification TXT
+records for each attached host. For the apex, use your DNS provider's flattened
+CNAME/ALIAS configuration or an existing HTTPS redirect to the site. Keep the
+legacy hostname and certificate reachable for redirects and browser migration.
+When Google is enabled, authorize `https://app.gonive.com` as its JavaScript
+origin. PostgreSQL, object storage and observability services keep their existing
+connection configuration. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
+
+The vault reserves `/api` because API namespaces such as `/vault` and `/auth`
+overlap Angular route names. Vault browser requests and realtime stay on the
+vault host. Sign-in pages call their own host. The public site sets no session
+cookie and the gateway rejects hosts outside this map.
 
 Provision a private PostgreSQL service and supply its connection through
 `DATABASE_URL`. Supply a random session secret
-of at least 32 bytes, the two HTTPS origins, the public hostname as `AUTH_RP_ID`, and
+of at least 32 bytes and
 a reviewed proxy policy in `AUTH_TRUST_PROXY`. The checked-in Railway profile
 and environment example select `1-hop`. That policy requires one sanitizing HTTP
 ingress, no raw TCP exposure of the Node port, and only trusted private-network
@@ -302,8 +322,7 @@ older address-only parser cannot start with it. Release the compatible image
 before applying the new environment value. When rolling back to an older image,
 restore its compatible address/CIDR setting as part of that operation.
 
-Angular SSR has a separate origin policy. In production with an HTTPS
-`VAULT_ORIGIN`, vault document requests must carry exactly one matching `Host`,
+Angular SSR has a separate origin policy. In production with HTTPS application origins, auth and vault document requests must carry exactly one matching `Host`,
 `X-Forwarded-Host` and HTTPS `X-Forwarded-Proto`. Duplicates, comma lists, foreign
 hosts/ports and insecure protocols are rejected before rendering. Development,
 standalone rendering without a public origin and local HTTP test origins do not
@@ -319,7 +338,7 @@ context are preserved. SSR engines are scoped to each composed application and
 rendered responses are not cached, including when a parent owns Helmet.
 
 Deploy each locale’s `app-shell-worker.js`, `ngsw-worker.js`, `ngsw.json`,
-`index.csr.html`, and hashed assets together under `/app/en/` and `/app/es/`.
+`index.csr.html`, and hashed assets together under `/en/` and `/es/`.
 Serve both worker scripts and the manifest with `Cache-Control: no-cache`.
 The entry script gives Angular only locale navigations and build assets. The
 browser sends API, realtime and cross-origin requests directly with
@@ -522,7 +541,7 @@ and [BullMQ production guidance](https://docs.bullmq.io/guide/going-to-productio
 ### Browser error reporting
 
 The gateway mounts browser error and performance intake for the public Astro site
-on `AUTH_ORIGIN`. Angular uses browser error listeners for fixed, local
+on `SITE_ORIGIN`. Angular uses browser error listeners for fixed, local
 diagnostics. Automatic client capture and delivery on the public site require an
 active browser opt-in. The privacy dialog lets a visitor send one selected sanitized report
 while automatic sharing is off. Accepted reports use the same bounded server

@@ -36,7 +36,7 @@ export const en = {
     map: [
       ['Website', 'Astro SSR', '/en/ · /es/'],
       ['API', 'Express', '/api/'],
-      ['Application', 'Angular SSR', '/app/en/ · /app/es/'],
+      ['Application', 'Angular SSR', '/en/ · /es/'],
     ],
     implementedTitle: 'What’s available now',
     implemented: [
@@ -114,7 +114,7 @@ export const en = {
         'Angular app',
         'Angular SSR development server, running independently.',
         'pnpm nx serve web-app',
-        'http://localhost:<app>/app/en/',
+        'http://vault.nive.localhost:<app>/en/',
       ],
       [
         'Express gateway',

@@ -20,7 +20,7 @@ const unit = z.union([
   z.strictObject({ id: z.string(), envelope: dataEnvelopeSchema }),
   methods.extend({ id: z.string(), custody: methods.optional() }),
 ]);
-const nonce = z.uuid();
+const nonceSchema = z.uuid();
 const replicaStores = ['pins', 'units', 'outbox'] as const;
 const replicaSnapshot = z.strictObject({
   pins: z.array(
@@ -47,15 +47,67 @@ export const custodySnapshot = z.strictObject({
 
 type Snapshot = z.infer<typeof custodySnapshot>;
 
-export const custodyReady = z.strictObject({ action: z.literal('ready'), nonce });
-export const custodyRequest = z.strictObject({ action: z.literal('read'), nonce, owner: z.uuid() });
+export const custodyReady = z.strictObject({ action: z.literal('ready'), nonce: nonceSchema });
+export const custodyRequest = z.strictObject({ action: z.literal('read'), nonce: nonceSchema, owner: z.uuid() });
 export const custodyReply = z.strictObject({
   action: z.literal('snapshot'),
-  nonce,
+  nonce: nonceSchema,
   snapshot: custodySnapshot.nullable(),
 });
-export const custodyVerified = z.strictObject({ action: z.literal('verified'), nonce, id: z.string().max(1024) });
-export const custodyComplete = z.strictObject({ action: z.literal('complete'), nonce });
+export const custodyVerified = z.strictObject({
+  action: z.literal('verified'),
+  nonce: nonceSchema,
+  id: z.string().max(1024),
+});
+export const custodyComplete = z.strictObject({ action: z.literal('complete'), nonce: nonceSchema });
+
+const replyLimit = 8 * 1024 * 1024;
+
+export function encodeCustodyReply(snapshot: Snapshot | null, nonce: string): string | undefined {
+  const payload = JSON.stringify({ action: 'snapshot', nonce, snapshot });
+
+  return payload.length <= replyLimit && new TextEncoder().encode(payload).byteLength <= replyLimit
+    ? payload
+    : undefined;
+}
+
+export function parseCustodyReply(payload: string, nonce: string): Snapshot | null {
+  if (payload.length > replyLimit || new TextEncoder().encode(payload).byteLength > replyLimit) {
+    return null;
+  }
+
+  try {
+    const parsed = custodyReply.safeParse(JSON.parse(payload));
+
+    return parsed.success && parsed.data.nonce === nonce ? parsed.data.snapshot : null;
+  } catch {
+    return null;
+  }
+}
+
+function portableCustody(snapshot: Snapshot, owner: string): Snapshot {
+  const keys = new Set<string>();
+  const pinAlternates = new Set(snapshot.units.map(({ id }) => id));
+
+  for (const {
+    id,
+    envelope: { context },
+  } of snapshot.keys) {
+    if (context.method === 'pin-argon2id' || pinAlternates.has(`local-pin:${id}`)) {
+      keys.add(id);
+      keys.add(keyDomainId(owner, deviceCustodyContext(context).key));
+    }
+  }
+
+  return {
+    ...snapshot,
+    keys: snapshot.keys.filter(({ id }) => keys.has(id)),
+    units: snapshot.units.filter(
+      ({ id }) =>
+        !id.startsWith('local-passkey:') && (!id.startsWith('local-pin:') || keys.has(id.slice('local-pin:'.length))),
+    ),
+  };
+}
 
 function open(factory: IDBFactory, owner: string) {
   return openDatabase(new VaultDatabase(owner, factory), factory, ['keys', 'units'], 'id');
@@ -94,9 +146,15 @@ export async function readCustody(factory: IDBFactory, owner: string, origin: st
       return null;
     }
 
+    const portable = portableCustody(snapshot, owner);
+
+    if (!portable.keys.length) {
+      return null;
+    }
+
     const replica = await readReplica(factory, owner).catch(() => null);
 
-    return { ...snapshot, replica };
+    return { ...portable, replica };
   } finally {
     db.close();
   }
@@ -220,13 +278,14 @@ export async function removeVerifiedCustody(
 
   try {
     const complete = await db.transaction('rw', db.keys, units, async () => {
-      for (const record of snapshot.keys.filter(({ id: keyId }) => ids.includes(keyId))) {
-        const current = await db.keys.get(record.id);
+      const original = snapshot.keys.filter(({ id: keyId }) => ids.includes(keyId));
+      const retained = await db.keys.bulkGet(original.map(({ id: keyId }) => keyId));
 
-        if (unchanged(current, record)) {
-          await db.keys.delete(record.id);
-        }
+      if (original.length !== ids.length || original.some((row, index) => !unchanged(retained[index], row))) {
+        return false;
       }
+
+      await db.keys.bulkDelete(ids);
 
       const alternates = [`local-passkey:${id}`, `local-pin:${id}`];
 

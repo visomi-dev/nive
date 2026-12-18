@@ -2,28 +2,13 @@ import './csp-validation';
 
 import { z } from 'zod';
 
-type GoogleIdentity = {
-  initialize: (options: {
-    client_id: string;
-    nonce: string;
-    callback: (value: { credential: string }) => void;
-  }) => void;
-  renderButton: (target: HTMLElement, options: { type: 'standard'; size: 'large'; locale: string }) => void;
-};
-
-const sessionSchema = z.object({ csrfToken: z.string().min(1) });
-const pendingSchema = z.object({ clientId: z.string(), nonce: z.string(), flowId: z.uuid() });
-const resultSchema = z.union([
-  z.object({ flowId: z.uuid(), factor: z.literal('email') }),
-  z.object({ handoffCode: z.string() }),
-]);
-const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
-const content = document.querySelector('main')!;
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
-const signIn = `/app/${locale}/auth/sign-in`;
-const proofKey = 'nive:google-handoff-verifier';
-const returnKey = 'nive:google-handoff-return';
+const vault = location.pathname !== '/handoff/send';
+const api = vault ? '/api/auth' : '/auth';
+const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const proofKey = 'nive:handoff-verifier';
+const returnKey = 'nive:handoff-return';
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
@@ -32,160 +17,107 @@ function base64url(bytes: Uint8Array): string {
     .replaceAll('=', '');
 }
 
-async function session() {
-  const response = await fetch('/api/auth/session', { cache: 'no-store' });
-
-  const body: unknown = await response.json();
-
-  return sessionSchema.parse(body).csrfToken;
-}
-
-async function post(path: string, csrf: string, body: object) {
-  const response = await fetch(`/api/auth/google/${path}`, {
+async function post(path: string, body: object) {
+  const session = await fetch(`${api}/session`, { cache: 'no-store' });
+  const value: unknown = await session.json();
+  const { csrfToken } = z.object({ csrfToken: z.string().min(1) }).parse(value);
+  const response = await fetch(`${api}/handoff/${path}`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-csrf-token': csrf, 'x-auth-locale': locale },
+    headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
     body: JSON.stringify(body),
   });
 
   if (!response.ok) {
-    throw new Error('google_sign_in_failed');
+    throw new Error('handoff_failed');
   }
 
   return response.json() as Promise<unknown>;
 }
 
-function failed() {
-  const link = document.createElement('a');
+function destination(): string {
+  const requested = new URL(location.href).searchParams.get('returnTo');
 
-  link.href = new URL(signIn, location.pathname === '/auth/google' ? peer : location.origin).href;
-  link.textContent = locale === 'es' ? 'Vuelve a iniciar sesión' : 'Sign in again';
-  content.replaceChildren(link);
+  if (!requested?.startsWith(`/${locale}/`) || requested.includes('\\')) {
+    return `/${locale}/`;
+  }
+
+  const url = new URL(requested, location.origin);
+
+  return url.pathname.startsWith(`/${locale}/`) ? url.pathname + url.search : `/${locale}/`;
+}
+
+function navigate(route: string, hash?: string, returnTo?: string) {
+  const target = new URL(route, peer);
+
+  target.searchParams.set('lang', locale);
+
+  if (returnTo) {
+    target.searchParams.set('returnTo', returnTo);
+  }
+
+  if (hash) {
+    target.hash = hash;
+  }
+
+  location.replace(target);
 }
 
 async function start() {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  const target = new URL('/auth/google', peer);
-  const destination = new URL(location.href).searchParams.get('returnTo');
 
   sessionStorage.setItem(proofKey, verifier);
+  sessionStorage.setItem(returnKey, destination());
+  navigate('/handoff/send', base64url(new Uint8Array(hash)));
+}
 
-  if (destination?.startsWith(`/app/${locale}/`) && !destination.includes('\\')) {
-    sessionStorage.setItem(returnKey, destination);
-  } else {
-    sessionStorage.removeItem(returnKey);
+async function send() {
+  if (!location.hash) {
+    navigate('/handoff/start', undefined, destination());
+
+    return;
   }
 
-  target.searchParams.set('lang', locale);
-  target.hash = base64url(new Uint8Array(hash));
-  location.replace(target);
+  const challenge = takeFragment();
+  const issued = await post('issue', { challenge });
+  const { handoffCode } = z.object({ handoffCode: secret }).parse(issued);
+
+  navigate('/handoff/return', handoffCode);
 }
 
 async function exchange() {
-  const fragment = location.hash.slice(1);
-
-  history.replaceState(null, '', location.pathname);
-  const verifier = secretSchema.parse(sessionStorage.getItem(proofKey));
-  const destination = sessionStorage.getItem(returnKey);
+  const code = takeFragment();
+  const verifier = secret.parse(sessionStorage.getItem(proofKey));
+  const returnTo = sessionStorage.getItem(returnKey);
 
   sessionStorage.removeItem(proofKey);
   sessionStorage.removeItem(returnKey);
-  const csrf = await session();
 
-  await post('handoff', csrf, { code: secretSchema.parse(fragment), verifier });
+  await post('exchange', { code, verifier });
 
-  location.replace(destination ?? `/app/${locale}/`);
+  location.replace(returnTo ?? `/${locale}/`);
 }
 
-async function google() {
-  const handoffChallenge = secretSchema.parse(location.hash.slice(1));
+function takeFragment(): string {
+  const value = location.hash.slice(1);
 
   history.replaceState(null, '', location.pathname + location.search);
-  const csrf = await session();
-  const started = await post('start', csrf, { intent: 'login' });
-  const pending = pendingSchema.parse(started);
-  const script = document.createElement('script');
 
-  script.src = 'https://accounts.google.com/gsi/client';
+  return secret.parse(value);
+}
 
-  await new Promise<void>((resolve, reject) => {
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('google_unavailable'));
-    document.head.append(script);
-  });
+function failed() {
+  const link = document.createElement('a');
 
-  const identity = (window as Window & { google?: { accounts: { id: GoogleIdentity } } }).google?.accounts.id;
-
-  if (!identity) {
-    throw new Error('google_unavailable');
-  }
-
-  let submitted = false;
-
-  identity.initialize({
-    client_id: pending.clientId,
-    nonce: pending.nonce,
-    callback: ({ credential }) => {
-      if (submitted) {
-        return;
-      }
-
-      submitted = true;
-      void post('complete', csrf, { flowId: pending.flowId, idToken: credential, handoffChallenge })
-        .then(complete)
-        .catch(failed);
-    },
-  });
-
-  identity.renderButton(content, { type: 'standard', size: 'large', locale });
-
-  function complete(value: unknown) {
-    const result = resultSchema.parse(value);
-
-    if ('handoffCode' in result) {
-      const target = new URL('/auth/google/return', peer);
-
-      target.searchParams.set('lang', locale);
-      target.hash = secretSchema.parse(result.handoffCode);
-      location.replace(target);
-
-      return;
-    }
-
-    const form = document.createElement('form');
-    const label = document.createElement('label');
-    const field = document.createElement('input');
-    const submit = document.createElement('button');
-
-    label.textContent = locale === 'es' ? 'Código de tu correo' : 'Code from your email';
-    field.autocomplete = 'one-time-code';
-    field.inputMode = 'numeric';
-    field.pattern = '[0-9]{6}';
-    field.required = true;
-    submit.textContent = locale === 'es' ? 'Verifica el código' : 'Verify code';
-    label.append(field);
-    form.append(label, submit);
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      submit.disabled = true;
-      void post('email/verify', csrf, { flowId: result.flowId, code: field.value, handoffChallenge })
-        .then(complete)
-        .catch(() => {
-          field.setCustomValidity(locale === 'es' ? 'Revisa el código.' : 'Check the code.');
-          field.reportValidity();
-          submit.disabled = false;
-        });
-    });
-    field.addEventListener('input', () => field.setCustomValidity(''));
-    content.replaceChildren(form);
-    field.focus();
-  }
+  link.href = new URL(`/${locale}/auth/sign-in`, vault ? peer : location.origin).href;
+  link.textContent = locale === 'es' ? 'Vuelve a iniciar sesión' : 'Sign in again';
+  document.querySelector('main')!.replaceChildren(link);
 }
 
 const run = new Map([
-  ['/auth/google/start', start],
-  ['/auth/google/return', exchange],
-  ['/auth/google', google],
+  ['/handoff/start', start],
+  ['/handoff/send', send],
+  ['/handoff/return', exchange],
 ]).get(location.pathname);
 
 void run?.().catch(failed);

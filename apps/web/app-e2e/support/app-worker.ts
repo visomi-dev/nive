@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 
 export async function ensureAppWorkerControlsPage(page: Page, locale: 'en' | 'es'): Promise<void> {
-  const script = new URL(`/app/${locale}/app-shell-worker.js`, page.url());
+  const script = new URL(`/${locale}/app-shell-worker.js`, page.url());
 
   await expect
     .poll(() =>
@@ -33,7 +33,7 @@ export async function waitForAppShellPrefetch(page: Page, locale: 'en' | 'es'): 
     const response = await fetch(url);
 
     return response.ok;
-  }, `/app/${locale}/index.csr.html`);
+  }, `/${locale}/index.csr.html`);
 
   expect(shellReady).toBe(true);
 }

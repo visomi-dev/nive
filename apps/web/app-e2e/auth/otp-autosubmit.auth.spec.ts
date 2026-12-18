@@ -15,7 +15,7 @@ import {
 async function startAccount(page: Page): Promise<string> {
   const email = address();
 
-  await page.goto('/app/en/auth/sign-up/password');
+  await page.goto('/en/auth/sign-up/password');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -63,8 +63,8 @@ async function expectWelcome(page: Page): Promise<void> {
 }
 
 for (const [label, endpoint, start, retry, finish] of [
-  ['account email', '**/api/auth/email/verify', startAccount, paste, continueAfterSignup],
-  ['new-device email', '**/api/auth/password/verify', startNewDevice, autofill, expectWelcome],
+  ['account email', '**/auth/email/verify', startAccount, paste, continueAfterSignup],
+  ['new-device email', '**/auth/password/verify', startNewDevice, autofill, expectWelcome],
 ] as const) {
   test(
     `${label} verifies a complete OTP exactly once and allows an explicit retry`,

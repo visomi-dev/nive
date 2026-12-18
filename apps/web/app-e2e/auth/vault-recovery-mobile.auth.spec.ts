@@ -4,7 +4,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
 import { authClientHeaders, expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
 
-const directory = '/app/en/vault';
+const directory = '/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
@@ -48,7 +48,7 @@ async function startVault(page: Page, usePasskey: boolean) {
   const email = await signup(page);
 
   if (usePasskey) {
-    await page.goto('/app/en/security/passkeys');
+    await page.goto('/en/security/passkeys');
 
     await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 

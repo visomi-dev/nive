@@ -175,7 +175,7 @@ test(
     page.on('request', observe);
     const email = await signup(page);
 
-    await page.goto('/app/en/vault');
+    await page.goto('/en/vault');
 
     const panel = page.locator('app-vault-page');
 
@@ -315,7 +315,7 @@ test(
 
       await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-      await recipient.goto('/app/en/security/passkeys');
+      await recipient.goto('/en/security/passkeys');
 
       await recipient.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 
@@ -600,7 +600,7 @@ test(
 
       await recipient.route('**/sync/pull', (route) => route.abort());
 
-      const localized = workspace.href.replace('/app/en/', '/app/es/');
+      const localized = workspace.href.replace('/en/', '/es/');
       const localizedDocument = await recipient.goto(localized);
 
       expect(localizedDocument?.status()).toBe(200);

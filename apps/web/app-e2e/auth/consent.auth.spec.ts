@@ -9,7 +9,7 @@ test(
     const sent: string[] = [];
     const main = new URL(baseURL!);
 
-    main.hostname = 'nive.localhost';
+    main.hostname = 'www.nive.localhost';
 
     await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 
@@ -25,7 +25,7 @@ test(
 
     await signup(page);
 
-    await page.goto('/app/en/home');
+    await page.goto('/en/home');
 
     const policy = page.locator('app-sidebar').getByRole('link', {
       name: browserPrivacyCopy.en.privacyPolicy,
@@ -48,19 +48,21 @@ test(
   async ({ page, baseURL }) => {
     const publicOrigin = new URL(baseURL!);
 
-    publicOrigin.hostname = 'nive.localhost';
+    publicOrigin.hostname = 'www.nive.localhost';
 
     await page.setViewportSize({ width: 280, height: 520 });
 
     await page.emulateMedia({ colorScheme: 'dark' });
 
-    await page.goto('/app/es/auth/sign-in');
+    await page.goto('/es/auth/sign-in');
 
     await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
     await page.locator('a[href$="/auth/sign-in/password"]').click();
 
-    await expect(page).toHaveURL('/app/es/auth/sign-in/password');
+    await expect(page).toHaveURL(
+      (url) => url.hostname === 'app.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+    );
 
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
@@ -107,7 +109,7 @@ test(
   async ({ page, context, baseURL }) => {
     const main = new URL(baseURL!);
 
-    main.hostname = 'nive.localhost';
+    main.hostname = 'www.nive.localhost';
 
     const site = await context.newPage();
     const marker = 'SYNTHETIC_PUBLIC_VISIT_QUERY';
@@ -121,7 +123,7 @@ test(
       }
     });
 
-    await page.goto('/app/es/foundations');
+    await page.goto('/es/foundations');
 
     await site.goto(new URL('/en/privacy/', main).href);
 

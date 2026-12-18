@@ -9,7 +9,7 @@ for (const width of [360, 1023, 1024, 1440]) {
 
       await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 
-      const response = await page.goto('/app/es/foundations');
+      const response = await page.goto('/es/foundations');
 
       expect(response?.status()).toBe(200);
 

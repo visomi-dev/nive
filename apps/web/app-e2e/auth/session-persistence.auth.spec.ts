@@ -4,8 +4,8 @@ import { firstDocument } from './support/session-reload';
 test('keeps the session when opening Home from another site and reloading', { tag: '@session' }, async ({ page }) => {
   await signup(page);
 
-  const home = new URL('/app/en/home', page.url()).href;
-  const welcome = new URL('/app/en/welcome', page.url()).href;
+  const home = new URL('/en/home', page.url()).href;
+  const welcome = new URL('/en/welcome', page.url()).href;
   const source = 'http://127.0.0.1/visit-home';
 
   // The app uses localhost. A different port on localhost would still be same-site.

@@ -13,10 +13,16 @@ const apiResponse: RequestHandler = (_request, response) => {
   response.json({});
 };
 
-const origins = { main: 'https://nive.example.test', vault: 'https://vault.nive.example.test' };
+const origins = {
+  site: 'https://www.nive.example.test',
+  auth: 'https://app.nive.example.test',
+  vault: 'https://vault.nive.example.test',
+  legacy: 'https://legacy.example.test',
+  apex: 'https://nive.example.test',
+};
 const api = { createApp: () => apiResponse, authConfig: vi.fn(), createAuthentication: vi.fn() };
 
-it('keeps the vault CSP limited to local sources and the exact migration frame', async () => {
+it('keeps the vault CSP limited to local sources and disables framing', async () => {
   const app = createGatewayApp({ api, auth: { middleware: [], googleEnabled: true }, origins });
   const request = new IncomingMessage(new Socket()) as Request;
 
@@ -52,7 +58,7 @@ it('keeps the vault CSP limited to local sources and the exact migration frame',
     'style-src': ["'self'", nonce],
     'connect-src': ["'self'"],
     'font-src': ["'self'"],
-    'frame-src': ['https://nive.example.test'],
+    'frame-src': ["'none'"],
     'frame-ancestors': ["'none'"],
     'object-src': ["'none'"],
     'base-uri': ["'none'"],
@@ -63,29 +69,34 @@ it('keeps the vault CSP limited to local sources and the exact migration frame',
   });
 });
 
-it('validates both origins and the Angular host allowlist before startup', () => {
-  expect(webOrigins({ AUTH_ORIGIN: '', VAULT_ORIGIN: '' }, 3000)).toEqual({
-    main: 'http://localhost:3000',
-    vault: 'http://vault.localhost:3000',
+it('validates origins before startup', () => {
+  expect(webOrigins({}, 3000)).toEqual({
+    site: 'http://www.nive.localhost:3000',
+    auth: 'http://app.nive.localhost:3000',
+    vault: 'http://vault.nive.localhost:3000',
+    apex: undefined,
+    legacy: undefined,
   });
-  expect(webOrigins({ AUTH_ORIGIN: 'http://127.0.0.1' }, 3000).vault).toBe('http://vault.localhost');
   expect(
     webOrigins(
       {
-        AUTH_ORIGIN: origins.main,
+        SITE_ORIGIN: origins.site,
+        AUTH_ORIGIN: origins.auth,
         VAULT_ORIGIN: origins.vault,
-        NG_ALLOWED_HOSTS: 'nive.example.test, vault.nive.example.test',
+        LEGACY_ORIGIN: origins.legacy,
+        APEX_ORIGIN: origins.apex,
       },
       3000,
     ),
   ).toEqual(origins);
-  expect(() => webOrigins({ AUTH_ORIGIN: origins.vault }, 3000)).not.toThrow();
-  expect(() => webOrigins({ AUTH_ORIGIN: origins.main, VAULT_ORIGIN: origins.main }, 3000)).toThrow();
-  expect(() => webOrigins({ VAULT_ORIGIN: origins.vault }, 3000)).toThrow();
-  expect(() => webOrigins({ NG_ALLOWED_HOSTS: 'localhost' }, 3000)).toThrow();
+  expect(() => webOrigins({ NODE_ENV: 'production' }, 3000)).toThrow();
+  expect(() => webOrigins({ AUTH_ORIGIN: origins.vault, VAULT_ORIGIN: origins.vault }, 3000)).toThrow();
+  expect(() => webOrigins({ LEGACY_ORIGIN: `${origins.legacy}/migrate` }, 3000)).toThrow();
 });
 
-const mainHost = 'nive.example.test';
+const authHost = 'app.nive.example.test';
+const siteHost = 'www.nive.example.test';
+const legacyHost = 'legacy.example.test';
 const vaultHost = 'vault.nive.example.test';
 const entryDirectory = fileURLToPath(new URL('../../../../dist/apps/web/gateway/entries/', import.meta.url));
 
@@ -106,9 +117,9 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
   await once(server, 'listening');
 
   const { port } = server.address() as AddressInfo;
-  const status = (host: string, path: string, method = 'GET', forwarded?: string) =>
+  const status = (host: string, path: string, method = 'GET', forwarded?: string, origin?: string) =>
     new Promise<number>((resolve, reject) => {
-      const headers = { host, ...(forwarded && { 'x-forwarded-host': forwarded }) };
+      const headers = { host, ...(forwarded && { 'x-forwarded-host': forwarded }), ...(origin && { origin }) };
 
       httpRequest({ hostname: '127.0.0.1', port, method, path, headers }, (response) => {
         response.resume();
@@ -119,34 +130,50 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
     });
 
   try {
-    const calls: [number, string, string, string?, string?][] = [
+    const calls: [number, string, string, string?, string?, string?][] = [
       [200, 'healthcheck.railway.app', '/healthz'],
-      [200, mainHost, '/healthz'],
+      [200, siteHost, '/healthz'],
+      [200, authHost, '/healthz'],
       [200, vaultHost, '/healthz'],
       [421, 'unknown.example.test', '/healthz'],
-      [421, mainHost, '/', 'GET', vaultHost],
-      [302, mainHost, '/app/en/?synthetic=1'],
-      [302, mainHost, '/app/en/', 'HEAD'],
-      [404, mainHost, '/app/en/', 'POST'],
-      [200, mainHost, '/app/en/app-shell-worker.js'],
-      [404, mainHost, '/socket.io/'],
+      [421, siteHost, '/', 'GET', vaultHost],
+      [301, 'nive.example.test', '/en/'],
+      [301, legacyHost, '/app/en/?synthetic=1'],
+      [301, legacyHost, '/app/es/auth/sign-in', 'HEAD'],
+      [200, legacyHost, '/app/en/app-shell-worker.js'],
+      [301, legacyHost, '/'],
+      [301, legacyHost, '/app'],
+      [301, legacyHost, '/api/vault'],
+      [301, legacyHost, '/auth/google?lang=es'],
+      [301, legacyHost, '/auth/google/start'],
+      [200, legacyHost, '/vault-migration?lang=es'],
+      [200, legacyHost, '/vault-migration'],
+      [200, legacyHost, '/vault-migration/migration.js'],
+      [404, authHost, '/socket.io/'],
       [404, vaultHost, '/socket.io/'],
-      [200, vaultHost, '/app/en/'],
-      [200, vaultHost, '/static/brand/isotype.svg'],
+      [200, vaultHost, '/en/'],
+      [302, vaultHost, '/en/auth/sign-in'],
       [404, vaultHost, '/telemetry/errors', 'POST'],
-      [200, mainHost, '/vault-migration'],
-      [200, mainHost, '/vault-migration/migration.js'],
-      [404, mainHost, '/auth/google/start'],
-      [googleEnabled ? 200 : 404, mainHost, '/auth/google?lang=es'],
-      [googleEnabled ? 200 : 404, vaultHost, '/auth/google/start'],
-      [googleEnabled ? 200 : 404, vaultHost, '/auth/google/return'],
-      [googleEnabled ? 200 : 404, vaultHost, '/auth/google/entry.js'],
-      [googleEnabled ? 200 : 404, mainHost, '/api/auth/session'],
-      [404, mainHost, '/api/auth/passkeys'],
-      [404, mainHost, '/missing'],
+      [302, authHost, '/'],
+      [302, authHost, '/es/'],
+      [200, vaultHost, '/en/auth/reauthenticate'],
+      [200, authHost, '/handoff/send?lang=es'],
+      [200, authHost, '/handoff/entry.js'],
+      [403, authHost, '/auth/password/sign-in', 'POST', undefined, origins.vault],
+      [200, authHost, '/auth/password/sign-in', 'POST', undefined, origins.auth],
+      [404, authHost, '/auth/unknown', 'POST'],
+      [200, authHost, '/en/auth/sign-in'],
+      [404, authHost, '/en/personal'],
+      [404, authHost, '/en/ngsw-worker.js'],
+      [200, authHost, '/handoff/send'],
+      [200, vaultHost, '/handoff/return'],
+      [200, authHost, '/auth/session'],
+      [404, authHost, '/api/auth/session'],
+      [404, authHost, '/auth/passkeys'],
+      [404, siteHost, '/api/vault'],
     ];
     const actual = await Promise.all(
-      calls.map(([, host, path, method, forwarded]) => status(host, path, method, forwarded)),
+      calls.map(([, host, path, method, forwarded, origin]) => status(host, path, method, forwarded, origin)),
     );
 
     expect(actual).toEqual(calls.map(([code]) => code));

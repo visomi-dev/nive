@@ -2,8 +2,7 @@
 const dns = require('node:dns');
 const { syncBuiltinESMExports } = require('node:module');
 
-const hostnameFor = (hostname) =>
-  hostname === 'nive.localhost' || hostname === 'vault.nive.localhost' ? '127.0.0.1' : hostname;
+const hostnameFor = (hostname) => (hostname.endsWith('.localhost') ? '127.0.0.1' : hostname);
 
 const lookup = dns.lookup;
 const lookupPromise = dns.promises.lookup;

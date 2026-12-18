@@ -72,7 +72,7 @@ async function setUpVault(page: Page, pinPrimary: boolean) {
     await passkeySignup(page);
   }
 
-  await page.goto('/app/en/vault');
+  await page.goto('/en/vault');
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -237,7 +237,7 @@ test('reports vault discovery failure and retries the directory request', { tag:
     times: 1,
   });
 
-  await page.goto('/app/en/vault');
+  await page.goto('/en/vault');
 
   const alert = page.getByRole('alert').filter({ hasText: "Couldn't load your vaults" });
 

@@ -35,7 +35,7 @@ function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpH
       {
         host: '127.0.0.1',
         port: (server.address() as AddressInfo).port,
-        path: '/app/en/foundations',
+        path: '/en/foundations',
         headers: rawHeaders,
       },
       (response) => {

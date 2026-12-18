@@ -1,3 +1,6 @@
+// Nx loads Playwright configuration through Node's native TypeScript loader.
+import '../../../libs/development/testing/src/loopback-origins.cjs';
+
 import { workspaceRoot } from '@nx/devkit';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
@@ -5,7 +8,7 @@ import { defineConfig, devices } from '@playwright/test';
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
 
 const { ports } = resolvePorts();
-const origin = `http://127.0.0.1:${ports.e2eSite}`;
+const origin = `http://www.nive.localhost:${ports.e2eSite}`;
 
 export default defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './e2e' }),
@@ -24,7 +27,7 @@ export default defineConfig({
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
-        AUTH_ORIGIN: origin,
+        SITE_ORIGIN: origin,
       },
       reuseExistingServer: false,
     },

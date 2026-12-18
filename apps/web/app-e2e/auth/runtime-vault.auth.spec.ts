@@ -113,7 +113,7 @@ test(
         }
       }
 
-      await page.goto('/app/en/vault');
+      await page.goto('/en/vault');
 
       await page.getByRole('button', { name: 'Open your vault', exact: true }).click();
 

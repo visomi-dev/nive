@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { CSP_NONCE, DestroyRef, LOCALE_ID, Service, afterRenderEffect, inject, signal } from '@angular/core';
 
-import { mainVaultOrigin } from '../../shared/vault/custody-migration';
+import { webSurface } from '../../shared/web-surface';
 import { AuthHttp } from '../shared/http';
 import { Session } from '../session/session';
 import type { Pending, SessionView, SessionResult } from '../session/models';
@@ -81,7 +81,7 @@ export class Google {
 
     this.buttonLifetime = controller;
 
-    if (mainVaultOrigin(this.document)) {
+    if (webSurface(this.document) === 'vault') {
       throw new Error('google_unavailable');
     }
 

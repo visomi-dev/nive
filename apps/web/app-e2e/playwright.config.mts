@@ -1,7 +1,8 @@
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import './support/loopback-origins.cjs';
+// Nx loads Playwright configuration through Node's native TypeScript loader.
+import '../../../libs/development/testing/src/loopback-origins.cjs';
 
 import { workspaceRoot } from '@nx/devkit';
 import { nxE2EPreset } from '@nx/playwright/preset';
@@ -11,8 +12,9 @@ import { playwrightPortCheck, resolvePorts } from '../../../libs/development/tes
 
 const { ports } = resolvePorts();
 const appOrigin = `http://127.0.0.1:${ports.e2eApp}`;
-const gatewayOrigin = `http://127.0.0.1:${ports.e2eAppGateway}`;
-const authOrigin = `http://vault.nive.localhost:${ports.e2eAuth}`;
+const gatewayOrigin = `http://vault.nive.localhost:${ports.e2eAppGateway}`;
+const gatewayAuthOrigin = `http://app.nive.localhost:${ports.e2eAppGateway}`;
+const authSuiteVaultOrigin = `http://vault.nive.localhost:${ports.e2eAuth}`;
 
 const foundations = defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
@@ -21,7 +23,7 @@ const foundations = defineConfig({
     playwrightPortCheck('e2eApp', 'e2eAppGateway'),
     {
       command: 'node dist/apps/web/app/server/standalone.mjs',
-      url: `${appOrigin}/app/en/`,
+      url: `${appOrigin}/en/`,
       cwd: workspaceRoot,
       env: {
         HOST: '127.0.0.1',
@@ -43,7 +45,7 @@ const foundations = defineConfig({
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
-        AUTH_ORIGIN: `http://localhost:${ports.e2eAppGateway}`,
+        AUTH_ORIGIN: gatewayAuthOrigin,
         VAULT_ORIGIN: gatewayOrigin,
         AUTH_TRUST_PROXY: '127.0.0.1',
       },
@@ -51,10 +53,14 @@ const foundations = defineConfig({
     },
   ],
   projects: [
-    { name: 'angular-chromium', metadata: { application: 'angular' }, use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'angular-chromium',
+      metadata: { application: 'angular', authOrigin: appOrigin },
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'gateway-angular-chromium',
-      metadata: { application: 'angular' },
+      metadata: { application: 'angular', authOrigin: gatewayAuthOrigin },
       use: { ...devices['Desktop Chrome'], baseURL: gatewayOrigin },
     },
   ],
@@ -79,13 +85,14 @@ export default defineConfig(
         testMatch: '**/*.auth.spec.ts',
         outputDir: join(workspaceRoot, 'dist/.playwright/apps/web/app-e2e/auth-output'),
         workers: 3,
+        retries: 0,
         // Keep each spec in a single shard while workers run separate files concurrently.
         fullyParallel: false,
         timeout: 60000,
         // Tests using network routes need the browser's direct requests. Worker specs opt in.
         // CI keeps a trace of each test's first failed attempt, which a passing retry would not show.
         use: {
-          baseURL: authOrigin,
+          baseURL: authSuiteVaultOrigin,
           trace: process.env['CI'] ? 'retain-on-first-failure' : 'off',
           serviceWorkers: 'block',
         },

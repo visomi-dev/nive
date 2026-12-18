@@ -2,8 +2,8 @@
 
 `web-app` is an Angular 22.2 standalone, zoneless application with SSR, hydration,
 native compile-time localization and cookie-backed authentication through the
-Express gateway. The gateway serves the compiled application at `/app/en/` and
-`/app/es/`. The root directs the current session to sign-in, email verification,
+Express gateway. The gateway serves the compiled application at `/en/` and
+`/es/`. The root directs the current session to sign-in, email verification,
 restricted recovery enrollment or the private home page.
 
 ## Run and verify
@@ -22,7 +22,7 @@ pnpm nx e2e web-app-e2e --configuration=auth
 ```
 
 The Angular development server and standalone preview do not own an auth runtime.
-They keep the public `/app/en/foundations` and `/app/es/foundations` demonstrations
+They keep the public `/en/foundations` and `/es/foundations` demonstrations
 available; sign-in shows an unavailable state. Use the configured gateway for
 complete authentication. No frontend server opens another database or SMTP pool.
 
@@ -205,7 +205,7 @@ See [Web foundations](../../../docs/web-foundations.md) for the shared UI contra
 
 ## Vault
 
-The authenticated Vault at `/app/{en,es}/vault` starts setup only
+The authenticated Vault at `/{en,es}/vault` starts setup only
 when the visitor chooses **Set up my vault**. It asks the browser for an existing
 passkey for the current site and checks the credential's actual PRF result.
 Finishing setup verifies that same credential against the vault binding. If the

@@ -1,8 +1,8 @@
 # Owner observability dashboard
 
 Open **Observability** from the authenticated workspace sidebar or mobile menu.
-The route is `/app/en/admin/observability` in English and
-`/app/es/admin/observability` in Spanish. It uses the same operation, flow,
+The route is `/en/admin/observability` in English and
+`/es/admin/observability` in Spanish. It uses the same operation, flow,
 vault phase, and session loss classifications as the
 [telemetry health report](deployment.md#auth-and-vault-health-report).
 

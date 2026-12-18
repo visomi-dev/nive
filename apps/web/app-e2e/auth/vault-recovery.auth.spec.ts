@@ -19,7 +19,7 @@ import {
   vaultUnlockUrl,
 } from './support/fixtures';
 
-const directory = '/app/en/vault';
+const directory = '/en/vault';
 const pin = '048261';
 const localPin = (page: Page) => page.getByLabel('Local unlock PIN', { exact: true });
 const confirmPin = (page: Page) => page.getByLabel('Confirm your new PIN', { exact: true });
@@ -614,7 +614,7 @@ test(
 
       await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-      await peer.goto('/app/en/security/passkeys');
+      await peer.goto('/en/security/passkeys');
 
       await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 

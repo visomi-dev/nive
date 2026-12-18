@@ -10,7 +10,7 @@ import {
 
 import type { ClientDatabase } from '../db/database';
 
-import { mainVaultOrigin } from './custody-migration';
+import { legacyVaultOrigin } from './custody-migration';
 import { devicePrfUnlock } from './local-unlock';
 import type { VaultSession } from './vault-session';
 
@@ -63,7 +63,7 @@ async function wrapAlternate(
   try {
     if (
       !view?.isSecureContext ||
-      (view.location.origin !== primary.origin && mainVaultOrigin(view.document) !== primary.origin)
+      (view.location.origin !== primary.origin && legacyVaultOrigin(view.document) !== primary.origin)
     ) {
       throw new VaultError('locked');
     }

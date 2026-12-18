@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { rm, unlink, writeFile } from 'node:fs/promises';
+import { unlinkSync, writeFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
@@ -28,6 +28,20 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
     const marker = browserName === 'firefox' ? randomBytes(16).toString('hex') : undefined;
     const gate = marker ? offlineGatePath(process.env['E2E_TELEMETRY_DIR']!, marker) : undefined;
     let closed = false;
+    const setGate = (offline: boolean) => {
+      if (!gate || offline === closed) {
+        return;
+      }
+
+      // Update the marker and its state together even if a test timeout starts fixture teardown.
+      if (offline) {
+        writeFileSync(gate, '');
+      } else {
+        unlinkSync(gate);
+      }
+
+      closed = offline;
+    };
 
     if (marker) {
       await context.addCookies([
@@ -37,13 +51,12 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
 
     try {
       await use(async (offline) => {
-        if (gate && offline !== closed) {
-          await (offline ? writeFile(gate, '') : unlink(gate));
+        setGate(offline);
 
-          closed = offline;
+        // Keep Firefox's service-worker navigation available while the gateway drops this context's traffic.
+        if (!gate) {
+          await context.setOffline(offline);
         }
-
-        await context.setOffline(offline);
 
         if (!gate || !offline) {
           return;
@@ -57,9 +70,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
         expect(online.ok()).toBe(true);
       });
     } finally {
-      if (gate) {
-        await rm(gate, { force: true });
-      }
+      setGate(false);
     }
   },
 });
@@ -67,7 +78,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
 test.use({ serviceWorkers: 'allow' });
 
 async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void> {
-  const root = new URL(`/app/${locale}/`, page.url());
+  const root = new URL(`/${locale}/`, page.url());
   const manifestResponse = await page.request.get(new URL('ngsw.json', root).href);
 
   expect(manifestResponse.ok()).toBe(true);
@@ -162,7 +173,7 @@ test(
       );
     });
 
-    await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/en/foundations');
 
     await expectCachedShell(page, 'en');
 
@@ -193,7 +204,7 @@ test(
       expect(headers).not.toHaveProperty('ngsw-bypass');
     }
 
-    const personal = new URL('/app/en/personal', page.url()).href;
+    const personal = new URL('/en/personal', page.url()).href;
     const movements = page.getByRole('region', { name: 'Movements' });
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
@@ -329,6 +340,8 @@ test(
 
     await setOffline(true);
 
+    await page.goto('/en/home');
+
     await page.reload();
 
     await expect(page.getByText('No connection. Go online to sign in.', { exact: true })).toBeVisible();
@@ -344,7 +357,7 @@ test(
     const stored = await inspectCache(page, [email, account, category, note]);
 
     expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
-    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
+    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/en/index.csr.html']);
     expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
   },
 );
@@ -357,7 +370,7 @@ test(
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/en/foundations');
 
     await expectCachedShell(page, 'en');
 
@@ -440,6 +453,9 @@ test(
 
       await enterPin(page);
 
+      // Unlock focuses the vault control and can scroll the page during the next click.
+      await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeFocused();
+
       const original = page
         .getByRole('region', { name: 'Accounts and balances', exact: true })
         .getByRole('listitem')
@@ -508,13 +524,13 @@ test(
   async ({ page, setOffline }) => {
     test.slow();
 
-    await page.goto('/app/es/auth/sign-in');
+    await page.goto('/es/foundations');
 
     await expectCachedShell(page, 'es');
 
     await setOffline(true);
 
-    await page.goto('/app/es/personal');
+    await page.goto('/es/personal');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 

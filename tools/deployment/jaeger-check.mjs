@@ -1,3 +1,5 @@
+import '../../libs/development/testing/src/loopback-origins.cjs';
+
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -68,7 +70,8 @@ async function startGateway(endpoint) {
 
   await new Promise((closed) => reservation.close(closed));
 
-  const main = `http://localhost:${port}`;
+  const main = `http://www.nive.localhost:${port}`;
+  const vault = `http://vault.nive.localhost:${port}`;
   const logs = [];
   const gateway = await startHttpChild(
     [
@@ -90,8 +93,9 @@ async function startGateway(endpoint) {
       env: {
         NODE_ENV: 'test',
         PORT: String(port),
-        AUTH_ORIGIN: main,
-        VAULT_ORIGIN: `http://127.0.0.1:${port}`,
+        SITE_ORIGIN: main,
+        AUTH_ORIGIN: `http://app.nive.localhost:${port}`,
+        VAULT_ORIGIN: vault,
         OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
         OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
         OTEL_EXPORTER_OTLP_HEADERS: `authorization=${encodeURIComponent(authorization)}`,
@@ -106,7 +110,7 @@ async function startGateway(endpoint) {
   child = gateway.child;
 
   return {
-    origin: gateway.origin,
+    origin: vault,
     main,
     async stop(requireFlush = true) {
       const closed = once(gateway.child, 'close', { signal: AbortSignal.timeout(10000) });
@@ -213,7 +217,7 @@ try {
   const asset = browserConfiguration.assets.find((entry) => entry.path.startsWith('/_astro/'));
 
   assert.ok(asset);
-  assert.ok(browserConfiguration.assets.every((entry) => !entry.path.startsWith('/app/')));
+  assert.ok(browserConfiguration.assets.every((entry) => !entry.path.endsWith('ngsw-worker.js')));
 
   const headers = {
     origin: gateway.main,

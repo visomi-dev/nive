@@ -8,7 +8,7 @@ test(
   async ({ request }) => {
     for (const locale of ['en', 'es']) {
       for (const filename of ['index.csr.html', 'index.csr%2Ehtml', '%69ndex.csr.html']) {
-        const path = `/app/${locale}/${filename}`;
+        const path = `/${locale}/${filename}`;
         const document = await request.get(path);
         const html = await document.text();
         const head = await request.head(path);
@@ -32,7 +32,7 @@ test('routes index.html through Angular with a fresh nonce and working hydration
   });
 
   for (const locale of ['en', 'es']) {
-    const path = `/app/${locale}/index.html`;
+    const path = `/${locale}/foundations`;
     const response = await request.get(path);
     const html = await response.text();
     const nonce = html.match(/ngcspnonce="([^"]+)"/i)?.[1];
@@ -50,7 +50,7 @@ test('routes index.html through Angular with a fresh nonce and working hydration
 
     expect(stylesheet).toBeTruthy();
 
-    const css = await request.get(stylesheet!.startsWith('/') ? stylesheet! : `/app/${locale}/${stylesheet}`);
+    const css = await request.get(stylesheet!.startsWith('/') ? stylesheet! : `/${locale}/${stylesheet}`);
     const styles = await css.text();
 
     expect(css.ok()).toBe(true);
@@ -94,7 +94,7 @@ test('routes index.html through Angular with a fresh nonce and working hydration
 
 test('serves locale-scoped worker files and the CSR shell with its own CSP', area, async ({ request }) => {
   for (const locale of ['en', 'es']) {
-    const root = `/app/${locale}/`;
+    const root = `/${locale}/`;
     const manifest = await request.get(`${root}ngsw.json`);
     const worker = await request.get(`${root}ngsw-worker.js`);
     const entry = await request.get(`${root}app-shell-worker.js`);
@@ -131,7 +131,7 @@ test('serves locale-scoped worker files and the CSR shell with its own CSP', are
     expect(cachedAssets.every((path) => path.startsWith(root))).toBe(true);
     expect(cachedAssets).not.toContain(`${root}app-shell-worker.js`);
 
-    expect(html.includes('name="vault-main-origin"')).toBe(split);
+    expect(html.includes('name="web-surface"')).toBe(split);
     expect(html.includes(`<base href="${root}"`)).toBe(!split);
     expect(html).toMatch(/<body[^>]*\bngcm/);
     expect(html).not.toContain('auth-initial-session');
@@ -142,7 +142,7 @@ test(
   'returns a fixed 400 for malformed path encoding without reflecting private material',
   area,
   async ({ request }) => {
-    for (const path of ['/app/en/%zz', '/app/es/%', '/api/%C3%28']) {
+    for (const path of ['/en/%zz', '/es/%', '/api/%C3%28']) {
       const response = await request.get(`${path}?private=SYNTHETIC_PRIVATE_QUERY`);
       const body = await response.json();
 
@@ -150,7 +150,7 @@ test(
       expect(body).toEqual({ error: 'request_invalid' });
     }
 
-    const validPercent = await request.get('/app/en/%25');
+    const validPercent = await request.get('/en/%25');
     const markup = await validPercent.text();
 
     expect(validPercent.status()).toBe(404);

@@ -55,7 +55,7 @@ for (const locale of ['en', 'es']) {
 
       await signup(page);
 
-      await page.goto(`/app/${locale}/account`);
+      await page.goto(`/${locale}/account`);
 
       await submitEmailEntry(page, address());
 

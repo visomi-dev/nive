@@ -7,7 +7,7 @@ import { expect, test } from './support/fixtures';
 import { browserConsentKey } from '@visomi-stack/web-shared-observability';
 
 const area = { tag: ['@telemetry', '@consent', '@gateway'] };
-const foundations = '/app/en/foundations';
+const foundations = '/en/foundations';
 
 test.beforeEach(async ({ page }) => {
   const initial = await page.goto(`${foundations}?worker=warmup`);
@@ -44,7 +44,7 @@ function expectSsrNonce(html: string, headers: Record<string, string>) {
 
 test('uses a fresh CSP nonce per response for SSR and hydration scripts', area, async ({ page, request }) => {
   const english = await request.get(foundations);
-  const spanish = await request.get('/app/es/foundations');
+  const spanish = await request.get('/es/foundations');
 
   expect(english.status()).toBe(200);
   expect(spanish.status()).toBe(200);

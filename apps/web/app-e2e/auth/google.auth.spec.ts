@@ -7,16 +7,17 @@ test(
     const vault = new URL(baseURL!);
     const main = new URL(vault);
 
-    main.hostname = 'nive.localhost';
+    main.hostname = 'app.nive.localhost';
     const providerOrigins: string[] = [];
 
-    await page.route('https://accounts.google.com/gsi/client', (route) => {
+    await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) => {
       providerOrigins.push(new URL(route.request().frame().url()).origin);
 
       return route.fulfill({
         contentType: 'application/javascript',
         body: `window.google = { accounts: { id: {
         initialize(options) { this.options = options; },
+        cancel() {},
         renderButton(node) {
           const button = document.createElement('button');
           button.textContent = 'Synthetic Google account';
@@ -29,20 +30,14 @@ test(
       });
     });
 
-    await page.goto('/app/en/auth/sign-in');
+    await page.goto('/en/auth/sign-in');
 
-    const google = page.getByRole('link', { name: 'Sign in with Google', exact: true });
+    await expect(page).toHaveURL(new URL('/en/auth/sign-in', main).href);
 
-    await expect(google).toBeVisible();
-
-    expect(providerOrigins).toEqual([]);
-
-    await google.click();
-
-    await expect(page).toHaveURL(new URL('/auth/google?lang=en', main).href);
+    await expect(page.getByRole('button', { name: 'Synthetic Google account' })).toBeVisible();
 
     const exchange = page.waitForResponse(
-      (response) => new URL(response.url()).pathname === '/api/auth/google/handoff',
+      (response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange',
     );
 
     await page.getByRole('button', { name: 'Synthetic Google account' }).click();
@@ -52,7 +47,7 @@ test(
     expect(response.status()).toBe(200);
     expect(new URL(response.url()).origin).toBe(vault.origin);
 
-    await expect(page).toHaveURL(new URL('/app/en/home', vault).href);
+    await expect(page).toHaveURL(new URL('/en/home', vault).href);
 
     expect(providerOrigins).toEqual([main.origin]);
     const [publicCookies, vaultCookies] = await Promise.all([
@@ -60,7 +55,9 @@ test(
       context.cookies(vault.origin),
     ]);
 
+    expect(publicCookies.map(({ name }) => name)).toContain('visomi.auth');
     expect(publicCookies.some((cookie) => cookie.name === 'visomi.sid')).toBe(false);
+    expect(vaultCookies.some((cookie) => cookie.name === 'visomi.auth')).toBe(false);
     expect(vaultCookies.some((cookie) => cookie.name === 'visomi.sid')).toBe(true);
 
     const proof = response.request().postDataJSON();

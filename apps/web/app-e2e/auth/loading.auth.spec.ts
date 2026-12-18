@@ -67,7 +67,7 @@ for (const locale of ['en', 'es'] as const) {
         const button = page.getByRole('button', { name, exact: true });
 
         try {
-          await page.goto(`/app/${locale}/auth/sign-in${suffix}`, { waitUntil: 'commit' });
+          await page.goto(`/${locale}/auth/sign-in${suffix}`, { waitUntil: 'commit' });
 
           await expect(button).toBeDisabled();
 
@@ -97,7 +97,7 @@ for (const locale of ['en', 'es'] as const) {
         });
         let requests = 0;
 
-        await page.route(`**/api/auth/${endpoint}`, async (route) => {
+        await page.route(`**/auth/${endpoint}`, async (route) => {
           requests++;
 
           await gate;

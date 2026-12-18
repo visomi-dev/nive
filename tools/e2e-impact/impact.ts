@@ -312,7 +312,12 @@ export function authStressJobs(
   const inventory = authInventory();
   const files = [...new Set(inventory.specs.map(({ file }) => file).filter((file) => changed.has(file)))];
 
-  return select(files.sort().slice(0, maxAuthStressSpecs), [inventory]).filter(({ specs }) => Array.isArray(specs));
+  const migration = /\/(?:custody-migration|legacy-redirect)\.auth\.spec\.ts$/;
+  const priority = files.filter((file) => migration.test(file)).sort();
+  const other = files.filter((file) => !migration.test(file)).sort();
+  const selected = [...priority, ...other].slice(0, maxAuthStressSpecs);
+
+  return select(selected, [inventory]).filter(({ specs }) => Array.isArray(specs));
 }
 
 function exceedsTagLimit(file: string, tags: ReadonlySet<string>): boolean {

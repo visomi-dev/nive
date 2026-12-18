@@ -66,6 +66,8 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@sign-in',
   ],
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
+  'apps/web/app-e2e/auth/custody-migration.auth.spec.ts': ['@vault-unlock', '@gateway'],
+  'apps/web/app-e2e/auth/legacy-redirect.auth.spec.ts': ['@gateway'],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@backup', '@vault-unlock', '@sync', '@session'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
@@ -81,7 +83,7 @@ export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
   'apps/web/app-e2e/auth/support/google-double.ts': ['@google'],
-  'apps/web/app-e2e/support/loopback-origins.cjs': ['@gateway', ...authTags],
+  'libs/development/testing/src/loopback-origins.cjs': ['@gateway', ...authTags],
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
@@ -295,7 +297,9 @@ const testEntrypoints = [
 
 export const globalEntrypoints = [
   'apps/web/app/src/app/app.*',
-  'apps/web/app/src/app/shared/navigation*.ts',
+  'apps/web/app/src/app/shared/{navigation*,web-surface}.ts',
+  'apps/web/gateway/src/{web-origins,entries/**}.ts',
+  'apps/web/api/src/auth/sessions/handoff.ts',
   'apps/web/app/src/{index.html,main*.ts,standalone.ts,server.ts}',
   'apps/web/{api,gateway,realtime}/src/{app,main,server}*.ts',
   ...testEntrypoints,

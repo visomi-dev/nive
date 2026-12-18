@@ -6,6 +6,8 @@ export {
   custodyComplete,
   custodyReady,
   custodyReply,
+  encodeCustodyReply,
+  parseCustodyReply,
   custodyRequest,
   custodyVerified,
   readCustody,

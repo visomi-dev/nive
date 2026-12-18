@@ -22,7 +22,7 @@ import {
 
 export const clientDirectory = resolve(import.meta.dirname, '../browser');
 
-function shellPolicy(shell: string, nonce?: string, migrationOrigin?: string): string {
+function shellPolicy(shell: string, nonce?: string): string {
   // Authorize any inline CLI bootstrap by content.
   const scripts = [...shell.matchAll(/<script\b[^>]*>([^]*?)<\/script>/gi)]
     .map((match) => match[1])
@@ -36,7 +36,7 @@ function shellPolicy(shell: string, nonce?: string, migrationOrigin?: string): s
     "font-src 'self'",
     "form-action 'self'",
     "object-src 'none'",
-    `frame-src ${migrationOrigin ?? "'none'"}`,
+    "frame-src 'none'",
     "frame-ancestors 'none'",
     "img-src 'self' data:",
     ["script-src 'self' 'wasm-unsafe-eval'", ...(nonce ? [`'nonce-${nonce}'`] : []), ...scripts].join(' '),
@@ -45,12 +45,30 @@ function shellPolicy(shell: string, nonce?: string, migrationOrigin?: string): s
   ].join('; ');
 }
 
-function vaultDocument(html: string, locale: string, nonce: string, mainOrigin: string): string {
+type Origins = { site: string; auth: string; vault: string; legacy?: string };
+
+function splitDocument(
+  html: string,
+  locale: string,
+  nonce: string,
+  origins: Origins,
+  surface: 'auth' | 'vault',
+): string {
   // base-uri forbids <base>. Resolve CLI asset URLs and provide Angular's router base separately.
-  const base = `/app/${locale}/`;
+  const base = `/${locale}/`;
+  const metadata = [
+    ['web-surface', surface],
+    ['web-site-origin', origins.site],
+    ['web-auth-origin', origins.auth],
+    ['web-vault-origin', origins.vault],
+    ['web-legacy-origin', origins.legacy],
+  ]
+    .filter(([, value]) => value)
+    .map(([name, value]) => `<meta name="${name}" content="${value}">`)
+    .join('');
 
   return html
-    .replace(/<base [^>]*>/i, `<meta name="vault-main-origin" content="${mainOrigin}">`)
+    .replace(/<base [^>]*>/i, metadata)
     .replaceAll(/(<(?:script|link)\b[^>]*?\s(?:src|href)=")(?![\w-]+:|\/|#)([^"]+)"/gi, `$1${base}$2"`)
     .replaceAll('__VISOMI_CSP_NONCE__', nonce);
 }
@@ -58,7 +76,8 @@ function vaultDocument(html: string, locale: string, nonce: string, mainOrigin: 
 export function createApp(
   options: {
     observability?: Observability;
-    origins?: { main: string; vault: string };
+    origins?: Origins;
+    surface?: 'auth' | 'vault';
     errorMode?: 'managed' | 'inherited';
     helmetMode?: 'managed' | 'inherited';
     trustProxy?: string[] | 1;
@@ -66,9 +85,10 @@ export function createApp(
   } = {},
 ) {
   const app = express();
+  const surface = options.surface ?? 'vault';
   const proxyPolicy = createSsrProxyPolicy({
     ...process.env,
-    VAULT_ORIGIN: options.origins?.vault ?? process.env['VAULT_ORIGIN'],
+    VAULT_ORIGIN: options.origins?.[surface] ?? process.env['VAULT_ORIGIN'],
   });
   // The worker caches the CSR document and its CSP as one response. Keep its bytes stable
   // for the manifest hash. SSR documents use their own fresh per-response nonces.
@@ -76,7 +96,7 @@ export function createApp(
   const splitShell = async (locale: string) => {
     const shell = await readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8');
 
-    return vaultDocument(shell, locale, shellNonce!, options.origins!.main);
+    return splitDocument(shell, locale, shellNonce!, options.origins!, surface);
   };
   let engine: AngularNodeAppEngine | undefined;
 
@@ -116,10 +136,10 @@ export function createApp(
 
   app.use('/static/brand', serveStatic(resolve(clientDirectory, 'en/brand'), { index: false, redirect: false }));
 
-  app.get(['/app', '/app/'], (_request, response) => response.redirect(302, '/app/en/'));
+  app.get('/', (_request, response) => response.redirect(302, '/en/'));
 
-  app.get(/^\/app\/(en|es)\/ngsw\.json$/, async (request, response, next) => {
-    if (!options.origins) {
+  app.get(/^\/(en|es)\/ngsw\.json$/, async (request, response, next) => {
+    if (!options.origins || surface !== 'vault') {
       return next();
     }
 
@@ -133,8 +153,8 @@ export function createApp(
     return response.set('cache-control', 'no-cache').json(manifest);
   });
 
-  app.get(/^\/app\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
-    if (request.get('sec-fetch-dest') !== 'empty') {
+  app.get(/^\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
+    if (surface !== 'vault' || request.get('sec-fetch-dest') !== 'empty') {
       return next();
     }
 
@@ -154,7 +174,7 @@ export function createApp(
     return response
       .type('html')
       .set('cache-control', 'no-cache')
-      .set('content-security-policy', shellPolicy(shell, shellNonce, options.origins?.main))
+      .set('content-security-policy', shellPolicy(shell, shellNonce))
       .send(shell);
   });
 
@@ -168,7 +188,7 @@ export function createApp(
     },
   });
 
-  app.use('/app', (request, response, next) => {
+  app.use((request, response, next) => {
     // The preceding guard validates encoding; HTML must pass through Angular and nonce substitution.
     if (decodeURIComponent(request.path).toLowerCase().endsWith('.html')) {
       next();
@@ -190,7 +210,7 @@ export function createApp(
   const documents = Router();
 
   documents.use((request, response, next) => {
-    if (!/^\/app\/(?:en|es)(?:\/|$)/.test(request.path)) {
+    if (!/^\/(?:en|es)(?:\/|$)/.test(request.path)) {
       next('router');
 
       return;
@@ -244,7 +264,12 @@ export function createApp(
       return;
     }
 
-    engine ??= new AngularNodeAppEngine(proxyPolicy?.engineOptions);
+    const host = options.origins && new URL(options.origins[surface]).hostname;
+
+    engine ??= new AngularNodeAppEngine({
+      ...proxyPolicy?.engineOptions,
+      ...(host ? { allowedHosts: [host] } : {}),
+    });
 
     engine
       .handle(createSsrRequest(request, proxyPolicy?.engineOptions.trustProxyHeaders), {
@@ -262,6 +287,18 @@ export function createApp(
           rendered.headers.get('cache-control') === 'private, no-store' ? 'private, no-store' : 'no-store',
         );
 
+        if (options.origins) {
+          const target = rendered.headers.get('location');
+
+          if (surface === 'vault' && target && /^\/(?:en|es)\/auth\/sign-in(?:[/?]|$)/.test(target)) {
+            rendered.headers.set('location', options.origins.auth + target);
+          } else if (surface === 'auth' && target && /^\/(en|es)\/(?:home|auth\/recovery\/enroll)$/.test(target)) {
+            const locale = target.split('/')[1];
+
+            rendered.headers.set('location', `/handoff/send?lang=${locale}&returnTo=${encodeURIComponent(target)}`);
+          }
+        }
+
         rendered.headers.delete('etag');
         const nonce = response.locals['cspNonce'] as string | undefined;
 
@@ -271,9 +308,9 @@ export function createApp(
           const headers = new Headers(rendered.headers);
 
           headers.delete('content-length');
-          const locale = request.path.split('/')[2];
+          const locale = request.path.split('/')[1];
           const document = options.origins
-            ? vaultDocument(html, locale, nonce, options.origins.main)
+            ? splitDocument(html, locale, nonce, options.origins, surface)
             : html.replaceAll('__VISOMI_CSP_NONCE__', nonce);
 
           rendered = new Response(document, {

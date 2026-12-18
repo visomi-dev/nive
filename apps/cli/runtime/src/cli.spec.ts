@@ -184,7 +184,7 @@ it('logs in through the polling fallback, persists only private session data and
   const result = await login();
 
   expect(result.stdout).toContain(`Pairing code: ${userCode}`);
-  expect(result.stdout).toContain(`Approve at: ${origin}/app/en/security/devices/review?requestId=${requestId}`);
+  expect(result.stdout).toContain(`Approve at: ${origin}/en/security/devices/review?requestId=${requestId}`);
   expect(result.stdout).toContain('Signed in as m***@example.test.');
   expect(result.stdout).not.toContain(runtimeCookie);
   expect(result.stdout).not.toContain(email);

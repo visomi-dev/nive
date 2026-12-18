@@ -109,7 +109,7 @@ export async function observeHydration(context: BrowserContext) {
       const result = fetch(input, init);
       const url = new URL(input instanceof Request ? input.url : input.toString(), location.href);
 
-      if (!observed && url.origin === location.origin && url.pathname === '/api/auth/session') {
+      if (!observed && url.origin === location.origin && /^\/(?:api\/)?auth\/session$/.test(url.pathname)) {
         observed = true;
         let status = 0;
 

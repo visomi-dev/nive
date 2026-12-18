@@ -14,10 +14,6 @@ import {
   verificationBody,
 } from '../shared/contracts';
 
-export const handoffSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const handoffChallenge = handoffSecret.optional();
-const handoffResponse = z.strictObject({ handoffCode: handoffSecret });
-
 function defaultIntent(value: 'login' | 'link' | 'reauth' | null | undefined) {
   return value ?? 'login';
 }
@@ -56,13 +52,13 @@ export const googleContracts = {
     description: mutationDescription,
     security: csrfSecurity,
     request: z.object({
-      body: z.strictObject({ flowId: identifierSchema, idToken: z.string().min(1).max(16384), handoffChallenge }),
+      body: z.strictObject({ flowId: identifierSchema, idToken: z.string().min(1).max(16384) }),
     }),
     responses: {
       ...commonErrors,
       200: {
         description: 'Authenticated session or explicitly linked provider.',
-        content: { 'application/json': { schema: z.union([sessionSchema, handoffResponse]) } },
+        content: { 'application/json': { schema: sessionSchema } },
       },
       202: {
         description: 'External Google email requires our own proof.',
@@ -79,28 +75,11 @@ export const googleContracts = {
     tags: ['google'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: verificationBody.extend({ handoffChallenge }) }),
+    request: z.object({ body: verificationBody }),
     responses: {
       ...commonErrors,
       200: {
         description: 'External Google email proved and session established.',
-        content: { 'application/json': { schema: z.union([sessionSchema, handoffResponse]) } },
-      },
-    },
-  }),
-  exchangeHandoff: defineRoute({
-    validationErrors,
-    method: 'post',
-    path: '/google/handoff',
-    operationId: 'google_exchangeHandoff',
-    summary: 'Exchange a Google sign-in handoff',
-    tags: ['google'],
-    security: csrfSecurity,
-    request: z.object({ body: z.strictObject({ code: handoffSecret, verifier: handoffSecret }) }),
-    responses: {
-      ...commonErrors,
-      200: {
-        description: 'Session established on the vault origin.',
         content: { 'application/json': { schema: sessionSchema } },
       },
     },
@@ -129,5 +108,4 @@ export const googleContracts = {
 export type StartGoogleInput = z.output<typeof googleContracts.startGoogle.request>;
 export type CompleteGoogleInput = z.output<typeof googleContracts.completeGoogle.request>;
 export type VerifyGoogleEmailInput = z.output<typeof googleContracts.verifyGoogleEmail.request>;
-export type ExchangeHandoffInput = z.output<typeof googleContracts.exchangeHandoff.request>;
 export type UnlinkGoogleInput = z.output<typeof googleContracts.unlinkGoogle.request>;

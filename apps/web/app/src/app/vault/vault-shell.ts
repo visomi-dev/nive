@@ -1,21 +1,52 @@
-import { Component, effect, inject, untracked } from '@angular/core';
-import { ActivatedRoute, RouterOutlet } from '@angular/router';
+import { DOCUMENT } from '@angular/common';
+import { Component, afterNextRender, effect, inject, signal, untracked } from '@angular/core';
+import { ActivatedRoute, RouterOutlet, RouterLink } from '@angular/router';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
+import { webOrigin } from '../shared/web-surface';
+import { legacyVaultOrigin } from '../shared/vault/custody-migration';
+import { Button, Link, Text } from '../ui';
 
 import { VaultNavigation } from './vault-navigation';
 
 @Component({
   selector: 'app-vault-shell',
-  imports: [RouterOutlet],
+  imports: [RouterOutlet, RouterLink, Button, Link, Text],
   providers: vaultWorkspaceProviders,
   templateUrl: './vault-shell.html',
 })
 export class VaultShell {
   private readonly route = inject(ActivatedRoute);
   private readonly navigation = inject(VaultNavigation);
-  private readonly workspace = inject(VaultWorkspace);
+  private readonly document = inject(DOCUMENT);
+
+  protected readonly workspace = inject(VaultWorkspace);
+
+  protected readonly migrationDomain = signal('');
+  protected readonly migrationAvailable = signal(false);
+  protected readonly copying = signal(false);
+  protected readonly copyFailed = signal(false);
+
+  protected async migrate(): Promise<void> {
+    this.copying.set(true);
+    this.copyFailed.set(false);
+
+    try {
+      const copied = await this.workspace.migrateCustody();
+
+      this.copyFailed.set(!copied);
+    } finally {
+      this.copying.set(false);
+    }
+  }
+
+  private readonly detectLegacy = afterNextRender(() => {
+    const auth = webOrigin(this.document, 'auth-origin');
+
+    this.migrationDomain.set(auth ? new URL(auth).hostname.split('.').slice(1).join('.') : '');
+    this.migrationAvailable.set(Boolean(legacyVaultOrigin(this.document)));
+  });
 
   private readonly showWorkspaceOrUnlock = effect(() => {
     if (this.workspace.busy() || !this.workspace.bindingLoaded()) {

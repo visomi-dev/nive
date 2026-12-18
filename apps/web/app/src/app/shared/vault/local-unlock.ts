@@ -18,7 +18,7 @@ import {
 
 import type { ClientDatabase } from '../db/database';
 
-import { mainVaultOrigin } from './custody-migration';
+import { legacyVaultOrigin } from './custody-migration';
 import { vaultLockChannel } from './vault-auto-lock';
 import type { VaultSession } from './vault-session';
 
@@ -33,7 +33,7 @@ export function browserPrfUnlock(
 
   return new PrfUnlock({
     origin: location.origin,
-    previousOrigin: mainVaultOrigin(view.document),
+    previousOrigin: legacyVaultOrigin(view.document),
     rpId,
     credentials: navigator.credentials,
     crypto,
@@ -420,7 +420,7 @@ function requirePin(pin: Uint8Array | undefined): void {
 
 function vaultOriginMatches(view: Window | null, origin: string): view is Window {
   return Boolean(
-    view?.isSecureContext && (view.location.origin === origin || mainVaultOrigin(view.document) === origin),
+    view?.isSecureContext && (view.location.origin === origin || legacyVaultOrigin(view.document) === origin),
   );
 }
 

@@ -1,80 +1,126 @@
 import { DOCUMENT } from '@angular/common';
-import { Service, inject } from '@angular/core';
+import { LOCALE_ID, Service, inject } from '@angular/core';
 import { keyDomainId, type WrappingContext } from '@visomi-stack/shared-db';
 
-export function mainVaultOrigin(document?: Document | null): string | undefined {
-  return document?.querySelector?.<HTMLMetaElement>('meta[name="vault-main-origin"]')?.content;
+import { webOrigin } from '../web-surface';
+
+export function legacyVaultOrigin(document?: Document | null): string | undefined {
+  return document ? webOrigin(document, 'legacy-origin') : undefined;
 }
 
-function completionKey(owner: string, origin: string): string {
-  return `nive:custody-migration:${origin}:${owner}`;
-}
+type Exchange = {
+  owner: string;
+  nonce: string;
+  popup: Window;
+  origin: string;
+  committed: string[];
+};
 
 @Service()
 export class CustodyMigration {
   private readonly document = inject(DOCUMENT);
+  private readonly locale = inject(LOCALE_ID).startsWith('es') ? 'es' : 'en';
 
-  private exchange?: {
-    owner: string;
-    nonce: string;
-    frame: HTMLIFrameElement;
-    origin: string;
-    ready: Promise<string[]>;
-  };
+  private exchange?: Exchange;
 
-  async prepare(owner: string, signal: AbortSignal): Promise<void> {
+  async prepare(owner: string, session: AbortSignal): Promise<boolean> {
     const view = this.document.defaultView;
-    const origin = mainVaultOrigin(this.document);
+    const origin = legacyVaultOrigin(this.document);
 
-    if (!view || !origin || !view.navigator.onLine || signal.aborted) {
-      return;
+    if (!view || !origin || !view.navigator.onLine || session.aborted) {
+      return false;
     }
 
-    if (this.exchange?.owner === owner) {
-      await this.exchange.ready;
+    this.exchange?.popup.close();
+    const url = new URL(`/vault-migration?lang=${this.locale}`, origin);
+    const popup = view.open(url, '_blank', 'popup,width=480,height=360');
 
-      return;
+    if (!popup) {
+      return false;
     }
+
+    const exchange: Exchange = { owner, nonce: view.crypto.randomUUID(), popup, origin, committed: [] };
+
+    this.exchange = exchange;
+    const close = () => {
+      popup.close();
+
+      if (this.exchange === exchange) {
+        this.exchange = undefined;
+      }
+    };
+
+    session.addEventListener('abort', close, { once: true });
+    const sdk = import('@visomi-stack/web-frontend-db/storage');
+    const received = new AbortController();
+    const lifetime = AbortSignal.any([session, received.signal, AbortSignal.timeout(8000)]);
 
     try {
-      if (view.sessionStorage.getItem(completionKey(owner, origin)) === 'complete') {
-        return;
+      const payload = await new Promise<string | null>((resolve) => {
+        let requested = false;
+
+        view.addEventListener(
+          'message',
+          (event: MessageEvent<unknown>) => {
+            if (event.source !== popup || event.origin !== origin) {
+              return;
+            }
+
+            if (!requested && event.data === 'custody-ready') {
+              requested = true;
+              popup.postMessage({ action: 'read', owner, nonce: exchange.nonce }, origin);
+
+              return;
+            }
+
+            if (!requested || typeof event.data !== 'string') {
+              return;
+            }
+
+            resolve(event.data);
+            received.abort();
+          },
+          { signal: lifetime },
+        );
+
+        lifetime.addEventListener('abort', () => resolve(null), { once: true });
+      });
+      const storage = await sdk;
+      const { parseCustodyReply, copyCustody, custodyComplete } = storage;
+      const snapshot = payload && parseCustodyReply(payload, exchange.nonce);
+
+      if (snapshot && this.exchange === exchange) {
+        const committed = await copyCustody(view.indexedDB, owner, origin, snapshot, session);
+
+        exchange.committed = committed;
+      }
+
+      if (exchange.committed.length) {
+        view.addEventListener(
+          'message',
+          (event: MessageEvent<unknown>) => {
+            if (event.source !== popup || event.origin !== origin) {
+              return;
+            }
+
+            const result = custodyComplete.safeParse(event.data);
+
+            if (result.success && result.data.nonce === exchange.nonce) {
+              close();
+            }
+          },
+          { signal: AbortSignal.any([session, AbortSignal.timeout(10 * 60_000)]) },
+        );
+
+        return true;
       }
     } catch {
-      // Migration still works in this document when session storage is unavailable.
+      // The legacy copy stays available when the browser blocks or interrupts the transfer.
     }
 
-    const nonce = view.crypto.randomUUID();
-    const frame = this.document.createElement('iframe');
+    close();
 
-    frame.hidden = true;
-    frame.sandbox.add('allow-scripts', 'allow-same-origin');
-    const url = new URL('/vault-migration', origin);
-
-    // The fragment supplies the challenge without sending it to the server.
-    url.hash = nonce;
-    frame.src = url.href;
-
-    const ready = this.transfer(view, { frame, owner, nonce, origin }, signal).catch(() => {
-      frame.remove();
-
-      return [];
-    });
-
-    this.exchange = { owner, nonce, frame, origin, ready };
-    signal.addEventListener(
-      'abort',
-      () => {
-        if (this.exchange?.frame === frame) {
-          this.exchange = undefined;
-        }
-
-        frame.remove();
-      },
-      { once: true },
-    );
-
-    await ready;
+    return false;
   }
 
   verifiedPrimary(binding: WrappingContext, unlock?: object): void {
@@ -86,117 +132,14 @@ export class CustodyMigration {
   verified(binding: WrappingContext): void {
     const exchange = this.exchange;
 
-    if (exchange?.owner !== binding.ownerId || exchange.origin !== binding.origin) {
+    if (exchange?.owner !== binding.ownerId || exchange.origin !== binding.origin || exchange.popup.closed) {
       return;
     }
 
     const id = keyDomainId(binding.ownerId, binding.key);
 
-    void exchange.ready.then((committed) => {
-      if (this.exchange === exchange && committed.includes(id)) {
-        exchange.frame.contentWindow?.postMessage({ action: 'verified', nonce: exchange.nonce, id }, exchange.origin);
-      }
-    });
-  }
-
-  private async transfer(
-    view: Window,
-    { frame, owner, nonce, origin }: { frame: HTMLIFrameElement; owner: string; nonce: string; origin: string },
-    session: AbortSignal,
-  ): Promise<string[]> {
-    const sdk = await import('@visomi-stack/web-frontend-db/storage');
-
-    session.throwIfAborted();
-    const received = new AbortController();
-    const signal = AbortSignal.any([session, received.signal, AbortSignal.timeout(3500)]);
-
-    const snapshot = await new Promise<ReturnType<typeof sdk.custodyReply.parse>['snapshot']>((resolve) => {
-      let loaded = false;
-      let ready = false;
-      let requested = false;
-      const request = () => {
-        if (!loaded || !ready || requested) {
-          return;
-        }
-
-        requested = true;
-        frame.contentWindow?.postMessage({ action: 'read', nonce, owner }, origin);
-      };
-
-      frame.addEventListener(
-        'load',
-        () => {
-          loaded = true;
-          request();
-        },
-        { once: true, signal },
-      );
-
-      view.addEventListener(
-        'message',
-        (event: MessageEvent<unknown>) => {
-          if (event.origin !== origin || event.source !== frame.contentWindow) {
-            return;
-          }
-
-          const handshake = sdk.custodyReady.safeParse(event.data);
-
-          if (handshake.success && handshake.data.nonce === nonce) {
-            ready = true;
-            request();
-
-            return;
-          }
-
-          const parsed = sdk.custodyReply.safeParse(event.data);
-
-          if (!requested || !parsed.success || parsed.data.nonce !== nonce) {
-            return;
-          }
-
-          resolve(parsed.data.snapshot);
-          received.abort();
-        },
-        { signal },
-      );
-
-      signal.addEventListener('abort', () => resolve(null), { once: true });
-      this.document.body.append(frame);
-    });
-
-    if (snapshot && !session.aborted) {
-      const committed = await sdk.copyCustody(view.indexedDB, owner, origin, snapshot, session);
-
-      if (committed.length) {
-        const complete = (event: MessageEvent<unknown>) => {
-          if (event.origin !== origin || event.source !== frame.contentWindow) {
-            return;
-          }
-
-          const parsed = sdk.custodyComplete.safeParse(event.data);
-
-          if (!parsed.success || parsed.data.nonce !== nonce) {
-            return;
-          }
-
-          view.removeEventListener('message', complete);
-          frame.remove();
-
-          try {
-            view.sessionStorage.setItem(completionKey(owner, origin), 'complete');
-          } catch {
-            // The completed exchange is still remembered in this document.
-          }
-        };
-
-        view.addEventListener('message', complete, { signal: session });
-
-        return committed;
-      }
+    if (exchange.committed.includes(id)) {
+      exchange.popup.postMessage({ action: 'verified', nonce: exchange.nonce, id }, exchange.origin);
     }
-
-    frame.remove();
-
-    return [];
   }
 }

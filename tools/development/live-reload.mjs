@@ -133,8 +133,19 @@ export function runtimeEnvironment(env) {
     ...env,
     PORT: String(port),
     NODE_ENV: 'development',
-    AUTH_ORIGIN: env.AUTH_ORIGIN || `http://localhost:${port}`,
-    AUTH_RP_ID: env.AUTH_RP_ID || 'vault.localhost',
+    ...Object.fromEntries(
+      [
+        ['AUTH', 'app'],
+        ['SITE', 'www'],
+        ['VAULT', 'vault'],
+        ['LEGACY', 'legacy'],
+      ].map(([name, host]) => {
+        const key = `${name}_ORIGIN`;
+
+        return [key, env[key] ?? `http://${host}.nive.localhost:${port}`];
+      }),
+    ),
+    AUTH_RP_ID: env.AUTH_RP_ID || 'nive.localhost',
     DATABASE_URL: env.DATABASE_URL ?? database.href,
     // Nx is a short-lived build runner here; framework watch servers are not started.
     NX_DAEMON: 'false',

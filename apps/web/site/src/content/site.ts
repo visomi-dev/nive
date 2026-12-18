@@ -20,8 +20,13 @@ export function sitePath(locale: SiteLocale, page: SitePage): string {
   return `/${locale}/${paths[page]}`;
 }
 
-export function applicationPath(locale: SiteLocale): string {
-  return `/app/${locale}/`;
+export function applicationPath(locale: SiteLocale, locals: object, action: 'sign-in' | 'sign-up' = 'sign-in'): string {
+  const origin =
+    'authOrigin' in locals && typeof locals.authOrigin === 'string'
+      ? locals.authOrigin
+      : (import.meta.env.AUTH_ORIGIN ?? process.env.AUTH_ORIGIN ?? 'http://app.nive.localhost:8080');
+
+  return new URL(`/${locale}/auth/${action}`, origin).href;
 }
 
 export function isSiteLocale(value: string | undefined): value is SiteLocale {

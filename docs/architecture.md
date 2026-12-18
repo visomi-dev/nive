@@ -230,13 +230,10 @@ points; their names and layout can be decided when needed.
 
 ## Public and vault origins
 
-One gateway executable serves Astro and Google sign-in on `AUTH_ORIGIN`, and
-Angular SSR, the authenticated API, and realtime on `VAULT_ORIGIN`. The gateway
-checks both request hosts before dispatch. Angular checks the canonical vault
-host and reviewed forwarding headers before hosted SSR. The migration and
-Google documents have dedicated entry points and their own CSP. The vault host
-keeps browser capture disabled while server operational telemetry continues.
-See [the vault origin and migration design](vault.md#browser-origins).
+One gateway executable serves Astro at `SITE_ORIGIN`, public Angular sign-in
+at `AUTH_ORIGIN`, and authenticated Angular, API and realtime at `VAULT_ORIGIN`.
+The gateway matches the exact configured host and keeps session cookies and
+API traffic on their owning origins.
 
 ## Personal finance vault
 

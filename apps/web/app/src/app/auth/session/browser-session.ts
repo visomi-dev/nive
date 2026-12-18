@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
 import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
+import { webSurface } from '../../shared/web-surface';
 
 import { isSession } from './models';
 import type { SessionSnapshot, SessionStatus, SessionView, Providers } from './models';
@@ -35,7 +36,7 @@ export class BrowserSession implements Session {
   readonly full = computed(() => isFullSession(this.state(), this.value()));
 
   private readonly realtimeSession = computed(() =>
-    this.rendered() && this.full() ? this.realtimeGeneration() : null,
+    webSurface(this.document) !== 'auth' && this.rendered() && this.full() ? this.realtimeGeneration() : null,
   );
 
   private readonly eligibility = new OfflineEligibility(this.document.defaultView);

@@ -1,6 +1,8 @@
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { inject, RESPONSE_INIT } from '@angular/core';
 import { Router, type CanActivateFn, type CanMatchFn } from '@angular/router';
+
+import { webOrigin, webSurface } from '../../shared/web-surface';
 
 import { isAdminSession, Session } from './session';
 import type { SessionSnapshot } from './models';
@@ -58,7 +60,7 @@ export function safeReturnTo(value: string | null, base: string): string | null 
   }
 
   if (
-    !/^\/(?:home|personal|account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
+    !/^\/(?:home|personal|household|welcome|account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?)\/?$/.test(
       pathname,
     )
   ) {
@@ -128,9 +130,11 @@ function accountReturn(path: string, pathname: string): string | null {
   return pathname + url.search;
 }
 
-export const anonymousGuard: CanActivateFn = async () => {
+export const anonymousGuard: CanActivateFn = async (_route, state) => {
   const session = inject(Session);
   const router = inject(Router);
+  const document = inject(DOCUMENT);
+  const location = inject(Location);
 
   await session.load();
 
@@ -138,11 +142,22 @@ export const anonymousGuard: CanActivateFn = async () => {
     return router.parseUrl('/personal');
   }
 
-  return session.status() !== 'ready' || session.snapshot().access === 'anonymous'
+  const auth = webSurface(document) === 'vault' && webOrigin(document, 'auth-origin');
+
+  if (auth && session.status() === 'ready' && document.defaultView?.navigator.onLine) {
+    document.defaultView.location.replace(new URL(location.prepareExternalUrl(state.url), auth));
+
+    return false;
+  }
+
+  return (webSurface(document) === 'auth' && session.full()) ||
+    session.status() !== 'ready' ||
+    session.snapshot().access === 'anonymous'
     ? true
     : router.parseUrl(destination(session.snapshot()));
 };
 export const fullGuard: CanActivateFn = async (route, state) => {
+  const document = inject(DOCUMENT);
   const location = inject(Location);
   const session = inject(Session);
   const router = inject(Router);
@@ -170,7 +185,16 @@ export const fullGuard: CanActivateFn = async (route, state) => {
 
   const returnTo = target === '/auth/sign-in' ? safeReturnTo(state.url, location.prepareExternalUrl('/')) : null;
 
-  return router.createUrlTree([target], { queryParams: returnTo ? { returnTo } : {} });
+  const tree = router.createUrlTree([target], { queryParams: returnTo ? { returnTo } : {} });
+  const auth = webSurface(document) === 'vault' && webOrigin(document, 'auth-origin');
+
+  if (target === '/auth/sign-in' && auth && session.status() === 'ready' && document.defaultView?.navigator.onLine) {
+    document.defaultView.location.replace(new URL(location.prepareExternalUrl(router.serializeUrl(tree)), auth));
+
+    return false;
+  }
+
+  return tree;
 };
 
 export const adminGuard: CanMatchFn = async () => {

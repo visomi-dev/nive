@@ -19,14 +19,11 @@ export function csrf(config: AuthConfig): RequestHandler {
     const supplied = request.get('x-csrf-token');
     const expected = request.session?.csrf;
 
+    const auth = config.authOrigin ?? config.mainOrigin;
+    const origin = auth && request.get('host') === new URL(auth).host ? auth : config.origin;
+
     if (
-      (request.get('origin') !== config.origin &&
-        !(
-          config.mainOrigin &&
-          request.get('origin') === config.mainOrigin &&
-          request.get('host') === new URL(config.mainOrigin).host &&
-          ['/google/start', '/google/complete', '/google/email/verify'].includes(request.path)
-        )) ||
+      request.get('origin') !== origin ||
       !supplied ||
       !expected ||
       Buffer.byteLength(supplied) !== Buffer.byteLength(expected) ||

@@ -10,7 +10,7 @@ import {
   signal,
 } from '@angular/core';
 
-import { mainVaultOrigin } from '../../shared/vault/custody-migration';
+import { webOrigin } from '../../shared/web-surface';
 import { Link, NavItem } from '../../ui';
 
 import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
@@ -53,7 +53,7 @@ export class PrivacyLink {
   readonly compact = input(false, { transform: booleanAttribute });
 
   private readonly publicLink = afterNextRender(() => {
-    const origin = mainVaultOrigin(this.document);
+    const origin = webOrigin(this.document, 'site-origin');
 
     if (origin) {
       this.url.set(new URL(this.url(), origin).href);

@@ -25,6 +25,26 @@ export function createAuthRouter(auth: AuthRuntime): Router {
   router.use(rateLimit(auth.requestLimits, auth.config));
   router.use(csrf(auth.config));
   router.use(json({ limit: '32kb' }));
+
+  if (auth.config.authOrigin) {
+    router.use((request, _response, next) => {
+      const anonymousPasskey = !request.user && /^\/passkeys\/(?:authentication|registration)\//.test(request.path);
+
+      if (
+        request.get('host') === new URL(auth.config.origin).host &&
+        (publicSignInOnly.has(request.path) || anonymousPasskey)
+      ) {
+        next(new AuthHttpError(403, 'permission_denied'));
+
+        return;
+      }
+
+      next();
+    });
+    router.post('/handoff/issue', (request, response) => auth.handoff.issueRequest(request, response));
+    router.post('/handoff/exchange', (request, response) => auth.handoff.exchangeRequest(request, response));
+  }
+
   router.use(createPasswordRouter(auth.controllers.password, auth.authenticated));
   router.use(createEmailRouter(auth.controllers.email, auth.authenticated));
   router.use(createGoogleRouter(auth.controllers.google, auth.authenticated));
@@ -37,6 +57,16 @@ export function createAuthRouter(auth: AuthRuntime): Router {
 
   return router;
 }
+
+const publicSignInOnly = new Set([
+  '/password/sign-up',
+  '/password/sign-in',
+  '/password/verify',
+  '/password/reset/request',
+  '/password/reset/complete',
+  '/recovery/request',
+  '/recovery/verify',
+]);
 
 function restrictLocalAgent(request: Request, _response: Response, next: NextFunction): void {
   const readsSession = request.method === 'GET' && request.path === '/session';

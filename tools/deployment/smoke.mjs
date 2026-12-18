@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises';
 import brand from '../../assets/brand/public.json' with { type: 'json' };
 
 const origin = new URL(process.argv[2]);
-const vaultOrigin = new URL(process.argv[3] ?? 'https://vault.nive.visomi.dev');
+const vaultOrigin = new URL(process.argv[3]);
+const authOrigin = new URL(process.argv[4]);
+const legacyOrigin = process.argv[5] && new URL(process.argv[5]);
+const apexOrigin = process.argv[6] && new URL(process.argv[6]);
 const jsonContentType = /^application\/json(?:\s*;|$)/i;
 
 async function request(path, { method = 'GET', check = 'gateway route', target = origin } = {}) {
@@ -65,20 +68,28 @@ for (const locale of ['en', 'es']) {
 }
 
 for (const locale of ['en', 'es']) {
-  const publicEntry = await request(`/app/${locale}/`);
-
-  assert.equal(publicEntry.status, 302);
-  assert.equal(publicEntry.headers.get('location'), new URL(`/app/${locale}/`, vaultOrigin).href);
-  const entry = await request(`/app/${locale}/`, { target: vaultOrigin });
+  const entry = await request(`/${locale}/`, { target: vaultOrigin });
 
   assert.equal(entry.status, 302);
-  const destination = new URL(entry.headers.get('location'), vaultOrigin);
+  const candidate = new URL(entry.headers.get('location'), vaultOrigin);
+  let authRedirect = entry;
 
-  assert.equal(destination.origin, vaultOrigin.origin);
-  assert.equal(destination.pathname, `/app/${locale}/auth/sign-in`);
+  if (candidate.origin === vaultOrigin.origin) {
+    const response = await request(candidate);
 
-  for (const path of [destination.pathname, `/app/${locale}/foundations`]) {
-    const response = await request(path, { target: vaultOrigin });
+    authRedirect = response;
+  }
+
+  const destination = new URL(authRedirect.headers.get('location'), vaultOrigin);
+
+  assert.equal(destination.origin, authOrigin.origin);
+  assert.equal(destination.pathname, `/${locale}/auth/sign-in`);
+
+  for (const [path, target] of [
+    [destination.pathname, authOrigin],
+    [`/${locale}/foundations`, vaultOrigin],
+  ]) {
+    const response = await request(path, { target });
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -95,7 +106,7 @@ for (const locale of ['en', 'es']) {
     assert.ok(stylesheet);
     assert.ok(!html.includes('<base '));
     assert.match(response.headers.get('content-security-policy'), /connect-src 'self'/);
-    const asset = await request(new URL(stylesheet[1], vaultOrigin));
+    const asset = await request(new URL(stylesheet[1], target));
 
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('content-type'), /text\/css/);
@@ -108,7 +119,7 @@ assert.equal(missingApi.status, 404);
 const missingApiBody = await readJson(missingApi, 'missing API route');
 
 assert.deepEqual(missingApiBody, { error: 'not_found' });
-const missingApplication = await request('/app/en/missing', { target: vaultOrigin });
+const missingApplication = await request('/en/missing', { target: vaultOrigin });
 const missingApplicationHtml = await missingApplication.text();
 
 assert.equal(missingApplication.status, 404);
@@ -190,5 +201,25 @@ if (malformedIsJson) {
 const vaultTelemetry = await request('/telemetry/config', { target: vaultOrigin });
 
 assert.equal(vaultTelemetry.status, 404);
+
+if (legacyOrigin) {
+  for (const [path, target, destination] of [
+    ['/es/help/', origin, '/es/help/'],
+    ['/app/en/vault', vaultOrigin, '/en/vault'],
+    ['/app/es/auth/sign-in', authOrigin, '/es/auth/sign-in'],
+  ]) {
+    const response = await request(path, { target: legacyOrigin });
+
+    assert.equal(response.status, 301);
+    assert.equal(response.headers.get('location'), new URL(destination, target).href);
+  }
+}
+
+if (apexOrigin) {
+  const response = await request('/en/', { target: apexOrigin });
+
+  assert.equal(response.status, 301);
+  assert.equal(response.headers.get('location'), new URL('/en/', origin).href);
+}
 
 console.log('Gateway, localized Angular and Astro SSR, static assets, and route boundaries verified.');

@@ -90,7 +90,7 @@ for (const copy of locales) {
 
       await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-      await page.goto(`/app/${copy.locale}/auth/sign-up/password`);
+      await page.goto(`/${copy.locale}/auth/sign-up/password`);
 
       await page.locator('input[type="email"]').fill(email);
 
@@ -108,7 +108,7 @@ for (const copy of locales) {
 
       await completeAuthRequest(page, 'email/verify', () => code.fill(verifyCode));
 
-      await expect(page).toHaveURL(`/app/${copy.locale}/welcome`);
+      await expect(page).toHaveURL(`/${copy.locale}/welcome`);
 
       await expect(heading(page, copy.goal)).toBeFocused();
 
@@ -218,7 +218,7 @@ for (const copy of locales) {
 
       await button(page, copy.finish).click();
 
-      await expect(page).toHaveURL(`/app/${copy.locale}/home`);
+      await expect(page).toHaveURL(`/${copy.locale}/home`);
 
       await expect(heading(page, copy.home)).toBeFocused();
 
@@ -234,7 +234,7 @@ for (const copy of locales) {
 
       await card.getByRole('link', { name: copy.editBudget, exact: true }).click();
 
-      await expect(page).toHaveURL(`/app/${copy.locale}/personal#personal-budgets`);
+      await expect(page).toHaveURL(`/${copy.locale}/personal#personal-budgets`);
 
       await expect(page.locator('#personal-budgets')).toBeFocused();
 
@@ -270,7 +270,7 @@ test(
 
     await register(page);
 
-    await page.goto('/app/en/personal');
+    await page.goto('/en/personal');
 
     await setupPersonalVault(page, 'pin', pin);
 
@@ -282,7 +282,7 @@ test(
 
     await expect(button(page, 'Open with PIN')).toBeVisible();
 
-    await page.goto('/app/en/welcome');
+    await page.goto('/en/welcome');
 
     await expect(heading(page, 'Open your vault')).toBeFocused();
 
@@ -294,7 +294,7 @@ test(
 
     await button(page, 'Open with PIN').click();
 
-    await expect(page).toHaveURL('/app/en/home');
+    await expect(page).toHaveURL('/en/home');
 
     await expect(page.getByRole('link', { name: 'Resume setup' })).toHaveCount(0);
   },
@@ -307,7 +307,7 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await register(page);
 
-  await page.goto('/app/en/personal');
+  await page.goto('/en/personal');
 
   await setupPersonalVault(page, 'pin', pin);
 
@@ -401,7 +401,7 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page).toHaveURL('/app/en/home');
+    await expect(page).toHaveURL('/en/home');
 
     const goal = heading(page, 'My savings goal');
     const card = page.getByRole('article').filter({ has: goal });
@@ -527,7 +527,7 @@ async function startGuidedImport(page: Page, goal = 'Control spending'): Promise
 
   await completeGuidedPinSetup(page);
 
-  await expect(page).toHaveURL('/app/en/welcome');
+  await expect(page).toHaveURL('/en/welcome');
 
   await expect(heading(page, 'Import movements')).toBeFocused();
 }

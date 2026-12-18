@@ -67,7 +67,7 @@ test(
     page.on('request', observe);
     const email = await signup(page);
 
-    await page.goto('/app/en/vault');
+    await page.goto('/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -209,13 +209,13 @@ test(
 
     const email = await signup(page);
 
-    await page.goto('/app/en/security/passkeys');
+    await page.goto('/en/security/passkeys');
 
     await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 
     await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
 
-    await page.goto('/app/en/vault');
+    await page.goto('/en/vault');
 
     await page.getByRole('button', { name: 'Set up my vault' }).click();
 
@@ -457,13 +457,13 @@ for (const firstOutputOnly of [false, true]) {
 
       const email = await signup(page);
 
-      await page.goto('/app/en/security/passkeys');
+      await page.goto('/en/security/passkeys');
 
       await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 
       await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
 
-      await page.goto('/app/en/vault');
+      await page.goto('/en/vault');
 
       await page.getByRole('button', { name: 'Set up my vault' }).click();
 
@@ -505,7 +505,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-        await peer.goto('/app/en/security/passkeys');
+        await peer.goto('/en/security/passkeys');
 
         await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 

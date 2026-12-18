@@ -17,7 +17,7 @@ describe('device review links', () => {
       providers: [
         provideHttpClient(),
         provideRouter([]),
-        { provide: APP_BASE_HREF, useValue: `/app/${locale}/` },
+        { provide: APP_BASE_HREF, useValue: `/${locale}/` },
         { provide: Session, useValue: {} },
         { provide: AuthNavigation, useValue: {} },
       ],
@@ -38,9 +38,12 @@ describe('device review links', () => {
     const anchor = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a[target="_blank"]')!;
     const shared = new URL(anchor.textContent.trim());
 
-    expect(anchor.getAttribute('href')).toBe(`/app/${locale}/security/devices/review?requestId=${pending.requestId}`);
+    expect(anchor.getAttribute('href')).toBe(
+      `${document.location.origin}/${locale}/security/devices/review?requestId=${pending.requestId}`,
+    );
+
     expect(anchor.href).toBe(shared.href);
-    expect(shared.pathname).toBe(`/app/${locale}/security/devices/review`);
+    expect(shared.pathname).toBe(`/${locale}/security/devices/review`);
     expect([...shared.searchParams.entries()]).toEqual([['requestId', pending.requestId]]);
     expect(shared.href).not.toContain(pending.userCode);
   });

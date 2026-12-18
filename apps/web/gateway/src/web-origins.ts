@@ -1,43 +1,47 @@
 import type { IncomingMessage } from 'node:http';
 import { join } from 'node:path';
 
-import { securityHeaders } from '@visomi-stack/web-backend-shared';
-import type { Express, RequestHandler } from 'express';
+import type { RequestHandler, Router } from 'express';
 
-export type WebOrigins = { main: string; vault: string };
+export type WebOrigins = { site: string; auth: string; vault: string; apex?: string; legacy?: string };
 
 export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOrigins {
-  const mainSetting = environment['AUTH_ORIGIN']?.trim();
-  const main = checkedOrigin(nonEmpty(mainSetting) ?? `http://localhost:${port}`);
-  const vaultSetting = environment['VAULT_ORIGIN']?.trim();
-  const local = main.hostname === 'localhost' || main.hostname === '127.0.0.1';
-  const defaultVault = local
-    ? `${main.protocol}//vault.localhost${main.port ? `:${main.port}` : ''}`
-    : 'https://vault.nive.visomi.dev';
-  const vault = checkedOrigin(nonEmpty(vaultSetting) ?? defaultVault);
-  const allowedHosts = environment['NG_ALLOWED_HOSTS']
-    ?.split(',')
-    .map((host) => host.trim())
-    .filter(Boolean);
+  const local = (subdomain: string) => `http://${subdomain}.nive.localhost:${port}`;
+  const required = (key: string, subdomain: string) => {
+    const value = environment[key]?.trim();
 
-  if (
-    main.hostname === vault.hostname ||
-    main.protocol !== vault.protocol ||
-    (allowedHosts?.length && [main.hostname, vault.hostname].some((host) => !allowedHosts.includes(host)))
-  ) {
+    if (value) {
+      return checkedOrigin(value);
+    }
+
+    if (environment['NODE_ENV'] === 'production') {
+      throw new Error('gateway_configuration_invalid');
+    }
+
+    return checkedOrigin(local(subdomain));
+  };
+  const optional = (key: string) => {
+    const value = environment[key]?.trim();
+
+    return value ? checkedOrigin(value) : undefined;
+  };
+  const site = required('SITE_ORIGIN', 'www');
+  const auth = required('AUTH_ORIGIN', 'app');
+  const vault = required('VAULT_ORIGIN', 'vault');
+  const apex = optional('APEX_ORIGIN');
+  const legacy = optional('LEGACY_ORIGIN');
+  const urls = [site, auth, vault, apex, legacy].filter((url) => url !== undefined);
+
+  if (new Set(urls.map((url) => url.hostname)).size !== urls.length || auth.protocol !== vault.protocol) {
     throw new Error('gateway_configuration_invalid');
   }
 
-  return { main: main.origin, vault: vault.origin };
-}
-
-function nonEmpty(value: string | undefined) {
-  return value?.length ? value : undefined;
+  return { site: site.origin, auth: auth.origin, vault: vault.origin, apex: apex?.origin, legacy: legacy?.origin };
 }
 
 function checkedOrigin(value: string): URL {
   const url = new URL(value);
-  const loopback = ['localhost', '127.0.0.1'].includes(url.hostname) || url.hostname.endsWith('.localhost');
+  const loopback = url.hostname.endsWith('.localhost');
 
   if (url.origin !== value || !(url.protocol === 'https:' || (loopback && url.protocol === 'http:'))) {
     throw new Error('gateway_configuration_invalid');
@@ -46,19 +50,62 @@ function checkedOrigin(value: string): URL {
   return url;
 }
 
-export function hasHost(request: IncomingMessage, origin: string): boolean {
+export function hasHost(request: IncomingMessage, origin?: string): boolean {
   return (
+    origin !== undefined &&
     request.headers.host === new URL(origin).host &&
     request.rawHeaders.filter((name, index) => index % 2 === 0 && name.toLowerCase() === 'host').length === 1
   );
 }
 
-const mainAuthPaths = new Set([
-  'GET /api/auth/session',
-  'POST /api/auth/google/start',
-  'POST /api/auth/google/complete',
-  'POST /api/auth/google/email/verify',
+export function publicAuthDocument(path: string): boolean {
+  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/verify)?|device-approval)\/?$/.test(
+    path,
+  );
+}
+
+const publicReads = new Set(['/auth/session', '/auth/providers']);
+const publicWrites = new Set([
+  '/auth/logout',
+  '/auth/handoff/issue',
+  '/auth/passkeys/registration/options',
+  '/auth/passkeys/registration/verify',
+  '/auth/passkeys/authentication/options',
+  '/auth/passkeys/authentication/verify',
+  '/auth/password/sign-in',
+  '/auth/password/sign-up',
+  '/auth/password/verify',
+  '/auth/password/reset/request',
+  '/auth/password/reset/complete',
+  '/auth/email/request',
+  '/auth/email/verify',
+  '/auth/challenges/resend',
+  '/auth/google/start',
+  '/auth/google/complete',
+  '/auth/google/email/verify',
+  '/auth/recovery/request',
+  '/auth/recovery/verify',
+  '/auth/device-approval/request',
+  '/auth/device-approval/status',
+  '/auth/device-approval/cancel',
+  '/auth/device-approval/consume',
 ]);
+
+export function publicAuthApi(method: string, path: string): boolean {
+  return (method === 'GET' && publicReads.has(path)) || (method === 'POST' && publicWrites.has(path));
+}
+
+export function rejectForeignOrigin(origin: string): RequestHandler {
+  return (request, response, next) => {
+    if (request.headers.origin !== undefined && request.headers.origin !== origin) {
+      response.status(403).set('cache-control', 'no-store').json({ error: 'csrf_invalid' });
+
+      return;
+    }
+
+    next();
+  };
+}
 
 const retireWorker = `
 self.addEventListener('install', () => self.skipWaiting());
@@ -75,126 +122,81 @@ self.addEventListener('activate', (event) => {
   })());
 });`;
 
-const notFound: RequestHandler = (_request, response) => {
-  response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
-};
+export function legacyRoutes(router: Router, origins: WebOrigins, directory?: string) {
+  router.get('/vault-migration', (request, response) => {
+    const spanish = request.query['lang'] === 'es';
+    const language = spanish ? 'es' : 'en';
 
-function publicRoutes(origins: WebOrigins, google: boolean): RequestHandler {
-  return (request, response, next) => {
-    const isApp = /^\/app(?:\/|$)/i.test(request.path);
-    const isApi = /^\/api(?:\/|$)/i.test(request.path);
-
-    if (isApp && ['GET', 'HEAD'].includes(request.method)) {
-      response.set('cache-control', 'no-store');
-
-      if (/^\/app\/(?:en|es)\/(?:app-shell-worker|ngsw-worker)\.js$/.test(request.path)) {
-        response.type('js').send(retireWorker);
-      } else {
-        response.redirect(302, `${origins.vault}${request.originalUrl}`);
-      }
-
-      return;
-    }
-
-    if (isApp || /^\/socket\.io(?:\/|$)/i.test(request.path)) {
-      return notFound(request, response, next);
-    }
-
-    if (isApi && !(google && mainAuthPaths.has(`${request.method} ${request.path}`))) {
-      return notFound(request, response, next);
-    }
-
-    next();
-  };
-}
-
-export function registerOriginRoutes(app: Express, origins: WebOrigins, google: boolean, entryDirectory?: string) {
-  const mainHost = new URL(origins.main).host;
-  const vaultHost = new URL(origins.vault).host;
-  const migration = securityHeaders({ vault: { embeddedBy: origins.vault } });
-  const googleHeaders = securityHeaders({ google: true });
-  const vaultEntry = securityHeaders({ vault: {} });
-  const publicHost = publicRoutes(origins, google);
-
-  app.use((request, response, next) => {
-    const main = hasHost(request, origins.main);
-    const vault = hasHost(request, origins.vault);
-    const health = request.method === 'GET' && request.path === '/healthz';
-
-    // Railway uses this exact internal hostname for its startup probe.
-    if (health && (main || vault || hasHost(request, 'http://healthcheck.railway.app'))) {
-      response.sendStatus(200);
-
-      return;
-    }
-
-    if ((!main && !vault) || request.host !== (main ? mainHost : vaultHost)) {
-      response.status(421).set('cache-control', 'no-store').json({ error: 'request_invalid' });
-
-      return;
-    }
-
-    if (main) {
-      return publicHost(request, response, next);
-    }
-
-    if (
-      !/^\/(?:app|api|socket\.io)(?:\/|$)/i.test(request.path) &&
-      !/^\/static\/brand\/[a-z0-9-]+\.svg$/.test(request.path) &&
-      !(google && /^\/auth\/google\/(?:start|return|entry\.js)$/.test(request.path))
-    ) {
-      return notFound(request, response, next);
-    }
-
-    next();
+    response.set('cross-origin-opener-policy', 'unsafe-none');
+    document(
+      response,
+      origins.vault,
+      '/vault-migration/migration.js',
+      language,
+      `<h1>${spanish ? 'Copia tu bóveda' : 'Copy your vault'}</h1>
+      <p>${spanish ? 'Abre tu bóveda y elige copiar los datos de este navegador.' : 'Open your vault and choose to copy this browser’s data.'}</p>
+      <a href="${origins.vault}/${language}/vault">${spanish ? 'Abre tu bóveda' : 'Open your vault'}</a>`,
+    );
   });
 
-  app.get('/vault-migration', (request, response) => {
-    response.removeHeader('x-frame-options');
-    response.removeHeader('cross-origin-resource-policy');
-
-    return migration(request, response, () => {
-      document(response, origins.vault, '/vault-migration/migration.js');
-    });
-  });
-
-  app.get(['/auth/google', '/auth/google/start', '/auth/google/return'], (request, response, next) => {
-    const main = request.path === '/auth/google';
-
-    if (!google || !hasHost(request, main ? origins.main : origins.vault)) {
-      return notFound(request, response, next);
-    }
-
-    return (main ? googleHeaders : vaultEntry)(request, response, () => {
-      document(response, main ? origins.vault : origins.main, '/auth/google/entry.js', request.query['lang']);
-    });
-  });
-
-  if (!entryDirectory) {
-    return;
+  if (directory) {
+    router.get('/vault-migration/migration.js', (_request, response) =>
+      response.set('cache-control', 'no-store').sendFile(join(directory, 'migration.js')),
+    );
   }
 
-  app.get('/vault-migration/migration.js', (_request, response) => {
-    response.sendFile(join(entryDirectory, 'migration.js'));
-  });
+  router.get(/^\/app\/(?:en|es)\/(?:app-shell-worker|ngsw-worker)\.js$/, (_request, response) =>
+    response.set('cache-control', 'no-store').type('js').send(retireWorker),
+  );
 
-  if (google) {
-    app.get('/auth/google/entry.js', (_request, response) => {
-      response.sendFile(join(entryDirectory, 'entry.js'));
-    });
+  router.use((request, response) => {
+    const suffix = request.originalUrl.slice(request.path.length);
+    const app = /^\/app(?:\/|$)/i.test(request.path);
+    const path = app ? request.path.slice(4) || '/' : request.path;
+
+    if (/^\/auth\/google(?:\/(?:start|return))?\/?$/.test(path)) {
+      const language = request.query['lang'] === 'es' ? 'es' : 'en';
+
+      response.redirect(301, `${origins.auth}/${language}/auth/sign-in`);
+
+      return;
+    }
+
+    const auth = publicAuthDocument(path) || /^\/auth(?:\/|$)/i.test(path);
+    const api = /^\/(?:api|socket\.io)(?:\/|$)/i.test(path);
+
+    const destination = app || api ? origins.vault : origins.site;
+
+    response.redirect(301, `${auth ? origins.auth : destination}${path}${suffix}`);
+  });
+}
+
+export function handoffRoutes(router: Router, peer: string, side: 'auth' | 'vault', directory?: string) {
+  router.get(side === 'auth' ? '/handoff/send' : ['/handoff/start', '/handoff/return'], (request, response) =>
+    document(response, peer, '/handoff/entry.js', request.query['lang']),
+  );
+
+  if (directory) {
+    router.get('/handoff/entry.js', (_request, response) =>
+      response.set('cache-control', 'no-store').sendFile(join(directory, 'entry.js')),
+    );
   }
 }
 
-function document(response: Parameters<RequestHandler>[1], peer: string, script: string, language?: unknown): void {
-  const spanish = language === 'es';
-
+function document(
+  response: Parameters<RequestHandler>[1],
+  peer: string,
+  script: string,
+  language: unknown,
+  content = '',
+): void {
   response
     .type('html')
     .set('cache-control', 'no-store')
     .send(
-      `<!doctype html><html lang="${spanish ? 'es' : 'en'}"><meta charset="utf-8">
+      `<!doctype html><html lang="${language === 'es' ? 'es' : 'en'}"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="peer-origin" content="${peer}"><title>Nive</title>
-    <main></main><script type="module" src="${script}"></script></html>`,
+    <meta name="peer-origin" content="${peer}"><link rel="icon" href="data:,"><title>Nive</title>
+    <main>${content}</main><script type="module" src="${script}"></script></html>`,
     );
 }

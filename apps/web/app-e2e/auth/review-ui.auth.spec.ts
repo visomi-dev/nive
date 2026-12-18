@@ -42,7 +42,7 @@ test(
 
     await expect(brand).toHaveCount(1);
 
-    await expect(brand).toHaveAttribute('href', '/app/en/home');
+    await expect(brand).toHaveAttribute('href', '/en/home');
 
     await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
 
@@ -68,7 +68,7 @@ test(
 
     const policyUrl = new URL('/en/privacy/', baseURL);
 
-    policyUrl.hostname = 'nive.localhost';
+    policyUrl.hostname = 'www.nive.localhost';
 
     await expect(privacy).toHaveAttribute('href', policyUrl.href);
 
@@ -242,11 +242,11 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/es\/security\/sessions$/);
+    await expect(page).toHaveURL(/\/es\/security\/sessions$/);
 
     await expect(brand).toHaveCount(1);
 
-    await expect(brand).toHaveAttribute('href', '/app/es/home');
+    await expect(brand).toHaveAttribute('href', '/es/home');
 
     await expect(page.getByRole('button', { name: 'Contraer menú lateral' })).toHaveCount(0);
 
@@ -399,13 +399,13 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/es\/home$/);
+    await expect(page).toHaveURL(/\/es\/home$/);
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
 
     const personal = main.getByRole('link', { name: 'Finanzas personales', exact: true });
 
-    await expect(personal).toHaveAttribute('href', '/app/es/personal');
+    await expect(personal).toHaveAttribute('href', '/es/personal');
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -415,7 +415,7 @@ test(
 
     await personal.press('Enter');
 
-    await expect(page).toHaveURL(/\/app\/es\/personal$/);
+    await expect(page).toHaveURL(/\/es\/personal$/);
 
     await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
   },
@@ -430,7 +430,7 @@ test(
     const query = '?source=language-test';
     const main = new URL(baseURL!);
 
-    main.hostname = 'nive.localhost';
+    main.hostname = 'www.nive.localhost';
 
     await page.goto(new URL(`/en/${query}`, main).href);
 
@@ -535,7 +535,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 850 });
 
-    await page.goto('/app/en/auth/sign-in/password');
+    await page.goto('/en/auth/sign-in/password');
 
     const language = page.getByRole('navigation', { name: 'Language', exact: true });
     const icon = language.locator('svg');
@@ -549,7 +549,9 @@ test(
 
     await spanish.press('Enter');
 
-    await expect(page).toHaveURL('/app/es/auth/sign-in/password');
+    await expect(page).toHaveURL(
+      (url) => url.hostname === 'app.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+    );
 
     const localized = page.getByRole('navigation', { name: 'Idioma', exact: true });
     const english = localized.getByRole('link', { name: 'English', exact: true });

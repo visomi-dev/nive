@@ -52,7 +52,7 @@ it('serves immutable error documents without filesystem access on subsequent req
     for (const [status, path, body] of [
       [404, '/en/missing', '<h1>Missing</h1>'],
       [418, '/en/unknown', '<h1>Invalid request</h1>'],
-      [503, '/app/es/home', '<h1>Servicio no disponible</h1>'],
+      [503, '/es/home', '<h1>Servicio no disponible</h1>'],
     ] as const) {
       const next = response();
 

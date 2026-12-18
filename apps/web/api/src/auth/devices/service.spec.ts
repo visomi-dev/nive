@@ -28,7 +28,7 @@ describe('device approval revocation and races', () => {
     const f = storage([[agentRequest], [user], [session], [agentRequest], [session], [agentRequest]]);
     const devices = authService(Devices, f.db, config);
 
-    const agent = await devices.consume(session.sid, flow.id, '123456');
+    const agent = await devices.consume(session.sid, flow.id, '123456', 'local-agent');
 
     expect(agent).toMatchObject({
       id: user.id,

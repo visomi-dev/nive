@@ -1,8 +1,4 @@
-@if (splitOrigin()) {
-  @if (intent() === 'login' && !checking()) {
-    <a appUI="link" [href]="handoffUrl()" i18n="@@authGoogleHandoff">Sign in with Google</a>
-  }
-} @else {
+@if (!splitOrigin()) {
   <div class="flex w-full min-w-0 flex-col gap-3" [attr.inert]="disabled() && !pending() ? '' : null">
     <div class="grid min-h-11 w-full min-w-0 items-center" [class.h-11]="intent() === 'login'">
       <!-- GIS owns its colors; matching its light color scheme keeps the iframe canvas transparent in dark mode. -->

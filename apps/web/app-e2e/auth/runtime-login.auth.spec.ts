@@ -18,7 +18,7 @@ test(
   async ({ page, baseURL }) => {
     const email = await signup(page);
     const directory = await mkdtemp(join(tmpdir(), 'nive-auth-runtime-'));
-    const resolver = join(workspaceRoot, 'apps/web/app-e2e/support/loopback-origins.cjs');
+    const resolver = join(workspaceRoot, 'libs/development/testing/src/loopback-origins.cjs');
     const env = {
       NIVE_RUNTIME_DIR: directory,
       NIVE_WEB_ORIGIN: baseURL,
@@ -63,7 +63,7 @@ test(
 
       expect(signedIn.stdout).toMatch(/^Signed in as [a-f0-9]\*\*\*@example\.test since .+\.$/m);
 
-      await page.goto('/app/en/security/sessions');
+      await page.goto('/en/security/sessions');
 
       const card = page.locator('section:has(> dl)').filter({
         has: page.getByText('Nive local agent', { exact: true }),

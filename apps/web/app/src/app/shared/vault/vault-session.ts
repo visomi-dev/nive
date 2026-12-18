@@ -18,7 +18,7 @@ import {
 import { Session, localVaultOwner } from '../../auth/session/session';
 import { ClientDatabase } from '../db/database';
 
-import { CustodyMigration, mainVaultOrigin } from './custody-migration';
+import { CustodyMigration } from './custody-migration';
 import { custodyId, latestBindings } from './vault-bindings';
 import { devicePrfUnlock, openBrowserScope, openDeviceCustody, requireVaultView } from './local-unlock';
 import { AlternateEnrollment, alternateGenerationIsCurrent, openAlternateDevice } from './local-alternate';
@@ -243,15 +243,12 @@ export class VaultSession {
   }
 
   localAlternate(binding: WrappingContext): Promise<WrappingContext | undefined> {
-    return this.readLocalBinding(
-      async (storage) => {
-        const current = await alternateGenerationIsCurrent(this.database, binding, this.session.cancellation());
-        const pair = await (current ? storage.localPasskeys?.getPair(binding) : undefined);
+    return this.readLocalBinding(async (storage) => {
+      const current = await alternateGenerationIsCurrent(this.database, binding, this.session.cancellation());
+      const pair = await (current ? storage.localPasskeys?.getPair(binding) : undefined);
 
-        return pair?.resource.alternate;
-      },
-      binding.origin === mainVaultOrigin(this.document),
-    );
+      return pair?.resource.alternate;
+    });
   }
 
   deliver(context: WrappingContext, recipient: DeliveryBinding, pin?: Uint8Array) {
@@ -427,7 +424,7 @@ export class VaultSession {
     return encryptVaultText(vault, context, value, store, isCurrent);
   }
 
-  private async readLocalBinding(read: ReadVaultBinding, allowMigration = true): Promise<WrappingContext | undefined> {
+  private async readLocalBinding(read: ReadVaultBinding): Promise<WrappingContext | undefined> {
     const ownerId = localVaultOwner(this.session);
 
     if (!ownerId) {
@@ -441,7 +438,6 @@ export class VaultSession {
       read,
       session,
       document: this.document,
-      migration: allowMigration ? this.migration : undefined,
     });
   }
 

@@ -25,7 +25,7 @@ import { signal } from '@angular/core';
 import type { Router } from '@angular/router';
 import { z } from 'zod';
 
-import { mainVaultOrigin } from '../shared/vault/custody-migration';
+import { legacyVaultOrigin } from '../shared/vault/custody-migration';
 import { browserPrfUnlock } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import type { AuthHttp } from '../auth/shared/http';
@@ -317,7 +317,7 @@ export class ExamplePairingDraft {
     }
 
     const key = vaultLocalKey(this.target);
-    const previousOrigin = mainVaultOrigin(this.view.document);
+    const previousOrigin = legacyVaultOrigin(this.view.document);
 
     try {
       const authority = await readRecovery(recovery, key, ownerId, this.view.location.origin, passphrase);

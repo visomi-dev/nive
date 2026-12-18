@@ -37,7 +37,7 @@ test(
 
       await expect(heading(page, 'Install the runtime')).toBeFocused();
 
-      await expect(page).toHaveURL('/app/en/welcome');
+      await expect(page).toHaveURL('/en/welcome');
 
       await expect(page.getByRole('region', { name: 'Copy MCP configuration' })).toContainText(baseURL!);
 
@@ -76,7 +76,7 @@ test(
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
-      await page.goto('/app/en/home');
+      await page.goto('/en/home');
 
       await expect(link(page, 'Resume setup').locator('app-welcome-art')).toBeVisible();
 
@@ -84,13 +84,13 @@ test(
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
-      await expect(page).toHaveURL('/app/en/welcome/agent');
+      await expect(page).toHaveURL('/en/welcome/agent');
 
-      await page.goto('/app/en/home');
+      await page.goto('/en/home');
 
       await link(page, 'Resume setup').click();
 
-      await expect(page).toHaveURL('/app/en/welcome');
+      await expect(page).toHaveURL('/en/welcome');
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
@@ -209,7 +209,7 @@ test(
 
       await button(page, 'Go to Home').click();
 
-      await expect(page).toHaveURL('/app/en/home');
+      await expect(page).toHaveURL('/en/home');
 
       await expect(heading(page, 'Monthly spending')).toHaveCount(1);
 
@@ -267,7 +267,7 @@ test(
     await register(page);
 
     // Exercise the legacy Personal entry directly.
-    await page.goto('/app/en/personal?setup=web');
+    await page.goto('/en/personal?setup=web');
 
     await expect(heading(page, 'Set up or open your vault')).toBeFocused();
 
@@ -296,7 +296,7 @@ test(
 
     await editor.getByRole('button', { name: 'Save movement', exact: true }).click();
 
-    await expect(page).toHaveURL('/app/en/personal');
+    await expect(page).toHaveURL('/en/personal');
 
     await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic first movement' })).toHaveCount(1);
 

@@ -42,7 +42,7 @@ URL, cookie or person or resource identifier in the visit payload.
 ## Storage and configuration
 
 The gateway uses the existing PostgreSQL connection and the same canonical
-`AUTH_ORIGIN` as its public app. Intake remains unavailable when PostgreSQL
+`SITE_ORIGIN` as its public app. Intake remains unavailable when PostgreSQL
 is unconfigured or unreachable. Visit analytics has its own endpoint and
 operates independently of the browser-error, browser-performance, private
 metrics and server export settings.
@@ -66,7 +66,7 @@ Before upstream review, a retired visit analytics toggle gated both the gateway 
 the Astro entrypoint. It appeared in the example environment, gateway and
 Astro runtime, browser fixtures and this contract. It was absent from Railway
 configuration and Angular. The gateway used `BROWSER_TELEMETRY_ORIGIN` for
-both receivers. Railway set it to the same value as `AUTH_ORIGIN`, and test
+both receivers. Railway set it to the same value as `SITE_ORIGIN`, and test
 fixtures and the Jaeger smoke test set their own gateway origin. The origin split places
 browser collection on the public Astro site.
 The browser choice governs both types of automatic capture and delivery.
@@ -75,7 +75,7 @@ The browser choice governs both types of automatic capture and delivery.
    present. Then verify visits, errors and performance with those flags absent,
    including canonical and foreign origins. Verify that an authenticated private
    receiver can get backend traces while automatic browser sharing is off.
-2. For a future authorized release, verify that `AUTH_ORIGIN` matches the
+2. For a future authorized release, verify that `SITE_ORIGIN` matches the
    actual public origin and the previously intended browser intake origin.
    Confirm the private OTLP receiver configuration is complete if server export
    is intended. Leave retired variables in provider configuration until a

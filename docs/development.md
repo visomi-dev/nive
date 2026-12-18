@@ -21,15 +21,20 @@ Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-site`,
 `web-realtime` and `cli-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
-For the gateway and `nx serve` development stack, start at
-`http://localhost:<port>`. The gateway redirects app links to
-`http://vault.localhost:<port>`. Set both `AUTH_ORIGIN` and `VAULT_ORIGIN` to use
-custom hostnames. Both origins should use the same scheme. Set the local
-`AUTH_RP_ID` to `vault.localhost` with the default hosts. Chromium treats
-`localhost` as a separate relying party, so older local credentials require
-re-enrollment. The auth Playwright
-fixtures use `nive.localhost` and `vault.nive.localhost` so both pages share a
-storage partition and still have different origins.
+The gateway listens on loopback and routes by hostname. Use the development
+port from `pnpm --silent ports dev`.
+
+| Local host              | Surface                                                                |
+| ----------------------- | ---------------------------------------------------------------------- |
+| `www.nive.localhost`    | Public site                                                            |
+| `app.nive.localhost`    | Sign-in, sign-up and Google Sign-In                                    |
+| `vault.nive.localhost`  | Angular at `/en/` and `/es/`, API at `/api`, realtime at `/socket.io/` |
+| `legacy.nive.localhost` | Legacy redirects and browser custody transfer when configured          |
+
+Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `VAULT_ORIGIN` and optionally `LEGACY_ORIGIN`
+with the correct port when overriding the defaults. Use `AUTH_RP_ID=nive.localhost`
+for the local auth and vault hosts. The auth E2E fixture uses
+`legacy.old-nive.localhost` so migration crosses a site boundary.
 
 ## Database migrations
 
@@ -107,11 +112,10 @@ pnpm nx build web-gateway
 ```
 
 Serving watches the gateway source and builds its application dependencies first.
-The gateway mounts the compiled API at `/api`, the Angular SSR application under
-`/app`, and the Astro website at `/`. The website root redirects to `/es/`; localized
-pages are available at `/en/` and `/es/`. Angular entry routes are `/app/en/` and
-`/app/es/`. Rebuild a mounted application after changing its source, then restart
-the gateway to load the new artifact.
+The gateway serves Astro at the public site origin and Angular at the auth and
+vault origins. The site root redirects to `/es/`. Both Angular surfaces use
+`/en/` and `/es/` for locale prefixes. Rebuild a mounted application after
+changing its source, then restart the gateway to load the new artifact.
 
 Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, and `APPLICATION_APP_PATH` for
 source-mode serving. Compiled startup defaults to sibling artifacts
@@ -124,9 +128,8 @@ Keep the complete gateway, API, Astro, Angular and realtime outputs as siblings
 with their runtime dependencies. `node dist/apps/web/gateway/main.js` owns the public listener.
 Importing either `app.js` only exposes a factory, without listening, connecting
 to PostgreSQL or initializing telemetry. The gateway uses the API's existing
-database and auth settings. Set `AUTH_ORIGIN` to the public site and
-`VAULT_ORIGIN` to the origin that serves the app, API and realtime traffic.
-It installs one auth chain in the host and uses inherited mode for the mounted API.
+database and auth settings. It selects the site, auth or vault router from the
+configured host and uses the compiled applications for each surface.
 Its shutdown uses the same three-second HTTP drain, one-second telemetry flush
 budget and five-second total deadline as the standalone API.
 
@@ -136,7 +139,7 @@ and realtime adapter. Select `web-api` for the standalone API or `web-realtime`
 for the split realtime executable. To run the split service, use a launcher or
 Compose overlay that passes both `DATABASE_URL` and `REALTIME_REDIS_URL`, with
 the same database and auth settings as the API. The local Compose launcher
-supplies the published port and matching `AUTH_ORIGIN`.
+supplies the published port and matching local origins.
 
 ## Template formatting and editor linting
 
@@ -159,8 +162,8 @@ verify this ordering from both the workspace root and the application directory.
 Run `pnpm ports` from this checkout to print the resolved base, service ports and
 Compose project name. Use `pnpm --silent ports <service>` to print a single port.
 For example, the integrated dev server is at
-`http://localhost:$(pnpm --silent ports dev)` and the auth E2E gateway uses
-`http://localhost:$(pnpm --silent ports e2eAuth)`.
+`http://vault.nive.localhost:$(pnpm --silent ports dev)` and the auth E2E gateway uses
+`http://vault.nive.localhost:$(pnpm --silent ports e2eAuth)`.
 
 The resolver hashes the real workspace root into one of 560 blocks of 32 ports.
 Automatic bases run from 12000 through 29888. The offsets are:
@@ -198,7 +201,7 @@ If you copied an older `.env`, remove the old fixed `APP_PORT`, `AUTH_ORIGIN` an
 overrides aligned with the actual listener and database.
 
 Pass the checkout's application origin to the host runtime with
-`export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"`.
+`export NIVE_WEB_ORIGIN="http://vault.nive.localhost:$(pnpm --silent ports dev)"`.
 
 ## Integrated live reload
 
@@ -389,8 +392,8 @@ Ensure `~/.local/bin` precedes `/usr/bin` in `PATH`. This updates the Compose
 provider independently of the Podman engine; it does not upgrade the engine or
 restart unrelated containers.
 
-The Compose launcher defaults `AUTH_ORIGIN` to `http://localhost` with the
-resolved `dev` port and `AUTH_RP_ID` defaults to `vault.localhost`. Compose passes the
+The Compose launcher defaults to the local hostnames above with the
+resolved `dev` port and `AUTH_RP_ID` defaults to `nive.localhost`. Compose passes the
 declared settings to the API.
 
 Migration generation stays a development action through `backend-db:db-generate`;
@@ -583,7 +586,7 @@ Astro development server, compiled Astro/Express composition, themes and UI chec
 ## Authentication frontend
 
 The Angular root now selects the appropriate authentication or private route.
-Use `/app/en/foundations` or `/app/es/foundations` for the original UI examples.
+Use `/en/foundations` or `/es/foundations` for the original UI examples.
 Full auth runs through the gateway with its existing PostgreSQL, SMTP, origin and
 session configuration; the standalone Angular executable does not own those resources.
 

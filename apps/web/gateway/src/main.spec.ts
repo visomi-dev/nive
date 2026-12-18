@@ -91,6 +91,8 @@ beforeEach(() => {
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('NX_READY_SIGNAL_SOCKET', '');
   vi.stubEnv('AUTH_ORIGIN', undefined);
+  vi.stubEnv('SITE_ORIGIN', undefined);
+  vi.stubEnv('VAULT_ORIGIN', undefined);
   boundary.browserAssets.mockResolvedValue(new Map());
   boundary.browserTelemetry.mockReturnValue({
     context: 'synthetic-context',
@@ -171,7 +173,7 @@ describe('gateway executable ownership', () => {
   it.each([undefined, 'https://synthetic.example.test'])(
     'owns visit intake independently of technical telemetry for %s',
     async (origin) => {
-      vi.stubEnv('AUTH_ORIGIN', origin);
+      vi.stubEnv('SITE_ORIGIN', origin);
 
       await start();
 
@@ -326,7 +328,7 @@ describe('gateway executable ownership', () => {
   it.each([undefined, 'https://frontend.example.test'])(
     'mounts browser telemetry by default using origin %s',
     async (origin) => {
-      vi.stubEnv('AUTH_ORIGIN', origin);
+      vi.stubEnv('SITE_ORIGIN', origin);
 
       await start();
 
@@ -334,7 +336,7 @@ describe('gateway executable ownership', () => {
       expect(boundary.browserTelemetry).toHaveBeenCalledWith({
         observability: boundary.observability,
         assets: { 'web-site': new Map() },
-        origin: origin ?? 'http://localhost:3456',
+        origin: origin ?? 'http://www.nive.localhost:3456',
       });
       expect(boundary.createGatewayApp).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -459,7 +461,13 @@ describe('gateway executable ownership', () => {
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,
       staticDirectory: expect.stringMatching(/gateway\/src\/static\/$/),
       entryDirectory: expect.stringMatching(/gateway\/src\/entries\/$/),
-      origins: { main: 'http://localhost:3456', vault: 'http://vault.localhost:3456' },
+      origins: {
+        site: 'http://www.nive.localhost:3456',
+        auth: 'http://app.nive.localhost:3456',
+        vault: 'http://vault.nive.localhost:3456',
+        apex: undefined,
+        legacy: undefined,
+      },
 
       visits: expect.objectContaining({ router: expect.any(Function) }),
     });

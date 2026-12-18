@@ -5219,6 +5219,30 @@
         <source> Deny request </source>
         <target>Rechazar solicitud</target>
       </trans-unit>
+      <trans-unit id="authMigrationPasskeys" datatype="html">
+        <source>If you used a passkey before the move to <x id="INTERPOLATION" equiv-text="{{ domain }}"/>, use an email code and create a new passkey.</source>
+        <target>Si usabas una llave de acceso antes de la mudanza a <x id="INTERPOLATION" equiv-text="{{ domain }}"/>, usa un código de correo y crea una nueva llave.</target>
+      </trans-unit>
+      <trans-unit id="authMigrationEmailCode" datatype="html">
+        <source>Use an email code</source>
+        <target>Usa un código de correo</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationMethods" datatype="html">
+        <source>After the move to <x id="INTERPOLATION" equiv-text="{{ migrationDomain() }}"/>, use your PIN, recovery file or a linked device to open your vault.</source>
+        <target>Tras la mudanza a <x id="INTERPOLATION" equiv-text="{{ migrationDomain() }}"/>, abre tu bóveda con tu PIN, tu archivo de recuperación o un dispositivo vinculado.</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationNewPasskey" datatype="html">
+        <source>Create a new passkey</source>
+        <target>Crea una llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationCopy" datatype="html">
+        <source>Copy vault data from this browser</source>
+        <target>Copia tu bóveda de este navegador</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationCopyFailed" datatype="html">
+        <source>We couldn’t copy a vault you can open with a PIN. Use your recovery file or link another device.</source>
+        <target>No pudimos copiar una bóveda que puedas abrir con PIN. Usa tu archivo de recuperación o vincula otro dispositivo.</target>
+      </trans-unit>
     </body>
   </file>
 </xliff>

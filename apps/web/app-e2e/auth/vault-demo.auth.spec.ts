@@ -19,14 +19,17 @@ import {
 
 async function legacyPasskeySignup(page: Page) {
   // Recreate the registration options shipped in 463ab0b on a PRF-capable authenticator.
-  await page.route('**/api/auth/passkeys/registration/options', async (route) => {
-    const response = await route.fetch();
-    const registration: { options: { extensions?: { prf?: unknown } } } = await response.json();
+  await page.route(
+    (url) => url.pathname === '/auth/passkeys/registration/options',
+    async (route) => {
+      const response = await route.fetch();
+      const registration: { options: { extensions?: { prf?: unknown } } } = await response.json();
 
-    delete registration.options.extensions?.prf;
+      delete registration.options.extensions?.prf;
 
-    await route.fulfill({ response, json: registration });
-  });
+      await route.fulfill({ response, json: registration });
+    },
+  );
 
   return passkeySignup(page);
 }
@@ -50,7 +53,7 @@ test(
   async ({ page }) => {
     await page.route('**/api/vault/policy', (route) => route.fulfill({ status: 404 }));
 
-    await page.goto('/app/en/vault');
+    await page.goto('/en/vault');
 
     await expect(page).toHaveURL(/\/auth\/sign-in/);
 
@@ -95,7 +98,7 @@ test(
 
     await signupWithUnavailableBackup(page);
 
-    await page.goto('/app/es/vault');
+    await page.goto('/es/vault');
 
     const heading = page.getByRole('heading', { level: 1, name: /bóveda|vault/i });
 
@@ -120,7 +123,7 @@ test(
     test.slow();
     const email = await signup(page);
 
-    await page.goto('/app/en/vault');
+    await page.goto('/en/vault');
 
     const setup = page.getByRole('button', { name: 'Set up my vault', exact: true });
     const pinOption = page.getByRole('button', { name: 'Use a PIN on this device', exact: true });
@@ -262,7 +265,7 @@ test(
 
     await expect(pin).toBeVisible();
 
-    await page.goto('/app/en/db-example/cloud');
+    await page.goto('/en/db-example/cloud');
 
     await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
 
@@ -284,7 +287,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       await passkeySignup(page);
 
       const registered = await credentialIds();
-      const directory = '/app/en/vault';
+      const directory = '/en/vault';
       const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
       const open = page.getByRole('button', { name: /^Open your vault/ });
       const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
@@ -487,7 +490,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       await expect(page.getByRole('button', { name: 'Use a PIN on this device', exact: true })).toHaveCount(0);
 
       const workspace = new URL(page.url());
-      const returnTo = workspace.pathname.replace('/app/en', '') + workspace.search;
+      const returnTo = workspace.pathname.replace('/en', '') + workspace.search;
       const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
       try {
@@ -495,7 +498,7 @@ test.describe('Vault passkey setup in Chromium', () => {
         const redirect = new URL(response.headers()['location'], workspace);
 
         expect(response.status()).toBe(302);
-        expect(redirect.pathname).toBe('/app/en/auth/sign-in');
+        expect(redirect.pathname).toBe('/en/auth/sign-in');
         expect(redirect.searchParams.get('returnTo')).toBe(returnTo);
       } finally {
         await anonymous.close();
@@ -508,7 +511,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       expect(response.status()).toBe(302);
 
       await expect(page).toHaveURL(
-        (url) => url.pathname === '/app/en/auth/sign-in' && url.searchParams.get('returnTo') === returnTo,
+        (url) => url.pathname === '/en/auth/sign-in' && url.searchParams.get('returnTo') === returnTo,
       );
 
       await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
@@ -550,7 +553,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       expect(passkeys).toEqual({ credentialIds: [ownedId] });
       expect(registered).toHaveLength(2);
 
-      await page.goto('/app/en/vault');
+      await page.goto('/en/vault');
 
       await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -625,7 +628,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
         cdp.on('WebAuthn.credentialAsserted', ({ credential }) => asserted.push(credential.credentialId));
 
-        await page.goto('/app/en/vault');
+        await page.goto('/en/vault');
 
         await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -686,7 +689,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       expect(registered).toHaveLength(1);
 
-      await page.goto('/app/en/vault');
+      await page.goto('/en/vault');
 
       await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 

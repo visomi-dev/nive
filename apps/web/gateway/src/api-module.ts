@@ -30,12 +30,14 @@ export type ApiModule = {
     authMode: 'managed';
     errorMode: 'inherited';
     helmetMode: 'inherited';
+    trustProxy?: string[] | 1;
     backupObjects?: BackupObjects;
   }) => RequestHandler;
   authConfig: (input: {
     origin: string;
     rpId: string;
-    mainOrigin?: string;
+    authOrigin?: string;
+    siteOrigin?: string;
     secret: string;
     googleClientId?: string;
     totpKey?: string;

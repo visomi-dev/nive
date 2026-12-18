@@ -1,3 +1,6 @@
+// Nx loads Playwright configuration through Node's native TypeScript loader.
+import '../../../libs/development/testing/src/loopback-origins.cjs';
+
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -8,7 +11,7 @@ import { defineConfig } from '@playwright/test';
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
 
 const { ports } = resolvePorts();
-const origin = `http://127.0.0.1:${ports.e2eGateway}`;
+const origin = `http://vault.nive.localhost:${ports.e2eGateway}`;
 
 const temporaryRoot = join(workspaceRoot, 'tmp/api-e2e');
 

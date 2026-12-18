@@ -5,7 +5,7 @@ for (const locale of ['en', 'es']) {
     `Signal Forms field state and mobile table survive SSR/hydration in ${locale}`,
     { tag: '@shell' },
     async ({ page, request }, info) => {
-      const path = `/app/${locale}/foundations`;
+      const path = `/${locale}/foundations`;
       const response = await request.get(path);
       const html = await response.text();
 

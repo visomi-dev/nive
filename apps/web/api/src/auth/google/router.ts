@@ -20,7 +20,6 @@ export function createGoogleRouter(
       { contract: googleContracts.startGoogle, handler: controller.startGoogle, beforeValidation: [startAccess] },
       { contract: googleContracts.completeGoogle, handler: controller.completeGoogle },
       { contract: googleContracts.verifyGoogleEmail, handler: controller.verifyGoogleEmail },
-      { contract: googleContracts.exchangeHandoff, handler: controller.exchangeHandoff, beforeValidation: [anonymous] },
       { contract: googleContracts.unlinkGoogle, handler: controller.unlinkGoogle, beforeValidation: [full] },
     ],
     controller,

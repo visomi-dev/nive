@@ -1,6 +1,8 @@
 import type { Observability } from '@visomi-stack/web-backend-shared';
 import type { Request, RequestHandler } from 'express';
 
+import type { WebOrigins } from './web-origins';
+
 export type AuthSnapshot = {
   authenticated: boolean;
   user: { id: string; email: string | null; emailVerified: boolean; role?: 'admin' } | null;
@@ -12,7 +14,8 @@ export type AuthSnapshot = {
 export type ApplicationModule = {
   createApp: (options: {
     observability?: Observability;
-    origins?: { main: string; vault: string };
+    origins?: WebOrigins;
+    surface?: 'auth' | 'vault';
     errorMode: 'inherited';
     helmetMode: 'inherited';
     trustProxy?: string[] | 1;

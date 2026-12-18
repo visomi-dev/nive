@@ -8,40 +8,48 @@ import { authInjector } from '../../../tests/support/injection';
 import { SessionResponses } from '../sessions/response';
 import { authConfig } from '../shared/config';
 import * as identity from '../shared/identity';
+import { SessionHandoff } from '../sessions/handoff';
 
 import { GoogleController } from './controller';
-import { GoogleHandoff } from './handoff';
 import { Google } from './service';
 
 const origin = 'https://vault.nive.example.test';
 const mainOrigin = 'https://nive.example.test';
-const user = { id: 'synthetic-principal', method: 'google' } as identity.Principal;
-const verifier = 'synthetic-verifier';
+const user = {
+  id: 'synthetic-principal',
+  method: 'password',
+  level: 'full',
+  version: 1,
+  authenticatedAt: Date.now(),
+} as identity.Principal;
+const verifier = 'a'.repeat(43);
 const challenge = createHash('sha256').update(verifier).digest('base64url');
 
 function fixture(split: boolean) {
   const config = authConfig({
     origin,
     rpId: 'nive.example.test',
-    mainOrigin: split ? mainOrigin : undefined,
+    authOrigin: split ? mainOrigin : undefined,
     secret: 'synthetic-session-secret-with-32-bytes',
   });
   const query = vi.fn();
   const send = vi.fn();
+  const establish = vi.fn();
   const start = vi.fn();
   const complete = vi.fn().mockResolvedValue({ user });
   const emailComplete = vi.fn().mockResolvedValue(user);
   const injector = authInjector({} as Database, config, [
     { provide: DATABASE_POOL, useValue: { query } },
-    { provide: SessionResponses, useValue: { send } },
+    { provide: SessionResponses, useValue: { send, establish } },
     { provide: Google, useValue: { start, complete, emailComplete } },
   ]);
 
   return {
     controller: injector.get<GoogleController>(GoogleController),
-    handoff: injector.get<GoogleHandoff>(GoogleHandoff),
+    handoff: injector.get<SessionHandoff>(SessionHandoff),
     query,
     send,
+    establish,
     start,
     complete,
   };
@@ -69,30 +77,33 @@ it('stores only the digest and consumes against the source session and target-or
   expect(key).not.toContain(code);
   expect(query.mock.calls[0][0]).toContain("interval '60 seconds'");
   expect(query.mock.calls[0][1][1]).toContain('synthetic-source-session');
-  query.mockResolvedValueOnce({ rows: [{ principal: user }] }).mockResolvedValueOnce({ rows: [] });
+  query
+    .mockResolvedValueOnce({ rows: [{ principal: user, sid: 'synthetic-source-session' }] })
+    .mockResolvedValueOnce({ rows: [] })
+    .mockResolvedValueOnce({ rows: [{ principal: user, sid: 'synthetic-source-session' }] });
 
-  await expect(handoff.consume(code, verifier)).resolves.toEqual(user);
+  await expect(handoff.consume(code, verifier)).resolves.toEqual({ user, sourceSession: 'synthetic-source-session' });
 
   expect(query.mock.calls[1][0]).toContain('DELETE FROM auth_sessions');
   expect(query.mock.calls[1][1]).toEqual([key]);
   expect(read).toHaveBeenCalledWith({}, user);
 
   await expect(handoff.consume(code, verifier)).rejects.toMatchObject({ status: 401 });
+
+  read.mockResolvedValueOnce(false);
+
+  await expect(handoff.consume(code, verifier)).rejects.toMatchObject({ status: 401 });
 });
 
-it('starts Google only on the public origin and issues a handoff after token or email verification', async () => {
-  const { controller, query, complete, start, send } = fixture(true);
+it('accepts Google only on public auth when the hosts are split', async () => {
+  const { controller, complete, start, send } = fixture(true);
   const main = exchange(mainOrigin);
   const vault = exchange(origin);
-  const body = { flowId: 'synthetic-flow', idToken: 'synthetic-token', handoffChallenge: challenge };
+  const body = { flowId: 'synthetic-flow', idToken: 'synthetic-token' };
 
   await controller.startGoogle(main.request, main.response, { body: { intent: 'login' } });
 
   expect(start).toHaveBeenCalledOnce();
-
-  await expect(
-    controller.startGoogle(main.request, main.response, { body: { intent: 'reauth' } }),
-  ).rejects.toMatchObject({ status: 403 });
 
   await expect(
     controller.startGoogle(vault.request, vault.response, { body: { intent: 'login' } }),
@@ -101,10 +112,6 @@ it('starts Google only on the public origin and issues a handoff after token or 
   await expect(controller.completeGoogle(vault.request, vault.response, { body })).rejects.toMatchObject({
     status: 403,
   });
-
-  await expect(
-    controller.completeGoogle(main.request, main.response, { body: { ...body, handoffChallenge: undefined } }),
-  ).rejects.toMatchObject({ status: 403 });
 
   const pending = { flowId: 'synthetic-email-flow', factor: 'email' };
 
@@ -117,42 +124,79 @@ it('starts Google only on the public origin and issues a handoff after token or 
   await controller.completeGoogle(main.request, main.response, { body });
 
   await controller.verifyGoogleEmail(main.request, main.response, {
-    body: { flowId: pending.flowId, code: '123456', handoffChallenge: challenge },
+    body: { flowId: pending.flowId, code: '123456' },
   });
 
-  expect(main.json).toHaveBeenLastCalledWith({ handoffCode: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
-  expect(query).toHaveBeenCalledTimes(2);
-  expect(send).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send).toHaveBeenCalledWith(main.request, main.response, user);
+
+  const standalone = fixture(false);
+
+  await standalone.controller.completeGoogle(vault.request, vault.response, { body });
+
+  expect(standalone.send).toHaveBeenCalledWith(vault.request, vault.response, user);
 });
 
-it('exchanges only on the vault and preserves single-origin authentication for the standalone API', async () => {
+it('issues from public auth and accepts exchange only on the vault', async () => {
   const split = fixture(true);
   const standalone = fixture(false);
   const main = exchange(mainOrigin);
   const vault = exchange(origin);
-  const body = { code: 'synthetic-handoff', verifier };
+  const body = { code: 'b'.repeat(43), verifier };
 
+  main.request.user = user;
+  main.request.body = { challenge };
+
+  await split.handoff.issueRequest(main.request, main.response);
+
+  expect(main.json).toHaveBeenLastCalledWith({ handoffCode: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+
+  main.request.body = body;
+  vault.request.body = body;
+  vault.request.isAuthenticated = (() => true) as Request['isAuthenticated'];
+  vault.request.session = { csrf: 'synthetic-token' } as Request['session'];
   vi.spyOn(identity, 'readPrincipal').mockResolvedValue(user);
-  split.query.mockResolvedValue({ rows: [{ principal: user }] });
+  split.query.mockResolvedValue({ rows: [{ principal: user, sid: 'synthetic-source-session' }] });
 
-  await expect(split.controller.exchangeHandoff(main.request, main.response, { body })).rejects.toMatchObject({
+  await expect(split.handoff.exchangeRequest(main.request, main.response)).rejects.toMatchObject({ status: 403 });
+
+  await expect(standalone.handoff.exchangeRequest(vault.request, vault.response)).rejects.toMatchObject({
     status: 403,
   });
 
-  await expect(standalone.controller.exchangeHandoff(vault.request, vault.response, { body })).rejects.toMatchObject({
-    status: 403,
-  });
+  await split.handoff.exchangeRequest(vault.request, vault.response);
 
-  await split.controller.exchangeHandoff(vault.request, vault.response, { body });
+  expect(split.establish).toHaveBeenCalledWith(vault.request, user, 'synthetic-source-session');
+});
 
-  expect(split.send).toHaveBeenCalledWith(vault.request, vault.response, user);
+it('rejects handoff requests with an invalid origin, identity, or proof', async () => {
+  const split = fixture(true);
+  const standalone = fixture(false);
+  const main = exchange(mainOrigin);
+  const vault = exchange(origin);
 
-  await standalone.controller.completeGoogle(vault.request, vault.response, {
-    body: {
-      flowId: 'synthetic-flow',
-      idToken: 'synthetic-token',
-    },
-  });
+  main.request.user = user;
+  vault.request.user = user;
 
-  expect(standalone.send).toHaveBeenCalledWith(vault.request, vault.response, user);
+  await expect(standalone.handoff.issueRequest(main.request, main.response)).rejects.toMatchObject({ status: 403 });
+
+  await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
+
+  await expect(split.handoff.issueRequest(main.request, main.response)).rejects.toMatchObject({ status: 400 });
+
+  main.request.user = { ...user, level: 'unverified' };
+  main.request.body = { challenge };
+
+  await expect(split.handoff.issueRequest(main.request, main.response)).rejects.toMatchObject({ status: 403 });
+
+  await expect(split.handoff.exchangeRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 400 });
+
+  vault.request.user = { ...user, id: 'other-synthetic-principal' };
+  vault.request.body = { code: 'b'.repeat(43), verifier };
+  vi.spyOn(identity, 'readPrincipal').mockResolvedValue(user);
+  split.query.mockResolvedValueOnce({ rows: [{ principal: user, sid: 'synthetic-source-session' }] });
+
+  await expect(split.handoff.exchangeRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
+
+  expect(split.establish).not.toHaveBeenCalled();
 });

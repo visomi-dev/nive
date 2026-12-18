@@ -137,7 +137,8 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string, orig
   const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
   const config = api.authConfig({
     origin: origins.vault,
-    mainOrigin: origins.main,
+    authOrigin: origins.auth,
+    siteOrigin: origins.site,
     rpId: process.env.AUTH_RP_ID!,
     secret: process.env.SESSION_SECRET!,
     googleClientId: googleClientId?.length ? googleClientId : undefined,
@@ -179,14 +180,14 @@ function configureApplication({
   browserTelemetry = createBrowserTelemetry({
     observability,
     assets: siteAssets ? { 'web-site': siteAssets } : {},
-    origin: origins.main,
+    origin: origins.site,
   });
 
   visits = createVisitAnalytics({
     enabled: true,
     pool: database?.pool,
     site: 'visomi-stack',
-    origin: origins.main,
+    origin: origins.site,
     pages: stackVisitPages,
   });
 

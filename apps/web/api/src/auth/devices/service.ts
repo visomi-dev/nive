@@ -207,7 +207,7 @@ export class Devices {
     this.notifyChange(id);
   }
 
-  async consume(sid: string, id: string, code: string): Promise<Principal> {
+  async consume(sid: string, id: string, code: string, kind?: 'browser' | 'local-agent'): Promise<Principal> {
     const [reserved] = await this.database
       .update(deviceApprovals)
       .set({ attempts: sql`${deviceApprovals.attempts}+1` })
@@ -216,6 +216,7 @@ export class Devices {
           eq(deviceApprovals.id, id),
           eq(deviceApprovals.sessionId, sid),
           eq(deviceApprovals.status, 'approved'),
+          kind ? eq(deviceApprovals.kind, kind) : undefined,
           gt(deviceApprovals.expiresAt, new Date()),
           lt(deviceApprovals.attempts, 5),
         ),
