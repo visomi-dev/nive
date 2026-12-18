@@ -133,6 +133,7 @@
           "API_APP_PATH": "../../../dist/apps/web/api/app.js",
           "SITE_APP_PATH": "../../../dist/apps/web/site/server/entry.mjs",
           "APPLICATION_APP_PATH": "../../../dist/apps/web/app/server/server.mjs",
+          "VAULT_APP_PATH": "../../../dist/apps/web/vault/server/server.mjs",
           "STATIC_ASSETS_PATH": "../../../dist/apps/web/gateway/static",
           "ENTRY_ASSETS_PATH": "../../../dist/apps/web/gateway/entries"
         }
@@ -255,7 +256,7 @@
       }
     }
   },
-  "implicitDependencies": ["web-api", "web-site", "web-app", "web-realtime"],
+  "implicitDependencies": ["web-api", "web-site", "web-app", "web-vault", "web-realtime"],
   "namedInputs": {
     "default": [
       "{projectRoot}/**/*",

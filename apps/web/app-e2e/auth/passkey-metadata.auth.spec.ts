@@ -1,4 +1,4 @@
-import { expect, test, signup } from './support/fixtures';
+import { expect, test, signup, surfacePath } from './support/fixtures';
 
 const createdAt = '2026-01-02T10:30:00.000Z';
 const lastUsedAt = '2026-01-03T11:45:00.000Z';
@@ -101,7 +101,7 @@ for (const [locale, names, never, rename, cancel, label] of [
 
       await page.route('**/api/auth/passkeys', (route) => route.fulfill({ json: { credentials } }));
 
-      await page.goto(`/${locale}/security/passkeys`);
+      await page.goto(surfacePath('app', `/${locale}/security/passkeys`));
 
       const cards = page.locator('app-manage-passkeys section[appUI="card"]');
 

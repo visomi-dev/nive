@@ -1,7 +1,6 @@
 import { Service, inject } from '@angular/core';
-
-import { AuthHttp } from '../shared/http';
-import type { SessionResult } from '../session/models';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import type { SessionResult } from '@nive/web-angular/auth/session/models';
 
 export type TotpSetup = { enrollmentId: string; secret: string; uri: string };
 export type BackupResult = SessionResult & { recoveryCodes: string[] };

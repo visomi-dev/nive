@@ -1,17 +1,17 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-
 import { readMailCode } from '@visomi-stack/dev-testing';
-import type { Page, TestInfo } from '@playwright/test';
 
-import { address, completeAuthRequest, expect, password, register, saveRecoveryKey, test } from './support/fixtures';
-import { openLocalImporter } from './support/import';
-import { createLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
+import { address, completeAuthRequest, expect, password, register, surfacePath, test } from './support/fixtures';
+import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import {
+  button,
+  completeGuidedPinSetup,
+  heading,
+  pin,
+  radio,
+  reloadGuidedVault,
+  startHandoff,
+} from './support/welcome';
 import { enterWelcomeDebtCard } from './support/welcome-debt';
-
-const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const radio = (page: Page, name: string) => page.getByRole('radio', { name, exact: true });
-const pin = '048261';
 
 const locales = [
   {
@@ -90,7 +90,7 @@ for (const copy of locales) {
 
       await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-      await page.goto(`/${copy.locale}/auth/sign-up/password`);
+      await page.goto(surfacePath('auth', `/${copy.locale}/auth/sign-up/password`));
 
       await page.locator('input[type="email"]').fill(email);
 
@@ -326,24 +326,6 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
   await expect(heading(page, 'How do you want to open your vault?')).toHaveCount(0);
 });
 
-async function completeGuidedPinSetup(page: Page): Promise<void> {
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
-
-  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
-
-  await button(page, 'Set up with PIN').click();
-
-  const recoveryFile = await saveRecoveryKey(page);
-
-  await recoveryFile.delete();
-}
-
-async function startHandoff(page: Page): Promise<void> {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
-
-  await register(page);
-}
-
 test(
   'creates one savings goal with the default amount after a Secure reload',
   { tag: '@welcome' },
@@ -509,294 +491,3 @@ test(
     await expect(page.getByText('Payment plan approved.', { exact: true })).toBeVisible();
   },
 );
-
-async function startGuidedImport(page: Page, goal = 'Control spending'): Promise<void> {
-  await startHandoff(page);
-
-  await setLedgerDay(page, '2026-12-14');
-
-  await radio(page, goal).check();
-
-  await button(page, 'Continue').click();
-
-  await radio(page, 'Import a file').check();
-
-  await button(page, 'Continue').click();
-
-  await button(page, 'Continue').click();
-
-  await completeGuidedPinSetup(page);
-
-  await expect(page).toHaveURL('/en/welcome');
-
-  await expect(heading(page, 'Import movements')).toBeFocused();
-}
-
-async function writeImportFixture(info: TestInfo, name: string, contents: string): Promise<string> {
-  const file = info.outputPath(name);
-
-  await mkdir(info.outputDir, { recursive: true });
-
-  await writeFile(file, contents);
-
-  return file;
-}
-
-function welcomeRequestIds(page: Page): Promise<{ saveId: string; importId: string }> {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) => name.startsWith('nive:welcome:'))!;
-    const { saveId, importId } = JSON.parse(localStorage.getItem(key)!);
-
-    return { saveId, importId };
-  });
-}
-
-async function reloadGuidedVault(page: Page): Promise<void> {
-  await page.reload();
-
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
-
-  await button(page, 'Open with PIN').click();
-}
-
-test(
-  'maps, reviews and saves CSV movements in Welcome and prevents replay',
-  { tag: '@welcome' },
-  async ({ page }, info) => {
-    test.slow();
-
-    await startGuidedImport(page);
-
-    const requestIds = await welcomeRequestIds(page);
-
-    expect(requestIds.importId).toMatch(/^[\da-f-]{36}$/);
-    expect(requestIds.importId).not.toBe(requestIds.saveId);
-
-    const importer = page.locator('app-local-import');
-    const review = page.locator('app-import-review');
-    const file = await writeImportFixture(
-      info,
-      'sample.csv',
-      'memo,value,day,type,code,ref\nSynthetic notebook,24.50,2026-12-14,expense,MXN,ONE\nSynthetic pen,2,2026-12-14,expense,MXN,TWO',
-    );
-    const loadCsv = async () => {
-      await importer.getByLabel('Local file', { exact: true }).setInputFiles(file);
-
-      for (const [name, value] of Object.entries({
-        Note: '0',
-        Amount: '1',
-        Date: '2',
-        'Movement type': '3',
-        Currency: '4',
-        Reference: '5',
-      })) {
-        await importer.getByRole('combobox', { name, exact: true }).selectOption(value);
-      }
-
-      await button(page, 'Review assigned rows').click();
-    };
-    const approve = button(page, 'Approve and save import');
-    const writes: string[] = [];
-
-    page.on('request', (request) => {
-      if (request.url().endsWith('/sync/push')) {
-        writes.push(request.method());
-      }
-    });
-
-    await loadCsv();
-
-    await expect(approve).toBeDisabled();
-
-    await expect(review.getByRole('option', { name: 'Main account (MXN)', exact: true })).toHaveCount(1);
-
-    await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: 'Main account (MXN)' });
-
-    const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
-
-    for (const category of categories) {
-      await category.fill('Monthly spending');
-    }
-
-    await button(page, 'Review exact values').click();
-
-    await expect(review.getByText(/24\.50.*Synthetic notebook/)).toBeVisible();
-
-    await expect(review.getByText(/2\.00.*Synthetic pen/)).toBeVisible();
-
-    expect(writes).toHaveLength(0);
-
-    await approve.click();
-
-    await expect(heading(page, 'Your budget is ready')).toBeFocused();
-
-    await expect(page.getByText('2 movements imported', { exact: true })).toBeVisible();
-
-    await reloadGuidedVault(page);
-
-    await expect(heading(page, 'Your budget is ready')).toBeFocused();
-
-    await expect(page.getByText('2 movements imported', { exact: true })).toHaveCount(1);
-
-    await expect(importer).toHaveCount(0);
-
-    const restoredIds = await welcomeRequestIds(page);
-
-    expect(restoredIds).toEqual(requestIds);
-
-    await button(page, 'Go to Home').click();
-
-    await expect(page.getByRole('progressbar', { name: '$26.50 of $12,000.00 MXN spent this month' })).toBeVisible();
-
-    await page.getByRole('link', { name: 'Edit budget', exact: true }).click();
-
-    const movements = page.getByRole('list', { name: 'Movement list' });
-
-    await expect(movements.getByRole('listitem')).toHaveCount(2);
-
-    await expect(movements.getByText('Synthetic notebook', { exact: true })).toBeVisible();
-
-    await expect(movements.getByText('Synthetic pen', { exact: true })).toBeVisible();
-
-    await openLocalImporter(importer);
-
-    await loadCsv();
-
-    await expect(review.getByText('Already imported', { exact: true })).toHaveCount(2);
-
-    await expect(approve).toBeDisabled();
-
-    await expect(movements.getByRole('listitem')).toHaveCount(2);
-
-    await expect(
-      page.locator('app-personal-budgets li').filter({ has: heading(page, 'Monthly spending') }),
-    ).toHaveCount(1);
-
-    await expect(
-      page.locator('app-personal-accounts li').filter({ has: page.getByText('Main account', { exact: true }) }),
-    ).toHaveCount(1);
-  },
-);
-
-test(
-  'requires CFDI settlement confirmation before importing into a savings account',
-  { tag: '@welcome' },
-  async ({ page }, info) => {
-    test.slow();
-
-    await startGuidedImport(page, 'Save money');
-
-    const requestIds = await welcomeRequestIds(page);
-    const abandoned = await writeImportFixture(
-      info,
-      'abandoned.csv',
-      'date,kind,amount,currency,note\n2026-12-14,income,50,MXN,Unapproved synthetic row',
-    );
-
-    await page.getByLabel('Local file', { exact: true }).setInputFiles(abandoned);
-
-    await button(page, 'Review assigned rows').click();
-
-    await expect(heading(page, 'Review import and budget')).toBeVisible();
-
-    await reloadGuidedVault(page);
-
-    await expect(heading(page, 'Import movements')).toBeFocused();
-
-    const restoredIds = await welcomeRequestIds(page);
-
-    expect(restoredIds).toEqual(requestIds);
-
-    const file = await writeImportFixture(
-      info,
-      'invoice.xml',
-      `<c:Comprobante xmlns:c="http://www.sat.gob.mx/cfd/4" Version="4.0" Total="250.00" Moneda="MXN" Fecha="2026-12-14T12:00:00">
-      <c:Conceptos><c:Concepto Descripcion="Synthetic settled invoice"/></c:Conceptos>
-      <c:Complemento><t:TimbreFiscalDigital xmlns:t="http://www.sat.gob.mx/TimbreFiscalDigital" UUID="bf56ccf0-e809-4df2-b237-6817ac1aee02"/></c:Complemento>
-    </c:Comprobante>`,
-    );
-
-    await page.getByLabel('Local file', { exact: true }).setInputFiles(file);
-
-    const review = page.locator('app-import-review');
-    const approve = button(page, 'Approve and save import');
-
-    await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: 'Savings (MXN)' });
-
-    await review.getByRole('combobox', { name: 'Movement type', exact: true }).selectOption('income');
-
-    await review.getByRole('checkbox', { name: 'I checked the source values for this row.' }).check();
-
-    const settlement = radio(page, 'Confirm payment and add transaction');
-
-    await expect(settlement).not.toBeChecked();
-
-    await expect(approve).toBeDisabled();
-
-    await settlement.check();
-
-    await button(page, 'Review exact values').click();
-
-    await expect(review.getByText(/Confirm payment and add transaction.*Synthetic settled invoice/)).toBeVisible();
-
-    await approve.click();
-
-    await expect(heading(page, 'Your savings goal is ready')).toBeFocused();
-
-    await expect(page.getByText('1 movement imported', { exact: true })).toBeVisible();
-
-    await button(page, 'Go to Home').click();
-
-    await expect(page.getByRole('progressbar', { name: '$0.00 of $6,000.00 MXN saved' })).toBeVisible();
-
-    await expect(heading(page, 'My savings goal')).toHaveCount(1);
-
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
-
-    const movements = page.getByRole('list', { name: 'Movement list' });
-
-    await expect(movements.getByRole('listitem').filter({ hasText: 'Synthetic settled invoice' })).toHaveCount(1);
-
-    await expect(movements.getByRole('listitem')).toHaveCount(1);
-  },
-);
-
-test('asks for the file again on reload and can skip the import', { tag: '@welcome' }, async ({ page }, info) => {
-  test.slow();
-
-  await startGuidedImport(page);
-
-  const input = page.getByLabel('Local file', { exact: true });
-
-  const file = await writeImportFixture(
-    info,
-    'sample.csv',
-    'date,kind,amount,currency,note\n2026-12-14,expense,50,MXN,Synthetic unapproved expense',
-  );
-
-  await input.setInputFiles(file);
-
-  await button(page, 'Review assigned rows').click();
-
-  await expect(heading(page, 'Review import and budget')).toBeVisible();
-
-  await reloadGuidedVault(page);
-
-  await expect(heading(page, 'Import movements')).toBeFocused();
-
-  await expect(input).toBeVisible();
-
-  await expect(input).toHaveValue('');
-
-  await expect(heading(page, 'Review import and budget')).toHaveCount(0);
-
-  await button(page, 'Skip import for now').click();
-
-  await expect(heading(page, 'Your budget is ready')).toBeFocused();
-
-  await expect(page.getByText(/movements? imported/)).toHaveCount(0);
-
-  await button(page, 'Go to Home').click();
-
-  await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
-});

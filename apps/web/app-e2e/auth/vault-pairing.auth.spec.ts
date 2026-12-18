@@ -14,6 +14,7 @@ import {
   virtualPasskey,
   saveRecoveryKey,
   observeBrowserActivities,
+  surfacePath,
 } from './support/fixtures';
 
 const reviewNotice = (page: Page, url: URL) =>
@@ -209,7 +210,7 @@ test(
 
     const email = await signup(page);
 
-    await page.goto('/en/security/passkeys');
+    await page.goto(surfacePath('app', '/en/security/passkeys'));
 
     await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 
@@ -457,7 +458,7 @@ for (const firstOutputOnly of [false, true]) {
 
       const email = await signup(page);
 
-      await page.goto('/en/security/passkeys');
+      await page.goto(surfacePath('app', '/en/security/passkeys'));
 
       await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 
@@ -505,7 +506,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-        await peer.goto('/en/security/passkeys');
+        await peer.goto(surfacePath('app', '/en/security/passkeys'));
 
         await peer.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 

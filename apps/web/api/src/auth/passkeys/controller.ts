@@ -116,9 +116,71 @@ export class PasskeysController {
     response.status(204).end();
   }
 
-  private origin(request: Request): string {
-    const auth = this.config.authOrigin;
+  async vaultRegistrationOptions(request: Request, response: Response) {
+    const result = await this.passkeys.registrationOptions(
+      request.sessionID,
+      requirePrincipal(request),
+      undefined,
+      'vault-unlock',
+    );
 
-    return auth && request.get('origin') === auth ? auth : this.config.origin;
+    response.json(result);
+  }
+
+  async registerVaultPasskey(request: Request, response: Response, input: RegisterPasskeyInput) {
+    await this.passkeys.register(request.sessionID, input.body.challengeId, input.body.response, input.body.label, {
+      user: requirePrincipal(request),
+      origin: this.config.origin,
+      purpose: 'vault-unlock',
+    });
+
+    response.status(201).end();
+  }
+
+  async vaultAuthenticationOptions(request: Request, response: Response) {
+    const result = await this.passkeys.vaultAuthenticationOptions(request.sessionID, requirePrincipal(request));
+
+    response.json(result);
+  }
+
+  async verifyVaultPasskey(request: Request, response: Response, input: AuthenticatePasskeyInput) {
+    await this.passkeys.verifyVaultAuthentication(
+      request.sessionID,
+      requirePrincipal(request),
+      input.body.challengeId,
+      input.body.response,
+    );
+
+    response.status(204).end();
+  }
+
+  async listVaultPasskeys(request: Request, response: Response) {
+    const credentials = await this.passkeys.list(requirePrincipal(request), 'vault-unlock');
+
+    response.json({ credentials });
+  }
+
+  async renameVaultPasskey(request: Request, response: Response, input: RenamePasskeyInput) {
+    await this.passkeys.rename(
+      request.sessionID,
+      requirePrincipal(request),
+      input.params.id,
+      input.body.label,
+      'vault-unlock',
+    );
+
+    response.status(204).end();
+  }
+
+  async revokeVaultPasskey(request: Request, response: Response, input: RevokePasskeyInput) {
+    await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id, 'vault-unlock');
+
+    response.status(204).end();
+  }
+
+  private origin(request: Request): string {
+    const origin = request.get('origin');
+
+    return [this.config.authOrigin, this.config.appOrigin].find((allowed) => allowed === origin) ?? this.config.origin;
   }
 }

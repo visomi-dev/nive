@@ -1,17 +1,17 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, pattern, disabled, submit } from '@angular/forms/signals';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text, LinkButton, Alert, Field, Input, PinInput, Select } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { ResendCode } from '@nive/web-angular/auth/shared/resend/resend';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { codeLength, codeMessage, requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
+import type { Factor } from '@nive/web-angular/auth/session/models';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, LinkButton, Alert, Field, Input, PinInput, Select } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { Journey } from '../../shared/journey';
-import { ResendCode } from '../../shared/resend/resend';
-import { AuthNavigation } from '../../shared/navigation';
-import { codeLength, codeMessage, requiredMessage, focusInvalid } from '../../shared/form-errors';
-import type { Factor } from '../../session/models';
 import { Recovery } from '../recovery';
 
 @Component({

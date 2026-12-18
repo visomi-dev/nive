@@ -4,7 +4,7 @@ import {
   syntheticTraceMarker,
 } from '@visomi-stack/dev-testing';
 
-import { expect, setAccountRole, signup, test } from './support/fixtures';
+import { expect, setAccountRole, signup, test, surfacePath } from './support/fixtures';
 
 const api = '/api/admin/observability';
 const pagePath = '/en/admin/observability';
@@ -24,7 +24,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await setAccountRole(email, 'admin');
 
-  await page.reload();
+  await page.goto(surfacePath('app', '/en/account'));
+
+  await expect(page.locator('app-account')).toBeVisible();
 
   let releaseSnapshot!: () => void;
   const snapshotGate = new Promise<void>((resolve) => {
@@ -46,16 +48,16 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   const readLayout = async () => {
     await page.evaluate(() => document.fonts.ready);
 
-    await page.locator('#workspace-main').evaluate((main) => main.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.getByRole('main').evaluate((main) => main.scrollTo({ top: 0, behavior: 'instant' }));
 
     return Promise.all([heading.boundingBox(), example.boundingBox()]);
   };
   let loadingLayout: Awaited<ReturnType<typeof heading.boundingBox>>[];
 
   try {
-    await page.getByRole('link', { name: 'Observability', exact: true }).click();
+    await page.goto(surfacePath('app', pagePath));
 
-    await expect(page).toHaveURL(pagePath);
+    await expect(page).toHaveURL(surfacePath('app', pagePath));
 
     await expect(heading).toBeVisible();
 
@@ -80,6 +82,8 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
   const operation = page.getByRole('row', { name: /observability\.example/ });
 
   await expect(operation.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  await expect(operation).toHaveCSS('display', 'table-row');
 
   const loadedLayout = await readLayout();
 
@@ -244,9 +248,13 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.setViewportSize({ width: 390, height: 844 });
 
+  await expect(operation).toHaveCSS('display', 'grid');
+
+  await expect(operation.locator('[data-slot="label"]').first()).toBeVisible();
+
   await page.emulateMedia({ colorScheme: 'dark' });
 
-  const rendered = await page.goto('/es/admin/observability');
+  const rendered = await page.goto(surfacePath('app', '/es/admin/observability'));
 
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');
 
@@ -276,11 +284,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(attempts).toEqual([]);
 
-  await page.getByRole('button', { name: 'Menú', exact: true }).click();
+  const navigation = page.getByRole('navigation', { name: 'Navegación principal', exact: true });
 
-  await expect(
-    page.locator('#mobile-navigation').getByRole('link', { name: 'Observabilidad', exact: true }),
-  ).toBeVisible();
+  await expect(navigation.getByRole('link', { name: 'Observabilidad', exact: true })).toBeVisible();
 });
 
 test('hides the route from regular users and denies access after revocation', area, async ({ page }) => {
@@ -288,11 +294,15 @@ test('hides the route from regular users and denies access after revocation', ar
 
   await expect(page.getByRole('link', { name: 'Observability', exact: true })).toHaveCount(0);
 
-  const denied = await page.request.get(api);
+  await page.goto(surfacePath('app', '/en/account'));
+
+  await expect(page.locator('app-account')).toBeVisible();
+
+  const denied = await page.request.get(surfacePath('app', api));
 
   expect(denied.status()).toBe(403);
   expect(denied.headers()['cache-control']).toBe('private, no-store');
-  const rendered = await page.goto(pagePath);
+  const rendered = await page.goto(surfacePath('app', pagePath));
 
   expect(rendered?.status()).toBe(404);
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');

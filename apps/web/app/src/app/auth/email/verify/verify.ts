@@ -1,18 +1,17 @@
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
-
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text } from '../../../ui';
-import { Session } from '../../session/session';
-import { Logout } from '../../session/logout';
-import { AuthHttp } from '../../shared/http';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { Action } from '../../shared/action';
-import { Journey } from '../../shared/journey';
-import { AuthNavigation } from '../../shared/navigation';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { EmailEntry } from '../../shared/email-entry/email-entry';
-import { ResendCode } from '../../shared/resend/resend';
-import { Email } from '../email';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text } from '@nive/web-angular/ui';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Logout } from '@nive/web-angular/auth/session/logout';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { EmailEntry } from '@nive/web-angular/auth/shared/email-entry/email-entry';
+import { ResendCode } from '@nive/web-angular/auth/shared/resend/resend';
+import { Email } from '@nive/web-angular/auth/email/email';
 
 @Component({
   selector: 'app-email-verify',

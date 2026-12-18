@@ -131,11 +131,11 @@ test('Astro: keeps comment-only expressions attached to nearby elements', () => 
 });
 
 test('editor and CLI configurations classify toSignal as state before computed properties', async () => {
-  const filename = resolve(root, 'apps/web/app/src/app/shared/navigation.ts');
+  const filename = resolve(root, 'libs/web/frontend/angular/src/shared/navigation.ts');
   const source = await readFile(filename, 'utf8');
   const sortingRule = 'perfectionist/sort-classes';
 
-  for (const cwd of [root, resolve(root, 'apps/web/app')]) {
+  for (const cwd of [root, resolve(root, 'libs/web/frontend/angular')]) {
     const eslint = new ESLint({ cwd });
     const config = await eslint.calculateConfigForFile(filename);
     const isolated = [

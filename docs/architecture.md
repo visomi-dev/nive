@@ -231,7 +231,12 @@ points; their names and layout can be decided when needed.
 ## Public and vault origins
 
 One gateway executable serves Astro at `SITE_ORIGIN`, public Angular sign-in
-at `AUTH_ORIGIN`, and authenticated Angular, API and realtime at `VAULT_ORIGIN`.
+at `AUTH_ORIGIN`, account and security at `APP_ORIGIN`, and the vault Angular app, vault API and realtime at `VAULT_ORIGIN`. The three authenticated hosts share a revocable server session through individually signed host-only cookies.
+Auth uses `__Host-visomi.auth`, app uses `__Host-visomi.app`, and vault uses
+`__Host-visomi.sid` on HTTPS. The one-use handoff expires after 60 seconds
+and binds a cookie to its destination origin and browser proof. Signing out or
+revoking the server session invalidates all three cookies.
+
 The gateway matches the exact configured host and keeps session cookies and
 API traffic on their owning origins.
 

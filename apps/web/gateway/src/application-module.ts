@@ -15,11 +15,12 @@ export type ApplicationModule = {
   createApp: (options: {
     observability?: Observability;
     origins?: WebOrigins;
-    surface?: 'auth' | 'vault';
+    surface?: 'auth' | 'app' | 'vault';
     errorMode: 'inherited';
     helmetMode: 'inherited';
     trustProxy?: string[] | 1;
     authContext?: (request: Request) => { available: boolean; session: AuthSnapshot | null };
+    requiresSession?: (path: string) => boolean;
   }) => RequestHandler;
   clientDirectory: string;
 };

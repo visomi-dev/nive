@@ -9,6 +9,7 @@ import {
   logout,
   requestRecoveryCode,
   submitEmailEntry,
+  surfacePath,
 } from './support/fixtures';
 
 const isApprovalStatusResponse = (response: Response) =>
@@ -34,7 +35,8 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Set up a new way to sign in', exact: true })).toBeVisible();
 
-    const restricted = await context.request.get('/api/auth/session');
+    const session = surfacePath('auth', '/auth/session');
+    const restricted = await context.request.get(session);
     const result8 = await restricted.json();
 
     expect(result8.access).toBe('recovery');
@@ -44,7 +46,7 @@ test(
     await page.getByLabel('New password', { exact: true }).fill('Recovered synthetic password 42!');
 
     const firstPreparation = page.waitForResponse(
-      (response) => response.url().endsWith('/api/auth/recovery/password') && response.request().method() === 'POST',
+      (response) => response.url().endsWith('/auth/recovery/password') && response.request().method() === 'POST',
     );
 
     await page.getByRole('button', { name: 'Save password', exact: true }).click();
@@ -65,7 +67,7 @@ test(
 
     await expect(page.getByLabel('New password', { exact: true })).toHaveValue('');
 
-    const resumed = await context.request.get('/api/auth/session');
+    const resumed = await context.request.get(session);
     const resumedSession = await resumed.json();
 
     expect(resumedSession.access).toBe('recovery');
@@ -73,7 +75,7 @@ test(
     await page.getByLabel('New password', { exact: true }).fill('Recovered synthetic password 42!');
 
     const nextPreparation = page.waitForResponse(
-      (response) => response.url().endsWith('/api/auth/recovery/password') && response.request().method() === 'POST',
+      (response) => response.url().endsWith('/auth/recovery/password') && response.request().method() === 'POST',
     );
 
     await page.getByRole('button', { name: 'Save password', exact: true }).click();
@@ -90,7 +92,7 @@ test(
 
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
   },
 );
 
@@ -128,7 +130,7 @@ test(
     await page.route('**/auth/device-approval/cancel', (route) => route.fulfill({ status: 204 }));
 
     try {
-      await page.goto('/en/auth/device-approval');
+      await page.goto(surfacePath('auth', '/en/auth/device-approval'));
 
       await submitEmailEntry(page, 'demo@example.test');
 
@@ -178,7 +180,7 @@ test(
     const requester = await requesterContext.newPage();
 
     try {
-      await requester.goto('/en/auth/device-approval');
+      await requester.goto(surfacePath('auth', '/en/auth/device-approval'));
 
       await requester.bringToFront();
 
@@ -198,7 +200,7 @@ test(
       const link = await review.getAttribute('href');
       const code = await requester.locator('p.font-mono').innerText();
 
-      expect(new URL(link!).hostname).toBe('vault.nive.localhost');
+      expect(new URL(link!).hostname).toBe('app.nive.localhost');
       expect(link).not.toContain(code);
 
       await page.goto(link!);
@@ -219,10 +221,14 @@ test(
 
       await expect(requester.getByRole('heading', { name: 'Set up a new way to sign in', exact: true })).toBeVisible();
 
-      const state = await requesterContext.request.get('/api/auth/session');
+      const state = await requesterContext.request.get(surfacePath('auth', '/auth/session'));
       const result9 = await state.json();
 
       expect(result9.access).toBe('enrollment');
+      const vault = await requesterContext.request.get(surfacePath('vault', '/api/auth/session'));
+      const vaultSession = await vault.json();
+
+      expect(vaultSession.access).toBe('anonymous');
     } finally {
       await requesterContext.close();
     }
@@ -238,7 +244,7 @@ test('cancels and denies device requests without granting access', { tag: '@devi
   const requester = await context.newPage();
 
   try {
-    await requester.goto('/en/auth/device-approval');
+    await requester.goto(surfacePath('auth', '/en/auth/device-approval'));
 
     await submitEmailEntry(requester, email);
 
@@ -269,7 +275,7 @@ test('cancels and denies device requests without granting access', { tag: '@devi
 
     await expect(requester.getByText('This request was declined.', { exact: true })).toBeVisible({ timeout: 10000 });
 
-    const state = await context.request.get('/api/auth/session');
+    const state = await context.request.get(surfacePath('auth', '/auth/session'));
     const snapshot = await state.json();
 
     expect(snapshot.access).toBe('anonymous');

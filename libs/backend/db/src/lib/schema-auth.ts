@@ -53,6 +53,7 @@ export const credentials = pgTable(
     backupEligible: boolean('backup_eligible').notNull(),
     backupState: boolean('backup_state').notNull(),
     rpId: text('rp_id').notNull(),
+    purpose: text('purpose').$type<'sign-in' | 'vault-unlock'>().notNull().default('sign-in'),
     label: varchar('label', { length: 64 }).notNull().default('Passkey'),
     labelIsCustom: boolean('label_is_custom'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -63,6 +64,7 @@ export const credentials = pgTable(
   },
   (t) => [
     index('auth_credentials_owner_idx').on(t.userId, t.revokedAt),
+    check('auth_credentials_purpose_check', sql`${t.purpose} IN ('sign-in', 'vault-unlock')`),
     check('auth_credentials_counter_check', sql`${t.counter} >= 0 AND ${t.counter} <= 9007199254740991`),
     check('auth_credentials_backup_check', sql`NOT ${t.backupState} OR ${t.backupEligible}`),
     check(
@@ -106,7 +108,9 @@ export const challenges = pgTable(
       .notNull()
       .unique()
       .references(() => sessions.sid, { onDelete: 'cascade' }),
-    purpose: text('purpose').$type<'signup' | 'enrollment' | 'authentication'>().notNull(),
+    purpose: text('purpose')
+      .$type<'signup' | 'enrollment' | 'authentication' | 'vault-enrollment' | 'vault-authentication'>()
+      .notNull(),
     subjectId: uuid('subject_id'),
     email: text('email'),
     challengeHash: text('challenge_hash').notNull(),
@@ -115,7 +119,10 @@ export const challenges = pgTable(
   },
   (t) => [
     index('auth_challenges_expiry_idx').on(t.expiresAt),
-    check('auth_challenges_purpose_check', sql`${t.purpose} IN ('signup', 'enrollment', 'authentication')`),
+    check(
+      'auth_challenges_purpose_check',
+      sql`${t.purpose} IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication')`,
+    ),
     check('auth_challenges_subject_check', sql`(${t.purpose} = 'authentication') = (${t.subjectId} IS NULL)`),
     check('auth_challenges_hash_check', sql`${t.challengeHash} ~ '^[a-f0-9]{64}$'`),
     check('auth_challenges_expiration_check', sql`${t.expiresAt} > ${t.createdAt}`),

@@ -33,7 +33,10 @@ export class DevicesController {
 
     const pending = await this.devices.request(request.sessionID, input.body.email, kind);
 
-    response.status(201).json(pending);
+    response.status(201).json({
+      ...pending,
+      ...(this.config.appOrigin && { reviewOrigin: this.config.appOrigin }),
+    });
   }
 
   async getApprovalStatus(request: Request, response: Response, input: GetApprovalStatusInput) {

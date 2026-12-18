@@ -94,9 +94,9 @@ describe('passkey capability authorization', () => {
       rpID: config.rpId,
       attestationType: 'none',
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-      extensions: { prf: {} },
       excludeCredentials: [],
     });
+    expect(options.extensions).toBeUndefined();
     expect(stored).toMatchObject({
       id: result.challengeId,
       sessionId: 'synthetic-session',
@@ -207,6 +207,7 @@ it('rejects an enrollment grant revoked after assertion verification starts', as
     userId: user.id,
     credentialId: 'synthetic-key',
     rpId: trusted.rpId,
+    purpose: 'sign-in',
     publicKey: 'synthetic',
     counter: 0,
     backupEligible: false,

@@ -11,7 +11,7 @@ for (const locale of ['en', 'es']) {
       async ({ page, baseURL }) => {
         const auth = new URL(baseURL!);
 
-        auth.hostname = 'app.nive.localhost';
+        auth.hostname = 'auth.nive.localhost';
 
         await page.setViewportSize({ width, height: 900 });
 

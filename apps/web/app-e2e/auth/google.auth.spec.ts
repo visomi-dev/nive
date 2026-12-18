@@ -1,4 +1,4 @@
-import { expect, test } from './support/fixtures';
+import { expect, test, surfacePath } from './support/fixtures';
 
 test(
   'signs in on the public host and exchanges the proof once on the vault host',
@@ -7,7 +7,7 @@ test(
     const vault = new URL(baseURL!);
     const main = new URL(vault);
 
-    main.hostname = 'app.nive.localhost';
+    main.hostname = 'auth.nive.localhost';
     const providerOrigins: string[] = [];
 
     await page.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) => {
@@ -30,9 +30,9 @@ test(
       });
     });
 
-    await page.goto('/en/auth/sign-in');
+    await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=/home'));
 
-    await expect(page).toHaveURL(new URL('/en/auth/sign-in', main).href);
+    await expect(page).toHaveURL(new URL('/en/auth/sign-in?returnTo=/home', main).href);
 
     await expect(page.getByRole('button', { name: 'Synthetic Google account' })).toBeVisible();
 

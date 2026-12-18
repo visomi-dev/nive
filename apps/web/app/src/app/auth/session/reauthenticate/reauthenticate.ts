@@ -1,25 +1,24 @@
 import { Component, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Disclosure } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { ResendCode } from '@nive/web-angular/auth/shared/resend/resend';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
+import { Methods, type MethodsView } from '@nive/web-angular/auth/session/methods';
+import { Session } from '@nive/web-angular/auth/session/session';
+import type { FactorPending, Pending, SessionView } from '@nive/web-angular/auth/session/models';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Disclosure } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { ResendCode } from '../../shared/resend/resend';
-import { Journey } from '../../shared/journey';
-import { requiredMessage, focusInvalid } from '../../shared/form-errors';
-import { Passkeys } from '../../passkeys/passkeys';
-import { Passwords } from '../../password/passwords';
-import { GoogleButton } from '../../google/google-button/google-button';
-import { GoogleProgress } from '../../google/google-progress/google-progress';
 import { Google } from '../../google/google';
-import { Methods, type MethodsView } from '../methods';
-import { Session } from '../session';
-import type { FactorPending, Pending, SessionView } from '../models';
+import { GoogleProgress } from '../../google/google-progress/google-progress';
+import { GoogleButton } from '../../google/google-button/google-button';
+import { Passwords } from '../../password/passwords';
+import { Passkeys } from '../../passkeys/passkeys';
 
 type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { method: 'google'; factor: 'email' });
 
@@ -36,7 +35,6 @@ type Reauthentication = (FactorPending & { method: 'password' }) | (Pending & { 
     Input,
     Disclosure,
     FormField,
-    RouterLink,
     AuthFeedback,
     CodeEntry,
     ResendCode,
@@ -165,6 +163,8 @@ export class Reauthenticate {
       this.journey.start('google', result);
     }
   }
+
+  protected readonly recoveryTarget = () => this.navigation.returnPath()?.startsWith('/vault/pairing') === true;
 
   protected togglePasswordVisibility(): void {
     this.visible.update((value) => !value);

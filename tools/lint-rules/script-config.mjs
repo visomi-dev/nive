@@ -14,6 +14,7 @@ const standaloneTypeScript = [
   'apps/cli/runtime/rolldown.config.ts',
   'apps/web/api/rolldown.config.ts',
   'apps/web/app/standalone.config.ts',
+  'apps/web/vault/standalone.config.ts',
   'apps/web/gateway/rolldown.config.ts',
   'apps/web/realtime/rolldown.config.ts',
   'libs/backend/db/drizzle.config.ts',

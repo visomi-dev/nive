@@ -1,32 +1,12 @@
-import { IncomingMessage, ServerResponse, type IncomingHttpHeaders } from 'node:http';
-import { Socket } from 'node:net';
-
-import { HttpError, httpErrorHandler } from '@visomi-stack/web-backend-shared';
+import { HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
-import express from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { storage } from '../../tests/support/auth-state';
-import { authInjector } from '../../tests/support/injection';
+import { challengeId, credentialId, response, routerFixture, user } from '../../tests/support/auth-router';
 
-import type * as AuthSecurity from './shared/security';
-import { DevicesController } from './devices/controller';
-import { EmailController } from './email/controller';
-import { EmailIdentity } from './email/service';
-import { GoogleController } from './google/controller';
-import { MethodsController } from './methods/controller';
-import { PasskeysController } from './passkeys/controller';
-import { Passkeys } from './passkeys/service';
-import { PasswordController } from './password/controller';
-import { RecoveryController } from './recovery/controller';
-import { authErrorHandler, createAuthRouter } from './router';
-import type { AuthRuntime } from './runtime';
-import { SessionsController } from './sessions/controller';
-import { Authorization } from './shared/authorization';
 import { authConfig } from './shared/config';
-import { SecurityNotifications } from './shared/notifications';
 import { rateLimit } from './shared/security';
-import { TotpController } from './totp/controller';
+import type * as AuthSecurity from './shared/security';
 
 vi.mock('./shared/security', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthSecurity>();
@@ -39,154 +19,79 @@ vi.mock('./shared/security', async (importOriginal) => {
 
 beforeEach(() => vi.clearAllMocks());
 
-const challengeId = '11111111-1111-4111-8111-111111111111';
-const credentialId = '22222222-2222-4222-8222-222222222222';
-const user = {
-  id: '33333333-3333-4333-8333-333333333333',
-  credentialId,
-  method: 'passkey' as const,
-  methodId: credentialId,
-  version: 1,
-  level: 'full' as const,
-  email: 'synthetic@example.test',
-  emailVerified: true,
-  authenticatedAt: 123456,
-};
-const response = {
-  id: 'synthetic_public_key',
-  rawId: 'synthetic_public_key',
-  type: 'public-key',
-  clientExtensionResults: {},
-  response: {
-    clientDataJSON: 'synthetic',
-    attestationObject: 'synthetic',
-    authenticatorData: 'synthetic',
-    signature: 'synthetic',
-  },
-};
+describe('authentication router decisions and delegation', () => {
+  it('keeps vault passkey ceremonies and management scoped to the vault purpose', async () => {
+    const origin = 'https://vault.example.test';
+    const { dispatch, passkeys } = routerFixture(
+      authConfig({ origin, rpId: 'example.test', secret: 'synthetic-session-secret-with-32-bytes' }),
+    );
+    const endpoint = '/vault/unlock-passkeys';
+    const owner = { user, origin };
+    const assertion = {
+      ...response,
+      response: { clientDataJSON: 'synthetic', authenticatorData: 'synthetic', signature: 'synthetic' },
+    };
 
-function routerFixture(
-  config = authConfig({
-    origin: 'http://localhost',
-    rpId: 'localhost',
-    secret: 'synthetic-session-secret-with-32-bytes',
-  }),
-) {
-  const passkeys = {
-    registrationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
-    authenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
-    register: vi.fn().mockResolvedValue(user),
-    authenticate: vi.fn().mockResolvedValue(user),
-    list: vi.fn().mockResolvedValue([{ id: credentialId, label: 'Synthetic' }]),
-    vaultCredentialIds: vi.fn().mockResolvedValue([response.id]),
-    rename: vi.fn().mockResolvedValue(undefined),
-    revoke: vi.fn().mockResolvedValue(undefined),
-  };
-  const save = vi.fn((callback: (error?: Error) => void) => callback());
-  const destroy = vi.fn((callback: (error?: Error) => void) => callback());
-  const logIn = vi.fn((_user: Express.User, callback: (error?: Error) => void) => callback());
-  const requireInitialized = vi.fn((_request: Request, _response: Response, next: (error?: Error) => void) => next());
-  const database = storage().db;
-  const requestLimits = {};
-  const notifications = { notify: vi.fn().mockResolvedValue(true) };
-  const email = {
-    emailStart: vi.fn().mockResolvedValue({ flowId: challengeId }),
-  };
-  const handoff = {
-    issueRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
-    exchangeRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
-  };
-  const injector = authInjector(database, config, [
-    { provide: Passkeys, useValue: passkeys },
-    { provide: EmailIdentity, useValue: email },
-    { provide: SecurityNotifications, useValue: notifications },
-  ]);
-  const authorization = injector.get<Authorization>(Authorization);
-  const auth = {
-    authenticated: authorization.authenticated.bind(authorization),
-    controllers: {
-      devices: injector.get<DevicesController>(DevicesController),
-      email: injector.get<EmailController>(EmailController),
-      google: injector.get<GoogleController>(GoogleController),
-      methods: injector.get<MethodsController>(MethodsController),
-      passkeys: injector.get<PasskeysController>(PasskeysController),
-      password: injector.get<PasswordController>(PasswordController),
-      recovery: injector.get<RecoveryController>(RecoveryController),
-      sessions: injector.get<SessionsController>(SessionsController),
-      totp: injector.get<TotpController>(TotpController),
-    },
-    config,
-    passkeys,
-    requireInitialized,
-    database,
-    email,
-    handoff,
-    notifications,
-    requestLimits,
-  } as unknown as AuthRuntime;
-  const app = express();
+    await expect(dispatch('GET', endpoint)).resolves.toMatchObject({ status: 401 });
 
-  app.use('/auth', createAuthRouter(auth), authErrorHandler);
-  app.use(httpErrorHandler);
-
-  const dispatch = (
-    method: string,
-    path: string,
-    body?: unknown,
-    options: { user?: Express.User; raw?: string; origin?: string; headers?: IncomingHttpHeaders } = {},
-  ) => {
-    const request = new IncomingMessage(new Socket()) as Request;
-    const output = new ServerResponse(request);
-    const data = options.raw ?? (body === undefined ? undefined : JSON.stringify(body));
-
-    request.method = method;
-    request.url = `/auth${path}`;
-    const origin = options.origin ?? config.origin;
-
-    request.headers = { origin, host: new URL(origin).host, 'x-csrf-token': 'synthetic_csrf', ...options.headers };
-
-    if (data !== undefined) {
-      request.headers['content-type'] = 'application/json';
-      request.headers['content-length'] = String(Buffer.byteLength(data));
-    }
-
-    Object.assign(request, {
-      sessionID: 'synthetic-session',
-      session: { csrf: 'synthetic_csrf', save, destroy },
-      user: options.user,
-      isAuthenticated: () => Boolean(request.user),
-      logIn: (principal: Express.User, callback: (error?: Error) => void) => {
-        request.user = principal;
-        logIn(principal, callback);
-      },
+    await expect(dispatch('POST', `${endpoint}/registration/options`, {}, owner)).resolves.toMatchObject({
+      status: 200,
     });
 
-    return new Promise<{ status: number; body: unknown; headers: ReturnType<ServerResponse['getHeaders']> }>(
-      (resolve, reject) => {
-        vi.spyOn(output, 'end').mockImplementation((chunk?: unknown) => {
-          resolve({
-            status: output.statusCode,
-            body: chunk ? JSON.parse(String(chunk)) : undefined,
-            headers: output.getHeaders(),
-          });
+    await expect(
+      dispatch('POST', `${endpoint}/registration/verify`, { challengeId, response }, owner),
+    ).resolves.toMatchObject({ status: 201 });
 
-          return output;
-        });
-        app(request, output as Response, reject);
+    await expect(dispatch('POST', `${endpoint}/authentication/options`, {}, owner)).resolves.toMatchObject({
+      status: 200,
+    });
 
-        if (data !== undefined) {
-          request.push(data);
-        }
+    await expect(
+      dispatch('POST', `${endpoint}/authentication/verify`, { challengeId, response: assertion }, owner),
+    ).resolves.toMatchObject({ status: 204 });
 
-        request.push(null);
-      },
+    await expect(dispatch('GET', endpoint, undefined, owner)).resolves.toMatchObject({ status: 200 });
+
+    await expect(
+      dispatch('PATCH', `${endpoint}/${credentialId}`, { label: 'Vault key' }, owner),
+    ).resolves.toMatchObject({ status: 204 });
+
+    await expect(dispatch('DELETE', `${endpoint}/${credentialId}`, undefined, owner)).resolves.toMatchObject({
+      status: 204,
+    });
+
+    expect(passkeys.registrationOptions).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-session',
+      user,
+      undefined,
+      'vault-unlock',
     );
-  };
+    expect(passkeys.register).toHaveBeenCalledWith(
+      'synthetic-session',
+      challengeId,
+      expect.objectContaining({ id: response.id }),
+      undefined,
+      { user, origin, purpose: 'vault-unlock' },
+    );
+    expect(passkeys.vaultAuthenticationOptions).toHaveBeenCalledExactlyOnceWith('synthetic-session', user);
+    expect(passkeys.verifyVaultAuthentication).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-session',
+      user,
+      challengeId,
+      assertion,
+    );
+    expect(passkeys.list).toHaveBeenCalledExactlyOnceWith(user, 'vault-unlock');
+    expect(passkeys.rename).toHaveBeenCalledExactlyOnceWith(
+      'synthetic-session',
+      user,
+      credentialId,
+      'Vault key',
+      'vault-unlock',
+    );
+    expect(passkeys.revoke).toHaveBeenCalledExactlyOnceWith('synthetic-session', user, credentialId, 'vault-unlock');
+    expect(passkeys.authenticate).not.toHaveBeenCalled();
+  });
 
-  return { dispatch, passkeys, database, save, destroy, logIn, requireInitialized, requestLimits, email, handoff };
-}
-
-describe('authentication router decisions and delegation', () => {
   it('routes sign-in, handoff, and logout to their configured hosts', async () => {
     const origin = 'https://vault.example.test';
     const authOrigin = 'https://app.example.test';
@@ -206,11 +111,10 @@ describe('authentication router decisions and delegation', () => {
 
     await expect(
       fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response }, { user }),
-    ).resolves.toMatchObject({ status: 200 });
+    ).resolves.toMatchObject({ status: 403 });
 
     expect(fixture.passkeys.authenticate.mock.calls).toEqual([
       ['synthetic-session', challengeId, response, undefined, authOrigin],
-      ['synthetic-session', challengeId, response, undefined, origin],
     ]);
 
     await expect(fixture.dispatch('POST', '/handoff/issue', {}, { origin: authOrigin, user })).resolves.toMatchObject({

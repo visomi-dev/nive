@@ -61,9 +61,10 @@ function exchange(from: string) {
     get: (header: string) => ({ origin: from, 'x-auth-locale': 'en' })[header as 'origin'],
   } as Request;
   const json = vi.fn();
-  const response = { json, status: vi.fn().mockReturnValue({ json }) } as unknown as Response;
+  const cookie = vi.fn();
+  const response = { json, cookie, status: vi.fn().mockReturnValue({ json }) } as unknown as Response;
 
-  return { request, response, json };
+  return { request, response, json, cookie };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -71,7 +72,7 @@ afterEach(() => vi.restoreAllMocks());
 it('stores only the digest and consumes against the source session and target-origin verifier', async () => {
   const { handoff, query } = fixture(true);
   const read = vi.spyOn(identity, 'readPrincipal').mockResolvedValueOnce(user).mockResolvedValueOnce(false);
-  const code = await handoff.issue('synthetic-source-session', user, challenge);
+  const code = await handoff.issue('synthetic-source-session', challenge);
   const key = query.mock.calls[0][1][0];
 
   expect(key).not.toContain(code);
@@ -166,7 +167,12 @@ it('issues from public auth and accepts exchange only on the vault', async () =>
 
   await split.handoff.exchangeRequest(vault.request, vault.response);
 
-  expect(split.establish).toHaveBeenCalledWith(vault.request, user, 'synthetic-source-session');
+  expect(vault.cookie).toHaveBeenCalledWith(
+    '__Host-visomi.sid',
+    expect.stringMatching(/^s:synthetic-source-session\.[^=]+$/),
+    { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: expect.any(Number) },
+  );
+  expect(split.establish).not.toHaveBeenCalled();
 });
 
 it('rejects handoff requests with an invalid origin, identity, or proof', async () => {

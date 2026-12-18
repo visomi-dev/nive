@@ -1,15 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Heading, Text, Link, Alert, Button } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { ResendCode } from '@nive/web-angular/auth/shared/resend/resend';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Heading, Text, Link, Alert, Button } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Journey } from '../../shared/journey';
-import { AuthNavigation } from '../../shared/navigation';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { ResendCode } from '../../shared/resend/resend';
 import { Passwords } from '../passwords';
 
 @Component({

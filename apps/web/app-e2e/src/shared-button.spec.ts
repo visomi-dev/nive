@@ -1,96 +1,71 @@
 import { expect, test } from './support/fixtures';
 
 for (const locale of ['en', 'es']) {
-  test(
-    `SSR includes a native button and hydration reuses it in ${locale}`,
-    { tag: '@shell' },
-    async ({ page, request }) => {
-      const path = `/${locale}/foundations`;
-      const response = await request.get(path);
-      const markup = await response.text();
+  test(`reuses the password visibility button after SSR in ${locale}`, { tag: '@shell' }, async ({ page, request }) => {
+    const path = `/${locale}/auth/sign-in/password`;
+    const response = await request.get(path);
+    const html = await response.text();
 
-      expect(response.status()).toBe(200);
-      expect(markup).toMatch(/<button[^>]*data-increment/);
-      expect(markup).not.toContain('ngskiphydration');
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+    expect(response.ok()).toBe(true);
+    expect(html).toMatch(/<button[^>]*aria-pressed="false"/);
+    expect(html).not.toContain('ngskiphydration');
 
-      await page.route('**/main-*.js', async (route) => {
-        await gate;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
 
-        await route.continue();
-      });
+    await page.route('**/main-*.js', async (route) => {
+      await gate;
 
-      const errors: string[] = [];
+      await route.continue();
+    });
 
-      page.on('pageerror', (error) => errors.push(error.message));
+    const button = page.locator('button[aria-controls=account-password]');
+    const password = page.locator('#account-password');
+    let initial;
 
-      try {
-        await page.goto(path, { waitUntil: 'commit' });
+    try {
+      await page.goto(path, { waitUntil: 'commit' });
 
-        await expect(page.locator('button[data-increment]')).toBeVisible();
+      await expect(button).toBeVisible();
 
-        await page.evaluate(() => {
-          const probe = window as typeof window & {
-            sharedButtonBeforeHydration?: Element | null;
-            shellBeforeHydration?: Element | null;
-          };
+      const handle = await button.elementHandle();
 
-          probe.sharedButtonBeforeHydration = document.querySelector('button[data-increment]');
-          probe.shellBeforeHydration = document.querySelector('main');
-        });
-      } finally {
-        release();
-      }
+      initial = handle;
+    } finally {
+      release();
+    }
 
-      await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+    await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
-      await expect(
-        page.getByRole('button', { name: locale === 'es' ? 'Sumar uno' : 'Add one', exact: true }),
-      ).toBeVisible();
+    await password.fill('synthetic passphrase');
 
-      await page.locator('button[data-increment]').click();
+    await button.click();
 
-      await expect(page.locator('[data-count]')).toHaveText('1');
+    await expect(password).toHaveAttribute('type', 'text');
 
-      const reused = await page.evaluate(() => {
-        const probe = window as typeof window & {
-          sharedButtonBeforeHydration?: Element | null;
-          shellBeforeHydration?: Element | null;
-        };
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
 
-        return (
-          probe.sharedButtonBeforeHydration === document.querySelector('button[data-increment]') &&
-          probe.shellBeforeHydration === document.querySelector('main')
-        );
-      });
+    const reused = await button.evaluate((element, original) => element === original, initial);
 
-      expect(reused).toBe(true);
-
-      await page.locator('button[data-reset]').click();
-
-      await expect(page.locator('[data-count]')).toHaveText('0');
-
-      await expect(page.locator('button[data-disabled]')).toBeDisabled();
-
-      expect(errors).toEqual([]);
-    },
-  );
+    expect(reused).toBe(true);
+  });
 }
 
-test('the native Angular button remains available without JavaScript', { tag: '@shell' }, async ({ browser }, info) => {
+test('serves the native password button without JavaScript', { tag: '@shell' }, async ({ browser }, info) => {
   const context = await browser.newContext({ javaScriptEnabled: false, baseURL: info.project.use.baseURL });
 
   try {
     const page = await context.newPage();
 
-    await page.goto('/en/foundations');
+    await page.goto('/en/auth/sign-in/password');
 
-    await expect(page.getByRole('button', { name: 'Add one', exact: true })).toBeVisible();
+    await expect(page.locator('button[aria-controls=account-password]')).toBeVisible();
 
-    await expect(page.getByRole('button', { name: 'Unavailable', exact: true })).toBeDisabled();
+    await expect(page.locator('button[type="submit"]')).toBeVisible();
+
+    await expect(page.locator('button[app-theme-switcher]')).toBeDisabled();
   } finally {
     await context.close();
   }

@@ -36,6 +36,7 @@ const approvalSchema = z.object({
   requestId: z.uuid(),
   userCode: z.string().regex(/^\d{6}$/),
   expiresAt: z.iso.datetime(),
+  reviewOrigin: z.url().optional(),
 });
 const statusSchema = z.object({
   status: z.enum(['pending', 'approved', 'denied', 'cancelled', 'consumed', 'expired']),
@@ -204,7 +205,8 @@ export class AccountClient {
       headers.set('X-CSRF-Token', this.csrf);
     }
 
-    const response = await fetch(new URL(`/api/auth${path}`, this.origin), {
+    const domain = path.startsWith('/device-approval/') ? '/api/vault/agent' : '/api/auth';
+    const response = await fetch(new URL(domain + path, this.origin), {
       method: body ? 'POST' : 'GET',
       headers,
       body: body ? JSON.stringify(body) : undefined,

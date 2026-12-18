@@ -17,6 +17,8 @@
         <app-loading-skeleton shape="form" />
       } @else if (pending()) {
         <app-code-entry [busy]="action.busy()" (confirmed)="verify($event)" [loading]="action.pending() === 'verify'" />
+      } @else if (session.providers()?.google?.enabled && !canLinkHere()) {
+        <a appUI [href]="links.href('auth', '/auth/google/link')" i18n="@@authLinkGoogle">Link Google</a>
       } @else if (session.providers()?.google?.enabled) {
         <app-google-button
           [disabled]="action.busy()"
@@ -32,7 +34,7 @@
         </div>
       }
 
-      @for (provider of methods()?.google ?? []; track provider.id) {
+      @for (provider of canLinkHere() ? [] : (methods()?.google ?? []); track provider.id) {
         <section appUI="card">
           <p i18n="@@authGoogleLinked">Google is linked to your account.</p>
 
@@ -78,7 +80,12 @@
 
       <app-auth-feedback [action]="action" />
 
-      <a appUI routerLink="/security" i18n="@@authBackSecurity" class="inline-flex min-h-11 items-center">
+      <a
+        appUI
+        [href]="links.href('app', '/security')"
+        i18n="@@authBackSecurity"
+        class="inline-flex min-h-11 items-center"
+      >
         Back to security
       </a>
     </div>

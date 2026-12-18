@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import { InjectionToken } from '@visomi-stack/backend-shared';
 
 export type AuthConfig = ReturnType<typeof authConfig>;
@@ -10,41 +12,27 @@ export function authConfig(input: {
   origin: string;
   rpId: string;
   authOrigin?: string;
+  appOrigin?: string;
   siteOrigin?: string;
   mainOrigin?: string;
   secret: string;
   googleClientId?: string;
   totpKey?: string;
 }) {
-  let origin: URL;
+  const origin = parseOrigin(input.origin);
+  const surfaces = [input.origin, input.authOrigin, input.appOrigin].filter((value): value is string => Boolean(value));
 
-  try {
-    origin = new URL(input.origin);
-  } catch {
-    throw new Error('auth_configuration_invalid');
-  }
+  validateOrigins(surfaces, input.rpId);
+  validateTotpKey(input.totpKey);
 
-  if (
-    input.totpKey !== undefined &&
-    (!/^[A-Za-z0-9_-]{43}$/.test(input.totpKey) || Buffer.from(input.totpKey, 'base64url').length !== 32)
-  ) {
-    throw new Error('auth_configuration_invalid');
-  }
-
-  const auth = input.authOrigin && new URL(input.authOrigin);
-  const validAuth = !auth || (auth.origin !== origin.origin && validOrigin(auth, input.authOrigin!, input.rpId));
-
-  if (
-    !validOrigin(origin, input.origin, input.rpId) ||
-    !validAuth ||
-    typeof input.secret !== 'string' ||
-    Buffer.byteLength(input.secret) < 32
-  ) {
+  if (typeof input.secret !== 'string' || Buffer.byteLength(input.secret) < 32) {
     throw new Error('auth_configuration_invalid');
   }
 
   return Object.freeze({
     ...input,
+    vaultRpId: origin.hostname,
+    appCookieName: origin.protocol === 'https:' ? '__Host-visomi.app' : 'visomi.app',
     authCookieName: origin.protocol === 'https:' ? '__Host-visomi.auth' : 'visomi.auth',
     secure: origin.protocol === 'https:',
     cookieName: origin.protocol === 'https:' ? '__Host-visomi.sid' : 'visomi.sid',
@@ -53,6 +41,28 @@ export function authConfig(input: {
     challengeMaxAge: 3 * 60_000,
     freshMaxAge,
   });
+}
+
+function parseOrigin(value: string): URL {
+  try {
+    return new URL(value);
+  } catch {
+    throw new Error('auth_configuration_invalid');
+  }
+}
+
+function validateOrigins(surfaces: string[], rpId: string): void {
+  const invalid = surfaces.some((value) => !validOrigin(parseOrigin(value), value, rpId));
+
+  if (new Set(surfaces).size !== surfaces.length || invalid) {
+    throw new Error('auth_configuration_invalid');
+  }
+}
+
+function validateTotpKey(key?: string): void {
+  if (key !== undefined && (!/^[A-Za-z0-9_-]{43}$/.test(key) || Buffer.from(key, 'base64url').length !== 32)) {
+    throw new Error('auth_configuration_invalid');
+  }
 }
 
 function validOrigin(origin: URL, configured: string, rpId: string): boolean {
@@ -69,4 +79,26 @@ function validOrigin(origin: URL, configured: string, rpId: string): boolean {
     (local || rpId.includes('.')) &&
     (origin.hostname === rpId || origin.hostname.endsWith(`.${rpId}`))
   );
+}
+
+export function cookieScope(config: AuthConfig, origin: string) {
+  if (origin === (config.authOrigin ?? config.mainOrigin)) {
+    return { name: config.authCookieName, secret: sessionSecret(config, origin) };
+  }
+
+  if (origin === config.appOrigin) {
+    return { name: config.appCookieName, secret: sessionSecret(config, origin) };
+  }
+
+  return { name: config.cookieName, secret: config.secret };
+}
+
+function sessionSecret(config: AuthConfig, origin: string): string {
+  return createHmac('sha256', config.secret).update(origin).digest('base64url');
+}
+
+export function surfaceOrigin(config: AuthConfig, host?: string): string {
+  const origins = [config.authOrigin ?? config.mainOrigin, config.appOrigin];
+
+  return origins.find((origin) => origin && new URL(origin).host === host) ?? config.origin;
 }

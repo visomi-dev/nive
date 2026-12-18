@@ -81,6 +81,8 @@ export const moduleBoundaryOptions = {
   allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$', '^(?:\\.\\./)+template\\.json$'],
   depConstraints: [
     { sourceTag: 'scope:shared', onlyDependOnLibsWithTags: ['scope:shared'] },
+    { sourceTag: 'scope:app', notDependOnLibsWithTags: ['scope:vault'] },
+    { sourceTag: 'scope:shared-angular', notDependOnLibsWithTags: ['scope:vault'] },
     { sourceTag: 'scope:backend', onlyDependOnLibsWithTags: ['scope:backend', 'scope:shared'] },
     {
       sourceTag: 'scope:web-frontend',

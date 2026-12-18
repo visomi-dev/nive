@@ -32,7 +32,7 @@ export default defineConfig({
       // Readiness includes a cold container build, database initialization and process startup.
       timeout: 600000,
       command: 'exec node --import tsx apps/web/gateway/e2e/support/serve.ts',
-      url: `${origin}/api/`,
+      url: `${origin}/healthz`,
       reuseExistingServer: false,
       gracefulShutdown: { signal: 'SIGTERM', timeout: 30_000 },
       cwd: workspaceRoot,

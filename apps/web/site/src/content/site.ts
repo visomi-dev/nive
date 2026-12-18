@@ -24,7 +24,7 @@ export function applicationPath(locale: SiteLocale, locals: object, action: 'sig
   const origin =
     'authOrigin' in locals && typeof locals.authOrigin === 'string'
       ? locals.authOrigin
-      : (import.meta.env.AUTH_ORIGIN ?? process.env.AUTH_ORIGIN ?? 'http://app.nive.localhost:8080');
+      : (import.meta.env.AUTH_ORIGIN ?? process.env.AUTH_ORIGIN ?? 'http://auth.nive.localhost:8080');
 
   return new URL(`/${locale}/auth/${action}`, origin).href;
 }

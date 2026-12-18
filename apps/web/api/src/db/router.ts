@@ -5,6 +5,7 @@ import type { ErrorRequestHandler, NextFunction, Request, Response } from 'expre
 import { Router, json } from 'express';
 
 import { Access } from '../access/service';
+import { createVaultPasskeyRouter } from '../auth/passkeys/router';
 import type { AuthRuntime } from '../auth/runtime';
 import { requireFull } from '../auth/shared/identity';
 import { csrf, rateLimit } from '../auth/shared/security';
@@ -80,6 +81,11 @@ export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {
     json({ limit: '2mb' }),
   );
   router.use(json({ limit: '32kb' }));
+
+  if (auth.config?.appOrigin) {
+    router.use('/unlock-passkeys', createVaultPasskeyRouter(auth.controllers.passkeys, auth.authenticated));
+  }
+
   routes.register(router, [
     {
       contract: vaultWorkspacesContract,
@@ -103,7 +109,7 @@ export function createVaultRouter(auth: AuthRuntime, objects?: BackupObjects) {
         response.json({
           policy: access.policy,
           origin: auth.config.origin,
-          rpId: auth.config.rpId,
+          rpId: auth.config.vaultRpId,
           ...(objects ? { objectBackups: true } : {}),
         }),
     },

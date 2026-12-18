@@ -3,16 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Component, EnvironmentInjector, TransferState, createEnvironmentInjector, input, output } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { Session, initialSessionState } from '@nive/web-angular/auth/session/session';
+import { SESSION_NOTICES, type SessionNotices } from '@nive/web-angular/auth/session/session-notices';
+import { BrowserSession } from '@nive/web-angular/auth/session/browser-session';
+import type { SessionView } from '@nive/web-angular/auth/session/models';
 
-import { GoogleButton } from '../google/google-button/google-button';
 import { SignIn } from '../passkeys/sign-in/sign-in';
-import { CodeEntry } from '../shared/code-entry/code-entry';
-import { Journey } from '../shared/journey';
-
-import { Session, initialSessionState } from './session';
-import { BrowserRealtimeSession } from './browser-realtime-session';
-import { BrowserSession } from './browser-session';
-import type { SessionView } from './models';
+import { GoogleButton } from '../google/google-button/google-button';
 
 const anonymous: SessionView = {
   authenticated: false,
@@ -31,7 +30,7 @@ const full: SessionView = {
   csrfToken: 'synthetic-rotated-csrf',
 };
 
-const connectSession = vi.fn<BrowserRealtimeSession['connectSession']>();
+const connectSession = vi.fn<SessionNotices['connectSession']>();
 const offlineMarker = 'nive:offline-eligibility';
 
 beforeEach(() => {
@@ -43,7 +42,7 @@ beforeEach(() => {
       provideHttpClientTesting(),
       BrowserSession,
       { provide: Session, useExisting: BrowserSession },
-      { provide: BrowserRealtimeSession, useValue: { connectSession } },
+      { provide: SESSION_NOTICES, useValue: { connectSession } },
     ],
   });
 });

@@ -3,7 +3,7 @@ import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 import { expect, test } from './fixtures/http';
 
 const port = resolvePorts().ports.e2eGateway;
-const auth = `http://app.nive.localhost:${port}`;
+const auth = `http://auth.nive.localhost:${port}`;
 const site = `http://www.nive.localhost:${port}`;
 
 const area = { tag: ['@gateway', '@telemetry', '@api'] };

@@ -1,10 +1,12 @@
 # Web application
 
+`web-app` serves sign-in pages on the auth host and account, security, and admin pages on the app host. The separate `web-vault` project serves pages that use private financial data.
+
 `web-app` is an Angular 22.2 standalone, zoneless application with SSR, hydration,
 native compile-time localization and cookie-backed authentication through the
 Express gateway. The gateway serves the compiled application at `/en/` and
 `/es/`. The root directs the current session to sign-in, email verification,
-restricted recovery enrollment or the private home page.
+restricted recovery enrollment or the account page.
 
 ## Run and verify
 
@@ -22,9 +24,6 @@ pnpm nx e2e web-app-e2e --configuration=auth
 ```
 
 The Angular development server and standalone preview do not own an auth runtime.
-They keep the public `/en/foundations` and `/es/foundations` demonstrations
-available; sign-in shows an unavailable state. Use the configured gateway for
-complete authentication. No frontend server opens another database or SMTP pool.
 
 Authentication E2E uses a dedicated configuration, an isolated PostgreSQL database,
 a synthetic SMTP mailbox, the compiled gateway, and Chromium/Firefox/WebKit. Its
@@ -93,8 +92,7 @@ surface and color scheme. Backup-code downloads use a template-owned anchor and
 revocable browser Blob URLs.
 
 The root owns the router outlet and global infrastructure. `AuthLayout` supplies
-the centered access composition; `AuthenticatedLayout` composes the existing
-`AppShell`. Guards enforce the session access level independently of the chosen
+the centered access composition. The account layout uses the shared Angular controls and the vault layout composes the shared `AppShell`. Guards enforce the session access level independently of the chosen
 visual layout. Backend authorization remains authoritative.
 
 The `auth/` domain groups session, passkeys, password, email, Google, TOTP, recovery
@@ -193,7 +191,7 @@ normalization; login does not impose the new-password policy.
 
 Automated tests cover native forms, keyboard behavior, screenshots, real SSR,
 virtual passkeys, TOTP and backup codes, recovery and two-browser approval. The
-CI browser job runs both foundations and the `auth` configuration whenever
+CI browser job runs public sign-in pages and the `auth` configuration whenever
 `web-app-e2e` is affected, installing Chromium, Firefox and WebKit. The auth step
 fails if a test needs a retry, so an intermittent failure cannot produce a green check. The
 presentation cases exercise both themes at 320, 390 and 1280 CSS pixels, including

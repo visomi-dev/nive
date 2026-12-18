@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import * as webauthn from '@simplewebauthn/browser';
-
-import { Session } from '../session/session';
-import { AuthHttp } from '../shared/http';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
 import { Passkeys } from './passkeys';
 

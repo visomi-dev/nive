@@ -1,0 +1,22 @@
+{
+  "name": "web-frontend-angular",
+  "projectType": "library",
+  "sourceRoot": "libs/web/frontend/angular/src",
+  "tags": ["scope:web-frontend", "scope:shared-angular", "type:lib"],
+  "targets": {
+    "test": {
+      "executor": "@angular/build:unit-test",
+      "options": {
+        "buildTarget": "web-app:build:development",
+        "tsConfig": "libs/web/frontend/angular/tsconfig.json",
+        "watch": false
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc -p libs/web/frontend/angular/tsconfig.json --noEmit"
+      }
+    }
+  }
+}

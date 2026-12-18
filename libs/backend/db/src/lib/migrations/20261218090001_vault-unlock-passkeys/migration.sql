@@ -1,0 +1,3 @@
+ALTER TABLE "auth_credentials" ADD COLUMN "purpose" text DEFAULT 'sign-in' NOT NULL;--> statement-breakpoint
+ALTER TABLE "auth_credentials" ADD CONSTRAINT "auth_credentials_purpose_check" CHECK ("purpose" IN ('sign-in', 'vault-unlock'));--> statement-breakpoint
+ALTER TABLE "auth_challenges" DROP CONSTRAINT "auth_challenges_purpose_check", ADD CONSTRAINT "auth_challenges_purpose_check" CHECK ("purpose" IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication'));

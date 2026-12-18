@@ -1,20 +1,20 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text, Field, Input, Disclosure } from '@nive/web-angular/ui';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Logout } from '@nive/web-angular/auth/session/logout';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
+import type { FactorPending } from '@nive/web-angular/auth/session/models';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Field, Input, Disclosure } from '../../../ui';
-import { Session } from '../../session/session';
-import { Logout } from '../../session/logout';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { Passkeys } from '../../passkeys/passkeys';
-import { passwordPolicy } from '../../password/validation';
-import { requiredMessage, focusInvalid } from '../../shared/form-errors';
-import type { FactorPending } from '../../session/models';
 import { Recovery } from '../recovery';
+import { passwordPolicy } from '../../password/validation';
+import { Passkeys } from '../../passkeys/passkeys';
 
 @Component({
   selector: 'app-recovery-enroll',

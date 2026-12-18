@@ -64,7 +64,7 @@ async function login(client: AccountClient, store: AccountCredentials, email: st
   await client.session(signal);
 
   const approval = await client.requestApproval(email, signal);
-  const review = new URL('/en/security/devices/review', client.origin);
+  const review = new URL('/en/security/devices/review', approval.reviewOrigin ?? client.origin);
 
   review.searchParams.set('requestId', approval.requestId);
   output(`Pairing code: ${approval.userCode}`);

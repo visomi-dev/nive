@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 
 import { workspaceRoot } from '@nx/devkit';
 
-import { expect, signup, test } from './support/fixtures';
+import { expect, signup, test, surfacePath } from './support/fixtures';
 
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const execute = promisify(execFile);
@@ -63,7 +63,7 @@ test(
 
       expect(signedIn.stdout).toMatch(/^Signed in as [a-f0-9]\*\*\*@example\.test since .+\.$/m);
 
-      await page.goto('/en/security/sessions');
+      await page.goto(surfacePath('app', '/en/security/sessions'));
 
       const card = page.locator('section:has(> dl)').filter({
         has: page.getByText('Nive local agent', { exact: true }),

@@ -1,7 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-
-import { CenteredLoader } from '../../../ui';
+import { CenteredLoader } from '@nive/web-angular/ui';
 
 @Component({
   selector: 'app-google-progress',

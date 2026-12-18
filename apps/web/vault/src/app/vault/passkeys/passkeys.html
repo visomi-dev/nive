@@ -1,0 +1,47 @@
+<section class="flex max-w-2xl flex-col gap-6">
+  <header class="space-y-2">
+    <h1 appUI i18n="@@vaultUnlockPasskeys">Vault passkeys</h1>
+
+    <p appUI tone="muted" i18n="@@vaultUnlockPasskeysDescription">Use a separate passkey to open your vault.</p>
+
+    <a appUI [href]="links.href('app', '/security/passkeys')" i18n="@@vaultSignInPasskeys">Manage sign-in passkeys</a>
+  </header>
+
+  <a appUI routerLink="/vault" class="self-start" i18n="@@vaultOpenPasskeySetup">Open vault setup</a>
+
+  <app-auth-feedback [action]="action" />
+
+  @for (passkey of passkeys(); track passkey.id) {
+    <section appUI="card">
+      <h2 appUI uiSize="sm">{{ passkey.labelIsCustom ? passkey.label : name }}</h2>
+
+      <label i18n="@@authPasskeyLabel" [for]="passkey.id">Name</label>
+
+      <input appUI #label [id]="passkey.id" [value]="passkey.labelIsCustom ? passkey.label : ''" maxlength="64" />
+
+      <button
+        appUI
+        type="button"
+        [disabled]="action.busy()"
+        (click)="rename(passkey.id, label.value)"
+        i18n="@@authRenamePasskey"
+      >
+        Rename passkey
+      </button>
+
+      @if (confirm() === passkey.id) {
+        <p appUI i18n="@@vaultRemoveUnlockPasskeyDescription">
+          Keep your recovery key or another way to open your vault before removing this passkey.
+        </p>
+
+        <button appUI type="button" [disabled]="action.busy()" (click)="revoke(passkey.id)" i18n="@@authRemovePasskey">
+          Remove passkey
+        </button>
+
+        <button appUI type="button" (click)="confirm.set(null)" i18n="@@authCancel">Cancel</button>
+      } @else {
+        <button appUI type="button" (click)="confirm.set(passkey.id)" i18n="@@authRemovePasskey">Remove passkey</button>
+      }
+    </section>
+  }
+</section>

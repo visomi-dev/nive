@@ -13,7 +13,7 @@ import {
   type suites,
   viaImportGraph,
 } from './map';
-import { changedTranslations, sourceCatalog, translationCatalog } from './xliff';
+import { changedTranslations, translationCatalog } from './xliff';
 
 export type Suite = (typeof suites)[number];
 
@@ -218,6 +218,7 @@ export function planSelection(changedFiles: readonly string[], full = false, evi
     }
 
     const { before, after } = evidence;
+    const sourceCatalog = file.replace(/messages[^/]*\.xlf$/, 'messages.xlf');
     const localized = file !== sourceCatalog;
     const units = changedTranslations(
       before.read(file),

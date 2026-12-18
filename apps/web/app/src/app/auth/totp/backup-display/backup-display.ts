@@ -1,9 +1,8 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, afterRenderEffect, inject, input, signal } from '@angular/core';
-
-import { Button, LinkButton, Text } from '../../../ui';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
+import { Button, LinkButton, Text } from '@nive/web-angular/ui';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 
 @Component({
   selector: 'app-backup-display',

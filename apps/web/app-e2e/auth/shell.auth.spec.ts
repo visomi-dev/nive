@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test';
 
-import { expect, test, signup, openAccount } from './support/fixtures';
+import { expect, test, signup, openAccount, surfacePath } from './support/fixtures';
 
 const area = { tag: ['@shell', '@i18n'] };
 
@@ -203,9 +203,11 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await account.getByRole('link', { name: locale === 'en' ? 'Account' : 'Cuenta', exact: true }).click();
 
-    await expect(page).toHaveURL(`/${locale}/account`);
+    await expect(page).toHaveURL(surfacePath('app', `/${locale}/account`));
 
     await expect(dialog).toBeHidden();
+
+    await page.goto(surfacePath('vault', `/${locale}/home`));
 
     await menu.click();
 
@@ -247,7 +249,7 @@ for (const locale of ['en', 'es']) {
 
         await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
 
-        for (const route of ['home', 'account', 'security', 'home']) {
+        for (const route of ['home', 'personal', 'household', 'home']) {
           await page.goto(`/${locale}/${route}`);
 
           const main = page.getByRole('main');
@@ -309,12 +311,12 @@ for (const locale of ['en', 'es']) {
         await checkNavigation(page, locale, width, info);
 
         await expect(page).toHaveURL(
-          (url) => url.hostname === 'app.nive.localhost' && url.pathname === `/${locale}/auth/sign-in`,
+          (url) => url.hostname === 'auth.nive.localhost' && url.pathname === `/${locale}/auth/sign-in`,
         );
 
         await page.setViewportSize({ width, height: 390 });
 
-        await page.goto(`/${locale}/auth/sign-up/password`);
+        await page.goto(surfacePath('auth', `/${locale}/auth/sign-up/password`));
 
         await page.mouse.move(width / 2, 200);
 

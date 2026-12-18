@@ -39,17 +39,27 @@ export function authClientHeaders(): Record<string, string> {
   return { 'x-forwarded-for': clientAddress };
 }
 
-export function surfaceURL(baseURL: string, surface: 'auth' | 'site' | 'legacy' | 'apex', path: string): string {
+export function surfaceURL(
+  baseURL: string,
+  surface: 'auth' | 'app' | 'vault' | 'site' | 'legacy' | 'apex',
+  path: string,
+): string {
   const origin = new URL(baseURL);
 
   origin.hostname = {
-    auth: 'app.nive.localhost',
+    auth: 'auth.nive.localhost',
+    app: 'app.nive.localhost',
+    vault: 'vault.nive.localhost',
     site: 'www.nive.localhost',
     legacy: 'legacy.old-nive.localhost',
     apex: 'nive.localhost',
   }[surface];
 
   return new URL(path, origin).href;
+}
+
+export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: string): string {
+  return surfaceURL(test.info().project.use.baseURL!, surface, path);
 }
 
 export function address(): string {
@@ -205,7 +215,7 @@ export async function expireSession(email: string): Promise<void> {
 }
 
 export async function passkeySignup(page: Page, email = address()): Promise<string> {
-  await page.goto('/en/auth/sign-up');
+  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -247,7 +257,7 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
     return result.credentials.map(({ credentialId }) => credentialId);
   };
 
-  return { cdp, credentialIds };
+  return { cdp, authenticatorId, credentialIds };
 }
 
 /** Several full journeys run in seconds on one synthetic client. Respect the gateway's real one-minute budget. */
@@ -275,7 +285,7 @@ export async function waitForRequestWindow(): Promise<void> {
 }
 
 export async function verifyPasswordSignup(page: Page, email = address()): Promise<string> {
-  await page.goto('/en/auth/sign-up/password');
+  await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -313,6 +323,10 @@ export async function continueAfterSignup(page: Page): Promise<void> {
 }
 
 export async function openAccount(page: Page): Promise<Locator> {
+  if (new URL(page.url()).hostname === 'app.nive.localhost') {
+    return page.getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ });
+  }
+
   const desktop = await page.locator('app-sidebar').isVisible();
 
   if (desktop) {
@@ -358,7 +372,7 @@ export async function requestRecoveryCode(
   const reset = flow === 'reset';
   const endpoint = `/auth/${reset ? 'password/reset/request' : 'recovery/request'}`;
 
-  await page.goto(`/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`);
+  await page.goto(surfacePath('auth', `/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`));
 
   const [response] = await Promise.all([
     page.waitForResponse((result) => result.url().endsWith(endpoint) && result.request().method() === 'POST'),
@@ -381,7 +395,7 @@ export async function submitEmailEntry(page: Page, email: string): Promise<void>
 }
 
 export async function passwordStart(page: Page, email: string, value = password): Promise<void> {
-  await page.goto('/en/auth/sign-in/password');
+  await page.goto(surfacePath('auth', '/en/auth/sign-in/password?returnTo=/home'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 

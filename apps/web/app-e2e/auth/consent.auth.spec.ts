@@ -1,4 +1,4 @@
-import { expect, signup, test } from './support/fixtures';
+import { expect, signup, test, surfacePath } from './support/fixtures';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -54,14 +54,14 @@ test(
 
     await page.emulateMedia({ colorScheme: 'dark' });
 
-    await page.goto('/es/auth/sign-in');
+    await page.goto(surfacePath('auth', '/es/auth/sign-in'));
 
     await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
     await page.locator('a[href$="/auth/sign-in/password"]').click();
 
     await expect(page).toHaveURL(
-      (url) => url.hostname === 'app.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+      (url) => url.hostname === 'auth.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
     );
 
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
@@ -123,7 +123,7 @@ test(
       }
     });
 
-    await page.goto('/es/foundations');
+    await page.goto('/es/missing-page');
 
     await site.goto(new URL('/en/privacy/', main).href);
 

@@ -135,7 +135,8 @@ export function runtimeEnvironment(env) {
     NODE_ENV: 'development',
     ...Object.fromEntries(
       [
-        ['AUTH', 'app'],
+        ['AUTH', 'auth'],
+        ['APP', 'app'],
         ['SITE', 'www'],
         ['VAULT', 'vault'],
         ['LEGACY', 'legacy'],
@@ -153,6 +154,7 @@ export function runtimeEnvironment(env) {
     API_APP_PATH: '',
     SITE_APP_PATH: '',
     APPLICATION_APP_PATH: '',
+    VAULT_APP_PATH: '',
   };
 }
 

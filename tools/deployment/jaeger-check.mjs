@@ -94,7 +94,7 @@ async function startGateway(endpoint) {
         NODE_ENV: 'test',
         PORT: String(port),
         SITE_ORIGIN: main,
-        AUTH_ORIGIN: `http://app.nive.localhost:${port}`,
+        AUTH_ORIGIN: `http://auth.nive.localhost:${port}`,
         VAULT_ORIGIN: vault,
         OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
         OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
@@ -186,7 +186,7 @@ try {
 
   for (const [host, path, status] of [
     [gateway.main, `/missing/${marker}?secret=${marker}`, 404],
-    [gateway.origin, '/api/auth/session', 503],
+    [gateway.origin, '/api/auth/session', 404],
   ]) {
     const response = await fetch(`${host}${path}`, {
       method: 'POST',
@@ -309,7 +309,7 @@ try {
   compose('stop', '--timeout', '10', 'jaeger');
   const unavailable = await startGateway(receiver);
 
-  const availableResponse = await fetch(`${unavailable.origin}/api/`);
+  const availableResponse = await fetch(`${unavailable.origin}/healthz`);
 
   assert.equal(availableResponse.status, 200);
 

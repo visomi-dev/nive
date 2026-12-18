@@ -30,6 +30,7 @@ import {
   signup,
   passwordStart,
   vaultUnlockUrl,
+  surfacePath,
 } from './support/fixtures';
 
 function persistenceRequestBody(request: Request): string {
@@ -315,7 +316,7 @@ test(
 
       await expect(recipient.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
-      await recipient.goto('/en/security/passkeys');
+      await recipient.goto(surfacePath('app', '/en/security/passkeys'));
 
       await recipient.getByRole('button', { name: 'Add a passkey', exact: true }).click();
 

@@ -21,7 +21,7 @@ test(
   },
 );
 
-test('routes index.html through Angular with a fresh nonce and working hydration', area, async ({ page, request }) => {
+test('renders sign-in through Angular with a fresh nonce and working hydration', area, async ({ page, request }) => {
   const failures: string[] = [];
 
   page.on('pageerror', (error) => failures.push(error.name));
@@ -32,7 +32,7 @@ test('routes index.html through Angular with a fresh nonce and working hydration
   });
 
   for (const locale of ['en', 'es']) {
-    const path = `/${locale}/foundations`;
+    const path = `/${locale}/auth/sign-in`;
     const response = await request.get(path);
     const html = await response.text();
     const nonce = html.match(/ngcspnonce="([^"]+)"/i)?.[1];
@@ -94,7 +94,8 @@ test('routes index.html through Angular with a fresh nonce and working hydration
 
 test('serves locale-scoped worker files and the CSR shell with its own CSP', area, async ({ request }) => {
   for (const locale of ['en', 'es']) {
-    const root = `/${locale}/`;
+    const root = `${String(test.info().project.metadata['vaultOrigin'])}/${locale}/`;
+    const scope = `/${locale}/`;
     const manifest = await request.get(`${root}ngsw.json`);
     const worker = await request.get(`${root}ngsw-worker.js`);
     const entry = await request.get(`${root}app-shell-worker.js`);
@@ -123,13 +124,13 @@ test('serves locale-scoped worker files and the CSR shell with its own CSP', are
     const config = await manifest.json();
     const html = await shell.text();
 
-    expect(config.index).toBe(`${root}index.csr.html`);
+    expect(config.index).toBe(`${scope}index.csr.html`);
     expect(config.navigationRequestStrategy).toBe('freshness');
     expect(config.dataGroups).toEqual([]);
     const cachedAssets = Object.keys(config.hashTable);
 
-    expect(cachedAssets.every((path) => path.startsWith(root))).toBe(true);
-    expect(cachedAssets).not.toContain(`${root}app-shell-worker.js`);
+    expect(cachedAssets.every((path) => path.startsWith(scope))).toBe(true);
+    expect(cachedAssets).not.toContain(`${scope}app-shell-worker.js`);
 
     expect(html.includes('name="web-surface"')).toBe(split);
     expect(html.includes(`<base href="${root}"`)).toBe(!split);
@@ -150,7 +151,8 @@ test(
       expect(body).toEqual({ error: 'request_invalid' });
     }
 
-    const validPercent = await request.get('/en/%25');
+    const vault = String(test.info().project.metadata['vaultOrigin']);
+    const validPercent = await request.get(`${vault}/en/%25`);
     const markup = await validPercent.text();
 
     expect(validPercent.status()).toBe(404);

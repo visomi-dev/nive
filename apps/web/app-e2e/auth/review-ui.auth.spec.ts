@@ -1,6 +1,6 @@
 import type { Page, TestInfo } from '@playwright/test';
 
-import { expect, openAccount, signup, test } from './support/fixtures';
+import { expect, openAccount, signup, test, surfacePath } from './support/fixtures';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -535,7 +535,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 850 });
 
-    await page.goto('/en/auth/sign-in/password');
+    await page.goto(surfacePath('auth', '/en/auth/sign-in/password'));
 
     const language = page.getByRole('navigation', { name: 'Language', exact: true });
     const icon = language.locator('svg');
@@ -550,7 +550,7 @@ test(
     await spanish.press('Enter');
 
     await expect(page).toHaveURL(
-      (url) => url.hostname === 'app.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+      (url) => url.hostname === 'auth.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
     );
 
     const localized = page.getByRole('navigation', { name: 'Idioma', exact: true });

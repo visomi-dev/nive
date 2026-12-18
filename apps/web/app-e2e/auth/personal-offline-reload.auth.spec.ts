@@ -63,9 +63,9 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
         }
 
         // The context's API client shares its cookies and bypasses browser offline emulation.
-        await expect(context.request.get('/api/')).rejects.toThrow(/socket hang up|ECONNRESET/);
+        await expect(context.request.get('/healthz')).rejects.toThrow(/socket hang up|ECONNRESET/);
 
-        const online = await request.get('/api/');
+        const online = await request.get('/healthz');
 
         expect(online.ok()).toBe(true);
       });
@@ -173,7 +173,7 @@ test(
       );
     });
 
-    await page.goto('/en/foundations');
+    await page.goto('/en/missing-page');
 
     await expectCachedShell(page, 'en');
 
@@ -370,7 +370,7 @@ test(
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    await page.goto('/en/foundations');
+    await page.goto('/en/missing-page');
 
     await expectCachedShell(page, 'en');
 
@@ -524,7 +524,7 @@ test(
   async ({ page, setOffline }) => {
     test.slow();
 
-    await page.goto('/es/foundations');
+    await page.goto('/es/missing-page');
 
     await expectCachedShell(page, 'es');
 

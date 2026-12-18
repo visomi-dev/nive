@@ -1,7 +1,6 @@
 import { DecimalPipe, PercentPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
-
-import { Code, Table, Text } from '../../../ui';
+import { Code, Table, Text } from '@nive/web-angular/ui';
 
 import type { TelemetryFeature, TelemetryGroup, TelemetryKind } from '@visomi-stack/web-shared-observability';
 

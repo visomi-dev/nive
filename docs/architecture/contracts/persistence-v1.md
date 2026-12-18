@@ -509,7 +509,7 @@ and gives its owner a [bearer recovery file](../../vault.md#recovery-revocation-
 [rsa-oaep]: ../../../libs/web/frontend/db/src/lib/crypto/rsa-oaep.ts
 [replica]: ../../../libs/web/frontend/db/src/lib/sync/replica.ts
 [sign]: ../../../libs/web/frontend/db/src/lib/sync/sign.ts
-[vault-transport]: ../../../apps/web/app/src/app/db/vault-transport.ts
+[vault-transport]: ../../../apps/web/vault/src/app/db/vault-transport.ts
 [opaque]: ../../../apps/web/api/src/db/opaque.ts
 [backup-payload]: ../../../apps/web/api/src/db/backup-payload.ts
 [device-proof]: ../../../apps/web/api/src/db/device-proof.ts

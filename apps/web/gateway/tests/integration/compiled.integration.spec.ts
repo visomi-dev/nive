@@ -82,7 +82,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
   await new Promise<void>((resolve) => listener.close(() => resolve()));
 
   const protocol = secure ? 'https' : 'http';
-  const authOrigin = `${protocol}://app.nive.localhost:${port}`;
+  const authOrigin = `${protocol}://auth.nive.localhost:${port}`;
   const vaultOrigin = `${protocol}://vault.nive.localhost:${port}`;
   const mainOrigin = `${protocol}://www.nive.localhost:${port}`;
   const gateway = await startHttpChild([join(output, 'main.js')], {
@@ -92,6 +92,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
       PORT: String(port),
       SITE_ORIGIN: mainOrigin,
       AUTH_ORIGIN: authOrigin,
+      APP_ORIGIN: `${protocol}://app.nive.localhost:${port}`,
       VAULT_ORIGIN: vaultOrigin,
       ...(trustProxy ? { AUTH_TRUST_PROXY: trustProxy } : {}),
       ...(databaseUrl
@@ -102,7 +103,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
             SMTP_ALLOW_INSECURE_LOCAL: 'true',
             DATABASE_URL: databaseUrl,
             AUTH_RP_ID: 'nive.localhost',
-            SESSION_SECRET: 'synthetic-gateway-session-secret-32-bytes',
+            SESSION_SECRET: randomBytes(32).toString('base64url'),
           }
         : {}),
     },
@@ -110,7 +111,9 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
 
   return {
     url: `http://vault.nive.localhost:${port}`,
-    authUrl: `http://app.nive.localhost:${port}`,
+    authUrl: `http://auth.nive.localhost:${port}`,
+    appUrl: `http://app.nive.localhost:${port}`,
+    appOrigin: `${protocol}://app.nive.localhost:${port}`,
     siteUrl: `http://www.nive.localhost:${port}`,
     authOrigin,
     vaultOrigin,
@@ -214,11 +217,11 @@ describe('compiled ESM gateway and embedded API', () => {
 
     try {
       const headers = { host: new URL(gateway.vaultOrigin).host, 'x-forwarded-for': '192.0.2.1' };
-      const document = await fetch(`${gateway.url}/en/foundations`, { headers });
+      const document = await fetch(`${gateway.url}/en/missing-page`, { headers });
       const html = await document.text();
       const stylesheet = html.match(/href="([^"]+\.css)"/)?.[1];
 
-      expect(document.status).toBe(200);
+      expect(document.status).toBe(404);
       expect(stylesheet).toBeTruthy();
 
       for (let count = 0; count < 60; count++) {
@@ -250,7 +253,7 @@ describe('compiled ESM gateway and embedded API', () => {
         }
 
         if (client === 1) {
-          const limited = await fetch(`${gateway.url}/en/foundations`, {
+          const limited = await fetch(`${gateway.url}/en/missing-page`, {
             headers: { ...headers, accept: 'text/html' },
           });
 
@@ -261,7 +264,7 @@ describe('compiled ESM gateway and embedded API', () => {
         }
       }
 
-      const rejected = await fetch(`${gateway.url}/en/foundations`, {
+      const rejected = await fetch(`${gateway.url}/en/missing-page`, {
         headers: { ...headers, 'x-forwarded-for': '192.0.2.11' },
         redirect: 'manual',
       });
@@ -341,11 +344,8 @@ describe('compiled ESM gateway and embedded API', () => {
       const specification = await fetch(`${gateway.url}/api/openapi.json`, {
         headers: { host: new URL(gateway.vaultOrigin).host },
       });
-      const document = await specification.json();
 
-      expect(specification.status).toBe(200);
-      expect(document.servers).toEqual([{ url: '/api' }]);
-      expect(document.paths['/auth/session'].get.operationId).toBe('sessions_getSession');
+      expect(specification.status).toBe(404);
       const paths = ['/api/', '/api/auth/session', '/api/missing', '/missing'];
       const responses = await Promise.all(
         paths.map((path) =>
@@ -353,7 +353,7 @@ describe('compiled ESM gateway and embedded API', () => {
         ),
       );
 
-      expect(responses.map((response) => response.status)).toEqual([200, 503, 404, 404]);
+      expect(responses.map((response) => response.status)).toEqual([404, 503, 404, 404]);
       for (const response of responses) {
         expect(response.headers.get('x-content-type-options')).toBe('nosniff');
         expect(response.headers.get('content-security-policy')).toContain("script-src 'self'");
@@ -362,9 +362,9 @@ describe('compiled ESM gateway and embedded API', () => {
       const ids = responses.map((response) => response.headers.get('x-request-id'));
 
       expect(new Set(ids).size).toBe(paths.length);
-      const greeting = await responses[0].json();
+      const error = await responses[0].json();
 
-      expect(greeting).toEqual({ message: 'Hello API' });
+      expect(error).toEqual({ error: 'not_found' });
       const result = await gateway.stop(signal);
       const requests = result.events.filter((event) => event.event === 'http.request');
 
@@ -389,7 +389,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
       expect(response.status).toBe(200);
       expect(response.headers.getSetCookie()).toEqual([]);
-      const mutation = await fetch(`${gateway.url}/api/auth/passkeys/registration/options`, {
+      const mutation = await fetch(`${gateway.url}/api/auth/handoff/exchange`, {
         method: 'POST',
         headers: {
           host: new URL(gateway.vaultOrigin).host,
@@ -423,12 +423,25 @@ describe('compiled ESM gateway and embedded API', () => {
       const gateway = await launch(connection.toString(), trustProxy, secure);
       const { authOrigin } = gateway;
       const device = authenticator();
-      const clients = { auth: { cookie: '', token: '' }, vault: { cookie: '', token: '' } };
+      const clients = {
+        auth: { cookie: '', token: '' },
+        app: { cookie: '', token: '' },
+        vault: { cookie: '', token: '' },
+      };
       let requests = 0;
-      const request = async (method: string, path: string, body?: unknown, surface: 'auth' | 'vault' = 'auth') => {
-        const origin = surface === 'auth' ? authOrigin : gateway.vaultOrigin;
+      const request = async (
+        method: string,
+        path: string,
+        body?: unknown,
+        surface: 'auth' | 'app' | 'vault' = 'auth',
+      ) => {
+        const origin = { auth: authOrigin, app: gateway.appOrigin, vault: gateway.vaultOrigin }[surface];
         const client = clients[surface];
-        const base = surface === 'auth' ? `${gateway.authUrl}/auth` : `${gateway.url}/api/auth`;
+        const base = {
+          auth: `${gateway.authUrl}/auth`,
+          app: `${gateway.appUrl}/api/auth`,
+          vault: `${gateway.url}/api/auth`,
+        }[surface];
         const response = await fetch(base + path, {
           method,
           headers: {
@@ -445,7 +458,9 @@ describe('compiled ESM gateway and embedded API', () => {
 
         if (updated) {
           if (secure) {
-            expect(updated.startsWith(surface === 'auth' ? '__Host-visomi.auth=' : '__Host-visomi.sid=')).toBe(true);
+            const cookie = { auth: 'auth', app: 'app', vault: 'sid' }[surface];
+
+            expect(updated.startsWith(`__Host-visomi.${cookie}=`)).toBe(true);
             expect(updated).toContain('Secure');
             expect(updated).toContain('HttpOnly');
             expect(updated).toContain('SameSite=Lax');
@@ -469,8 +484,8 @@ describe('compiled ESM gateway and embedded API', () => {
         expect(anonymous.body.authenticated).toBe(false);
         const denied = await request('GET', '/passkeys', undefined, 'vault');
 
-        expect(denied.status).toBe(401);
-        expect(denied.body).toEqual({ error: 'authentication_required' });
+        expect(denied.status).toBe(404);
+        expect(denied.body).toEqual({ error: 'not_found' });
         const csrfToken = clients.auth.token;
 
         clients.auth.token = 'synthetic_invalid_csrf';
@@ -505,31 +520,50 @@ describe('compiled ESM gateway and embedded API', () => {
 
         expect(verified.status).toBe(200);
         clients.auth.token = verified.body.csrfToken;
-        const verifier = randomBytes(32).toString('base64url');
-        const issued = await request('POST', '/handoff/issue', {
-          challenge: createHash('sha256').update(verifier).digest('base64url'),
-        });
+        for (const surface of ['app', 'vault'] as const) {
+          const verifier = randomBytes(32).toString('base64url');
+          const initial = await request('GET', '/session', undefined, surface);
 
-        expect(issued.status).toBe(200);
-        const initialVault = await request('GET', '/session', undefined, 'vault');
+          clients[surface].token = initial.body.csrfToken;
+          const issued = await request('POST', '/handoff/issue', {
+            target: surface === 'app' ? gateway.appOrigin : gateway.vaultOrigin,
+            challenge: createHash('sha256').update(verifier).digest('base64url'),
+          });
 
-        clients.vault.token = initialVault.body.csrfToken;
-        const exchanged = await request(
-          'POST',
-          '/handoff/exchange',
-          { code: issued.body.handoffCode, verifier },
-          'vault',
-        );
+          expect(issued.status).toBe(200);
+          const exchange = { code: issued.body.handoffCode, verifier };
+          const exchanged = await request('POST', '/handoff/exchange', exchange, surface);
 
-        expect(exchanged.status).toBe(200);
-        clients.vault.token = exchanged.body.csrfToken;
-        const listed = await request('GET', '/passkeys', undefined, 'vault');
+          expect(exchanged.status).toBe(200);
+          const established = await request('GET', '/session', undefined, surface);
+
+          expect(established.body.user.id).toBe(registered.body.user.id);
+          clients[surface].token = established.body.csrfToken;
+          const replay = await request('POST', '/handoff/exchange', exchange, surface);
+
+          expect(replay.status).toBe(401);
+        }
+
+        const listed = await request('GET', '/passkeys', undefined, 'app');
+        const vaultCookie = clients.vault.cookie;
 
         expect(listed.status).toBe(200);
         expect(listed.body.credentials).toHaveLength(1);
+        clients.vault.cookie = clients.app.cookie;
+        const rejected = await request('GET', '/session', undefined, 'vault');
+
+        expect(rejected.body.authenticated).toBe(false);
+        clients.vault.cookie = clients.app.cookie.replace(/visomi\.app=/, 'visomi.sid=');
+        const wrongSignature = await request('GET', '/session', undefined, 'vault');
+
+        expect(wrongSignature.body.authenticated).toBe(false);
+        clients.vault.cookie = vaultCookie;
         const logout = await request('POST', '/logout', {}, 'vault');
 
         expect(logout.status).toBe(204);
+        const account = await request('GET', '/session', undefined, 'app');
+
+        expect(account.body.authenticated).toBe(false);
         const session = await request('GET', '/session');
 
         clients.auth.token = session.body.csrfToken;

@@ -33,3 +33,24 @@ export function createDeviceRouter(
 
   return router;
 }
+
+export function createAgentApprovalRouter(controller: DevicesController): Router {
+  const router = Router();
+
+  routes.register(
+    router,
+    [
+      {
+        contract: devicesContracts.requestApproval,
+        handler: controller.requestApproval,
+        beforeValidation: [anonymous],
+      },
+      { contract: devicesContracts.getApprovalStatus, handler: controller.getApprovalStatus },
+      { contract: devicesContracts.cancelApproval, handler: controller.cancelApproval },
+      { contract: devicesContracts.consumeApproval, handler: controller.consumeApproval },
+    ],
+    controller,
+  );
+
+  return router;
+}

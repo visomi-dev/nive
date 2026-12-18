@@ -12,7 +12,8 @@ if [[ ! "$port" =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 origin=http://www.nive.localhost:$port
-auth_origin=http://app.nive.localhost:$port
+app_origin=http://app.nive.localhost:$port
+auth_origin=http://auth.nive.localhost:$port
 vault_origin=http://vault.nive.localhost:$port
 legacy_origin=http://legacy.old-nive.localhost:$port
 apex_origin=http://nive.localhost:$port
@@ -29,6 +30,7 @@ services:
     environment:
       SITE_ORIGIN: "$origin"
       AUTH_ORIGIN: "$auth_origin"
+      APP_ORIGIN: "$app_origin"
       VAULT_ORIGIN: "$vault_origin"
       LEGACY_ORIGIN: "$legacy_origin"
       APEX_ORIGIN: "$apex_origin"
@@ -38,18 +40,24 @@ trap '"$engine" compose -p "$project" -f "$fixture" down --volumes >/dev/null; r
 container=$("$engine" compose -p "$project" -f "$fixture" ps -q gateway)
 
 for attempt in $(seq 1 60); do
-  if curl --fail --silent --resolve "vault.nive.localhost:$port:127.0.0.1" "$vault_origin/api/" >/dev/null; then
+  if curl --fail --silent --resolve "vault.nive.localhost:$port:127.0.0.1" "$vault_origin/healthz" >/dev/null; then
     break
   fi
   sleep 1
 done
 
-node --require ./libs/development/testing/src/loopback-origins.cjs tools/deployment/smoke.mjs "$origin" "$vault_origin" "$auth_origin" "$legacy_origin" "$apex_origin"
+node --require ./libs/development/testing/src/loopback-origins.cjs tools/deployment/smoke.mjs "$origin" "$vault_origin" "$auth_origin" "$legacy_origin" "$apex_origin" "$app_origin"
 "$engine" exec "$container" node --input-type=module -e '
   import assert from "node:assert/strict";
   import { spawnSync } from "node:child_process";
   import { existsSync } from "node:fs";
   assert.notEqual(process.getuid(), 0);
+  for (const surface of ["app", "vault"]) {
+    assert.ok(existsSync(`dist/apps/web/${surface}/server/server.mjs`));
+    for (const locale of ["en", "es"]) {
+      assert.ok(existsSync(`dist/apps/web/${surface}/browser/${locale}`));
+    }
+  }
   for (const entrypoint of ["libs/backend/db/tools/migrate.mjs", "libs/backend/shared/tools/database/migrate.mjs"]) {
     const result = spawnSync(process.execPath, [entrypoint], { env: { ...process.env, DATABASE_URL: "" }, encoding: "utf8" });
     assert.equal(result.status, 1);

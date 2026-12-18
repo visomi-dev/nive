@@ -7,12 +7,15 @@ import { expect, test } from './support/fixtures';
 import { browserConsentKey } from '@visomi-stack/web-shared-observability';
 
 const area = { tag: ['@telemetry', '@consent', '@gateway'] };
-const foundations = '/en/foundations';
+
+function missingPage(locale = 'en'): string {
+  return `${String(test.info().project.metadata['vaultOrigin'])}/${locale}/missing-page`;
+}
 
 test.beforeEach(async ({ page }) => {
-  const initial = await page.goto(`${foundations}?worker=warmup`);
+  const initial = await page.goto(`${missingPage()}?worker=warmup`);
 
-  expect(initial?.status()).toBe(200);
+  expect(initial?.status()).toBe(404);
 
   await ensureAppWorkerControlsPage(page, 'en');
 
@@ -20,10 +23,10 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript((key) => localStorage.setItem(key, 'accept:0-0-0-1'), browserConsentKey);
 });
 
-async function navigateThroughWorker(page: Page, path = foundations) {
+async function navigateThroughWorker(page: Page, path = missingPage()) {
   const navigation = await page.goto(path);
 
-  expect(navigation?.status()).toBe(200);
+  expect(navigation?.status()).toBe(404);
   expect(navigation?.fromServiceWorker()).toBe(true);
 
   return navigation!;
@@ -43,16 +46,16 @@ function expectSsrNonce(html: string, headers: Record<string, string>) {
 }
 
 test('uses a fresh CSP nonce per response for SSR and hydration scripts', area, async ({ page, request }) => {
-  const english = await request.get(foundations);
-  const spanish = await request.get('/es/foundations');
+  const english = await request.get(missingPage());
+  const spanish = await request.get(missingPage('es'));
 
-  expect(english.status()).toBe(200);
-  expect(spanish.status()).toBe(200);
+  expect(english.status()).toBe(404);
+  expect(spanish.status()).toBe(404);
   const englishHtml = await english.text();
   const spanishHtml = await spanish.text();
   const nonces = [expectSsrNonce(englishHtml, english.headers()), expectSsrNonce(spanishHtml, spanish.headers())];
 
-  for (const path of [foundations, `${foundations}?visit=return`]) {
+  for (const path of [missingPage(), `${missingPage()}?visit=return`]) {
     const document = await navigateThroughWorker(page, path);
     const html = await document.text();
 
@@ -82,8 +85,8 @@ test('keeps browser telemetry off on the vault origin with stored consent', area
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
   const [configuration, intake] = await Promise.all([
-    request.get('/telemetry/config'),
-    request.post('/telemetry/errors', { data: {} }),
+    request.get(new URL('/telemetry/config', missingPage()).href),
+    request.post(new URL('/telemetry/errors', missingPage()).href, { data: {} }),
   ]);
 
   expect(observed).toEqual([]);
@@ -91,7 +94,7 @@ test('keeps browser telemetry off on the vault origin with stored consent', area
 });
 
 test('keeps Angular source maps private', area, async ({ request }) => {
-  const document = await request.get(foundations);
+  const document = await request.get(missingPage());
   const html = await document.text();
   const src = html.match(/<script[^>]+src="([^"]+\.js)"/)?.[1];
 

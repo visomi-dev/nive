@@ -8,10 +8,9 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
   type PublicKeyCredentialCreationOptionsJSON,
 } from '@simplewebauthn/browser';
-
-import { AuthHttp } from '../shared/http';
-import { Session } from '../session/session';
-import type { Pending, SessionView } from '../session/models';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Session } from '@nive/web-angular/auth/session/session';
+import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
 
 export type Passkey = {
   id: string;
@@ -23,10 +22,6 @@ export type Passkey = {
   backupEligible: boolean;
   backupState: boolean;
 };
-
-export function listVaultPasskeyIds(http: AuthHttp, signal: AbortSignal): Promise<{ credentialIds: string[] }> {
-  return http.request('GET', '/passkeys/vault-credentials', undefined, signal);
-}
 
 @Service({ autoProvided: false })
 export class Passkeys {
@@ -63,8 +58,6 @@ export class Passkeys {
     const response = await startRegistration({ optionsJSON: options.options });
 
     signal.throwIfAborted();
-
-    delete response.clientExtensionResults.prf;
 
     return this.http.request(
       'POST',

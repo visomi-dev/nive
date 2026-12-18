@@ -57,7 +57,7 @@
 
         @if (methods()?.google?.length && session.providers()?.google?.enabled) {
           <app-google-button
-            [require-email]="requirePasskeyOrFactor()"
+            [require-email]="requirePasskeyOrFactor() || recoveryTarget()"
             [disabled]="action.busy()"
             (processing)="action.setProcessing($event)"
             intent="reauth"
@@ -133,7 +133,7 @@
           Cancel
         </button>
       } @else {
-        <a appUI [routerLink]="navigation.returnLink()" i18n="@@authCancel" class="inline-flex min-h-11 items-center">
+        <a appUI [href]="navigation.returnLink()" i18n="@@authCancel" class="inline-flex min-h-11 items-center">
           Cancel
         </a>
       }

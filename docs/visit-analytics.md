@@ -1,19 +1,14 @@
 # Self-hosted visit analytics
 
-upstream review supplies the bounded intake and PostgreSQL summary. The website reports
-four fixed page categories: home, architecture, docs and UI. Angular reports
-foundations and the authenticated home dashboard as `app-foundations` and
-`app-dashboard`. It observes completed router navigations. Account, vault,
-persistence, authentication and other routes have no visit category. The
-dashboard's existing session checks govern access.
+The website reports four fixed page categories covering home, architecture,
+docs, and UI. Browser consent and visit collection run on the public site.
 
 ## Browser consent
 
 Automatic sharing starts off. The in-flow notice offers equivalent buttons for
 the two choices. The public Privacy page explains the choice in English and
 Spanish and lets visitors change it. The website and app link to it from their
-footers. The
-decision is shared across Angular and Astro pages on the same origin. It survives
+footers. The public site stores the choice. It survives
 reload and responds to changes in other tabs. The browser keeps the decision in
 local storage and never transmits its local grant value. Unavailable storage
 fails closed. Global Privacy Control and Do Not Track take precedence over a

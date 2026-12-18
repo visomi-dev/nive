@@ -11,13 +11,11 @@ libs/web/frontend/db/**
 libs/shared/db/**
 libs/backend/db/src/lib/**
 apps/web/api/src/db/**
-apps/web/app/src/app/vault/**
-apps/web/app/src/app/db/**
-apps/web/app/src/app/shared/vault/**
-apps/web/app/src/app/app.routes*.ts
-apps/web/app/src/app/auth/google/google.ts
-apps/web/app/src/server.ts
-apps/web/app/src/index.html
+apps/web/vault/**
+libs/web/frontend/angular/src/server/**
+apps/web/api/src/auth/passkeys/**
+apps/web/api/src/auth/sessions/**
+apps/web/gateway/src/web-origins.ts
 apps/web/api/src/app.ts
 apps/web/gateway/src/app.ts
 apps/web/edge/src/worker.ts
@@ -45,3 +43,15 @@ If a fix cannot wait, review the exact release and its lockfile diff, then add o
 `'package-name@exact.version'` under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
 Record the reason and supporting advisory or upstream review in the PR. Remove the exception
 once the release clears the delay. [pnpm 12.15 dependency resolution settings](https://github.com/pnpm/pnpm/blob/v12.15.0/pnpm/docs/settings/dependency-resolution.md#minimumreleaseageexclude)
+
+## WebAuthn scope
+
+Sign-in passkeys use the `gonive.com` relying party. Vault unlock passkeys use
+`vault.gonive.com` as the RP ID. Vault PRF output is bound to that RP ID, so
+scripts on other `gonive.com` subdomains cannot request it. The vault API
+verifies registrations and online assertions for the vault purpose, RP ID, and
+origin. Offline unlock uses a previously enrolled local wrapper and requires
+WebAuthn user verification.
+
+Pre-split credentials remain usable for sign-in. Create a vault passkey after
+opening existing vault data with a PIN or a recovery key.

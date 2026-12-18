@@ -1,7 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-
-import { Session } from '../../session/session';
+import { Session } from '@nive/web-angular/auth/session/session';
 
 import { BackupDisplay } from './backup-display';
 

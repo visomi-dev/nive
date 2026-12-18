@@ -2,20 +2,20 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, afterNextRender, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { LoadingSkeleton, Button, LinkButton, Heading, Text, Link, Field, Input, Card } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Methods } from '@nive/web-angular/auth/session/methods';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
+import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { LoadingSkeleton, Button, LinkButton, Heading, Text, Link, Field, Input, Card } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { Journey } from '../../shared/journey';
-import { Session } from '../../session/session';
-import { Methods } from '../../session/methods';
-import { Reauthenticate } from '../../session/reauthenticate/reauthenticate';
-import { requiredMessage, focusInvalid } from '../../shared/form-errors';
-import { passwordPolicy } from '../validation';
 import { Passwords } from '../passwords';
+import { passwordPolicy } from '../validation';
 
 @Component({
   selector: 'app-manage-password',
@@ -33,7 +33,6 @@ import { Passwords } from '../passwords';
     RouterLink,
     AuthFeedback,
     Card,
-    Reauthenticate,
   ],
   providers: [Action, AuthHttp, Passwords, Methods, Journey],
   templateUrl: './manage.html',
@@ -50,6 +49,8 @@ export class ManagePassword {
   readonly model = signal({ password: '' });
   private readonly cleanup = this.destroyRef.onDestroy(() => this.model.set({ password: '' }));
 
+  protected readonly links = inject(SurfaceLinks);
+
   readonly action = inject(Action);
 
   readonly exists = signal(false);
@@ -57,7 +58,7 @@ export class ManagePassword {
   readonly confirm = signal(false);
   readonly visible = signal(false);
   readonly attempted = signal(false);
-  readonly phase = signal<'edit' | 'verify' | 'saving' | 'saved'>('edit');
+  readonly phase = signal<'edit' | 'verify' | 'saved'>('edit');
   readonly restoreFocus = signal(false);
 
   readonly fields = form(this.model, (path) => {
@@ -71,7 +72,7 @@ export class ManagePassword {
   readonly passwordLabel = $localize`:@@authNewPassword:New password`;
   readonly policy = $localize`:@@authPasswordPolicy:Use 12–128 characters. You can use spaces and phrases.`;
   readonly confirmationTitle = $localize`:@@authPasswordConfirmTitle:Confirm your identity`;
-  readonly confirmationDescription = $localize`:@@authPasswordConfirmDescription:We’ll save your new password as soon as you confirm it’s you.`;
+  readonly confirmationDescription = $localize`:@@authPasswordConfirmDescription:Confirm it’s you, then enter your new password.`;
 
   save(event: Event): void {
     event.preventDefault();
@@ -85,15 +86,6 @@ export class ManagePassword {
       action: async () => this.action.run(() => this.persist(), { name: 'save' }),
       onInvalid: focusInvalid,
     });
-  }
-
-  verified(): void {
-    if (this.phase() !== 'verify' || this.action.busy()) {
-      return;
-    }
-
-    this.phase.set('saving');
-    void this.action.run(() => this.persist(), { name: 'save' });
   }
 
   cancelVerification(): void {
@@ -187,7 +179,7 @@ export class ManagePassword {
         error.error?.error === 'reauthentication_required' &&
         this.session.full()
       ) {
-        this.visible.set(false);
+        this.cancelVerification();
         this.phase.set('verify');
       } else {
         this.phase.set('edit');

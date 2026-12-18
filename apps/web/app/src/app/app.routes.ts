@@ -1,6 +1,8 @@
+import { DOCUMENT } from '@angular/common';
 import { inject } from '@angular/core';
-import { Router, type Routes } from '@angular/router';
-
+import { type Routes } from '@angular/router';
+import { webSurface } from '@nive/web-angular/shared/web-surface';
+import { NotFound } from '@nive/web-angular/not-found/not-found';
 import {
   adminGuard,
   anonymousGuard,
@@ -8,22 +10,19 @@ import {
   entryGuard,
   fullGuard,
   unverifiedGuard,
-} from './auth/session/navigation';
+} from '@nive/web-angular/auth/session/navigation';
 
 export const appRoutes: Routes = [
   {
     path: '',
     pathMatch: 'full',
     canActivate: [entryGuard],
-    loadComponent: () => import('./not-found/not-found').then((m) => m.NotFound),
-  },
-  { path: 'foundations', loadComponent: () => import('./foundations/foundations').then((m) => m.Foundations) },
-  {
-    path: 'household/invite',
-    loadComponent: () => import('./household/join/household-join').then((m) => m.HouseholdJoin),
+    data: { landing: '/account' },
+    component: NotFound,
   },
   {
     path: 'auth',
+    canMatch: [() => webSurface(inject(DOCUMENT)) !== 'app'],
     loadComponent: () => import('./auth/layouts/auth-layout/auth-layout').then((m) => m.AuthLayout),
     children: [
       {
@@ -74,6 +73,16 @@ export const appRoutes: Routes = [
         loadComponent: () => import('./auth/google/verify/verify').then((m) => m.GoogleVerify),
       },
       {
+        path: 'google/link',
+        canActivate: [fullGuard],
+        loadComponent: () => import('./auth/google/manage/manage').then((m) => m.ManageGoogle),
+      },
+      {
+        path: 'passkeys/enroll',
+        canActivate: [fullGuard],
+        loadComponent: () => import('./auth/passkeys/enroll/enroll-passkey').then((m) => m.EnrollPasskey),
+      },
+      {
         path: 'reauthenticate',
         canActivate: [fullGuard],
         loadComponent: () => import('./auth/session/reauthenticate/reauthenticate').then((m) => m.Reauthenticate),
@@ -107,35 +116,6 @@ export const appRoutes: Routes = [
     loadComponent: () =>
       import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
     children: [
-      { path: 'vault', loadChildren: () => import('./vault/vault-routes').then((m) => m.vaultRoutes) },
-      {
-        path: 'db-example/vault',
-        pathMatch: 'full',
-        redirectTo: ({ queryParams }) => inject(Router).createUrlTree(['/vault'], { queryParams }),
-      },
-      { path: 'db-example', pathMatch: 'full', redirectTo: 'vault' },
-      { path: 'home', data: { personalVault: true }, loadComponent: () => import('./home/home').then((m) => m.Home) },
-      {
-        path: 'personal',
-        data: { personalVault: true, offlinePersonal: true, backedSample: true },
-        loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
-      },
-      {
-        path: 'household',
-        data: { householdVault: true, backedSample: true },
-        loadComponent: () => import('./household/household').then((m) => m.Household),
-      },
-      {
-        path: 'welcome',
-        pathMatch: 'full',
-        data: { personalVault: true, backedSample: true },
-        loadComponent: () => import('./onboarding/welcome/welcome').then((m) => m.Welcome),
-      },
-      {
-        path: 'welcome/agent',
-        data: { personalVault: true },
-        loadComponent: () => import('./onboarding/agent/agent-setup').then((m) => m.AgentSetupPage),
-      },
       {
         path: 'admin/observability',
         canMatch: [adminGuard],
@@ -174,5 +154,5 @@ export const appRoutes: Routes = [
       },
     ],
   },
-  { path: '**', loadComponent: () => import('./not-found/not-found').then((m) => m.NotFound) },
+  { path: '**', component: NotFound },
 ];

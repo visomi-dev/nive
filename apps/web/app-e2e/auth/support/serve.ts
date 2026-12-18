@@ -243,7 +243,7 @@ async function serve(): Promise<void> {
         DATABASE_URL: postgres.url,
         REALTIME_REDIS_URL: '',
         SITE_ORIGIN: `http://www.nive.localhost:${ports.e2eAuth}`,
-        AUTH_ORIGIN: `http://app.nive.localhost:${ports.e2eAuth}`,
+        AUTH_ORIGIN: `http://auth.nive.localhost:${ports.e2eAuth}`,
         LEGACY_ORIGIN: `http://legacy.old-nive.localhost:${ports.e2eAuth}`,
         APEX_ORIGIN: `http://nive.localhost:${ports.e2eAuth}`,
         VAULT_ORIGIN: `http://vault.nive.localhost:${ports.e2eAuth}`,

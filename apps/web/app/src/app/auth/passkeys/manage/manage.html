@@ -7,16 +7,14 @@
     </p>
   </header>
 
-  <button
-    appUI
-    [disabled]="action.busy() && !(action.pending() === 'add')"
-    (click)="add()"
+  <a
+    appUI="button"
+    [href]="links.href('auth', '/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys')"
     i18n="@@authAddPasskey"
     class="w-full sm:w-fit"
-    [uiBusy]="action.pending() === 'add'"
   >
     Add a passkey
-  </button>
+  </a>
 
   <app-auth-feedback [action]="action" />
 

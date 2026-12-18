@@ -1,13 +1,13 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Heading, Text, Link } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { EmailEntry } from '@nive/web-angular/auth/shared/email-entry/email-entry';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Heading, Text, Link } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { Journey } from '../../shared/journey';
-import { EmailEntry } from '../../shared/email-entry/email-entry';
 import { Passwords } from '../passwords';
 
 @Component({

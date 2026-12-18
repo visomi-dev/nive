@@ -1,0 +1,1048 @@
+/* eslint-disable max-lines -- The resource owns vault opening, replica synchronization, and cleanup. */
+import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/storage';
+import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute } from '@angular/router';
+import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
+import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
+import { VaultError, wrappingAad, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
+
+import { DatabaseHttp } from '../shared/db/http';
+import { ClientDatabase } from '../shared/db/database';
+import { VaultSession } from '../shared/vault/vault-session';
+import { openLocalVault } from '../shared/vault/local-unlock';
+import { isTransientVaultFailure } from '../shared/db/vault-retry';
+
+import { personalLedgerObjectId, vaultLocalKey, vaultPrivatePath } from './vault-contracts';
+import type { VaultTarget } from './vault-contracts';
+import { rememberRevokedDevice } from './vault-workspaces';
+import {
+  vaultReplica,
+  pullVaultPages,
+  prepareSyncWrite,
+  watchBackup,
+  synchronizeVaultReplica,
+  acceptSynchronizedReplica,
+  openReplicaObject,
+  sameReplicaObject,
+  readLocalObject,
+  finishLocalOpen,
+  type OpenMode,
+  type VaultObject,
+} from './vault-transport';
+import { PersonalVaultDraft } from './personal-vault-draft';
+import { ExampleRecoverySetup } from './example-recovery-setup';
+import { initializeVault, pinInitializedVault } from './vault-enrollment';
+import {
+  installScopeHistory,
+  readVaultMembership,
+  refreshWhileOnline,
+  updateVaultMembership,
+  wasBudgetRotated,
+  type AccessDecision,
+  type CheckedMembership,
+  type VaultRoster,
+  type VaultAccessView,
+} from './example-membership';
+
+export type { VaultTarget } from './vault-contracts';
+
+export class PendingUploadError extends Error {
+  constructor() {
+    super('pending_upload');
+  }
+}
+
+type RestoreOptions = Pick<Parameters<typeof openLocalVault>[0], 'pin' | 'ownerId' | 'allowPasskey' | 'method'> & {
+  abortSignal: AbortSignal;
+};
+type UnlockOptions = { mode?: OpenMode; method?: WrappingContext['method'] };
+
+const personalMembershipFreshFor = 10_000;
+const personalMembership = new WeakMap<AbortSignal, { binding: string; access: VaultAccessView; checkedAt: number }>();
+
+/** Vault consumer of the common protocol. The manifest is fixed in code. */
+@Service({ autoProvided: false })
+export class VaultResource {
+  private readonly api = inject(DatabaseHttp);
+  private readonly auth = inject(AuthHttp);
+  private readonly database = inject(ClientDatabase);
+  private readonly session = inject(Session);
+  private readonly document = inject(DOCUMENT);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute, { optional: true });
+
+  private readonly objectState = signal<VaultObject | null>(null);
+  private readonly pendingState = signal(false);
+  private readonly synchronizedState = signal(false);
+  private readonly draftAuthorizationLostState = signal(false);
+  private readonly conflictState = signal<string | null>(null);
+  private readonly verifiedCursorState = signal<number | null>(null);
+  private readonly membershipState = signal<VaultAccessView | null>(null);
+  private readonly verifyingUnlock = signal(false);
+  private readonly generationUpdateState = signal(false);
+
+  private readonly offlinePersonal = this.route?.snapshot.data['offlinePersonal'] === true;
+  private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
+
+  private readonly onlineHousehold = this.route?.snapshot.data['householdVault'] === true;
+  private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
+
+  readonly vault = inject(VaultSession);
+
+  private readonly cleanup = this.destroyRef.onDestroy(() => {
+    this.close();
+    this.vault.release();
+  });
+
+  private storage: IndexedDbReplicaStorage | undefined;
+  private localDraftId: string | undefined;
+  private replica: SyncReplica | undefined;
+  private custody: DeviceCustody | undefined;
+  private binding: WrappingContext | undefined;
+  private controller = new AbortController();
+  private target: VaultTarget | undefined;
+  private version = 0;
+  private openingRegistry: VaultRoster | undefined;
+
+  readonly ready = computed(() => this.vault.ready() && !this.generationUpdateState() && !this.verifyingUnlock());
+  readonly object = computed(() => (this.ready() ? this.objectState() : null));
+  readonly conflict = computed(() => this.conflictState() !== null);
+
+  readonly recovery = new ExampleRecoverySetup(this.api, this.vault, this.database);
+  readonly pending = this.pendingState.asReadonly();
+  readonly draftAuthorizationLost = this.draftAuthorizationLostState.asReadonly();
+  readonly synchronized = this.synchronizedState.asReadonly();
+  readonly verifiedCursor = this.verifiedCursorState.asReadonly();
+  readonly membership = this.membershipState.asReadonly();
+
+  async enrollWithMethod(target: VaultTarget, method?: WrappingContext['method']) {
+    const access = this.active(target);
+
+    this.vault.requirePrimary(access.binding);
+
+    const committed = await this.recovery.enroll(vaultPrivatePath(target), access, method);
+
+    this.current(access.signal);
+    // Recovery enrollment advances the epoch even when no realtime hint arrives.
+    access.replica.stop();
+    this.synchronizedState.set(false);
+
+    const refreshed = await this.refreshMembership(target, committed);
+
+    if ('deferred' in refreshed) {
+      return;
+    }
+
+    this.openingRegistry = refreshed.registry;
+
+    await this.synchronize(target, false);
+  }
+
+  async watchProof(target: VaultTarget) {
+    const registry = this.membershipState()?.registry;
+
+    return registry && watchBackup(this.session, this.active(target), registry);
+  }
+
+  unlock(target: VaultTarget, rpId: string, initialize: boolean, pin?: Uint8Array, options?: UnlockOptions) {
+    return this.open(target, rpId, initialize, pin, options);
+  }
+
+  async readObject(target: VaultTarget): Promise<void> {
+    const access = this.active(target);
+    const { storage, id, signal: abortSignal } = access;
+    const before = this.objectState();
+    const localDraft = await this.personalDraft(target, access)?.read();
+
+    if (localDraft && this.objectState() === before) {
+      this.showDraft(localDraft);
+
+      return;
+    }
+
+    const { envelope, draft } = await readLocalObject(storage, id, target.objectId);
+
+    this.current(abortSignal);
+
+    await this.show(envelope, target, () => this.objectState() === before, draft?.operationId);
+  }
+
+  guard(target: VaultTarget): () => boolean {
+    const { signal: abortSignal, binding } = this.active(target);
+    const unlocked = this.vault.cancellation();
+
+    return () => !abortSignal.aborted && !unlocked.aborted && this.ready() && this.vault.isSelected(binding);
+  }
+
+  async save(target: VaultTarget, value: string, revision?: number, authorize?: () => void, editDraft = false) {
+    if (this.membershipState()?.registry.phase === 'rotating') {
+      throw new VaultError('unavailable');
+    }
+
+    const access = this.active(target);
+    const { storage, replica, id, signal: abortSignal } = access;
+    const replaceDraft = editDraft ? this.objectState()?.draft : undefined;
+    const savedLocalDraft = await this.savePersonalDraft(target, access, {
+      value,
+      revision,
+      authorize,
+      editDraft,
+      replaceDraft,
+    });
+
+    if (savedLocalDraft) {
+      return;
+    }
+
+    const readPending = async () => {
+      const pending = await storage.pendingEntry(id);
+
+      this.current(abortSignal);
+
+      if (
+        pending &&
+        (!pending.draft ||
+          pending.seen ||
+          pending.needsRebase ||
+          pending.value.operationId !== replaceDraft ||
+          pending.value.envelope.context.objectId !== target.objectId)
+      ) {
+        throw new PendingUploadError();
+      }
+
+      return pending?.value;
+    };
+    const pending = await readPending();
+
+    if (pending?.operationId !== replaceDraft) {
+      throw new VaultError('revision-conflict');
+    }
+
+    const base = pending ? pending.expectedRevision : revision;
+    const object = { objectId: target.objectId, value, expectedRevision: base };
+    const prepared = await prepareSyncWrite(access, this.vault, object, () => this.current(abortSignal));
+
+    this.current(abortSignal);
+
+    if (!this.ready()) {
+      throw new VaultError('stale-operation');
+    }
+
+    authorize?.();
+
+    try {
+      await replica.enqueue(prepared, authorize, replaceDraft);
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'revision-conflict') {
+        // Sync may have claimed the draft while the replacement was being prepared.
+        await readPending();
+      }
+
+      throw error;
+    }
+
+    this.current(abortSignal);
+
+    await this.show(prepared.envelope, target, undefined, prepared.operationId);
+
+    this.current(abortSignal);
+
+    this.pendingState.set(true);
+    this.synchronizedState.set(false);
+  }
+
+  async useSynchronized(target: VaultTarget): Promise<void> {
+    await this.refreshMembership(target);
+
+    const access = this.active(target);
+
+    const local = this.personalDraft(target, access);
+    const draft = await local?.read();
+
+    if (draft?.id === this.conflictState()) {
+      const current = () => this.current(access.signal);
+
+      await pullVaultPages(access.replica, this.backupPage, current);
+
+      const envelope = await access.storage.unit(access.id, target.objectId);
+      const object = await this.show(envelope, target, () => false);
+
+      await local?.discard(draft);
+
+      current();
+      this.localDraftId = undefined;
+      this.objectState.set(object);
+      this.conflictState.set(null);
+      this.pendingState.set(false);
+      this.synchronizedState.set(true);
+
+      return;
+    }
+
+    const object = await acceptSynchronizedReplica(access, target.objectId, this.backupPage, {
+      current: () => this.current(access.signal),
+      open: (value) => this.show(value, target, () => false),
+      operationId: this.conflictState(),
+    });
+
+    this.current(access.signal);
+    this.objectState.set(object);
+    this.conflictState.set(null);
+    this.pendingState.set(false);
+    this.synchronizedState.set(true);
+  }
+
+  async synchronize(target: VaultTarget, flush = true, allowPasskey = false): Promise<void> {
+    const openingRegistry = this.openingRegistry;
+
+    this.openingRegistry = undefined;
+
+    const { registry } = await (openingRegistry
+      ? { registry: openingRegistry }
+      : this.refreshMembership(target, undefined, allowPasskey));
+
+    if (registry.phase === 'rotating') {
+      return;
+    }
+
+    try {
+      await this.syncReplica(target, flush);
+    } catch (error) {
+      if (error instanceof HttpErrorResponse && error.status === 403 && this.offlinePersonal) {
+        throw this.lockRevokedPersonal();
+      }
+
+      if (!(error instanceof VaultError) || error.code !== 'nonce-budget-exhausted') {
+        throw error;
+      }
+
+      await this.changeAccess(target, { budgetGeneration: registry.key.generation });
+
+      if (this.ready()) {
+        await this.syncReplica(target, true);
+      }
+    }
+  }
+
+  lockScope(): void {
+    const binding = this.binding;
+
+    this.close();
+
+    if (binding) {
+      this.vault.lockContext(binding);
+    } else {
+      this.vault.release();
+    }
+  }
+
+  close(): void {
+    this.objectState.set(null);
+    this.localDraftId = undefined;
+    this.conflictState.set(null);
+    this.controller.abort();
+    this.controller = new AbortController();
+    this.replica?.stop();
+    this.replica = undefined;
+    this.storage?.close();
+    this.storage = undefined;
+    this.custody = undefined;
+    this.binding = undefined;
+    this.target = undefined;
+    this.pendingState.set(false);
+    this.synchronizedState.set(false);
+    this.verifiedCursorState.set(null);
+    this.membershipState.set(null);
+    this.generationUpdateState.set(false);
+    this.verifyingUnlock.set(false);
+    this.openingRegistry = undefined;
+  }
+
+  async resume(target: VaultTarget, binding: WrappingContext, rpId: string, deferServer = false): Promise<void> {
+    this.close();
+    const abortSignal = this.controller.signal;
+
+    this.version = this.session.operationVersion();
+
+    this.current(abortSignal);
+
+    if (!this.vault.canResume(binding)) {
+      return;
+    }
+
+    this.target = { ...target };
+
+    try {
+      await this.restoreLocal(target, rpId, { ownerId: binding.ownerId, abortSignal });
+
+      if (!deferServer) {
+        const reused = await this.reusePersonalMembership(target);
+
+        if (!reused) {
+          await this.refreshOnOpen(target);
+        }
+      }
+    } catch (error) {
+      if (!abortSignal.aborted && this.controller.signal === abortSignal) {
+        if (this.onlineHousehold && !isTransientVaultFailure(error)) {
+          this.close();
+          this.vault.release();
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  async changeAccess(target: VaultTarget, decision: AccessDecision): Promise<void> {
+    const context = this.active(target);
+
+    this.vault.requirePrimary(context.binding);
+    const path = vaultPrivatePath(target);
+
+    const refresh = (committed?: CheckedMembership) => this.refreshMembership(target, committed);
+
+    const registry = await updateVaultMembership(this.api, path, context, decision, refresh);
+
+    this.openingRegistry = this.ready() ? registry : undefined;
+  }
+
+  private async syncReplica(target: VaultTarget, flush: boolean): Promise<void> {
+    const access = this.active(target);
+    const local = this.personalDraft(target, access);
+    const draft = await local?.read();
+
+    if (local && draft) {
+      if (!flush) {
+        return;
+      }
+
+      const current = () => this.current(access.signal);
+
+      await pullVaultPages(access.replica, this.backupPage, current);
+
+      try {
+        await local.promote(draft, access.replica, ({ text, baseRevision }) =>
+          prepareSyncWrite(
+            access,
+            this.vault,
+            { objectId: target.objectId, value: text, expectedRevision: baseRevision },
+            current,
+          ),
+        );
+
+        current();
+        this.localDraftId = undefined;
+      } catch (error) {
+        if (error instanceof VaultError && error.code === 'revision-conflict') {
+          this.conflictState.set(draft.id);
+        }
+
+        throw error;
+      }
+    }
+
+    await this.resumeBudgetWrite(target, access, flush);
+
+    const result = await synchronizeVaultReplica({
+      access,
+      objectId: target.objectId,
+      flush,
+      backed: this.backupPage,
+      current: () => this.current(access.signal),
+      onPending: (envelope) => this.observePending(access.binding, flush, envelope),
+      onConflict: (operationId) => this.conflictState.set(operationId),
+    });
+
+    if (!result.synced) {
+      if (result.envelope) {
+        await this.show(result.envelope, target, undefined, result.draft);
+      }
+
+      return;
+    }
+
+    this.verifiedCursorState.set(result.cursor);
+
+    await this.show(result.envelope, target);
+
+    this.pendingState.set(false);
+    this.synchronizedState.set(true);
+    this.conflictState.set(null);
+  }
+
+  private async savePersonalDraft(
+    target: VaultTarget,
+    access: ReturnType<VaultResource['active']>,
+    {
+      value,
+      revision,
+      authorize,
+      editDraft,
+      replaceDraft,
+    }: { value: string; revision?: number; authorize?: () => void; editDraft: boolean; replaceDraft?: string },
+  ): Promise<boolean> {
+    const local = this.personalDraft(target, access);
+
+    if (!local) {
+      return false;
+    }
+
+    const previous = await local.read();
+    const writerReady = await (editDraft && this.hasWriter(access.replica));
+
+    if (!previous && (!editDraft || writerReady)) {
+      return false;
+    }
+
+    const base = await (previous ? previous.baseRevision + 1 : access.storage.revision(access.id, target.objectId));
+
+    if (!editDraft || revision !== base || previous?.id !== replaceDraft) {
+      throw new VaultError('revision-conflict');
+    }
+
+    const draft = await local.save(value, base, previous, authorize);
+
+    this.current(access.signal);
+    this.showDraft(draft);
+
+    return true;
+  }
+
+  private async hasWriter(replica: SyncReplica): Promise<boolean> {
+    try {
+      await replica.requireWriter();
+
+      return true;
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'writer-sync-required') {
+        return false;
+      }
+
+      throw error;
+    }
+  }
+
+  private personalDraft(
+    target: VaultTarget,
+    { storage, custody, id, binding, view, signal: abortSignal }: ReturnType<VaultResource['active']>,
+  ) {
+    if (this.offlinePersonal && !this.onlineHousehold && target.objectId === personalLedgerObjectId) {
+      return new PersonalVaultDraft(storage, custody, id, binding, {
+        crypto: view.crypto,
+        current: () => this.current(abortSignal),
+      });
+    }
+
+    return undefined;
+  }
+
+  private showDraft(draft: { id: string; text: string; baseRevision: number }): void {
+    this.localDraftId = draft.id;
+    const next = { text: draft.text, revision: draft.baseRevision + 1, draft: draft.id };
+
+    if (!sameReplicaObject(this.objectState(), next)) {
+      this.objectState.set(next);
+    }
+
+    this.pendingState.set(true);
+    this.synchronizedState.set(false);
+  }
+
+  private async resumeBudgetWrite(target: VaultTarget, access: ReturnType<VaultResource['active']>, flush: boolean) {
+    const { storage, replica, id, binding, signal: abortSignal } = access;
+    const membership = this.membershipState()?.verified;
+    const pending = await (flush && storage.pending(id));
+
+    if (
+      !pending ||
+      pending.envelope.context.objectId !== target.objectId ||
+      !membership ||
+      pending.envelope.context.key.generation >= binding.key.generation ||
+      !wasBudgetRotated(membership, pending.envelope.context.key.generation)
+    ) {
+      return;
+    }
+
+    const current = () => this.current(abortSignal);
+
+    await pullVaultPages(replica, this.backupPage, current);
+
+    const alreadyPublished = await storage.pendingSeen(id, pending.operationId);
+
+    if (alreadyPublished) {
+      await storage.acknowledged(id, pending.operationId);
+
+      return;
+    }
+
+    try {
+      const text = await this.vault.readTextEnvelope(pending.envelope);
+      const prepared = await prepareSyncWrite(
+        access,
+        this.vault,
+        { objectId: target.objectId, value: text, expectedRevision: pending.expectedRevision },
+        current,
+      );
+
+      await replica.resolve(pending.operationId, prepared, true);
+    } catch (error) {
+      if (error instanceof VaultError && error.code === 'revision-conflict') {
+        this.conflictState.set(pending.operationId);
+      }
+
+      throw error;
+    }
+  }
+
+  private lockRevokedPersonal(): Error {
+    const hadDraft = this.localDraftId !== undefined;
+
+    if (this.binding) {
+      rememberRevokedDevice(this.document.defaultView, this.binding);
+      this.session.forgetOfflineEligibility?.();
+      this.lockScope();
+    }
+
+    if (hadDraft) {
+      this.draftAuthorizationLostState.set(true);
+    }
+
+    return new VaultError('recovery-required');
+  }
+
+  private async open(
+    target: VaultTarget,
+    rpId: string,
+    initialize: boolean,
+    pin?: Uint8Array,
+    options?: UnlockOptions,
+  ) {
+    const updateRequired = this.generationUpdateState();
+
+    this.close();
+    this.generationUpdateState.set(updateRequired);
+    this.vault.release();
+    const abortSignal = this.controller.signal;
+
+    try {
+      await this.openResource(target, rpId, initialize, pin, { ...options, abortSignal });
+    } catch (error) {
+      if (!abortSignal.aborted && this.controller.signal === abortSignal) {
+        if (this.onlineHousehold && !isTransientVaultFailure(error)) {
+          this.close();
+          this.vault.release();
+        }
+      }
+
+      throw error;
+    }
+  }
+
+  private async openResource(
+    target: VaultTarget,
+    rpId: string,
+    initialize: boolean,
+    pin: Uint8Array | undefined,
+    { mode = 'sync', method, abortSignal }: UnlockOptions & { abortSignal: AbortSignal },
+  ) {
+    this.target = { ...target };
+    this.version = this.session.operationVersion();
+    const view = this.document.defaultView;
+    const ownerId = this.vaultOwner();
+    const local = !initialize && mode === 'local';
+
+    if (!view || !ownerId || !(local || this.session.full())) {
+      throw new VaultError('unavailable');
+    }
+
+    if (!initialize) {
+      this.verifyingUnlock.set(Boolean(method));
+
+      try {
+        await this.restoreLocal(target, rpId, {
+          pin,
+          ownerId,
+          abortSignal,
+          allowPasskey: mode === 'verify' || !pin,
+          method,
+        });
+
+        await finishLocalOpen(mode, pin, {
+          sync: () => this.synchronize(target, false, true),
+          verify: () => this.refreshOnOpen(target, Boolean(pin), !pin),
+        });
+      } finally {
+        if (!abortSignal.aborted) {
+          this.verifyingUnlock.set(false);
+        }
+      }
+
+      return;
+    }
+
+    const { binding, custody, registry, anchor } = await initializeVault({
+      path: vaultPrivatePath(target),
+      target,
+      view,
+      ownerId,
+      rpId,
+      pin,
+      api: this.api,
+      auth: this.auth,
+      vault: this.vault,
+      backedSample: this.backupPage,
+      recovery: this.recovery,
+      signal: AbortSignal.any([abortSignal, this.session.cancellation()]),
+      current: () => this.current(abortSignal),
+    });
+    const { storage, verified } = await pinInitializedVault({
+      database: this.database,
+      vault: this.vault,
+      ownerId,
+      target,
+      binding,
+      custody,
+      registry,
+      anchor,
+      abortSignal,
+      current: () => this.current(abortSignal),
+    });
+
+    this.selectReplica(vaultPrivatePath(target), binding, custody, storage, registry.epoch);
+    this.membershipState.set({ registry, verified, deviceId: binding.deviceId });
+    this.openingRegistry = registry;
+    this.objectState.set({ text: null, revision: 0 });
+
+    if (!this.backupPage) {
+      await this.synchronize(target, false);
+    }
+  }
+
+  private observePending(binding: WrappingContext, flush: boolean, envelope?: DataEnvelope): void {
+    this.pendingState.set(Boolean(envelope));
+    const object = this.objectState();
+
+    if (flush && envelope && object?.draft) {
+      this.objectState.set({ text: object.text, revision: object.revision });
+    }
+
+    if (envelope && envelope.context.key.generation < binding.key.generation) {
+      this.vault.requirePrimary(binding);
+    }
+  }
+
+  private rejectAlternate(error: unknown, abortSignal: AbortSignal): void {
+    const binding = this.binding;
+
+    if (abortSignal.aborted || !binding || !(error instanceof VaultError) || error.code !== 'primary-required') {
+      return;
+    }
+
+    this.vault.lockContext(binding);
+    this.replica?.stop();
+    this.generationUpdateState.set(true);
+  }
+
+  private async refreshOnOpen(target: VaultTarget, pin = false, allowPasskey = false) {
+    if (this.onlineHousehold) {
+      const { registry } = await this.refreshMembership(target, undefined, allowPasskey);
+
+      this.openingRegistry = registry;
+
+      return;
+    }
+
+    const { id, storage } = this.active(target);
+    const retained = await (this.backupPage && pin && storage.hasVerifiedControl(id));
+
+    return refreshWhileOnline(async () => {
+      const { registry } = await this.refreshMembership(target, undefined, allowPasskey);
+
+      this.openingRegistry = registry;
+    }, Boolean(retained));
+  }
+
+  private async reusePersonalMembership(target: VaultTarget): Promise<boolean> {
+    if (!this.offlinePersonal) {
+      return false;
+    }
+
+    const { binding, id, storage, signal: abortSignal } = this.active(target);
+    const cached = personalMembership.get(this.session.cancellation());
+
+    if (cached?.binding !== wrappingAad(binding) || Date.now() - cached.checkedAt >= personalMembershipFreshFor) {
+      return false;
+    }
+
+    const pin = await storage.membershipPin(id);
+
+    this.current(abortSignal);
+
+    const { epoch, checkpoint } = cached.access.verified.head.pin;
+
+    if (pin?.epoch !== epoch || pin.checkpoint !== checkpoint) {
+      return false;
+    }
+
+    // Personal already permits local reads. Its first sync still checks server access with signed device proof.
+    this.membershipState.set(cached.access);
+    this.openingRegistry = cached.access.registry;
+
+    return true;
+  }
+
+  private async refreshMembership(target: VaultTarget, committed?: CheckedMembership, allowPasskey = false) {
+    this.openingRegistry = undefined;
+    const { binding, storage, id, signal: abortSignal, custody } = this.active(target);
+    const session = this.session.cancellation();
+
+    if (this.offlinePersonal) {
+      personalMembership.delete(session);
+    }
+
+    const path = vaultPrivatePath(target);
+    const access = await readVaultMembership(
+      this.api,
+      this.vault,
+      path,
+      { binding, storage, signal: abortSignal, custody },
+      { expected: vaultLocalKey(target), committed, allowPasskey },
+    ).catch((error: unknown) => {
+      this.current(abortSignal);
+
+      const code = error instanceof VaultError ? error.code : undefined;
+
+      if (
+        (this.onlineHousehold || this.offlinePersonal) &&
+        error instanceof HttpErrorResponse &&
+        error.status === 403
+      ) {
+        if (this.offlinePersonal) {
+          throw this.lockRevokedPersonal();
+        }
+
+        this.lockScope();
+
+        throw error;
+      }
+
+      this.rejectAlternate(error, abortSignal);
+      const unlockRequired = code === 'unlock-to-update';
+      const passkeyCancelled = allowPasskey && code === 'cancelled';
+
+      if (unlockRequired || passkeyCancelled) {
+        this.replica?.stop();
+        this.generationUpdateState.set(true);
+
+        if (committed && unlockRequired) {
+          return { ...committed, deferred: true as const };
+        }
+      }
+
+      throw error;
+    });
+
+    if ('deferred' in access) {
+      return access;
+    }
+
+    const { registry, verified } = access;
+
+    this.current(abortSignal);
+
+    if (!access.binding) {
+      if (this.offlinePersonal) {
+        throw this.lockRevokedPersonal();
+      }
+
+      this.vault.lockContext(binding);
+      this.close();
+
+      throw new VaultError('recovery-required');
+    }
+
+    this.binding = access.binding;
+
+    if (access.grants && this.vault.openedWithPrimary(access.binding)) {
+      await installScopeHistory(this.vault, access.binding, custody, access.grants);
+    }
+
+    await storage.advanceControl(id, { epoch: registry.epoch, generation: registry.key.generation });
+
+    this.current(abortSignal);
+
+    if (access.binding !== binding) {
+      this.selectReplica(path, access.binding, custody, storage, registry.epoch);
+    }
+
+    const current = { registry, verified, deviceId: access.binding.deviceId };
+
+    this.membershipState.set(current);
+    this.generationUpdateState.set(false);
+
+    if (this.offlinePersonal && registry.phase === 'ready') {
+      personalMembership.set(session, { binding: wrappingAad(access.binding), access: current, checkedAt: Date.now() });
+    }
+
+    return { registry, verified };
+  }
+
+  /** Open retained local state before checking for a newer signed generation. */
+  private async restoreLocal(
+    target: VaultTarget,
+    rpId: string,
+    { abortSignal, ...options }: RestoreOptions,
+  ): Promise<void> {
+    const {
+      binding: local,
+      custody,
+      storage,
+      pinned,
+    } = await openLocalVault({
+      vault: this.vault,
+      database: this.database,
+      key: vaultLocalKey(target),
+      rpId,
+      view: this.document.defaultView,
+      ...options,
+      signal: abortSignal,
+      current: () => this.current(abortSignal),
+    });
+
+    const id = replicaId(local.ownerId, local.key, local.key.scope);
+
+    this.selectReplica(vaultPrivatePath(target), local, custody, storage, pinned.epoch);
+
+    const { envelope, pending, draft } = await readLocalObject(storage, id, target.objectId);
+
+    this.current(abortSignal);
+    this.pendingState.set(pending);
+
+    await this.show(envelope, target, undefined, draft?.operationId);
+
+    this.current(abortSignal);
+
+    const localDraft = await this.personalDraft(target, this.active(target))?.read();
+
+    if (localDraft) {
+      this.showDraft(localDraft);
+    }
+
+    this.verifiedCursorState.set(this.backupPage && pinned.cursor > 0 ? pinned.cursor : null);
+  }
+
+  private selectReplica(
+    path: string,
+    binding: WrappingContext,
+    custody: DeviceCustody,
+    storage: IndexedDbReplicaStorage,
+    minimumEpoch: number,
+  ) {
+    const abortSignal = this.controller.signal;
+
+    this.binding = binding;
+    this.custody = custody;
+    this.storage = storage;
+    this.replica?.stop();
+    this.vault.writer().begin(binding);
+    this.draftAuthorizationLostState.set(false);
+    this.replica = vaultReplica({
+      api: this.api,
+      session: this.session,
+      path,
+      crypto: this.document.defaultView!.crypto,
+      custody,
+      binding,
+      storage,
+      vault: this.vault,
+      registry: () => this.membershipState()?.registry,
+      membership: () => this.membershipState()?.verified,
+      minimumEpoch,
+      current: () => this.current(abortSignal),
+    });
+  }
+
+  private async show(
+    envelope: DataEnvelope | undefined,
+    target: VaultTarget,
+    publish = () => true,
+    draft?: string,
+  ): Promise<VaultObject> {
+    const { binding, signal: abortSignal } = this.active(target);
+
+    try {
+      const next = await openReplicaObject(binding, this.vault, target.objectId, envelope, draft);
+
+      this.current(abortSignal);
+
+      if (publish() && !sameReplicaObject(this.objectState(), next)) {
+        this.objectState.set(next);
+      }
+
+      return next;
+    } catch (error) {
+      this.rejectAlternate(error, abortSignal);
+
+      throw error;
+    }
+  }
+
+  private active(target: VaultTarget) {
+    const storage = this.storage;
+    const replica = this.replica;
+    const binding = this.binding;
+    const custody = this.custody;
+    const view = this.document.defaultView;
+
+    if (
+      !storage ||
+      !replica ||
+      !binding ||
+      !custody ||
+      !view ||
+      !this.vault.ready() ||
+      this.vaultOwner() !== binding.ownerId
+    ) {
+      throw new VaultError('locked');
+    }
+
+    this.current(this.controller.signal);
+
+    if (
+      target.tenantId !== this.target?.tenantId ||
+      target.scopeId !== this.target.scopeId ||
+      target.objectId !== this.target.objectId
+    ) {
+      throw new VaultError('stale-operation');
+    }
+
+    const { signal: abortSignal } = this.controller;
+    const id = replicaId(binding.ownerId, binding.key, binding.key.scope);
+
+    return { storage, replica, binding, custody, view, signal: abortSignal, id };
+  }
+
+  private current(abortSignal: AbortSignal): void {
+    if (
+      abortSignal.aborted ||
+      abortSignal !== this.controller.signal ||
+      !this.vaultOwner() ||
+      this.session.operationVersion() !== this.version
+    ) {
+      throw new VaultError('stale-operation');
+    }
+  }
+
+  private readonly accountChanged = effect(() => {
+    this.session.operationVersion();
+    const ready = this.vault.ready();
+
+    if (!this.vaultOwner() || (this.binding && !ready)) {
+      this.close();
+    }
+  });
+}

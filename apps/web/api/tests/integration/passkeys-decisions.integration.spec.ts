@@ -71,6 +71,107 @@ async function registered() {
 }
 
 describe('passkey persistence decisions with real PostgreSQL', () => {
+  it('persists vault passkeys separately and accepts only their vault-scoped assertions', async () => {
+    const f = await registered();
+    const email = `${randomUUID()}@example.test`;
+    const user = { ...f.user, email, level: 'full' as const, emailVerified: true };
+    const vaultOrigin = 'https://vault.example.test';
+    const vault = authService(
+      Passkeys,
+      resource.db,
+      authConfig({
+        origin: vaultOrigin,
+        authOrigin: 'https://auth.example.test',
+        appOrigin: 'https://app.example.test',
+        rpId: 'example.test',
+        secret: 'synthetic-session-secret-with-32-bytes',
+      }),
+    );
+    const device = authenticator();
+
+    await expect(vault.registrationOptions(f.sid, f.user, undefined, 'vault-unlock')).rejects.toMatchObject({
+      code: 'permission_denied',
+    });
+
+    await resource.db
+      .update(authSchema.users)
+      .set({ email, emailVerifiedAt: new Date() })
+      .where(eq(authSchema.users.id, user.id));
+
+    const registration = await vault.registrationOptions(f.sid, user, undefined, 'vault-unlock');
+
+    expect(registration.options.rp.id).toBe('vault.example.test');
+    expect(registration.options.extensions).toMatchObject({ prf: {} });
+    expect(registration.options.excludeCredentials).toEqual([]);
+
+    const response = device.register(registration.options.challenge, vaultOrigin, 'vault.example.test');
+
+    await vault.register(f.sid, registration.challengeId, response, 'Vault key', {
+      user,
+      origin: vaultOrigin,
+      purpose: 'vault-unlock',
+    });
+
+    const [stored] = await resource.db.select().from(credentials).where(eq(credentials.credentialId, response.id));
+
+    expect(stored).toMatchObject({ purpose: 'vault-unlock', rpId: 'vault.example.test' });
+
+    await expect(vault.vaultCredentialIds(user)).resolves.toEqual([response.id]);
+
+    await expect(vault.list(user)).resolves.toEqual([expect.objectContaining({ id: user.methodId })]);
+
+    const assertion = async () => {
+      const pending = await vault.vaultAuthenticationOptions(f.sid, user);
+
+      expect(pending.options.allowCredentials?.map(({ id }) => id)).toEqual([response.id]);
+
+      return {
+        id: pending.challengeId,
+        response: device.authenticate(pending.options.challenge, vaultOrigin, 'vault.example.test', {
+          userId: user.id,
+        }),
+      };
+    };
+    const wrongUser = await assertion();
+
+    const otherUser = { ...user, id: randomUUID() };
+
+    await expect(
+      vault.verifyVaultAuthentication(f.sid, otherUser, wrongUser.id, wrongUser.response),
+    ).rejects.toMatchObject({ code: 'challenge_invalid' });
+
+    const wrongOrigin = await vault.vaultAuthenticationOptions(f.sid, user);
+    const foreign = device.authenticate(
+      wrongOrigin.options.challenge,
+      'https://app.example.test',
+      'vault.example.test',
+      { userId: user.id },
+    );
+
+    await expect(vault.verifyVaultAuthentication(f.sid, user, wrongOrigin.challengeId, foreign)).rejects.toMatchObject({
+      code: 'passkey_invalid',
+    });
+
+    const valid = await assertion();
+
+    await expect(vault.verifyVaultAuthentication(f.sid, user, valid.id, valid.response)).resolves.toBeUndefined();
+
+    const signIn = await vault.authenticationOptions(f.sid);
+    const wrongPurpose = device.authenticate(signIn.options.challenge, 'https://auth.example.test', 'example.test', {
+      userId: user.id,
+    });
+
+    await expect(vault.authenticate(f.sid, signIn.challengeId, wrongPurpose)).rejects.toMatchObject({
+      code: 'passkey_invalid',
+    });
+
+    await vault.revoke(f.sid, user, stored.id, 'vault-unlock');
+
+    await expect(vault.vaultCredentialIds(user)).resolves.toEqual([]);
+
+    await expect(vault.list(user)).resolves.toEqual([expect.objectContaining({ id: user.methodId })]);
+  });
+
   it('persists registration metadata separately from a custom passkey name', async () => {
     const sid = await session();
     const device = authenticator();
@@ -184,7 +285,16 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
     const [stored] = await resource.db.select().from(credentials).where(eq(credentials.id, owner.user.credentialId));
     const [foreign] = await resource.db.select().from(credentials).where(eq(credentials.id, other.user.credentialId));
 
+    await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([]);
+
+    await resource.db
+      .update(credentials)
+      .set({ purpose: 'vault-unlock', rpId: config.vaultRpId })
+      .where(eq(credentials.id, owner.user.credentialId));
+
     await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([stored.credentialId]);
+
+    await expect(passkeys.vaultCredentialIds(other.user)).resolves.toEqual([]);
 
     await resource.db
       .update(credentials)
@@ -193,7 +303,7 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
 
     await expect(passkeys.vaultCredentialIds(owner.user)).resolves.toEqual([]);
 
-    await expect(passkeys.vaultCredentialIds(other.user)).resolves.toEqual([foreign.credentialId]);
+    expect(foreign.purpose).toBe('sign-in');
   });
 
   it('rejects mutations authenticated with a credential that was revoked after the session loaded', async () => {

@@ -61,7 +61,7 @@ function json(response: ServerResponse, status: number, value: unknown, cookie?:
 }
 
 async function respond(request: IncomingMessage, response: ServerResponse) {
-  const route = request.url?.replace(/^\/api\/auth/, '');
+  const route = request.url?.replace(/^\/api\/(?:auth|vault\/agent)/, '');
   const cookie = request.headers.cookie;
 
   expect(request.headers.origin).toBe(origin);

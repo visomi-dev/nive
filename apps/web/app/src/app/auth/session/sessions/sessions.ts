@@ -1,15 +1,14 @@
 import { DatePipe } from '@angular/common';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { LoadingSkeleton, Button, Heading, Text, Link, Card } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { Methods, type SessionEntry } from '../methods';
-import { Session } from '../session';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { LoadingSkeleton, Button, Heading, Text, Link, Card } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Methods, type SessionEntry } from '@nive/web-angular/auth/session/methods';
+import { Session } from '@nive/web-angular/auth/session/session';
 
 @Component({
   selector: 'app-sessions',

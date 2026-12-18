@@ -1,5 +1,3 @@
-import { createHmac } from 'node:crypto';
-
 import { DATABASE, DATABASE_POOL, type Database } from '@visomi-stack/backend-db';
 import {
   AuthMail,
@@ -44,7 +42,7 @@ import {
   denyPermissions,
   type AuthorizationPolicy,
 } from './shared/authorization';
-import { AUTH_CONFIG, type AuthConfig } from './shared/config';
+import { AUTH_CONFIG, cookieScope, surfaceOrigin, type AuthConfig } from './shared/config';
 import { Flows } from './shared/flows';
 import { sessionView } from './shared/http';
 import { readPrincipal } from './shared/identity';
@@ -131,20 +129,22 @@ export function createAuthentication(options: {
     cookie: { httpOnly: true, secure: config.secure, sameSite: 'lax', path: '/', maxAge: config.sessionMaxAge },
   };
   const readSession = session(sessionOptions);
-  const authOrigin = config.authOrigin ?? config.mainOrigin;
-  const authHost = authOrigin && new URL(authOrigin).host;
-  const readAuthSession =
-    authOrigin &&
-    session({
-      ...sessionOptions,
-      secret: createHmac('sha256', config.secret).update(authOrigin).digest('base64url'),
-      name: config.authCookieName,
-      cookie: { ...sessionOptions.cookie, maxAge: config.flowMaxAge },
-    });
-  const readHttpSession: RequestHandler = readAuthSession
-    ? (request, response, next) =>
-        (request.get('host') === authHost ? readAuthSession : readSession)(request, response, next)
-    : readSession;
+  const surfaces = new Map<string, RequestHandler>([[config.origin, readSession]]);
+
+  for (const origin of [config.authOrigin ?? config.mainOrigin, config.appOrigin]) {
+    if (origin) {
+      surfaces.set(origin, session({ ...sessionOptions, ...cookieScope(config, origin) }));
+    }
+  }
+
+  const readHttpSession: RequestHandler =
+    surfaces.size === 1
+      ? readSession
+      : (request, response, next) => {
+          const origin = surfaceOrigin(config, request.get('host'));
+
+          return surfaces.get(origin)!(request, response, next);
+        };
   const middleware: RequestHandler[] = [
     readHttpSession,
     passport.initialize(),
@@ -193,7 +193,7 @@ export function createAuthentication(options: {
     middleware,
     realtime: {
       origin: config.origin,
-      requireOriginHost: Boolean(authOrigin),
+      requireOriginHost: Boolean(config.authOrigin ?? config.mainOrigin),
       readSession,
       watchVault: createVaultWatch(database),
       async readUser(serialized: unknown) {

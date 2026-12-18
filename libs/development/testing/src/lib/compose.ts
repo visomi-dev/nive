@@ -140,7 +140,14 @@ export async function prepareTestAppBuild(owner: TestCompose) {
   const entrypoints =
     owner.app === 'web-api'
       ? ['api/main.js']
-      : ['gateway/main.js', 'api/app.js', 'app/server/server.mjs', 'site/server/entry.mjs', 'realtime/app.js'];
+      : [
+          'gateway/main.js',
+          'api/app.js',
+          'app/server/server.mjs',
+          'vault/server/server.mjs',
+          'site/server/entry.mjs',
+          'realtime/app.js',
+        ];
 
   for (const entrypoint of entrypoints) {
     try {
@@ -237,7 +244,8 @@ export function runTestCompose(
         MINIO_CONSOLE_PORT: '',
         TEST_S3_HOST_PORT: '',
         SITE_ORIGIN: `http://www.nive.localhost:${port}`,
-        AUTH_ORIGIN: `http://${owner.app === 'web-gateway' ? 'app.nive.localhost' : '127.0.0.1'}:${port}`,
+        APP_ORIGIN: owner.app === 'web-gateway' ? `http://app.nive.localhost:${port}` : '',
+        AUTH_ORIGIN: `http://${owner.app === 'web-gateway' ? 'auth.nive.localhost' : '127.0.0.1'}:${port}`,
         VAULT_ORIGIN: owner.app === 'web-gateway' ? `http://vault.nive.localhost:${port}` : '',
         LEGACY_ORIGIN: `http://legacy.old-nive.localhost:${port}`,
         APEX_ORIGIN: `http://nive.localhost:${port}`,
