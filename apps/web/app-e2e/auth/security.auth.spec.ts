@@ -35,6 +35,9 @@ test(
 
     await expect(cancel).toHaveAttribute('href', reviewUrl);
 
+    // Loading the sign-in methods changes the layout above Cancel.
+    await expect(page.getByLabel('Current password', { exact: true })).toBeEditable();
+
     await cancel.click();
 
     await expect(page).toHaveURL(reviewUrl);
