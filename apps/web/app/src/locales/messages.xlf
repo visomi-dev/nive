@@ -8962,60 +8962,68 @@
           <context context-type="linenumber">31</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultPairingSourceReported" datatype="html">
+        <source> The requesting device reports its type, browser, and operating system.
+</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
+          <context context-type="linenumber">3,6</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultPairingSourceDevice" datatype="html">
         <source>Device</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">3,7</context>
+          <context context-type="linenumber">7,11</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceBrowser" datatype="html">
         <source>Browser</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">7,9</context>
+          <context context-type="linenumber">11,13</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceOs" datatype="html">
         <source>Operating system</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">11,13</context>
+          <context context-type="linenumber">15,17</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceTime" datatype="html">
         <source>Requested at</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">15,19</context>
+          <context context-type="linenumber">19,23</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingSourceLocation" datatype="html">
         <source>Approximate location</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">25,28</context>
+          <context context-type="linenumber">29,32</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingLocationUnavailable" datatype="html">
         <source>Approximate location unavailable</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">31,36</context>
+          <context context-type="linenumber">35,40</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingNeverAsk" datatype="html">
         <source>Nive will never ask you for this code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">37,39</context>
+          <context context-type="linenumber">41,43</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingDenyUnknown" datatype="html">
         <source>Deny the request if you didn’t start it.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/shared/vault/pairing-request-details/pairing-request-details.html</context>
-          <context context-type="linenumber">39,41</context>
+          <context context-type="linenumber">43,45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingUnknown" datatype="html">

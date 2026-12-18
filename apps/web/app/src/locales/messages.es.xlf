@@ -5178,6 +5178,11 @@
         <source>Device</source>
         <target>Dispositivo</target>
       </trans-unit>
+      <trans-unit id="vaultPairingSourceReported" datatype="html">
+        <source> The requesting device reports its type, browser, and operating system.
+</source>
+        <target>El dispositivo que solicita vincularse indica su tipo, navegador y sistema operativo.</target>
+      </trans-unit>
       <trans-unit id="vaultPairingSourceLocation" datatype="html">
         <source>Approximate location</source>
         <target>Ubicación aproximada</target>
