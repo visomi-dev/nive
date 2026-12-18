@@ -66,6 +66,8 @@ export class Reauthenticate {
   readonly action = inject(Action);
 
   readonly embedded = input(false);
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
+  readonly requirePasskeyOrFactor = input(false, { alias: 'require-passkey-or-factor' });
   readonly heading = input($localize`:@@authReauthTitle:Confirm it’s you`);
   readonly description = input(
     $localize`:@@authReauthDescription:Use one of your sign-in methods to confirm it’s you. You can review the security change again afterward.`,

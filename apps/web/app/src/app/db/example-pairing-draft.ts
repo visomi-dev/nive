@@ -76,12 +76,13 @@ export class ExamplePairingDraft {
     createNew: boolean;
     supplied?: Uint8Array;
     recovery: File | string | null;
+    passphrase?: string;
     signal: AbortSignal;
     preparing: () => void;
     ceremony?: VaultCeremony;
   }) {
     const { enrollment, passkey, ownerId, backed, usePin, recovery, signal: abortSignal } = options;
-    const authority = await this.recoveryAuthority(recovery, ownerId);
+    const authority = await this.recoveryAuthority(recovery, ownerId, options.passphrase);
     const cached = this.preparedForRequest(options);
     const registry = await (cached?.roster ?? this.freshRoster(enrollment, ownerId, abortSignal));
 
@@ -314,9 +315,11 @@ export class ExamplePairingDraft {
     return roster;
   }
 
-  private recoveryAuthority(recovery: File | string | null, ownerId: string) {
+  private recoveryAuthority(recovery: File | string | null, ownerId: string, passphrase?: string) {
     return recovery
-      ? readRecovery(recovery, vaultLocalKey(this.target), ownerId, this.view.location.origin)
+      ? readRecovery(recovery, vaultLocalKey(this.target), ownerId, this.view.location.origin, passphrase).catch(() => {
+          throw new VaultError('recovery-file-invalid');
+        })
       : undefined;
   }
 

@@ -9,6 +9,7 @@ import {
   membershipRevocationReceiptSchema,
   pairingCodeExchangeSchema,
   pairingCodeMessageSchema,
+  pairingOriginSchema,
   syncPushRequestSchema,
   syncPushReceiptSchema,
   syncReadSchema,
@@ -44,6 +45,16 @@ const base = {
 };
 
 export const vaultContracts = {
+  recoveryAuthentication: defineRoute({
+    ...base,
+    security: cookieSecurity,
+    method: 'get',
+    path: '/recovery-authentication',
+    operationId: 'vault_recovery_authentication',
+    summary: 'Check recent authentication before vault recovery',
+    request: z.object({}),
+    responses: response(z.strictObject({ confirmed: z.literal(true) })),
+  }),
   pairings: defineRoute({
     ...base,
     security: cookieSecurity,
@@ -72,6 +83,16 @@ export const vaultContracts = {
     summary: 'Read a currently pending Vault request',
     request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
     responses: response(deviceProofSchema),
+  }),
+  pairingOrigin: defineRoute({
+    ...base,
+    security: cookieSecurity,
+    method: 'get',
+    path: `${pairingPath}/:id/origin`,
+    operationId: 'vault_pairing_origin',
+    summary: 'Read coarse device details for a pending Vault request',
+    request: z.object({ params: targetSchema.extend({ id: z.uuid() }) }),
+    responses: response(z.strictObject({ origin: pairingOriginSchema.nullable() })),
   }),
   cancelPairing: defineRoute({
     ...base,

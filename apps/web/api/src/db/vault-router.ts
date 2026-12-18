@@ -4,9 +4,11 @@ import { routes } from '@visomi-stack/web-backend-shared';
 import type { Router, Request } from 'express';
 
 import type { Access } from '../access/service';
+import { requireRecoveryAuthentication } from '../auth/shared/security';
 import { requireFull } from '../auth/shared/identity';
 
 import { KeyDevices } from './devices';
+import { pairingOrigin } from './pairing-origin';
 import { OpaqueSync } from './opaque';
 import { vaultContracts as contracts } from './vault-contracts';
 
@@ -29,6 +31,14 @@ export function registerVaultRoutes(
 
   routes.register(router, [
     {
+      contract: contracts.recoveryAuthentication,
+      handler: (req, res) => {
+        requireRecoveryAuthentication(requireFull(req.user));
+
+        return res.json({ confirmed: true });
+      },
+    },
+    {
       contract: contracts.pairings,
       handler: async (req, res) => {
         const result = await access.listVaultPairings(actor(req));
@@ -39,7 +49,7 @@ export function registerVaultRoutes(
     {
       contract: contracts.publishPairing,
       handler: async (req, res, value) => {
-        const result = await devices.publishPairing(actor(req), value.params, value.body);
+        const result = await devices.publishPairing(actor(req), value.params, value.body, pairingOrigin(req));
 
         notifyPairing(result.ownerId);
 
@@ -52,6 +62,14 @@ export function registerVaultRoutes(
         const proof = await devices.readPairing(actor(req), target(value.params), value.params.id);
 
         return res.json(proof);
+      },
+    },
+    {
+      contract: contracts.pairingOrigin,
+      handler: async (req, res, { params }) => {
+        const result = await devices.readPairingOrigin(actor(req), target(params), params.id);
+
+        return res.json(result);
       },
     },
     {

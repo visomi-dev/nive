@@ -36,11 +36,29 @@ async function lockAndReload(page: Page) {
 
   await expect(locked.getByRole('button', { name: 'Use a passkey', exact: true })).toBeEnabled();
 
-  await expect(locked.getByLabel(localPin, { exact: true })).toBeEditable();
+  await expect(locked.getByLabel(localPin, { exact: true })).toHaveCount(0);
+
+  await expect(locked.getByRole('button', { name: 'Use a PIN instead', exact: true })).toBeVisible();
+}
+
+async function selectPin(page: Page) {
+  const select = page.getByRole('button', { name: 'Use a PIN instead', exact: true });
+
+  const choosing = await select.isVisible();
+
+  if (choosing) {
+    await select.click();
+  }
+
+  await expect(
+    page.getByText('If someone copies the data on this device, a PIN is easier to guess than a passkey.'),
+  ).toBeVisible();
 }
 
 async function unlock(page: Page, usePin: boolean) {
   if (usePin) {
+    await selectPin(page);
+
     await page.getByLabel(localPin, { exact: true }).fill(pin);
   } else {
     await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
@@ -99,6 +117,8 @@ async function verifyAlternateRetry(page: Page, pinPrimary: boolean) {
   if (pinPrimary) {
     return;
   }
+
+  await selectPin(page);
 
   await page.getByLabel(localPin, { exact: true }).fill('999999');
 

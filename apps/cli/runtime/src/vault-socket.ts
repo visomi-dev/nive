@@ -30,7 +30,7 @@ const lockAll = z.strictObject({ kind: z.literal('lock-all') });
 const maxLine = 4_000_000;
 const noticeSchema = z.union([
   z.strictObject({ pairingCode: z.string().regex(/^\d{8}$/), reviewUrl: z.url() }),
-  z.strictObject({ recoverySaved: z.literal(true) }),
+  z.strictObject({ recoverySaved: z.literal(true), passphrase: z.string().regex(/^[a-z-]+(?: [a-z-]+){5}$/) }),
   z.strictObject({ approvalDigest: z.hash('sha256'), householdReview: householdReview.optional() }),
 ]);
 const statusReply = z.strictObject({
@@ -341,10 +341,10 @@ async function handle(socket: Socket, invoke: VaultAgent['invoke']) {
     const result = await invoke(
       first.value,
       (value) => send(socket, { notice: value }),
-      async (signal) => {
+      async (signal, passphrase?: string) => {
         const abort = () => socket.destroy();
 
-        send(socket, { notice: { recoverySaved: true } });
+        send(socket, { notice: { recoverySaved: true, passphrase } });
         signal.addEventListener('abort', abort, { once: true });
 
         try {

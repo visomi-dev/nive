@@ -7,6 +7,7 @@ import {
   type MembershipPayload,
   protocolIdSchema,
   type PairingCodeMessage,
+  type PairingOrigin,
   type DeviceProof,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
@@ -31,7 +32,7 @@ export class KeyDevices {
     this.vault = new VaultAccess(access);
   }
 
-  async publishPairing(actor: SessionActor, target: unknown, raw: unknown) {
+  async publishPairing(actor: SessionActor, target: unknown, raw: unknown, origin?: PairingOrigin) {
     const proof = input(deviceProofSchema, raw);
 
     if (proof.ownerId !== actor.principal.id) {
@@ -52,7 +53,7 @@ export class KeyDevices {
 
       await context.tx
         .update(keyChallenges)
-        .set({ value: { ...proof, localAgent } })
+        .set({ value: { ...proof, localAgent }, pairingOrigin: challenge.pairingOrigin ?? origin })
         .where(condition);
 
       return proof;
@@ -71,11 +72,21 @@ export class KeyDevices {
     });
   }
 
+  async readPairingOrigin(actor: SessionActor, target: unknown, id: string) {
+    return this.withExamplePairing(actor, target, id, async (_context, _condition, challenge) => {
+      if (!publishedProof(challenge).success) {
+        throw new HttpError(404, 'device_challenge_invalid');
+      }
+
+      return { origin: challenge.pairingOrigin };
+    });
+  }
+
   async cancelPairing(actor: SessionActor, target: unknown, id: string) {
     return this.withExamplePairing(actor, target, id, async ({ tx }, condition) => {
       await tx
         .update(keyChallenges)
-        .set({ consumedAt: sql`clock_timestamp()` })
+        .set({ consumedAt: sql`clock_timestamp()`, pairingOrigin: null })
         .where(condition);
 
       return { cancelled: true as const };
@@ -532,7 +543,7 @@ export class KeyDevices {
   private async consume(context: ScopeAccess, key: DeviceProof['key'], proof: DeviceProof) {
     const [challenge] = await context.tx
       .update(keyChallenges)
-      .set({ consumedAt: sql`clock_timestamp()` })
+      .set({ consumedAt: sql`clock_timestamp()`, pairingOrigin: null })
       .where(
         and(
           eq(keyChallenges.tenantId, context.target.tenantId),

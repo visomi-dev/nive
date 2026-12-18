@@ -124,6 +124,7 @@ test(
       await expect(confirm).toBeEnabled();
 
       const copied = await readClipboard();
+      const phrase = await recovery.locator('[data-vault-recovery-phrase]').innerText();
 
       expect(copied.startsWith('# Nive recovery key\n')).toBe(true);
 
@@ -156,6 +157,8 @@ test(
       await peer.getByText('Use recovery key', { exact: true }).click();
 
       await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
+
+      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
 
       await localPin(peer).fill(pin);
 

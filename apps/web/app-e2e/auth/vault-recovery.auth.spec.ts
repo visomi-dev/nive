@@ -11,6 +11,7 @@ import {
   expect,
   passwordStart,
   requestPairingWithPin,
+  recoveryPassphrase,
   saveRecoveryKey,
   signup,
   test,
@@ -56,6 +57,7 @@ async function beginVault(page: Page, label: string) {
 async function makeVault(page: Page, label: string, account?: string) {
   await beginVault(page, label);
 
+  const passphrase = await recoveryPassphrase(page);
   const download = await saveRecoveryKey(page);
 
   await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
@@ -71,7 +73,7 @@ async function makeVault(page: Page, label: string, account?: string) {
 
   expect(buffer.toString('utf8').startsWith('# Nive recovery key\n')).toBe(true);
 
-  return { url: page.url(), file: { name: download.suggestedFilename(), mimeType: 'text/plain', buffer } };
+  return { url: page.url(), passphrase, file: { name: download.suggestedFilename(), mimeType: 'text/plain', buffer } };
 }
 
 test(
@@ -166,8 +168,10 @@ test(
 
       await expectLedgerAccount(page, oldNote);
     };
-    const selectRecover = async (peer: Page, file: typeof owner.file, peerPin: string) => {
+    const selectRecover = async (peer: Page, file: typeof owner.file, phrase: string, peerPin: string) => {
       await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles(file);
+
+      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
 
       await localPin(peer).fill(peerPin);
 
@@ -245,6 +249,7 @@ test(
       // Firefox can deliver pointerup without activating the button.
       await recoverySetup.press('Enter');
 
+      const freshPhrase = await recoveryPassphrase(page);
       const download = await saveRecoveryKey(page);
       const stream2 = await download.createReadStream();
 
@@ -252,7 +257,7 @@ test(
       const freshFile = { name: download.suggestedFilename(), mimeType: 'text/plain', buffer };
 
       expect(buffer.toString('utf8')).toMatch(
-        /Format: visomi.vault-recovery.v3[\s\S]*Generation: 2\nCheckpoint: [\w-]+\nEpoch: \d+/,
+        /Format: visomi.vault-recovery.v4[\s\S]*Generation: 2\nCheckpoint: [\w-]+\nEpoch: \d+/,
       );
 
       await expect(page.getByRole('status').filter({ hasText: 'Your recovery key is ready to use.' })).toBeVisible();
@@ -285,7 +290,7 @@ test(
 
       await chooseRecoveryPin(recovered);
 
-      await selectRecover(recovered, owner.file, '371054');
+      await selectRecover(recovered, owner.file, owner.passphrase, '371054');
 
       // Argon2id derivation and network round trips can exceed the default timeout on CI.
       await expect(
@@ -294,7 +299,7 @@ test(
           .filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
       ).toBeVisible({ timeout: 30_000 });
 
-      await selectRecover(recovered, freshFile, '371054');
+      await selectRecover(recovered, freshFile, freshPhrase, '371054');
 
       await recovered.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
@@ -393,13 +398,13 @@ test(
 
       await recover.click();
 
-      await expect(
-        peer.getByRole('status').filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
-      ).toBeVisible({
+      await expect(peer.getByRole('status').filter({ hasText: 'Check the file and its passphrase.' })).toBeVisible({
         timeout: 30_000,
       });
 
       await file.setInputFiles(other.file);
+
+      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(other.passphrase);
 
       await localPin(peer).fill(pin);
 
@@ -407,13 +412,13 @@ test(
 
       await recover.click();
 
-      await expect(
-        peer.getByRole('status').filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
-      ).toBeVisible({
+      await expect(peer.getByRole('status').filter({ hasText: 'Check the file and its passphrase.' })).toBeVisible({
         timeout: 30_000,
       });
 
       await file.setInputFiles(first.file);
+
+      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(first.passphrase);
 
       // The server commits the approval, but the recipient never gets its reply.
       let approvalInterrupted!: () => void;
@@ -576,6 +581,7 @@ test(
 
     await recoverySetup.press('Enter');
 
+    const phrase = await recoveryPassphrase(page);
     const saved = await saveRecoveryKey(page);
 
     await expect(page.getByText('Your recovery key is ready to use.', { exact: true })).toBeVisible();
@@ -626,6 +632,8 @@ test(
         .getByLabel('Vault recovery key file', { exact: true })
         .setInputFiles({ name: 'synthetic-recovery.txt', mimeType: 'text/plain', buffer });
 
+      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
+
       await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
 
       await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
@@ -673,6 +681,7 @@ test(
 
       expect(peer.url()).toBe(page.url());
 
+      const phrase = await recoveryPassphrase(page);
       const winner = await completeVaultPull(page, () => saveRecoveryKey(page));
 
       await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
@@ -706,6 +715,8 @@ test(
         mimeType: 'text/plain',
         buffer: recoveryBytes,
       });
+
+      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
 
       await peer.getByText('Other passkey options', { exact: true }).click();
 

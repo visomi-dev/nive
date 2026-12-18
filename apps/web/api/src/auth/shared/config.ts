@@ -2,6 +2,8 @@ import { InjectionToken } from '@visomi-stack/backend-shared';
 
 export type AuthConfig = ReturnType<typeof authConfig>;
 
+export const freshMaxAge = 5 * 60_000;
+
 export const AUTH_CONFIG = new InjectionToken<AuthConfig>('authentication config');
 
 export function authConfig(input: {
@@ -41,7 +43,7 @@ export function authConfig(input: {
     flowMaxAge: 10 * 60_000,
     sessionMaxAge: 30 * 24 * 60 * 60_000,
     challengeMaxAge: 3 * 60_000,
-    freshMaxAge: 5 * 60_000,
+    freshMaxAge,
   });
 }
 

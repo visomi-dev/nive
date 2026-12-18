@@ -31,7 +31,7 @@ export class Google {
 
   private readonly client = new OAuth2Client(this.config.googleClientId);
 
-  async start(sid: string, intent: 'login' | 'link' | 'reauth', current?: Express.User) {
+  async start(sid: string, intent: 'login' | 'link' | 'reauth', current?: Express.User, requireEmail = false) {
     if (!this.config.googleClientId) {
       throw new HttpError(404, 'google_disabled');
     }
@@ -47,7 +47,7 @@ export class Google {
     const nonce = randomBytes(32).toString('base64url');
     const flow = await this.proofs.create(sid, `google_${intent}`, {
       ...(intent === 'login' ? {} : { userId: current!.id, authVersion: current!.version }),
-      data: { nonce },
+      data: { nonce, ...(intent === 'reauth' && requireEmail && { requiredFactor: 'email' }) },
     });
 
     return { flowId: flow.id, nonce, clientId: this.config.googleClientId, expiresAt: flow.expiresAt };
@@ -84,7 +84,7 @@ export class Google {
         .where(eq(flows.id, id));
     });
 
-    if (!authoritative) {
+    if (!authoritative || reserved.data.requiredFactor === 'email') {
       const next = await this.proofs.create(
         sid,
         reserved.purpose,
@@ -260,7 +260,7 @@ export class Google {
       // Invalidating an unverified identity also consumes its old flows; this login flow is still anonymous.
       await this.proofs.consume(tx, flow);
 
-      return principal(user, 'google', linked.id);
+      return { ...principal(user, 'google', linked.id), ...(code !== undefined && { secondFactor: 'email' as const }) };
     });
   }
 }

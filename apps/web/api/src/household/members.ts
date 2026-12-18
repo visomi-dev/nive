@@ -1,7 +1,8 @@
+import { householdLedgerObjectId } from '@nive/household/access';
 import { authSchema, persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import type { MembershipRecord } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
-import { and, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 
 import type { ScopeAccess } from '../access/service';
 import { appendMembership, committedMembership, membershipRows } from '../db/membership';
@@ -10,7 +11,7 @@ import type { VaultAccess } from '../db/vault-access';
 import { householdDomain } from './contracts';
 import { deny, scopeInvites } from './scope';
 
-const { householdInvites: invites, keyChallenges } = vaultSchema;
+const { householdInvites: invites, keyChallenges, opaqueUnits } = vaultSchema;
 const { memberships, grants } = persistenceSchema;
 const changed = { changed: true } as const;
 
@@ -90,7 +91,7 @@ export async function removeHouseholdMember(
 
   await tx
     .update(keyChallenges)
-    .set({ consumedAt: sql`clock_timestamp()` })
+    .set({ consumedAt: sql`clock_timestamp()`, pairingOrigin: null })
     .where(
       and(
         eq(keyChallenges.tenantId, target.tenantId),
@@ -152,4 +153,44 @@ async function managedMember(context: ScopeAccess, id: string) {
   }
 
   return member;
+}
+
+export async function clearHouseholdLabels(
+  context: ScopeAccess,
+  input: { revision: number; members: string[]; invites: string[] },
+) {
+  const { tx, target } = context;
+  const [ledger] = await tx
+    .select({ revision: opaqueUnits.revision })
+    .from(opaqueUnits)
+    .where(
+      and(
+        eq(opaqueUnits.tenantId, target.tenantId),
+        eq(opaqueUnits.scopeId, target.scopeId),
+        eq(opaqueUnits.domain, householdDomain),
+        eq(opaqueUnits.id, householdLedgerObjectId),
+        eq(opaqueUnits.tombstone, false),
+      ),
+    )
+    .for('update');
+
+  if (ledger?.revision !== input.revision) {
+    throw new HttpError(409, 'revision_conflict');
+  }
+
+  if (input.members.length) {
+    await tx
+      .update(memberships)
+      .set({ householdLabel: null })
+      .where(and(eq(memberships.tenantId, target.tenantId), inArray(memberships.householdId, input.members)));
+  }
+
+  if (input.invites.length) {
+    await tx
+      .update(invites)
+      .set({ label: null })
+      .where(and(scopeInvites(target), inArray(invites.id, input.invites)));
+  }
+
+  return changed;
 }

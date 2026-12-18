@@ -1,0 +1,40 @@
+@let details = origin();
+<dl class="grid gap-x-3 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+  <dt i18n="@@vaultPairingSourceDevice">Device</dt>
+
+  <dd>{{ device() }}</dd>
+
+  <dt i18n="@@vaultPairingSourceBrowser">Browser</dt>
+
+  <dd>{{ details?.browser === 'unknown' ? unknown : (details?.browser ?? unknown) }}</dd>
+
+  <dt i18n="@@vaultPairingSourceOs">Operating system</dt>
+
+  <dd>{{ details?.os === 'unknown' ? unknown : (details?.os ?? unknown) }}</dd>
+
+  <dt i18n="@@vaultPairingSourceTime">Requested at</dt>
+
+  <dd>
+    @if (details) {
+      <time [attr.datetime]="details.requestedAt">{{ details.requestedAt | date: 'medium' }}</time>
+    } @else {
+      {{ unknown }}
+    }
+  </dd>
+
+  <dt i18n="@@vaultPairingSourceLocation">Approximate location</dt>
+
+  <dd>
+    @if (country(); as location) {
+      {{ location }}
+    } @else {
+      <ng-container i18n="@@vaultPairingLocationUnavailable">Approximate location unavailable</ng-container>
+    }
+  </dd>
+</dl>
+
+<div appUI="alert" tone="warning">
+  <strong i18n="@@vaultPairingNeverAsk">Nive will never ask you for this code</strong>
+
+  <p i18n="@@vaultPairingDenyUnknown">Deny the request if you didn’t start it.</p>
+</div>

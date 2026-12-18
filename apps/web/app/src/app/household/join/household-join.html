@@ -72,7 +72,11 @@
       }
     } @else if (preview(); as invite) {
       @if (!accepted()) {
-        <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
+        @if (invite.label) {
+          <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
+        } @else {
+          <h2 appUI uiSize="sm" i18n="@@householdInvited">You’re invited to join a household</h2>
+        }
 
         <p id="household-join-disclosure" i18n="@@householdJoinDisclosure">
           Once your device is approved, you can see the household’s full transaction history. Personal vaults stay

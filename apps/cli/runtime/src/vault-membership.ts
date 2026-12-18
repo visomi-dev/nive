@@ -72,7 +72,7 @@ export async function prepareInitialMembership(
   api: VaultHttp,
   custody: RuntimeCustody,
   filePath: string,
-  confirmSaved: (signal: AbortSignal) => Promise<void>,
+  confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
   signal: AbortSignal,
 ): Promise<Enrollment> {
   const { binding, device, vault, devices } = custody;
@@ -110,9 +110,13 @@ export async function prepareInitialMembership(
   );
   const recovered = await verifyMembershipRecord(membershipCrypto(crypto), recovery, head);
   const signer = { deviceId, signing: proof.keys.signing };
-  const secret = writeRecoveryText(api.origin, recipient, signer, { material, length, pin: recovered.pin });
+  const { file, passphrase } = await writeRecoveryText(api.origin, recipient, signer, {
+    material,
+    length,
+    pin: recovered.pin,
+  });
 
-  const buffer = await secret.arrayBuffer();
+  const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
 
   try {
@@ -130,7 +134,7 @@ export async function prepareInitialMembership(
   const deadline = Math.min(Date.parse(proof.expiresAt), Date.parse(recoveryProof.expiresAt));
   const wait = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, deadline - Date.now()))]);
 
-  await confirmSaved(wait);
+  await confirmSaved(wait, passphrase);
 
   wait.throwIfAborted();
 

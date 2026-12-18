@@ -13,6 +13,7 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import type { Access, ScopeAccess } from '../access/service';
+import { requireRecoveryAuthentication } from '../auth/shared/security';
 
 import { membershipCrypto } from './device-proof';
 import { requireHistory, requireHouseholdHistoryCapacity } from './device-history';
@@ -114,23 +115,17 @@ export async function appendMembership(
 
   requireMembershipPosition(key, payload, registry);
 
-  let prior: MembershipHead | undefined;
-
-  if (current) {
-    const log = await membershipRows(context, key.domain);
-
-    prior = committedMembership(log);
-
-    if (prior?.pin.checkpoint !== current || prior.pin.epoch !== registry.epoch) {
-      throw new HttpError(409, 'device_state_conflict');
-    }
-  }
+  const prior = await currentMembership(context, key.domain, registry);
 
   const rows = await tx.select().from(keyDevices).where(devices(context, key.domain));
   const signer = rows.find((row) => row.id === payload.signer && row.ownerId === actor.principal.id);
 
   if (change.kind !== 'bootstrap' && (!signer || signer.removalRequested)) {
     throw new HttpError(403, 'device_approval_required');
+  }
+
+  if (prior?.members.get(payload.signer)?.memberKind === 'recovery') {
+    requireRecoveryAuthentication(actor.principal);
   }
 
   if (change.kind === 'approve') {
@@ -182,6 +177,21 @@ export async function appendMembership(
   });
 
   return { ...committed, removalRequested };
+}
+
+async function currentMembership(context: ScopeAccess, domain: string, registry: Registry) {
+  if (!registry.membershipHead) {
+    return;
+  }
+
+  const log = await membershipRows(context, domain);
+  const prior = committedMembership(log);
+
+  if (prior?.pin.checkpoint !== registry.membershipHead || prior.pin.epoch !== registry.epoch) {
+    throw new HttpError(409, 'device_state_conflict');
+  }
+
+  return prior;
 }
 
 function requireMembershipPosition(key: KeyDomain, payload: MembershipRecord['payload'], registry: Registry): void {

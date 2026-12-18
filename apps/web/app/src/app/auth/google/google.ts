@@ -64,11 +64,13 @@ export class Google {
       complete,
       failed,
       allowed = () => true,
+      requireEmail = false,
       processing = () => undefined,
     }: {
       complete: (result: SessionView | (Pending & { factor: 'email' })) => void;
       failed: (error: unknown) => void;
       allowed?: () => boolean;
+      requireEmail?: boolean;
       processing?: (active: boolean) => void;
     },
   ): Promise<void> {
@@ -82,6 +84,7 @@ export class Google {
 
     const pending = await this.http.request<Pending & { clientId: string; nonce: string }>('POST', '/google/start', {
       intent,
+      ...(requireEmail && { requireEmail }),
     });
     const google = await this.load();
 

@@ -4,6 +4,7 @@ import type { Request, Router } from 'express';
 
 import type { Access } from '../access/service';
 import { requireFull, requireFullBrowser } from '../auth/shared/identity';
+import { pairingOrigin } from '../db/pairing-origin';
 
 import { householdDomain, householdContracts as contracts } from './contracts';
 import { HouseholdVault } from './household';
@@ -40,6 +41,14 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
       },
     },
     {
+      contract: contracts.clearLabels,
+      handler: async (req, res, { params, body }) => {
+        const result = await vault.clearLabels(actor(req), params, body);
+
+        return res.json(result);
+      },
+    },
+    {
       contract: contracts.invite,
       handler: async (req, res, { params, body }) => {
         const result = await vault.createInvite(actor(req), params, body);
@@ -58,7 +67,7 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
     {
       contract: contracts.enrollment,
       handler: async (req, res, { params, body }) => {
-        const result = await vault.enroll(actor(req), params, body);
+        const result = await vault.enroll(actor(req), params, body, pairingOrigin(req));
 
         return res.json(result);
       },
@@ -67,6 +76,14 @@ export function registerHouseholdRoutes(router: Router, access: Access, realtime
       contract: contracts.review,
       handler: async (req, res, { params }) => {
         const result = await vault.review(actor(req), params);
+
+        return res.json(result);
+      },
+    },
+    {
+      contract: contracts.origin,
+      handler: async (req, res, { params }) => {
+        const result = await vault.origin(actor(req), params);
 
         return res.json(result);
       },

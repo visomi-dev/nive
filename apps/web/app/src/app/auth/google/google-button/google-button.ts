@@ -41,7 +41,6 @@ export class GoogleButton {
 
   readonly intent = input<'login' | 'link' | 'reauth'>('login');
   readonly checking = input(false);
-
   protected readonly loading = computed(
     () =>
       this.intent() === 'login' &&
@@ -55,6 +54,8 @@ export class GoogleButton {
 
   protected readonly skeleton = skeleton.classes();
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
+  readonly requireEmail = input(false, { alias: 'require-email' });
   readonly disabled = input(false);
   readonly completed = output<SessionView | (Pending & { factor: 'email' })>();
   readonly processing = output<boolean>();
@@ -68,6 +69,7 @@ export class GoogleButton {
     void this.action.run(
       () =>
         this.google.button(this.button().nativeElement, this.intent(), {
+          requireEmail: this.requireEmail(),
           complete: (result) => {
             this.submitted.set(true);
             this.completed.emit(result);

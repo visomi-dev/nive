@@ -707,7 +707,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       await expect(pin).toBeFocused();
 
       await expect(warning).toContainText(
-        "Use a PIN only if this device has no face or fingerprint unlock. It's easier to guess than a passkey.",
+        'If someone copies the data on this device, a PIN is easier to guess than a passkey.',
       );
 
       await expect(warning.getByRole('link', { name: 'Read about PIN risks' })).toHaveAttribute(

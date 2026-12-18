@@ -5,7 +5,7 @@ import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 import { base, browserSession, enableBackupObjects, fixture, pairingNotice, resource } from './support/persistence';
-import { denied, household, inviteEmail, joinHousehold, label, type Client } from './support/household';
+import { denied, household, inviteEmail, joinHousehold, type Client } from './support/household';
 import { boot, deliver, identity, membershipHead, prove, request, transition, vaultBase } from './support/vault';
 
 enableBackupObjects((objects) => objects);
@@ -24,7 +24,9 @@ it('relays pairing code messages once and in order for an active challenge in th
   const proof = await request(f.owner, target, recipient);
   const { proof: signature, ...challenge } = proof;
   const replacement = prove(recipient, challenge);
-  const publish = (value: typeof proof) => f.owner.call(`${devices}/pairing`, 'POST', value);
+  const publish = (value: typeof proof) =>
+    f.owner.call(`${devices}/pairing`, 'POST', value, { 'cf-ipcountry': 'MX', 'user-agent': 'Synthetic runtime' });
+  const reviewOrigin = `${devices}/pairing/${proof.requestId}/origin`;
   const path = `${devices}/pairing/${proof.requestId}/code`;
   const r1 = Buffer.alloc(96, 1).toString('base64url');
   const a1 = {
@@ -47,7 +49,16 @@ it('relays pairing code messages once and in order for an active challenge in th
     body: { error: 'device_challenge_invalid' },
   });
 
+  await expect(f.owner.call(reviewOrigin)).resolves.toMatchObject({ status: 404 });
+
   await expect(publish(proof)).resolves.toMatchObject({ status: 200, body: proof });
+
+  await expect(f.owner.call(reviewOrigin)).resolves.toMatchObject({
+    status: 200,
+    body: { origin: { requestedAt: expect.any(String), country: 'MX', device: 'unknown' } },
+  });
+
+  await expect(f.outsider.call(reviewOrigin)).resolves.toMatchObject({ status: 403 });
 
   expect(replacement.proof).not.toBe(signature);
 
@@ -429,7 +440,7 @@ it('links a member runtime only through its own browser and atomically consumes 
 
   await expect(adminAgent.call(access)).resolves.toMatchObject(browserOnly);
 
-  await expect(adminAgent.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject(
+  await expect(adminAgent.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject(
     browserOnly,
   );
 

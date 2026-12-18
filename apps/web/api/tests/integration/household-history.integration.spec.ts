@@ -104,7 +104,7 @@ it('rejects invitations and approvals beyond the existing signed history limit',
     await commit(rotation);
   }
 
-  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject(capped);
+  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject(capped);
 
   await expect(owner.call(`${beforeLimit!.path}/approve`, 'POST', lastApproval)).resolves.toMatchObject(capped);
 }, 60_000);
@@ -134,7 +134,7 @@ it('rejects sharing of legacy scopes with another object and bounds pending invi
     })),
   );
 
-  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject({
+  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject({
     status: 429,
     body: { error: 'household_invite_quota' },
   });
@@ -152,7 +152,7 @@ it('rejects sharing of legacy scopes with another object and bounds pending invi
     tombstone: true,
   });
 
-  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject({
+  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject({
     status: 409,
     body: { error: 'household_history_unshareable' },
   });

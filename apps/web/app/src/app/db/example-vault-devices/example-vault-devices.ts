@@ -33,9 +33,11 @@ import {
   Textarea,
 } from '../../ui';
 import { CopyCode } from '../../shared/copy-code/copy-code';
+import { Reauthenticate } from '../../auth/session/reauthenticate/reauthenticate';
 import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
+import { PairingRequestDetails } from '../../shared/vault/pairing-request-details/pairing-request-details';
 import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
 import { vaultLocalKey, type VaultTarget } from '../vault-contracts';
@@ -60,9 +62,11 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     Label,
     Link,
     PinInput,
+    PairingRequestDetails,
     Text,
     Textarea,
     RouterLink,
+    Reauthenticate,
     NgTemplateOutlet,
     VaultPinHelpLink,
   ],
@@ -133,6 +137,7 @@ export class ExampleVaultDevices {
   });
 
   protected readonly pairCommandLabel = $localize`:@@agentCopyPair:Copy browser pairing command`;
+  protected readonly recoveryConfirmation = $localize`:@@vaultRecoveryConfirmation:Confirm with a passkey or a sign-in method with a verification code. Then try recovering again.`;
   protected readonly codeLabel = $localize`:@@vaultPairingCodeLabel:Pairing code`;
   protected readonly fingerprintLabel = $localize`:@@vaultDevicesRecipientFingerprint:New device fingerprint`;
 

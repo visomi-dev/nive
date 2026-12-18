@@ -1,5 +1,6 @@
 <div class="mx-auto grid w-full max-w-sm gap-4 py-6">
   @let locked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
+  @let usePasskey = workspace.showPrf() && (workspace.capabilities.prf() !== 'unavailable' || !workspace.showPin());
   @if (locked || (!workspace.vaultReady() && !workspace.notice())) {
     <section appUI="card" padding="lg" aria-labelledby="locked-vault-heading">
       <header class="grid justify-items-center gap-3 text-center">
@@ -25,7 +26,7 @@
         }
 
         @if (locked) {
-          @if (workspace.hasAlternate()) {
+          @if (workspace.hasAlternate() && usePasskey) {
             <p appUI tone="muted" i18n="@@vaultUnlockBothMethods">Use your passkey or PIN to open your vault.</p>
           } @else if (workspace.showPrf()) {
             <p appUI tone="muted" i18n="@@vaultUnlockPasskeySession">Open your vault to see your money.</p>
@@ -38,7 +39,7 @@
       @if (!locked) {
         <app-loading-skeleton shape="form" />
       } @else {
-        @if (workspace.showPrf()) {
+        @if (usePasskey) {
           <button
             appUI
             #passkeyButton="appButton"
@@ -53,7 +54,17 @@
           </button>
         }
 
-        @if (workspace.showPin()) {
+        @if (workspace.showPin() && usePasskey && !pinSelected()) {
+          <button appUI variant="secondary" type="button" (click)="showPinFallback()" i18n="@@vaultAlternativePin">
+            Use a PIN instead
+          </button>
+        }
+
+        @if (workspace.showPin() && (!usePasskey || pinSelected())) {
+          <div appUI="alert" tone="warning" i18n="@@vaultPinWarning">
+            If someone copies the data on this device, a PIN is easier to guess than a passkey.
+          </div>
+
           <app-field
             class="min-w-0"
             control-id="vault-pin"

@@ -138,6 +138,10 @@ test(
 
         await expect(page).toHaveURL(url.href);
 
+        await expect(page.getByText('Nive will never ask you for this code', { exact: true })).toBeVisible();
+
+        await expect(page.getByText('Requested at', { exact: true })).toBeVisible();
+
         return { code, url };
       };
       const approve = async (code: string) => {

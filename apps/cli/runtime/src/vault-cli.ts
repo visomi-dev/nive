@@ -155,7 +155,10 @@ export async function runVaultCommand(
       return;
     }
 
-    output('Recovery file written. Copy it somewhere safe outside this device.');
+    output(`Recovery passphrase: ${notice.passphrase}`);
+    output('Save these six words now. Without them, you can’t recover your vault with this file.');
+    output('Move the recovery file off this computer and delete the local copy.');
+    output('Avoid saving it to a cloud drive linked to the email you use for Nive.');
     const answer = await terminalQuestion('Type saved once the recovery key is safe: ', signal);
 
     return answer === 'saved';

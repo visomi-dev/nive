@@ -4,11 +4,24 @@ import { RouterLink } from '@angular/router';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { LoadingSkeleton, Loader, Button, Card, Field, Heading, Link, PinInput, Text } from '../../ui';
+import { Alert, LoadingSkeleton, Loader, Button, Card, Field, Heading, Link, PinInput, Text } from '../../ui';
 
 @Component({
   selector: 'app-vault-unlock',
-  imports: [LoadingSkeleton, Loader, Button, Card, Field, Heading, Link, NavigationHeading, PinInput, RouterLink, Text],
+  imports: [
+    Alert,
+    LoadingSkeleton,
+    Loader,
+    Button,
+    Card,
+    Field,
+    Heading,
+    Link,
+    NavigationHeading,
+    PinInput,
+    RouterLink,
+    Text,
+  ],
   templateUrl: './vault-unlock.html',
 })
 export class VaultUnlock {
@@ -16,11 +29,16 @@ export class VaultUnlock {
 
   private readonly pin = viewChild(PinInput);
 
+  protected readonly pinSelected = signal(false);
   protected readonly pinPending = signal(false);
 
   readonly workspace = inject(VaultWorkspace);
 
   readonly embedded = input(false);
+
+  protected showPinFallback(): void {
+    this.pinSelected.set(true);
+  }
 
   protected async unlockPin(): Promise<void> {
     if (this.workspace.busy()) {
@@ -40,7 +58,9 @@ export class VaultUnlock {
     write: () => {
       const pin = this.pin();
 
-      if (
+      if (pin && this.pinSelected() && this.document.activeElement === this.document.body) {
+        pin.focus();
+      } else if (
         pin &&
         !this.workspace.busy() &&
         this.workspace.notice() &&

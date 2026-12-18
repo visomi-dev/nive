@@ -55,5 +55,7 @@ export function isHouseholdLedgerCommand(value: VaultCommand): value is Househol
 }
 
 export type Notice =
-  PairingNotice | { recoverySaved: true } | { approvalDigest: string; householdReview?: HouseholdReview };
+  | PairingNotice
+  | { recoverySaved: true; passphrase: string }
+  | { approvalDigest: string; householdReview?: HouseholdReview };
 export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;

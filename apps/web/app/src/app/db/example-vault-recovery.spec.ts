@@ -4,7 +4,14 @@ import {
   type DeviceChallenge,
   type WrappingContext,
 } from '@visomi-stack/shared-db';
-import { encodeBytes, membershipCrypto, WebCryptoDevices, type DeviceCustody } from '@visomi-stack/web-frontend-db';
+import {
+  encodeBytes,
+  generateRecoveryPassphrase,
+  membershipCrypto,
+  readRecoveryText,
+  WebCryptoDevices,
+  type DeviceCustody,
+} from '@visomi-stack/web-frontend-db';
 
 import type { DatabaseHttp } from '../shared/db/http';
 import type { VaultSession } from '../shared/vault/vault-session';
@@ -59,7 +66,7 @@ async function setup() {
   const runtime = membershipCrypto(crypto);
   const head = await verifyMembershipRecord(runtime, bootstrap);
   const dataKey = crypto.getRandomValues(new Uint8Array(32));
-  const { file, record } = await prepareCheckpointRecovery(api, '/synthetic', {} as VaultSession, {
+  const { file, record, passphrase } = await prepareCheckpointRecovery(api, '/synthetic', {} as VaultSession, {
     binding,
     custody,
     head,
@@ -76,15 +83,15 @@ async function setup() {
   const signer = { deviceId: binding.deviceId, signing: keys.signing };
   const text = await file.text();
 
-  return { file, approval, signer, devices, dataKey, text, pin: verified.pin };
-}
-
-function importFile(content: BlobPart, name = 'synthetic.txt', type = 'text/plain') {
-  return readRecovery(new File([content], name, { type }), binding.key, binding.ownerId, binding.origin);
+  return { file, passphrase, approval, signer, devices, dataKey, text, pin: verified.pin };
 }
 
 describe('user-held recovery text', () => {
   let fixture: Awaited<ReturnType<typeof setup>>;
+
+  function importFile(content: BlobPart, name = 'synthetic.txt', type = 'text/plain', phrase = fixture.passphrase) {
+    return readRecovery(new File([content], name, { type }), binding.key, binding.ownerId, binding.origin, phrase);
+  }
 
   beforeAll(async () => {
     const prepared = await setup();
@@ -98,8 +105,16 @@ describe('user-held recovery text', () => {
     expect(file.type).toBe('text/plain');
     expect(text.startsWith('# Nive recovery key\n')).toBe(true);
     expect(text.includes('{')).toBe(false);
+    expect(text).toContain('Format: visomi.vault-recovery.v4');
+    expect(text).not.toContain(fixture.passphrase);
 
-    const restored = await importFile(`\uFEFF${text.replaceAll('\n', '\r\n')}`);
+    const normalized = `  ${fixture.passphrase.toUpperCase().replaceAll(' ', '   \t')} \n`;
+    const restored = await importFile(
+      `\uFEFF${text.replaceAll('\n', '\r\n')}`,
+      'synthetic.txt',
+      'text/plain',
+      normalized,
+    );
 
     expect(restored.recipient).toEqual(approval.delivery.binding);
     expect(restored.signer).toEqual(signer);
@@ -113,14 +128,28 @@ describe('user-held recovery text', () => {
 
   it('restores the generation and checkpoint from a v3 recovery file after rotation', async () => {
     const checkpoint = encodeBytes(crypto.getRandomValues(new Uint8Array(32)));
+    const { ownerId, origin, key } = binding;
+    const { bytes } = await readRecoveryText(
+      new File([fixture.file], 'synthetic.txt', { type: 'text/plain' }),
+      key,
+      ownerId,
+      origin,
+      fixture.passphrase,
+    );
     const text = fixture.text
+      .replace('recovery.v4', 'recovery.v3')
+      .replace(/^Salt: .+\nNonce: .+\n/m, '')
+      .replace(/^Identity: .+$/m, `Identity: ${encodeBytes(bytes)}`)
       .replace('Generation: 1', 'Generation: 2')
       .replace(/^Checkpoint: .+$/m, `Checkpoint: ${checkpoint}`)
       .replace(/^Epoch: .+$/m, 'Epoch: 5');
     const file = new File([text], 'synthetic-v3.txt', { type: 'text/plain' });
-    const { ownerId, origin, key } = binding;
+
+    bytes.fill(0);
+
     const restored = await readRecovery(file, { ...key, generation: 2 }, ownerId, origin);
 
+    expect(restored.legacy).toBe(true);
     expect(restored.pin).toEqual({ checkpoint, epoch: 5 });
     expect(restored.recipient.key).toEqual({ ...key, generation: 2 });
 
@@ -129,7 +158,7 @@ describe('user-held recovery text', () => {
 
   it('restores pasted recovery text with the same identity and pins as a file', async () => {
     const { approval, dataKey, devices, text } = fixture;
-    const restored = await readRecovery(text, binding.key, binding.ownerId, binding.origin);
+    const restored = await readRecovery(text, binding.key, binding.ownerId, binding.origin, fixture.passphrase);
     const fromFile = await importFile(text);
 
     expect(restored.pin).toEqual(fromFile.pin);
@@ -183,6 +212,30 @@ describe('user-held recovery text', () => {
     }
   });
 
+  it('requires the correct phrase and rejects authenticated metadata and ciphertext changes', async () => {
+    const { text } = fixture;
+
+    await expect(importFile(text, 'synthetic.txt', 'text/plain', '')).rejects.toMatchObject({
+      code: 'recovery-required',
+    });
+
+    await expect(importFile(text, 'synthetic.txt', 'text/plain', 'wrong synthetic phrase')).rejects.toMatchObject({
+      code: 'recovery-required',
+    });
+
+    for (const tampered of [
+      text.replace(/^Epoch: .+$/m, 'Epoch: 999'),
+      text.replace(
+        /^(Identity: )([A-Za-z0-9_-])/m,
+        (_, prefix: string, first: string) => prefix + (first === 'A' ? 'B' : 'A'),
+      ),
+    ]) {
+      expect(tampered).not.toBe(text);
+
+      await expect(importFile(tampered)).rejects.toMatchObject({ code: 'recovery-required' });
+    }
+  });
+
   it('rejects a complete legacy JSON document even with the text filename and MIME type', async () => {
     const { approval, signer, text } = fixture;
     const legacy = JSON.stringify({
@@ -211,7 +264,7 @@ describe('user-held recovery text', () => {
       text.replace('Generation: 1', 'Generation: 2'),
       text.replace(binding.origin, 'https://other.example.test'),
       text.replace(binding.ownerId, crypto.randomUUID()),
-      text.replace('recovery.v3', 'recovery.v2').replace(/^Checkpoint: .+\nEpoch: .+\n/m, ''),
+      text.replace('recovery.v4', 'recovery.v2').replace(/^Checkpoint: .+\nEpoch: .+\n/m, ''),
       text.replace(/^Checkpoint: .+$/m, 'Checkpoint: AA'),
       text.replace(/^Epoch: .+$/m, 'Epoch: 0'),
       `${text}Identity: AA`,
@@ -224,4 +277,17 @@ describe('user-held recovery text', () => {
       await expect(importFile(invalid)).rejects.toMatchObject({ code: 'recovery-required' });
     }
   });
+});
+
+it('rejects samples at the unbiased cutoff and reaches both ends of the EFF list', () => {
+  const samples = [65535, 62208, 0, 7775, 62207, 7776, 2008, 7775];
+  const getRandomValues = vi.fn((sample: Uint16Array) => {
+    sample[0] = samples.shift()!;
+
+    return sample;
+  });
+  const passphrase = generateRecoveryPassphrase({ getRandomValues } as unknown as Crypto);
+
+  expect(passphrase).toBe('abacus zoom zoom abacus drop-down zoom');
+  expect(getRandomValues).toHaveBeenCalledTimes(8);
 });

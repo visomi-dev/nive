@@ -3,7 +3,7 @@ import {
   householdDirectorySchema,
   householdInvitePreviewSchema,
   householdInviteSecretSchema,
-  householdLabelSchema,
+  householdInviteOriginSchema,
   householdParticipantsSchema,
   householdRemovalSchema,
 } from '@nive/household/access';
@@ -91,13 +91,27 @@ export const householdContracts = {
     z.object({ params: targetSchema }),
     householdDirectorySchema,
   ),
+  clearLabels: post(
+    'household_labels_clear',
+    '/labels/clear',
+    'Clear legacy labels after the owner saves the encrypted ledger',
+    z.object({
+      params: targetSchema,
+      body: z.strictObject({
+        revision: z.number().int().positive(),
+        members: z.array(z.uuid()).max(1000),
+        invites: z.array(z.uuid()).max(32),
+      }),
+    }),
+    acknowledged,
+  ),
   invite: post(
     'household_invite_create',
     '/invites',
     'Create a pending Household invitation',
     z.object({
       params: targetSchema,
-      body: z.strictObject({ email: emailSchema, label: householdLabelSchema }),
+      body: z.strictObject({ email: emailSchema }),
     }),
     householdCreatedInviteSchema,
   ),
@@ -124,6 +138,13 @@ export const householdContracts = {
     'Review possession proof for an invited device',
     z.object({ params: invite }),
     deviceProofSchema,
+  ),
+  origin: get(
+    'household_enrollment_origin',
+    '/invites/:id/origin',
+    'Read coarse device details for the pending Household request',
+    z.object({ params: invite }),
+    householdInviteOriginSchema,
   ),
   code: post(
     'household_enrollment_code',

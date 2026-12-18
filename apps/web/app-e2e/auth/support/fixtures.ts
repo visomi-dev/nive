@@ -147,6 +147,10 @@ export async function expireAuthentication(email: string): Promise<void> {
   }
 }
 
+export async function recoveryPassphrase(page: Page): Promise<string> {
+  return page.locator('[data-vault-recovery-phrase]').innerText();
+}
+
 export async function saveRecoveryKey(page: Page) {
   const link = page
     .getByRole('link', { name: 'Download recovery key (.txt)', exact: true })

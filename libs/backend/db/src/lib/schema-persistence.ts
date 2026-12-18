@@ -61,7 +61,7 @@ export const memberships = pgTable(
       (${t.householdRole} IS NULL AND ${t.householdId} IS NULL AND ${t.householdLabel} IS NULL)
       OR (${t.householdId} IS NOT NULL AND ${t.householdRole} IS NOT NULL AND (
         (${t.owner} AND ${t.householdRole} = 'owner')
-        OR (NOT ${t.owner} AND ${t.householdRole} IN ('co-admin', 'member') AND ${t.householdLabel} IS NOT NULL)
+        OR (NOT ${t.owner} AND ${t.householdRole} IN ('co-admin', 'member'))
       ))
     `,
     ),

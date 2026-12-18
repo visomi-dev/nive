@@ -1,8 +1,16 @@
 /* eslint-disable max-lines -- Keep vault operation lifecycle and its terminal telemetry in one owner. */
 import { DOCUMENT, Location } from '@angular/common';
 import { DestroyRef, Service, computed, effect, inject, signal, untracked } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { VaultError, deviceProofSchema, type DeviceProof, type WrappingContext } from '@visomi-stack/shared-db';
+import {
+  VaultError,
+  deviceProofSchema,
+  pairingOriginSchema,
+  type PairingOrigin,
+  type DeviceProof,
+  type WrappingContext,
+} from '@visomi-stack/shared-db';
 import { isVaultPin, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
 import { type ApproverPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 
@@ -98,10 +106,14 @@ export class ExampleVaultPairing {
   readonly phase = signal<'preparing' | 'passkey' | 'code' | 'delivering' | 'installing' | null>(null);
   readonly existing = signal<WrappingContext | null>(null);
   readonly pinSelected = signal(false);
+  readonly recoveryPassphrase = signal('');
+  readonly recoveryReauth = signal(false);
+  readonly legacyRecovery = signal(false);
   readonly recoveryInput = signal<File | string | null>(null);
   readonly ready = signal(false);
   readonly paired = signal(false);
   readonly approverFingerprint = signal('');
+  readonly reviewOrigin = signal<PairingOrigin | null>(null);
   readonly reviewProof = signal<DeviceProof | null>(null);
   readonly reviewFailure = signal<'unavailable' | 'ended' | null>(null);
   readonly pin = signal('');
@@ -189,6 +201,7 @@ export class ExampleVaultPairing {
 
   async loadReview(requestId: string | undefined, abortSignal: AbortSignal): Promise<void> {
     this.reviewSignal = abortSignal;
+    this.reviewOrigin.set(null);
     this.reviewProof.set(null);
     this.reviewFailure.set(null);
 
@@ -202,6 +215,19 @@ export class ExampleVaultPairing {
 
     if (abortSignal.aborted) {
       return;
+    }
+
+    if (review && typeof review === 'object') {
+      const details = await this.api
+        .vault(`${this.path()}/devices/pairing/${requestId}/origin`, undefined, abortSignal)
+        .catch(() => null);
+      const origin = pairingOriginSchema.safeParse((details as { origin?: unknown } | null)?.origin);
+
+      if (abortSignal.aborted) {
+        return;
+      }
+
+      this.reviewOrigin.set(origin.success ? origin.data : null);
     }
 
     this.reviewProof.set(typeof review === 'object' ? review : null);
@@ -224,6 +250,10 @@ export class ExampleVaultPairing {
             throw new VaultError('unavailable');
           }
 
+          if (this.recoveryInput()) {
+            await this.api.vault('/recovery-authentication', undefined, abortSignal);
+          }
+
           this.pairingFlow = this.telemetry?.timer();
           const ceremony = this.telemetry ? vaultCeremony(this.telemetry) : undefined;
           const request = await this.drafts.openRequest({
@@ -238,6 +268,7 @@ export class ExampleVaultPairing {
             createNew,
             supplied,
             recovery: this.recoveryInput(),
+            passphrase: this.recoveryPassphrase(),
             signal: abortSignal,
             preparing: () => this.phase.set('preparing'),
             ceremony,
@@ -261,6 +292,7 @@ export class ExampleVaultPairing {
               prf: this.passkeyFor(context, abortSignal, true),
             });
 
+            this.legacyRecovery.set(authority.legacy);
             this.completed(ownerId);
 
             return;
@@ -451,6 +483,22 @@ export class ExampleVaultPairing {
     });
   }
 
+  async denyReview(): Promise<void> {
+    const proof = this.reviewProof();
+
+    if (!proof) {
+      return;
+    }
+
+    await this.run(async (abortSignal) => {
+      await this.api.vault(`${this.path()}/devices/pairing/${proof.requestId}`, undefined, abortSignal, 'DELETE');
+
+      this.reviewProof.set(null);
+      this.reviewOrigin.set(null);
+      this.reviewFailure.set('ended');
+    });
+  }
+
   private async withFinishPin(
     context: WrappingContext,
     existingPin: Uint8Array | undefined,
@@ -550,6 +598,7 @@ export class ExampleVaultPairing {
 
     this.pending.set(null);
     this.recoveryInput.set(null);
+    this.recoveryPassphrase.set('');
     this.paired.set(true);
     this.message.set($localize`:@@vaultDevicesPaired:Device paired. You can open the test private resource here.`);
   }
@@ -620,27 +669,50 @@ export class ExampleVaultPairing {
       onFailure?.(activityFailure(error, abortSignal));
 
       if (!abortSignal.aborted) {
-        const code = error instanceof VaultError ? error.code : 'unavailable';
-
-        if (requesting && code === 'unsupported-prf') {
-          this.capabilities.unavailable();
-        }
-
-        if (requesting && code === 'pin-retry') {
-          this.message.set(
-            $localize`:@@vaultPairingResumePin:We couldn’t verify the key on this device. Enter the PIN from your previous attempt.`,
-          );
-
-          return;
-        }
-
-        this.message.set(vaultMessage(code));
+        this.showFailure(error, requesting);
       }
     } finally {
       this.operation = undefined;
       this.phase.set(null);
       this.busy.set(false);
     }
+  }
+
+  private showFailure(error: unknown, requesting: boolean): void {
+    if (
+      requesting &&
+      this.recoveryInput() &&
+      error instanceof HttpErrorResponse &&
+      error.error?.error === 'reauthentication_required'
+    ) {
+      this.recoveryReauth.set(true);
+
+      return;
+    }
+
+    const code = error instanceof VaultError ? error.code : 'unavailable';
+
+    if (requesting && code === 'unsupported-prf') {
+      this.capabilities.unavailable();
+    }
+
+    if (requesting && code === 'pin-retry') {
+      this.message.set(
+        $localize`:@@vaultPairingResumePin:We couldn’t verify the key on this device. Enter the PIN from your previous attempt.`,
+      );
+
+      return;
+    }
+
+    if (code === 'recovery-file-invalid') {
+      this.message.set(
+        $localize`:@@vaultRecoveryFileRetry:We couldn’t open this recovery file. Check the file and its passphrase.`,
+      );
+
+      return;
+    }
+
+    this.message.set(vaultMessage(code));
   }
 
   private readonly pairingHints = effect(() => {

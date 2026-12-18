@@ -146,3 +146,21 @@ it.each([true, false])('locks the session once during login finish (active: %s)'
 
   expect(f.run).toHaveBeenCalledTimes(active ? 9 : 7);
 });
+
+it('binds a recovery email verification requirement to the Google reauthentication flow', async () => {
+  const create = vi.fn().mockResolvedValue(flow);
+  const google = authService(Google, storage().db, { ...config, googleClientId: 'synthetic' }, [
+    { provide: Flows, useValue: { create } },
+  ]);
+
+  await google.start(session.sid, 'reauth', current, true);
+
+  expect(create).toHaveBeenCalledWith(
+    session.sid,
+    'google_reauth',
+    expect.objectContaining({
+      userId: current.id,
+      data: { nonce: expect.any(String), requiredFactor: 'email' },
+    }),
+  );
+});

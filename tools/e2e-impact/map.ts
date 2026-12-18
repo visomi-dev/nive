@@ -174,6 +174,7 @@ export const sourceTags = {
   'apps/web/app/src/app/shared/vault/{vault-auto-lock*,vault-bindings}.ts': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/shared/vault/{vault-sync-*.ts,vault-sync-indicator/**}': ['@sync'],
   'apps/web/app/src/app/shared/vault/{local-unlock*,vault-messages*,vault-panel/**,vault-session*}': vaultTags,
+  'apps/web/app/src/app/shared/vault/pairing-request-details/**': ['@pairing', '@household'],
   'apps/web/app/src/app/shared/vault/vault-pin-help-link/**': vaultTags,
   'apps/web/app/src/app/shared/realtime/**': vaultTags,
   'apps/web/app/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods'],
@@ -205,6 +206,7 @@ export const sourceTags = {
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
+  'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,vault-access*,vault-contracts,vault-router}.ts':
     vaultTags,
@@ -242,7 +244,11 @@ export const sourceTags = {
   'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
-  'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text}.ts': ['@recovery', '@backup', '@vault-setup'],
+  'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
+    '@recovery',
+    '@backup',
+    '@vault-setup',
+  ],
   'libs/web/frontend/db/src/lib/vault/{local-passkey,pin,prf*,stored-key}.ts': [
     '@vault-setup',
     '@vault-unlock',

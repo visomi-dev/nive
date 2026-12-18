@@ -14,6 +14,7 @@ export type VaultState =
   | 'corrupt'
   | 'quota'
   | 'recovery-required'
+  | 'recovery-file-invalid'
   | 'unsupported-prf'
   | 'cancelled'
   | 'origin-mismatch'

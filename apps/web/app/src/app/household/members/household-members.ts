@@ -13,6 +13,8 @@ import type { ElementRef } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   householdCreatedInviteSchema,
+  householdInviteOriginSchema,
+  householdLabelSchema,
   householdRemovalSchema,
   type HouseholdDirectory,
   type HouseholdRole,
@@ -29,10 +31,12 @@ import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
 import { LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, PinInput } from '../../ui';
 import { HouseholdDirectoryState } from '../household-directory';
+import { PairingRequestDetails } from '../../shared/vault/pairing-request-details/pairing-request-details';
+import { HouseholdStore } from '../household-store';
 import { HouseholdApi } from '../household-api';
 
 type Member = HouseholdDirectory['members'][number];
-type Review = { id: string; label: string; proof: DeviceProof };
+type Review = { id: string; label: string; proof: DeviceProof } & ReturnType<typeof householdInviteOriginSchema.parse>;
 const roleLabel: Record<HouseholdRole, () => string> = {
   owner: () => $localize`:@@householdRoleOwner:Owner`,
   'co-admin': () => $localize`:@@householdRoleCoAdmin:Co-admin`,
@@ -41,11 +45,23 @@ const roleLabel: Record<HouseholdRole, () => string> = {
 
 @Component({
   selector: 'app-household-members',
-  imports: [LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, PinInput, RouterLink],
+  imports: [
+    LoadingSkeleton,
+    Button,
+    Card,
+    Field,
+    Heading,
+    Input,
+    LinkButton,
+    PinInput,
+    RouterLink,
+    PairingRequestDetails,
+  ],
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {
   private readonly telemetry = inject(BrowserTelemetry, { optional: true });
+  private readonly store = inject(HouseholdStore);
   private readonly api = inject(HouseholdApi);
   private readonly session = inject(Session);
   private readonly profile = inject(VaultProfile);
@@ -62,6 +78,7 @@ export class HouseholdMembers {
   private readonly reviewHeading = viewChild<ElementRef<HTMLElement>>('reviewHeading');
   private readonly copyButton = viewChild<ElementRef<HTMLElement>>('copyButton');
   private readonly passkey = new ExamplePairingPasskey(this.view!);
+  private readonly unnamedMember = $localize`:@@householdUnnamedMember:Household member`;
 
   private invitationOpened = false;
 
@@ -109,7 +126,15 @@ export class HouseholdMembers {
   }
 
   protected name(member: Member): string {
-    return member.label ?? this.ownerLabel();
+    return (
+      this.store.ledger()?.members.find(({ id }) => id === member.id)?.name ??
+      member.label ??
+      (member.role === 'owner' ? this.ownerLabel() : this.unnamedMember)
+    );
+  }
+
+  protected inviteName(invite: { id: string; label: string | null }): string {
+    return this.store.ledger()?.inviteLabels?.[invite.id]?.name ?? invite.label ?? this.unnamedMember;
   }
 
   protected openInvitation(): void {
@@ -127,11 +152,26 @@ export class HouseholdMembers {
 
     await this.run(async () => {
       const target = this.requiredTarget();
+      const name = householdLabelSchema.parse(data.get('label'));
       const raw = await this.api.request(target, '/invites', {
-        body: { email: data.get('email'), label: data.get('label') },
+        body: { email: data.get('email') },
         abortSignal: this.lifetime.signal,
       });
       const result = householdCreatedInviteSchema.parse(raw);
+
+      try {
+        await this.store.saveInviteLabel(result.id, name);
+      } catch (error) {
+        await this.api
+          .request(target, this.invitePath(result.id), {
+            method: 'DELETE',
+            abortSignal: this.lifetime.signal,
+          })
+          .catch(() => undefined);
+
+        throw error;
+      }
+
       const link = new URL(this.location.prepareExternalUrl('/household/invite'), this.view!.location.origin);
 
       link.hash = new URLSearchParams({ tenantId: target.tenantId, scopeId: target.scopeId, ...result }).toString();
@@ -172,7 +212,7 @@ export class HouseholdMembers {
     });
   }
 
-  protected loadReview(invite: { id: string; label: string }): Promise<void> {
+  protected loadReview(invite: { id: string; label: string | null }): Promise<void> {
     return this.run(async () => {
       const raw = await this.api.request(this.requiredTarget(), `${this.invitePath(invite.id)}/review`, {
         abortSignal: this.lifetime.signal,
@@ -185,7 +225,17 @@ export class HouseholdMembers {
         throw new VaultError('unavailable');
       }
 
-      this.review.set({ ...invite, proof: result });
+      const details = await this.api.request(this.requiredTarget(), `${this.invitePath(invite.id)}/origin`, {
+        abortSignal: this.lifetime.signal,
+      });
+
+      this.review.set({
+        id: invite.id,
+        label: this.inviteName(invite),
+        proof: result,
+        ...householdInviteOriginSchema.parse(details),
+      });
+
       this.focus.set('review');
     });
   }
@@ -231,11 +281,18 @@ export class HouseholdMembers {
               verification: (signer) => exchange.authenticateRecipient(review.proof, signer, attempt, signal),
               takePin: () => pin,
               prf,
-              submit: (record) =>
-                this.api.request(this.requiredTarget(), `${this.invitePath(review.id)}/approve`, {
+              submit: async (record) => {
+                const pending = this.store.ledger()?.inviteLabels?.[review.id];
+
+                if (!pending || (pending.memberId ?? review.id) !== review.memberId) {
+                  await this.store.saveInviteLabel(review.id, review.label, review.memberId);
+                }
+
+                return this.api.request(target, `${this.invitePath(review.id)}/approve`, {
                   body: record,
                   abortSignal: signal,
-                }),
+                });
+              },
             });
           } finally {
             prf?.cancel();

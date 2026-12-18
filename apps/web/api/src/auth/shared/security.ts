@@ -5,7 +5,7 @@ import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { Router } from 'express';
 import { rateLimit as expressRateLimit } from 'express-rate-limit';
 
-import type { AuthConfig } from './config';
+import { freshMaxAge, type AuthConfig } from './config';
 import type { RequestLimitStore } from './request-limit-store';
 
 export function csrf(config: AuthConfig): RequestHandler {
@@ -80,7 +80,7 @@ function discardLimitDiagnostic(): void {
   // Raw library diagnostics are outside the operational telemetry allowlist.
 }
 
-export function requireFresh(user: Express.User | undefined, config: AuthConfig): Express.User {
+export function requireFresh(user: Express.User | undefined, config: Pick<AuthConfig, 'freshMaxAge'>): Express.User {
   if (!user) {
     throw new AuthHttpError(401, 'authentication_required');
   }
@@ -94,4 +94,12 @@ export function requireFresh(user: Express.User | undefined, config: AuthConfig)
   }
 
   return user;
+}
+
+export function requireRecoveryAuthentication(user: Express.User): void {
+  requireFresh(user, { freshMaxAge });
+
+  if (user.method !== 'passkey' && !((user.method === 'password' || user.method === 'google') && user.secondFactor)) {
+    throw new AuthHttpError(401, 'reauthentication_required');
+  }
 }

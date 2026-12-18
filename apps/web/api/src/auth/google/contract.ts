@@ -30,6 +30,7 @@ export const googleContracts = {
     security: csrfSecurity,
     request: z.object({
       body: z.strictObject({
+        requireEmail: z.boolean().optional(),
         intent: z.enum(['login', 'link', 'reauth'], { error: 'intent_invalid' }).nullish().transform(defaultIntent),
       }),
     }),

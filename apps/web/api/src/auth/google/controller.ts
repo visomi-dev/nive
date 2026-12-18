@@ -16,7 +16,7 @@ export class GoogleController {
   async startGoogle(request: Request, response: Response, input: StartGoogleInput) {
     const intent = input.body.intent;
 
-    const pending = await this.google.start(request.sessionID, intent, request.user);
+    const pending = await this.google.start(request.sessionID, intent, request.user, input.body.requireEmail);
 
     response.status(201).json(pending);
   }

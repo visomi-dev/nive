@@ -15,6 +15,7 @@ import {
   type KeyDomain,
   type MembershipRecord,
   type PairingCodeMessage,
+  type PairingOrigin,
 } from '@visomi-stack/shared-db';
 import { HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, gt, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
@@ -29,7 +30,7 @@ import { authorizeSyncDevice } from '../db/sync-device';
 import { VaultAccess } from '../db/vault-access';
 
 import { householdDomain, type HouseholdEnrollmentStep } from './contracts';
-import { removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
+import { clearHouseholdLabels, removeHouseholdMember, reviewHouseholdRemoval, setHouseholdRole } from './members';
 import { deny, scopeInvites, verifiedEmail } from './scope';
 
 const { householdInvites: invites, opaqueUnits } = vaultSchema;
@@ -199,7 +200,21 @@ export class HouseholdVault {
             .where(and(scopeInvites(target), gt(invites.expiresAt, now)))
             .orderBy(invites.expiresAt));
 
+      const retiredLabels = await (role === 'owner'
+        ? tx
+            .select({ id: memberships.householdId, label: memberships.householdLabel })
+            .from(memberships)
+            .where(
+              and(
+                eq(memberships.tenantId, target.tenantId),
+                isNotNull(memberships.revokedAt),
+                isNotNull(memberships.householdLabel),
+              ),
+            )
+        : []);
+
       return householdDirectorySchema.parse({
+        ...(retiredLabels.length && { retiredLabels }),
         role,
         self: membership.householdId,
         members: rows,
@@ -213,7 +228,21 @@ export class HouseholdVault {
     });
   }
 
-  createInvite(actor: SessionActor, target: AccessTarget, { email, label }: { email: string; label: string }) {
+  clearLabels(
+    actor: SessionActor,
+    target: AccessTarget,
+    input: { revision: number; members: string[]; invites: string[] },
+  ) {
+    return this.access.withScope(actor, target, 'write', async (context) => {
+      if (householdRole(context) !== 'owner') {
+        deny();
+      }
+
+      return clearHouseholdLabels(context, input);
+    });
+  }
+
+  createInvite(actor: SessionActor, target: AccessTarget, { email }: { email: string }) {
     return this.admin(actor, target, async (context) => {
       const { key, registry } = await this.registry(context);
 
@@ -239,7 +268,6 @@ export class HouseholdVault {
         id,
         digest: publicHash(secret),
         email,
-        label,
         expiresAt: new Date(Date.now() + 7 * 86_400_000),
       });
 
@@ -262,7 +290,12 @@ export class HouseholdVault {
     });
   }
 
-  enroll(actor: SessionActor, { id, tenantId, scopeId }: InviteTarget, input: HouseholdEnrollmentStep) {
+  enroll(
+    actor: SessionActor,
+    { id, tenantId, scopeId }: InviteTarget,
+    input: HouseholdEnrollmentStep,
+    origin: PairingOrigin,
+  ) {
     const target = { tenantId, scopeId };
 
     return this.access.withTenant(actor, tenantId, async (tx, tenant) => {
@@ -310,10 +343,19 @@ export class HouseholdVault {
       }
 
       if (input.step === 'request') {
-        return this.request(context, row, account, key, input.device);
+        return this.request(context, row, account, key, { device: input.device, origin });
       }
 
       return this.continueEnrollment(tx, row, key, account, input);
+    });
+  }
+
+  origin(actor: SessionActor, target: InviteTarget) {
+    return this.admin(actor, target, async (context) => {
+      const { row, proof } = await this.reviewable(context, target.id);
+      const member = await this.existing(context.tx, target.tenantId, proof.ownerId);
+
+      return { origin: row.pairingOrigin, memberId: member?.householdId ?? row.id };
     });
   }
 
@@ -359,8 +401,8 @@ export class HouseholdVault {
 
       const identity = {
         householdRole: 'member' as const,
-        householdId: member?.householdId ?? randomUUID(),
-        householdLabel: row.label,
+        householdId: member?.householdId ?? row.id,
+        householdLabel: null,
       };
 
       await tx
@@ -439,7 +481,7 @@ export class HouseholdVault {
     if (input.step === 'cancel') {
       await tx
         .update(invites)
-        .set({ challenge: null, proof: null, pairingR1: null, pairingA1: null, pairingR2: null })
+        .set({ challenge: null, proof: null, pairingOrigin: null, pairingR1: null, pairingA1: null, pairingR2: null })
         .where(eq(invites.id, row.id));
 
       return changed;
@@ -508,7 +550,7 @@ export class HouseholdVault {
     row: Invite,
     account: string,
     key: KeyDomain,
-    device: Pick<DeviceProof, 'deviceId' | 'keys'>,
+    { device, origin }: { device: Pick<DeviceProof, 'deviceId' | 'keys'>; origin: PairingOrigin },
   ) {
     const member = await this.existing(tx, target.tenantId, account);
 
@@ -532,6 +574,7 @@ export class HouseholdVault {
         inviteeId: account,
         challenge,
         proof: null,
+        pairingOrigin: origin,
         pairingR1: null,
         pairingA1: null,
         pairingR2: null,
