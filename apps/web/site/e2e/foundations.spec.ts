@@ -87,9 +87,15 @@ for (const locale of ['en', 'es']) {
       const missing0 = await request.get('/api/missing');
 
       expect(missing0.status()).toBe(404);
-      const missing1 = await request.get('/app/es/missing');
+      const appPath = '/app/es/missing';
+      const vaultPage = new URL(appPath, response.url());
 
-      expect(missing1.status()).toBe(404);
+      vaultPage.hostname = 'vault.localhost';
+
+      const redirect = await request.get(appPath, { maxRedirects: 0 });
+
+      expect(redirect.status()).toBe(302);
+      expect(redirect.headers()['location']).toBe(vaultPage.href);
       const missing2 = await request.get('/missing/');
 
       expect(missing2.status()).toBe(404);

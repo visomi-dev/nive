@@ -14,7 +14,6 @@ import {
 } from '@angular/core';
 import { Router, RouterLink, type UrlCreationOptions } from '@angular/router';
 
-import { activityFailure } from '../../observability/browser-telemetry';
 import { Session } from '../../auth/session/session';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
@@ -32,7 +31,6 @@ import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
 import { AgentSetup } from '../agent/agent-setup';
 import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
 
-import { welcomeActivity } from './welcome-activity';
 import { WelcomeArt } from './welcome-art/welcome-art';
 import { matchesWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
@@ -51,8 +49,6 @@ import {
   type SavingsReview,
 } from './welcome-savings';
 import { welcomeImportedCount, welcomeSaveError, welcomeSaveReceipt } from './welcome-save';
-
-import type { BrowserOutcome } from '@visomi-stack/web-shared-observability';
 
 @Component({
   selector: 'app-welcome',
@@ -102,7 +98,6 @@ export class Welcome {
 
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
-  private readonly activity = welcomeActivity();
 
   private started = false;
 
@@ -296,7 +291,7 @@ export class Welcome {
 
     this.savingsReview.set(null);
     this.error.set('');
-    this.update({ step }, 'cancelled');
+    this.update({ step });
   }
 
   protected retry(): Promise<void> {
@@ -327,7 +322,7 @@ export class Welcome {
   }
 
   protected skipImport(): void {
-    this.update({ step: 'achievement' }, 'cancelled');
+    this.update({ step: 'achievement' });
   }
 
   protected openDebtPlan(accountId: string): Promise<void> {
@@ -343,7 +338,7 @@ export class Welcome {
     }
 
     this.agentConnected.set(false);
-    this.update({ step: 'secure', method: 'web', agent: undefined }, 'cancelled');
+    this.update({ step: 'secure', method: 'web', agent: undefined });
 
     return this.router.navigate(['/welcome'], { replaceUrl: true });
   }
@@ -353,8 +348,7 @@ export class Welcome {
 
     try {
       await this.store.refresh();
-    } catch (error) {
-      this.activity.retry(activityFailure(error));
+    } catch {
       this.agentCheckFailed.set(true);
     }
   }
@@ -366,8 +360,6 @@ export class Welcome {
       const review = this.debtFields()?.read();
 
       if (!review) {
-        this.activity.retry('error');
-
         return;
       }
 
@@ -376,7 +368,6 @@ export class Welcome {
       const targetMinor = savingsTargetMinor(this.savingsAmount());
 
       if (targetMinor === null) {
-        this.activity.retry('error');
         this.savingsAmountError.set($localize`:@@guidedSavingsAmountInvalid:Enter a valid amount greater than zero.`);
         this.savingsAmountInput()?.nativeElement.focus();
 
@@ -414,7 +405,7 @@ export class Welcome {
     });
   }
 
-  private update(patch: Partial<WelcomeCheckpoint>, outcome: BrowserOutcome = 'success'): void {
+  private update(patch: Partial<WelcomeCheckpoint>): void {
     const current = this.draft();
 
     if (!current || !this.view || !this.ownerId || !this.currentAccount()) {
@@ -422,10 +413,6 @@ export class Welcome {
     }
 
     const draft = { ...current, ...patch };
-
-    if (draft.step !== current.step) {
-      this.activity.finish(current.step, outcome);
-    }
 
     writeCheckpoint(this.view, this.ownerId, draft);
     this.hasCheckpoint.set(true);
@@ -437,7 +424,6 @@ export class Welcome {
   }
 
   private async leave(path: string, extras?: UrlCreationOptions): Promise<void> {
-    this.activity.finish('achievement', 'success', true);
     this.operation.set('navigate');
 
     const navigated = await this.router.navigateByUrl(this.router.createUrlTree([path], extras), { replaceUrl: true });
@@ -454,8 +440,7 @@ export class Welcome {
 
     try {
       await this.workspace.startPersonalSetup();
-    } catch (error) {
-      this.activity.retry(activityFailure(error));
+    } catch {
       const message = this.workspace.objectBackups()
         ? $localize`:@@guidedSetupFailed:Couldn’t start vault setup. Try again.`
         : $localize`:@@vaultBackupUnavailable:The Vault backup service is unavailable right now.`;
@@ -483,8 +468,7 @@ export class Welcome {
       } else {
         await saveWelcomeBudget(this.store, draft, this.today(), () => this.currentAccount());
       }
-    } catch (error) {
-      this.activity.retry(activityFailure(error));
+    } catch {
       this.error.set(welcomeSaveError(draft.goal));
     } finally {
       this.operation.set(null);
@@ -506,7 +490,7 @@ export class Welcome {
     if (needsSavingsReview || needsDebtReview) {
       // The amount is kept only in this tab and the reviewed dates must still be current.
       this.savingsReview.set(null);
-      this.update({ step: 'shape' }, 'cancelled');
+      this.update({ step: 'shape' });
 
       return;
     }
@@ -533,15 +517,6 @@ export class Welcome {
       this.update({ step: 'achievement' });
     }
   }
-
-  private readonly trackActivity = effect(() => {
-    const state = this.state();
-    const visible =
-      this.showAgent() || (state !== 'checking' && state !== 'locked' && !this.vaultIssue() && this.canShowStep());
-    const step = visible ? this.draft()?.step : undefined;
-
-    untracked(() => this.activity.observe(step));
-  });
 
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 

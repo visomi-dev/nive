@@ -12,12 +12,7 @@ import {
 import { WebCryptoDevices, type PreparedKeyWrap } from '@visomi-stack/web-frontend-db';
 import { ApproverPairingCode, RecipientPairingCode } from '@visomi-stack/web-frontend-db/pairing';
 
-import { activityFailure, type BrowserTelemetry } from '../observability/browser-telemetry';
-import { vaultPhase } from '../observability/vault-activity';
-
 import { watchVaultPairing } from './example-vault-pairing-watch';
-
-import type { BrowserOutcome } from '@visomi-stack/web-shared-observability';
 
 type RecipientEnd = 'unconfirmed' | 'expired' | 'cancelled';
 
@@ -44,7 +39,6 @@ export class ExamplePairingExchange {
   private wakeRecipient?: () => void;
   private wakeApprover?: () => void;
   private wasCancelled = false;
-  private codePhase?: ReturnType<typeof vaultPhase>;
 
   readonly code = signal('');
   readonly verifyingCode = signal(false);
@@ -64,8 +58,6 @@ export class ExamplePairingExchange {
     private readonly connected: () => boolean,
     private readonly retired: (error: unknown) => boolean,
     private readonly activity: {
-      telemetry?: BrowserTelemetry | null;
-      end?: (reason: RecipientEnd) => void;
       cancelRequest: (proof: DeviceProof) => Promise<unknown>;
     },
   ) {}
@@ -126,9 +118,7 @@ export class ExamplePairingExchange {
 
             if (Boolean(exchange.r2) !== Boolean(this.authenticatedSigner)) {
               end();
-            } else if (exchange.r2) {
-              this.finishCode('success');
-            } else if (exchange.a1) {
+            } else if (!exchange.r2 && exchange.a1) {
               await this.acceptApprover(proof, exchange.a1, abortSignal, checkpoint);
             }
 
@@ -153,7 +143,6 @@ export class ExamplePairingExchange {
             const auto = !this.wasCancelled;
 
             stop();
-            this.finishCode('success');
             this.approval.set('approved');
             onApproved(auto, approval);
           } else if (retired || expired) {
@@ -245,8 +234,6 @@ export class ExamplePairingExchange {
 
     active.addEventListener('abort', cancel, { once: true });
     timeout.addEventListener('abort', expire, { once: true });
-
-    this.codePhase = vaultPhase(this.activity.telemetry ?? null, 'code_exchange');
 
     try {
       await publish?.(active);
@@ -346,22 +333,10 @@ export class ExamplePairingExchange {
     attempt: ApproverPairingCode,
     abortSignal: AbortSignal,
   ): Promise<void> {
-    const finish = vaultPhase(this.activity.telemetry ?? null, 'code_exchange');
-
-    try {
-      await this.exchangeCode(proof, signer, attempt, abortSignal);
-
-      finish('success');
-    } catch (error) {
-      finish(activityFailure(error, abortSignal));
-
-      throw error;
-    }
+    await this.exchangeCode(proof, signer, attempt, abortSignal);
   }
 
   endRecipient(reason: RecipientEnd = 'unconfirmed'): void {
-    this.finishCode(reason === 'cancelled' ? 'cancelled' : 'error');
-    this.activity.end?.(reason);
     this.authenticatedSigner = undefined;
     this.clearRecipient();
     this.approval.set(reason);
@@ -377,7 +352,6 @@ export class ExamplePairingExchange {
   }
 
   clearRecipient(): void {
-    this.finishCode('cancelled');
     this.discardWrap();
     const request = this.recipientRequest;
 
@@ -452,11 +426,6 @@ export class ExamplePairingExchange {
 
     abortSignal.throwIfAborted();
     attempt.finish(r2);
-  }
-
-  private finishCode(outcome: BrowserOutcome): void {
-    this.codePhase?.(outcome);
-    this.codePhase = undefined;
   }
 
   private async readRecipientConfirmation(proof: DeviceProof, abortSignal: AbortSignal) {
@@ -569,8 +538,6 @@ export class ExamplePairingExchange {
 
       try {
         await this.send(proof, active, { step: 'r2', r2 });
-
-        this.finishCode('success');
       } catch (error) {
         if (requestRejected(error)) {
           checkpoint();

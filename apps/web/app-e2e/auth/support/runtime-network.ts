@@ -1,3 +1,5 @@
+import '../../support/loopback-origins.cjs';
+
 import { appendFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
@@ -10,7 +12,7 @@ const diagnosticsMarker = process.env['E2E_RUNTIME_DIAGNOSTICS_MARKER'];
 
 if (
   origin.protocol !== 'http:' ||
-  origin.hostname !== 'localhost' ||
+  origin.hostname !== 'vault.nive.localhost' ||
   !/^2001:db8:[\da-f]+:[\da-f]+::1$/.test(address)
 ) {
   throw new Error('isolated_runtime_fixture_required');

@@ -2,9 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './support/fixtures';
 
-test.beforeEach(async ({ page }) => {
-  await page.route('**/telemetry/config', (route) => route.fulfill({ json: {} }));
-});
+test.use({ serviceWorkers: 'block' });
 
 for (const locale of ['en', 'es']) {
   test(
@@ -94,7 +92,7 @@ for (const locale of ['en', 'es']) {
           await expect(page).toHaveURL(`/app/${locale}/auth/forgot-password`);
 
           for (const destination of ['sign-in/password', 'sign-in', 'sign-up', 'sign-up/password']) {
-            await page.locator(`section a[href="/app/${locale}/auth/${destination}"]`).click();
+            await followNextLink(page, locale, destination);
           }
         }
       }
@@ -151,7 +149,13 @@ async function checkFooter(page: Page, locale: string, destinations: readonly st
 }
 
 async function followNextLink(page: Page, locale: string, nextPath: string | undefined): Promise<void> {
-  if (nextPath) {
-    await page.locator(`section a[href="/app/${locale}/auth/${nextPath}"]`).click();
+  if (!nextPath) {
+    return;
   }
+
+  const path = `/app/${locale}/auth/${nextPath}`;
+
+  await page.locator(`section a[href="${path}"]`).click();
+
+  await expect(page).toHaveURL(path);
 }

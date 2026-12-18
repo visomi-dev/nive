@@ -22,6 +22,7 @@ export const httpOperations = {
   email_requestEmailChange: 'auth.email.change.request',
   email_verifyEmailChange: 'auth.email.change.verify',
   email_resendChallenge: 'auth.challenge.resend',
+  google_exchangeHandoff: 'auth.google.handoff',
   google_startGoogle: 'auth.google.start',
   google_completeGoogle: 'auth.google.complete',
   google_verifyGoogleEmail: 'auth.google.verify',

@@ -12,6 +12,7 @@ export type AuthSnapshot = {
 export type ApplicationModule = {
   createApp: (options: {
     observability?: Observability;
+    origins?: { main: string; vault: string };
     errorMode: 'inherited';
     helmetMode: 'inherited';
     trustProxy?: string[] | 1;

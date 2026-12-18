@@ -43,16 +43,19 @@ it.each([
 });
 
 it.each([
-  { dual: true, registered: false },
-  { dual: false, registered: false },
-  { dual: true, registered: true },
-  { dual: false, registered: true },
+  { dual: true, registered: false, migrated: false },
+  { dual: false, registered: false, migrated: false },
+  { dual: true, registered: true, migrated: false },
+  { dual: false, registered: true, migrated: false },
+  { dual: true, registered: false, migrated: true },
+  { dual: false, registered: false, migrated: true },
 ])(
-  'keeps resource and device PRF outputs bound to their original salts (dual $dual / registered $registered)',
-  async ({ dual, registered }) => {
+  'keeps the original PRF salts (dual $dual / registered $registered / migrated $migrated)',
+  async ({ dual, registered, migrated }) => {
     const { deviceCustodyContext } = await import('./device-custody');
     const { encodeBytes } = await import('../crypto/cipher');
     const rpId = 'synthetic.example.test';
+    const origin = migrated ? 'https://vault.synthetic.example.test' : binding.origin;
     const encoder = new TextEncoder();
     const salts: string[][] = [];
     const get = vi.fn(async (request: CredentialRequestOptions) => {
@@ -79,7 +82,7 @@ it.each([
             JSON.stringify({
               type: 'webauthn.get',
               challenge: encodeBytes(new Uint8Array(options.challenge as ArrayBuffer)),
-              origin: binding.origin,
+              origin,
             }),
           ),
         },
@@ -94,7 +97,8 @@ it.each([
       };
     });
     const provider = new PrfUnlock({
-      origin: binding.origin,
+      origin,
+      previousOrigin: migrated ? binding.origin : undefined,
       rpId,
       credentials: { get } as unknown as CredentialsContainer,
       crypto,

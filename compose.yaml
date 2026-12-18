@@ -92,8 +92,9 @@ services:
     environment:
       - HOST=0.0.0.0
       - PORT=8080
+      - VAULT_ORIGIN
       - AUTH_ORIGIN=${AUTH_ORIGIN:?Set AUTH_ORIGIN to the published app origin}
-      - AUTH_RP_ID=${AUTH_RP_ID:-localhost}
+      - AUTH_RP_ID=${AUTH_RP_ID:-vault.localhost}
       - SESSION_SECRET=${SESSION_SECRET:?Set a high-entropy SESSION_SECRET of at least 32 bytes}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}

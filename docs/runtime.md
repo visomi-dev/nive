@@ -12,14 +12,15 @@ Follow the [locked installation](../README.md#install) before building.
 pnpm nx build cli-runtime
 nive_root="$PWD"
 nive() { node "$nive_root/dist/apps/cli/runtime/cli.mjs" "$@"; }
-export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"
+export NIVE_WEB_ORIGIN="http://vault.localhost:$(pnpm --silent ports dev)"
 ```
 
 For local development, run the [gateway on the host](development.md#gateway-on-the-host)
 and configure its [private Vault bucket](development.md#private-bucket-for-local-vault)
 before initializing a vault.
-Use the same origin as the browser and `AUTH_ORIGIN`. Set `NIVE_WEB_ORIGIN` to
-the HTTPS origin when connecting to a hosted Nive. Run `nive` without arguments
+Set `NIVE_WEB_ORIGIN` to `VAULT_ORIGIN`, the same origin used by the signed-in browser.
+For local CLI use, your system resolver must map `vault.localhost` to loopback.
+For hosted Nive, use `https://vault.nive.visomi.dev`. Run `nive` without arguments
 to print usage to stderr and exit with status 1. Use `nive --help` or `nive -h`
 to print the same usage to stdout and exit with status 0.
 
@@ -54,7 +55,7 @@ args = ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
 
 Runtime and MCP telemetry is off by default. The CLI and MCP server share the
 `telemetry-enabled` preference file in `NIVE_RUNTIME_DIR` (default
-`~/.nive-runtime`). This choice is separate from browser consent.
+`~/.nive-runtime`). This choice is separate from public-site browser consent.
 
 ```sh
 nive telemetry enable

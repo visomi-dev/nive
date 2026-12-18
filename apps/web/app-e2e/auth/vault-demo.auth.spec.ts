@@ -778,18 +778,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       expect(afterUnlock).toEqual(registered);
 
-      const durationMs = expect.any(Number);
-      const phase = { kind: 'vault_phase', outcome: 'success', temperature: 'cold', durationMs };
-
-      await expect
-        .poll(() => activities)
-        .toEqual(
-          expect.arrayContaining([
-            { kind: 'flow', flow: 'vault_unlock', outcome: 'success', durationMs },
-            { ...phase, phase: 'click_to_webauthn' },
-            { ...phase, phase: 'webauthn_result', prfOutputs: 'both' },
-          ]),
-        );
+      expect(activities).toEqual([]);
 
       expect(prfSent).toBe(false);
     },

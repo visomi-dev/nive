@@ -14,7 +14,7 @@ import { authConfig } from './shared/config';
 
 afterEach(() => vi.restoreAllMocks());
 
-function fixture(authorize?: AuthorizationPolicy) {
+function fixture(authorize?: AuthorizationPolicy, mainOrigin?: string, origin = 'http://localhost') {
   const pool = { query: vi.fn(), end: vi.fn() } as unknown as Pool;
   const database = { select: vi.fn() } as unknown as Database;
   const runtime = createAuthentication({
@@ -22,8 +22,9 @@ function fixture(authorize?: AuthorizationPolicy) {
     pool,
     database,
     config: authConfig({
-      origin: 'http://localhost',
+      origin,
       rpId: 'localhost',
+      mainOrigin,
       secret: 'synthetic-session-secret-with-32-bytes',
     }),
   });
@@ -31,7 +32,7 @@ function fixture(authorize?: AuthorizationPolicy) {
   return { runtime, pool, database };
 }
 
-async function initializedRequest(first: ReturnType<typeof fixture>, second = first) {
+async function initializedRequest(first: ReturnType<typeof fixture>, second = first, host = 'localhost') {
   const app = express();
 
   app.use(first.runtime.middleware);
@@ -43,6 +44,7 @@ async function initializedRequest(first: ReturnType<typeof fixture>, second = fi
   const request = new IncomingMessage(new Socket());
   const response = new ServerResponse(request);
 
+  request.headers.host = host;
   request.method = 'GET';
   request.url = '/';
 
@@ -309,4 +311,16 @@ it('keeps injected authorization policies isolated between runtimes', async () =
 
   expect(allowed).toHaveBeenCalledWith();
   expect(denied.mock.calls[0][0]).toMatchObject({ status: 403, code: 'permission_denied' });
+});
+
+it.each([
+  ['localhost', 'http'],
+  ['public.localhost', 'http'],
+  ['public.localhost', 'https'],
+])('initializes an anonymous session on the configured host %s over %s', async (host, protocol) => {
+  const split = fixture(undefined, `${protocol}://public.localhost`, `${protocol}://localhost`);
+  const view = await initializedRequest(split, split, host);
+
+  expect(view.body).toEqual({ anonymous: true });
+  expect(split.runtime.realtime.requireOriginHost).toBe(true);
 });

@@ -1,6 +1,8 @@
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
+import './support/loopback-origins.cjs';
+
 import { workspaceRoot } from '@nx/devkit';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
@@ -10,7 +12,7 @@ import { playwrightPortCheck, resolvePorts } from '../../../libs/development/tes
 const { ports } = resolvePorts();
 const appOrigin = `http://127.0.0.1:${ports.e2eApp}`;
 const gatewayOrigin = `http://127.0.0.1:${ports.e2eAppGateway}`;
-const authOrigin = `http://localhost:${ports.e2eAuth}`;
+const authOrigin = `http://vault.nive.localhost:${ports.e2eAuth}`;
 
 const foundations = defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
@@ -41,7 +43,8 @@ const foundations = defineConfig({
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
-        AUTH_ORIGIN: gatewayOrigin,
+        AUTH_ORIGIN: `http://localhost:${ports.e2eAppGateway}`,
+        VAULT_ORIGIN: gatewayOrigin,
         AUTH_TRUST_PROXY: '127.0.0.1',
       },
       reuseExistingServer: false,
@@ -93,7 +96,7 @@ export default defineConfig(
           {
             // Keep the fixture owner as the process Playwright waits for on shutdown.
             command: `${windows ? '' : 'exec '}node --import tsx apps/web/app-e2e/auth/support/serve.ts`,
-            url: `${authOrigin}/api/`,
+            port: ports.e2eAuth,
             cwd: workspaceRoot,
             timeout: 120000,
             reuseExistingServer: false,

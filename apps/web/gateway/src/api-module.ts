@@ -13,6 +13,7 @@ export type EmbeddedAuthentication = {
   googleEnabled?: boolean;
   realtime?: {
     origin: string;
+    requireOriginHost?: boolean;
     readSession: RequestHandler;
     readUser: (serialized: unknown) => Promise<string | null>;
     watchExpiration: (sessionId: string, requestId: string) => Promise<number>;
@@ -34,6 +35,7 @@ export type ApiModule = {
   authConfig: (input: {
     origin: string;
     rpId: string;
+    mainOrigin?: string;
     secret: string;
     googleClientId?: string;
     totpKey?: string;

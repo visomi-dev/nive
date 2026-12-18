@@ -141,10 +141,6 @@ export const appRoutes: Routes = [
         canMatch: [adminGuard],
         loadComponent: () => import('./observability/dashboard/dashboard').then((m) => m.ObservabilityDashboard),
       },
-      {
-        path: 'settings/privacy',
-        loadComponent: () => import('./observability/privacy-settings/privacy-settings').then((m) => m.PrivacySettings),
-      },
       { path: 'account', loadComponent: () => import('./auth/email/account/account').then((m) => m.Account) },
       {
         path: 'security',

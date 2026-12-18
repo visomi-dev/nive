@@ -57,7 +57,7 @@ export class SignIn {
   passkey(): void {
     void this.action.run(
       async () => {
-        await this.keys.authenticate(false, true);
+        await this.keys.authenticate(false);
 
         await this.navigation.complete();
       },

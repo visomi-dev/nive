@@ -21,8 +21,6 @@ import {
   Card,
   Link,
 } from '../ui';
-import { BrowserPrivacy } from '../observability/browser-privacy/browser-privacy';
-import { ConsentNotice } from '../observability/consent-notice/consent-notice';
 import { PrivacyLink } from '../observability/privacy-link/privacy-link';
 
 function validateEmail(path: SchemaPathTree<{ email: string }>): void {
@@ -32,8 +30,6 @@ function validateEmail(path: SchemaPathTree<{ email: string }>): void {
 
 @Component({
   imports: [
-    BrowserPrivacy,
-    ConsentNotice,
     PrivacyLink,
     NavigationHeading,
     LanguageSwitcher,

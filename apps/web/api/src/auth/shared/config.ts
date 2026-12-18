@@ -9,6 +9,7 @@ export const AUTH_CONFIG = new InjectionToken<AuthConfig>('authentication config
 export function authConfig(input: {
   origin: string;
   rpId: string;
+  mainOrigin?: string;
   secret: string;
   googleClientId?: string;
   totpKey?: string;
@@ -48,7 +49,7 @@ export function authConfig(input: {
 }
 
 function validOrigin(origin: URL, configured: string, rpId: string): boolean {
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) || origin.hostname.endsWith('.localhost');
 
   const protocolAllowed = origin.protocol === 'https:' || (local && origin.protocol === 'http:');
 

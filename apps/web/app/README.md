@@ -29,27 +29,23 @@ complete authentication. No frontend server opens another database or SMTP pool.
 Authentication E2E uses a dedicated configuration, an isolated PostgreSQL database,
 a synthetic SMTP mailbox, the compiled gateway, and Chromium/Firefox/WebKit. Its
 resources belong to the test run and are closed on termination. It never reads a
-developer database URL. Tests use rootless Podman Compose locally. Use localhost
-for browser passkey tests: a WebAuthn RP ID must be a valid domain, not a loopback
-IP address. Chromium uses a virtual authenticator; physical passkeys and actual
-Google accounts require separate manual validation.
+developer database URL. Tests use rootless Podman Compose locally and run at
+`nive.localhost` and `vault.nive.localhost` with RP ID `nive.localhost`.
+Chromium uses a virtual authenticator. Physical passkeys and actual Google
+accounts require separate manual validation.
 
 ## Platform observability
 
 The browser and server entrypoints merge their own platform configuration with
-`app.config.ts`. `app.config.browser.ts` registers `BrowserErrors` as `ErrorHandler`,
-Angular's global browser error listeners and router performance measurement.
-Automatic sharing follows the shared browser grant. The privacy controls expose
-one selected, sanitized exception at a time for manual reporting. These services
-use explicit browser providers. The browser entrypoint owns reporter initialization
-and shutdown.
+`app.config.ts`. `app.config.browser.ts` registers `BrowserErrors` as `ErrorHandler`
+and Angular's global browser error listeners. It writes a fixed diagnostic to the
+local console. The public Astro site owns browser consent, capture, and manual
+reporting.
 
 `app.config.server.ts` registers `ServerErrors` as `ErrorHandler`. It emits only the
 fixed `app.render_failed` event without inspecting or serializing exceptions, in
 both development and production. Its HTTP pipeline retains the auth interceptor
-without browser telemetry. Platform selection happens through DI configuration;
-observability services contain no runtime platform checks. Existing capture and
-privacy policies remain unchanged.
+without browser telemetry. Platform selection happens through DI configuration.
 
 ## Authentication composition
 
@@ -183,10 +179,10 @@ can be copied or downloaded explicitly. They are cleared on departure; a reload
 requires generating a replacement set. The client never sends QR content to an
 external service.
 
-Google uses its official button and a session-bound nonce. The gateway enables its
-CSP sources and popup policy only on Angular documents when Google is configured;
-the API and public website retain their existing policy. Other sign-in methods
-remain available if Google's library cannot load.
+The gateway opens the official Google button on a dedicated page on the public
+origin. The vault exchanges a one-time handoff code for its own session after a
+full navigation. Vault documents use a CSP with local scripts and nonce-authorized
+styles, and browser capture is disabled. See [browser origins](../../../docs/vault.md#browser-origins).
 
 ## Localization and validation limits
 

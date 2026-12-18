@@ -1,6 +1,8 @@
+import { DOCUMENT, Location } from '@angular/common';
 import type { ElementRef } from '@angular/core';
 import {
   Component,
+  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
@@ -11,8 +13,10 @@ import {
   viewChild,
 } from '@angular/core';
 
-import { Button, Loader } from '../../../ui';
+import { mainVaultOrigin } from '../../../shared/vault/custody-migration';
+import { Button, Link, Loader } from '../../../ui';
 import type { Pending, SessionView } from '../../session/models';
+import { AuthNavigation } from '../../shared/navigation';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthHttp } from '../../shared/http';
@@ -23,19 +27,36 @@ import { skeleton } from '@visomi-stack/web-frontend-ui';
 
 @Component({
   selector: 'app-google-button',
-  imports: [Button, Loader, AuthFeedback, GoogleProgress],
+  imports: [Button, Link, Loader, AuthFeedback, GoogleProgress],
   providers: [Action, AuthHttp, Google],
   host: { class: 'flex w-full max-w-[400px] min-w-0 flex-col gap-3 self-center' },
   templateUrl: './google-button.html',
 })
 export class GoogleButton {
   private readonly google = inject(Google);
+  private readonly document = inject(DOCUMENT);
+  private readonly location = inject(Location);
+  private readonly navigation = inject(AuthNavigation, { optional: true });
 
   private readonly initializing = signal(true);
 
   private readonly button = viewChild.required<ElementRef<HTMLElement>>('button');
 
+  protected readonly splitOrigin = signal(false);
   protected readonly submitted = signal(false);
+
+  protected readonly handoffUrl = computed(() => {
+    const path = this.location.prepareExternalUrl('/');
+    const locale = path.startsWith('/app/es/') ? 'es' : 'en';
+    const query = new URLSearchParams({ lang: locale });
+    const destination = this.navigation?.returnPath();
+
+    if (destination) {
+      query.set('returnTo', this.location.prepareExternalUrl(destination));
+    }
+
+    return `/auth/google/start?${query}`;
+  });
 
   readonly action = inject(Action);
 
@@ -96,8 +117,10 @@ export class GoogleButton {
     );
   }
 
+  private readonly isolate = afterNextRender(() => this.splitOrigin.set(Boolean(mainVaultOrigin(this.document))));
+
   private readonly initialize = afterRenderEffect(() => {
-    if (!this.checking()) {
+    if (!this.checking() && !mainVaultOrigin(this.document)) {
       untracked(() => this.render());
     }
   });

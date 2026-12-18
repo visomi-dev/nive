@@ -32,6 +32,7 @@ import { createGatewayApp } from './app';
 import { loadSite } from './site-module';
 import { loadApplication } from './application-module';
 import { loadRealtime } from './realtime-module';
+import { webOrigins, type WebOrigins } from './web-origins';
 
 import { stackVisitPages } from '@visomi-stack/web-shared-observability';
 
@@ -126,7 +127,7 @@ server.once('error', () => void stop(1));
 const host = process.env.HOST ?? 'localhost';
 const port = process.env.PORT === undefined ? 3000 : Number(process.env.PORT);
 
-async function configureAuthentication(api: ApiModule, databaseUrl: string): Promise<void> {
+async function configureAuthentication(api: ApiModule, databaseUrl: string, origins: WebOrigins): Promise<void> {
   if (process.env.REALTIME_REDIS_URL) {
     realtimeTransport = createRedisRealtimeTransport(process.env.REALTIME_REDIS_URL, () =>
       observability.event('runtime.failed'),
@@ -135,7 +136,8 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string): Pro
 
   const { GOOGLE_AUTH_CLIENT_ID: googleClientId, AUTH_TOTP_ENCRYPTION_KEY: totpKey } = process.env;
   const config = api.authConfig({
-    origin: process.env.AUTH_ORIGIN!,
+    origin: origins.vault,
+    mainOrigin: origins.main,
     rpId: process.env.AUTH_RP_ID!,
     secret: process.env.SESSION_SECRET!,
     googleClientId: googleClientId?.length ? googleClientId : undefined,
@@ -165,34 +167,36 @@ function configureApplication({
   api,
   site,
   angular,
-  origin,
-  applicationAssets,
+  origins,
   siteAssets,
 }: {
   api: ApiModule;
   site: Awaited<ReturnType<typeof loadSite>>;
   angular: Awaited<ReturnType<typeof loadApplication>>;
-  origin: string;
-  applicationAssets: Awaited<ReturnType<typeof browserAssets>>;
+  origins: WebOrigins;
   siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
 }) {
   browserTelemetry = createBrowserTelemetry({
     observability,
-    assets: { 'web-app': applicationAssets, ...(siteAssets ? { 'web-site': siteAssets } : {}) },
-    origin,
+    assets: siteAssets ? { 'web-site': siteAssets } : {},
+    origin: origins.main,
   });
 
   visits = createVisitAnalytics({
     enabled: true,
     pool: database?.pool,
     site: 'visomi-stack',
-    origin,
+    origin: origins.main,
     pages: stackVisitPages,
   });
 
   backupObjects = api.vaultApiVersion === 1 ? api.createBackupObjects?.(process.env) : undefined;
 
   return createGatewayApp({
+    origins,
+    entryDirectory: process.env.ENTRY_ASSETS_PATH
+      ? resolvePath(process.env.ENTRY_ASSETS_PATH)
+      : fileURLToPath(new URL('./entries/', import.meta.url)),
     visits,
     ...(backupObjects ? { backupObjects } : {}),
     api,
@@ -220,24 +224,12 @@ async function configureRealtime(access: NonNullable<EmbeddedAuthentication['rea
   await subscribeRealtime(realtimeTransport, realtime);
 }
 
-function gatewayOrigin(): string {
-  const configuredOrigin = process.env['AUTH_ORIGIN'];
-  const publicUrl = new URL(configuredOrigin?.length ? configuredOrigin : 'http://localhost:3000');
-  const origin = publicUrl.origin;
-
-  if (!['http:', 'https:'].includes(publicUrl.protocol) || publicUrl.href !== `${origin}/`) {
-    throw new Error('gateway_configuration_invalid');
-  }
-
-  return origin;
-}
-
 async function bootstrap() {
   if (!Number.isInteger(port) || port < 0 || port > 65535) {
     throw new Error('gateway_configuration_invalid');
   }
 
-  const origin = gatewayOrigin();
+  const origins = webOrigins(process.env, port);
 
   const entry = resolveEntry(process.env.API_APP_PATH, '../api/app.js');
   const siteEntry = resolveEntry(process.env.SITE_APP_PATH, '../site/server/entry.mjs');
@@ -253,23 +245,20 @@ async function bootstrap() {
   }
 
   if (process.env.DATABASE_URL) {
-    await configureAuthentication(api, process.env.DATABASE_URL);
+    await configureAuthentication(api, process.env.DATABASE_URL, origins);
   }
 
   if (stopping) {
     return;
   }
 
-  const [applicationAssets, siteAssets] = await Promise.all([
-    browserAssets(angular.clientDirectory, '/app'),
-    site ? browserAssets(site.clientDirectory) : Promise.resolve(undefined),
-  ]);
+  const siteAssets = await (site ? browserAssets(site.clientDirectory) : Promise.resolve(undefined));
 
   if (stopping) {
     return;
   }
 
-  const application = configureApplication({ api, site, angular, origin, applicationAssets, siteAssets });
+  const application = configureApplication({ api, site, angular, origins, siteAssets });
 
   server.on('request', application);
 

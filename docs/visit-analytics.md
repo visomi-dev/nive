@@ -67,9 +67,8 @@ the Astro entrypoint. It appeared in the example environment, gateway and
 Astro runtime, browser fixtures and this contract. It was absent from Railway
 configuration and Angular. The gateway used `BROWSER_TELEMETRY_ORIGIN` for
 both receivers. Railway set it to the same value as `AUTH_ORIGIN`, and test
-fixtures and the Jaeger smoke test set their own gateway origin. Standalone
-Angular still uses its independent `BROWSER_TELEMETRY_ORIGIN` for the browser
-receiver. upstream review also retires the separate browser error and performance toggles.
+fixtures and the Jaeger smoke test set their own gateway origin. The origin split places
+browser collection on the public Astro site.
 The browser choice governs both types of automatic capture and delivery.
 
 1. Validate the consent and one-off report flows with the previous flags

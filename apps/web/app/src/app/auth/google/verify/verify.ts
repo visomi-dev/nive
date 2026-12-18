@@ -1,7 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { BrowserTelemetry, measureFlow } from '../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Heading, Text, LinkButton, Alert } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
@@ -20,7 +19,6 @@ import { Google } from '../google';
   templateUrl: './verify.html',
 })
 export class GoogleVerify {
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly google = inject(Google);
   private readonly navigation = inject(AuthNavigation);
 
@@ -36,7 +34,7 @@ export class GoogleVerify {
 
     void this.action.run(
       async () => {
-        await measureFlow(this.telemetry, 'signin_google', () => this.google.verify(pending.flowId, code));
+        await this.google.verify(pending.flowId, code);
 
         this.journey.clear();
 

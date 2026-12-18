@@ -5,7 +5,6 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 
-import { BrowserTelemetry } from '../../observability/browser-telemetry';
 import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
 
 import { isSession } from './models';
@@ -20,7 +19,6 @@ export class BrowserSession implements Session {
   private readonly transfer = inject(TransferState);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly realtime = inject(BrowserRealtimeSession);
   private readonly router = inject(Router, { optional: true });
 
@@ -175,7 +173,6 @@ export class BrowserSession implements Session {
     this.stopOffline();
     this.value.set(offlineOwner && !fullOwner ? anonymousSession : { authenticated, user, access, method, nextStep });
     this.state.set('ready');
-    this.telemetry?.sessionAuthenticated(authenticated && !leavingOfflineVault);
 
     if (leavingOfflineVault) {
       this.leavePersonal();
@@ -191,7 +188,6 @@ export class BrowserSession implements Session {
   }
 
   clear(): void {
-    this.telemetry?.explicitLogout();
     this.clearSession();
     this.channel?.postMessage('session-logged-out');
   }
@@ -290,7 +286,6 @@ export class BrowserSession implements Session {
     }
 
     this.value.set(initial.session ?? anonymousSession);
-    this.telemetry?.sessionAuthenticated(initial.session?.authenticated === true);
     this.state.set(initial.available ? 'ready' : 'unavailable');
     this.transfer.remove(initialSessionState);
 
@@ -346,8 +341,6 @@ export class BrowserSession implements Session {
 
       if (offline) {
         this.leavePersonal();
-      } else {
-        this.telemetry?.sessionAuthenticated(false);
       }
 
       if (wasEligible) {
@@ -361,8 +354,6 @@ export class BrowserSession implements Session {
   }
 
   private enterOffline(): void {
-    this.telemetry?.suspendSessionActivity();
-
     const ownerId = this.offlineOwner() ?? this.value().user?.id;
     const marker = this.eligibility.read();
 
@@ -484,10 +475,6 @@ export class BrowserSession implements Session {
       try {
         this.channel = new BroadcastChannel('visomi-auth');
         this.channel.onmessage = (event: MessageEvent<unknown>) => {
-          if (event.data === 'session-logged-out') {
-            this.telemetry?.explicitLogout();
-          }
-
           if (event.data === 'session-changed' || event.data === 'session-logged-out') {
             void this.invalidate();
           }

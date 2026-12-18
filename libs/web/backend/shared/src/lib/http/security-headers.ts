@@ -13,13 +13,20 @@ export function securityHeaders(
     nonce?: boolean;
     google?: boolean;
     wasm?: boolean;
+    vault?: { migrationOrigin?: string; embeddedBy?: string };
   } = {},
 ): RequestHandler {
   const production = options.production ?? process.env['NODE_ENV'] === 'production';
   const sources = ["'self'", ...(options.nonce ? [nonceSource] : [])];
+  const vault = options.vault;
+  const embeddingHeaders = vault?.embeddedBy
+    ? { xFrameOptions: false as const, crossOriginResourcePolicy: false as const }
+    : {};
   const headers = helmet({
     contentSecurityPolicy: {
+      useDefaults: !vault,
       directives: {
+        ...isolatedDirectives(vault),
         styleSrc: [...sources, ...(options.google ? ['https://accounts.google.com/gsi/style'] : [])],
         scriptSrc: [
           ...sources,
@@ -37,6 +44,7 @@ export function securityHeaders(
     },
     // HTTPS policy must not pin local HTTP development or unrelated subdomains.
     strictTransportSecurity: production ? { maxAge: 31536000, includeSubDomains: false } : false,
+    ...embeddingHeaders,
     ...(options.google
       ? {
           crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' as const },
@@ -52,5 +60,24 @@ export function securityHeaders(
     }
 
     headers(request, response, next);
+  };
+}
+
+function isolatedDirectives(vault?: { migrationOrigin?: string; embeddedBy?: string }): Record<string, string[]> {
+  if (!vault) {
+    return {};
+  }
+
+  return {
+    defaultSrc: ["'none'"],
+    baseUri: ["'none'"],
+    connectSrc: ["'self'"],
+    fontSrc: ["'self'"],
+    formAction: ["'self'"],
+    frameAncestors: [vault.embeddedBy ?? "'none'"],
+    frameSrc: [vault.migrationOrigin ?? "'none'"],
+    imgSrc: ["'self'", 'data:', 'blob:'],
+    objectSrc: ["'none'"],
+    workerSrc: ["'self'"],
   };
 }

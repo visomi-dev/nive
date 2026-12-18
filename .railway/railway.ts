@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { bucket, defineRailway, github, image, preserve, project, ref, service, volume } from 'railway/iac';
 
 const publicHost = 'nive.visomi.dev';
+const vaultHost = `vault.${publicHost}`;
 const publicOrigin = `https://${publicHost}`;
 const region = 'us-east4-eqdc4a';
 const postgresMount = '/var/lib/postgresql/data';
@@ -115,6 +116,10 @@ export default defineRailway((context) => {
 
   const gateway = service('web-gateway', {
     source: github('visomi-dev/nive', { branch: 'main', checkSuites: true }),
+    domains: [
+      { domain: publicHost, port: 8080 },
+      { domain: vaultHost, port: 8080 },
+    ],
     replicas: { [region]: 1 },
     // Railway edge tracing can capture paths and client trace IDs outside the application allowlist.
     tracing: { enabled: false },
@@ -122,7 +127,7 @@ export default defineRailway((context) => {
     deploy: {
       preDeployCommand: ['node libs/backend/db/tools/migrate.mjs'],
       preDeployTimeoutSeconds: 120,
-      healthcheckPath: '/api/',
+      healthcheckPath: '/healthz',
       healthcheckTimeout: 60,
       restartPolicyType: 'ON_FAILURE',
       restartPolicyMaxRetries: 3,
@@ -134,7 +139,8 @@ export default defineRailway((context) => {
       DATABASE_URL: appDatabase.env.DATABASE_URL,
       AUTH_ORIGIN: publicOrigin,
       AUTH_RP_ID: publicHost,
-      NG_ALLOWED_HOSTS: publicHost,
+      VAULT_ORIGIN: `https://${vaultHost}`,
+      NG_ALLOWED_HOSTS: `${publicHost},${vaultHost}`,
       SESSION_SECRET: preserve(),
       // One Railway HTTP ingress and only trusted private-network callers.
       AUTH_TRUST_PROXY: '1-hop',

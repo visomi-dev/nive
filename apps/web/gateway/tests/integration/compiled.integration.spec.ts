@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { request as nodeRequest } from 'node:http';
+import { createServer, request as nodeRequest } from 'node:http';
 import type { AddressInfo, Server } from 'node:net';
 import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -71,11 +71,24 @@ afterAll(async () => {
 }, 120000);
 
 async function launch(databaseUrl?: string, trustProxy?: string, secure = false) {
-  const authOrigin = secure ? 'https://127.0.0.1' : 'http://127.0.0.1';
+  const listener = createServer();
+
+  await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
+
+  const { port } = listener.address() as AddressInfo;
+
+  await new Promise<void>((resolve) => listener.close(() => resolve()));
+
+  const protocol = secure ? 'https' : 'http';
+  const authOrigin = `${protocol}://127.0.0.1:${port}`;
+  const mainOrigin = `${protocol}://localhost:${port}`;
   const gateway = await startHttpChild([join(output, 'main.js')], {
     cwd: directory,
     env: {
       NODE_ENV: 'test',
+      PORT: String(port),
+      AUTH_ORIGIN: mainOrigin,
+      VAULT_ORIGIN: authOrigin,
       ...(trustProxy ? { AUTH_TRUST_PROXY: trustProxy } : {}),
       ...(databaseUrl
         ? {
@@ -84,7 +97,6 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
             SMTP_FROM: 'auth@example.test',
             SMTP_ALLOW_INSECURE_LOCAL: 'true',
             DATABASE_URL: databaseUrl,
-            AUTH_ORIGIN: authOrigin,
             AUTH_RP_ID: '127.0.0.1',
             SESSION_SECRET: 'synthetic-gateway-session-secret-32-bytes',
           }
@@ -95,6 +107,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
   return {
     url: gateway.origin,
     authOrigin,
+    mainOrigin,
     cleanup: gateway.cleanup,
     async stop(signal: NodeJS.Signals) {
       gateway.child.kill(signal);
@@ -158,6 +171,7 @@ describe('compiled ESM gateway and embedded API', () => {
           `${gateway.url}/en/?reviewMarker=synthetic_private_query`,
           {
             method: 'TRACE',
+            headers: { host: new URL(gateway.mainOrigin).host },
           },
           (incoming) => {
             let body = '';
@@ -192,7 +206,7 @@ describe('compiled ESM gateway and embedded API', () => {
     const gateway = await launch(undefined, '127.0.0.1');
 
     try {
-      const headers = { 'x-forwarded-for': '192.0.2.1' };
+      const headers = { host: new URL(gateway.authOrigin).host, 'x-forwarded-for': '192.0.2.1' };
       const document = await fetch(`${gateway.url}/app/en/foundations`, { headers });
       const html = await document.text();
       const stylesheet = html.match(/href="([^"]+\.css)"/)?.[1];
@@ -219,7 +233,7 @@ describe('compiled ESM gateway and embedded API', () => {
       for (let client = 1; client <= 10; client++) {
         for (let count = client === 1 ? 1 : 0; count < 60; count++) {
           const response = await fetch(`${gateway.url}/app/en/ssr-limit-probe`, {
-            headers: { 'x-forwarded-for': `192.0.2.${client}` },
+            headers: { ...headers, 'x-forwarded-for': `192.0.2.${client}` },
             redirect: 'manual',
           });
 
@@ -241,7 +255,7 @@ describe('compiled ESM gateway and embedded API', () => {
       }
 
       const rejected = await fetch(`${gateway.url}/app/en/foundations`, {
-        headers: { 'x-forwarded-for': '192.0.2.11' },
+        headers: { ...headers, 'x-forwarded-for': '192.0.2.11' },
         redirect: 'manual',
       });
 
@@ -317,16 +331,22 @@ describe('compiled ESM gateway and embedded API', () => {
     const gateway = await launch();
 
     try {
-      const specification = await fetch(`${gateway.url}/api/openapi.json`);
+      const specification = await fetch(`${gateway.url}/api/openapi.json`, {
+        headers: { host: new URL(gateway.authOrigin).host },
+      });
       const document = await specification.json();
 
       expect(specification.status).toBe(200);
       expect(document.servers).toEqual([{ url: '/api' }]);
       expect(document.paths['/auth/session'].get.operationId).toBe('sessions_getSession');
       const paths = ['/api/', '/api/auth/session', '/api/missing', '/'];
-      const responses = await Promise.all(paths.map((path) => fetch(gateway.url + path, { redirect: 'manual' })));
+      const responses = await Promise.all(
+        paths.map((path) =>
+          fetch(gateway.url + path, { redirect: 'manual', headers: { host: new URL(gateway.authOrigin).host } }),
+        ),
+      );
 
-      expect(responses.map((response) => response.status)).toEqual([200, 503, 404, 302]);
+      expect(responses.map((response) => response.status)).toEqual([200, 503, 404, 404]);
       for (const response of responses) {
         expect(response.headers.get('x-content-type-options')).toBe('nosniff');
         expect(response.headers.get('content-security-policy')).toContain("script-src 'self'");
@@ -356,7 +376,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
     try {
       const response = await fetch(`${gateway.url}/api/auth/session`, {
-        headers: { 'x-forwarded-proto': 'https' },
+        headers: { host: new URL(gateway.authOrigin).host, 'x-forwarded-proto': 'https' },
       });
       const anonymous = await response.json();
 
@@ -365,6 +385,7 @@ describe('compiled ESM gateway and embedded API', () => {
       const mutation = await fetch(`${gateway.url}/api/auth/passkeys/registration/options`, {
         method: 'POST',
         headers: {
+          host: new URL(gateway.authOrigin).host,
           origin: gateway.authOrigin,
           'x-forwarded-proto': 'https',
           'x-csrf-token': anonymous.csrfToken,
@@ -402,6 +423,7 @@ describe('compiled ESM gateway and embedded API', () => {
         const response = await fetch(`${gateway.url}/api/auth${path}`, {
           method,
           headers: {
+            host: new URL(authOrigin).host,
             origin: authOrigin,
             ...(secure ? { 'x-forwarded-proto': 'https' } : {}),
             cookie,
@@ -469,7 +491,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
         const mail = sent.replaceAll(/=\r?\n/g, '').replaceAll('=3D', '=');
 
-        expect(mail).toContain(`${authOrigin}/static/brand/email/v2/nive.png`);
+        expect(mail).toContain(`${gateway.mainOrigin}/static/brand/email/v2/nive.png`);
         const verified = await request('POST', '/email/verify', { flowId: registered.body.flowId, code });
 
         expect(verified.status).toBe(200);

@@ -79,22 +79,25 @@ async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void>
   await waitForAppShellPrefetch(page, locale);
 
   await expect
-    .poll(() =>
-      page.evaluate(async (files) => {
-        const names = await caches.keys();
-        const cached = new Set<string>();
+    .poll(
+      () =>
+        page.evaluate(async (files) => {
+          const names = await caches.keys();
+          const cached = new Set<string>();
 
-        for (const name of names) {
-          const cache = await caches.open(name);
-          const requests = await cache.keys();
+          for (const name of names) {
+            const cache = await caches.open(name);
+            const requests = await cache.keys();
 
-          for (const request of requests) {
-            cached.add(new URL(request.url).pathname);
+            for (const request of requests) {
+              cached.add(new URL(request.url).pathname);
+            }
           }
-        }
 
-        return files.filter((file) => !cached.has(file));
-      }, assets),
+          return files.filter((file) => !cached.has(file));
+        }, assets),
+      // Angular defers full prefetch on subdomains, using the same idle scheduler as production.
+      { timeout: 90_000 },
     )
     .toEqual([]);
 }
@@ -138,6 +141,8 @@ test(
     tag: ['@personal', '@sync', '@session'],
   },
   async ({ page, setOffline }) => {
+    test.slow();
+
     const failures: string[] = [];
 
     page.on('pageerror', (error) => failures.push(error.name));
@@ -150,11 +155,13 @@ test(
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'credentials', { value: undefined });
       document.addEventListener('securitypolicyviolation', (event) =>
-        document.documentElement.setAttribute('data-csp-violation', `${event.effectiveDirective} ${event.blockedURI}`),
+        document.documentElement.setAttribute(
+          'data-csp-violation',
+          [event.effectiveDirective, event.blockedURI, event.sourceFile.split('/').at(-1)].join(' '),
+        ),
       );
     });
 
-    // Angular blocks the first controlled asset requests on localhost until the shell is prefetched.
     await page.goto('/app/en/auth/sign-up/password');
 
     await expectCachedShell(page, 'en');
@@ -169,7 +176,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    const endpoints = ['/api/auth/session', '/telemetry/config'];
+    const endpoints = ['/api/auth/session'];
     const requests = endpoints.map((path) =>
       page.waitForResponse((response) => new URL(response.url()).pathname === path),
     );
@@ -214,7 +221,7 @@ test(
       return results.map((result) => result.status === 'rejected' && result.reason.name === 'TypeError');
     }, endpoints);
 
-    expect(failedNatively).toEqual([true, true]);
+    expect(failedNatively).toEqual([true]);
 
     await expect(movements).toHaveCount(0);
 
@@ -496,6 +503,8 @@ test(
   'uses the Spanish shell for an offline visitor without an eligible session',
   { tag: ['@i18n'] },
   async ({ page, setOffline }) => {
+    test.slow();
+
     await page.goto('/app/es/auth/sign-in');
 
     await expectCachedShell(page, 'es');

@@ -179,3 +179,20 @@ it('requires a fresh passkey or a verified second factor to recover a vault', ()
     }),
   ).toThrow('reauthentication_required');
 });
+
+it.each([
+  ['http://localhost', 'localhost', '/google/complete', undefined],
+  ['http://localhost', 'vault.localhost', '/google/complete', 'csrf_invalid'],
+  ['http://localhost', 'localhost', '/logout', 'csrf_invalid'],
+  ['http://other.localhost', 'localhost', '/google/complete', 'csrf_invalid'],
+])('restricts public-origin CSRF admission to Google on its own host', async (origin, host, path, code) => {
+  const headers: Record<string, string> = { origin, host, 'x-csrf-token': 'synthetic' };
+  const error = await invoke(csrf({ ...config, origin: 'http://vault.localhost', mainOrigin: config.origin }), {
+    method: 'POST',
+    path,
+    session: { csrf: 'synthetic' } as Request['session'],
+    get: ((key: string) => headers[key]) as Request['get'],
+  });
+
+  expect(error && 'code' in error ? error.code : undefined).toBe(code);
+});

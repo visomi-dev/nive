@@ -1,7 +1,6 @@
 import { Service, inject } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { BrowserTelemetry } from '../../observability/browser-telemetry';
 import { Action } from '../shared/action';
 import { AuthHttp } from '../shared/http';
 
@@ -17,7 +16,6 @@ export class Logout {
   private readonly action = inject(Action);
   private readonly http = inject(AuthHttp);
   private readonly router = inject(Router);
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly session = inject(Session);
 
   run({ clearFlowState, checkSessionOnFailure = false }: LogoutOptions = {}): Promise<void> {
@@ -41,8 +39,6 @@ export class Logout {
             throw error;
           }
         }
-
-        this.telemetry?.explicitLogout();
 
         await this.router.navigate(['/auth/sign-in']);
       },

@@ -57,25 +57,23 @@ The API returns only the fixed error state for a failed query.
 
 ## Feature catalog and consent
 
-| Feature                                                                   | Source of dashboard activity                                                                                                                                                                             |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authentication                                                            | The static auth API contracts, session checks, and consented sign-in, verification, recovery, and session-loss activity.                                                                                 |
-| Vault                                                                     | Personal and household vault device, pairing, workspace, sync, and policy operations use the same server contracts. Vault browser activity includes pairing, unlock, and reviewed phases.                |
-| Household                                                                 | Membership, directory, invitation, enrollment, and role API operations. Consented activity includes opening the household workspace and the existing invitation flow.                                    |
-| Onboarding                                                                | Consented welcome steps and opening Agent setup.                                                                                                                                                         |
-| Accounts, transactions, budgets, debt plans, goals, imports, and shopping | Consented personal-finance activity. Local ledger operations use the shared encrypted Vault API when they sync. Server traces cannot identify which finance record or action caused a sync.              |
-| Realtime                                                                  | Server handshake, subscription, session check, and notification spans, plus the consented browser session-connect event.                                                                                 |
-| Runtime and MCP                                                           | The runtime HTTP intake has its own backend operation and budget. The Agent section groups anonymous CLI commands under CLI runtime and tool calls under MCP when the local runtime opt-in permits them. |
-| API, application, website, and observability                              | Fixed entrypoint, rendering, asset, intake, and admin operation labels. Browser opening events use fixed names for reviewed screens and pages.                                                           |
+| Feature                                                                   | Source of dashboard activity                                                                                                                                                                                      |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication                                                            | The static auth API contracts, session checks, and consented sign-in, verification, recovery, and session-loss activity.                                                                                          |
+| Vault                                                                     | Personal and household vault device, pairing, workspace, sync, and policy operations use the same server contracts. Vault browser activity includes pairing, unlock, and reviewed phases.                         |
+| Household                                                                 | Membership, directory, invitation, enrollment, and role API operations. The report can also show historical browser invitation and workspace events.                                                              |
+| Onboarding                                                                | Historical browser events cover welcome steps and Agent setup.                                                                                                                                                    |
+| Accounts, transactions, budgets, debt plans, goals, imports, and shopping | Historical browser events cover personal-finance activity. Local ledger operations use the shared encrypted Vault API when they sync. Server traces cannot identify which finance record or action caused a sync. |
+| Realtime                                                                  | Server handshake, subscription, session check, and notification spans, and historical browser session-connect events.                                                                                             |
+| Runtime and MCP                                                           | The runtime HTTP intake has its own backend operation and budget. The Agent section groups anonymous CLI commands under CLI runtime and tool calls under MCP when the local runtime opt-in permits them.          |
+| API, application, website, and observability                              | Fixed entrypoint, rendering, asset, intake, and admin operation labels. Public website opening events use fixed names.                                                                                            |
 
 Backend HTTP and realtime diagnostics are independent of browser consent.
 They contain reviewed names, controlled outcomes, validated HTTP status codes,
-and coarse error categories. The existing **Share browser diagnostics and usage**
-setting covers browser feature events, flow timings, visits, performance, and
-automatic error reports. GPC and DNT override a saved choice. Feature activity
-requires the same live grant at capture and delivery. Revocation cancels queued
-and in-flight browser activity requests. Re-enabling sharing creates a new
-grant and leaves earlier activity discarded. Usage counts describe events,
+and coarse error categories. The public site collects visits, performance,
+and automatic error reports with a live consent grant. GPC and DNT override
+a saved choice. Revocation cancels queued and in-flight browser activity.
+Usage counts describe events,
 without measuring unique people or accounts.
 
 ## Grant or revoke owner access
@@ -136,8 +134,7 @@ from Angular's HTTP transfer cache.
 ## Instrument an operation end to end
 
 The dashboard’s **Run example** action calls a synthetic, read-only endpoint
-with no inputs. The endpoint returns HTTP 204. It works with either browser
-diagnostics preference and with Jaeger querying disabled.
+with no inputs. The endpoint returns HTTP 204. It works with Jaeger querying disabled.
 
 1. **Name the server operation.** The API's [example route contract](../apps/web/api/src/observability/router.ts)
    uses `observability_example` as its static operation ID. Register
@@ -148,19 +145,7 @@ diagnostics preference and with Jaeger querying disabled.
    feature, validated status, coarse error category, and outcome from the response lifecycle. A 204 is
    `success`, a 4xx is `rejected`, a 5xx is `error`, and an interrupted
    request can be `cancelled`.
-2. **Name the browser flow.** Add `telemetry_example` to the shared
-   [browser activity allowlist](../libs/web/shared/observability/src/lib/activity.ts).
-   The [dashboard action](../apps/web/app/src/app/observability/dashboard/dashboard.ts)
-   wraps the same-origin request with `measureFlow`. The wrapper preserves
-   normal promise behavior and records the fixed flow, whole elapsed milliseconds,
-   and a controlled outcome. The reporter checks the same live automatic
-   diagnostics grant at capture and delivery. GPC and DNT take precedence.
-3. **Keep the payload small and verify it.** Send technical names, timings, and
-   outcomes only. The existing `/telemetry/activity` intake checks the origin,
-   signed permit, budgets, and exact payload shape. It emits a fresh
-   `frontend.flow` trace independent of the server request trace. In an
-   authorized environment with trace export enabled, run the action with
-   automatic diagnostics off and refresh after export. The operation should
-   appear as `observability.example`. Enable automatic diagnostics, run the
-   action again, and look for `telemetry_example` as well. Auth browser tests
-   exercise this consent boundary using a synthetic query fixture.
+2. **Verify the server operation.** In an authorized environment with trace
+   export enabled, run the action and refresh the dashboard after export. The
+   operation appears as `observability.example`. The browser auth test verifies
+   that the action sends only the API request.

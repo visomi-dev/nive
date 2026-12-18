@@ -14,9 +14,12 @@ import type { ApiModule, EmbeddedAuthentication } from './api-module';
 import type { SiteModule } from './site-module';
 import type { ApplicationModule } from './application-module';
 import { pageErrors } from './page-errors';
+import { hasHost, registerOriginRoutes, type WebOrigins } from './web-origins';
 
 type GatewayOptions = {
   api: ApiModule;
+  origins?: WebOrigins;
+  entryDirectory?: string;
   visits?: VisitAnalytics;
   backupObjects?: BackupObjects;
   site?: SiteModule;
@@ -39,6 +42,10 @@ export function createGatewayApp(options: GatewayOptions) {
 
   registerSecurity(app, options);
 
+  if (options.origins) {
+    registerOriginRoutes(app, options.origins, options.auth?.googleEnabled === true, options.entryDirectory);
+  }
+
   // This namespace never falls through to authentication or website rendering.
   const publicFiles = Router();
 
@@ -53,6 +60,16 @@ export function createGatewayApp(options: GatewayOptions) {
 
     next();
   });
+
+  if (options.application && options.origins) {
+    publicFiles.use(
+      '/brand',
+      serveStatic(`${options.application.clientDirectory}/en/brand`, {
+        index: false,
+        redirect: false,
+      }),
+    );
+  }
 
   if (options.staticDirectory) {
     publicFiles.use(
@@ -135,6 +152,7 @@ export function createGatewayApp(options: GatewayOptions) {
       errorMode: 'inherited',
       helmetMode: 'inherited',
       ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}),
+      origins: options.origins,
       authContext: (request) => ({
         available: Boolean(options.auth?.snapshot),
         session: options.auth?.snapshot?.(request) ?? null,
@@ -201,9 +219,20 @@ function registerSecurity(app: Express, options: GatewayOptions): void {
     google: options.auth?.googleEnabled === true,
   };
   const applicationHeaders = securityHeaders(applicationPolicy);
+  const vaultHeaders =
+    options.origins &&
+    securityHeaders({
+      nonce: true,
+      wasm: true,
+      vault: { migrationOrigin: options.origins.main },
+    });
 
   app.use((request, response, next) => {
-    if (request.path === '/app' || request.path.startsWith('/app/')) {
+    if (vaultHeaders && request.get('host') === new URL(options.origins!.vault).host) {
+      return vaultHeaders(request, response, next);
+    }
+
+    if (!options.origins && (request.path === '/app' || request.path.startsWith('/app/'))) {
       return applicationHeaders(request, response, next);
     }
 
@@ -223,9 +252,15 @@ function registerTelemetry(app: Express, options: GatewayOptions): void {
     response.set('cache-control', 'no-store').json({ enabled: false }),
   );
 
-  if (options.browserTelemetry) {
-    app.use(options.browserTelemetry.context);
-    app.use('/telemetry', options.browserTelemetry.router);
+  const browserTelemetry = options.browserTelemetry;
+
+  if (browserTelemetry) {
+    const main = options.origins?.main;
+
+    app.use((request, response, next) =>
+      main && !hasHost(request, main) ? next() : browserTelemetry.context(request, response, next),
+    );
+    app.use('/telemetry', browserTelemetry.router);
   }
 
   // Disabled capture must not produce a failed resource request on every page.

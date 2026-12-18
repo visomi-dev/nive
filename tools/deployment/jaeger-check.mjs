@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -59,7 +60,15 @@ async function eventually(work) {
 }
 
 async function startGateway(endpoint) {
-  const authOrigin = 'http://127.0.0.1';
+  const reservation = createServer();
+
+  await new Promise((ready) => reservation.listen(0, '127.0.0.1', ready));
+
+  const { port } = reservation.address();
+
+  await new Promise((closed) => reservation.close(closed));
+
+  const main = `http://localhost:${port}`;
   const logs = [];
   const gateway = await startHttpChild(
     [
@@ -80,7 +89,9 @@ async function startGateway(endpoint) {
       cwd: root,
       env: {
         NODE_ENV: 'test',
-        AUTH_ORIGIN: authOrigin,
+        PORT: String(port),
+        AUTH_ORIGIN: main,
+        VAULT_ORIGIN: `http://127.0.0.1:${port}`,
         OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
         OTEL_EXPORTER_OTLP_PROTOCOL: 'http/protobuf',
         OTEL_EXPORTER_OTLP_HEADERS: `authorization=${encodeURIComponent(authorization)}`,
@@ -96,7 +107,7 @@ async function startGateway(endpoint) {
 
   return {
     origin: gateway.origin,
-    authOrigin,
+    main,
     async stop(requireFlush = true) {
       const closed = once(gateway.child, 'close', { signal: AbortSignal.timeout(10000) });
 
@@ -169,11 +180,11 @@ try {
   assert.equal(wrongPassword.status, 401, 'The receiver must reject an incorrect password');
   const gateway = await startGateway(receiver);
 
-  for (const [path, status] of [
-    [`/missing/${marker}?secret=${marker}`, 404],
-    ['/api/auth/session', 503],
+  for (const [host, path, status] of [
+    [gateway.main, `/missing/${marker}?secret=${marker}`, 404],
+    [gateway.origin, '/api/auth/session', 503],
   ]) {
-    const response = await fetch(`${gateway.origin}${path}`, {
+    const response = await fetch(`${host}${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -192,85 +203,44 @@ try {
 
     await response.arrayBuffer();
   }
-  const configurationResponse = await fetch(`${gateway.origin}/telemetry/config`);
+  const configurationResponse = await fetch(`${gateway.main}/telemetry/config`);
   const browserConfiguration = await configurationResponse.json();
-  const failedRequest = await fetch(`${gateway.origin}/api/auth/session`);
-  const correlation = failedRequest.headers.get('x-telemetry-context');
+  const vaultRequest = await fetch(`${gateway.origin}/api/auth/session`);
 
-  assert.ok(correlation, 'The gateway must issue its own signed correlation context');
-  for (const [application, prefix] of [
-    ['web-site', '/_astro/'],
-    ['web-app', '/app/'],
-  ]) {
-    const asset = browserConfiguration.assets.find((entry) => entry.path.startsWith(prefix));
+  assert.equal(vaultRequest.status, 503);
+  assert.ok(!vaultRequest.headers.has('x-telemetry-context'), 'Vault responses must omit browser correlation.');
 
-    assert.ok(asset);
-    const browserReport = await fetch(`${gateway.origin}/telemetry/errors`, {
-      method: 'POST',
-      headers: {
-        origin: gateway.authOrigin,
-        'content-type': 'application/json',
-        'x-browser-telemetry': browserConfiguration.token,
-        cookie: marker,
-        authorization: `Bearer ${marker}`,
-      },
-      body: JSON.stringify({
-        application,
-        code: 'request_failed',
-        kind: 'unknown',
-        screen: 'home',
-        location: { asset: asset.id, line: 1, column: 1 },
-        correlation,
-      }),
-    });
+  const asset = browserConfiguration.assets.find((entry) => entry.path.startsWith('/_astro/'));
 
-    assert.equal(browserReport.status, 202);
-    const performanceReport = await fetch(`${gateway.origin}/telemetry/performance`, {
-      method: 'POST',
-      headers: {
-        origin: gateway.authOrigin,
-        'content-type': 'application/json',
-        'x-browser-telemetry': browserConfiguration.token,
-        cookie: marker,
-        'user-agent': marker,
-        traceparent: `00-${'f'.repeat(32)}-${'f'.repeat(16)}-01`,
-      },
-      body: JSON.stringify({
-        application,
-        screen: 'home',
-        measurements: [
-          { name: 'lcp', value: 120.5 },
-          ...(application === 'web-app' ? [{ name: 'route_completed', value: 25.5 }] : []),
-        ],
-      }),
-    });
+  assert.ok(asset);
+  assert.ok(browserConfiguration.assets.every((entry) => !entry.path.startsWith('/app/')));
 
-    assert.equal(performanceReport.status, 202);
-  }
-  for (const activity of [
-    { kind: 'flow', flow: 'vault_unlock', outcome: 'success', durationMs: 10 },
-    {
-      kind: 'vault_phase',
-      phase: 'webauthn_result',
-      outcome: 'success',
-      temperature: 'cold',
-      prfOutputs: 'both',
-      durationMs: 5,
-    },
-    { kind: 'session_lost' },
-  ]) {
-    const response = await fetch(`${gateway.origin}/telemetry/activity`, {
-      method: 'POST',
-      headers: {
-        origin: gateway.authOrigin,
-        'content-type': 'application/json',
-        'x-browser-telemetry': browserConfiguration.token,
-      },
-      body: JSON.stringify(activity),
-    });
+  const headers = {
+    origin: gateway.main,
+    'content-type': 'application/json',
+    'x-browser-telemetry': browserConfiguration.token,
+  };
+  const browserReport = await fetch(`${gateway.main}/telemetry/errors`, {
+    method: 'POST',
+    headers: { ...headers, cookie: marker, authorization: `Bearer ${marker}` },
+    body: JSON.stringify({
+      application: 'web-site',
+      code: 'unhandled_exception',
+      kind: 'TypeError',
+      screen: 'home',
+      location: { asset: asset.id, line: 1, column: 1 },
+    }),
+  });
+  const performanceReport = await fetch(`${gateway.main}/telemetry/performance`, {
+    method: 'POST',
+    headers: { ...headers, 'user-agent': marker, traceparent: `00-${'f'.repeat(32)}-${'f'.repeat(16)}-01` },
+    body: JSON.stringify({ application: 'web-site', screen: 'home', measurements: [{ name: 'lcp', value: 120.5 }] }),
+  });
+  const vaultIntake = await fetch(`${gateway.origin}/telemetry/activity`, { method: 'POST' });
 
-    assert.equal(response.status, 202);
-  }
+  assert.equal(browserReport.status, 202);
+  assert.equal(performanceReport.status, 202);
+  assert.equal(vaultIntake.status, 404);
 
   const logs = await gateway.stop();
   const verifiedApplications = new Set();
@@ -305,9 +275,6 @@ try {
     env: { JAEGER_QUERY_URL: query },
   });
 
-  assert.match(report, /flow vault_unlock \| 1 \| 0 \| 0\.0% \| 0 \| 10\.0 \| 10\.0/);
-  assert.match(report, /phase webauthn_result \| 1/);
-  assert.match(report, /signal auth.session.lost \| 1/);
   assert.match(report, /operation auth\.session\.read \| 1 \| 0 \| 100\.0%/);
   assert.match(report, /^operation auth\.session\.read \| unavailable \| 1 \| /m);
   assert.ok(!report.includes(marker));
@@ -332,8 +299,8 @@ try {
       env: { TSX_TSCONFIG_PATH: join(root, 'tsconfig.base.json'), JAEGER_QUERY_URL: query },
     },
   );
-  assert.deepEqual([...verifiedApplications].sort(), ['web-app', 'web-site']);
-  assert.deepEqual([...performanceApplications].sort(), ['web-app', 'web-site']);
+  assert.deepEqual([...verifiedApplications].sort(), ['web-site']);
+  assert.deepEqual([...performanceApplications].sort(), ['web-site']);
   assert.ok(logs.some((log) => log.event === 'job.execute' && log.outcome === 'job_failed'));
   compose('stop', '--timeout', '10', 'jaeger');
   const unavailable = await startGateway(receiver);
@@ -352,7 +319,7 @@ try {
   await eventually(() => readTrace(logs[0].traceId));
 
   console.log(
-    'Jaeger authentication, safe HTTP/job/browser traces, verified correlation, shutdown flush, receiver outage, persistence and 48h TTL configuration verified.',
+    'Jaeger authentication, safe HTTP/job/browser traces, vault isolation, shutdown flush, receiver outage, persistence and 48h TTL configuration verified.',
   );
 } finally {
   child?.kill('SIGKILL');
@@ -384,10 +351,9 @@ function verifyOperationalSpan(span, verifiedApplications, performanceApplicatio
     verifiedApplications.add(
       span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue,
     );
-    assert.ok(span.parentSpanId, 'Browser API errors must reference a verified gateway span');
-  } else {
-    assert.ok(!span.parentSpanId, 'Synthetic operations must generate fresh root traces');
   }
+
+  assert.ok(!span.parentSpanId, 'Synthetic operations must generate fresh root traces');
 
   if (span.name === 'frontend.performance') {
     performanceApplications.add(
@@ -397,13 +363,6 @@ function verifyOperationalSpan(span, verifiedApplications, performanceApplicatio
       span.attributes.find((attribute) => attribute.key === 'frontend.performance.lcp').value.doubleValue,
       120.5,
     );
-
-    if (span.attributes.find((attribute) => attribute.key === 'frontend.application').value.stringValue === 'web-app') {
-      assert.equal(
-        span.attributes.find((attribute) => attribute.key === 'frontend.performance.route_completed').value.doubleValue,
-        25.5,
-      );
-    }
   }
 
   assert.ok(!span.status?.message);

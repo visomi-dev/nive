@@ -1,6 +1,5 @@
 import {
   ChangeDetectionStrategy,
-  DestroyRef,
   Component,
   LOCALE_ID,
   afterRenderEffect,
@@ -34,7 +33,6 @@ import {
   type Ledger,
 } from '@nive/finance';
 
-import { activityFailure, BrowserTelemetry } from '../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, Select, Text } from '../../../ui';
@@ -66,8 +64,6 @@ const emptyDraft = { accountId: '', category: '', amount: '' };
   templateUrl: './budgets.html',
 })
 export class Budgets {
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
-  private readonly destroyRef = inject(DestroyRef);
   private readonly store = inject(LedgerStore);
   private readonly changes = inject(LedgerChanges);
   private readonly workspace = inject(VaultWorkspace);
@@ -94,10 +90,6 @@ export class Budgets {
     loader: ({ params }) => proposeCarryovers(params.ledger, params.date),
   });
   private readonly initialKind = this.savedPeriodKind();
-
-  private editTiming?: ReturnType<BrowserTelemetry['productPhase']>;
-
-  private readonly cancelEdit = this.destroyRef.onDestroy(() => this.editTiming?.('cancelled'));
 
   protected readonly kind = linkedSignal(() => this.importedPeriod()?.kind ?? this.initialKind);
   protected readonly formTarget = signal<{ period: BudgetPeriod; editing: boolean } | null>(null);
@@ -148,7 +140,6 @@ export class Budgets {
 
   protected edit(row: BudgetRow): void {
     this.resetForm();
-    this.openEditor();
     this.formTarget.set({ period: row.period, editing: true });
     this.draft.set({
       accountId: row.accountId,
@@ -165,10 +156,6 @@ export class Budgets {
   }
 
   protected setDraft(field: keyof typeof emptyDraft, value: string): void {
-    if (!this.formTarget()) {
-      this.openEditor();
-    }
-
     this.formTarget.update((target) => target ?? { period: this.period(), editing: false });
     this.draft.update((draft) => ({ ...draft, [field]: value }));
 
@@ -191,29 +178,19 @@ export class Budgets {
       return;
     }
 
-    const timing = this.telemetry?.productPhase('budget', 'save');
-
     this.clearMessages();
     const operation = this.budgetOperation(ledger, account, target.period);
 
     if (!operation) {
-      timing?.('error');
-
       return;
     }
-
-    this.closeEditor('success');
 
     try {
       const saved = await this.changes.save(operation);
 
       if (!saved) {
-        timing?.('cancelled');
-
         return;
       }
-
-      timing?.('success', true);
 
       // Changing the form's target also replaces the draft.
       if (this.draft() === draft) {
@@ -226,7 +203,6 @@ export class Budgets {
 
       this.feedback.set($localize`:@@budgetSaved:Budget saved.`);
     } catch (error) {
-      timing?.(activityFailure(error));
       this.error.set(ledgerChangeError(error));
     }
   }
@@ -376,18 +352,7 @@ export class Budgets {
     this.categoryError.set('');
   }
 
-  private openEditor(): void {
-    this.telemetry?.featureOpened('budget');
-    this.editTiming = this.telemetry?.productPhase('budget', 'edit');
-  }
-
-  private closeEditor(outcome: 'success' | 'cancelled'): void {
-    this.editTiming?.(outcome);
-    this.editTiming = undefined;
-  }
-
   private resetForm(): void {
-    this.closeEditor('cancelled');
     this.formTarget.set(null);
     this.draft.set(emptyDraft);
     this.clearMessages();

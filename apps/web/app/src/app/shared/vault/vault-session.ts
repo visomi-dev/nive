@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- The account, unlock scopes, and custody migration share one session lifecycle. */
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
 import { type BrowserVault, type DeviceCustody, PinUnlock, WebCryptoDevices } from '@visomi-stack/web-frontend-db';
@@ -17,6 +18,7 @@ import {
 import { Session, localVaultOwner } from '../../auth/session/session';
 import { ClientDatabase } from '../db/database';
 
+import { CustodyMigration } from './custody-migration';
 import { custodyId, latestBindings } from './vault-bindings';
 import { devicePrfUnlock, openBrowserScope, openDeviceCustody, requireVaultView } from './local-unlock';
 import { AlternateEnrollment, alternateGenerationIsCurrent, openAlternateDevice } from './local-alternate';
@@ -30,6 +32,7 @@ export class VaultSession {
   private readonly session = inject(Session);
   private readonly database = inject(ClientDatabase);
   private readonly document = inject(DOCUMENT);
+  private readonly migration = inject(CustodyMigration);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly revision = signal(0);
@@ -136,6 +139,7 @@ export class VaultSession {
     }
 
     this.alternateScopes.set(id, 'ready');
+    this.migration.verified(binding);
     this.revision.update((value) => value + 1);
   }
 
@@ -371,6 +375,8 @@ export class VaultSession {
 
     assertVaultCurrent(session.isCurrent);
 
+    this.migration.verifiedPrimary(binding, unlock);
+
     this.revision.update((value) => value + 1);
 
     return device;
@@ -431,7 +437,8 @@ export class VaultSession {
       database: this.database,
       read,
       session,
-      browser: Boolean(this.document.defaultView),
+      document: this.document,
+      migration: this.migration,
     });
   }
 

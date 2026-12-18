@@ -21,6 +21,16 @@ Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-site`,
 `web-realtime` and `cli-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
+For the gateway and `nx serve` development stack, start at
+`http://localhost:<port>`. The gateway redirects app links to
+`http://vault.localhost:<port>`. Set both `AUTH_ORIGIN` and `VAULT_ORIGIN` to use
+custom hostnames. Both origins should use the same scheme. Set the local
+`AUTH_RP_ID` to `vault.localhost` with the default hosts. Chromium treats
+`localhost` as a separate relying party, so older local credentials require
+re-enrollment. The auth Playwright
+fixtures use `nive.localhost` and `vault.nive.localhost` so both pages share a
+storage partition and still have different origins.
+
 ## Database migrations
 
 Drizzle configuration lives at `libs/backend/db/drizzle.config.ts`, alongside
@@ -114,7 +124,8 @@ Keep the complete gateway, API, Astro, Angular and realtime outputs as siblings
 with their runtime dependencies. `node dist/apps/web/gateway/main.js` owns the public listener.
 Importing either `app.js` only exposes a factory, without listening, connecting
 to PostgreSQL or initializing telemetry. The gateway uses the API's existing
-database/auth environment settings, with `AUTH_ORIGIN` matching its public origin.
+database and auth settings. Set `AUTH_ORIGIN` to the public site and
+`VAULT_ORIGIN` to the origin that serves the app, API and realtime traffic.
 It installs one auth chain in the host and uses inherited mode for the mounted API.
 Its shutdown uses the same three-second HTTP drain, one-second telemetry flush
 budget and five-second total deadline as the standalone API.
@@ -379,7 +390,7 @@ provider independently of the Podman engine; it does not upgrade the engine or
 restart unrelated containers.
 
 The Compose launcher defaults `AUTH_ORIGIN` to `http://localhost` with the
-resolved `dev` port and `AUTH_RP_ID` defaults to `localhost`. Compose passes the
+resolved `dev` port and `AUTH_RP_ID` defaults to `vault.localhost`. Compose passes the
 declared settings to the API.
 
 Migration generation stays a development action through `backend-db:db-generate`;

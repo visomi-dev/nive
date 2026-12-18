@@ -228,6 +228,16 @@ should be usable without starting a server, opening a database, or importing a
 frontend framework. Shared libraries should have clear owners and public entry
 points; their names and layout can be decided when needed.
 
+## Public and vault origins
+
+One gateway executable serves Astro and Google sign-in on `AUTH_ORIGIN`, and
+Angular SSR, the authenticated API, and realtime on `VAULT_ORIGIN`. The gateway
+checks both request hosts before dispatch. Angular checks the canonical vault
+host and reviewed forwarding headers before hosted SSR. The migration and
+Google documents have dedicated entry points and their own CSP. The vault host
+keeps browser capture disabled while server operational telemetry continues.
+See [the vault origin and migration design](vault.md#browser-origins).
+
 ## Personal finance vault
 
 The browser and the Nive runtime operate the same encrypted ledger as signed vault members.
