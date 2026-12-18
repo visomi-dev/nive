@@ -5,6 +5,19 @@ const buildAsset = /^(?:index\.csr\.html|[^/]+-[\w-]{8}\.(?:js|css|wasm)|media\/
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const { origin, pathname } = new URL(request.url);
+  const brand = /^\/static\/brand\/([a-z0-9-]+\.svg)$/.exec(pathname);
+
+  if (request.method === 'GET' && origin === scope.origin && request.destination === 'image' && brand) {
+    const cachedPath = new URL(`brand/${brand[1]}`, scope).href;
+
+    event.stopImmediatePropagation();
+    event.respondWith(
+      fetch(request).catch(() => caches.match(cachedPath).then((cached) => cached ?? Response.error())),
+    );
+
+    return;
+  }
+
   const inScope = origin === scope.origin && pathname.startsWith(scope.pathname);
   const appRequest = request.mode === 'navigate' || buildAsset.test(pathname.slice(scope.pathname.length));
 

@@ -38,6 +38,7 @@ const vaultTags = [
 
 // These files verify distinct features or their integration. Adding another tag requires review here.
 export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
+  'apps/web/site/e2e/consent.spec.ts': ['@site', '@consent', '@telemetry', '@i18n'],
   // The HTTP auth suites exercise session handling, both credential flows, and the host boundary.
   'apps/web/api/e2e/authentication.e2e.spec.ts': ['@api', '@passkeys', '@session', '@telemetry', '@pwd-auth', '@otp'],
   'apps/web/gateway/e2e/authentication.e2e.spec.ts': ['@gateway', '@session', '@passkeys', '@api', '@pwd-auth', '@otp'],
@@ -79,6 +80,8 @@ const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-
 export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
+  'apps/web/app-e2e/auth/support/google-double.ts': ['@google'],
+  'apps/web/app-e2e/support/loopback-origins.cjs': ['@gateway', ...authTags],
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
@@ -220,6 +223,11 @@ export const sourceTags = {
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
+  'apps/web/gateway/src/entries/entry.ts': ['@google'],
+  'apps/web/gateway/src/entries/migration.ts': ['@vault-unlock'],
+  'apps/web/gateway/src/entries/csp-validation.ts': ['@vault-unlock', '@google'],
+  'apps/web/app/src/bootstrap.ts': ['@shell', '@telemetry'],
+  'apps/web/app/src/app/shared/vault/custody-migration.ts': ['@vault-unlock'],
   'apps/web/gateway/src/assets/**': ['@gateway'],
   'apps/web/gateway/src/{api-module,page-errors}*.ts': ['@telemetry'],
   'apps/web/site/src/{components,scripts}/**': ['@site', '@site-pages'],
@@ -239,7 +247,7 @@ export const sourceTags = {
 
   'libs/web/frontend/db/src/{index.ts,storage.ts,lib/crypto/**,lib/db/database.ts}': vaultTags,
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
-  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage}.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,custody-migration}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text}.ts': ['@recovery', '@backup', '@vault-setup'],

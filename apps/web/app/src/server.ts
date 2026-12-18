@@ -13,7 +13,6 @@ import { createSsrRequest } from './ssr-request';
 
 import {
   type Observability,
-  type createBrowserTelemetry,
   HttpError,
   httpErrorHandler,
   httpObservability,
@@ -23,8 +22,8 @@ import {
 
 export const clientDirectory = resolve(import.meta.dirname, '../browser');
 
-function shellPolicy(shell: string): string {
-  // Authorize Angular CLI's inline stylesheet loader by content, without authorizing the SSR placeholder.
+function shellPolicy(shell: string, nonce?: string, migrationOrigin?: string): string {
+  // Authorize any inline CLI bootstrap by content.
   const scripts = [...shell.matchAll(/<script\b[^>]*>([^]*?)<\/script>/gi)]
     .map((match) => match[1])
     .filter(Boolean)
@@ -32,22 +31,34 @@ function shellPolicy(shell: string): string {
 
   return [
     "default-src 'none'",
-    "base-uri 'self'",
+    nonce ? "base-uri 'none'" : "base-uri 'self'",
     "connect-src 'self'",
     "font-src 'self'",
-    "form-action 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+    `frame-src ${migrationOrigin ?? "'none'"}`,
     "frame-ancestors 'none'",
     "img-src 'self' data:",
-    ["script-src 'self' 'wasm-unsafe-eval'", ...scripts].join(' '),
-    "style-src 'self' 'unsafe-inline'",
+    ["script-src 'self' 'wasm-unsafe-eval'", ...(nonce ? [`'nonce-${nonce}'`] : []), ...scripts].join(' '),
+    nonce ? `style-src 'self' 'nonce-${nonce}'` : "style-src 'self' 'unsafe-inline'",
     "worker-src 'self'",
   ].join('; ');
+}
+
+function vaultDocument(html: string, locale: string, nonce: string, mainOrigin: string): string {
+  // base-uri forbids <base>. Resolve CLI asset URLs and provide Angular's router base separately.
+  const base = `/app/${locale}/`;
+
+  return html
+    .replace(/<base [^>]*>/i, `<meta name="vault-main-origin" content="${mainOrigin}">`)
+    .replaceAll(/(<(?:script|link)\b[^>]*?\s(?:src|href)=")(?![\w-]+:|\/|#)([^"]+)"/gi, `$1${base}$2"`)
+    .replaceAll('__VISOMI_CSP_NONCE__', nonce);
 }
 
 export function createApp(
   options: {
     observability?: Observability;
-    browserTelemetry?: Pick<ReturnType<typeof createBrowserTelemetry>, 'context' | 'router'>;
+    origins?: { main: string; vault: string };
     errorMode?: 'managed' | 'inherited';
     helmetMode?: 'managed' | 'inherited';
     trustProxy?: string[] | 1;
@@ -55,7 +66,16 @@ export function createApp(
   } = {},
 ) {
   const app = express();
-  const proxyPolicy = createSsrProxyPolicy(process.env);
+  const proxyPolicy = createSsrProxyPolicy({
+    ...process.env,
+    VAULT_ORIGIN: options.origins?.vault ?? process.env['VAULT_ORIGIN'],
+  });
+  const shellNonce = options.origins && randomBytes(32).toString('base64');
+  const splitShell = async (locale: string) => {
+    const shell = await readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8');
+
+    return vaultDocument(shell, locale, shellNonce!, options.origins!.main);
+  };
   let engine: AngularNodeAppEngine | undefined;
 
   app.disable('x-powered-by');
@@ -66,22 +86,11 @@ export function createApp(
 
   if (options.observability) {
     app.use(httpObservability(options.observability), markHttpOperation('app.render'));
-    app.use('/telemetry', markHttpOperation('observability.browser.intake'));
-    app.use('/telemetry/visits', markHttpOperation('observability.visits'));
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
     app.use(securityHeaders({ nonce: true, wasm: true }));
   }
-
-  if (options.browserTelemetry) {
-    app.use(options.browserTelemetry.context);
-    app.use('/telemetry', options.browserTelemetry.router);
-  }
-
-  app.get(['/telemetry/config', '/telemetry/visits/config'], (_request, response) =>
-    response.set('cache-control', 'no-store').json({ enabled: false }),
-  );
 
   app.use((request, response, next) => {
     let path: string;
@@ -103,20 +112,38 @@ export function createApp(
     next();
   });
 
+  app.use('/static/brand', serveStatic(resolve(clientDirectory, 'en/brand'), { index: false, redirect: false }));
+
   app.get(['/app', '/app/'], (_request, response) => response.redirect(302, '/app/en/'));
+
+  app.get(/^\/app\/(en|es)\/ngsw\.json$/, async (request, response, next) => {
+    if (!options.origins) {
+      return next();
+    }
+
+    const locale = request.params[0];
+    const contents = await readFile(resolve(clientDirectory, locale, 'ngsw.json'), 'utf8');
+    const manifest = JSON.parse(contents);
+    const shell = await splitShell(locale);
+
+    manifest.hashTable[manifest.index] = createHash('sha1').update(shell).digest('hex');
+
+    return response.set('cache-control', 'no-cache').json(manifest);
+  });
 
   app.get(/^\/app\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
     if (request.get('sec-fetch-dest') !== 'empty') {
       return next();
     }
 
-    const shell = await readFile(resolve(clientDirectory, request.params[0], 'index.csr.html'), 'utf8').catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') {
-          throw error;
-        }
-      },
-    );
+    const locale = request.params[0];
+    const shell = await (
+      options.origins ? splitShell(locale) : readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8')
+    ).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error;
+      }
+    });
 
     if (shell === undefined) {
       return response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
@@ -125,7 +152,7 @@ export function createApp(
     return response
       .type('html')
       .set('cache-control', 'no-cache')
-      .set('content-security-policy', shellPolicy(shell))
+      .set('content-security-policy', shellPolicy(shell, shellNonce, options.origins?.main))
       .send(shell);
   });
 
@@ -242,7 +269,12 @@ export function createApp(
           const headers = new Headers(rendered.headers);
 
           headers.delete('content-length');
-          rendered = new Response(html.replaceAll('__VISOMI_CSP_NONCE__', nonce), {
+          const locale = request.path.split('/')[2];
+          const document = options.origins
+            ? vaultDocument(html, locale, nonce, options.origins.main)
+            : html.replaceAll('__VISOMI_CSP_NONCE__', nonce);
+
+          rendered = new Response(document, {
             status: rendered.status,
             statusText: rendered.statusText,
             headers,

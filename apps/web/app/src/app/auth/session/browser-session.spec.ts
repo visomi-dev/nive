@@ -4,7 +4,6 @@ import { TestBed } from '@angular/core/testing';
 import { Component, EnvironmentInjector, TransferState, createEnvironmentInjector, input, output } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 
-import { BROWSER_ERROR_REPORTER, BrowserTelemetry } from '../../observability/browser-telemetry';
 import { GoogleButton } from '../google/google-button/google-button';
 import { SignIn } from '../passkeys/sign-in/sign-in';
 import { CodeEntry } from '../shared/code-entry/code-entry';
@@ -282,44 +281,18 @@ it.each([
   { result: anonymous, allowed: false },
   { result: { ...full, access: 'recovery', nextStep: 'enroll_method' } satisfies SessionView, allowed: false },
 ])('revalidates offline custody when the browser reconnects ($result.access)', async ({ result, allowed }) => {
-  const recordTiming = vi.fn();
-  const sendActivity = vi.fn();
-  const reporter = {
-    activityTimer: () => recordTiming,
-    sendActivity,
-    consent: { permit: () => 'accepted', subscribe: () => noop, stop: noop },
-    stop: noop,
-  };
-
-  TestBed.configureTestingModule({
-    providers: [
-      provideRouter([{ path: 'auth/sign-in', component: CodeEntry }]),
-      BrowserTelemetry,
-      { provide: BROWSER_ERROR_REPORTER, useValue: reporter },
-    ],
-  });
+  TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'auth/sign-in', component: CodeEntry }])] });
 
   localStorage.setItem(offlineMarker, JSON.stringify({ ownerId: full.user?.id, confirmedAt: Date.now() }));
   const session = TestBed.inject(Session);
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(CodeEntry);
-  const telemetry = TestBed.inject(BrowserTelemetry);
-  const onlineTimer = telemetry.timer()!;
-  const unlock = { kind: 'flow', flow: 'vault_unlock', outcome: 'success' } as const;
-
-  telemetry.sessionAuthenticated(true);
 
   fixture.detectChanges();
 
   await vi.waitFor(() => http.expectOne('/api/auth/session').error(new ProgressEvent('error')));
 
   await vi.waitFor(() => expect(session.status()).toBe('offline'));
-
-  expect(telemetry.timer()).toBeUndefined();
-
-  await onlineTimer(unlock);
-
-  expect(recordTiming).not.toHaveBeenCalled();
 
   const version = session.operationVersion();
   const cancellation = session.cancellation();
@@ -338,16 +311,7 @@ it.each([
   expect(session.operationVersion() === version).toBe(allowed);
   expect(localStorage.getItem(offlineMarker) !== null).toBe(allowed);
 
-  await onlineTimer(unlock);
-
-  expect(recordTiming).not.toHaveBeenCalled();
-
   if (allowed) {
-    await telemetry.timer()!(unlock);
-
-    expect(recordTiming).toHaveBeenCalledExactlyOnceWith(unlock);
-    telemetry.explicitLogout();
-
     return;
   }
 
@@ -355,9 +319,6 @@ it.each([
   expect(session.snapshot().access).toBe('anonymous');
 
   await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/auth/sign-in'));
-
-  // The new public page can report an opening under consent. Offline custody emits no activity.
-  expect(sendActivity).toHaveBeenCalledExactlyOnceWith({ kind: 'usage', event: 'auth_opened' });
 });
 
 it('drops offline custody on a broadcast session change, even before revalidation', async () => {

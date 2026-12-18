@@ -21,7 +21,7 @@ function bytes(value?: BufferSource): Uint8Array | undefined {
     : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
 }
 
-function requirePrfOrigin(origin: string, rpId: string): void {
+export function requirePrfOrigin(origin: string, rpId: string): void {
   let url: URL;
 
   try {
@@ -30,20 +30,21 @@ function requirePrfOrigin(origin: string, rpId: string): void {
     throw new VaultError('origin-mismatch');
   }
 
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost');
+
   if (
     url.origin !== origin ||
-    (url.protocol !== 'https:' &&
-      !(['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) && url.protocol === 'http:')) ||
+    (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
     !(url.hostname === rpId || url.hostname.endsWith(`.${rpId}`))
   ) {
     throw new VaultError('origin-mismatch');
   }
 }
 
-function registeredBinding(context: WrappingContext, origin: string): WrappingContext {
+function registeredBinding(context: WrappingContext, origin: string, previousOrigin?: string): WrappingContext {
   const binding = wrappingContextSchema.safeParse(context);
 
-  if (!binding.success || binding.data.origin !== origin) {
+  if (!binding.success || (binding.data.origin !== origin && binding.data.origin !== previousOrigin)) {
     throw new VaultError('origin-mismatch');
   }
 
@@ -171,6 +172,7 @@ export class PrfUnlock implements VaultUnlock {
   constructor(
     private readonly environment: {
       origin: string;
+      previousOrigin?: string;
       rpId: string;
       credentials: CredentialsContainer | undefined;
       crypto: Crypto;
@@ -328,7 +330,9 @@ export class PrfUnlock implements VaultUnlock {
 
     requirePrfOrigin(origin, rpId);
 
-    const configured = request.contexts?.map((context) => registeredBinding(context, origin));
+    const configured = request.contexts?.map((context) =>
+      registeredBinding(context, origin, this.environment.previousOrigin),
+    );
 
     requirePrfSupport(credentials, crypto);
     const controller = new AbortController();

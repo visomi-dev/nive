@@ -33,7 +33,7 @@
         },
         "outputMode": "server",
         "security": {
-          "allowedHosts": ["localhost", "127.0.0.1", "nive.example.invalid"]
+          "allowedHosts": ["localhost", "vault.localhost", "vault.nive.localhost", "127.0.0.1", "nive.example.invalid"]
         },
         "baseHref": "/app/",
         "polyfills": ["@angular/localize/init"],
@@ -41,6 +41,7 @@
       },
       "configurations": {
         "production": {
+          "optimization": { "styles": { "inlineCritical": false } },
           "serviceWorker": "apps/web/app/ngsw-config.json",
           "sourceMap": {
             "scripts": true,

@@ -19,7 +19,8 @@ export default defineConfig(() => ({
       provider: 'v8' as const,
       enabled: true,
       include: ['src/**/*.ts'],
-      exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/**/*.d.ts'],
+      // The isolated document bundles execute in the Playwright browser suite.
+      exclude: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/**/*.d.ts', 'src/entries/**/*.ts'],
       reporter: ['text', 'json', 'json-summary', 'html', 'lcov'],
       thresholds: { perFile: true, statements: 100, branches: 100, functions: 100, lines: 100 },
     },

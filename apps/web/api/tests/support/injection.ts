@@ -7,6 +7,7 @@ import { Devices } from '../../src/auth/devices/service';
 import { EmailController } from '../../src/auth/email/controller';
 import { EmailIdentity } from '../../src/auth/email/service';
 import { GoogleController } from '../../src/auth/google/controller';
+import { GoogleHandoff } from '../../src/auth/google/handoff';
 import { Google } from '../../src/auth/google/service';
 import { MethodsController } from '../../src/auth/methods/controller';
 import { Methods } from '../../src/auth/methods/service';
@@ -43,6 +44,8 @@ export function authInjector(database: Database, config: AuthConfig, overrides: 
     Factors,
     Flows,
     Google,
+    GoogleHandoff,
+    { provide: DATABASE_POOL, useValue: {} },
     Recovery,
     Devices,
     Passkeys,

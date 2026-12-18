@@ -10,6 +10,7 @@ import {
 
 import type { ClientDatabase } from '../db/database';
 
+import { mainVaultOrigin } from './custody-migration';
 import { devicePrfUnlock } from './local-unlock';
 import type { VaultSession } from './vault-session';
 
@@ -60,7 +61,10 @@ async function wrapAlternate(
   signal.addEventListener('abort', clearPin, { once: true });
 
   try {
-    if (!view?.isSecureContext || view.location.origin !== primary.origin) {
+    if (
+      !view?.isSecureContext ||
+      (view.location.origin !== primary.origin && mainVaultOrigin(view.document) !== primary.origin)
+    ) {
       throw new VaultError('locked');
     }
 
@@ -90,7 +94,7 @@ async function wrapLocalPair(
   if (primary.method === 'pin-argon2id') {
     const methodId = await createPrfCredential(
       {
-        origin: primary.origin,
+        origin: view.location.origin,
         rpId,
         credentials: view.navigator.credentials,
         crypto: view.crypto,

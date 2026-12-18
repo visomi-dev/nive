@@ -1,0 +1,32 @@
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+import type * as GoogleAuth from 'google-auth-library';
+
+const clientId = 'nive-e2e-synthetic.apps.googleusercontent.com';
+
+if (process.env['NODE_ENV'] !== 'test' || process.env['GOOGLE_AUTH_CLIENT_ID'] !== clientId) {
+  throw new Error('isolated_google_fixture_required');
+}
+
+const requireApi = createRequire(resolve('apps/web/api/package.json'));
+const { OAuth2Client } = requireApi('google-auth-library') as typeof GoogleAuth;
+
+OAuth2Client.prototype.verifyIdToken = (async ({ idToken, audience }) => {
+  const [prefix, nonce, id] = idToken.split('.');
+
+  if (audience !== clientId || prefix !== 'synthetic' || !/^[\w-]{43}$/.test(nonce) || !/^[\w-]{36}$/.test(id)) {
+    throw new Error('synthetic_google_token_invalid');
+  }
+
+  return {
+    getPayload: () => ({
+      iss: 'https://accounts.google.com',
+      nonce,
+      sub: id,
+      email: `${id}@gmail.com`,
+      email_verified: true,
+      exp: Math.floor(Date.now() / 1000) + 60,
+    }),
+  };
+}) as typeof OAuth2Client.prototype.verifyIdToken;

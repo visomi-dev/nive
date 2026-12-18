@@ -18,7 +18,12 @@ test(
   async ({ page, baseURL }) => {
     const email = await signup(page);
     const directory = await mkdtemp(join(tmpdir(), 'nive-auth-runtime-'));
-    const env = { NIVE_RUNTIME_DIR: directory, NIVE_WEB_ORIGIN: baseURL };
+    const resolver = join(workspaceRoot, 'apps/web/app-e2e/support/loopback-origins.cjs');
+    const env = {
+      NIVE_RUNTIME_DIR: directory,
+      NIVE_WEB_ORIGIN: baseURL,
+      NODE_OPTIONS: `--require=${JSON.stringify(resolver)}`,
+    };
     const runtime = spawn(process.execPath, [cli, 'login', '--email', email], {
       env,
       stdio: ['ignore', 'pipe', 'pipe'],

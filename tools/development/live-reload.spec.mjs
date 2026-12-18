@@ -108,6 +108,7 @@ test('limits source observation and preserves explicit database configuration', 
   assert.equal(new URL(env.DATABASE_URL).password, 'synthetic%3Apassword');
   assert.equal(new URL(env.DATABASE_URL).port, '31007');
   assert.equal(env.AUTH_ORIGIN, 'http://localhost:8123');
+  assert.equal(env.AUTH_RP_ID, 'vault.localhost');
   assert.equal(runtimeEnvironment({ DEV_PORT_BASE: '31000' }).PORT, '31000');
   assert.equal(env.NX_DAEMON, 'false');
   assert.equal(runtimeEnvironment({ DATABASE_URL: '' }).DATABASE_URL, '');

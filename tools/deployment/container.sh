@@ -7,19 +7,21 @@ container=visomi-stack-ci-$$
 
 "$engine" build --target runtime --tag "$image" .
 test "$("$engine" image inspect --format '{{.Config.User}}' "$image")" = node
-"$engine" run --detach --read-only --tmpfs /tmp --name "$container" --publish 127.0.0.1::8080 "$image"
+port=$(node -e 'const server = require("node:net").createServer(); server.listen(0, "127.0.0.1", () => { console.log(server.address().port); server.close(); });')
+origin=http://localhost:$port
+vault_origin=http://127.0.0.1:$port
+"$engine" run --detach --read-only --tmpfs /tmp --name "$container" --publish "127.0.0.1:$port:8080" \
+  --env "AUTH_ORIGIN=$origin" --env "VAULT_ORIGIN=$vault_origin" "$image"
 trap '"$engine" rm --force "$container" >/dev/null' EXIT
-endpoint=$("$engine" port "$container" 8080/tcp)
-origin=http://$endpoint
 
 for attempt in $(seq 1 60); do
-  if curl --fail --silent "$origin/api/" >/dev/null; then
+  if curl --fail --silent "$vault_origin/api/" >/dev/null; then
     break
   fi
   sleep 1
 done
 
-node tools/deployment/smoke.mjs "$origin"
+node tools/deployment/smoke.mjs "$origin" "$vault_origin"
 "$engine" exec "$container" node --input-type=module -e '
   import assert from "node:assert/strict";
   import { spawnSync } from "node:child_process";

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, afterNextRender, inject, input, model, output, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, model, output, signal } from '@angular/core';
 import {
   applyImportReconciliation,
   canonicalFinanceInput,
@@ -14,7 +14,6 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
-import { activityFailure, BrowserTelemetry } from '../../../observability/browser-telemetry';
 import { Button, Loader, Disclosure, Field, Select, Text } from '../../../ui';
 import { ImportReview, type ApprovedImport } from '../import-review/import-review';
 import { LedgerStore } from '../ledger-store';
@@ -132,7 +131,6 @@ type Proposal = {
 export class LocalImport {
   private readonly store = inject(LedgerStore);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
 
   private fileDigest: string | null = null;
 
@@ -162,10 +160,6 @@ export class LocalImport {
   readonly busy = signal(false);
 
   protected toggle(open: boolean): void {
-    if (open && !this.expanded()) {
-      this.telemetry?.featureOpened('import');
-    }
-
     this.expanded.set(open);
   }
 
@@ -177,19 +171,14 @@ export class LocalImport {
       return;
     }
 
-    const timing = this.telemetry?.productPhase('import', 'read_file');
-
     picker.value = '';
     this.clear();
     this.busy.set(true);
     this.fileReading.set(true);
 
     try {
-      const read = await this.readFile(file);
-
-      timing?.(read ? 'success' : 'cancelled');
-    } catch (error) {
-      timing?.(activityFailure(error));
+      await this.readFile(file);
+    } catch {
       this.error.set(true);
     } finally {
       this.fileReading.set(false);
@@ -206,7 +195,6 @@ export class LocalImport {
       return;
     }
 
-    const timing = this.telemetry?.productPhase('import', 'review_rows');
     const data = new FormData(form);
     const mapping = Object.fromEntries(columns.map((field) => [field, Number(data.get(field))])) as Mapping;
 
@@ -214,10 +202,7 @@ export class LocalImport {
 
     try {
       await this.prepare(mapCsv(records, mapping), digest);
-
-      timing?.(this.proposal() || this.duplicate() ? 'success' : 'cancelled');
-    } catch (error) {
-      timing?.(activityFailure(error));
+    } catch {
       this.error.set(true);
     } finally {
       this.busy.set(false);
@@ -241,8 +226,6 @@ export class LocalImport {
       return;
     }
 
-    const timing = this.telemetry?.productPhase('import', 'save');
-
     this.busy.set(true);
     this.saving.set(true);
     this.error.set(false);
@@ -255,7 +238,6 @@ export class LocalImport {
       const after = await applyImportReconciliation(before, plan, accountIds, planDigest);
 
       if (before === after) {
-        timing?.('cancelled');
         this.clear();
         this.duplicate.set(true);
 
@@ -277,11 +259,8 @@ export class LocalImport {
 
       this.clear();
       this.saved.set(true);
-      timing?.('success', true);
       this.applied.emit({ before, after });
     } catch (error) {
-      timing?.(activityFailure(error));
-
       if (error instanceof VaultError && error.code === 'revision-conflict' && active.current()) {
         const { batch, rowOptions } = active;
         const refreshed = { ...batch, groups: batch.groups.map((group) => ({ ...group })) };
@@ -365,10 +344,4 @@ export class LocalImport {
 
     this.proposal.set({ batch, rowOptions, before, revision, current: this.store.guardReady() });
   }
-
-  private readonly openRequestedImport = afterNextRender(() => {
-    if (this.request() || this.expanded()) {
-      this.telemetry?.featureOpened('import');
-    }
-  });
 }

@@ -4,10 +4,11 @@ import { readFile } from 'node:fs/promises';
 import brand from '../../assets/brand/public.json' with { type: 'json' };
 
 const origin = new URL(process.argv[2]);
+const vaultOrigin = new URL(process.argv[3] ?? 'https://vault.nive.visomi.dev');
 const jsonContentType = /^application\/json(?:\s*;|$)/i;
 
-async function request(path, { method = 'GET', check = 'gateway route' } = {}) {
-  const url = new URL(path, origin);
+async function request(path, { method = 'GET', check = 'gateway route', target = origin } = {}) {
+  const url = new URL(path, target);
   const response = await fetch(url, { method, redirect: 'manual', signal: AbortSignal.timeout(10000) }).catch(
     (error) => {
       const reason = error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'request failed';
@@ -37,7 +38,7 @@ const redirect = await request('/');
 
 assert.equal(redirect.status, 302);
 assert.equal(new URL(redirect.headers.get('location'), origin).pathname, '/es/');
-const api = await request('/api/');
+const api = await request('/api/', { target: vaultOrigin });
 
 assert.equal(api.status, 200);
 const greeting = await readJson(api, 'API greeting');
@@ -64,16 +65,20 @@ for (const locale of ['en', 'es']) {
 }
 
 for (const locale of ['en', 'es']) {
-  const entry = await request(`/app/${locale}/`);
+  const publicEntry = await request(`/app/${locale}/`);
+
+  assert.equal(publicEntry.status, 302);
+  assert.equal(publicEntry.headers.get('location'), new URL(`/app/${locale}/`, vaultOrigin).href);
+  const entry = await request(`/app/${locale}/`, { target: vaultOrigin });
 
   assert.equal(entry.status, 302);
-  const destination = new URL(entry.headers.get('location'), origin);
+  const destination = new URL(entry.headers.get('location'), vaultOrigin);
 
-  assert.equal(destination.origin, origin.origin);
+  assert.equal(destination.origin, vaultOrigin.origin);
   assert.equal(destination.pathname, `/app/${locale}/auth/sign-in`);
 
   for (const path of [destination.pathname, `/app/${locale}/foundations`]) {
-    const response = await request(path);
+    const response = await request(path, { target: vaultOrigin });
     const html = await response.text();
 
     assert.equal(response.status, 200);
@@ -86,27 +91,24 @@ for (const locale of ['en', 'es']) {
     assert.ok(response.headers.get('content-security-policy').includes(`'nonce-${nonce}'`));
     assert.equal(response.headers.get('cache-control'), 'no-store');
     const stylesheet = html.match(/href="([^"]+\.css)"/);
-    const base = html.match(/<base href="([^"]+)"/);
 
     assert.ok(stylesheet);
-    assert.ok(base);
-    const documentBase = new URL(base[1], response.url);
-
-    assert.equal(documentBase.pathname, `/app/${locale}/`);
-    const asset = await request(new URL(stylesheet[1], documentBase));
+    assert.ok(!html.includes('<base '));
+    assert.match(response.headers.get('content-security-policy'), /connect-src 'self'/);
+    const asset = await request(new URL(stylesheet[1], vaultOrigin));
 
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('content-type'), /text\/css/);
   }
 }
 
-const missingApi = await request('/api/missing');
+const missingApi = await request('/api/missing', { target: vaultOrigin });
 
 assert.equal(missingApi.status, 404);
 const missingApiBody = await readJson(missingApi, 'missing API route');
 
 assert.deepEqual(missingApiBody, { error: 'not_found' });
-const missingApplication = await request('/app/en/missing');
+const missingApplication = await request('/app/en/missing', { target: vaultOrigin });
 const missingApplicationHtml = await missingApplication.text();
 
 assert.equal(missingApplication.status, 404);
@@ -184,5 +186,9 @@ if (malformedIsJson) {
   assert.equal(malformedStatic.headers.get('server'), 'cloudflare', 'Non-JSON HTTP 400 must come from Cloudflare.');
   console.log('Cloudflare rejected the malformed static path before it reached the origin.');
 }
+
+const vaultTelemetry = await request('/telemetry/config', { target: vaultOrigin });
+
+assert.equal(vaultTelemetry.status, 404);
 
 console.log('Gateway, localized Angular and Astro SSR, static assets, and route boundaries verified.');

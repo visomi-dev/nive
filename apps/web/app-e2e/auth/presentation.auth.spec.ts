@@ -172,6 +172,12 @@ test(
       );
     }
 
+    await page.route('**/api/auth/providers', (route) =>
+      route.fulfill({
+        json: { passkey: true, password: true, totp: true, google: { enabled: false, clientId: null } },
+      }),
+    );
+
     await page.goto('/app/en/security/google');
 
     await expect(

@@ -20,7 +20,13 @@ export function csrf(config: AuthConfig): RequestHandler {
     const expected = request.session?.csrf;
 
     if (
-      request.get('origin') !== config.origin ||
+      (request.get('origin') !== config.origin &&
+        !(
+          config.mainOrigin &&
+          request.get('origin') === config.mainOrigin &&
+          request.get('host') === new URL(config.mainOrigin).host &&
+          ['/google/start', '/google/complete', '/google/email/verify'].includes(request.path)
+        )) ||
       !supplied ||
       !expected ||
       Buffer.byteLength(supplied) !== Buffer.byteLength(expected) ||

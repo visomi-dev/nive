@@ -1,5 +1,16 @@
-import { ChangeDetectionStrategy, Component, LOCALE_ID, booleanAttribute, inject, input } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  LOCALE_ID,
+  afterNextRender,
+  booleanAttribute,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 
+import { mainVaultOrigin } from '../../shared/vault/custody-migration';
 import { Link, NavItem } from '../../ui';
 
 import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
@@ -9,7 +20,7 @@ import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
   imports: [Link, NavItem],
   template: `
     @if (placement() === 'sidebar') {
-      <a appUI="nav-item" [href]="url" [compact]="compact()" [attr.title]="compact() ? policyLabel : null">
+      <a appUI="nav-item" [href]="url()" [compact]="compact()" [attr.title]="compact() ? policyLabel : null">
         <svg
           data-slot="icon"
           viewBox="0 0 24 24"
@@ -24,18 +35,28 @@ import { browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
         <span data-slot="label">{{ policyLabel }}</span>
       </a>
     } @else {
-      <a appUI class="inline-flex min-h-11 items-center" [href]="url">{{ label }}</a>
+      <a appUI class="inline-flex min-h-11 items-center" [href]="url()">{{ label }}</a>
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PrivacyLink {
+  private readonly document = inject(DOCUMENT);
   private readonly locale = inject(LOCALE_ID).startsWith('es') ? 'es' : 'en';
+
+  protected readonly url = signal(`/${this.locale}/privacy/`);
 
   protected readonly label = browserPrivacyCopy[this.locale].privacy;
   protected readonly policyLabel = browserPrivacyCopy[this.locale].privacyPolicy;
-  protected readonly url = `/${this.locale}/privacy/`;
 
   readonly placement = input<'inline' | 'sidebar'>('inline');
   readonly compact = input(false, { transform: booleanAttribute });
+
+  private readonly publicLink = afterNextRender(() => {
+    const origin = mainVaultOrigin(this.document);
+
+    if (origin) {
+      this.url.set(new URL(this.url(), origin).href);
+    }
+  });
 }

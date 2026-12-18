@@ -11,18 +11,20 @@ import { attachVaultWatch, type VaultWatch } from './vault/watch';
 
 export type RealtimeAccess = DeviceApprovalAccess & {
   origin: string;
+  requireOriginHost?: boolean;
   readSession: RequestHandler;
   readUser: ReadSessionUser;
   watchVault?: VaultWatch;
 };
 
 export function attachRealtimeServer(server: HttpServer, access: RealtimeAccess) {
-  const origin = new URL(access.origin).origin;
+  const { origin, host } = new URL(access.origin);
   const io = new Server(server, {
     path: '/socket.io',
     serveClient: false,
     transports: ['websocket'],
-    allowRequest: (request, next) => next(null, request.headers.origin === origin),
+    allowRequest: (request, next) =>
+      next(null, request.headers.origin === origin && (!access.requireOriginHost || request.headers.host === host)),
     maxHttpBufferSize: 4096,
     connectTimeout: 5000,
   });

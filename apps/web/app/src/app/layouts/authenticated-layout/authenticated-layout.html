@@ -17,7 +17,7 @@
       [class.justify-center]="sidebarCompact()"
     >
       <img
-        [src]="sidebarCompact() ? 'brand/isotype.svg' : 'brand/logotype-nive.svg'"
+        [src]="sidebarCompact() ? '/static/brand/isotype.svg' : '/static/brand/logotype-nive.svg'"
         alt="Nive"
         [attr.width]="sidebarCompact() ? 36 : 175"
         height="36"
@@ -146,10 +146,10 @@
       class="mobile-brand inline-flex min-h-11 items-center rounded-lg ui-focus-ring lg:hidden"
     >
       <picture>
-        <source media="(min-width: 640px)" srcset="brand/logotype-nive.svg" />
+        <source media="(min-width: 640px)" srcset="/static/brand/logotype-nive.svg" />
 
         <img
-          src="brand/isotype.svg"
+          src="/static/brand/isotype.svg"
           alt="Nive"
           width="175"
           height="36"
@@ -163,8 +163,6 @@
       class="flex flex-wrap items-center gap-2 max-[375px]:justify-end max-[375px]:gap-1 sm:gap-4"
     >
       <app-vault-sync-indicator />
-
-      <app-browser-privacy />
 
       <app-language-switcher />
 
@@ -180,12 +178,6 @@
         Saved, but we couldn't send the notice email.
       </div>
     }
-
-    <app-consent-notice
-      placement="inline"
-      class="contents lg:mx-auto lg:w-full lg:max-w-xl"
-      [class.vault-consent-column]="vaultPageActive()"
-    />
 
     @if (session.full()) {
       @for (request of vaultPairings.pending(); track request.requestId) {
@@ -289,7 +281,7 @@
       class="inline-flex min-h-11 items-center rounded-lg ui-focus-ring"
     >
       <img
-        src="brand/logotype-nive.svg"
+        src="/static/brand/logotype-nive.svg"
         alt="Nive"
         width="175"
         height="36"
@@ -460,10 +452,7 @@
       </div>
     </details>
 
-    <details
-      class="group/settings space-y-1"
-      routerLinkActive="[&>summary]:font-semibold [&>summary]:text-blue-700 dark:[&>summary]:text-blue-300"
-    >
+    <details class="group/settings space-y-1">
       <summary appUI="nav-item" class="list-none [&::-webkit-details-marker]:hidden">
         <svg
           data-slot="icon"
@@ -491,15 +480,7 @@
       </summary>
 
       <div class="ms-3 border-s border-zinc-200 ps-2 dark:border-zinc-700">
-        <a
-          appUI="nav-item"
-          routerLink="/settings/privacy"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          (click)="closeAccount(desktop)"
-        >
-          <span i18n="@@settingsPrivacyTitle">Privacy</span>
-        </a>
+        <app-privacy-link />
       </div>
     </details>
   </nav>

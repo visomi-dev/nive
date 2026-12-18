@@ -20,7 +20,6 @@ import {
 import { VaultError, deviceProofSchema, type DeviceProof } from '@visomi-stack/shared-db';
 import { isVaultPin } from '@visomi-stack/web-frontend-db';
 
-import { activityFailure, BrowserTelemetry } from '../../observability/browser-telemetry';
 import { Session } from '../../auth/session/session';
 import { ExamplePairingExchange } from '../../db/example-pairing-exchange';
 import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
@@ -45,7 +44,6 @@ const roleLabel: Record<HouseholdRole, () => string> = {
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly api = inject(HouseholdApi);
   private readonly session = inject(Session);
   private readonly profile = inject(VaultProfile);
@@ -118,7 +116,6 @@ export class HouseholdMembers {
     }
 
     this.invitationOpened = true;
-    this.telemetry?.featureOpened('household_invitation');
   }
 
   protected async invite(event: Event, form: HTMLFormElement): Promise<void> {
@@ -140,7 +137,7 @@ export class HouseholdMembers {
       form.reset();
 
       await this.roster.refresh();
-    }, 'create');
+    });
   }
 
   protected async copy(): Promise<void> {
@@ -253,7 +250,7 @@ export class HouseholdMembers {
         this.closeReview();
 
         await this.roster.refresh();
-      }, 'approve');
+      });
     } finally {
       pin?.fill(0);
     }
@@ -348,12 +345,10 @@ export class HouseholdMembers {
     );
   }
 
-  private async run(work: () => Promise<void>, phase?: 'create' | 'approve'): Promise<void> {
+  private async run(work: () => Promise<void>): Promise<void> {
     if (this.busy()) {
       return;
     }
-
-    const timing = phase && this.telemetry?.productPhase('household_invitation', phase);
 
     this.busy.set(true);
     this.error.set('');
@@ -361,11 +356,7 @@ export class HouseholdMembers {
 
     try {
       await work();
-
-      timing?.('success', phase === 'create');
     } catch (error) {
-      timing?.(activityFailure(error, this.lifetime.signal));
-
       if (!this.lifetime.signal.aborted) {
         this.error.set(vaultWorkspaceNotice(error, true, false, this.workspace.unlockMethod() ?? undefined));
       }

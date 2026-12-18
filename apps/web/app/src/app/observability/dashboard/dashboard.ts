@@ -7,7 +7,6 @@ import { firstValueFrom } from 'rxjs';
 import { isAdminSession, Session } from '../../auth/session/session';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { Skeleton, LoadingSkeleton, Alert, Button, Card, Code, Heading, Label, Select, Text } from '../../ui';
-import { BrowserTelemetry, measureFlow } from '../browser-telemetry';
 
 import { ObservabilityDashboardApi } from './dashboard-api';
 import { ActivityTable } from './activity-table/activity-table';
@@ -49,7 +48,6 @@ export class ObservabilityDashboard {
   private readonly api = inject(ObservabilityDashboardApi);
   private readonly destroy = inject(DestroyRef);
   private readonly session = inject(Session);
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
 
   private readonly result = signal<ObservabilitySnapshot | { state: 'denied' } | null>(null);
 
@@ -236,15 +234,13 @@ export class ObservabilityDashboard {
     this.example.set('running');
 
     try {
-      await measureFlow(this.telemetry, 'telemetry_example', async () => {
-        const result = await firstValueFrom(this.api.example().pipe(takeUntilDestroyed(this.destroy)), {
-          defaultValue: undefined,
-        });
-
-        if (!result) {
-          throw new DOMException('Navigation cancelled', 'AbortError');
-        }
+      const result = await firstValueFrom(this.api.example().pipe(takeUntilDestroyed(this.destroy)), {
+        defaultValue: undefined,
       });
+
+      if (!result) {
+        throw new DOMException('Navigation cancelled', 'AbortError');
+      }
 
       this.example.set('done');
     } catch {

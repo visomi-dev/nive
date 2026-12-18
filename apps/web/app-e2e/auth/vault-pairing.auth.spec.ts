@@ -557,27 +557,7 @@ for (const firstOutputOnly of [false, true]) {
 
         await expect.poll(() => assertionCount(page)).toBe(setupAssertions + 1);
 
-        await expect
-          .poll(() => activities)
-          .toEqual(
-            expect.arrayContaining([
-              { kind: 'flow', flow: 'vault_pairing', outcome: 'success', durationMs: expect.any(Number) },
-              expect.objectContaining({ kind: 'vault_phase', phase: 'first_verified_sync', outcome: 'success' }),
-              { kind: 'vault_phase', phase: 'code_exchange', outcome: 'success', durationMs: expect.any(Number) },
-              {
-                kind: 'vault_phase',
-                phase: 'approval_to_install',
-                outcome: 'success',
-                temperature: 'warm',
-                durationMs: expect.any(Number),
-              },
-              expect.objectContaining({
-                kind: 'vault_phase',
-                phase: 'webauthn_result',
-                prfOutputs: firstOutputOnly ? 'first' : 'both',
-              }),
-            ]),
-          );
+        expect(activities).toEqual([]);
       } finally {
         await peerContext.close();
       }

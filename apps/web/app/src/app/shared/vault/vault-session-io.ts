@@ -2,6 +2,8 @@ import { VaultError, type WrappedKey, type WrappingContext } from '@visomi-stack
 
 import type { ClientDatabase } from '../db/database';
 
+import { mainVaultOrigin, type CustodyMigration } from './custody-migration';
+
 type VaultStorage = Awaited<ReturnType<ClientDatabase['vault']>>;
 
 type VaultOperation = {
@@ -31,21 +33,32 @@ export async function readVaultBinding({
   database,
   read,
   session,
-  browser,
+  document,
+  migration,
 }: {
   database: ClientDatabase;
   read: ReadVaultBinding;
   session: VaultOperation;
-  browser: boolean;
+  document: Document;
+  migration: CustodyMigration;
 }): Promise<WrappingContext | undefined> {
-  if (!browser) {
+  if (!document.defaultView) {
     throw new VaultError('unavailable');
   }
 
   const storage = await openVaultStorage(database, session);
+  const previousOrigin = mainVaultOrigin(document);
 
   try {
-    const wrapped = await read(storage, session.ownerId);
+    let wrapped = await read(storage, session.ownerId);
+
+    if (previousOrigin && (!wrapped || wrapped.context.origin === previousOrigin)) {
+      await migration.prepare(session.ownerId, session.signal);
+
+      const copied = await read(storage, session.ownerId);
+
+      wrapped ??= copied;
+    }
 
     assertVaultCurrent(session.isCurrent);
 

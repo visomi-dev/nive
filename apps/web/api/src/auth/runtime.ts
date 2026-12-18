@@ -21,6 +21,7 @@ import { Devices } from './devices/service';
 import { EmailController } from './email/controller';
 import { EmailIdentity } from './email/service';
 import { GoogleController } from './google/controller';
+import { GoogleHandoff } from './google/handoff';
 import { Google } from './google/service';
 import { MethodsController } from './methods/controller';
 import { Methods } from './methods/service';
@@ -70,7 +71,7 @@ export function createAuthentication(options: {
     { provide: DATABASE_POOL, useValue: pool },
     { provide: AUTH_CONFIG, useValue: config },
     { provide: MAIL_TRANSPORT, useValue: options.mail },
-    { provide: MAIL_ORIGIN, useValue: config.origin },
+    { provide: MAIL_ORIGIN, useValue: config.mainOrigin ?? config.origin },
     { provide: REALTIME_PUBLISHER, useValue: options.realtimePublisher },
     { provide: AUTHORIZATION_POLICY, useValue: options.authorize ?? denyPermissions },
     Authorization,
@@ -85,6 +86,7 @@ export function createAuthentication(options: {
     SecurityNotifications,
     Passkeys,
     Google,
+    GoogleHandoff,
     Recovery,
     Devices,
     RequestLimitStore,
@@ -117,7 +119,7 @@ export function createAuthentication(options: {
       grantId: user.grantId,
     }),
   );
-  const readSession = session({
+  const sessionOptions: session.SessionOptions = {
     store,
     secret: config.secret,
     name: config.cookieName,
@@ -125,9 +127,21 @@ export function createAuthentication(options: {
     saveUninitialized: false,
     // SSR needs the session on cross-site top-level navigations. CSRF tokens guard mutations.
     cookie: { httpOnly: true, secure: config.secure, sameSite: 'lax', path: '/', maxAge: config.sessionMaxAge },
-  });
+  };
+  const readSession = session(sessionOptions);
+  const readGoogleSession =
+    config.mainOrigin &&
+    session({
+      ...sessionOptions,
+      name: config.secure ? '__Host-visomi.google' : 'visomi.google',
+    });
+  const mainHost = config.mainOrigin && new URL(config.mainOrigin).host;
+  const readHttpSession: RequestHandler = readGoogleSession
+    ? (request, response, next) =>
+        (request.get('host') === mainHost ? readGoogleSession : readSession)(request, response, next)
+    : readSession;
   const middleware: RequestHandler[] = [
-    readSession,
+    readHttpSession,
     passport.initialize(),
     async (request: InitializedRequest, _response, next) => {
       try {
@@ -173,6 +187,7 @@ export function createAuthentication(options: {
     middleware,
     realtime: {
       origin: config.origin,
+      requireOriginHost: Boolean(config.mainOrigin),
       readSession,
       watchVault: createVaultWatch(database),
       async readUser(serialized: unknown) {

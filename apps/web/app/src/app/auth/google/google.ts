@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { CSP_NONCE, DestroyRef, LOCALE_ID, Service, afterRenderEffect, inject, signal } from '@angular/core';
 
-import { BrowserTelemetry, measureFlow } from '../../observability/browser-telemetry';
+import { mainVaultOrigin } from '../../shared/vault/custody-migration';
 import { AuthHttp } from '../shared/http';
 import { Session } from '../session/session';
 import type { Pending, SessionView, SessionResult } from '../session/models';
@@ -38,7 +38,6 @@ let library: Promise<GoogleApi> | null = null;
 export class Google {
   private readonly document = inject(DOCUMENT);
   private readonly nonce = inject(CSP_NONCE, { optional: true });
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly http = inject(AuthHttp);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(Session);
@@ -79,6 +78,10 @@ export class Google {
     const cancellation = this.session.cancellation();
 
     this.buttonLifetime = controller;
+
+    if (mainVaultOrigin(this.document)) {
+      throw new Error('google_unavailable');
+    }
 
     const pending = await this.http.request<Pending & { clientId: string; nonce: string }>('POST', '/google/start', {
       intent,
@@ -129,11 +132,7 @@ export class Google {
             idToken: result.credential,
           });
 
-        void (
-          intent === 'login'
-            ? measureFlow(this.telemetry, 'signin_google', finish, (value) => !('access' in value))
-            : finish()
-        )
+        void finish()
           .then((value) => {
             if (!(!lifetime.aborted && !cancellation.aborted)) {
               return;

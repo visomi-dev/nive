@@ -1,7 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
-import { BrowserTelemetry, measureFlow } from '../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Button, Heading, Text, Link } from '../../../ui';
 import { EmailEntry } from '../../shared/email-entry/email-entry';
@@ -34,7 +33,6 @@ import { Passkeys } from '../passkeys';
   templateUrl: './sign-up.html',
 })
 export class SignUp {
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly keys = inject(Passkeys);
   private readonly journey = inject(Journey);
 
@@ -47,7 +45,7 @@ export class SignUp {
   register(email: string): void {
     void this.action.run(
       async () => {
-        const result = await measureFlow(this.telemetry, 'signup', () => this.keys.register(email));
+        const result = await this.keys.register(email);
 
         if (result.flowId && result.expiresAt) {
           this.journey.recordSignup(result);

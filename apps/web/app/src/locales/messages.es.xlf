@@ -354,6 +354,10 @@
         <source>Sign out</source>
         <target>Cerrar sesión</target>
       </trans-unit>
+      <trans-unit id="authGoogleHandoff" datatype="html">
+        <source>Sign in with Google</source>
+        <target>Entra con Google</target>
+      </trans-unit>
       <trans-unit id="authGoogleRetry" datatype="html">
         <source>Try Google again</source>
         <target>Volver a intentar con Google</target>
@@ -4866,9 +4870,13 @@
         <source>Telemetry example</source>
         <target>Ejemplo de telemetría</target>
       </trans-unit>
+      <trans-unit id="shellSettings" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
+      </trans-unit>
       <trans-unit id="observabilityExampleDescription" datatype="html">
-        <source> Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled. </source>
-        <target>Ejecuta una operación sintética en el servidor. El navegador envía su propia medición solo si el diagnóstico automático está activado.</target>
+        <source> Run a synthetic operation to check server telemetry. </source>
+        <target>Ejecuta una operación de prueba para comprobar la telemetría del servidor.</target>
       </trans-unit>
       <trans-unit id="observabilityExampleRun" datatype="html">
         <source> Run example </source>
@@ -4905,14 +4913,6 @@
       <trans-unit id="observabilityRejected" datatype="html">
         <source>Rejected</source>
         <target>Rechazo</target>
-      </trans-unit>
-      <trans-unit id="shellSettings" datatype="html">
-        <source>Settings</source>
-        <target>Ajustes</target>
-      </trans-unit>
-      <trans-unit id="settingsPrivacyTitle" datatype="html">
-        <source>Privacy</source>
-        <target>Privacidad</target>
       </trans-unit>
       <trans-unit id="observabilityUsageEvent" datatype="html">
         <source>Feature event</source>

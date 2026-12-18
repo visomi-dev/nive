@@ -1,7 +1,6 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
 
-import { BrowserTelemetry, measureFlow } from '../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Button, Heading, Text, Field, Input, Disclosure } from '../../../ui';
 import { Session } from '../../session/session';
@@ -24,7 +23,6 @@ import { Recovery } from '../recovery';
   templateUrl: './enroll.html',
 })
 export class Enroll {
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly api = inject(Recovery);
   private readonly keys = inject(Passkeys);
   private readonly navigation = inject(AuthNavigation);
@@ -62,12 +60,7 @@ export class Enroll {
   passkey(): void {
     void this.action.run(
       async () => {
-        await measureFlow(
-          this.telemetry,
-          'recovery',
-          () => this.keys.register(),
-          () => true,
-        );
+        await this.keys.register();
 
         this.registered.set(true);
       },
@@ -78,12 +71,7 @@ export class Enroll {
   provePasskey(): void {
     void this.action.run(
       async () => {
-        await measureFlow(
-          this.telemetry,
-          'recovery',
-          () => this.keys.authenticate(),
-          (result) => result.access !== 'full',
-        );
+        await this.keys.authenticate();
 
         await this.navigation.complete();
       },
