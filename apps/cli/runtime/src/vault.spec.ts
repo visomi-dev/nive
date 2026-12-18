@@ -167,6 +167,17 @@ it('wraps keys and identity, restores a device only with its PIN and erases wrap
 
       expect(migrated.pinWrapping).toBe('keychain-v2');
 
+      const stop = await startVaultSocket(directory, origin, keychain);
+
+      try {
+        await expect(callVault(directory, { kind: 'vault-status' }, signal)).resolves.toEqual({
+          status: 'locked',
+          pinWrapping: 'keychain-v2',
+        });
+      } finally {
+        stop();
+      }
+
       await expect(RuntimeCustody.open(migrated, binding, pin(), signal, unavailable)).rejects.toThrow(
         'keychain_unavailable',
       );

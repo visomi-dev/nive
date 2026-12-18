@@ -8,6 +8,13 @@ export type RuntimeKeychain = {
 
 const service = 'nive-runtime-pin';
 
+function canReachSecretService() {
+  // A headless process without a session bus or a way to discover one can fall back immediately.
+  return [process.env['DBUS_SESSION_BUS_ADDRESS'], process.env['XDG_RUNTIME_DIR'], process.env['DISPLAY']].some(
+    Boolean,
+  );
+}
+
 function run(file: string, args: string[], signal: AbortSignal, input?: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     const child = execFile(file, args, { signal, timeout: 10_000, maxBuffer: 4096 }, (error, stdout) => {
@@ -30,7 +37,7 @@ async function read(deviceId: string, signal: AbortSignal) {
     );
 
     output = found;
-  } else if (process.platform === 'linux') {
+  } else if (process.platform === 'linux' && canReachSecretService()) {
     const found = await run('secret-tool', ['lookup', 'service', service, 'device', deviceId], signal);
 
     output = found;
@@ -44,6 +51,10 @@ async function read(deviceId: string, signal: AbortSignal) {
 export const systemKeychain: RuntimeKeychain = {
   read,
   async create(deviceId, signal) {
+    if (process.platform === 'linux' && !canReachSecretService()) {
+      return undefined;
+    }
+
     // An interrupted migration may already have stored a secret for this device.
     const existing = await read(deviceId, signal);
 
