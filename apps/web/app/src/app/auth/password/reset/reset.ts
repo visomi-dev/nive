@@ -90,7 +90,7 @@ export class PasswordReset {
 
               if (!result.notificationSent) {
                 this.action.setNotice(
-                  $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`,
+                  $localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`,
                 );
               }
             } finally {

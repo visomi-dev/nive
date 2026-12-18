@@ -1,4 +1,5 @@
 import { DOCUMENT } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Service, computed, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 import { filter, firstValueFrom } from 'rxjs';
+import { ZodError } from 'zod';
 
 import { PendingUploadError } from '../../db/vault-resource';
 import { VaultWorkspace } from '../../db/vault-workspace';
@@ -20,17 +22,31 @@ import { vaultErrorCode } from '../../shared/vault/vault-messages';
 import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 
+export function personalConnectionError(error: unknown): string {
+  if (error instanceof HttpErrorResponse && error.status === 0) {
+    return $localize`:@@personalActionOffline:Couldn't connect. Try again when the connection is back.`;
+  }
+
+  return '';
+}
+
 export function ledgerChangeError(error: unknown): string {
   if (error instanceof LedgerUpgradeRequired) {
     return ledgerUpgradeMessage();
   }
 
-  if (vaultErrorCode(error) === 'revision-conflict') {
-    return $localize`:@@personalRetryChange:The ledger changed on another device. Review the ledger and try again. Your form entries are still here.`;
+  const code = vaultErrorCode(error);
+
+  if (code === 'revision-conflict') {
+    return $localize`:@@personalRetryChange:Your data changed on another device. Review the changes and try again with the same form.`;
+  }
+
+  if (code === 'locked' || code === 'stale-operation') {
+    return $localize`:@@personalActionVaultLocked:Open your vault to save this.`;
   }
 
   if (error instanceof PendingUploadError) {
-    return $localize`:@@personalPendingUpload:A previous change is still syncing. Reconnect to finish it, then try again. Your form entries are still here.`;
+    return $localize`:@@personalPendingUpload:An earlier change is still syncing. Reconnect and try again once it finishes, using the details already in the form.`;
   }
 
   switch (error instanceof Error && error.message) {
@@ -49,15 +65,24 @@ export function ledgerChangeError(error: unknown): string {
     case 'shopping_item_limit':
       return $localize`:@@shoppingItemLimit:A shopping list can hold up to ${maxShoppingItems}:limit: items, including purchased items.`;
     default:
-      return $localize`:@@personalSaveError:Couldn’t save the change. Check the ledger and try again.`;
+      return personalSaveFailure(error);
   }
 }
 
+function personalSaveFailure(error: unknown): string {
+  if (error instanceof ZodError) {
+    return $localize`:@@personalActionInvalid:Check the details you entered and try again.`;
+  }
+
+  return personalConnectionError(error) || $localize`:@@personalActionError:We couldn't save this. Try again.`;
+}
+
 export function ledgerUpgradeMessage(): string {
-  return $localize`:@@personalLedgerUpgradeRequired:This Personal ledger version requires an update. Update the Nive web app and runtime together.`;
+  return $localize`:@@personalLedgerUpgradeRequired:Update Nive on the web and on your device to open your accounts.`;
 }
 
 type WriteReference = Awaited<ReturnType<typeof applyFinanceOperation>>['reference'];
+export type CommitLedgerChange = () => Promise<WriteReference>;
 
 @Service({ autoProvided: false })
 export class LedgerChanges {
@@ -77,7 +102,7 @@ export class LedgerChanges {
 
   async save(
     operation: FinanceOperation,
-    confirm?: (before: Ledger, after: Ledger) => Promise<boolean>,
+    confirm?: (before: Ledger, after: Ledger, commit: CommitLedgerChange) => Promise<WriteReference | null>,
   ): Promise<WriteReference | null> {
     if (this.busy()) {
       return null;
@@ -93,14 +118,23 @@ export class LedgerChanges {
       today,
     );
 
-    if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
-      const approved = await confirm?.(ledger, updated.ledger);
+    const commit = () => this.commit(ledger, operation, updated, current);
 
-      if (!approved) {
-        return null;
-      }
+    if (classifyFinanceChange(ledger, [operation], today) === 'sensitive') {
+      const result = await confirm?.(ledger, updated.ledger, commit);
+
+      return result ?? null;
     }
 
+    return commit();
+  }
+
+  private async commit(
+    ledger: Ledger,
+    operation: FinanceOperation,
+    updated: Awaited<ReturnType<typeof applyFinanceOperation>>,
+    current: () => boolean,
+  ): Promise<WriteReference> {
     if (this.busy()) {
       throw new Error('ledger_busy');
     }

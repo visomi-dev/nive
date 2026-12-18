@@ -148,7 +148,7 @@ it.each([
 
   await pairing.request(true);
 
-  expect(pairing.message()).toContain('This device doesn’t have a usable key');
+  expect(pairing.message()).toContain('Use your recovery key or link this device to open your vault.');
   expect(roster).not.toHaveBeenCalled();
   expect(api.vault).not.toHaveBeenCalled();
 });

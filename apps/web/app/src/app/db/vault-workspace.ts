@@ -133,6 +133,7 @@ export class VaultWorkspace {
 
   readonly pinDraft = signal('');
   readonly pinConfirmation = signal('');
+  readonly preparingVault = signal(false);
 
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
@@ -417,7 +418,17 @@ export class VaultWorkspace {
         unsupportedPrf: () => this.capabilities.unavailable(),
       });
 
-    await (this.household && !initialize ? this.trackSync(open, abortSignal) : open());
+    if (initialize) {
+      this.preparingVault.set(true);
+    }
+
+    try {
+      await (this.household && !initialize ? this.trackSync(open, abortSignal) : open());
+    } finally {
+      if (initialize) {
+        this.preparingVault.set(false);
+      }
+    }
 
     if (deferServer) {
       this.checkBackup();

@@ -63,7 +63,7 @@ test(
 
     await expect(pin).not.toHaveAttribute('aria-invalid');
 
-    await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+    await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 
     const history = page.getByRole('heading', { name: 'Movement history', exact: true });
 

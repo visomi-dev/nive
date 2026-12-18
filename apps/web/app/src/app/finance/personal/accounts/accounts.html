@@ -70,15 +70,18 @@
 
               <button
                 appUI
+                #archiveAccount="appButton"
+                [uiBusyPaused]="!!ledgerReview.pending()"
+                uiBusyDelay="300"
                 type="button"
                 variant="secondary"
                 size="sm"
                 [attr.aria-label]="archiveLabel(account.name)"
-                [disabled]="!canWrite() || editing()"
-                (click)="archive(account)"
+                [disabled]="!archiveAccount.pending() && (!canWrite() || editing())"
+                (click)="archiveAccount.track(archive(account))"
                 i18n="@@personalArchive"
               >
-                Archive
+                Archive account
               </button>
             }
           </div>
@@ -108,7 +111,7 @@
 
         @if (renaming(); as edit) {
           @if (edit.id === account.id) {
-            <form #renameForm (submit)="rename($event, renameForm, account.id)" class="grid gap-3">
+            <form #renameForm (submit)="saveName.track(rename($event, renameForm, account.id))" class="grid gap-3">
               <app-field
                 control-id="personal-rename-name"
                 label="Account name"
@@ -133,7 +136,16 @@
               </app-field>
 
               <div class="flex flex-wrap gap-2">
-                <button appUI type="submit" [disabled]="!canWrite()" i18n="@@personalSaveName">Save name</button>
+                <button
+                  appUI
+                  #saveName="appButton"
+                  uiBusyDelay="300"
+                  type="submit"
+                  [disabled]="!saveName.pending() && !canWrite()"
+                  i18n="@@personalSaveName"
+                >
+                  Save name
+                </button>
 
                 <button
                   appUI
@@ -152,7 +164,7 @@
 
         @if (editingProfile(); as edit) {
           @if (edit.id === account.id) {
-            <form novalidate (submit)="updateProfile($event, edit)">
+            <form novalidate class="grid gap-3" (submit)="saveProfile.track(updateProfile($event, edit))">
               <fieldset [disabled]="saving()" class="grid min-w-0 gap-3">
                 <app-account-profile-fields
                   #editProfile
@@ -160,24 +172,31 @@
                   [currency]="account.currency"
                   [profile]="edit.profile"
                 />
-
-                <div class="flex flex-wrap gap-2">
-                  <button appUI type="submit" [disabled]="!canWrite()">
-                    <ng-container i18n="@@personalProfileSave">Save account type</ng-container>
-                  </button>
-
-                  <button
-                    appUI
-                    type="button"
-                    variant="secondary"
-                    [disabled]="saving()"
-                    (click)="cancelProfileEdit(account.id)"
-                    i18n="@@personalCancel"
-                  >
-                    Cancel
-                  </button>
-                </div>
               </fieldset>
+
+              <div class="flex flex-wrap gap-2">
+                <button
+                  appUI
+                  #saveProfile="appButton"
+                  [uiBusyPaused]="!!ledgerReview.pending()"
+                  uiBusyDelay="300"
+                  type="submit"
+                  [disabled]="!saveProfile.pending() && !canWrite()"
+                >
+                  <ng-container i18n="@@personalProfileSave">Save account type</ng-container>
+                </button>
+
+                <button
+                  appUI
+                  type="button"
+                  variant="secondary"
+                  [disabled]="saving()"
+                  (click)="cancelProfileEdit(account.id)"
+                  i18n="@@personalCancel"
+                >
+                  Cancel
+                </button>
+              </div>
             </form>
           }
         }
@@ -187,7 +206,7 @@
     }
   </ul>
 
-  <form novalidate aria-labelledby="personal-account-form" (submit)="createAccount($event)">
+  <form novalidate aria-labelledby="personal-account-form" (submit)="saveAccount.track(createAccount($event))">
     <h3
       appUI
       uiSize="sm"
@@ -263,7 +282,15 @@
         [currency]="fields.currency().value()"
       />
 
-      <button appUI type="submit" class="justify-self-start" [disabled]="!canWrite()">
+      <button
+        appUI
+        #saveAccount="appButton"
+        [uiBusyPaused]="!!ledgerReview.pending()"
+        uiBusyDelay="300"
+        type="submit"
+        class="justify-self-start"
+        [disabled]="!saveAccount.pending() && !canWrite()"
+      >
         {{ addAccountLabel }}
       </button>
     </fieldset>
@@ -285,4 +312,4 @@
   </p>
 </section>
 
-<app-ledger-confirmation />
+<app-ledger-confirmation #ledgerReview />

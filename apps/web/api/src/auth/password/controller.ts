@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { EmailIdentity } from '../email/service';
 import { Passwords } from '../password/service';
 import { SessionResponses } from '../sessions/response';
-import { requirePrincipal, sessionView } from '../shared/http';
+import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
 import { SecurityNotifications } from '../shared/notifications';
 
 import type {
@@ -29,13 +29,18 @@ export class PasswordController {
 
     await this.responses.establish(request, user);
 
-    const verification = await this.email.emailStart(request.sessionID, user);
+    const verification = await this.email.emailStart(request.sessionID, user, resolveMailLocale(request));
 
     response.status(201).json({ ...sessionView(request), ...verification });
   }
 
   async signIn(request: Request, response: Response, input: SignInInput) {
-    const pending = await this.password.signIn(request.sessionID, input.body.email, input.body.password);
+    const pending = await this.password.signIn(
+      request.sessionID,
+      input.body.email,
+      input.body.password,
+      resolveMailLocale(request),
+    );
 
     response.status(202).json(pending);
   }
@@ -47,7 +52,12 @@ export class PasswordController {
   }
 
   async startReauthentication(request: Request, response: Response, input: StartReauthenticationInput) {
-    const pending = await this.password.reauthStart(request.sessionID, requirePrincipal(request), input.body.password);
+    const pending = await this.password.reauthStart(
+      request.sessionID,
+      requirePrincipal(request),
+      input.body.password,
+      resolveMailLocale(request),
+    );
 
     response.status(202).json(pending);
   }
@@ -66,7 +76,11 @@ export class PasswordController {
   async addPassword(request: Request, response: Response, input: AddPasswordInput) {
     const user = requirePrincipal(request);
     const updated = await this.password.passwordChange(request.sessionID, user, input.body.password, true);
-    const notificationSent = await this.notifications.notify(user.email, 'password_changed');
+    const notificationSent = await this.notifications.notify(
+      user.email,
+      'password_changed',
+      resolveMailLocale(request),
+    );
 
     await this.responses.send(request, response, updated, { notificationSent });
   }
@@ -74,7 +88,11 @@ export class PasswordController {
   async changePassword(request: Request, response: Response, input: ChangePasswordInput) {
     const user = requirePrincipal(request);
     const updated = await this.password.passwordChange(request.sessionID, user, input.body.password, false);
-    const notificationSent = await this.notifications.notify(user.email, 'password_changed');
+    const notificationSent = await this.notifications.notify(
+      user.email,
+      'password_changed',
+      resolveMailLocale(request),
+    );
 
     await this.responses.send(request, response, updated, { notificationSent });
   }
@@ -82,7 +100,11 @@ export class PasswordController {
   async removePassword(request: Request, response: Response, _input: RemovePasswordInput) {
     const user = requirePrincipal(request);
     const updated = await this.password.passwordChange(request.sessionID, user, null, false);
-    const notificationSent = await this.notifications.notify(user.email, 'password_changed');
+    const notificationSent = await this.notifications.notify(
+      user.email,
+      'password_changed',
+      resolveMailLocale(request),
+    );
 
     await this.responses.send(request, response, updated, { notificationSent });
   }

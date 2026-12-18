@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { form, FormField, required, disabled, submit } from '@angular/forms/signals';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, LinkButton, Heading, Text, Link, Field, Input, Card } from '../../../ui';
+import { LoadingSkeleton, Button, LinkButton, Heading, Text, Link, Field, Input, Card } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
@@ -20,6 +20,7 @@ import { Passwords } from '../passwords';
 @Component({
   selector: 'app-manage-password',
   imports: [
+    LoadingSkeleton,
     NavigationHeading,
     Button,
     LinkButton,
@@ -132,7 +133,7 @@ export class ManagePassword {
         this.exists.set(false);
         this.action.setNotice(
           result?.notificationSent === false
-            ? $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`
+            ? $localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`
             : $localize`:@@authPasswordRemoved:Password removed.`,
         );
       },
@@ -177,7 +178,7 @@ export class ManagePassword {
       this.phase.set('saved');
       this.action.setNotice(
         result.notificationSent === false
-          ? $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`
+          ? $localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`
           : '',
       );
     } catch (error) {
@@ -199,12 +200,15 @@ export class ManagePassword {
 
   private readonly initialize = afterNextRender(
     () =>
-      void this.action.run(async () => {
-        const methods = await this.methods.list();
+      void this.action.run(
+        async () => {
+          const methods = await this.methods.list();
 
-        this.exists.set(methods.password);
-        this.loaded.set(true);
-      }),
+          this.exists.set(methods.password);
+          this.loaded.set(true);
+        },
+        { name: 'load' },
+      ),
   );
 
   private readonly protectDraft = effect((onCleanup) => {

@@ -25,7 +25,7 @@ export async function signupWithUnavailableBackup(page: Page): Promise<void> {
 
   await next.click();
 
-  const secure = page.getByRole('region', { name: 'How do you want to protect your information?', exact: true });
+  const secure = page.getByRole('region', { name: 'How do you want to open your vault?', exact: true });
 
   await expect(secure.getByRole('alert')).toHaveText('The Vault backup service is unavailable right now.');
 

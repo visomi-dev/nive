@@ -103,7 +103,7 @@ export class AccountDebtPlan {
     } catch (error) {
       timing?.(activityFailure(error));
       this.feedback.set(
-        $localize`:@@personalDebtPlanInvalid:Enter a positive monthly amount and a future start month. Check that there is an outstanding debt in this currency.`,
+        $localize`:@@personalDebtPlanInvalid:Enter a monthly amount above zero and choose a future start month. Check that you owe money in this currency.`,
       );
     } finally {
       this.reviewing.set(false);
@@ -123,14 +123,19 @@ export class AccountDebtPlan {
     const { snapshot } = result.proposal;
 
     try {
-      const saved = await this.changes.save({ kind: 'approve_debt_plan', proposal: result.proposal }, () =>
-        this.confirmation().request({
-          title: $localize`:@@personalDebtPlanApproveTitle:Approve this payment plan?`,
-          lines: [
-            $localize`:@@personalDebtPlanApproveScope:Applies to all included debts in ${snapshot.currency}:currency: starting ${snapshot.startMonth}:month:.`,
-          ],
-          action: $localize`:@@personalDebtPlanApprove:Approve plan`,
-        }),
+      const saved = await this.changes.save(
+        { kind: 'approve_debt_plan', proposal: result.proposal },
+        (_before, _after, commit) =>
+          this.confirmation().request(
+            {
+              title: $localize`:@@personalDebtPlanApproveTitle:Approve this payment plan?`,
+              lines: [
+                $localize`:@@personalDebtPlanApproveScope:Applies to all included debts in ${snapshot.currency}:currency: starting ${snapshot.startMonth}:month:.`,
+              ],
+              action: $localize`:@@personalDebtPlanApprove:Approve plan`,
+            },
+            commit,
+          ),
       );
 
       timing?.(saved ? 'success' : 'cancelled', true);

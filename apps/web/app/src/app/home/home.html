@@ -80,19 +80,19 @@
     <a appUI="button" variant="secondary" routerLink="/welcome" class="setup-link">
       <app-welcome-art kind="account" prefix="home-resume" />
 
-      <span i18n="@@guidedResume">Continue your setup</span>
+      <span i18n="@@guidedResume">Resume setup</span>
     </a>
 
     @if (eligibleForSetup()) {
       <a appUI="button" variant="secondary" routerLink="/welcome/agent" class="setup-link">
         <app-welcome-art kind="agent" />
 
-        <span i18n="@@onboardingConnectAgent">Connect my agent</span>
+        <span i18n="@@onboardingConnectAgent">Link your agent</span>
       </a>
     }
   </div>
 } @else if (state() === 'locked') {
-  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
+  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Open your vault</a>
 } @else if (state() === 'pending-setup') {
   <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
 } @else if (vaultIssue(); as message) {

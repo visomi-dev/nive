@@ -25,7 +25,7 @@ export class CodeEntry implements OnChanges {
   protected readonly automatic = computed(() => this.autoSubmit() && !this.backup());
 
   readonly busy = input(false);
-  readonly loading = input<boolean>();
+  readonly loading = input(false);
   readonly confirmed = output<string>();
 
   readonly model = signal({ code: '' });

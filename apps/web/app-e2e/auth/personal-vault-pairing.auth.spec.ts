@@ -20,7 +20,7 @@ async function importMovement(page: Page) {
 
   await importer.locator('input[type=file]').setInputFiles(file);
 
-  await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+  await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 
   const review = importer.locator('app-import-review');
 
@@ -50,7 +50,7 @@ async function importMovement(page: Page) {
 
   await review.getByRole('button', { name: 'Review exact values' }).click();
 
-  await review.getByRole('button', { name: 'Approve and save batch' }).click();
+  await review.getByRole('button', { name: 'Approve and save import' }).click();
 }
 
 async function expectImportedLedger(page: Page) {
@@ -141,7 +141,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
@@ -192,8 +192,8 @@ test(
         await page.context().setOffline(false);
       }
 
-      const conflict = page.getByRole('alert').filter({ hasText: 'Your pending ledger change conflicts' });
-      const discard = page.getByRole('button', { name: 'Discard pending change and load ledger', exact: true });
+      const conflict = page.getByRole('alert').filter({ hasText: 'Your change conflicts with a newer version.' });
+      const discard = page.getByRole('button', { name: 'Discard change and load synced version', exact: true });
       const local = page.getByText(`${localName} · MXN 75.50`, { exact: true });
       const remote = page.getByText(`${remoteName} · MXN 75.50`, { exact: true });
 

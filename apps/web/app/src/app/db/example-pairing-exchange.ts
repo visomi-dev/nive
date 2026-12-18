@@ -23,7 +23,7 @@ type RecipientEnd = 'unconfirmed' | 'expired' | 'cancelled';
 
 export class PairingCodeReadUnavailable extends Error {
   constructor() {
-    super($localize`:@@vaultPairingReadRetry:Couldn’t load the pairing exchange. Enter the code again to retry.`);
+    super($localize`:@@vaultPairingReadRetry:We couldn’t load the request. Enter the code again.`);
   }
 }
 

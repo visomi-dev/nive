@@ -15,7 +15,9 @@ describe('Google configuration and proof races', () => {
 
     await expect(google.start(session.sid, 'login')).rejects.toMatchObject({ code: 'google_disabled' });
 
-    await expect(google.complete(session.sid, flow.id, 'synthetic')).rejects.toMatchObject({ code: 'google_disabled' });
+    await expect(google.complete(session.sid, flow.id, 'synthetic', 'en')).rejects.toMatchObject({
+      code: 'google_disabled',
+    });
   });
   it('rejects non-Google flows and unbound nonces before cryptographic work', async () => {
     for (const pending of [flow, { ...flow, purpose: 'google_login', data: {} }]) {
@@ -25,7 +27,7 @@ describe('Google configuration and proof races', () => {
       await expect(
         authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
           { provide: Flows, useValue: proofs },
-        ]).complete(session.sid, flow.id, 'synthetic'),
+        ]).complete(session.sid, flow.id, 'synthetic', 'en'),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     }
   });
@@ -50,7 +52,7 @@ describe('Google configuration and proof races', () => {
       await expect(
         authService(Google, storage().db, { ...config, googleClientId: 'synthetic' }, [
           { provide: Flows, useValue: proofs },
-        ]).complete(session.sid, flow.id, 'synthetic'),
+        ]).complete(session.sid, flow.id, 'synthetic', 'en'),
       ).rejects.toMatchObject({ code: 'verification_failed' });
     } finally {
       verify.mockRestore();
@@ -115,7 +117,7 @@ it('does not let a provider result skip an SMTP proof attached concurrently', as
     await expect(
       authService(Google, f.db, { ...config, googleClientId: 'synthetic' }, [
         { provide: Flows, useValue: proofs },
-      ]).complete(session.sid, flow.id, 'synthetic'),
+      ]).complete(session.sid, flow.id, 'synthetic', 'en'),
     ).rejects.toMatchObject({ code: 'verification_failed' });
   } finally {
     verify.mockRestore();

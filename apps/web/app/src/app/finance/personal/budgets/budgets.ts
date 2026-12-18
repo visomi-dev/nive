@@ -239,12 +239,15 @@ export class Budgets {
     this.clearMessages();
 
     try {
-      const saved = await this.changes.save({ kind: 'apply_carryover', proposal }, () =>
-        this.confirmation().request({
-          title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
-          lines: [this.explanation(proposal)],
-          action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
-        }),
+      const saved = await this.changes.save({ kind: 'apply_carryover', proposal }, (_before, _after, commit) =>
+        this.confirmation().request(
+          {
+            title: $localize`:@@budgetCarryoverConfirmTitle:Approve carryover?`,
+            lines: [this.explanation(proposal)],
+            action: $localize`:@@budgetCarryoverConfirmAction:Apply carryover`,
+          },
+          commit,
+        ),
       );
 
       if (saved) {
@@ -325,7 +328,7 @@ export class Budgets {
     try {
       limitMinor = positiveMinor.parse(parseMoney(draft.amount.trim(), account.currency));
     } catch {
-      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a positive planned amount for this currency.`);
+      this.amountError.set($localize`:@@budgetAmountInvalid:Enter a budget amount above zero in this currency.`);
 
       return;
     }

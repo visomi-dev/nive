@@ -22,7 +22,7 @@ import {
 import { activityFailure, BrowserTelemetry } from '../../../../observability/browser-telemetry';
 import { NavigationHeading } from '../../../../shared/navigation-heading';
 import { Button, Field, Heading, Input, Text } from '../../../../ui';
-import { LedgerChanges, ledgerChangeError } from '../../ledger-changes';
+import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../../ledger-changes';
 import { LedgerConfirmation } from '../../ledger-confirmation';
 import { LedgerStore } from '../../ledger-store';
 import { LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney, localDate } from '../../ledger-view';
@@ -99,6 +99,7 @@ export class AccountSavings {
 
   protected async saveValuation(event: Event): Promise<void> {
     event.preventDefault();
+    this.saveError.set('');
 
     const { date, value } = this.valuationDraft();
     const parsed = accountValuation.safeParse({
@@ -147,6 +148,7 @@ export class AccountSavings {
 
   protected async saveGoal(event: Event): Promise<void> {
     event.preventDefault();
+    this.saveError.set('');
 
     const timing = this.telemetry?.productPhase('goals', 'create');
 
@@ -185,7 +187,7 @@ export class AccountSavings {
     if (targetDate < startDate) {
       timing?.('error');
       this.goalErrors.set({
-        targetDate: $localize`:@@personalGoalDateOrder:Choose a target date on or after the start date.`,
+        targetDate: $localize`:@@personalGoalDateOrder:Choose a goal date on or after the start date.`,
       });
 
       return;
@@ -220,7 +222,7 @@ export class AccountSavings {
     this.saved.set(null);
 
     try {
-      const result = await this.changes.save(operation, () => this.review(operation));
+      const result = await this.changes.save(operation, (_before, _after, commit) => this.review(operation, commit));
 
       timing?.(result ? 'success' : 'cancelled', true);
       this.saved.set(result ? operation.kind : null);
@@ -234,7 +236,10 @@ export class AccountSavings {
     }
   }
 
-  private review(operation: Extract<FinanceOperation, { kind: 'record_valuation' | 'add_goal' }>) {
+  private review(
+    operation: Extract<FinanceOperation, { kind: 'record_valuation' | 'add_goal' }>,
+    commit: CommitLedgerChange,
+  ) {
     const confirmation = this.confirmation()!;
     const account = this.account();
     const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale);
@@ -249,22 +254,28 @@ export class AccountSavings {
           : $localize`:@@personalValuationReplace:Replaces the previous value of ${money(expectedPreviousMinor)}:value: for this date.`,
       ];
 
-      return confirmation.request({
-        title: $localize`:@@personalValuationReviewTitle:Save this account value?`,
-        lines,
-        action: $localize`:@@personalValuationSave:Save account value`,
-      });
+      return confirmation.request(
+        {
+          title: $localize`:@@personalValuationReviewTitle:Save this account value?`,
+          lines,
+          action: $localize`:@@personalValuationSave:Save account value`,
+        },
+        commit,
+      );
     }
 
     const goal = operation.goal;
 
-    return confirmation.request({
-      title: $localize`:@@personalGoalReviewTitle:Create this goal?`,
-      lines: [
-        $localize`:@@personalGoalReview:${goal.name}:goal: · ${account.name}:account: · ${money(goal.targetMinor)}:target:`,
-        $localize`:@@personalGoalReviewDates:Starts ${date(goal.startDate)}:start: · Due ${date(goal.targetDate)}:target:`,
-      ],
-      action: $localize`:@@personalGoalCreate:Create goal`,
-    });
+    return confirmation.request(
+      {
+        title: $localize`:@@personalGoalReviewTitle:Create this goal?`,
+        lines: [
+          $localize`:@@personalGoalReview:${goal.name}:goal: · ${account.name}:account: · ${money(goal.targetMinor)}:target:`,
+          $localize`:@@personalGoalReviewDates:Starts ${date(goal.startDate)}:start: · Due ${date(goal.targetDate)}:target:`,
+        ],
+        action: $localize`:@@personalGoalCreate:Create goal`,
+      },
+      commit,
+    );
   }
 }

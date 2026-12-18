@@ -2,7 +2,7 @@ import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular
 import { RouterLink } from '@angular/router';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link, Card, Code } from '../../../ui';
+import { LoadingSkeleton, Button, Heading, Text, Link, Card, Code } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
@@ -16,6 +16,7 @@ import { Totp, type TotpSetup } from '../totp';
 @Component({
   selector: 'app-manage-totp',
   imports: [
+    LoadingSkeleton,
     NavigationHeading,
     Button,
     Heading,
@@ -78,9 +79,7 @@ export class ManageTotp {
         this.enabled.set(true);
 
         if (result.notificationSent === false) {
-          this.action.setNotice(
-            $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`,
-          );
+          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
         }
       },
       { name: 'confirmCode' },
@@ -97,9 +96,7 @@ export class ManageTotp {
         this.codes.set([]);
 
         if (result.notificationSent === false) {
-          this.action.setNotice(
-            $localize`:@@authNotificationFailed:The change was saved, but the notification could not be sent.`,
-          );
+          this.action.setNotice($localize`:@@authNotificationFailed:Saved, but we couldn't send the notice email.`);
         }
       },
       { name: 'remove' },
@@ -121,12 +118,15 @@ export class ManageTotp {
 
   private readonly initialize = afterNextRender(
     () =>
-      void this.action.run(async () => {
-        const methods = await this.methods.list();
+      void this.action.run(
+        async () => {
+          const methods = await this.methods.list();
 
-        this.enabled.set(methods.totp);
+          this.enabled.set(methods.totp);
 
-        await this.session.loadProviders();
-      }),
+          await this.session.loadProviders();
+        },
+        { name: 'load' },
+      ),
   );
 }

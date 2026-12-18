@@ -200,7 +200,7 @@ describe('restricted enrollment guards', () => {
       code: 'verification_failed',
     });
 
-    await expect(recovery.password(session.sid, current, 'Synthetic password 42!')).rejects.toMatchObject({
+    await expect(recovery.password(session.sid, current, 'Synthetic password 42!', 'en')).rejects.toMatchObject({
       code: 'verification_failed',
     });
   });

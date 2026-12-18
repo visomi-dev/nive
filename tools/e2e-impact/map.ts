@@ -174,6 +174,7 @@ export const sourceTags = {
   'apps/web/app/src/app/shared/vault/{vault-auto-lock*,vault-bindings}.ts': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/shared/vault/{vault-sync-*.ts,vault-sync-indicator/**}': ['@sync'],
   'apps/web/app/src/app/shared/vault/{local-unlock*,vault-messages*,vault-panel/**,vault-session*}': vaultTags,
+  'apps/web/app/src/app/shared/vault/vault-pin-help-link/**': vaultTags,
   'apps/web/app/src/app/shared/realtime/**': vaultTags,
   'apps/web/app/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/observability/**': ['@consent', '@telemetry'],

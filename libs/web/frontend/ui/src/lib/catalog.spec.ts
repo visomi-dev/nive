@@ -115,7 +115,7 @@ describe('portable UI recipes', () => {
     expect(ui.loader.classes().split(' ')).toContain('ui-loader');
     expect(ui.loader.classes().split(' ')).not.toContain('animate-spin');
     expect(ui.skeleton.classes()).toContain('pointer-events-none');
-    expect(ui.skeleton.classes()).not.toContain('animate-');
+    expect(ui.skeleton.classes().match(/\S*animate-\S*/g)).toEqual(['motion-safe:animate-pulse']);
     expect(ui.disclosure.classes()).toContain('summary:focus-visible');
     expect(ui.disclosure.classes().split(' ')).toContain('border');
 

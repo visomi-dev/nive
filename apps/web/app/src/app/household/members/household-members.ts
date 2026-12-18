@@ -27,7 +27,7 @@ import { ExamplePairingPasskey } from '../../db/example-pairing-passkey';
 import { VaultProfile } from '../../db/vault-profile';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
-import { Button, Card, Field, Heading, Input, LinkButton, PinInput } from '../../ui';
+import { LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, PinInput } from '../../ui';
 import { HouseholdDirectoryState } from '../household-directory';
 import { HouseholdApi } from '../household-api';
 
@@ -41,7 +41,7 @@ const roleLabel: Record<HouseholdRole, () => string> = {
 
 @Component({
   selector: 'app-household-members',
-  imports: [Button, Card, Field, Heading, Input, LinkButton, PinInput, RouterLink],
+  imports: [LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, PinInput, RouterLink],
   templateUrl: './household-members.html',
 })
 export class HouseholdMembers {
@@ -150,7 +150,7 @@ export class HouseholdMembers {
       this.status.set($localize`:@@householdInviteCopied:Invitation link copied.`);
       this.clearLink();
     } catch {
-      this.error.set($localize`:@@householdInviteCopyError:Select and copy the invitation link manually.`);
+      this.error.set($localize`:@@householdInviteCopyError:We couldn’t copy the link. Select it and copy it.`);
     }
   }
 
@@ -247,7 +247,7 @@ export class HouseholdMembers {
         }
 
         this.status.set(
-          $localize`:@@householdMemberApproved:Membership approved. The invited device can finish joining.`,
+          $localize`:@@householdMemberApproved:You approved the device. Ask the invitee to finish linking it.`,
         );
 
         this.closeReview();
@@ -312,8 +312,8 @@ export class HouseholdMembers {
     });
   }
 
-  protected rotate(): void {
-    void this.workspace.changeMembership({ ids: [], checkpoint: '' }, this.rotated());
+  protected rotate(): Promise<boolean> {
+    return this.workspace.changeMembership({ ids: [], checkpoint: '' }, this.rotated());
   }
 
   private rotated() {

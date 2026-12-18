@@ -42,15 +42,19 @@
   } @else if (workspace.vaultReady()) {
     @if (workspace.privateResource.conflict()) {
       <section appUI="card" aria-labelledby="household-conflict">
-        <h2 appUI uiSize="sm" id="household-conflict" i18n="@@householdConflict">The household ledger changed</h2>
+        <h2 appUI uiSize="sm" id="household-conflict" i18n="@@householdConflict">
+          Your household transactions changed
+        </h2>
 
         <p appUI i18n="@@householdConflictHelp">Load the synced version before editing again.</p>
 
         <button
           appUI
+          #discard="appButton"
+          uiBusyDelay="300"
           type="button"
-          [disabled]="workspace.busy()"
-          (click)="workspace.discardConflict()"
+          [disabled]="!discard.pending() && workspace.busy()"
+          (click)="discard.track(workspace.discardConflict())"
           i18n="@@householdUseSynced"
         >
           Use synced version
@@ -70,10 +74,10 @@
       <app-household-ledger-view [ledger]="ledger" />
     } @else if (store.needsProfile() && store.canRenameOwner()) {
       <section appUI="card" class="max-w-xl" aria-labelledby="household-profile">
-        <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up the household ledger</h2>
+        <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up your household</h2>
 
-        <form #profileForm class="grid gap-4" (submit)="saveProfile($event, profileForm)">
-          <app-field control-id="household-name" label="Your display name" i18n-label="@@householdName">
+        <form #profileForm class="grid gap-4" (submit)="saveProfileButton.track(saveProfile($event, profileForm))">
+          <app-field control-id="household-name" label="Display name" i18n-label="@@householdName">
             <input #profileName appUI id="household-name" name="name" maxlength="80" required />
           </app-field>
 
@@ -81,7 +85,7 @@
             control-id="household-currency"
             label="Household currency"
             i18n-label="@@householdCurrency"
-            description="All household entries will use this currency."
+            description="Your household expenses and contributions use this currency."
             i18n-description="@@householdCurrencyHelp"
             #currencyField="appField"
           >
@@ -102,25 +106,27 @@
 
           @if (profileError()) {
             <p role="alert" i18n="@@householdProfileError">
-              Couldn’t save the ledger. Check the name and currency and try again.
+              We couldn’t save your household details. Check the name and currency.
             </p>
           }
 
           <button
             appUI
+            #saveProfileButton="appButton"
+            uiBusyDelay="300"
             class="w-full sm:w-fit"
             type="submit"
-            [disabled]="!store.canWrite()"
+            [disabled]="!saveProfileButton.pending() && !store.canWrite()"
             i18n="@@householdStartLedger"
           >
-            Start household ledger
+            Save household details
           </button>
         </form>
       </section>
     } @else if (store.unreadable()) {
-      <p role="alert" i18n="@@householdUnreadable">The household ledger couldn’t be read.</p>
+      <p role="alert" i18n="@@householdUnreadable">We couldn’t read the household transactions.</p>
     } @else {
-      <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+      <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
     }
 
     <app-household-members
@@ -128,34 +134,35 @@
       [ownerLabel]="store.ledger()?.members?.[0]?.name ?? defaultOwner"
     />
   } @else if (workspace.awaitingHouseholdVerification()) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+    <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
   } @else if (workspace.enrolled() && workspace.hasBinding()) {
     <app-vault-unlock [embedded]="true" />
   } @else if (workspace.enrolled()) {
     <section appUI="card" class="max-w-xl">
       <p appUI i18n="@@vaultDeviceRestoreOptions">
-        To open the vault in this browser, link it from a device that can open your vault or use your saved recovery key
-        in Vault devices.
+        Link this browser from a device that can open your vault. You can also use your recovery key under “Vault
+        devices.”
       </p>
 
       <a appUI="button" routerLink="/security" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">
         Link a device
       </a>
     </section>
-  } @else if (workspace.loading()) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
-  } @else if (canCreateHousehold()) {
+  } @else if (workspace.loading() && !discovery()) {
+    <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
+  } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
     <section appUI="card" class="max-w-xl">
       <p appUI i18n="@@householdSeparate">
-        Record shared expenses and contributions in a separate vault with its own keys. Your personal finances stay in
-        your personal vault.
+        Save shared expenses and contributions in the household vault. Your personal finances stay in your own vault.
       </p>
 
       <button
         appUI
         class="w-full sm:w-fit"
         type="button"
-        (click)="workspace.detectHousehold(true)"
+        (click)="discover(true)"
+        uiBusyDelay="300"
+        [uiBusy]="discovery() === 'create'"
         i18n="@@householdCreate"
       >
         Create household vault
@@ -167,7 +174,9 @@
       class="w-full sm:w-fit"
       type="button"
       variant="secondary"
-      (click)="workspace.detectHousehold()"
+      (click)="discover(false)"
+      uiBusyDelay="300"
+      [uiBusy]="discovery() === 'retry'"
       i18n="@@householdRetry"
     >
       Retry loading household vault
@@ -178,3 +187,15 @@
     <p role="status">{{ workspace.notice() }}</p>
   }
 </div>
+
+<ng-template #ledgerLoading>
+  <section appUI="card">
+    <h2 appUI uiSize="md" aria-hidden="true" i18n="@@householdTotals">Monthly totals</h2>
+
+    <app-loading-skeleton shape="summary" />
+  </section>
+
+  <section appUI="card">
+    <app-loading-skeleton shape="table" />
+  </section>
+</ng-template>

@@ -202,7 +202,7 @@ test('manages accounts and reconciles manual movements in a PIN vault', { tag: '
   await expect(expense.getByText('MXN 12.00', { exact: true })).toBeVisible();
 
   const transfer = rows.filter({ hasText: 'Synthetic transfer' });
-  const voidButton = transfer.getByRole('button', { name: 'Void', exact: true });
+  const voidButton = transfer.getByRole('button', { name: 'Void transaction', exact: true });
 
   await voidButton.focus();
 

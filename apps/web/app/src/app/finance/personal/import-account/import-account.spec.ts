@@ -107,7 +107,7 @@ it('labels the statement and movement dates when previewing a link to an archive
 
   expect(labels().map((label) => label.textContent?.trim())).not.toContain('Add movement');
   labels()
-    .find((label) => label.textContent?.includes('Link evidence'))!
+    .find((label) => label.textContent?.includes('Link to transaction'))!
     .querySelector('input')!
     .click();
 
@@ -135,7 +135,7 @@ it('offers a CFDI link to a planned bank post with its date and note, even when 
 
   await fixture.whenStable();
 
-  const link = labels().find((label) => label.textContent?.includes('Link evidence'));
+  const link = labels().find((label) => label.textContent?.includes('Link to transaction'));
 
   expect(link?.textContent).toContain('2026-11-04 · Synthetic purchase');
   expect(link?.querySelector('input')?.checked).toBe(false);
@@ -178,8 +178,8 @@ it('names each link radio with its bank and CFDI references and shows the select
   const name = (radio: HTMLInputElement) => radio.labels?.[0].textContent?.replaceAll(/\s+/g, ' ').trim();
 
   expect(radios.map(name)).toEqual([
-    'Link evidence to movement 1 · 2026-11-04 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
-    'Link evidence to movement 2 · 2026-11-04 · Synthetic purchase · Bank reference TEST-2',
+    'Link to transaction 1 · 2026-11-04 · Synthetic purchase · Bank reference TEST-1 · CFDI UUID SYNTHETIC-CFDI',
+    'Link to transaction 2 · 2026-11-04 · Synthetic purchase · Bank reference TEST-2',
   ]);
 
   radios[1].click();
@@ -285,7 +285,7 @@ it('requires explicit settlement confirmation for a CFDI reference found on a vo
   expect(host.textContent).toContain('This invoice reference appears only on voided movements');
   expect(host.querySelector('input:checked')).toBeNull();
   expect(labels().map((label) => label.textContent?.trim())).toEqual([
-    'Confirm settlement and add movement',
+    'Confirm payment and add transaction',
     'Skip row',
   ]);
 

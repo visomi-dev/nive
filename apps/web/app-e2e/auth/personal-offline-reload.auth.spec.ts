@@ -129,7 +129,7 @@ async function enterPin(page: Page): Promise<void> {
 
   await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-  await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+  await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 }
 
 test(
@@ -408,7 +408,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
@@ -467,7 +467,7 @@ test(
 
       await Promise.all([revalidated, reconciled]);
 
-      const conflict = page.getByRole('alert').filter({ hasText: 'Your pending ledger change conflicts' });
+      const conflict = page.getByRole('alert').filter({ hasText: 'Your change conflicts with a newer version.' });
 
       await expect(conflict).toBeVisible();
 
@@ -477,7 +477,7 @@ test(
 
       expect(pushes).toBe(0);
 
-      await page.getByRole('button', { name: 'Discard pending change and load ledger', exact: true }).click();
+      await page.getByRole('button', { name: 'Discard change and load synced version', exact: true }).click();
 
       await expect(conflict).toHaveCount(0);
 
@@ -507,7 +507,7 @@ test(
 
       await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-      await expect(page.getByText('No hay conexión. Conéctate para iniciar sesión.', { exact: true })).toBeVisible();
+      await expect(page.getByText('No hay conexión. Conéctate para entrar.', { exact: true })).toBeVisible();
 
       await expect(page.getByRole('region', { name: 'Bóveda', exact: true })).toHaveCount(0);
     } finally {

@@ -5,7 +5,19 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { NavigationHeading } from '../shared/navigation-heading';
-import { Alert, Button, Card, Dialog, Disclosure, Field, Heading, LinkButton, PinInput, Text } from '../ui';
+import {
+  LoadingSkeleton,
+  Alert,
+  Button,
+  Card,
+  Dialog,
+  Disclosure,
+  Field,
+  Heading,
+  LinkButton,
+  PinInput,
+  Text,
+} from '../ui';
 import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultCeremony } from './ceremony/vault-ceremony';
@@ -14,6 +26,7 @@ import { VaultCeremony } from './ceremony/vault-ceremony';
   selector: 'app-vault-page',
   host: { '(keydown.escape)': 'cancelAccess($event)' },
   imports: [
+    LoadingSkeleton,
     Alert,
     Card,
     Dialog,
@@ -161,7 +174,7 @@ export class VaultPage {
     const done = await this.workspace
       .changeMembership(
         decision,
-        $localize`:@@vaultRotationComplete:Vault secured. Save a new recovery file. Earlier recovery files no longer work.`,
+        $localize`:@@vaultRotationComplete:You’ve secured your vault. Save a new recovery key because older ones no longer work.`,
       )
       .finally(() => this.accessSubmitting.set(false));
 

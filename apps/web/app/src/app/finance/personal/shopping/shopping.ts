@@ -82,6 +82,7 @@ export class Shopping {
   protected readonly status = signal('');
   protected readonly error = signal('');
   protected readonly amountError = signal('');
+  protected readonly savingEditor = signal(false);
 
   protected readonly canWrite = computed(
     () => this.workspace.canWriteObject() && !this.changes.busy() && !this.saving(),
@@ -220,7 +221,15 @@ export class Shopping {
       return;
     }
 
-    const saved = await this.save(operation.data, $localize`:@@shoppingListSaved:Shopping list updated.`);
+    if (!this.canWrite()) {
+      return;
+    }
+
+    this.savingEditor.set(change.action === 'rename' || change.action === 'edit_item' || change.action === 'add_item');
+
+    const saved = await this.save(operation.data, $localize`:@@shoppingListSaved:Shopping list updated.`).finally(() =>
+      this.savingEditor.set(false),
+    );
 
     if (!saved) {
       return;
@@ -281,7 +290,9 @@ export class Shopping {
     });
 
     if (!operation.success) {
-      this.error.set($localize`:@@shoppingPurchaseInvalid:Select pending items and enter a valid purchase date.`);
+      this.error.set(
+        $localize`:@@shoppingPurchaseInvalid:Select the items you bought and enter a valid purchase date.`,
+      );
 
       return;
     }

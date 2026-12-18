@@ -31,11 +31,13 @@
 
     <button
       appUI
+      #copyKeyButton="appButton"
+      uiBusyDelay="300"
       [variant]="prefersRecoveryCopy() ? 'primary' : 'secondary'"
       type="button"
       class="w-full sm:w-fit"
       aria-describedby="vault-recovery-copy-help"
-      (click)="copyRecoveryKey()"
+      (click)="copyKeyButton.track(copyRecoveryKey())"
       i18n="@@vaultCopyRecovery"
     >
       Copy recovery key
@@ -90,7 +92,7 @@
         @if (enteringPin) {
           <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
         } @else {
-          <ng-container i18n="@@vaultSetupMethodTitle">Choose an unlock method</ng-container>
+          <ng-container i18n="@@vaultSetupMethodTitle">Choose how to open your vault</ng-container>
         }
       </h2>
     }
@@ -102,12 +104,14 @@
 
       <button
         appUI
+        #setupPasskey="appButton"
+        uiBusyDelay="300"
         type="button"
         class="w-full sm:w-fit"
         #passkeySetupButton
         aria-describedby="vault-passkey-help"
-        [disabled]="workspace.busy()"
-        (click)="workspace.unlock(true)"
+        [disabled]="!setupPasskey.pending() && workspace.busy()"
+        (click)="setupPasskey.track(workspace.unlock(true))"
         i18n="@@vaultPrfSetup"
       >
         Set up with a passkey
@@ -138,14 +142,17 @@
         <p appUI tone="muted" i18n="@@vaultSetupPrfUnavailable">Passkey unlock is unavailable here.</p>
       }
 
-      <div appUI="alert" tone="warning" id="vault-pin-warning" i18n="@@vaultPinRisk">
-        Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a
-        passkey.
+      <div appUI="alert" tone="warning" id="vault-pin-warning">
+        <ng-container i18n="@@vaultPinWarning">
+          Use a PIN only if this device has no face or fingerprint unlock. It's easier to guess than a passkey.
+        </ng-container>
+
+        <app-vault-pin-help-link />
       </div>
 
       @if (!workspace.household) {
         <p appUI tone="muted" i18n="@@vaultPinConnectionHelp">
-          Setup requires a connection. After setup, you can unlock offline if you’re already signed in.
+          Setup requires a connection. After setup, you can open your vault offline if you’re already signed in.
         </p>
       }
 
@@ -153,7 +160,7 @@
         <form
           class="grid gap-4"
           aria-describedby="vault-pin-warning"
-          (submit)="$event.preventDefault(); workspace.unlockWithPin(true)"
+          (submit)="$event.preventDefault(); setupPinButton.track(workspace.unlockWithPin(true))"
         >
           <ng-container [ngTemplateOutlet]="localPin" />
 
@@ -161,7 +168,15 @@
             <ng-container [ngTemplateOutlet]="confirmPin" />
           }
 
-          <button appUI type="submit" class="mt-2 w-full sm:w-fit" [disabled]="workspace.busy()" i18n="@@vaultPinSetup">
+          <button
+            appUI
+            #setupPinButton="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            class="mt-2 w-full sm:w-fit"
+            [disabled]="!setupPinButton.pending() && workspace.busy()"
+            i18n="@@vaultPinSetup"
+          >
             Set up with PIN
           </button>
         </form>
@@ -226,3 +241,7 @@
     />
   </app-field>
 </ng-template>
+
+@if (workspace.preparingVault()) {
+  <app-centered-loader aria-hidden="true" i18n="@@vaultPreparing">Preparing your vault…</app-centered-loader>
+}

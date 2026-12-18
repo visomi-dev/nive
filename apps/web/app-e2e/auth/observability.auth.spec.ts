@@ -26,15 +26,59 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.reload();
 
-  await page.getByRole('link', { name: 'Observability', exact: true }).click();
+  let releaseSnapshot!: () => void;
+  const snapshotGate = new Promise<void>((resolve) => {
+    releaseSnapshot = resolve;
+  });
 
-  await expect(page).toHaveURL(pagePath);
+  await page.route(
+    `**${api}?**`,
+    async (route) => {
+      await snapshotGate;
 
-  await expect(page.getByRole('heading', { name: 'Observability', exact: true, level: 1 })).toBeVisible();
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
+  const heading = page.getByRole('heading', { name: 'Observability', exact: true, level: 1 });
+  const example = page.getByRole('button', { name: 'Run example', exact: true });
+  let loadingLayout: Awaited<ReturnType<typeof heading.boundingBox>>[];
+
+  try {
+    await page.getByRole('link', { name: 'Observability', exact: true }).click();
+
+    await expect(page).toHaveURL(pagePath);
+
+    await expect(heading).toBeVisible();
+
+    const skeleton = page.locator('[data-dashboard-skeleton]');
+    const placeholder = skeleton.locator('[appUI="skeleton"]').first();
+
+    await expect(placeholder).toBeVisible();
+
+    await expect(placeholder).toHaveCSS('animation-name', /pulse/);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+
+    await expect(placeholder).toHaveCSS('animation-name', 'none');
+
+    await page.evaluate(() => document.fonts.ready);
+
+    const layout = await Promise.all([heading.boundingBox(), example.boundingBox()]);
+
+    loadingLayout = layout;
+  } finally {
+    releaseSnapshot();
+  }
 
   const operation = page.getByRole('row', { name: /observability\.example/ });
 
   await expect(operation.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
+
+  const loadedLayout = await Promise.all([heading.boundingBox(), example.boundingBox()]);
+
+  expect(loadedLayout).toEqual(loadingLayout);
 
   await expect(
     page.getByRole('table', { name: 'Operations and flows' }).getByRole('columnheader', { name: 'Not found' }),
@@ -160,7 +204,34 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
     }
   });
 
-  await page.getByRole('button', { name: 'Run example', exact: true }).click();
+  let finishExample!: () => void;
+  const exampleResponse = new Promise<void>((resolve) => {
+    finishExample = resolve;
+  });
+
+  await page.route(
+    `**${api}/example`,
+    async (route) => {
+      await exampleResponse;
+
+      await route.continue();
+    },
+    { times: 1 },
+  );
+
+  try {
+    await example.focus();
+
+    await example.press('Enter');
+
+    await expect(example).toHaveAttribute('aria-busy', 'true');
+
+    await expect(example).toBeFocused();
+
+    await expect(page.locator('button[aria-busy="true"]')).toHaveCount(1);
+  } finally {
+    finishExample();
+  }
 
   await expect(page.getByText('Example completed.', { exact: true })).toBeVisible();
 

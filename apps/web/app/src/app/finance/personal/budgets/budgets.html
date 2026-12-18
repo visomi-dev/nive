@@ -67,12 +67,12 @@
 
             @if (row.suspended) {
               <p appUI tone="muted" i18n="@@budgetGoalContributionSuspended">
-                Contributions are suspended because the destination account is archived. Review this contribution again.
+                The destination account is archived. Review this contribution.
               </p>
             } @else if (row.unfundedMinor !== '0') {
               <p appUI tone="muted" i18n="@@budgetGoalContributionUnfunded">
-                Scheduled contributions ended with {{ row.unfundedMinor | ledgerMoney: row.currency }} still unfunded.
-                Review this contribution again.
+                Your scheduled contributions ended {{ row.unfundedMinor | ledgerMoney: row.currency }} short of your
+                goal. Review the contribution.
               </p>
             } @else if (row.needsReview) {
               <p appUI tone="muted" i18n="@@budgetGoalContributionReview">
@@ -190,7 +190,7 @@
     @let target = formTarget()?.period ?? selected;
     <form
       class="grid gap-3"
-      (submit)="save($event)"
+      (submit)="saveBudget.track(save($event))"
       aria-labelledby="budget-form-title"
       aria-describedby="budget-form-period"
     >
@@ -271,7 +271,16 @@
       </div>
 
       <div class="flex flex-wrap gap-2">
-        <button appUI type="submit" [disabled]="!canWrite()" i18n="@@budgetSave">Save budget</button>
+        <button
+          appUI
+          #saveBudget="appButton"
+          uiBusyDelay="300"
+          type="submit"
+          [disabled]="!saveBudget.pending() && !canWrite()"
+          i18n="@@budgetSave"
+        >
+          Save budget
+        </button>
 
         @if (formTarget()) {
           <button
@@ -301,9 +310,12 @@
             <div class="flex flex-wrap gap-2">
               <button
                 appUI
+                #approveBudget="appButton"
+                [uiBusyPaused]="!!ledgerReview.pending()"
+                uiBusyDelay="300"
                 type="button"
-                [disabled]="!canWrite()"
-                (click)="approve(proposal)"
+                [disabled]="!approveBudget.pending() && !canWrite()"
+                (click)="approveBudget.track(approve(proposal))"
                 i18n="@@budgetCarryoverApprove"
               >
                 Approve carryover
@@ -316,7 +328,7 @@
                 (click)="dismiss(proposal)"
                 i18n="@@budgetCarryoverDismiss"
               >
-                Dismiss
+                Dismiss carryover
               </button>
             </div>
           </li>
@@ -325,14 +337,14 @@
 
       @if (hasDismissed()) {
         <button appUI type="button" variant="secondary" (click)="showDismissed()" i18n="@@budgetShowDismissed">
-          Show dismissed proposals
+          Show dismissed carryovers
         </button>
       }
     </section>
   }
 
   @if (proposalError()) {
-    <p appUI role="alert" i18n="@@budgetProposalError">Carryover proposals could not be calculated.</p>
+    <p appUI role="alert" i18n="@@budgetProposalError">We couldn’t calculate the carryovers.</p>
   }
 
   @if (error(); as message) {
@@ -342,4 +354,4 @@
   <p appUI role="status" [class.sr-only]="!feedback()">{{ feedback() }}</p>
 </section>
 
-<app-ledger-confirmation />
+<app-ledger-confirmation #ledgerReview />

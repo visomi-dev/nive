@@ -38,7 +38,7 @@ import { VaultProfile } from '../../db/vault-profile';
 import { DatabaseHttp } from '../../shared/db/http';
 import { vaultMessage, vaultWorkspaceNotice } from '../../shared/vault/vault-messages';
 import { VaultSession } from '../../shared/vault/vault-session';
-import { Button, Card, Field, Heading, LinkButton, PinInput } from '../../ui';
+import { LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput } from '../../ui';
 import { HouseholdApi } from '../household-api';
 
 const route = '/household/invite';
@@ -60,7 +60,7 @@ function expiredInvite(error: unknown) {
 
 @Component({
   selector: 'app-household-join',
-  imports: [Button, Card, Field, Heading, LinkButton, PinInput, RouterLink],
+  imports: [LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput, RouterLink],
   providers: [AuthHttp, DatabaseHttp, VaultProfile, HouseholdApi],
   templateUrl: './household-join.html',
 })

@@ -1,7 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import { requirePrincipal } from '../shared/http';
+import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { Google } from '../google/service';
 import { SessionResponses } from '../sessions/response';
 import { SecurityNotifications } from '../shared/notifications';
@@ -26,6 +26,7 @@ export class GoogleController {
       request.sessionID,
       input.body.flowId,
       input.body.idToken,
+      resolveMailLocale(request),
       request.user,
     );
 
@@ -45,7 +46,7 @@ export class GoogleController {
   async unlinkGoogle(request: Request, response: Response, input: UnlinkGoogleInput) {
     const user = requirePrincipal(request);
     const updated = await this.google.unlink(request.sessionID, user, input.params.id);
-    const notificationSent = await this.notifications.notify(user.email, 'google_unlinked');
+    const notificationSent = await this.notifications.notify(user.email, 'google_unlinked', resolveMailLocale(request));
 
     await this.responses.send(request, response, updated, { notificationSent });
   }

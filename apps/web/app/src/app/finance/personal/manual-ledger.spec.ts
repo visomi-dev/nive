@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { accountBalances, archiveAccount, editMovement, emptyLedger, postMovement } from '@nive/finance';
+import { accountBalances, archiveAccount, editMovement, emptyLedger, ledgerLabel, postMovement } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { PendingUploadError } from '../../db/vault-resource';
@@ -187,9 +188,16 @@ it('validates and reviews card terms and edits installment schedules without cha
 });
 
 it.each([
-  { error: new VaultError('locked'), message: 'Couldn’t save' },
-  { error: new VaultError('revision-conflict'), message: 'The ledger changed on another device' },
-  { error: new PendingUploadError(), message: 'A previous change is still syncing' },
+  { error: new VaultError('locked'), message: 'Open your vault to save this.' },
+  { error: new VaultError('stale-operation'), message: 'Open your vault to save this.' },
+  {
+    error: new HttpErrorResponse({ status: 0 }),
+    message: "Couldn't connect. Try again when the connection is back.",
+  },
+  { error: ledgerLabel.safeParse('').error, message: 'Check the details you entered and try again.' },
+  { error: new Error('Synthetic save failure'), message: "We couldn't save this. Try again." },
+  { error: new VaultError('revision-conflict'), message: 'Your data changed on another device.' },
+  { error: new PendingUploadError(), message: 'An earlier change is still syncing.' },
 ])('keeps the account draft and shows "$message" when a write is blocked', async ({ error, message }) => {
   const { fixture, host, fill, submit, ledger, update, value } = setup(Accounts, localDate());
 
@@ -209,6 +217,27 @@ it.each([
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(message);
 });
 
+it('keeps an offline save pending for backup and clears the account form', async () => {
+  const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false);
+
+  try {
+    const { fixture, host, fill, submit, ledger, pending, queueWrite, value } = setup(Accounts, localDate());
+
+    fill('personal-account-name', 'Synthetic offline account');
+    queueWrite();
+    submit('personal-account-name');
+
+    await fixture.whenStable();
+
+    expect(ledger().accounts.at(-1)?.name).toBe('Synthetic offline account');
+    expect(pending()).toBe(true);
+    expect(value('personal-account-name')).toBe('');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    online.mockRestore();
+  }
+});
+
 it('keeps account entry when validation fails or the vault is unavailable for writing', async () => {
   const { fixture, host, fill, submit, update, canWriteObject, value } = setup(Accounts, localDate());
 
@@ -218,7 +247,7 @@ it('keeps account entry when validation fails or the vault is unavailable for wr
 
   await fixture.whenStable();
 
-  expect(host.querySelector('#personal-account-opening-error')?.textContent).toContain('valid opening amount');
+  expect(host.querySelector('#personal-account-opening-error')?.textContent).toContain('valid opening balance');
   expect(value('personal-account-opening')).toBe(' 3.145 ');
 
   fill('personal-account-opening', ' 3.14 ');
@@ -330,11 +359,20 @@ it('keeps movement entry when validation or an unavailable vault prevents the sa
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t save');
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Open your vault to save this.');
   expect(value('personal-add-account')).toBe(accountId);
   expect(value('personal-add-amount')).toBe(' 3.14 ');
   expect(value('personal-add-category')).toBe('Transport');
   expect(value('personal-add-note')).toBe('  Synthetic note  ');
+
+  fill('personal-add-amount', '0');
+  submit('personal-add-amount');
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('#personal-add-amount-error')?.textContent).toContain('positive amount');
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(update).toHaveBeenCalledOnce();
 });
 
 it('renames directly and archives only after confirmation', async () => {
@@ -353,7 +391,7 @@ it('renames directly and archives only after confirmation', async () => {
   expect(ledger().accounts[0].name).toBe('New name');
   expect(update).toHaveBeenCalledOnce();
 
-  button('Archive').click();
+  button('Archive account').click();
 
   await fixture.whenStable();
 
@@ -365,7 +403,7 @@ it('renames directly and archives only after confirmation', async () => {
   expect(dialog()).toBeNull();
   expect(update).toHaveBeenCalledOnce();
 
-  button('Archive').click();
+  button('Archive account').click();
 
   await fixture.whenStable();
 
@@ -434,7 +472,7 @@ it('keeps an old movement edit after cancel and rejects stale confirmation befor
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('ledger changed');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your data changed on another device.');
   expect(host.querySelector<HTMLInputElement>('#personal-edit-amount')?.value).toBe('15');
   expect(ledger().movements[0].movement.amountMinor).toBe('1300');
 
@@ -474,7 +512,7 @@ it('keeps an approved movement edit and shows an error when another save is stil
   try {
     await vi.waitFor(() => expect(changes.busy()).toBe(true));
 
-    const confirm = vi.fn(async () => true);
+    const confirm = vi.fn(async () => null);
 
     await expect(changes.save({ kind: 'void_transaction', movementId }, confirm)).resolves.toBeNull();
 
@@ -512,7 +550,7 @@ it('retains a new movement draft when the vault reports a revision conflict', as
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('ledger changed');
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Your data changed on another device.');
   expect(value('personal-add-note')).toBe('Unsaved note');
   expect(value('personal-add-amount')).toBe('8');
   expect(value('personal-add-account')).toBe(accountId);
@@ -572,4 +610,45 @@ it('offers the account form before the first movement and clears every filter af
 
   expect(host.querySelector('[aria-label="Movement list"]')?.textContent).toContain('Synthetic note');
   expect(document.activeElement?.id).toBe('personal-movements');
+});
+
+it('shows a slow vault write on the movement confirmation button', async () => {
+  const { fixture, host, button, fill, submit, dialog, update } = setup(Movements, '2024-01-20');
+
+  button('Edit').click();
+
+  await fixture.whenStable();
+
+  fill('personal-edit-amount', '15');
+  submit('personal-edit-amount');
+
+  await fixture.whenStable();
+
+  const confirm = button('Save changes', dialog()!);
+
+  expect(confirm.getAttribute('aria-busy')).toBe('false');
+  expect(update).not.toHaveBeenCalled();
+
+  let release!: () => void;
+  const writing = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  update.mockReturnValueOnce(writing);
+
+  try {
+    confirm.focus();
+    confirm.click();
+
+    await vi.waitFor(() => expect(confirm.getAttribute('aria-busy')).toBe('true'));
+
+    expect(document.activeElement).toBe(confirm);
+    expect([...host.querySelectorAll('button[aria-busy="true"]')]).toEqual([confirm]);
+    confirm.click();
+    expect(update).toHaveBeenCalledOnce();
+  } finally {
+    release();
+  }
+
+  await vi.waitFor(() => expect(dialog()).toBeNull());
 });

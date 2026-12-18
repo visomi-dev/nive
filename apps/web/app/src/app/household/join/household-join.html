@@ -3,7 +3,7 @@
 
   <section appUI="card" class="grid gap-4" [attr.aria-busy]="loading() || busy()">
     @if (loading()) {
-      <p role="status" i18n="@@householdLoadingInvitation">Loading your invitation…</p>
+      <app-loading-skeleton shape="form" />
     } @else if (!session.full()) {
       @if (session.snapshot().access === 'unverified') {
         <p i18n="@@householdVerifyInviteEmail">Verify the invited email address, then reopen the invitation.</p>
@@ -28,10 +28,12 @@
 
         <button
           appUI
+          #finishJoin="appButton"
+          uiBusyDelay="300"
           type="button"
           class="w-fit"
-          [disabled]="busy()"
-          (click)="finish()"
+          [disabled]="!finishJoin.pending() && busy()"
+          (click)="finishJoin.track(finish())"
           i18n="@@householdFinishJoining"
         >
           Finish joining
@@ -43,17 +45,19 @@
 
         <button
           appUI
+          #restart="appButton"
+          uiBusyDelay="300"
           type="button"
           class="w-fit"
-          [disabled]="busy()"
-          (click)="startOver()"
+          [disabled]="!restart.pending() && busy()"
+          (click)="restart.track(startOver())"
           i18n="@@householdRestartJoin"
         >
           Start again
         </button>
       } @else {
         <h2 #stepHeading appUI uiSize="sm" tabindex="-1" i18n="@@householdAwaitingApproval">
-          Waiting for an administrator to approve your device
+          Waiting for device approval
         </h2>
 
         @if (pairingCode(); as code) {
@@ -63,7 +67,7 @@
 
           <p class="font-mono text-lg" data-testid="household-pairing-code">{{ code }}</p>
         } @else {
-          <p role="status" i18n="@@householdCheckingApproval">Checking household approval…</p>
+          <app-loading-skeleton shape="rows" />
         }
       }
     } @else if (preview(); as invite) {
@@ -71,8 +75,8 @@
         <h2 appUI uiSize="sm" i18n="@@householdInvitedAs">You’re invited to join as {{ invite.label }}</h2>
 
         <p id="household-join-disclosure" i18n="@@householdJoinDisclosure">
-          When an administrator approves your device, you’ll be able to see all household history, including entries
-          from before you joined. Personal vaults stay private.
+          Once your device is approved, you can see the household’s full transaction history. Personal vaults stay
+          private.
         </p>
 
         <button
@@ -99,10 +103,12 @@
 
           <button
             appUI
+            #requestPin="appButton"
+            uiBusyDelay="300"
             type="button"
             class="w-fit"
-            [disabled]="busy()"
-            (click)="request(true)"
+            [disabled]="!requestPin.pending() && busy()"
+            (click)="requestPin.track(request(true))"
             i18n="@@householdRequestWithPin"
           >
             Set PIN and request approval
@@ -110,10 +116,12 @@
         } @else {
           <button
             appUI
+            #requestPasskey="appButton"
+            uiBusyDelay="300"
             type="button"
             class="w-fit"
-            [disabled]="busy()"
-            (click)="request(false)"
+            [disabled]="!requestPasskey.pending() && busy()"
+            (click)="requestPasskey.track(request(false))"
             i18n="@@householdUsePasskey"
           >
             Set up with your passkey
@@ -136,12 +144,8 @@
 
     @if (passkeyAction()) {
       <button appUI type="button" class="w-fit" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
-        Continue with passkey
+        Use your passkey
       </button>
-    }
-
-    @if (busy() && !passkeyAction()) {
-      <p role="status" i18n="@@householdPreparingDevice">Preparing your device…</p>
     }
 
     @if (error()) {

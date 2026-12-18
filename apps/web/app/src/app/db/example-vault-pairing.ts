@@ -628,7 +628,7 @@ export class ExampleVaultPairing {
 
         if (requesting && code === 'pin-retry') {
           this.message.set(
-            $localize`:@@vaultPairingResumePin:We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.`,
+            $localize`:@@vaultPairingResumePin:We couldn’t verify the key on this device. Enter the PIN from your previous attempt.`,
           );
 
           return;

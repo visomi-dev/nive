@@ -4,7 +4,7 @@
   <header class="space-y-3">
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignInHeading">Sign-in options</h1>
 
-    <p appUI tone="muted" i18n="@@authSignInDescription">A passkey can use your device’s screen lock to sign you in.</p>
+    <p appUI tone="muted" i18n="@@authSignInDescription">Sign in with your face, fingerprint or phone PIN.</p>
   </header>
 
   <div class="relative">
@@ -26,8 +26,8 @@
           appUI
           class="w-full"
           (click)="retry()"
-          [disabled]="action.busy()"
-          [attr.aria-busy]="action.pending() === 'retry'"
+          [disabled]="action.busy() && !(action.pending() === 'retry')"
+          [uiBusy]="action.pending() === 'retry'"
           i18n="@@authRetry"
         >
           Try again
@@ -39,11 +39,11 @@
           appUI
           class="min-h-12 w-full"
           (click)="passkey()"
-          [disabled]="action.busy()"
-          [attr.aria-busy]="action.pending() === 'passkey'"
+          [disabled]="action.busy() && !(action.pending() === 'passkey')"
+          [uiBusy]="action.pending() === 'passkey'"
           i18n="@@authSignInPasskey"
         >
-          Use a passkey you set up for Nive
+          Sign in with a passkey
         </button>
 
         @if (session.providers()?.google?.enabled || session.providersLoading()) {
@@ -68,12 +68,7 @@
     </div>
   </div>
 
-  <app-auth-feedback
-    [action]="action"
-    [indicator]="action.pending() === null"
-    [class.invisible]="googlePending"
-    [attr.inert]="googlePending ? '' : null"
-  />
+  <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
 
   <footer
     class="flex flex-col items-center gap-3 border-t border-zinc-200 pt-5 text-center text-sm dark:border-zinc-800"

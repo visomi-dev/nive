@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { form, FormField, required, maxLength, disabled, submit } from '@angular/forms/signals';
 
 import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link, Field, Input, Card } from '../../../ui';
+import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Card } from '../../../ui';
 import { AuthHttp } from '../../shared/http';
 import { Action } from '../../shared/action';
 import { AuthFeedback } from '../../shared/feedback/feedback';
@@ -16,6 +16,7 @@ import { Passkeys, type Passkey } from '../passkeys';
 @Component({
   selector: 'app-manage-passkeys',
   imports: [
+    LoadingSkeleton,
     NavigationHeading,
     Button,
     Heading,
@@ -52,8 +53,8 @@ export class ManagePasskeys {
   });
 
   readonly nameLabel = $localize`:@@authPasskeyName:Passkey name`;
-  readonly syncedLabel = $localize`:@@authPasskeySynced:Synced passkey`;
-  readonly syncableLabel = $localize`:@@authPasskeySyncable:Syncable passkey`;
+  readonly syncedLabel = $localize`:@@authPasskeySynced:Saved to your Apple or Google account`;
+  readonly syncableLabel = $localize`:@@authPasskeySyncable:Saved to your Apple or Google account`;
   readonly deviceBoundLabel = $localize`:@@authPasskeyDeviceBound:Device-bound passkey`;
 
   displayName(key: Passkey): string {
@@ -149,5 +150,5 @@ export class ManagePasskeys {
     this.removing.update((current) => (current === id ? null : id));
   }
 
-  private readonly initialize = afterNextRender(() => void this.action.run(() => this.reload()));
+  private readonly initialize = afterNextRender(() => void this.action.run(() => this.reload(), { name: 'load' }));
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { authSchema, DATABASE, type Database } from '@visomi-stack/backend-db';
-import { inject } from '@visomi-stack/backend-shared';
+import { inject, type MailLocale } from '@visomi-stack/backend-shared';
 import { AuthHttpError, HttpError } from '@visomi-stack/web-backend-shared';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 
@@ -51,7 +51,7 @@ export class Passwords {
     });
   }
 
-  async signIn(sid: string, emailInput: string, password: string) {
+  async signIn(sid: string, emailInput: string, password: string, locale: MailLocale) {
     const email = normalizeEmail(emailInput);
 
     await this.flows.limit('password-login', email, 10);
@@ -91,7 +91,7 @@ export class Passwords {
         email,
         data: { method: 'password', requiredFactor: enrollment ? 'totp' : 'email', factorId: enrollment?.id },
       },
-      !enrollment,
+      enrollment ? undefined : locale,
     );
 
     return { flowId: flow.id, factor: enrollment ? 'totp' : 'email', expiresAt: flow.expiresAt };
@@ -166,7 +166,7 @@ export class Passwords {
     });
   }
 
-  async reauthStart(sid: string, current: Express.User, password: string) {
+  async reauthStart(sid: string, current: Express.User, password: string, locale: MailLocale) {
     requireFull(current);
 
     await this.flows.limit('reauth', current.id, 10);
@@ -188,7 +188,7 @@ export class Passwords {
         email: user.email!,
         data: { method: 'password', requiredFactor: active ? 'totp' : 'email', factorId: active?.id },
       },
-      !active,
+      active ? undefined : locale,
     );
 
     return { flowId: flow.id, factor: active ? 'totp' : 'email', expiresAt: flow.expiresAt };

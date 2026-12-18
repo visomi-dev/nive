@@ -39,7 +39,12 @@ test(
 
       await page.goto(review!);
 
-      await expect(page.getByText(/Approval signs in a Nive local agent/)).toBeVisible();
+      await expect(
+        page.getByText(
+          'Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes.',
+          { exact: true },
+        ),
+      ).toBeVisible();
 
       await page.getByLabel('Pairing code', { exact: true }).fill(code!);
 

@@ -1,7 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import { requirePrincipal } from '../shared/http';
+import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { SessionResponses } from '../sessions/response';
 import { Flows } from '../shared/flows';
 import { SecurityNotifications } from '../shared/notifications';
@@ -28,7 +28,7 @@ export class TotpController {
     await this.flows.limit('totp-confirm', id, 5);
 
     const confirmed = await this.factors.confirm(request.sessionID, user, id, input.body.code);
-    const notificationSent = await this.notifications.notify(user.email, 'totp_enabled');
+    const notificationSent = await this.notifications.notify(user.email, 'totp_enabled', resolveMailLocale(request));
 
     await this.responses.send(request, response, confirmed.user, {
       recoveryCodes: confirmed.codes,
@@ -39,7 +39,7 @@ export class TotpController {
   async removeTotp(request: Request, response: Response) {
     const user = requirePrincipal(request);
     const updated = await this.factors.remove(request.sessionID, user);
-    const notificationSent = await this.notifications.notify(user.email, 'totp_disabled');
+    const notificationSent = await this.notifications.notify(user.email, 'totp_disabled', resolveMailLocale(request));
 
     await this.responses.send(request, response, updated, { notificationSent });
   }

@@ -21,11 +21,11 @@ import { NavigationHeading } from '../../shared/navigation-heading';
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../../db/vault-workspace-providers';
 import { vaultErrorCode, vaultMessage, vaultOpenFailed } from '../../shared/vault/vault-messages';
-import { Button, Card, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
+import { LoadingSkeleton, Button, Card, Field, Heading, LinkButton, PinInput, Text } from '../../ui';
 
 import { Accounts } from './accounts/accounts';
 import { Budgets } from './budgets/budgets';
-import { LedgerChanges, ledgerUpgradeMessage } from './ledger-changes';
+import { LedgerChanges, ledgerUpgradeMessage, personalConnectionError } from './ledger-changes';
 import { Movements } from './movements/movements';
 import { LocalImport } from './local-import/local-import';
 import { LedgerStore } from './ledger-store';
@@ -35,6 +35,7 @@ import { TodaySummary } from './today/today-summary';
 @Component({
   selector: 'app-personal-finance',
   imports: [
+    LoadingSkeleton,
     TodaySummary,
     Accounts,
     Budgets,
@@ -80,7 +81,7 @@ export class PersonalFinance {
   protected readonly importResult = signal<{ accounts: boolean; movements: boolean; budgets: boolean } | null>(null);
   protected readonly importedPeriod = signal<BudgetPeriod | null>(null);
   protected readonly busy = signal(false);
-  protected readonly feedback = signal(false);
+  protected readonly checkedVault = signal(false);
   protected readonly vaultNotice = signal('');
   protected readonly pinDraft = signal('');
   protected readonly pinError = signal('');
@@ -144,10 +145,10 @@ export class PersonalFinance {
 
   protected readonly ledgerUpgradeMessage = ledgerUpgradeMessage;
 
-  protected open(event?: Event): void {
+  protected open(event?: Event): Promise<void> {
     event?.preventDefault();
 
-    void this.handle(async () => {
+    return this.handle(async () => {
       const usePin = this.usePin();
       const value = this.pinDraft();
       const pin = usePin ? new TextEncoder().encode(value) : undefined;
@@ -180,15 +181,14 @@ export class PersonalFinance {
     this.pinError.set('');
   }
 
-  protected detectVault(): void {
-    void this.handle(() => this.store.detect());
+  protected detectVault(): Promise<void> {
+    return this.handle(() => this.store.detect()).finally(() => this.checkedVault.set(true));
   }
 
   protected lock(): void {
     this.store.lock();
     this.importResult.set(null);
     this.importedPeriod.set(null);
-    this.feedback.set(false);
     this.vaultNotice.set('');
     this.vaultFocus.set(true);
   }
@@ -214,17 +214,14 @@ export class PersonalFinance {
     }
 
     this.busy.set(true);
-    this.feedback.set(false);
     this.vaultNotice.set('');
 
     try {
       await action();
     } catch (error) {
-      if (vaultErrorCode(error) === 'revision-conflict') {
-        this.vaultNotice.set(vaultMessage('revision-conflict'));
-      }
-
-      this.feedback.set(true);
+      this.vaultNotice.set(
+        personalConnectionError(error) || this.workspace.notice() || vaultMessage(vaultErrorCode(error)),
+      );
     } finally {
       this.busy.set(false);
     }
@@ -238,7 +235,7 @@ export class PersonalFinance {
     }
 
     this.initialDetectionStarted = true;
-    untracked(() => this.detectVault());
+    untracked(() => void this.detectVault());
   });
 
   private readonly finishWebSetup = effect(() => {

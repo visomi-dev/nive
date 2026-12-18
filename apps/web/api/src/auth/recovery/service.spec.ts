@@ -59,12 +59,12 @@ describe('recovery proof binding', () => {
   it('does not enroll a password with a changed grant or without a restricted authority', async () => {
     const f = recovery([[user], [session], [flow], [flow]], { ...flow, userId: 'other' });
 
-    await expect(f.recovery.password(session.sid, granted, 'Synthetic new password!')).rejects.toMatchObject({
+    await expect(f.recovery.password(session.sid, granted, 'Synthetic new password!', 'en')).rejects.toMatchObject({
       code: 'verification_failed',
     });
 
     await expect(
-      f.recovery.password(session.sid, { ...granted, level: undefined }, 'Synthetic new password!'),
+      f.recovery.password(session.sid, { ...granted, level: undefined }, 'Synthetic new password!', 'en'),
     ).rejects.toMatchObject({ code: 'verification_failed' });
   });
   it('checks replacement-password proofs before consuming their second factor', async () => {

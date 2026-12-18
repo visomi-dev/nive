@@ -259,18 +259,15 @@ for (const locale of ['en', 'es']) {
       const providerMount = page.locator('button[data-google-locale]');
       const container = page.locator('app-google-button div[aria-busy]');
       const passkey = page.getByRole('button', {
-        name:
-          locale === 'en'
-            ? 'Use a passkey you set up for Nive'
-            : 'Usa una clave de acceso que ya configuraste para Nive',
+        name: locale === 'en' ? 'Sign in with a passkey' : 'Entrar con llave de acceso',
         exact: true,
       });
       const password = page.getByRole('link', {
-        name: locale === 'en' ? 'Sign in with a password' : 'Inicia sesión con una contraseña',
+        name: locale === 'en' ? 'Sign in with a password' : 'Entrar con contraseña',
         exact: true,
       });
       const progress = page.getByRole('status').filter({
-        hasText: locale === 'en' ? 'Signing in with Google…' : 'Iniciando sesión con Google…',
+        hasText: locale === 'en' ? 'Signing in with Google…' : 'Entrando con Google…',
       });
 
       await expect(provider).toHaveAttribute('data-google-locale', locale);
@@ -318,13 +315,13 @@ for (const locale of ['en', 'es']) {
 
         await expect(progress).toBeVisible();
 
-        await expect(page.locator('app-sign-in h1')).toBeFocused();
+        await expect(providerMount).toBeFocused();
 
-        await expect(passkey).toBeHidden();
+        await expect(providerMount).toBeVisible();
 
-        await expect(password).toBeHidden();
+        await expect(passkey).toBeDisabled();
 
-        await expect(providerMount).toBeHidden();
+        await expect(page.locator('app-google-button [appUI="loader"]')).toBeVisible();
 
         await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
 
@@ -332,7 +329,7 @@ for (const locale of ['en', 'es']) {
 
         await expect(providerMount).toHaveAttribute('data-renders', rendered!);
 
-        // GIS can deliver a duplicate even while the options are hidden.
+        // GIS can deliver a duplicate during credential exchange.
         await providerMount.evaluate((element: HTMLButtonElement) => element.click());
 
         await expect.poll(() => attempts).toBe(1);
@@ -348,7 +345,7 @@ for (const locale of ['en', 'es']) {
 
       await expect(retry).toBeEnabled();
 
-      await expect(progress).toBeHidden();
+      await expect(progress).toHaveCount(0);
 
       await expect(passkey).toBeVisible();
 
@@ -546,7 +543,7 @@ test('removes the placeholder after a blocked Google script and keeps the retry 
 
   await expect(page.getByRole('button', { name: 'Try Google again', exact: true })).toBeEnabled();
 
-  await expect(page.getByRole('alert')).toContainText('We couldn’t complete this action.');
+  await expect(page.getByRole('alert')).toContainText("That didn't work. Try again or sign in another way.");
 
   await expect(page.locator('[data-google-skeleton]')).toHaveCount(0);
 

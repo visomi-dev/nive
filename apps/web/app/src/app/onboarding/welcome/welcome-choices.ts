@@ -10,7 +10,7 @@ export const guidedTitles = {
   shape: $localize`:@@guidedShapeTitle:What’s your budget?`,
   horizon: $localize`:@@guidedSavingsHorizon:When do you want to reach your goal?`,
   debtType: $localize`:@@guidedDebtTitle:What type of debt do you have?`,
-  secure: $localize`:@@guidedSecureTitle:How do you want to protect your information?`,
+  secure: $localize`:@@guidedSecureTitle:How do you want to open your vault?`,
 };
 
 export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
@@ -40,14 +40,14 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
     method: [
       {
         value: 'web',
-        title: $localize`:@@guidedMethodWeb:On the web`,
+        title: $localize`:@@guidedMethodWeb:Set up on the web`,
         hint: $localize`:@@guidedMethodWebHint:Set up here`,
         art: 'web',
       },
       {
         value: 'agent',
-        title: $localize`:@@guidedMethodAgent:With my agent`,
-        hint: $localize`:@@guidedMethodAgentHint:Review its proposal`,
+        title: $localize`:@@guidedMethodAgent:Use my agent`,
+        hint: $localize`:@@guidedMethodAgentHint:Approve the plan`,
         art: 'agent',
       },
       {
@@ -76,7 +76,7 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
       {
         value: 'passkey',
         title: $localize`:@@authMethodPasskey:Passkey`,
-        hint: $localize`:@@guidedPasskeyHint:Use your device`,
+        hint: $localize`:@@guidedPasskeyHint:Face or fingerprint`,
         art: 'passkey',
       },
       { value: 'pin', title: $localize`:@@guidedPin:PIN`, hint: $localize`:@@guidedPinHint:6 digits`, art: 'pin' },

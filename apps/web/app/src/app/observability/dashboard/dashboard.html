@@ -10,11 +10,13 @@
 
     <button
       appUI
+      #refreshButton="appButton"
+      uiBusyDelay="300"
       size="sm"
       type="button"
       variant="secondary"
-      [disabled]="!snapshot()"
-      (click)="refresh()"
+      [disabled]="!refreshButton.pending() && !snapshot()"
+      (click)="refreshButton.track(refresh(true))"
       i18n="@@observabilityRefresh"
     >
       Refresh
@@ -75,150 +77,6 @@
     </div>
   }
 
-  @if (snapshot(); as result) {
-    @if (result.state === 'disabled') {
-      <div appUI="alert" role="status" i18n="@@observabilityDisabled">Jaeger querying is disabled.</div>
-    } @else if (result.state === 'query_error') {
-      <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityQueryError">
-        The Jaeger query failed. Refresh to try again.
-      </div>
-    } @else if (result.state === 'denied') {
-      <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityDenied">
-        Access to observability is restricted to administrators.
-      </div>
-    } @else if (result.state === 'ready') {
-      @if (result.backend.series.length || result.limited) {
-        <section class="min-w-0 space-y-6" aria-labelledby="observability-charts">
-          <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
-
-          @if (result.limited) {
-            <div appUI="alert" tone="warning" role="status" class="space-y-1">
-              <p i18n="@@observabilityLimited">
-                The query reached its search limit. The measurements may cover only part of the window.
-              </p>
-
-              @if (result.coveredRange; as range) {
-                <p i18n="@@observabilityCoveredRange">
-                  Covered range (UTC) {{ range.start | date: 'medium' : 'UTC' }} –
-                  {{ range.end | date: 'medium' : 'UTC' }}
-                </p>
-              } @else {
-                <p i18n="@@observabilityNoCoveredRange">No complete time interval is available.</p>
-              }
-            </div>
-          }
-
-          @for (series of result.backend.series; track series.feature) {
-            <app-observability-feature-charts [series]="series" [label]="featureLabels[series.feature]" />
-          }
-        </section>
-      }
-
-      @for (section of sections(); track section.id) {
-        <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
-          <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
-            <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
-
-            @if (section.groups.length) {
-              <app-observability-activity-table
-                [groups]="section.groups"
-                [heading]="section.id"
-                [labels]="featureLabels"
-              />
-            } @else {
-              <p appUI tone="muted">{{ section.emptyMessage }}</p>
-            }
-          </div>
-
-          @if (section.groups.length) {
-            <section
-              appUI="card"
-              padding="sm"
-              layout="plain"
-              class="min-w-0 space-y-3"
-              [attr.aria-labelledby]="section.id + '-failures'"
-            >
-              <h3 appUI uiSize="sm" [id]="section.id + '-failures'">{{ section.failuresTitle }}</h3>
-
-              @if (section.failures.length) {
-                <ul class="space-y-2">
-                  @for (failure of section.failures; track failure.key + ' ' + failure.category) {
-                    <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                      <code appUI variant="plain" class="break-all">{{ failure.name }}</code>
-
-                      <span appUI="text" uiSize="sm">{{ failureLabels[failure.category] }}</span>
-
-                      <span appUI="text" uiSize="sm" i18n="@@observabilityFailureCount">
-                        {failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}
-                      </span>
-
-                      <time
-                        appUI="text"
-                        uiSize="sm"
-                        [attr.datetime]="failure.at / 1_000 | date: 'yyyy-MM-ddTHH:mm:ss\'Z\'' : 'UTC'"
-                      >
-                        {{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC
-                      </time>
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">
-                  No failures in the returned traces.
-                </p>
-              }
-            </section>
-          }
-        </section>
-      }
-
-      <section appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-6" aria-labelledby="observability-usage">
-        <div class="space-y-2">
-          <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
-
-          <p appUI tone="muted" i18n="@@observabilityUsageConsent">Activity shared with browser diagnostics consent.</p>
-        </div>
-
-        @for (group of usageByFeature(); track group.feature) {
-          @let heading = 'observability-usage-' + group.feature;
-          <section class="min-w-0 space-y-2" [attr.aria-labelledby]="heading">
-            <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
-
-            <table appUI density="compact" [attr.aria-labelledby]="heading">
-              <thead>
-                <tr>
-                  <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
-
-                  <th scope="col" i18n="@@observabilityCount">Count</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                @for (event of group.events; track event.key) {
-                  <tr>
-                    <th scope="row" class="break-all">
-                      <code appUI variant="plain">{{ event.name }}</code>
-                    </th>
-
-                    <td>{{ event.count | number }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </section>
-        } @empty {
-          <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
-        }
-      </section>
-    }
-  } @else {
-    <p appUI tone="muted" class="flex items-center gap-2" role="status">
-      <span appUI="loader" aria-hidden="true"></span>
-
-      <span i18n="@@observabilityLoading">Loading telemetry…</span>
-    </p>
-  }
-
   @if (snapshot()?.state !== 'denied') {
     <section appUI="card" padding="sm" layout="plain" class="space-y-3" aria-labelledby="observability-example">
       <h2 appUI uiSize="sm" id="observability-example" i18n="@@observabilityExampleTitle">Telemetry example</h2>
@@ -232,7 +90,7 @@
         size="sm"
         type="button"
         variant="secondary"
-        [disabled]="example() === 'running'"
+        [uiBusy]="example() === 'running'"
         (click)="runExample()"
         i18n="@@observabilityExampleRun"
       >
@@ -240,9 +98,7 @@
       </button>
 
       <div role="status">
-        @if (example() === 'running') {
-          <p appUI tone="muted" i18n="@@observabilityExampleRunning">Running example…</p>
-        } @else if (example() === 'done') {
+        @if (example() === 'done') {
           <p appUI i18n="@@observabilityExampleDone">Example completed.</p>
         } @else if (example() === 'error') {
           <p appUI i18n="@@observabilityExampleError">The example could not complete.</p>
@@ -250,4 +106,192 @@
       </div>
     </section>
   }
+
+  <div class="space-y-6">
+    @if (snapshot(); as result) {
+      @if (result.state === 'disabled') {
+        <div appUI="alert" role="status" i18n="@@observabilityDisabled">Jaeger querying is disabled.</div>
+      } @else if (result.state === 'query_error') {
+        <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityQueryError">
+          The Jaeger query failed. Refresh to try again.
+        </div>
+      } @else if (result.state === 'denied') {
+        <div appUI="alert" role="alert" tone="danger" i18n="@@observabilityDenied">
+          Access to observability is restricted to administrators.
+        </div>
+      } @else if (result.state === 'ready') {
+        @if (result.backend.series.length || result.limited) {
+          <section class="min-w-0 space-y-6" aria-labelledby="observability-charts">
+            <h2 appUI uiSize="sm" id="observability-charts" i18n="@@observabilityCharts">Backend charts</h2>
+
+            @if (result.limited) {
+              <div appUI="alert" tone="warning" role="status" class="space-y-1">
+                <p i18n="@@observabilityLimited">
+                  The query reached its search limit. The measurements may cover only part of the window.
+                </p>
+
+                @if (result.coveredRange; as range) {
+                  <p i18n="@@observabilityCoveredRange">
+                    Covered range (UTC) {{ range.start | date: 'medium' : 'UTC' }} –
+                    {{ range.end | date: 'medium' : 'UTC' }}
+                  </p>
+                } @else {
+                  <p i18n="@@observabilityNoCoveredRange">No complete time interval is available.</p>
+                }
+              </div>
+            }
+
+            @for (series of result.backend.series; track series.feature) {
+              <app-observability-feature-charts [series]="series" [label]="featureLabels[series.feature]" />
+            }
+          </section>
+        }
+
+        @for (section of sections(); track section.id) {
+          <section class="min-w-0 space-y-4" [attr.aria-labelledby]="section.id">
+            <div appUI="card" padding="sm" layout="plain" class="min-w-0 space-y-3">
+              <h2 appUI uiSize="sm" [id]="section.id">{{ section.title }}</h2>
+
+              @if (section.groups.length) {
+                <app-observability-activity-table
+                  [groups]="section.groups"
+                  [heading]="section.id"
+                  [labels]="featureLabels"
+                />
+              } @else {
+                <p appUI tone="muted">{{ section.emptyMessage }}</p>
+              }
+            </div>
+
+            @if (section.groups.length) {
+              <section
+                appUI="card"
+                padding="sm"
+                layout="plain"
+                class="min-w-0 space-y-3"
+                [attr.aria-labelledby]="section.id + '-failures'"
+              >
+                <h3 appUI uiSize="sm" [id]="section.id + '-failures'">{{ section.failuresTitle }}</h3>
+
+                @if (section.failures.length) {
+                  <ul class="space-y-2">
+                    @for (failure of section.failures; track failure.key + ' ' + failure.category) {
+                      <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <code appUI variant="plain" class="break-all">{{ failure.name }}</code>
+
+                        <span appUI="text" uiSize="sm">{{ failureLabels[failure.category] }}</span>
+
+                        <span appUI="text" uiSize="sm" i18n="@@observabilityFailureCount">
+                          {failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}
+                        </span>
+
+                        <time
+                          appUI="text"
+                          uiSize="sm"
+                          [attr.datetime]="failure.at / 1_000 | date: 'yyyy-MM-ddTHH:mm:ss\'Z\'' : 'UTC'"
+                        >
+                          {{ failure.at / 1_000 | date: 'medium' : 'UTC' }} UTC
+                        </time>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p appUI tone="muted" role="status" i18n="@@observabilityNoFailures">
+                    No failures in the returned traces.
+                  </p>
+                }
+              </section>
+            }
+          </section>
+        }
+
+        <section
+          appUI="card"
+          padding="sm"
+          layout="plain"
+          class="min-w-0 space-y-6"
+          aria-labelledby="observability-usage"
+        >
+          <div class="space-y-2">
+            <h2 appUI uiSize="sm" id="observability-usage" i18n="@@observabilityUsage">Product usage</h2>
+
+            <p appUI tone="muted" i18n="@@observabilityUsageConsent">
+              Activity shared with browser diagnostics consent.
+            </p>
+          </div>
+
+          @for (group of usageByFeature(); track group.feature) {
+            @let heading = 'observability-usage-' + group.feature;
+            <section class="min-w-0 space-y-2" [attr.aria-labelledby]="heading">
+              <h3 appUI uiSize="sm" [id]="heading">{{ featureLabels[group.feature] }}</h3>
+
+              <table appUI density="compact" [attr.aria-labelledby]="heading">
+                <thead>
+                  <tr>
+                    <th scope="col" i18n="@@observabilityUsageEvent">Feature event</th>
+
+                    <th scope="col" i18n="@@observabilityCount">Count</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  @for (event of group.events; track event.key) {
+                    <tr>
+                      <th scope="row" class="break-all">
+                        <code appUI variant="plain">{{ event.name }}</code>
+                      </th>
+
+                      <td>{{ event.count | number }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </section>
+          } @empty {
+            <p appUI tone="muted" i18n="@@observabilityUsageEmpty">No product usage in the returned traces.</p>
+          }
+        </section>
+      }
+    } @else {
+      <section class="space-y-6" data-dashboard-skeleton>
+        <h2 appUI uiSize="sm" i18n="@@observabilityCharts">Backend charts</h2>
+
+        <div appUI="card" padding="sm" layout="plain" class="space-y-3" aria-hidden="true">
+          <div appUI="skeleton" class="h-6 w-28"></div>
+
+          <div class="grid gap-4 xl:grid-cols-3">
+            @for (chart of [1, 2, 3]; track chart) {
+              <div class="space-y-2">
+                <div appUI="skeleton" class="h-5 w-20"></div>
+
+                <div
+                  class="flex h-42 items-end justify-around gap-3 border-b border-l border-zinc-300 px-3 dark:border-zinc-700"
+                >
+                  <div appUI="skeleton" class="h-1/3 w-1/6"></div>
+
+                  <div appUI="skeleton" class="h-1/2 w-1/6"></div>
+
+                  <div appUI="skeleton" class="h-2/3 w-1/6"></div>
+
+                  <div appUI="skeleton" class="h-1/2 w-1/6"></div>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+
+        @for (card of [1, 2]; track card) {
+          <div appUI="card" padding="sm" layout="plain" class="space-y-3">
+            <div appUI="skeleton" class="h-6 w-36"></div>
+
+            @if (card === 1) {
+              <app-loading-skeleton shape="table" />
+            } @else {
+              <div appUI="skeleton" class="h-5 w-52"></div>
+            }
+          </div>
+        }
+      </section>
+    }
+  </div>
 </section>

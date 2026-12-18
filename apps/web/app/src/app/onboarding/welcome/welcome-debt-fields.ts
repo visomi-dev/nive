@@ -65,7 +65,7 @@ export class WelcomeDebtFields {
     const amount = debtOwedMinor(control.value);
 
     if (amount === null) {
-      this.error.set($localize`:@@guidedDebtBalanceInvalid:Enter a valid balance greater than zero.`);
+      this.error.set($localize`:@@guidedDebtBalanceInvalid:Enter your outstanding balance. It must be above zero.`);
       control.focus();
 
       return null;

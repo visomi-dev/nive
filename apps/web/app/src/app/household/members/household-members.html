@@ -13,10 +13,12 @@
             @if (member.role === 'member') {
               <button
                 appUI
+                #changeRoleButton="appButton"
+                uiBusyDelay="300"
                 type="button"
                 variant="secondary"
-                [disabled]="busy()"
-                (click)="changeRole(member, 'co-admin')"
+                [disabled]="!changeRoleButton.pending() && busy()"
+                (click)="changeRoleButton.track(changeRole(member, 'co-admin'))"
                 i18n="@@householdAppointCoAdmin"
               >
                 Appoint co-admin
@@ -24,10 +26,12 @@
             } @else {
               <button
                 appUI
+                #changeRoleButton="appButton"
+                uiBusyDelay="300"
                 type="button"
                 variant="secondary"
-                [disabled]="busy()"
-                (click)="changeRole(member, 'member')"
+                [disabled]="!changeRoleButton.pending() && busy()"
+                (click)="changeRoleButton.track(changeRole(member, 'member'))"
                 i18n="@@householdDemoteCoAdmin"
               >
                 Remove co-admin role
@@ -57,7 +61,7 @@
       </a>
     }
   } @else if (!roster.failure()) {
-    <p role="status" i18n="@@householdMembersLoading">Loading household members…</p>
+    <app-loading-skeleton shape="rows" />
   }
 
   @if (roster.failure()) {
@@ -65,17 +69,25 @@
   }
 
   @if (phase() === 'rotating') {
-    <p role="status" i18n="@@householdRotationPending">Household writes are paused until key rotation finishes.</p>
+    <p role="status" i18n="@@householdRotationPending">You can save household changes once the key change finishes.</p>
 
     @if (roster.canManage()) {
-      <button appUI type="button" [disabled]="workspace.busy()" (click)="rotate()" i18n="@@householdFinishRotation">
+      <button
+        appUI
+        #rotateButton="appButton"
+        uiBusyDelay="300"
+        type="button"
+        [disabled]="!rotateButton.pending() && workspace.busy()"
+        (click)="rotateButton.track(rotate())"
+        i18n="@@householdFinishRotation"
+      >
         Finish securing this household
       </button>
     }
   } @else if (needsRecovery()) {
     <section class="grid gap-2" aria-labelledby="household-recovery-heading">
       <h3 appUI uiSize="sm" id="household-recovery-heading" i18n="@@householdFreshRecovery">
-        Save your household recovery file
+        Save your household recovery key
       </h3>
 
       <p i18n="@@householdFreshRecoveryHelp">
@@ -90,10 +102,12 @@
 
       <button
         appUI
+        #enrollRecovery="appButton"
+        uiBusyDelay="300"
         type="button"
         class="w-fit"
-        [disabled]="workspace.interactiveBusy()"
-        (click)="workspace.enrollRecovery()"
+        [disabled]="!enrollRecovery.pending() && workspace.interactiveBusy()"
+        (click)="enrollRecovery.track(workspace.enrollRecovery())"
         i18n="@@householdRecoverySetup"
       >
         Set up household recovery
@@ -126,9 +140,11 @@
 
         <button
           appUI
+          #removeMember="appButton"
+          uiBusyDelay="300"
           type="button"
-          [disabled]="busy() || workspace.busy()"
-          (click)="remove()"
+          [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
+          (click)="removeMember.track(remove())"
           i18n="@@householdConfirmRemoval"
         >
           Remove member and rotate key
@@ -149,7 +165,15 @@
         </app-field>
 
         <div class="flex flex-wrap gap-2">
-          <button #copyButton appUI type="button" (click)="copy()" i18n="@@householdCopyInvite">
+          <button
+            #copyButton
+            appUI
+            #copyInvite="appButton"
+            uiBusyDelay="300"
+            type="button"
+            (click)="copyInvite.track(copy())"
+            i18n="@@householdCopyInvite"
+          >
             Copy invitation link
           </button>
 
@@ -158,7 +182,12 @@
           </button>
         </div>
       } @else if (phase() === 'ready') {
-        <form #inviteForm class="grid gap-3" (focusin)="openInvitation()" (submit)="invite($event, inviteForm)">
+        <form
+          #inviteForm
+          class="grid gap-3"
+          (focusin)="openInvitation()"
+          (submit)="createInvite.track(invite($event, inviteForm))"
+        >
           <app-field
             control-id="household-invite-email"
             label="Invitee email address"
@@ -175,7 +204,15 @@
             <input appUI id="household-invite-label" name="label" maxlength="80" required />
           </app-field>
 
-          <button appUI type="submit" class="w-fit" [disabled]="busy()" i18n="@@householdCreateInvite">
+          <button
+            appUI
+            #createInvite="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            class="w-fit"
+            [disabled]="!createInvite.pending() && busy()"
+            i18n="@@householdCreateInvite"
+          >
             Create invitation
           </button>
         </form>
@@ -190,10 +227,12 @@
               @if (invite.enrollmentReady && phase() === 'ready') {
                 <button
                   appUI
+                  #reviewInvite="appButton"
+                  uiBusyDelay="300"
                   type="button"
                   variant="secondary"
-                  [disabled]="busy()"
-                  (click)="loadReview(invite)"
+                  [disabled]="!reviewInvite.pending() && busy()"
+                  (click)="reviewInvite.track(loadReview(invite))"
                   i18n="@@householdReviewEnrollment"
                 >
                   Review enrollment
@@ -204,10 +243,12 @@
 
               <button
                 appUI
+                #revokeInviteButton="appButton"
+                uiBusyDelay="300"
                 type="button"
                 variant="secondary"
-                [disabled]="busy()"
-                (click)="revokeInvite(invite.id)"
+                [disabled]="!revokeInviteButton.pending() && busy()"
+                (click)="revokeInviteButton.track(revokeInvite(invite.id))"
                 i18n="@@householdRevokeInvite"
               >
                 Revoke invitation
@@ -233,10 +274,10 @@
       </h3>
 
       <p i18n="@@householdApprovalInstruction">
-        Enter the code shown on the invited device. Approval grants access to the full household history.
+        Enter the code from the invited device. Approving it gives access to the household’s full transaction history.
       </p>
 
-      <form #reviewForm class="grid gap-3" (submit)="approve($event, reviewForm)">
+      <form #reviewForm class="grid gap-3" (submit)="approveInvite.track(approve($event, reviewForm))">
         <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">
           <input appUI id="household-pairing-code" name="code" inputmode="numeric" pattern="[0-9 ]{8,9}" required />
         </app-field>
@@ -248,7 +289,16 @@
         }
 
         <div class="flex flex-wrap gap-2">
-          <button appUI type="submit" [disabled]="busy()" i18n="@@householdApproveDevice">Approve device</button>
+          <button
+            appUI
+            #approveInvite="appButton"
+            uiBusyDelay="300"
+            type="submit"
+            [disabled]="!approveInvite.pending() && busy()"
+            i18n="@@householdApproveDevice"
+          >
+            Approve device
+          </button>
 
           <button
             appUI
@@ -265,23 +315,21 @@
 
       @if (passkeyAction()) {
         <button appUI type="button" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
-          Continue with passkey
+          Use your passkey
         </button>
-      }
-
-      @if (busy()) {
-        <p role="status" i18n="@@householdCheckingEnrollment">Checking the invited device…</p>
       }
     </section>
   }
 
   <button
     appUI
+    #refreshMembers="appButton"
+    uiBusyDelay="300"
     type="button"
     variant="secondary"
     class="w-fit"
-    [disabled]="busy()"
-    (click)="roster.refresh()"
+    [disabled]="!refreshMembers.pending() && busy()"
+    (click)="refreshMembers.track(roster.refresh())"
     i18n="@@householdRefreshMembers"
   >
     Refresh members and invitations

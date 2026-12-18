@@ -43,8 +43,18 @@ test('routes index.html through Angular with a fresh nonce and working hydration
     expect(response.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`);
     expect(response.headers()['cache-control']).toBe('no-store');
     expect(html).not.toContain('__VISOMI_CSP_NONCE__');
-    expect(html).toContain(`/app/${locale}/media/nive-loader-smil-`);
+    expect(html).toContain('data-button-progress');
     expect(html).not.toContain('url("/media/');
+
+    const stylesheet = html.match(/href="(styles-[^"]+\.css)"/)?.[1];
+
+    expect(stylesheet).toBeTruthy();
+
+    const css = await request.get(`/app/${locale}/${stylesheet}`);
+    const styles = await css.text();
+
+    expect(css.ok()).toBe(true);
+    expect(styles).toMatch(/url\(["']?(?:\.\/)?media\/nive-loader-smil-[^"')]+\.svg["']?\)/);
 
     for (const mode of ['navigate', 'same-origin']) {
       const forwarded = await request.get(path, {

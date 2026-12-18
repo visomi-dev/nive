@@ -33,11 +33,11 @@ test(
 
     await saveRecoveryKey(page);
 
-    await page.getByLabel('Your display name').fill(owner);
+    await page.getByLabel('Display name').fill(owner);
 
     await page.getByLabel('Household currency').selectOption('MXN');
 
-    await page.getByRole('button', { name: 'Start household ledger' }).click();
+    await page.getByRole('button', { name: 'Save household details' }).click();
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
@@ -64,7 +64,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    await due.getByRole('button', { name: 'Review and record' }).click();
+    await due.getByRole('button', { name: 'Review expense' }).click();
 
     const review = due.getByRole('form', { name: 'Record recurring expense?' });
 
@@ -141,7 +141,7 @@ test(
 
     await expect(page.getByText(account, { exact: false })).toHaveCount(0);
 
-    await entry.getByRole('button', { name: 'Save entry' }).click();
+    await entry.getByRole('button', { name: 'Save transaction' }).click();
 
     await expect(activity.getByText(movement, { exact: false })).toBeVisible();
 

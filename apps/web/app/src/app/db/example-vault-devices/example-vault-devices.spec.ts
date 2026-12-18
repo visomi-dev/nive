@@ -128,13 +128,13 @@ it('offers enrollment only for the matching unlocked vault and clears it on navi
 it('keeps the vault link hidden while recovery replaces a competing setup wrapper', async () => {
   const { view, element, paired, local, binding } = await fixture(false);
   const vaultLinks = () =>
-    [...element.querySelectorAll('a')].filter((link) => link.textContent.trim() === 'Open vault');
+    [...element.querySelectorAll('a')].filter((link) => link.textContent.trim() === 'Open your vault');
 
   await Promise.resolve();
 
   view.detectChanges();
 
-  expect(element.textContent).toContain('Continue with this device’s passkey');
+  expect(element.textContent).toContain('Use this device’s passkey');
   expect(vaultLinks()).toHaveLength(0);
   expect(element.querySelector('#vault-local-methods')).toBeNull();
 

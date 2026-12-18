@@ -1,7 +1,7 @@
 import { inject } from '@visomi-stack/backend-shared';
 import type { Request, Response } from 'express';
 
-import { requirePrincipal } from '../shared/http';
+import { requirePrincipal, resolveMailLocale } from '../shared/http';
 import { Recovery } from '../recovery/service';
 import { SessionResponses } from '../sessions/response';
 import { SecurityNotifications } from '../shared/notifications';
@@ -21,7 +21,12 @@ export class RecoveryController {
   private readonly responses = inject(SessionResponses);
 
   async stagePassword(request: Request, response: Response, input: StagePasswordInput) {
-    const pending = await this.recovery.password(request.sessionID, requirePrincipal(request), input.body.password);
+    const pending = await this.recovery.password(
+      request.sessionID,
+      requirePrincipal(request),
+      input.body.password,
+      resolveMailLocale(request),
+    );
 
     response.status(202).json(pending);
   }
@@ -34,19 +39,35 @@ export class RecoveryController {
       input.body.password,
       input.body.factor,
     );
-    const notificationSent = await this.notifications.notify(user.email, 'password_recovered');
+    const notificationSent = await this.notifications.notify(
+      user.email,
+      'password_recovered',
+      resolveMailLocale(request),
+    );
 
     await this.responses.send(request, response, user, { notificationSent });
   }
 
   async requestRecovery(request: Request, response: Response, input: RequestRecoveryInput) {
-    const pending = await this.recovery.request(request.sessionID, input.body.email, false, request.user);
+    const pending = await this.recovery.request(
+      request.sessionID,
+      input.body.email,
+      resolveMailLocale(request),
+      false,
+      request.user,
+    );
 
     response.status(202).json(pending);
   }
 
   async requestReset(request: Request, response: Response, input: RequestResetInput) {
-    const pending = await this.recovery.request(request.sessionID, input.body.email, true, request.user);
+    const pending = await this.recovery.request(
+      request.sessionID,
+      input.body.email,
+      resolveMailLocale(request),
+      true,
+      request.user,
+    );
 
     response.status(202).json(pending);
   }
@@ -57,7 +78,11 @@ export class RecoveryController {
       current: request.user,
     });
     const user = recovered.user;
-    const notificationSent = await this.notifications.notify(recovered.email, 'recovery_authorized');
+    const notificationSent = await this.notifications.notify(
+      recovered.email,
+      'recovery_authorized',
+      resolveMailLocale(request),
+    );
 
     await this.responses.send(request, response, user, { notificationSent });
   }
@@ -69,7 +94,11 @@ export class RecoveryController {
       current: request.user,
     });
     const user = recovered.user;
-    const notificationSent = await this.notifications.notify(recovered.email, 'password_reset');
+    const notificationSent = await this.notifications.notify(
+      recovered.email,
+      'password_reset',
+      resolveMailLocale(request),
+    );
 
     if (request.user) {
       await this.responses.send(request, response, user, { notificationSent });

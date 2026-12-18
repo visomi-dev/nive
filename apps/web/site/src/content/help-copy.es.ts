@@ -4,8 +4,7 @@ export const spanishHelpCopy: HelpCopy = {
   title: 'Empieza a usar Nive.',
   description:
     'Agrega tus movimientos, crea un presupuesto y mantén tus finanzas personales separadas de las del hogar.',
-  availability:
-    'Puedes crear una cuenta y empezar con Finanzas personales y Bóveda. Algunas funciones de abajo están previstas.',
+  availability: 'Abre Finanzas personales para agregar una cuenta o preparar una importación.',
   back: 'Volver a Nive',
   home: 'Inicio',
   open: 'Abrir la aplicación',
@@ -16,7 +15,12 @@ export const spanishHelpCopy: HelpCopy = {
     },
     {
       title: 'Guarda tu clave de recuperación',
-      body: 'Necesitas tu clave de recuperación para acceder a tus datos financieros. Guarda una copia en un lugar seguro antes de continuar. Si la pierdes, restablecer tu contraseña no recuperará el acceso a esos datos.',
+      body: 'Guarda una copia en un lugar seguro antes de continuar. Si pierdes la clave y ya no puedes abrir tu bóveda en ningún dispositivo, restablecer tu contraseña no te devolverá el acceso a tus datos financieros.',
+    },
+    {
+      id: 'vault-pin',
+      title: 'PIN para abrir tu bóveda',
+      body: 'Con una copia de tu bóveda cifrada, alguien puede probar todos los PIN de seis dígitos sin conexión.',
     },
     {
       title: 'Agrega tus cuentas',
@@ -24,7 +28,7 @@ export const spanishHelpCopy: HelpCopy = {
     },
     {
       title: 'Carga tus documentos',
-      body: 'Importa un CSV bancario o una factura XML CFDI 4.0. Revisa los movimientos que necesiten tu atención. Nive no se conecta a tu banco y no admite archivos PDF.',
+      body: 'Importa un CSV bancario o una factura XML CFDI 4.0. Revisa los movimientos que necesiten tu atención. Nive no se conecta a tu banco. El importador web no admite PDF.',
     },
     {
       title: 'Planea tus gastos',

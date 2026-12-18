@@ -102,7 +102,7 @@ test(
 
       await page.goto('/app/en/vault');
 
-      await page.getByRole('button', { name: 'Open vault', exact: true }).click();
+      await page.getByRole('button', { name: 'Open your vault', exact: true }).click();
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -110,7 +110,7 @@ test(
 
       await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
 
-      await page.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click();
+      await page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click();
 
       const code = page.getByRole('status', { name: /^Pairing code, / });
 
@@ -134,7 +134,7 @@ test(
         pair.child.kill();
       }
 
-      await page.getByRole('link', { name: 'Open vault', exact: true }).click({ timeout: 45_000 });
+      await page.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(page, () => openPersonal(page).click());
 
@@ -357,7 +357,7 @@ test(
         stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
       });
 
-      await page.getByRole('link', { name: 'Back to vault workspace', exact: true }).click();
+      await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
 
       await page.getByRole('button', { name: 'Revoke device', exact: true }).click();
 
@@ -498,9 +498,9 @@ test(
 
         await expect(member.getByRole('heading', { name: 'Link a device', exact: true })).toBeVisible();
 
-        await expect(member.getByText('Unlock the vault on this device before approving another one.')).toBeVisible();
+        await expect(member.getByText('Open the vault on this device before approving another one.')).toBeVisible();
 
-        await member.getByRole('link', { name: 'Open vault', exact: true }).click();
+        await member.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
         await openHousehold(member, localPin);
 

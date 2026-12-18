@@ -113,7 +113,7 @@ test(
 
       await vault.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click());
+      await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
 
@@ -151,7 +151,7 @@ test(
       const upload = async (path: string) => {
         await importer.locator('input[type=file]').setInputFiles(path);
 
-        await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+        await importer.getByRole('button', { name: 'Review assigned rows' }).click();
       };
       const selectTransfer = async (statement: string, side: 'debit' | 'credit', other: string) => {
         await review
@@ -160,7 +160,7 @@ test(
 
         await review.getByRole('combobox', { name: 'Movement type', exact: true }).selectOption('transfer');
 
-        await review.getByRole('combobox', { name: 'Statement direction', exact: true }).selectOption(side);
+        await review.getByRole('combobox', { name: 'Debit or credit', exact: true }).selectOption(side);
 
         await review
           .getByRole('combobox', { name: 'Other account', exact: true })
@@ -171,7 +171,7 @@ test(
 
         await expect(review.locator('li').filter({ hasText: `${checking} → ${card}` })).toHaveCount(1);
 
-        await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save batch' }).click());
+        await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
 
         await expect(vaultSync(page)).toHaveText('Vault synced');
       };
@@ -199,7 +199,7 @@ test(
       await selectTransfer(card, 'credit', checking);
 
       const link = review.getByRole('radio', {
-        name: /Link evidence.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
+        name: /Link to transaction.*Synthetic payment debit.*Synthetic funding → Synthetic card/,
       });
 
       await expect(link).toBeVisible();
@@ -217,9 +217,9 @@ test(
 
         await expect(review.getByRole('radio')).toHaveCount(0);
 
-        await expect(review.getByRole('button', { name: 'Approve and save batch' })).toBeDisabled();
+        await expect(review.getByRole('button', { name: 'Approve and save import' })).toBeDisabled();
 
-        await review.getByRole('button', { name: 'Reject proposal' }).click();
+        await review.getByRole('button', { name: 'Reject plan' }).click();
       }
 
       const replay = {
@@ -310,7 +310,7 @@ async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
 
 const unlockButton = (page: Page, method: 'passkey' | 'pin') =>
   page.getByRole('button', {
-    name: method === 'passkey' ? 'Unlock with vault passkey' : 'Unlock with PIN',
+    name: method === 'passkey' ? 'Open your vault' : 'Open with PIN',
     exact: true,
   });
 
@@ -333,7 +333,7 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-    await page.getByRole('link', { name: 'Bring my transactions', exact: true }).click();
+    await page.getByRole('link', { name: 'Import transactions', exact: true }).click();
 
     await page.getByRole('link', { name: 'Import in Nive', exact: true }).click();
 
@@ -355,15 +355,15 @@ test(
 
     await input.setInputFiles(file);
 
-    await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+    await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 
     const review = importer.locator('app-import-review');
 
-    await review.getByRole('button', { name: 'Reject proposal' }).click();
+    await review.getByRole('button', { name: 'Reject plan' }).click();
 
     await input.setInputFiles(file);
 
-    await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+    await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 
     await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption('new');
 
@@ -388,7 +388,7 @@ test(
     const [backup] = await completeVaultPull(page, () =>
       Promise.all([
         page.waitForResponse((response) => response.url().endsWith('/sync/push')),
-        review.getByRole('button', { name: 'Approve and save batch' }).click(),
+        review.getByRole('button', { name: 'Approve and save import' }).click(),
       ]),
     );
 
@@ -451,17 +451,17 @@ test(
 
     await input.setInputFiles(file);
 
-    await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+    await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 
     await expect(review.getByText('Already imported', { exact: true })).toHaveCount(3);
 
     await expect(review.getByRole('radio')).toHaveCount(0);
 
-    await expect(review.getByRole('button', { name: 'Approve and save batch' })).toBeDisabled();
+    await expect(review.getByRole('button', { name: 'Approve and save import' })).toBeDisabled();
 
     await expect(movements).toHaveCount(3);
 
-    await review.getByRole('button', { name: 'Reject proposal' }).click();
+    await review.getByRole('button', { name: 'Reject plan' }).click();
 
     const overlap = info.outputPath('overlap.csv');
 
@@ -478,7 +478,7 @@ test(
 
     await input.setInputFiles(overlap);
 
-    await importer.getByRole('button', { name: 'Review mapped rows' }).click();
+    await importer.getByRole('button', { name: 'Review assigned rows' }).click();
 
     await review
       .getByRole('combobox', { name: 'Account', exact: true })
@@ -499,13 +499,11 @@ test(
 
     await expect(refundRow.getByRole('radio', { name: 'Add movement' })).toBeChecked();
 
-    await expect(refundRow.getByRole('radio', { name: /Link evidence/ })).toHaveCount(0);
+    await expect(refundRow.getByRole('radio', { name: /Link to transaction/ })).toHaveCount(0);
 
     await expect(postRow.getByRole('radio', { checked: true })).toHaveCount(0);
 
-    await linkRow
-      .getByRole('radio', { name: /Link evidence to movement 1 · 2026-10-06 · Edited synthetic pens/ })
-      .check();
+    await linkRow.getByRole('radio', { name: /Link to transaction 1 · 2026-10-06 · Edited synthetic pens/ }).check();
 
     await skipRow.getByRole('radio', { name: 'Skip row' }).check();
 
@@ -513,7 +511,7 @@ test(
 
     await review.getByRole('button', { name: 'Review exact values' }).click();
 
-    await review.getByRole('button', { name: 'Approve and save batch' }).click();
+    await review.getByRole('button', { name: 'Approve and save import' }).click();
 
     await expect(movements).toHaveCount(5);
 

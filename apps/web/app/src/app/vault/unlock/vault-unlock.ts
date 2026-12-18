@@ -1,14 +1,14 @@
 import { DOCUMENT } from '@angular/common';
-import { afterRenderEffect, Component, inject, input, viewChild } from '@angular/core';
+import { afterRenderEffect, Component, signal, inject, input, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { NavigationHeading } from '../../shared/navigation-heading';
-import { Button, Card, Field, Heading, Link, PinInput, Text } from '../../ui';
+import { LoadingSkeleton, Loader, Button, Card, Field, Heading, Link, PinInput, Text } from '../../ui';
 
 @Component({
   selector: 'app-vault-unlock',
-  imports: [Button, Card, Field, Heading, Link, NavigationHeading, PinInput, RouterLink, Text],
+  imports: [LoadingSkeleton, Loader, Button, Card, Field, Heading, Link, NavigationHeading, PinInput, RouterLink, Text],
   templateUrl: './vault-unlock.html',
 })
 export class VaultUnlock {
@@ -16,9 +16,25 @@ export class VaultUnlock {
 
   private readonly pin = viewChild(PinInput);
 
+  protected readonly pinPending = signal(false);
+
   readonly workspace = inject(VaultWorkspace);
 
   readonly embedded = input(false);
+
+  protected async unlockPin(): Promise<void> {
+    if (this.workspace.busy()) {
+      return;
+    }
+
+    this.pinPending.set(true);
+
+    try {
+      await this.workspace.unlockWithPin();
+    } finally {
+      this.pinPending.set(false);
+    }
+  }
 
   private readonly refocusAfterUnlockError = afterRenderEffect({
     write: () => {

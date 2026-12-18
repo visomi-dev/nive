@@ -153,7 +153,7 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await peer.getByText('Use recovery key', { exact: true }).click();
 
       await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
 
@@ -163,7 +163,7 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
     } finally {

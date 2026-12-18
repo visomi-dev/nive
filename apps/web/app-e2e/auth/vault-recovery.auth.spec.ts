@@ -152,7 +152,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      const open = peer.getByRole('link', { name: 'Open vault', exact: true });
+      const open = peer.getByRole('link', { name: 'Open your vault', exact: true });
 
       await expect(open).toBeVisible({ timeout: 45_000 });
 
@@ -231,7 +231,7 @@ test(
 
       await expect(revoke).toHaveCount(0);
 
-      await expect(page.getByRole('status').filter({ hasText: 'Earlier files no longer work' })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'Older recovery keys no longer work.' })).toBeVisible();
 
       // Model time passing between sessions so one per-minute address limit does not span the whole lifecycle.
       await page.context().setExtraHTTPHeaders(authClientHeaders());
@@ -268,7 +268,9 @@ test(
       await localPin(revoked).fill('208146');
 
       await expect(
-        revoked.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
+        revoked
+          .getByRole('status')
+          .filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
       ).toBeVisible();
 
       await expect(openPersonal(revoked)).toHaveCount(0);
@@ -279,7 +281,7 @@ test(
 
       await recovered.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await recovered.getByText('Recover with a saved key', { exact: true }).click();
+      await recovered.getByText('Use recovery key', { exact: true }).click();
 
       await chooseRecoveryPin(recovered);
 
@@ -287,12 +289,14 @@ test(
 
       // Argon2id derivation and network round trips can exceed the default timeout on CI.
       await expect(
-        recovered.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' }),
+        recovered
+          .getByRole('status')
+          .filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
       ).toBeVisible({ timeout: 30_000 });
 
       await selectRecover(recovered, freshFile, '371054');
 
-      await recovered.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await recovered.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(recovered, oldNote);
 
@@ -374,7 +378,7 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await peer.getByText('Use recovery key', { exact: true }).click();
 
       const file = peer.getByLabel('Vault recovery key file', { exact: true });
       const recover = peer.getByRole('button', { name: 'Recover with PIN', exact: true });
@@ -389,7 +393,9 @@ test(
 
       await recover.click();
 
-      await expect(peer.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' })).toBeVisible({
+      await expect(
+        peer.getByRole('status').filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
+      ).toBeVisible({
         timeout: 30_000,
       });
 
@@ -401,7 +407,9 @@ test(
 
       await recover.click();
 
-      await expect(peer.getByRole('status').filter({ hasText: 'This device doesn’t have a usable key' })).toBeVisible({
+      await expect(
+        peer.getByRole('status').filter({ hasText: 'Use your recovery key or link this device to open your vault.' }),
+      ).toBeVisible({
         timeout: 30_000,
       });
 
@@ -451,12 +459,13 @@ test(
 
       await expect(
         peer.getByRole('status').filter({
-          hasText:
-            'We couldn’t verify the local key from the previous attempt. To resume, enter the PIN you used for that attempt.',
+          hasText: 'We couldn’t verify the key on this device. Enter the PIN from your previous attempt.',
         }),
       ).toBeVisible({ timeout: 30_000 });
 
-      await expect(peer.getByRole('link', { name: 'Open vault', exact: true })).toHaveCount(0, { timeout: 30_000 });
+      await expect(peer.getByRole('link', { name: 'Open your vault', exact: true })).toHaveCount(0, {
+        timeout: 30_000,
+      });
 
       await test.step('Retry committed recovery and read the restored ledger', async () => {
         await localPin(peer).fill(pin);
@@ -465,7 +474,7 @@ test(
 
         await recover.click();
 
-        const open = peer.getByRole('link', { name: 'Open vault', exact: true });
+        const open = peer.getByRole('link', { name: 'Open your vault', exact: true });
 
         await expect(open).toBeVisible({ timeout: 30_000 });
 
@@ -498,7 +507,7 @@ test(
 
       await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-      await expect(otherRow.getByRole('button', { name: /Open vault/ })).toBeVisible();
+      await expect(otherRow.getByRole('button', { name: /Open your vault/ })).toBeVisible();
 
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 
@@ -516,7 +525,7 @@ test(
       await peer
         .getByRole('listitem')
         .filter({ hasText: firstId })
-        .getByRole('button', { name: /Open vault/ })
+        .getByRole('button', { name: /Open your vault/ })
         .click();
 
       await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
@@ -611,7 +620,7 @@ test(
 
       await peer.getByRole('link', { name: 'Link a device', exact: true }).click();
 
-      await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await peer.getByText('Use recovery key', { exact: true }).click();
 
       await peer
         .getByLabel('Vault recovery key file', { exact: true })
@@ -619,7 +628,7 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, updated);
 
@@ -687,7 +696,7 @@ test(
 
       await peer.goto(security!);
 
-      await peer.getByText('Recover with a saved key', { exact: true }).click();
+      await peer.getByText('Use recovery key', { exact: true }).click();
 
       const stream = await winner.createReadStream();
       const recoveryBytes = await readStream(stream);
@@ -717,19 +726,21 @@ test(
 
       await create.click();
 
-      await peer.getByRole('button', { name: 'Continue with your passkey', exact: true }).click();
+      await peer.getByRole('button', { name: 'Use a passkey', exact: true }).click();
 
-      await expect(peer.getByRole('status').filter({ hasText: 'Unlock canceled' })).toBeVisible({ timeout: 30_000 });
+      await expect(
+        peer.getByRole('status').filter({ hasText: 'You canceled the request. Your vault is still locked.' }),
+      ).toBeVisible({ timeout: 30_000 });
 
       const afterCreate = await credentialIds();
 
       expect(afterCreate).toHaveLength(1);
 
-      await peer.getByRole('button', { name: 'Continue with this device’s passkey', exact: true }).click();
+      await peer.getByRole('button', { name: 'Use this device’s passkey', exact: true }).click();
 
-      await peer.getByRole('button', { name: 'Finish linking with a passkey', exact: true }).click();
+      await peer.getByRole('button', { name: 'Link with a passkey', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
 

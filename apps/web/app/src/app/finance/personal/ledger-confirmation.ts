@@ -23,7 +23,13 @@ type Confirmation = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Button, Dialog, Heading, Text],
   template: `
-    <dialog appUI #dialog="appUIDialog" [attr.aria-label]="pending()?.title" (close)="finish()">
+    <dialog
+      appUI
+      #dialog="appUIDialog"
+      [attr.aria-label]="pending()?.title"
+      (close)="finish()"
+      (cancel)="cancelPending($event)"
+    >
       @if (pending(); as request) {
         <div class="grid gap-4 wrap-anywhere">
           <h2 appUI uiSize="md">{{ request.title }}</h2>
@@ -45,6 +51,7 @@ type Confirmation = {
               type="button"
               variant="secondary"
               autofocus
+              [disabled]="confirmButton.pending()"
               (click)="dialog.close()"
               (keydown.shift.tab)="wrapFocus($event, confirm)"
               i18n="@@personalCancel"
@@ -55,9 +62,11 @@ type Confirmation = {
             <button
               #confirm
               appUI
+              #confirmButton="appButton"
+              uiBusyDelay="300"
               type="button"
               [variant]="request.destructive ? 'danger' : 'primary'"
-              (click)="accept(dialog)"
+              (click)="confirmButton.track(accept(dialog))"
               (keydown.tab)="wrapFocus($event, cancel)"
             >
               {{ request.action }}
@@ -69,41 +78,77 @@ type Confirmation = {
   `,
 })
 export class LedgerConfirmation {
-  private resolve?: (approved: boolean) => void;
-  private readonly cancelOnDestroy = inject(DestroyRef).onDestroy(() => this.resolve?.(false));
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly dialog = viewChild.required(Dialog);
 
-  private approved = false;
+  private cancel?: () => void;
+  private readonly cancelOnDestroy = this.destroyRef.onDestroy(() => this.cancel?.());
 
-  protected readonly pending = signal<Confirmation | null>(null);
+  private commit?: () => Promise<void>;
 
-  request(confirmation: Confirmation): Promise<boolean> {
+  protected readonly committing = signal(false);
+
+  readonly pending = signal<Confirmation | null>(null);
+
+  request<T>(confirmation: Confirmation, commit: () => Promise<T>): Promise<T | null> {
     if (this.pending()) {
-      return Promise.resolve(false);
+      return Promise.resolve(null);
     }
 
-    return new Promise((resolve) => {
-      this.resolve = resolve;
+    return new Promise((resolve, reject) => {
+      this.cancel = () => resolve(null);
+      this.commit = async () => {
+        try {
+          const result = await commit();
+
+          resolve(result);
+        } catch (error) {
+          reject(error);
+        }
+      };
+
       this.pending.set(confirmation);
     });
   }
 
-  protected accept(dialog: Dialog): void {
-    this.approved = true;
-    dialog.close();
+  protected async accept(dialog: Dialog): Promise<void> {
+    if (this.committing() || !this.commit) {
+      return;
+    }
+
+    this.committing.set(true);
+
+    try {
+      await this.commit();
+    } finally {
+      if (!this.destroyRef.destroyed) {
+        this.committing.set(false);
+        dialog.close();
+      }
+    }
+  }
+
+  protected cancelPending(event: Event): void {
+    if (this.committing()) {
+      event.preventDefault();
+    }
   }
 
   protected wrapFocus(event: Event, button: HTMLButtonElement): void {
+    if (button.disabled) {
+      return;
+    }
+
     event.preventDefault();
     button.focus();
   }
 
   protected finish(): void {
     this.pending.set(null);
-    this.resolve?.(this.approved);
-    this.resolve = undefined;
-    this.approved = false;
+    this.cancel?.();
+    this.cancel = undefined;
+    this.commit = undefined;
   }
 
   private readonly show = afterRenderEffect({

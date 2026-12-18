@@ -95,9 +95,9 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   expect(getLedger().expenses[0].amountMinor).toBe('550');
 
-  await click('Void');
+  await click('Void transaction');
 
-  await click('Confirm void');
+  await click('Void transaction');
 
   expect(getLedger().expenses[0].voided).toBe(true);
   expect(host.querySelector('dd')?.textContent).toContain('0.00');
@@ -117,7 +117,7 @@ it('edits and voids entries from labeled controls and updates the monthly totals
 
   await click('Rename yourself');
 
-  input('Your display name').value = 'Synthetic label';
+  input('Display name').value = 'Synthetic label';
 
   await submit();
 
@@ -144,11 +144,11 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
   await submit();
 
   expect(getLedger().expenses).toEqual([]);
-  expect(button('Review and record')).toBeDefined();
+  expect(button('Review expense')).toBeDefined();
 
-  await click('Pause');
+  await click('Pause recurring expense');
 
-  expect(button('Review and record')).toBeUndefined();
+  expect(button('Review expense')).toBeUndefined();
   expect(host.textContent).toContain('Paused');
 
   await click('Edit');
@@ -158,9 +158,9 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
 
   await submit();
 
-  await click('Resume');
+  await click('Resume recurring expense');
 
-  await click('Review and record');
+  await click('Review expense');
 
   const confirmation = host.querySelector('form')!;
 
@@ -176,7 +176,7 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
     { payerId: owner.id, amountMinor: '2000', date: '2026-02-08', recurringId: getLedger().recurring?.[0].id },
   ]);
 
-  expect(button('Review and record')).toBeUndefined();
+  expect(button('Review expense')).toBeUndefined();
 
   await click('Edit');
 

@@ -111,7 +111,7 @@ test(
 
     await expect(pending.getByText(calculation)).toBeVisible();
 
-    await pending.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await pending.getByRole('button', { name: 'Dismiss carryover', exact: true }).click();
 
     await expect(pending.getByText(calculation)).toHaveCount(0);
 
@@ -119,7 +119,7 @@ test(
 
     await expect(amounts).toHaveText(['MXN 25.00', 'MXN 0.00', 'MXN 0.00', 'MXN 25.00']);
 
-    await pending.getByRole('button', { name: 'Show dismissed proposals', exact: true }).click();
+    await pending.getByRole('button', { name: 'Show dismissed carryovers', exact: true }).click();
 
     const approve = pending.getByRole('button', { name: 'Approve carryover', exact: true });
 
@@ -199,7 +199,7 @@ test(
 
       await pin.fill(vaultPin);
 
-      await vault.getByRole('button', { name: 'Unlock with PIN', exact: true }).click();
+      await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
 

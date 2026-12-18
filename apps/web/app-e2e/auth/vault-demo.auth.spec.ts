@@ -126,7 +126,7 @@ test(
     const pinOption = page.getByRole('button', { name: 'Use a PIN on this device', exact: true });
     const pin = page.getByLabel('Local unlock PIN', { exact: true });
     const confirmation = page.getByLabel('Confirm your new PIN', { exact: true });
-    const unlock = page.getByRole('button', { name: 'Unlock with PIN', exact: true });
+    const unlock = page.getByRole('button', { name: 'Open with PIN', exact: true });
     const note = 'SYNTHETIC_NOTE_IN_THE_SYNCED_VAULT';
 
     await expect(setup).toHaveCount(1);
@@ -177,7 +177,7 @@ test(
 
     await expect(page).toHaveURL(vaultUnlockUrl(workspace));
 
-    const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
+    const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
 
     await expectCenteredCard(locked);
 
@@ -231,7 +231,7 @@ test(
 
     await primary.getByRole('link', { name: 'Vault', exact: true }).click();
 
-    await page.getByRole('button', { name: /Open vault/ }).click();
+    await page.getByRole('button', { name: /Open your vault/ }).click();
 
     await expect(page).toHaveURL(workspace);
 
@@ -286,7 +286,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       const registered = await credentialIds();
       const directory = '/app/en/vault';
       const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
-      const open = page.getByRole('button', { name: /^Open vault/ });
+      const open = page.getByRole('button', { name: /^Open your vault/ });
       const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
       const personal = openPersonal(page);
 
@@ -308,7 +308,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await expect(page.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'You canceled the request.' })).toBeVisible();
 
       await page.goto(directory);
 
@@ -339,7 +339,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(personal).toHaveCount(0);
 
-      await expect(page.getByRole('heading', { name: 'Unlock your vault' })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toHaveCount(0);
 
       await page.reload();
 
@@ -371,7 +371,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await saveRecoveryKey(page);
 
-      await expect(page.getByRole('heading', { name: 'Unlock your vault' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toBeVisible();
 
       const afterSetup = await credentialIds();
 
@@ -391,7 +391,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page).toHaveURL(vaultUnlockUrl(workspace));
 
-      await expect(page.getByRole('heading', { name: 'Unlock your vault' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toBeVisible();
 
       const [firstPull] = await Promise.all([
         page.waitForResponse((response) => response.url().endsWith('/sync/pull')),
@@ -448,7 +448,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
         await expect(page.getByRole('heading', { name: 'Vault', exact: true })).toBeVisible();
 
-        await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toHaveCount(0);
 
         const session = await page.request.get('/api/auth/session');
         const state: unknown = await session.json();
@@ -472,7 +472,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await passkey.click();
 
-      await expect(page.getByRole('status').filter({ hasText: /Unlock canceled/ })).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'You canceled the request.' })).toBeVisible();
 
       const afterCancellation = await credentialIds();
 
@@ -511,7 +511,7 @@ test.describe('Vault passkey setup in Chromium', () => {
         (url) => url.pathname === '/app/en/auth/sign-in' && url.searchParams.get('returnTo') === returnTo,
       );
 
-      await page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true }).click();
+      await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
       await expect(page).toHaveURL(workspace.href);
 
@@ -690,7 +690,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-      const method = page.getByRole('region', { name: 'Choose an unlock method', exact: true });
+      const method = page.getByRole('region', { name: 'Choose how to open your vault', exact: true });
       const pinSetup = page.getByRole('region', { name: 'Set up a PIN', exact: true });
       const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
       const choosePin = method.getByRole('button', { name: 'Use a PIN instead', exact: true });
@@ -706,8 +706,13 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(pin).toBeFocused();
 
-      await expect(warning).toHaveText(
-        'Anyone with a copy of your encrypted data can try every PIN offline, so a PIN offers less protection than a passkey.',
+      await expect(warning).toContainText(
+        "Use a PIN only if this device has no face or fingerprint unlock. It's easier to guess than a passkey.",
+      );
+
+      await expect(warning.getByRole('link', { name: 'Read about PIN risks' })).toHaveAttribute(
+        'href',
+        '/en/help/#vault-pin',
       );
 
       await expect(pinSetup.getByText('Setup requires a connection.', { exact: false })).toBeVisible();
@@ -745,7 +750,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page).toHaveURL(vaultUnlockUrl(workspace));
 
-      const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
+      const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
       const usePasskey = locked.getByRole('button', { name: 'Use a passkey', exact: true });
 
       await expectCenteredCard(locked);

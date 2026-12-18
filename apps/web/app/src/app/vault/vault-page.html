@@ -9,7 +9,7 @@
 >
   @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
   @if (workspace.loading() && !workspace.canUnlockPin()) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+    <app-loading-skeleton shape="rows" />
   } @else if (!workspace.canUnlockPin()) {
     <p role="status" i18n="@@vaultBackupUnavailable">The Vault backup service is unavailable right now.</p>
   } @else if (!workspace.target()) {
@@ -19,14 +19,16 @@
 
         <button
           appUI
+          #discover="appButton"
+          uiBusyDelay="300"
           type="button"
           variant="secondary"
           class="w-full sm:w-fit"
-          [disabled]="workspace.busy()"
-          (click)="workspace.discoverWorkspaces(failure.after)"
+          [disabled]="!discover.pending() && workspace.busy()"
+          (click)="discover.track(workspace.discoverWorkspaces(failure.after))"
           i18n="@@exampleRetryWorkspaces"
         >
-          Retry loading workspaces
+          Reload your vaults
         </button>
       </div>
     }
@@ -55,13 +57,15 @@
 
                   <button
                     appUI
+                    #openVault="appButton"
+                    uiBusyDelay="300"
                     type="button"
                     class="w-full sm:w-fit"
-                    [disabled]="workspace.busy() || item.deletingBackup"
-                    (click)="workspace.openWorkspace(item)"
+                    [disabled]="!openVault.pending() && (workspace.busy() || item.deletingBackup)"
+                    (click)="openVault.track(workspace.openWorkspace(item))"
                     i18n="@@vaultOpenWorkspace"
                   >
-                    Open vault
+                    Open your vault
                   </button>
 
                   <details appUI appearance="subtle">
@@ -87,11 +91,13 @@
                         <div class="flex flex-wrap gap-2">
                           <button
                             appUI
+                            #deleteVault="appButton"
+                            uiBusyDelay="300"
                             variant="danger"
                             type="button"
                             class="w-full sm:w-fit"
-                            [disabled]="workspace.busy()"
-                            (click)="workspace.deleteSelected()"
+                            [disabled]="!deleteVault.pending() && workspace.busy()"
+                            (click)="deleteVault.track(workspace.deleteSelected())"
                             i18n="@@vaultDeleteConfirm"
                           >
                             Permanently delete this vault
@@ -131,14 +137,16 @@
           @if (workspaces.next; as next) {
             <button
               appUI
+              #discover="appButton"
+              uiBusyDelay="300"
               type="button"
               variant="secondary"
               class="w-full sm:w-fit"
-              [disabled]="workspace.busy()"
-              (click)="workspace.discoverWorkspaces(next)"
+              [disabled]="!discover.pending() && workspace.busy()"
+              (click)="discover.track(workspace.discoverWorkspaces(next))"
               i18n="@@exampleMoreWorkspaces"
             >
-              Show more workspaces
+              Show more vaults
             </button>
           }
         </section>
@@ -147,10 +155,12 @@
       @if (workspace.objectBackups()) {
         <button
           appUI
+          #createVault="appButton"
+          uiBusyDelay="300"
           type="button"
           class="w-full sm:w-fit"
-          [disabled]="workspace.busy()"
-          (click)="workspace.createWorkspace()"
+          [disabled]="!createVault.pending() && workspace.busy()"
+          (click)="createVault.track(workspace.createWorkspace())"
         >
           @if (workspaces.pendingSetup) {
             <span i18n="@@vaultResumeSetup">Continue vault setup</span>
@@ -166,12 +176,12 @@
         </p>
       }
     } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
-      <p role="status" i18n="@@exampleLoadingWorkspaces">Loading workspaces…</p>
+      <app-loading-skeleton shape="rows" />
     }
   } @else if (recoveryUrl || workspace.canInitialize()) {
     <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult = true" />
   } @else if (configuredVaultLocked) {
-    <p role="status" i18n="@@vaultLoading">Loading the vault…</p>
+    <app-loading-skeleton shape="rows" />
   } @else {
     @if (workspace.vaultReady() && returnToAgent()) {
       <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
@@ -182,8 +192,8 @@
     } @else if (workspace.canPair() && !workspace.hasBinding()) {
       <section appUI="card">
         <p appUI tone="muted" i18n="@@vaultDeviceRestoreOptions">
-          To open the vault in this browser, link it from a device that can open your vault or use your saved recovery
-          key in Vault devices.
+          Link this browser from a device that can open your vault. You can also use your recovery key under “Vault
+          devices.”
         </p>
 
         <ng-container [ngTemplateOutlet]="linkDevice" />
@@ -296,8 +306,7 @@
               }
 
               <p appUI i18n="@@vaultConfirmRecoveryReplacement">
-                Vault security will change. Save a new recovery file when prompted because earlier files will stop
-                working.
+                Save a new recovery key when prompted. Older recovery keys will stop working.
               </p>
 
               @if (accessError()) {
@@ -321,10 +330,12 @@
 
                 <button
                   appUI
+                  #confirmAccessButton="appButton"
+                  uiBusyDelay="300"
                   type="button"
                   class="w-full sm:w-fit"
-                  [disabled]="workspace.busy() || accessError()"
-                  (click)="confirmAccess(accessDialog)"
+                  [disabled]="!confirmAccessButton.pending() && (workspace.busy() || accessError())"
+                  (click)="confirmAccessButton.track(confirmAccess(accessDialog))"
                   i18n="@@vaultAccessConfirm"
                 >
                   Confirm
@@ -376,7 +387,9 @@
 <ng-template #manageRecovery>
   @if (canEnrollRecovery()) {
     @if (needsRecoveryFile()) {
-      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">Save a new recovery file. Earlier files no longer work.</p>
+      <p appUI role="status" i18n="@@vaultNewRecoveryNeeded">
+        Save a new recovery key. Older recovery keys no longer work.
+      </p>
     }
 
     <details appUI [open]="needsRecoveryFile()">
@@ -400,11 +413,13 @@
 
         <button
           appUI
+          #enrollRecoveryButton="appButton"
+          uiBusyDelay="300"
           variant="secondary"
           type="button"
           class="w-full sm:w-fit"
-          [disabled]="workspace.interactiveBusy()"
-          (click)="workspace.enrollRecovery()"
+          [disabled]="!enrollRecoveryButton.pending() && workspace.interactiveBusy()"
+          (click)="enrollRecoveryButton.track(workspace.enrollRecovery())"
           i18n="@@vaultAddRecovery"
         >
           Set up a recovery key
@@ -412,12 +427,4 @@
       </div>
     </details>
   }
-</ng-template>
-
-<ng-template #pinWarning>
-  <ng-container i18n="@@vaultPinWarning">
-    If passkeys aren’t supported, you can use a 6-digit PIN. Anyone with a copy of your encrypted data can try every PIN
-    offline, so a PIN offers less protection. Setup requires a connection. After setup, you can unlock offline if you’re
-    already signed in.
-  </ng-container>
 </ng-template>

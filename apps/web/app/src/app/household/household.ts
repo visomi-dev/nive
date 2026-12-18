@@ -1,4 +1,4 @@
-import { DOCUMENT } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
@@ -9,7 +9,7 @@ import { VaultWorkspace } from '../db/vault-workspace';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
 import { NavigationHeading } from '../shared/navigation-heading';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
-import { Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '../ui';
+import { LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '../ui';
 import { VaultCeremony } from '../vault/ceremony/vault-ceremony';
 import { VaultUnlock } from '../vault/unlock/vault-unlock';
 
@@ -23,6 +23,8 @@ import { HouseholdMembers } from './members/household-members';
 @Component({
   selector: 'app-household',
   imports: [
+    LoadingSkeleton,
+    NgTemplateOutlet,
     Button,
     Card,
     Field,
@@ -56,6 +58,7 @@ export class Household {
 
   protected readonly ledgerView = viewChild(HouseholdLedgerView);
 
+  protected readonly discovery = signal<'create' | 'retry' | null>(null);
   protected readonly profileError = signal(false);
 
   protected readonly canCreateHousehold = computed(
@@ -64,6 +67,20 @@ export class Household {
 
   protected readonly currencies = currency.options;
   protected readonly defaultOwner = $localize`:@@householdRoleOwner:Owner`;
+
+  protected async discover(setup: boolean): Promise<void> {
+    if (this.discovery() || this.workspace.busy()) {
+      return;
+    }
+
+    this.discovery.set(setup ? 'create' : 'retry');
+
+    try {
+      await this.workspace.detectHousehold(setup);
+    } finally {
+      this.discovery.set(null);
+    }
+  }
 
   protected async saveProfile(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();

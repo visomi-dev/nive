@@ -17,6 +17,7 @@ import { RouterLink } from '@angular/router';
 import type { WrappingContext } from '@visomi-stack/shared-db';
 
 import {
+  LoadingSkeleton,
   Alert,
   Badge,
   Button,
@@ -35,6 +36,7 @@ import { CopyCode } from '../../shared/copy-code/copy-code';
 import { Session } from '../../auth/session/session';
 import { Navigation } from '../../shared/navigation';
 import { VaultSession } from '../../shared/vault/vault-session';
+import { VaultPinHelpLink } from '../../shared/vault/vault-pin-help-link/vault-pin-help-link';
 import { vaultErrorCode, vaultMessage, vaultPrimaryMessage } from '../../shared/vault/vault-messages';
 import { vaultLocalKey, type VaultTarget } from '../vault-contracts';
 import { withVaultPin } from '../vault-enrollment';
@@ -45,6 +47,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
   selector: 'app-example-vault-devices',
   host: { class: 'grid min-w-0 gap-4' },
   imports: [
+    LoadingSkeleton,
     Alert,
     Badge,
     Button,
@@ -61,6 +64,7 @@ import { ExampleVaultPairingNotices } from '../example-vault-pairing-notices';
     Textarea,
     RouterLink,
     NgTemplateOutlet,
+    VaultPinHelpLink,
   ],
   providers: [ExampleVaultPairing],
   templateUrl: './example-vault-devices.html',
@@ -89,6 +93,7 @@ export class ExampleVaultDevices {
   protected readonly confirmPin = signal('');
   protected readonly pinConsent = signal(false);
   protected readonly reviewCode = signal('');
+  protected readonly approving = signal(false);
 
   protected readonly primaryMethod = computed(() => this.methodBinding()?.method);
   protected readonly usableMethods = computed(() => {
@@ -110,6 +115,7 @@ export class ExampleVaultDevices {
   });
 
   readonly household = input(false);
+
   protected readonly workspacePath = computed(() => (this.household() ? '/household' : '/vault'));
 
   readonly target = input.required<VaultTarget>();
@@ -138,17 +144,31 @@ export class ExampleVaultDevices {
   readonly review = input<string>();
   readonly rpId = input.required<string>();
 
-  protected approveManually(event: Event, credential: HTMLInputElement): void {
+  protected approveManually(event: Event, credential: HTMLInputElement): Promise<void> {
     event.preventDefault();
-    void this.pairing.approve(this.manualProof, credential.value);
+
+    if (this.approving()) {
+      return Promise.resolve();
+    }
+
+    this.approving.set(true);
+
+    return this.pairing.approve(this.manualProof, credential.value).finally(() => this.approving.set(false));
   }
 
-  protected approveCode(event: Event): void {
+  protected approveCode(event: Event): Promise<void> {
     event.preventDefault();
     const code = this.reviewCode();
 
     this.reviewCode.set('');
-    void this.pairing.approveReview(code);
+
+    if (this.approving()) {
+      return Promise.resolve();
+    }
+
+    this.approving.set(true);
+
+    return this.pairing.approveReview(code).finally(() => this.approving.set(false));
   }
 
   protected async copyReviewLink(link: string): Promise<void> {
@@ -192,7 +212,9 @@ export class ExampleVaultDevices {
 
       if (!cancellation.aborted && alternate) {
         this.alternate.set(alternate);
-        this.methodNotice.set($localize`:@@vaultAlternateAdded:Unlock method added in this browser on this device.`);
+        this.methodNotice.set(
+          $localize`:@@vaultAlternateAdded:You can now open your vault with this method in this browser.`,
+        );
       }
     } catch (error) {
       if (!cancellation.aborted) {
@@ -213,7 +235,7 @@ export class ExampleVaultDevices {
 
   private enrollmentNotice(code: string, method: WrappingContext['method']): string {
     if (code === 'cancelled') {
-      return $localize`:@@vaultAlternateCancelled:Adding an unlock method was canceled.`;
+      return $localize`:@@vaultAlternateCancelled:You canceled setup.`;
     }
 
     return code === 'primary-required' ? vaultPrimaryMessage(method) : vaultMessage(code);

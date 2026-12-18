@@ -272,7 +272,7 @@ test(
 
     await page.goto('/app/es/home');
 
-    await expect(page.getByRole('link', { name: 'Continúa tu configuración', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Retomar configuración', exact: true })).toBeVisible();
 
     const localized = controls(page, 'es');
 

@@ -101,9 +101,9 @@
         appUI
         type="submit"
         class="w-full"
-        [disabled]="action.busy()"
+        [disabled]="action.busy() && !(action.pending() === 'save')"
         i18n="@@authResetPassword"
-        [attr.aria-busy]="action.pending() === 'save'"
+        [uiBusy]="action.pending() === 'save'"
       >
         Reset password
       </button>

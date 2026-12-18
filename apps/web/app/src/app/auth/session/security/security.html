@@ -9,7 +9,7 @@
         [queryParams]="vaultTarget"
         i18n="@@vaultPairingBack"
       >
-        Back to vault workspace
+        Back to your vault
       </a>
 
       <h1 appUI appNavigationHeading i18n="@@vaultLinkDevice">Link a device</h1>
@@ -39,12 +39,14 @@
     }
   }
 
-  @if (!vaultTarget) {
+  @if (action.loading()) {
+    <app-loading-skeleton shape="cards" />
+  } @else if (!vaultTarget) {
     <div class="grid gap-4 sm:grid-cols-2">
       <section appUI="card">
         <h2 appUI uiSize="sm" i18n="@@authPasskeys">Passkeys</h2>
 
-        <p appUI tone="muted" i18n="@@authPasskeysDescription">Sign in using your screen lock or a security key.</p>
+        <p appUI tone="muted" i18n="@@authPasskeysDescription">The devices and keys you can sign in with.</p>
 
         <a
           appUI

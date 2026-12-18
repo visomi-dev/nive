@@ -222,7 +222,7 @@ test(
 
     await page.goto('/app/en/home');
 
-    await expect(page.getByRole('button', { name: 'Use a passkey you set up for Nive', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
 
     // Only the second tab has a deliberately unavailable session read.
     const retryTab = await context.newPage();

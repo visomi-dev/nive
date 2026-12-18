@@ -42,7 +42,7 @@ export class SignUp {
   readonly navigation = inject(AuthNavigation);
   readonly action = inject(Action);
 
-  readonly createLabel = $localize`:@@authCreatePasskeyAccount:Create account with a passkey`;
+  readonly createLabel = $localize`:@@authCreatePasskeyAccount:Create account`;
 
   register(email: string): void {
     void this.action.run(

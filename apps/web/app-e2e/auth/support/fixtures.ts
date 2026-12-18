@@ -68,7 +68,7 @@ export async function requestPairingWithPin(page: Page): Promise<void> {
       (candidate) =>
         candidate.request().method() === 'POST' && /\/devices\/pairing\/[^/]+\/code$/.test(candidate.url()),
     ),
-    page.getByRole('button', { name: 'Request pairing with PIN', exact: true }).click(),
+    page.getByRole('button', { name: 'Request to link with a PIN', exact: true }).click(),
   ]);
 
   expect(response.ok(), `Pairing code exchange returned HTTP ${response.status()}`).toBe(true);
@@ -192,7 +192,7 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
-  await page.getByRole('button', { name: 'Create account with a passkey', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible({ timeout: 15000 });
 

@@ -22,9 +22,9 @@ const locales = [
     saving: 'Save money',
     spendingHint: 'Make a monthly budget',
     method: 'How do you want to start?',
-    web: 'On the web',
+    web: 'Set up on the web',
     shape: 'What’s your budget?',
-    secure: 'How do you want to protect your information?',
+    secure: 'How do you want to open your vault?',
     advance: 'Continue',
     back: 'Back',
     account: 'Main account',
@@ -32,11 +32,11 @@ const locales = [
     pin: 'Local unlock PIN',
     confirmPin: 'Confirm your new PIN',
     setPin: 'Set up with PIN',
-    locked: 'Unlock your vault',
-    unlock: 'Unlock with PIN',
+    locked: 'Open your vault',
+    unlock: 'Open with PIN',
     recovery: 'Download recovery key (.txt)',
     acknowledge: 'I saved my recovery key',
-    achievement: 'Your budget is ready!',
+    achievement: 'Your budget is ready',
     finish: 'Go to Home',
     home: 'Home',
     progress: '$0.00 of $12,000.00 MXN spent this month',
@@ -52,9 +52,9 @@ const locales = [
     saving: 'Ahorrar',
     spendingHint: 'Arma tu presupuesto mensual',
     method: '¿Cómo quieres empezar?',
-    web: 'En la web',
+    web: 'Configurar en la web',
     shape: '¿Cuál es tu presupuesto?',
-    secure: '¿Cómo proteges tu información?',
+    secure: '¿Cómo quieres abrir tu bóveda?',
     advance: 'Continuar',
     back: 'Atrás',
     account: 'Cuenta principal',
@@ -62,11 +62,11 @@ const locales = [
     pin: 'PIN de desbloqueo local',
     confirmPin: 'Confirma tu nuevo PIN',
     setPin: 'Configurar con PIN',
-    locked: 'Desbloquea tu bóveda',
-    unlock: 'Desbloquear con el PIN',
+    locked: 'Abrir tu bóveda',
+    unlock: 'Abrir con PIN',
     recovery: 'Descargar clave de recuperación (.txt)',
     acknowledge: 'Ya guardé mi clave de recuperación',
-    achievement: '¡Tu presupuesto está listo!',
+    achievement: 'Tu presupuesto está listo',
     finish: 'Ir a Inicio',
     home: 'Inicio',
     progress: '$0.00 de $12,000.00 MXN gastados este mes',
@@ -280,11 +280,11 @@ test(
 
     await page.reload();
 
-    await expect(button(page, 'Unlock with PIN')).toBeVisible();
+    await expect(button(page, 'Open with PIN')).toBeVisible();
 
     await page.goto('/app/en/welcome');
 
-    await expect(heading(page, 'Unlock your vault')).toBeFocused();
+    await expect(heading(page, 'Open your vault')).toBeFocused();
 
     await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toHaveCount(0);
 
@@ -292,11 +292,11 @@ test(
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await button(page, 'Unlock with PIN').click();
+    await button(page, 'Open with PIN').click();
 
     await expect(page).toHaveURL('/app/en/home');
 
-    await expect(page.getByRole('link', { name: 'Continue your setup' })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Resume setup' })).toHaveCount(0);
   },
 );
 
@@ -321,9 +321,9 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await button(page, 'Continue').click();
 
-  await expect(heading(page, 'Your budget is ready!')).toBeVisible();
+  await expect(heading(page, 'Your budget is ready')).toBeVisible();
 
-  await expect(heading(page, 'How do you want to protect your information?')).toHaveCount(0);
+  await expect(heading(page, 'How do you want to open your vault?')).toHaveCount(0);
 });
 
 async function completeGuidedPinSetup(page: Page): Promise<void> {
@@ -385,17 +385,17 @@ test(
 
     await completeGuidedPinSetup(page);
 
-    const achievement = heading(page, 'Your savings goal is ready!');
+    const achievement = heading(page, 'Your savings goal is ready');
 
     await expect(achievement).toBeFocused();
 
     await page.reload();
 
-    await expect(heading(page, 'Unlock your vault')).toBeVisible();
+    await expect(heading(page, 'Open your vault')).toBeVisible();
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await button(page, 'Unlock with PIN').click();
+    await button(page, 'Open with PIN').click();
 
     await expect(achievement).toBeVisible();
 
@@ -463,11 +463,11 @@ test(
 
     await completeGuidedPinSetup(page);
 
-    await expect(heading(page, 'Your debt is saved!')).toBeFocused();
+    await expect(heading(page, 'You saved your debt')).toBeFocused();
 
     await reloadGuidedVault(page);
 
-    await expect(heading(page, 'Your debt is saved!')).toBeFocused();
+    await expect(heading(page, 'You saved your debt')).toBeFocused();
 
     await button(page, 'Build your payment plan').click();
 
@@ -556,7 +556,7 @@ async function reloadGuidedVault(page: Page): Promise<void> {
 
   await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-  await button(page, 'Unlock with PIN').click();
+  await button(page, 'Open with PIN').click();
 }
 
 test(
@@ -593,9 +593,9 @@ test(
         await importer.getByRole('combobox', { name, exact: true }).selectOption(value);
       }
 
-      await button(page, 'Review mapped rows').click();
+      await button(page, 'Review assigned rows').click();
     };
-    const approve = button(page, 'Approve and save batch');
+    const approve = button(page, 'Approve and save import');
     const writes: string[] = [];
 
     page.on('request', (request) => {
@@ -628,13 +628,13 @@ test(
 
     await approve.click();
 
-    await expect(heading(page, 'Your budget is ready!')).toBeFocused();
+    await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
     await expect(page.getByText('2 movements imported', { exact: true })).toBeVisible();
 
     await reloadGuidedVault(page);
 
-    await expect(heading(page, 'Your budget is ready!')).toBeFocused();
+    await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
     await expect(page.getByText('2 movements imported', { exact: true })).toHaveCount(1);
 
@@ -695,9 +695,9 @@ test(
 
     await page.getByLabel('Local file', { exact: true }).setInputFiles(abandoned);
 
-    await button(page, 'Review mapped rows').click();
+    await button(page, 'Review assigned rows').click();
 
-    await expect(heading(page, 'Review import and budget plan')).toBeVisible();
+    await expect(heading(page, 'Review import and budget')).toBeVisible();
 
     await reloadGuidedVault(page);
 
@@ -719,7 +719,7 @@ test(
     await page.getByLabel('Local file', { exact: true }).setInputFiles(file);
 
     const review = page.locator('app-import-review');
-    const approve = button(page, 'Approve and save batch');
+    const approve = button(page, 'Approve and save import');
 
     await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: 'Savings (MXN)' });
 
@@ -727,7 +727,7 @@ test(
 
     await review.getByRole('checkbox', { name: 'I checked the source values for this row.' }).check();
 
-    const settlement = radio(page, 'Confirm settlement and add movement');
+    const settlement = radio(page, 'Confirm payment and add transaction');
 
     await expect(settlement).not.toBeChecked();
 
@@ -737,11 +737,11 @@ test(
 
     await button(page, 'Review exact values').click();
 
-    await expect(review.getByText(/Confirm settlement and add movement.*Synthetic settled invoice/)).toBeVisible();
+    await expect(review.getByText(/Confirm payment and add transaction.*Synthetic settled invoice/)).toBeVisible();
 
     await approve.click();
 
-    await expect(heading(page, 'Your savings goal is ready!')).toBeFocused();
+    await expect(heading(page, 'Your savings goal is ready')).toBeFocused();
 
     await expect(page.getByText('1 movement imported', { exact: true })).toBeVisible();
 
@@ -776,9 +776,9 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await input.setInputFiles(file);
 
-  await button(page, 'Review mapped rows').click();
+  await button(page, 'Review assigned rows').click();
 
-  await expect(heading(page, 'Review import and budget plan')).toBeVisible();
+  await expect(heading(page, 'Review import and budget')).toBeVisible();
 
   await reloadGuidedVault(page);
 
@@ -788,11 +788,11 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await expect(input).toHaveValue('');
 
-  await expect(heading(page, 'Review import and budget plan')).toHaveCount(0);
+  await expect(heading(page, 'Review import and budget')).toHaveCount(0);
 
-  await button(page, 'Do it later').click();
+  await button(page, 'Skip import for now').click();
 
-  await expect(heading(page, 'Your budget is ready!')).toBeFocused();
+  await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
   await expect(page.getByText(/movements? imported/)).toHaveCount(0);
 

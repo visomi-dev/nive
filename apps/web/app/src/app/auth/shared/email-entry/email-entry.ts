@@ -12,7 +12,7 @@ import { emailMessage, requiredMessage, focusInvalid } from '../form-errors';
 })
 export class EmailEntry {
   readonly busy = input(false);
-  readonly loading = input<boolean>();
+  readonly loading = input(false);
   readonly label = input($localize`:@@authContinue:Continue`);
   readonly confirmed = output<string>();
 

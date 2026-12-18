@@ -33,7 +33,7 @@ import { VaultError } from '@visomi-stack/shared-db';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { VaultWorkspace } from '../../../db/vault-workspace';
 import { Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '../../../ui';
-import { LedgerChanges, ledgerChangeError } from '../ledger-changes';
+import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
 import { debtPlanFragment, LedgerDate, LedgerMoney, formatLedgerDate, formatLedgerMoney } from '../ledger-view';
@@ -126,7 +126,7 @@ export class Accounts {
 
   protected readonly isSavingsDestination = isSavingsDestination;
   protected readonly debtPlanFragment = debtPlanFragment;
-  protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter a negative opening amount for debt you already owe.`;
+  protected readonly openingDebtHelp = $localize`:@@personalDebtOpeningHelp:Enter the debt balance as a negative amount.`;
   protected readonly currencies = currency.options;
   protected readonly addAccountLabel = $localize`:@@personalAccountAdd:Add account`;
   protected readonly saving = this.changes.busy;
@@ -141,6 +141,7 @@ export class Accounts {
     }
 
     this.saved.set(null);
+    this.saveError.set('');
 
     const draft = this.draft();
     const name = ledgerLabel.safeParse(draft.name);
@@ -153,7 +154,7 @@ export class Accounts {
     try {
       openingMinor = parseMoney(draft.opening.trim() || '0', code);
     } catch {
-      this.amountError.set($localize`:@@personalOpeningInvalid:Enter a valid opening amount for this currency.`);
+      this.amountError.set($localize`:@@personalOpeningInvalid:Enter a valid opening balance in this currency.`);
     }
 
     if (!name.success || openingMinor === undefined) {
@@ -192,6 +193,7 @@ export class Accounts {
 
   protected async rename(event: Event, formElement: HTMLFormElement, id: string): Promise<void> {
     event.preventDefault();
+    this.saveError.set('');
 
     const name = ledgerLabel.safeParse(new FormData(formElement).get('name'));
 
@@ -233,6 +235,8 @@ export class Accounts {
     if (!this.canWrite()) {
       return;
     }
+
+    this.saveError.set('');
 
     const profile = this.editProfileFields()?.readProfile();
 
@@ -282,7 +286,7 @@ export class Accounts {
     this.saved.set(null);
 
     try {
-      const result = await this.changes.save(operation, (ledger, updated) => {
+      const result = await this.changes.save(operation, (ledger, updated, commit) => {
         if (operation.kind === 'set_account_profile') {
           const current = ledgerAccount(ledger, operation.accountId);
 
@@ -290,27 +294,30 @@ export class Accounts {
             throw new VaultError('revision-conflict');
           }
 
-          return this.reviewProfile(updated, operation.accountId, ledger);
+          return this.reviewProfile(updated, operation.accountId, commit, ledger);
         }
 
         if (operation.kind === 'add_account' && operation.account.profile) {
-          return this.reviewProfile(updated, updated.accounts.at(-1)!.id);
+          return this.reviewProfile(updated, updated.accounts.at(-1)!.id, commit);
         }
 
         if (operation.kind !== 'archive_account') {
-          return Promise.resolve(false);
+          return Promise.resolve(null);
         }
 
         const account = accountBalances(ledger).find(({ id }) => id === operation.accountId)!;
         const balance = formatLedgerMoney(account.balanceMinor, account.currency, this.locale);
 
-        return this.confirmation().request({
-          title: $localize`:@@personalArchiveTitle:Archive account?`,
-          description: $localize`:@@personalArchiveDescription:The account and its balance stay visible. You can’t use it for new movements.`,
-          lines: [$localize`:@@personalArchiveSummary:${account.name}:account: · ${balance}:balance:`],
-          destructive: true,
-          action: $localize`:@@personalArchiveAction:Archive account`,
-        });
+        return this.confirmation().request(
+          {
+            title: $localize`:@@personalArchiveTitle:Archive account?`,
+            description: $localize`:@@personalArchiveDescription:The account and its balance stay visible. You can’t use it for new movements.`,
+            lines: [$localize`:@@personalArchiveSummary:${account.name}:account: · ${balance}:balance:`],
+            destructive: true,
+            action: $localize`:@@personalArchiveAction:Archive account`,
+          },
+          commit,
+        );
       });
 
       if (result && operation.kind !== 'add_account') {
@@ -325,7 +332,7 @@ export class Accounts {
     }
   }
 
-  private reviewProfile(updated: Ledger, id: string, before?: Ledger): Promise<boolean> {
+  private reviewProfile(updated: Ledger, id: string, commit: CommitLedgerChange, before?: Ledger) {
     const account = accountBalances(updated).find((entry) => entry.id === id)!;
     const money = (minor: string) => formatLedgerMoney(minor, account.currency, this.locale);
     const type = this.profileLabel(account);
@@ -349,14 +356,17 @@ export class Accounts {
       lines.push(...this.describeDebt(profile, account.currency));
     }
 
-    return this.confirmation().request({
-      title: before
-        ? $localize`:@@personalProfileReviewTitle:Save account type and terms?`
-        : $localize`:@@personalProfileAddTitle:Add this account?`,
-      description: before ? $localize`:@@personalProfileReviewHelp:The recorded balance stays the same.` : undefined,
-      lines,
-      action: before ? $localize`:@@personalProfileSave:Save account type` : this.addAccountLabel,
-    });
+    return this.confirmation().request(
+      {
+        title: before
+          ? $localize`:@@personalProfileReviewTitle:Save these account details?`
+          : $localize`:@@personalProfileAddTitle:Add this account?`,
+        description: before ? $localize`:@@personalProfileReviewHelp:Your balance stays the same.` : undefined,
+        lines,
+        action: before ? $localize`:@@personalProfileSave:Save account type` : this.addAccountLabel,
+      },
+      commit,
+    );
   }
 
   private describeDebt(profile: Extract<AccountProfile, { kind: 'debt' }>, code: Currency): string[] {

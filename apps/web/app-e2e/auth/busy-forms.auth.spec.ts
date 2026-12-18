@@ -80,11 +80,15 @@ async function checkBusy(page: Page, button: Locator, endpoint: string, screensh
   });
 
   try {
-    await button.click();
+    await button.focus();
+
+    await button.press('Enter');
 
     await expect(button).toHaveAttribute('aria-busy', 'true');
 
-    await expect(button).toBeDisabled();
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+
+    await expect(button).toBeFocused();
 
     await expect.poll(() => requests).toBe(1);
 
@@ -92,7 +96,7 @@ async function checkBusy(page: Page, button: Locator, endpoint: string, screensh
 
     await expect(page.locator('app-auth-feedback [appUI="loader"]')).toHaveCount(0);
 
-    await expect(page.getByRole('status', { name: /Working|Procesando/ })).toHaveCount(1);
+    await expect(page.locator('[aria-live=polite][data-button-progress]')).toHaveText(/Working on it|En curso/);
 
     const during = await button.boundingBox();
 
@@ -162,6 +166,8 @@ async function checkAutomaticBusy(page: Page, code: string, endpoint: string, sc
     await expect(input).toBeDisabled();
 
     await expect(status).toBeVisible();
+
+    await expect(page.locator('[data-button-progress]')).toBeEmpty();
 
     await expect(status.locator('[appUI="loader"]')).toBeVisible();
 
@@ -246,9 +252,7 @@ for (const locale of ['en', 'es']) {
 
           const button = page.locator('button[type="submit"]');
 
-          await expect(button).toHaveText(
-            locale === 'es' ? 'Crear cuenta con una clave de acceso' : 'Create account with a passkey',
-          );
+          await expect(button).toHaveText(locale === 'es' ? 'Crear cuenta' : 'Create account');
 
           const before = await button.boundingBox();
 

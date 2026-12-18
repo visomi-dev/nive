@@ -15,12 +15,11 @@ beforeEach(() => {
   TestBed.overrideComponent(AuthFeedback, { add: { providers: [Action] } });
 });
 
-it('keeps inline progress accessible without clipping errors or notices', async () => {
+it('keeps busy feedback out of the form and exposes errors and notices', async () => {
   const fixture = TestBed.createComponent(AuthFeedback);
   const action = fixture.debugElement.injector.get(Action);
 
   fixture.componentRef.setInput('action', action);
-  fixture.componentRef.setInput('indicator', false);
 
   await fixture.whenStable();
 
@@ -30,21 +29,20 @@ it('keeps inline progress accessible without clipping errors or notices', async 
 
   const host = fixture.nativeElement as HTMLElement;
 
-  expect(host.classList.contains('sr-only')).toBe(true);
-  expect(host.hidden).toBe(false);
-  expect(host.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe('Working…');
+  expect(host.hidden).toBe(true);
+  expect(host.querySelector('[role="status"], [appUI="loader"]')).toBeNull();
   action.setError('Synthetic action error');
 
   await fixture.whenStable();
 
-  expect(host.classList.contains('sr-only')).toBe(false);
+  expect(host.hidden).toBe(false);
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Synthetic action error');
   action.setError('');
   action.setNotice('Synthetic action notice');
 
   await fixture.whenStable();
 
-  expect(host.classList.contains('sr-only')).toBe(false);
+  expect(host.hidden).toBe(false);
   expect(host.textContent).toContain('Synthetic action notice');
 });
 

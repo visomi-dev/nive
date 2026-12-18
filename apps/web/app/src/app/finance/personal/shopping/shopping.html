@@ -5,7 +5,7 @@
     <form
       class="grid gap-3"
       aria-labelledby="shopping-create-title"
-      (submit)="create($event, createName.value, createAccount.value, createCategory.value)"
+      (submit)="createList.track(create($event, createName.value, createAccount.value, createCategory.value))"
     >
       <h3 appUI uiSize="sm" id="shopping-create-title" i18n="@@shoppingCreateList">Create list</h3>
 
@@ -42,7 +42,14 @@
         }
       </datalist>
 
-      <button appUI type="submit" class="justify-self-start" [disabled]="!canWrite()">
+      <button
+        appUI
+        #createList="appButton"
+        uiBusyDelay="300"
+        type="submit"
+        class="justify-self-start"
+        [disabled]="!createList.pending() && !canWrite()"
+      >
         <ng-container i18n="@@shoppingCreateList">Create list</ng-container>
       </button>
     </form>
@@ -105,11 +112,13 @@
               @if (difference.startsWith('-')) {
                 ·
                 <span i18n="@@shoppingUnder">
-                  Estimate under by {{ difference.slice(1) | ledgerMoney: list.currency }}
+                  Your estimate is {{ difference.slice(1) | ledgerMoney: list.currency }} under what’s available.
                 </span>
               } @else if (difference !== '0') {
                 ·
-                <span i18n="@@shoppingOver">Estimate over by {{ difference | ledgerMoney: list.currency }}</span>
+                <span i18n="@@shoppingOver">
+                  Your estimate is {{ difference | ledgerMoney: list.currency }} over what’s available.
+                </span>
               }
             }
           } @else {
@@ -146,13 +155,15 @@
 
                   <button
                     appUI
+                    #removeItem="appButton"
+                    uiBusyDelay="300"
                     type="button"
                     size="sm"
                     variant="secondary"
-                    [disabled]="!canWrite()"
-                    (click)="update(list.id, { action: 'remove_item', itemId: item.id })"
+                    [disabled]="!removeItem.pending() && !canWrite()"
+                    (click)="removeItem.track(update(list.id, { action: 'remove_item', itemId: item.id }))"
                   >
-                    <span i18n="@@shoppingRemove">Remove</span>
+                    <span i18n="@@shoppingRemove">Remove item</span>
 
                     <span class="sr-only">{{ item.name }}</span>
                   </button>
@@ -197,10 +208,12 @@
 
           <button
             appUI
+            #archiveList="appButton"
+            uiBusyDelay="300"
             type="button"
             variant="secondary"
-            [disabled]="!canWrite()"
-            (click)="update(list.id, { action: 'archive' })"
+            [disabled]="!archiveList.pending() && !canWrite()"
+            (click)="archiveList.track(update(list.id, { action: 'archive' }))"
             i18n="@@shoppingArchiveList"
           >
             Archive list
@@ -274,7 +287,10 @@
             </form>
           }
           @case ('purchase') {
-            <form class="grid gap-3" (submit)="purchase($event, list, editorField, date.value, note.value)">
+            <form
+              class="grid gap-3"
+              (submit)="purchaseList.track(purchase($event, list, editorField, date.value, note.value))"
+            >
               <fieldset class="grid gap-2">
                 <legend class="mb-2 font-medium" i18n="@@shoppingPurchaseItems">Items in this purchase</legend>
 
@@ -329,7 +345,13 @@
               </div>
 
               <div class="flex flex-wrap gap-2">
-                <button appUI type="submit" [disabled]="!canWrite() || !selected().size || list.accountArchived">
+                <button
+                  appUI
+                  #purchaseList="appButton"
+                  uiBusyDelay="300"
+                  type="submit"
+                  [disabled]="!purchaseList.pending() && (!canWrite() || !selected().size || list.accountArchived)"
+                >
                   <ng-container i18n="@@shoppingRecordPurchase">Record purchase</ng-container>
                 </button>
 
@@ -390,7 +412,16 @@
 
 <ng-template #editorActions let-listId>
   <div class="flex flex-wrap gap-2">
-    <button appUI type="submit" [disabled]="!canWrite()" i18n="@@personalSaveMovementChanges">Save changes</button>
+    <button
+      appUI
+      uiBusyDelay="300"
+      [uiBusy]="savingEditor()"
+      type="submit"
+      [disabled]="!savingEditor() && !canWrite()"
+      i18n="@@personalSaveMovementChanges"
+    >
+      Save changes
+    </button>
 
     <button
       appUI

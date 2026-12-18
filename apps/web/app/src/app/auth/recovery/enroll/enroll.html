@@ -3,7 +3,7 @@
     <h1 appUI appNavigationHeading i18n="@@authEnrollTitle">Set up a new way to sign in</h1>
 
     <p appUI tone="muted" i18n="@@authEnrollDescription">
-      You’ve verified your recovery request. Set up and verify a new sign-in method to get back into your account.
+      You’ve verified your recovery request. Set up and verify a new way to sign in.
     </p>
   </header>
 
@@ -56,10 +56,10 @@
     <button
       appUI
       class="w-full"
-      [disabled]="action.busy()"
+      [disabled]="action.busy() && !(action.pending() === 'provePasskey')"
       (click)="provePasskey()"
       i18n="@@authVerifyPasskey"
-      [attr.aria-busy]="action.pending() === 'provePasskey'"
+      [uiBusy]="action.pending() === 'provePasskey'"
     >
       Verify new passkey
     </button>
@@ -67,10 +67,10 @@
     <button
       appUI
       class="w-full"
-      [disabled]="action.busy()"
+      [disabled]="action.busy() && !(action.pending() === 'passkey')"
       (click)="passkey()"
       i18n="@@authCreateReplacementPasskey"
-      [attr.aria-busy]="action.pending() === 'passkey'"
+      [uiBusy]="action.pending() === 'passkey'"
     >
       Create a new passkey
     </button>
@@ -119,9 +119,9 @@
           appUI
           type="submit"
           class="w-full"
-          [disabled]="action.busy()"
+          [disabled]="action.busy() && !(action.pending() === 'password')"
           i18n="@@authSavePassword"
-          [attr.aria-busy]="action.pending() === 'password'"
+          [uiBusy]="action.pending() === 'password'"
         >
           Save password
         </button>
@@ -134,9 +134,9 @@
   <button
     appUI
     variant="secondary"
-    [disabled]="action.busy()"
+    [disabled]="action.busy() && !(action.pending() === 'logout')"
     (click)="logout()"
-    [attr.aria-busy]="action.pending() === 'logout'"
+    [uiBusy]="action.pending() === 'logout'"
     i18n="@@authSignOut"
     class="w-full"
   >

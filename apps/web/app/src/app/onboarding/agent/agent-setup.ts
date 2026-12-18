@@ -26,21 +26,21 @@ import { VaultWorkspaces } from '../../db/vault-workspaces';
 import { CopyCode } from '../../shared/copy-code/copy-code';
 import { NavigationHeading } from '../../shared/navigation-heading';
 import { watchReconciliation } from '../../shared/realtime/watch-reconciliation';
-import { Button, Card, Field, Heading, Input, Link, LinkButton, Text } from '../../ui';
+import { LoadingSkeleton, Button, Card, Field, Heading, Input, Link, LinkButton, Text } from '../../ui';
 
 import { agentStep } from './agent-step';
 
 type Step = ReturnType<typeof agentStep>;
 
 const titles: Record<Step, string> = {
-  checking: $localize`:@@agentChecking:Checking your setup`,
+  checking: $localize`:@@agentSetupHeading:Set up your agent`,
   install: $localize`:@@agentInstall:Install the runtime`,
   'sign-in': $localize`:@@agentSignIn:Sign in the agent`,
   init: $localize`:@@agentInit:Create the vault from the agent`,
-  join: $localize`:@@agentJoin:Join your existing vault`,
-  pair: $localize`:@@agentPair:Pair this browser`,
+  join: $localize`:@@agentJoin:Link your agent to your vault`,
+  pair: $localize`:@@agentPair:Link this browser`,
   syncing: $localize`:@@agentSync:Sync this browser`,
-  locked: $localize`:@@agentUnlock:Unlock your vault`,
+  locked: $localize`:@@agentUnlock:Open your vault`,
   done: $localize`:@@agentDone:Your agent and browser are connected`,
 };
 
@@ -59,6 +59,7 @@ const progress: Record<Step, number> = {
 @Component({
   selector: 'app-agent-setup',
   imports: [
+    LoadingSkeleton,
     Button,
     Card,
     CopyCode,
@@ -95,6 +96,7 @@ export class AgentSetup {
   private readonly sessionSignal = this.session.cancellation();
 
   private wake?: () => void;
+  private manualCheck?: () => void;
   private enrollmentChanged = false;
 
   protected readonly workspace = inject(VaultWorkspace);
@@ -119,13 +121,13 @@ export class AgentSetup {
     switch (this.step()) {
       case 'init':
       case 'join':
-        return $localize`:@@agentSignInComplete:Agent signed in.`;
+        return $localize`:@@agentSignInComplete:Your agent is signed in.`;
       case 'pair':
-        return $localize`:@@agentVaultComplete:Agent linked to the vault.`;
+        return $localize`:@@agentVaultComplete:Your agent is linked.`;
       case 'syncing':
         return $localize`:@@agentPairComplete:Browser linked. Syncing the vault.`;
       case 'done':
-        return $localize`:@@agentSyncComplete:Browser linked and vault synced.`;
+        return $localize`:@@agentSyncComplete:You linked the browser and synced your vault.`;
       default:
         return '';
     }
@@ -164,20 +166,27 @@ export class AgentSetup {
   protected readonly configLabel = $localize`:@@agentCopyConfig:Copy MCP configuration`;
   protected readonly loginLabel = $localize`:@@agentCopyLogin:Copy sign-in command`;
   protected readonly initLabel = $localize`:@@agentCopyInit:Copy vault creation command`;
-  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy vault join command`;
+  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy command to link your agent`;
 
   readonly inline = input(false);
   readonly connected = output<boolean>();
 
-  protected review(event: Event, link: HTMLInputElement): void {
+  protected review(event: Event, link: HTMLInputElement): Promise<boolean> | void {
     event.preventDefault();
     const requestId = parseApprovalLink(link.value.trim(), this.origin());
 
     this.invalidLink.set(!requestId);
 
     if (requestId) {
-      void this.router.navigate([], { relativeTo: this.route, queryParams: { requestId }, replaceUrl: true });
+      return this.router.navigate([], { relativeTo: this.route, queryParams: { requestId }, replaceUrl: true });
     }
+  }
+
+  protected checkAgainNow(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.manualCheck = resolve;
+      this.refresh();
+    });
   }
 
   protected refresh(): void {
@@ -256,7 +265,17 @@ export class AgentSetup {
     const abortSignal = AbortSignal.any([lifetime.signal, this.sessionSignal]);
     const watch = watchReconciliation(
       view,
-      () => this.reconcile(abortSignal),
+      async () => {
+        const finish = this.manualCheck;
+
+        this.manualCheck = undefined;
+
+        try {
+          await this.reconcile(abortSignal);
+        } finally {
+          finish?.();
+        }
+      },
       () => Boolean(this.realtime?.connected()),
     );
 
@@ -265,6 +284,7 @@ export class AgentSetup {
 
     this.destroyRef.onDestroy(() => {
       watch.stop();
+      this.manualCheck?.();
       lifetime.abort();
     });
   });

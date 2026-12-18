@@ -161,13 +161,17 @@ for (const locale of ['en', 'es']) {
       await page.getByRole('button', { name: copy.verify, exact: true }).click();
 
       try {
-        await expect(page.getByRole('heading', { name: copy.saving, exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: copy.manage, exact: true })).toBeVisible();
 
         await expect(newPassword).toHaveCount(0);
 
         await expect(currentPassword).toHaveCount(0);
 
-        await expect(page.getByRole('button', { name: copy.save, exact: true })).toBeDisabled();
+        const saveButton = page.getByRole('button', { name: copy.save, exact: true });
+
+        await expect(saveButton).toBeDisabled();
+
+        await expect(saveButton).toHaveAttribute('aria-busy', 'true');
       } finally {
         release();
       }
@@ -219,7 +223,6 @@ function passwordCopy(locale: string) {
         continue: 'Continuar',
         verificationCode: 'Código de verificación',
         verify: 'Verificar',
-        saving: 'Guardando tu contraseña',
         saved: 'Contraseña guardada',
         remove: 'Eliminar contraseña',
         back: 'Volver a seguridad',
@@ -235,7 +238,6 @@ function passwordCopy(locale: string) {
         continue: 'Continue',
         verificationCode: 'Verification code',
         verify: 'Verify',
-        saving: 'Saving your password',
         saved: 'Password saved',
         remove: 'Remove password',
         back: 'Back to security',
