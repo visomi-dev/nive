@@ -105,8 +105,16 @@ test(
       await passwordStart(peer, email);
 
       const emailCode = await readMailCode(email);
+      const [handoff] = await Promise.all([
+        peer.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange'),
+        completeAuthRequest(peer, 'password/verify', () =>
+          peer.getByLabel('Verification code', { exact: true }).fill(emailCode),
+        ),
+      ]);
 
-      await peer.getByLabel('Verification code', { exact: true }).fill(emailCode);
+      expect(handoff.status()).toBe(200);
+
+      await peer.waitForURL('/en/home');
 
       await expect(peer.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
 
