@@ -138,10 +138,12 @@ jobs:
             echo "::warning::Playwright image pull failed on attempt $attempt"
             sleep $((attempt * 20))
           done
+          # Browser-context API requests resolve hostnames in the Playwright server process.
           container=$(docker run --detach --init --network host --ipc host --user pwuser \
             --mount "type=bind,source=$GITHUB_WORKSPACE/node_modules,target=/work/node_modules,readonly" \
+            --mount "type=bind,source=$GITHUB_WORKSPACE/libs/development/testing/src/loopback-origins.cjs,target=/work/loopback-origins.cjs,readonly" \
             "$image" \
-            node /work/node_modules/@playwright/test/cli.js run-server --host 127.0.0.1 --port "$port")
+            node --require /work/loopback-origins.cjs /work/node_modules/@playwright/test/cli.js run-server --host 127.0.0.1 --port "$port")
           echo "container=$container" >> "$GITHUB_OUTPUT"
           echo "endpoint=ws://127.0.0.1:$port/" >> "$GITHUB_OUTPUT"
           curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 \
