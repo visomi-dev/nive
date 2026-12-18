@@ -5,6 +5,7 @@ import { expect, test } from './fixtures/http';
 const port = resolvePorts().ports.e2eGateway;
 const auth = `http://auth.nive.localhost:${port}`;
 const site = `http://www.nive.localhost:${port}`;
+const vault = `http://vault.nive.localhost:${port}`;
 
 const area = { tag: ['@gateway', '@telemetry', '@api'] };
 
@@ -12,9 +13,8 @@ test(
   'exports one completion per concurrent request across both middleware layers',
   area,
   async ({ request, telemetry: telemetryFiles }) => {
-    const responses = await Promise.all(
-      ['/api/', '/api/missing', `${site}/missing`, `${site}/en/`].map((path) => request.get(path)),
-    );
+    const urls = [`${vault}/api/auth/session`, `${vault}/api/missing`, `${site}/missing`, `${site}/en/`];
+    const responses = await Promise.all(urls.map((url) => request.get(url)));
     const ids = responses.map((response) => response.headers()['x-request-id']);
 
     expect(responses.map((response) => response.status())).toEqual([200, 404, 404, 200]);

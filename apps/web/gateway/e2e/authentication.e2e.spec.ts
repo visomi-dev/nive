@@ -6,6 +6,7 @@ import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
 import { expect, authTest as test } from './fixtures/http';
 
 const port = resolvePorts().ports.e2eGateway;
+const app = `http://app.nive.localhost:${port}`;
 const vault = `http://vault.nive.localhost:${port}`;
 const origin = `http://auth.nive.localhost:${port}`;
 const auth = (path: string) => `${origin}/auth${path}`;
@@ -156,9 +157,16 @@ test(
 
     expect(signup.status()).toBe(201);
     expect(pending.access).toBe('unverified');
-    const denied = await request.get(auth('/methods'));
+    const unverified = await request.get(auth('/methods'));
+    const denied = await request.get(`${app}/api/auth/methods`);
 
+    expect(unverified.status()).toBe(403);
     expect(denied.status()).toBe(401);
+    const unverifiedBody = await unverified.json();
+    const deniedBody = await denied.json();
+
+    expect(unverifiedBody).toEqual({ error: 'account_verification_required' });
+    expect(deniedBody).toEqual({ error: 'authentication_required' });
     const signupCode = await readMailCode(email);
     const verification = await request.post(auth('/email/verify'), {
       headers: { origin, 'x-csrf-token': pending.csrfToken },
@@ -181,9 +189,12 @@ test(
     const challenge = await start.json();
 
     expect(start.status()).toBe(202);
-    const stillDenied = await request.get('/api/auth/methods');
+    const stillDenied = await request.get(`${app}/api/auth/methods`);
 
     expect(stillDenied.status()).toBe(401);
+    const stillDeniedBody = await stillDenied.json();
+
+    expect(stillDeniedBody).toEqual({ error: 'authentication_required' });
     const loginCode = await readMailCode(email);
     const login = await request.post(auth('/password/verify'), {
       headers,
