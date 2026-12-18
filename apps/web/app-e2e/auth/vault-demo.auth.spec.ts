@@ -20,15 +20,32 @@ import {
 test('shows how the vault is stored in both languages', { tag: ['@vault-setup', '@i18n'] }, async ({ page }) => {
   await signup(page);
 
-  for (const [path, summary, copy] of [
-    ['/en/vault', 'Vault privacy', 'Your vault is stored encrypted, and the server doesn’t have the key.'],
-    ['/es/vault', 'Privacidad de la bóveda', 'Tu bóveda se guarda cifrada y el servidor no tiene la llave.'],
+  for (const [path, setup, summary, copy] of [
+    [
+      '/en/vault',
+      'Set up my vault',
+      'Vault privacy',
+      'Your vault is stored encrypted, and the server doesn’t have the key.',
+    ],
+    [
+      '/es/vault',
+      'Configurar mi bóveda',
+      'Privacidad de la bóveda',
+      'Tu bóveda se guarda cifrada y el servidor no tiene la llave.',
+    ],
   ]) {
     await page.goto(path);
 
-    await page.getByText(summary, { exact: true }).click();
+    // The loading skeleton can move the summary while a pointer click is in progress.
+    await expect(page.getByRole('button', { name: setup, exact: true })).toBeEnabled();
 
-    await expect(page.getByText(copy, { exact: true })).toBeVisible();
+    const disclosure = page.locator('details').filter({ has: page.getByText(summary, { exact: true }) });
+
+    await disclosure.locator(':scope > summary').click();
+
+    await expect(disclosure).toHaveJSProperty('open', true);
+
+    await expect(disclosure.getByText(copy, { exact: true })).toBeVisible();
   }
 });
 
