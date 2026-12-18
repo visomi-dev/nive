@@ -1,5 +1,4 @@
-@let recovery = workspace.privateResource.recovery;
-@let recoveryUrl = recovery.recoveryDownload();
+@let recoveryUrl = recoveryDownload();
 
 <h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
 
@@ -179,7 +178,7 @@
       <app-loading-skeleton shape="rows" />
     }
   } @else if (recoveryUrl || workspace.canInitialize()) {
-    <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult = true" />
+    <app-vault-ceremony (recoveryConfirmed)="focusRecoveryResult.set(true)" />
   } @else if (configuredVaultLocked) {
     <app-loading-skeleton shape="rows" />
   } @else {

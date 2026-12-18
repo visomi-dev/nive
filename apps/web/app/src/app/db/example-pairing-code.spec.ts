@@ -260,6 +260,7 @@ it('authenticates both peers once and refuses to replay either finish message', 
   expect(() => approver.finish(r2)).toThrow();
 });
 
+// Recovery enrollment runs a real 64 MiB Argon2id derivation before the pairing exchanges.
 it('authenticates the checkpoint after recovery enrollment and rotation and rejects a substituted pin', async () => {
   const { proof: _syntheticSignature, ...enrollment } = proof;
   const devices = new WebCryptoDevices(crypto);
@@ -360,7 +361,7 @@ it('authenticates the checkpoint after recovery enrollment and rotation and reje
       approver.clear();
     }
   }
-});
+}, 30_000);
 
 it.each([
   ['wrong code', proof, signer, true],

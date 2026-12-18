@@ -86,6 +86,7 @@ async function setup() {
   return { file, passphrase, approval, signer, devices, dataKey, text, pin: verified.pin };
 }
 
+// Allow the real 64 MiB Argon2id derivation budget used by the PIN tests, including repeated attempts on CI.
 describe('user-held recovery text', () => {
   let fixture: Awaited<ReturnType<typeof setup>>;
 
@@ -97,7 +98,7 @@ describe('user-held recovery text', () => {
     const prepared = await setup();
 
     fixture = prepared;
-  });
+  }, 30_000);
 
   it('opens the signed delivery using the pins and nonextractable identity restored from UTF-8 text', async () => {
     const { approval, devices, file, signer, text, dataKey } = fixture;
@@ -124,7 +125,7 @@ describe('user-held recovery text', () => {
     const opened = await devices.open(restored.identity.encryption.privateKey, restored.recipient, approval.delivery);
 
     expect(opened).toEqual(dataKey);
-  });
+  }, 30_000);
 
   it('restores the generation and checkpoint from a v3 recovery file after rotation', async () => {
     const checkpoint = encodeBytes(crypto.getRandomValues(new Uint8Array(32)));
@@ -154,7 +155,7 @@ describe('user-held recovery text', () => {
     expect(restored.recipient.key).toEqual({ ...key, generation: 2 });
 
     await expect(readRecovery(file, key, ownerId, origin)).rejects.toMatchObject({ code: 'recovery-required' });
-  });
+  }, 30_000);
 
   it('restores pasted recovery text with the same identity and pins as a file', async () => {
     const { approval, dataKey, devices, text } = fixture;
@@ -168,7 +169,7 @@ describe('user-held recovery text', () => {
     const opened = await devices.open(restored.identity.encryption.privateKey, restored.recipient, approval.delivery);
 
     expect(opened).toEqual(dataKey);
-  });
+  }, 30_000);
 
   it('accepts changed help text, a note above the recovery data, and trailing empty lines', async () => {
     const { text, approval } = fixture;
@@ -183,7 +184,7 @@ describe('user-held recovery text', () => {
 
       expect(restored.recipient).toEqual(approval.delivery.binding);
     }
-  });
+  }, 30_000);
 
   it.each(['', 'application/octet-stream', 'text/plain; charset=utf-8'])(
     'accepts a .txt file with MIME type "%s"',
@@ -192,6 +193,7 @@ describe('user-held recovery text', () => {
 
       expect(restored.recipient).toEqual(fixture.approval.delivery.binding);
     },
+    30_000,
   );
 
   it('requires the Nive title, a single recovery heading and the exact ordered data lines', async () => {
@@ -210,7 +212,7 @@ describe('user-held recovery text', () => {
     ]) {
       await expect(importFile(invalid)).rejects.toMatchObject({ code: 'recovery-required' });
     }
-  });
+  }, 30_000);
 
   it('requires the correct phrase and rejects authenticated metadata and ciphertext changes', async () => {
     const { text } = fixture;
@@ -234,7 +236,7 @@ describe('user-held recovery text', () => {
 
       await expect(importFile(tampered)).rejects.toMatchObject({ code: 'recovery-required' });
     }
-  });
+  }, 30_000);
 
   it('rejects a complete legacy JSON document even with the text filename and MIME type', async () => {
     const { approval, signer, text } = fixture;
@@ -276,7 +278,7 @@ describe('user-held recovery text', () => {
     ]) {
       await expect(importFile(invalid)).rejects.toMatchObject({ code: 'recovery-required' });
     }
-  });
+  }, 30_000);
 });
 
 it('rejects samples at the unbiased cutoff and reaches both ends of the EFF list', () => {

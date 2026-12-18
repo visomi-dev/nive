@@ -61,6 +61,7 @@ export class VaultPage {
   protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
   protected readonly accessError = signal(false);
   protected readonly accessSubmitting = signal(false);
+  protected readonly focusRecoveryResult = signal(false);
 
   protected readonly personalSetup = computed(() => {
     const step = this.params()?.get('personalSetup');
@@ -71,6 +72,7 @@ export class VaultPage {
 
   readonly workspace = inject(VaultWorkspace);
 
+  protected readonly recoveryDownload = computed(() => this.workspace.privateResource.recovery?.recoveryDownload());
   protected readonly hasPersonalWorkspaces = computed(
     () => this.workspace.workspaces()?.items.some(({ kind }) => kind !== 'family') === true,
   );
@@ -106,8 +108,6 @@ export class VaultPage {
       [...head.members.values()].every(({ memberKind }) => !(memberKind === 'recovery')),
     );
   });
-
-  protected focusRecoveryResult = false;
 
   protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
     const access = this.workspace.privateResource.membership();
@@ -187,13 +187,11 @@ export class VaultPage {
 
   private readonly focusVaultStep = afterRenderEffect({
     write: () => {
-      const recovery = this.workspace.privateResource.recovery.recoveryDownload();
-
-      if (!(this.focusRecoveryResult && !this.workspace.busy() && !recovery)) {
+      if (!this.focusRecoveryResult() || this.workspace.busy() || this.recoveryDownload()) {
         return;
       }
 
-      this.focusRecoveryResult = false;
+      this.focusRecoveryResult.set(false);
 
       if (this.workspace.vaultReady() && this.document.activeElement === this.document.body) {
         this.accessHeading()?.nativeElement.focus();
