@@ -236,13 +236,13 @@ importers:
         specifier: 1.0.1
         version: 1.0.1
       '@fontsource/inter':
-        specifier: ^5.3.0
+        specifier: 5.3.0
         version: 5.3.0
       '@fontsource/jetbrains-mono':
-        specifier: ^5.3.0
+        specifier: 5.3.0
         version: 5.3.0
       '@fontsource/manrope':
-        specifier: ^5.3.0
+        specifier: 5.3.0
         version: 5.3.0
       '@opentelemetry/api':
         specifier: 1.10.0
@@ -293,7 +293,7 @@ importers:
         specifier: 1.0.0-rc.5
         version: 1.0.0-rc.5(@opentelemetry/api@1.10.0)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.6)
       express:
-        specifier: ^5.1.0
+        specifier: 5.3.0
         version: 5.3.0(supports-color@7.2.0)
       express-rate-limit:
         specifier: 8.5.2
@@ -335,7 +335,7 @@ importers:
         specifier: 1.5.4
         version: 1.5.4
       rxjs:
-        specifier: ~7.8.2
+        specifier: 7.8.2
         version: 7.8.2
       socket.io:
         specifier: 4.8.4
@@ -351,13 +351,13 @@ importers:
         version: 6.0.2(zod@4.6.6)
     devDependencies:
       '@angular-devkit/core':
-        specifier: ~22.2.0
+        specifier: 22.2.4
         version: 22.2.4(chokidar@5.0.0)
       '@angular/build':
         specifier: 22.2.4
         version: 22.2.4(patch_hash=b2b4d52a7f1ed2eb5e5b69d75d039d9aee3c5496e050dd659c7eed07412bed88)(f674371ecf225c97b498e3e7669b26bd)
       '@angular/cli':
-        specifier: ^22.2.4
+        specifier: 22.2.4
         version: 22.2.4(@types/node@24.19.4)(chokidar@5.0.0)
       '@angular/compiler-cli':
         specifier: 22.2.3
@@ -366,19 +366,19 @@ importers:
         specifier: 22.2.3
         version: 22.2.3(@angular/compiler-cli@22.2.3(@angular/compiler@22.2.3)(typescript@6.0.3))(@angular/compiler@22.2.3)
       '@astrojs/check':
-        specifier: ^0.9.12
+        specifier: 0.9.12
         version: 0.9.12(prettier-plugin-astro@1.1.2(prettier@3.9.10))(prettier@3.9.10)(typescript@6.0.3)
       '@bufbuild/protobuf':
         specifier: 2.16.0
         version: 2.16.0
       '@commitlint/cli':
-        specifier: ^21.2.4
+        specifier: 21.2.4
         version: 21.2.4(conventional-commits-parser@7.1.3)(typescript@6.0.3)
       '@commitlint/config-conventional':
-        specifier: ^21.2.4
+        specifier: 21.2.4
         version: 21.2.4
       '@eslint/js':
-        specifier: ^10.0.1
+        specifier: 10.0.1
         version: 10.0.1(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))
       '@modelcontextprotocol/sdk':
         specifier: 1.29.0
@@ -393,7 +393,7 @@ importers:
         specifier: 24.0.1
         version: 24.0.1(@babel/traverse@7.29.10(supports-color@7.2.0))(@nx/jest@24.0.1(@babel/traverse@7.29.10(supports-color@7.2.0))(@types/node@24.19.4)(babel-plugin-macros@3.1.0)(nx@24.0.1)(supports-color@7.2.0)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(nx@24.0.1)(supports-color@7.2.0)
       '@nx/eslint-plugin':
-        specifier: ^24.0.1
+        specifier: 24.0.1
         version: 24.0.1(@babel/traverse@7.29.10(supports-color@7.2.0))(@typescript-eslint/parser@8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(eslint-config-prettier@10.1.8(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(nx@24.0.1)(supports-color@7.2.0)(typescript@6.0.3)
       '@nx/js':
         specifier: 24.0.1
@@ -414,13 +414,13 @@ importers:
         specifier: 24.0.1
         version: 24.0.1
       '@playwright/test':
-        specifier: ^1.37.0
+        specifier: 1.64.1
         version: 1.64.1
       '@stylistic/eslint-plugin':
-        specifier: ^5.10.0
+        specifier: 5.10.0
         version: 5.10.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))
       '@swc/helpers':
-        specifier: ~0.5.18
+        specifier: 0.5.23
         version: 0.5.23
       '@tailwindcss/postcss':
         specifier: 4.3.3
@@ -432,7 +432,7 @@ importers:
         specifier: 7.0.3
         version: 7.0.3
       '@types/express':
-        specifier: ^5.0.0
+        specifier: 5.0.6
         version: 5.0.6
       '@types/express-session':
         specifier: 1.19.0
@@ -441,7 +441,7 @@ importers:
         specifier: 5.4.1
         version: 5.4.1
       '@types/node':
-        specifier: ^24.19.4
+        specifier: 24.19.4
         version: 24.19.4
       '@types/nodemailer':
         specifier: 8.0.2
@@ -459,58 +459,58 @@ importers:
         specifier: 3.5.13
         version: 3.5.13
       '@typescript-eslint/parser':
-        specifier: ^8.72.0
+        specifier: 8.72.0
         version: 8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
       '@vitest/coverage-v8':
-        specifier: ~5.0.1
+        specifier: 5.0.5
         version: 5.0.5(vitest@5.0.5)
       angular-eslint:
-        specifier: ^22.6.0
+        specifier: 22.6.0
         version: 22.6.0(chokidar@5.0.0)(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript-eslint@8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(typescript@6.0.3)
       astro-eslint-parser:
-        specifier: ^3.2.0
+        specifier: 3.2.0
         version: 3.2.0(supports-color@7.2.0)
       drizzle-kit:
         specifier: 1.0.0-rc.5
         version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(@opentelemetry/api@1.10.0)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(pg@8.23.1)(zod@4.6.6))
       eslint:
-        specifier: ^10.13.0
+        specifier: 10.13.0
         version: 10.13.0(jiti@2.7.0)(supports-color@7.2.0)
       eslint-config-prettier:
-        specifier: ^10.1.8
+        specifier: 10.1.8
         version: 10.1.8(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))
       eslint-import-resolver-typescript:
-        specifier: ^4.4.5
+        specifier: 4.4.5
         version: 4.4.5(eslint-plugin-import-x@4.17.1(@typescript-eslint/utils@8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0))(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
       eslint-plugin-astro:
-        specifier: ^3.2.1
+        specifier: 3.2.1
         version: 3.2.1(@typescript-eslint/parser@8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript-eslint@8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))
       eslint-plugin-import-x:
-        specifier: ^4.17.1
+        specifier: 4.17.1
         version: 4.17.1(@typescript-eslint/utils@8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
       eslint-plugin-perfectionist:
-        specifier: ^5.13.0
+        specifier: 5.13.0
         version: 5.13.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
       eslint-plugin-playwright:
-        specifier: ^2.12.1
+        specifier: 2.12.1
         version: 2.12.1(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))
       eslint-plugin-unicorn:
-        specifier: ^79.0.0
+        specifier: 79.0.0
         version: 79.0.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
       globals:
-        specifier: ^17.13.0
+        specifier: 17.13.0
         version: 17.13.0
       husky:
-        specifier: ^9.1.7
+        specifier: 9.1.7
         version: 9.1.7
       jsdom:
-        specifier: ^30.1.3
+        specifier: 30.1.3
         version: 30.1.3(@noble/hashes@2.4.0)
       jsonc-eslint-parser:
-        specifier: ^3.3.0
+        specifier: 3.3.0
         version: 3.3.0
       lint-staged:
-        specifier: ^17.6.0
+        specifier: 17.6.0
         version: 17.6.0
       mjml:
         specifier: 5.4.1
@@ -522,22 +522,22 @@ importers:
         specifier: 24.0.1
         version: 24.0.1
       postcss:
-        specifier: ^8.5.31
+        specifier: 8.5.31
         version: 8.5.31
       prettier:
-        specifier: ^3.9.10
+        specifier: 3.9.10
         version: 3.9.10
       prettier-plugin-astro:
-        specifier: ^1.1.2
+        specifier: 1.1.2
         version: 1.1.2(prettier@3.9.10)
       prettier-plugin-tailwindcss:
-        specifier: ^0.8.1
+        specifier: 0.8.1
         version: 0.8.1(prettier-plugin-astro@1.1.2(prettier@3.9.10))(prettier@3.9.10)
       railway:
         specifier: 3.16.0
         version: 3.16.0
       rolldown:
-        specifier: ^1.2.0
+        specifier: 1.2.15
         version: 1.2.15
       smtp-server:
         specifier: 3.21.1
@@ -546,22 +546,22 @@ importers:
         specifier: 4.3.3
         version: 4.3.3
       tslib:
-        specifier: ^2.3.0
+        specifier: 2.8.1
         version: 2.8.1
       tsx:
-        specifier: ^4.20.5
+        specifier: 4.23.15
         version: 4.23.15
       typescript:
-        specifier: ~6.0.3
+        specifier: 6.0.3
         version: 6.0.3
       typescript-eslint:
-        specifier: ^8.72.0
+        specifier: 8.72.0
         version: 8.72.0(eslint@10.13.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
       vite:
-        specifier: ^8.0.0
+        specifier: 8.3.5
         version: 8.3.5(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.1)
       vitest:
-        specifier: ~5.0.1
+        specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.10.0)(@types/node@24.19.4)(@vitest/coverage-v8@5.0.5)(jsdom@30.1.3(@noble/hashes@2.4.0))(vite@8.3.5(@types/node@24.19.4)(esbuild@0.28.2)(jiti@2.7.0)(sass-embedded@1.104.1)(sass@1.104.1)(tsx@4.23.15)(yaml@2.9.1))
 
   apps/web/edge:

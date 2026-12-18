@@ -85,6 +85,9 @@ export const sourceTags = {
   'apps/cli/runtime/src/household-*.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/household.spec.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
+  'apps/cli/runtime/src/mcp-session.ts': ['@runtime'],
+  'apps/cli/runtime/src/exported-plan.ts': ['@runtime'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/src/app/finance/personal/budgets/**': ['@personal'],
@@ -295,7 +298,13 @@ export const viaImportGraph = [
 export const projectConfig = 'apps/web/app-e2e/tsconfig.json';
 
 // The host and fixture commands load .env or their own compose.env, respectively.
-export const noE2e = ['docs/**', '**/*.md', '.env.example', '**/eslint.config.{js,cjs,mjs,ts,cts,mts}'] as const;
+export const noE2e = [
+  'docs/**',
+  '**/*.md',
+  '.env.example',
+  '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
+  'tools/vault-review/**',
+] as const;
 
 export const ciWorkflow = '.github/workflows/ci.yml';
 

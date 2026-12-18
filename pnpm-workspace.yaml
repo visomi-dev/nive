@@ -17,6 +17,7 @@ allowBuilds:
   workerd: true
   lmdb: false
   msgpackr-extract: false
+minimumReleaseAge: 4320
 minimumReleaseAgeExclude:
   - '@angular/ssr@22.2.5'
 patchedDependencies:
