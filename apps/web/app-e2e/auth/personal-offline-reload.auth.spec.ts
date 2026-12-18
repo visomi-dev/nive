@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { rm, unlink, writeFile } from 'node:fs/promises';
+import { unlinkSync, writeFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
@@ -28,6 +28,20 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
     const marker = browserName === 'firefox' ? randomBytes(16).toString('hex') : undefined;
     const gate = marker ? offlineGatePath(process.env['E2E_TELEMETRY_DIR']!, marker) : undefined;
     let closed = false;
+    const setGate = (offline: boolean) => {
+      if (!gate || offline === closed) {
+        return;
+      }
+
+      // Update the marker and its state together even if a test timeout starts fixture teardown.
+      if (offline) {
+        writeFileSync(gate, '');
+      } else {
+        unlinkSync(gate);
+      }
+
+      closed = offline;
+    };
 
     if (marker) {
       await context.addCookies([
@@ -37,11 +51,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
 
     try {
       await use(async (offline) => {
-        if (gate && offline !== closed) {
-          await (offline ? writeFile(gate, '') : unlink(gate));
-
-          closed = offline;
-        }
+        setGate(offline);
 
         await context.setOffline(offline);
 
@@ -57,9 +67,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
         expect(online.ok()).toBe(true);
       });
     } finally {
-      if (gate) {
-        await rm(gate, { force: true });
-      }
+      setGate(false);
     }
   },
 });
@@ -439,6 +447,9 @@ test(
       await page.reload();
 
       await enterPin(page);
+
+      // Unlock focuses the vault control and can scroll the page during the next click.
+      await expect(page.getByRole('button', { name: 'Lock vault', exact: true })).toBeFocused();
 
       const original = page
         .getByRole('region', { name: 'Accounts and balances', exact: true })
