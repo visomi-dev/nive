@@ -4,7 +4,7 @@ export function webSurface(document: Document): string | undefined {
 
 export function webOrigin(
   document: Document,
-  name: 'surface' | 'site-origin' | 'auth-origin' | 'app-origin' | 'vault-origin' | 'legacy-origin',
+  name: 'surface' | 'site-origin' | 'auth-origin' | 'app-origin' | 'vault-origin',
 ) {
   return document.querySelector?.<HTMLMetaElement>(`meta[name="web-${name}"]`)?.content;
 }

@@ -196,7 +196,7 @@ query Jaeger set it in their own environment.
 After a release passes its health checks, verify its public origin.
 
 ```sh
-node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com https://auth.gonive.com https://nive.visomi.dev https://gonive.com https://app.gonive.com
+node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com https://auth.gonive.com https://gonive.com https://app.gonive.com
 ```
 
 Check that a fresh browser can reach sign-in from the app entry point, read an
@@ -289,15 +289,13 @@ when rolling out the image.
 | `APP_ORIGIN`       | `https://app.gonive.com`                          | Account, security, devices and admin                              |
 | `VAULT_ORIGIN`     | `https://vault.gonive.com`                        | Angular, reserved `/api`, and Socket.IO                           |
 | `APEX_ORIGIN`      | `https://gonive.com`                              | Optional 301 to the site when the apex reaches the gateway        |
-| `LEGACY_ORIGIN`    | `https://nive.visomi.dev`                         | 301 mappings, custody migration page and old worker retirement    |
 | `AUTH_RP_ID`       | `gonive.com`                                      | WebAuthn RP ID for sign-in. Vault unlock uses the vault hostname. |
 | `NG_ALLOWED_HOSTS` | `auth.gonive.com,app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                             |
 
-The Railway profile lists the three new subdomains and the legacy domain on
+The Railway profile lists the public site, auth, account and vault hostnames on
 this one service. Set Railway's reported CNAME and verification TXT
 records for each attached host. For the apex, use your DNS provider's flattened
-CNAME/ALIAS configuration or an existing HTTPS redirect to the site. Keep the
-legacy hostname and certificate reachable for redirects and browser migration.
+CNAME/ALIAS configuration or an existing HTTPS redirect to the site.
 When Google is enabled, authorize `https://auth.gonive.com` as its JavaScript
 origin. PostgreSQL, object storage and observability services keep their existing
 connection configuration. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
@@ -359,6 +357,68 @@ pre-deploy command runs `migrate.mjs` with the migration history bundled in the
 production image. Gateway startup does not run migrations. Email verification
 needs SMTP configuration. See the [API guide](../apps/web/api/README.md) and
 [database initialization](development.md#container-database-initialization).
+
+## Full data reset
+
+**Irreversible. Michael only.** Use this manual procedure when the app must
+start with empty user data. Every user, including administrators, must register
+again. Schedule downtime and stop the gateway and all other writers, including
+deploy and migration jobs, before applying the reset. Keep them stopped until
+the storage reset and trace cleanup are complete.
+
+The operator command runs from a checkout with the pinned workspace dependencies
+installed and private-network access to the correct Railway environment. Supply
+the gateway's resolved `DATABASE_URL`, `REALTIME_REDIS_URL`,
+`PRIVATE_S3_ENDPOINT`, `PRIVATE_S3_BUCKET`, `PRIVATE_S3_ACCESS_KEY`, and
+`PRIVATE_S3_SECRET_KEY` through that execution environment. Run it as a one-off
+operator command. The gateway image, startup, pre-deploy hooks, and migrations
+have no reset entrypoint.
+
+```sh
+NODE_ENV=production node --import tsx tools/deployment/reset-all-data.mjs
+```
+
+Review the table inventory, row counts, Redis database and key count, bucket
+prefix and object count, and the exact confirmation token. The token binds the
+PostgreSQL host and database, Redis host and database, and bucket. To apply, use
+the same command with `--apply --confirm 'EXACT TOKEN FROM DRY RUN'` and the same
+connection settings. The script checks the targets again before connecting and
+stops on mixed test and production settings. Its output contains names and counts.
+
+### What the reset clears
+
+| Store                            | Data                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL authentication        | `auth_users`, `auth_credentials` for both passkey purposes, `auth_sessions`, `auth_challenges`, `auth_flows` including email, handoff and recovery flows, `auth_federated_identities`, `auth_totp_enrollments`, `auth_recovery_codes`, `auth_device_approvals`, and `auth_rate_limits`.                                                                                                 |
+| PostgreSQL workspaces and access | `persistence_tenants`, `persistence_memberships`, `persistence_scopes`, `persistence_grants`, `persistence_records`, `persistence_commands`, and `cloud_share_links`.                                                                                                                                                                                                                   |
+| PostgreSQL vaults and runtime    | `vault_key_scopes`, `vault_key_membership`, `vault_key_devices`, `vault_key_challenges`, `vault_household_invites`, `vault_opaque_streams`, `vault_opaque_units`, `vault_opaque_events`, `vault_opaque_commands`, `vault_backup_staging`, and `vault_backup_reclamation`. These include encrypted ledger history, runtime pairing and grants, backup references, and queued operations. |
+| PostgreSQL observability         | `site_visit_days`. Administrator roles and sessions are cleared along with all other accounts.                                                                                                                                                                                                                                                                                          |
+| Redis                            | All keys in database 0 of the dedicated standalone app broker, including realtime state, using synchronous `FLUSHDB`. Postgres holds Express sessions and auth rate limits.                                                                                                                                                                                                             |
+| Private S3 bucket                | Every object under `vault-backups/`, the app's user-data prefix. Listing and deletion are paginated. The production target is Railway's `private-files` bucket, which supports unversioned objects. The script refuses a bucket that reports versioning.                                                                                                                                |
+| Jaeger                           | All stored traces after the operator replaces the Badger volume as described below.                                                                                                                                                                                                                                                                                                     |
+
+Railway's managed buckets have no object versioning. [Railway bucket compatibility](https://docs.railway.com/storage-buckets#s3-compatibility)
+
+The PostgreSQL wipe list comes from the Drizzle schema. The script inventories
+tables across the database, refuses unknown or missing tables and out-of-scope
+cascade targets, and applies `TRUNCATE … RESTART IDENTITY CASCADE` in one
+transaction. It retains the schema and `drizzle.__drizzle_migrations`. It also
+retains other Redis databases, bucket objects outside the backup prefix,
+service configuration, and browser and runtime files on user devices.
+Browser consent and stored passkeys are device data. Cleared server registrations
+and grants invalidate them for account sign-in and vault access.
+
+PostgreSQL, Redis, and S3 cannot share one transaction. If a later stage fails,
+keep writers stopped, address the failure, and repeat the dry-run and confirmed
+reset. Each completed stage can be repeated against empty storage.
+
+### Clear Jaeger before reopening
+
+The `jaeger` service stores Badger keys and values under `/badger/keys` and
+`/badger/values` on the persistent `jaeger-data` volume. Stop the Jaeger
+deployment, remove that volume and its retained snapshots, and attach a fresh
+empty volume at `/badger`. Restart Jaeger and check its health before restarting
+the gateway. Restarting with the same volume retains traces.
 
 ## Observability and future workers
 

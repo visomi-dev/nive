@@ -329,3 +329,41 @@ for (const locale of ['en', 'es']) {
     );
   }
 }
+
+test('keeps the language link focused when Personal hydrates', area, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await signup(page);
+
+  let release!: () => void;
+  const hydration = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+
+  await page.route('**/main-*.js', async (route) => {
+    await hydration;
+
+    await route.continue();
+  });
+
+  try {
+    await page.goto('/en/personal', { waitUntil: 'commit' });
+
+    const theme = page.locator('header [data-theme-switcher]');
+    const language = page.getByRole('link', { name: 'Español', exact: true });
+
+    await expect(theme).toBeDisabled();
+
+    await language.focus();
+
+    await expect(language).toBeFocused();
+
+    release();
+
+    await expect(theme).toBeEnabled();
+
+    await expect(language).toBeFocused();
+  } finally {
+    release();
+  }
+});

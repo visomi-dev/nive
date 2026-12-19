@@ -98,7 +98,6 @@ export class ExampleVaultPairing {
   readonly pinSelected = signal(false);
   readonly recoveryPassphrase = signal('');
   readonly recoveryReauth = signal(false);
-  readonly legacyRecovery = signal(false);
   readonly recoveryInput = signal<File | string | null>(null);
   readonly ready = signal(false);
   readonly paired = signal(false);

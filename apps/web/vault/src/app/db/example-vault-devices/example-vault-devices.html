@@ -87,10 +87,6 @@
         This request is no longer available. Start a new request on the other device.
       </div>
     } @else if (pairing.paired()) {
-      @if (pairing.legacyRecovery()) {
-        <p appUI i18n="@@vaultLegacyRecovery">Create a new encrypted recovery file for this vault.</p>
-      }
-
       @if (!runtimePairing()) {
         <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open your vault</a>
       }

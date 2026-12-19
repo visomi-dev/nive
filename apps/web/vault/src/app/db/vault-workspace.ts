@@ -5,13 +5,11 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
-import { DOCUMENT } from '@angular/common';
 import { Navigation } from '@nive/web-angular/shared/navigation';
 import { Session, localVaultOwner } from '@nive/web-angular/auth/session/session';
 
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
-import { CustodyMigration, legacyVaultOrigin } from '../shared/vault/custody-migration';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
@@ -34,8 +32,6 @@ import { watchBackedVault } from './vault-transport';
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
 export class VaultWorkspace {
-  private readonly document = inject(DOCUMENT);
-  private readonly custodyMigration = inject(CustodyMigration);
   private readonly workspaceDirectory = inject(VaultWorkspaces);
   private readonly session = inject(Session);
   private readonly route = inject(ActivatedRoute);
@@ -139,9 +135,6 @@ export class VaultWorkspace {
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
 
-  readonly legacyCustody = computed(
-    () => this.hasBinding() && this.binding()?.origin === legacyVaultOrigin(this.document),
-  );
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
@@ -154,7 +147,7 @@ export class VaultWorkspace {
   });
   readonly showPrf = computed(
     () =>
-      (!this.legacyCustody() && this.binding()?.method === 'passkey-prf') ||
+      this.binding()?.method === 'passkey-prf' ||
       this.alternate()?.method === 'passkey-prf' ||
       (this.canChooseUnlockMethod() && canTryPrf(this.capabilities.prf())),
   );
@@ -356,13 +349,15 @@ export class VaultWorkspace {
     return committed;
   }
 
-  async unlock(initialize = false): Promise<void> {
+  async unlock(initialize = false, quiet = false): Promise<void> {
     await this.run(async (abortSignal) => {
       if (!(initialize ? this.canInitialize() : this.enrolled() && this.showPrf())) {
         throw new VaultError('unavailable');
       }
 
-      await this.openSelectedVault(abortSignal, initialize);
+      const opening = this.openSelectedVault(abortSignal, initialize);
+
+      await (quiet ? opening.catch(() => undefined) : opening);
     });
   }
 
@@ -391,30 +386,6 @@ export class VaultWorkspace {
     } else {
       this.vault.lock();
       this.privateResource.close();
-    }
-  }
-
-  async migrateCustody(): Promise<boolean> {
-    const owner = this.session.user()?.id;
-    const target = this.target();
-    const cancellation = this.controller.signal;
-
-    if (!owner || !target) {
-      return false;
-    }
-
-    const copied = await this.custodyMigration.prepare(owner, this.session.cancellation());
-
-    if (!copied) {
-      return false;
-    }
-
-    try {
-      await this.loadBinding(target, cancellation);
-
-      return this.hasBinding();
-    } catch {
-      return false;
     }
   }
 
@@ -836,7 +807,14 @@ export class VaultWorkspace {
           return;
         }
 
-        const target = readVaultTarget(params);
+        let target = readVaultTarget(params);
+
+        if (!target && params.get('open') === 'personal') {
+          const personal = await this.workspaceDirectory.personalTarget(abortSignal);
+
+          target = personal;
+        }
+
         const policy = this.policy.hydrate();
         const directory = target ? undefined : this.workspaceDirectory.load(abortSignal);
 

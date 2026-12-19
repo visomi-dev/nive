@@ -25,7 +25,6 @@ import type { Router } from '@angular/router';
 import { z } from 'zod';
 import type { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
-import { legacyVaultOrigin } from '../shared/vault/custody-migration';
 import { browserPrfUnlock } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import { enrollVaultPasskey, ensureVaultPasskeys } from '../shared/vault/unlock-passkeys';
@@ -317,21 +316,10 @@ export class ExamplePairingDraft {
     }
 
     const key = vaultLocalKey(this.target);
-    const previousOrigin = legacyVaultOrigin(this.view.document);
 
-    try {
-      const authority = await readRecovery(recovery, key, ownerId, this.view.location.origin, passphrase);
-
-      return authority;
-    } catch (error) {
-      if (!previousOrigin || !(error instanceof VaultError) || error.code !== 'recovery-required') {
-        throw new VaultError('recovery-file-invalid');
-      }
-
-      return readRecovery(recovery, key, ownerId, previousOrigin, passphrase).catch(() => {
-        throw new VaultError('recovery-file-invalid');
-      });
-    }
+    return readRecovery(recovery, key, ownerId, this.view.location.origin, passphrase).catch(() => {
+      throw new VaultError('recovery-file-invalid');
+    });
   }
 
   private async proofFor(

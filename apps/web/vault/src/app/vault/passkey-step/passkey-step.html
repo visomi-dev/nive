@@ -1,0 +1,38 @@
+<div class="flex min-h-dvh flex-col bg-canvas text-ink">
+  <header class="mx-auto flex w-full max-w-7xl items-center px-5 py-5 sm:px-8">
+    <img src="/static/brand/logotype-nive.svg" alt="Nive" width="175" height="36" class="h-9 w-auto dark:invert" />
+  </header>
+
+  <main class="mx-auto grid w-full max-w-7xl flex-1 justify-items-center px-5 py-8 sm:py-14 lg:px-8">
+    <section appUI="card" layout="plain" padding="lg" class="w-full max-w-md self-center rounded-panel shadow-sm">
+      <p appUI tone="muted" i18n="@@passkeySignupProgressVault">Step 3 of 3</p>
+
+      <h1 appUI appNavigationHeading i18n="@@vaultPasskeyStepHeading">One more tap to protect your data</h1>
+
+      <p appUI tone="muted" i18n="@@vaultPasskeyStepDescription">
+        Create a passkey to open your vault with your fingerprint, face or screen lock.
+      </p>
+
+      <button
+        appUI
+        #createButton="appButton"
+        type="button"
+        (click)="createButton.track(create())"
+        i18n="@@vaultPasskeyStepCreate"
+      >
+        Create vault passkey
+      </button>
+
+      <button
+        appUI
+        variant="secondary"
+        type="button"
+        [disabled]="createButton.pending()"
+        (click)="finish()"
+        i18n="@@vaultPasskeyStepSkip"
+      >
+        Skip for now
+      </button>
+    </section>
+  </main>
+</div>

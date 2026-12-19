@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type { RequestHandler, Router } from 'express';
 
-export type WebOrigins = { site: string; auth: string; app: string; vault: string; apex?: string; legacy?: string };
+export type WebOrigins = { site: string; auth: string; app: string; vault: string; apex?: string };
 
 export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOrigins {
   const local = (subdomain: string) => `http://${subdomain}.nive.localhost:${port}`;
@@ -30,8 +30,7 @@ export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOri
   const app = required('APP_ORIGIN', 'app');
   const vault = required('VAULT_ORIGIN', 'vault');
   const apex = optional('APEX_ORIGIN');
-  const legacy = optional('LEGACY_ORIGIN');
-  const urls = [site, auth, app, vault, apex, legacy].filter((url) => url !== undefined);
+  const urls = [site, auth, app, vault, apex].filter((url) => url !== undefined);
 
   if (
     new Set(urls.map((url) => url.hostname)).size !== urls.length ||
@@ -47,7 +46,6 @@ export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOri
     app: app.origin,
     vault: vault.origin,
     apex: apex?.origin,
-    legacy: legacy?.origin,
   };
 }
 
@@ -123,84 +121,6 @@ export function rejectForeignOrigin(origin: string): RequestHandler {
   };
 }
 
-const retireWorker = `
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const scope = self.registration.scope;
-    for (const key of await caches.keys()) {
-      if (key.startsWith('ngsw:' + new URL(scope).pathname)) await caches.delete(key);
-    }
-    await self.registration.unregister();
-    for (const client of await self.clients.matchAll({ type: 'window' })) {
-      if (client.url.startsWith(scope)) await client.navigate(client.url);
-    }
-  })());
-});`;
-
-export function legacyRoutes(router: Router, origins: WebOrigins, directory?: string) {
-  router.get('/vault-migration', (request, response) => {
-    const spanish = request.query['lang'] === 'es';
-    const language = spanish ? 'es' : 'en';
-
-    response.set('cross-origin-opener-policy', 'unsafe-none');
-    document(
-      response,
-      origins.vault,
-      '/vault-migration/migration.js',
-      language,
-      `<h1>${spanish ? 'Copia tu bóveda' : 'Copy your vault'}</h1>
-      <p>${spanish ? 'Abre tu bóveda y elige copiar los datos de este navegador.' : 'Open your vault and choose to copy this browser’s data.'}</p>
-      <a href="${origins.vault}/${language}/vault">${spanish ? 'Abre tu bóveda' : 'Open your vault'}</a>`,
-    );
-  });
-
-  if (directory) {
-    router.get('/vault-migration/migration.js', (_request, response) =>
-      response.set('cache-control', 'no-store').sendFile(join(directory, 'migration.js')),
-    );
-  }
-
-  router.get(/^\/app\/(?:en|es)\/(?:app-shell-worker|ngsw-worker)\.js$/, (_request, response) =>
-    response.set('cache-control', 'no-store').type('js').send(retireWorker),
-  );
-
-  router.use((request, response) => {
-    const suffix = request.originalUrl.slice(request.path.length);
-    const app = /^\/app(?:\/|$)/i.test(request.path);
-    const path = app ? request.path.slice(4) || '/' : request.path;
-
-    if (/^\/auth\/google(?:\/(?:start|return))?\/?$/.test(path)) {
-      const language = request.query['lang'] === 'es' ? 'es' : 'en';
-
-      response.redirect(301, `${origins.auth}/${language}/auth/sign-in`);
-
-      return;
-    }
-
-    const auth = publicAuthDocument(path) || /^\/auth(?:\/|$)/i.test(path);
-    const api = /^\/(?:api|socket\.io)(?:\/|$)/i.test(path);
-
-    const account = accountDocument(path);
-
-    if (account && path.endsWith('/security') && request.query['sample'] === 'vault-backup') {
-      response.redirect(301, origins.vault + path.replace(/security$/, 'vault/pairing') + suffix);
-
-      return;
-    }
-
-    if (account) {
-      response.redirect(301, origins.app + path + suffix);
-
-      return;
-    }
-
-    const destination = app || api ? origins.vault : origins.site;
-
-    response.redirect(301, `${auth ? origins.auth : destination}${path}${suffix}`);
-  });
-}
-
 export function accountDocument(path: string): boolean {
   return /^\/(?:en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/.test(
     path,
@@ -208,7 +128,7 @@ export function accountDocument(path: string): boolean {
 }
 
 export function vaultDocument(path: string): boolean {
-  return /^\/(?:en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys))?|db-example(?:\/vault)?)\/?$/.test(
+  return /^\/(?:en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/.test(
     path,
   );
 }

@@ -58,35 +58,33 @@ async function session() {
   return sid;
 }
 
-async function registered() {
+async function registered(service = passkeys, settings = config) {
   const sid = await session();
   const device = authenticator();
-  const pending = await passkeys.registrationOptions(sid);
-  const response = device.register(pending.options.challenge, config.origin, config.rpId);
+  const pending = await service.registrationOptions(sid);
+  const origin = settings.authOrigin ?? settings.origin;
+  const response = device.register(pending.options.challenge, origin, settings.rpId);
 
   delete response.response.transports;
-  const user = await passkeys.register(sid, pending.challengeId, response, 'Synthetic first passkey');
+  const user = await service.register(sid, pending.challengeId, response, 'Synthetic first passkey', { origin });
 
   return { sid, device, user };
 }
 
 describe('passkey persistence decisions with real PostgreSQL', () => {
   it('persists vault passkeys separately and accepts only their vault-scoped assertions', async () => {
-    const f = await registered();
+    const vaultOrigin = 'https://vault.example.test';
+    const splitConfig = authConfig({
+      origin: vaultOrigin,
+      authOrigin: 'https://auth.example.test',
+      appOrigin: 'https://app.example.test',
+      rpId: 'example.test',
+      secret: 'synthetic-session-secret-with-32-bytes',
+    });
+    const vault = authService(Passkeys, resource.db, splitConfig);
+    const f = await registered(vault, splitConfig);
     const email = `${randomUUID()}@example.test`;
     const user = { ...f.user, email, level: 'full' as const, emailVerified: true };
-    const vaultOrigin = 'https://vault.example.test';
-    const vault = authService(
-      Passkeys,
-      resource.db,
-      authConfig({
-        origin: vaultOrigin,
-        authOrigin: 'https://auth.example.test',
-        appOrigin: 'https://app.example.test',
-        rpId: 'example.test',
-        secret: 'synthetic-session-secret-with-32-bytes',
-      }),
-    );
     const device = authenticator();
 
     await expect(vault.registrationOptions(f.sid, f.user, undefined, 'vault-unlock')).rejects.toMatchObject({
@@ -119,6 +117,14 @@ describe('passkey persistence decisions with real PostgreSQL', () => {
     await expect(vault.vaultCredentialIds(user)).resolves.toEqual([response.id]);
 
     await expect(vault.list(user)).resolves.toEqual([expect.objectContaining({ id: user.methodId })]);
+
+    await resource.db.update(credentials).set({ rpId: splitConfig.rpId }).where(eq(credentials.id, stored.id));
+
+    await expect(vault.vaultCredentialIds(user)).resolves.toEqual([]);
+
+    await expect(vault.list(user, 'vault-unlock')).resolves.toEqual([]);
+
+    await resource.db.update(credentials).set({ rpId: splitConfig.vaultRpId }).where(eq(credentials.id, stored.id));
 
     const assertion = async () => {
       const pending = await vault.vaultAuthenticationOptions(f.sid, user);

@@ -53,7 +53,14 @@ export class Passkeys {
       const owned = await this.database
         .select()
         .from(credentials)
-        .where(and(eq(credentials.userId, user.id), eq(credentials.purpose, purpose), isNull(credentials.revokedAt)));
+        .where(
+          and(
+            eq(credentials.userId, user.id),
+            eq(credentials.purpose, purpose),
+            eq(credentials.rpId, this.relyingParty(purpose)),
+            isNull(credentials.revokedAt),
+          ),
+        );
 
       existing = owned;
     }
@@ -306,7 +313,7 @@ export class Passkeys {
         backupState: credentials.backupState,
       })
       .from(credentials)
-      .where(activeCredentials(user.id, purpose));
+      .where(this.activeForRp(user.id, purpose));
 
     return result.map(({ aaguid, ...credential }) => ({
       ...credential,
@@ -318,7 +325,7 @@ export class Passkeys {
     const result = await this.database
       .select({ credentialId: credentials.credentialId })
       .from(credentials)
-      .where(and(activeCredentials(user.id, 'vault-unlock'), eq(credentials.rpId, this.config.vaultRpId)));
+      .where(this.activeForRp(user.id, 'vault-unlock'));
 
     return result.map(({ credentialId }) => credentialId);
   }
@@ -334,7 +341,7 @@ export class Passkeys {
       const updated = await tx
         .update(credentials)
         .set({ label, labelIsCustom: true, updatedAt: new Date() })
-        .where(and(eq(credentials.id, id), activeCredentials(user.id, purpose)))
+        .where(and(eq(credentials.id, id), this.activeForRp(user.id, purpose)))
         .returning({ id: credentials.id });
 
       if (!updated.length) {
@@ -351,7 +358,7 @@ export class Passkeys {
 
       await this.lockSession(tx, sid);
 
-      const owned = await tx.select().from(credentials).where(activeCredentials(user.id, purpose));
+      const owned = await tx.select().from(credentials).where(this.activeForRp(user.id, purpose));
 
       if (owned.every((credential) => !(credential.id === id))) {
         throw new HttpError(404, 'credential_not_found');
@@ -460,6 +467,10 @@ export class Passkeys {
     if (user && purpose === 'sign-in') {
       requireFresh(user, this.config);
     }
+  }
+
+  private activeForRp(userId: string, purpose: CredentialPurpose) {
+    return and(activeCredentials(userId, purpose), eq(credentials.rpId, this.relyingParty(purpose)));
   }
 
   private relyingParty(purpose: CredentialPurpose): string {

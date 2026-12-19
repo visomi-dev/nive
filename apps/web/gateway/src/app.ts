@@ -18,7 +18,6 @@ import {
   accountDocument,
   handoffRoutes,
   hasHost,
-  legacyRoutes,
   publicAuthApi,
   publicAuthDocument,
   rejectForeignOrigin,
@@ -64,9 +63,8 @@ export function createGatewayApp(options: GatewayOptions) {
   const auth = Router();
   const account = Router();
   const vault = Router();
-  const legacy = Router();
 
-  registerHostPolicies({ site, auth, account, vault, legacy }, options);
+  registerHostPolicies({ site, auth, account, vault }, options);
 
   // This namespace never falls through to authentication or website rendering.
   const publicFiles = Router();
@@ -211,7 +209,7 @@ export function createGatewayApp(options: GatewayOptions) {
     );
   }
 
-  app.use(routeHost({ site, auth, account, vault, legacy }, origins));
+  app.use(routeHost({ site, auth, account, vault }, origins));
 
   app.use((request, response, next) => errors(new HttpError(404, 'not_found'), request, response, next));
 
@@ -222,9 +220,9 @@ export function createGatewayApp(options: GatewayOptions) {
   return app;
 }
 
-type HostRouters = { site: Router; auth: Router; account: Router; vault: Router; legacy: Router };
+type HostRouters = { site: Router; auth: Router; account: Router; vault: Router };
 
-function registerHostPolicies({ site, auth, account, vault, legacy }: HostRouters, options: GatewayOptions): void {
+function registerHostPolicies({ site, auth, account, vault }: HostRouters, options: GatewayOptions): void {
   const { origins } = options;
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
@@ -232,15 +230,6 @@ function registerHostPolicies({ site, auth, account, vault, legacy }: HostRouter
     auth.use(securityHeaders({ nonce: true, vault: {}, google: options.auth?.googleEnabled === true }));
     account.use(securityHeaders({ nonce: true, vault: {} }));
     vault.use(securityHeaders({ nonce: true, wasm: true, vault: {} }));
-
-    if (origins?.legacy) {
-      vault.use((_request, response, next) => {
-        response.set('cross-origin-opener-policy', 'same-origin-allow-popups');
-        next();
-      });
-    }
-
-    legacy.use(securityHeaders({ vault: {} }));
   }
 
   if (!origins) {
@@ -255,7 +244,6 @@ function registerHostPolicies({ site, auth, account, vault, legacy }: HostRouter
 
   handoffRoutes(auth, origins, 'auth', options.entryDirectory);
   handoffRoutes(vault, origins, 'vault', options.entryDirectory);
-  legacyRoutes(legacy, origins, options.entryDirectory);
 }
 
 function registerAngular(auth: Router, account: Router, vault: Router, options: GatewayOptions): void {
@@ -358,7 +346,7 @@ function angularPath(surface: 'auth' | 'app' | 'vault', path: string, asset: boo
   return !vaultDocument(path) && !publicAuthDocument(path);
 }
 
-function routeHost({ site, auth, account, vault, legacy }: HostRouters, origins?: WebOrigins): RequestHandler {
+function routeHost({ site, auth, account, vault }: HostRouters, origins?: WebOrigins): RequestHandler {
   return (request, response, next) => {
     if (!origins) {
       return (/^\/(?:api|app|en|es)(?:\/|$)/i.test(request.path) ? vault : site)(request, response, next);
@@ -369,7 +357,6 @@ function routeHost({ site, auth, account, vault, legacy }: HostRouters, origins?
       [origins.auth, auth],
       [origins.app, account],
       [origins.vault, vault],
-      [origins.legacy, legacy],
     ] as const;
     const match = routes.find(([origin]) => hasHost(request, origin));
     const apex = hasHost(request, origins.apex);

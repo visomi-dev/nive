@@ -7,7 +7,6 @@ const siteHost = `www.${apexHost}`;
 const authHost = `auth.${apexHost}`;
 const appHost = `app.${apexHost}`;
 const vaultHost = `vault.${apexHost}`;
-const legacyHost = 'nive.visomi.dev';
 const region = 'us-east4-eqdc4a';
 const postgresMount = '/var/lib/postgresql/data';
 const redisMount = '/data';
@@ -127,7 +126,6 @@ export default defineRailway((context) => {
       { domain: siteHost, port: 8080 },
       { domain: authHost, port: 8080 },
       { domain: appHost, port: 8080 },
-      { domain: legacyHost, port: 8080 },
       { domain: vaultHost, port: 8080 },
     ],
     replicas: { [region]: 1 },
@@ -151,7 +149,6 @@ export default defineRailway((context) => {
       AUTH_ORIGIN: `https://${authHost}`,
       APP_ORIGIN: `https://${appHost}`,
       APEX_ORIGIN: `https://${apexHost}`,
-      LEGACY_ORIGIN: `https://${legacyHost}`,
       AUTH_RP_ID: apexHost,
       VAULT_ORIGIN: `https://${vaultHost}`,
       NG_ALLOWED_HOSTS: `${authHost},${appHost},${vaultHost}`,

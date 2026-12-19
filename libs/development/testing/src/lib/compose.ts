@@ -247,7 +247,6 @@ export function runTestCompose(
         APP_ORIGIN: owner.app === 'web-gateway' ? `http://app.nive.localhost:${port}` : '',
         AUTH_ORIGIN: `http://${owner.app === 'web-gateway' ? 'auth.nive.localhost' : '127.0.0.1'}:${port}`,
         VAULT_ORIGIN: owner.app === 'web-gateway' ? `http://vault.nive.localhost:${port}` : '',
-        LEGACY_ORIGIN: `http://legacy.old-nive.localhost:${port}`,
         APEX_ORIGIN: `http://nive.localhost:${port}`,
         AUTH_RP_ID: owner.app === 'web-gateway' ? 'nive.localhost' : '127.0.0.1',
         SESSION_SECRET: 'synthetic-e2e-only-session-secret-32-bytes',

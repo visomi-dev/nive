@@ -6,9 +6,8 @@ import brand from '../../assets/brand/public.json' with { type: 'json' };
 const origin = new URL(process.argv[2]);
 const vaultOrigin = new URL(process.argv[3]);
 const authOrigin = new URL(process.argv[4]);
-const legacyOrigin = process.argv[5] && new URL(process.argv[5]);
-const apexOrigin = process.argv[6] && new URL(process.argv[6]);
-const accountOrigin = process.argv[7] && new URL(process.argv[7]);
+const apexOrigin = process.argv[5] && new URL(process.argv[5]);
+const accountOrigin = process.argv[6] && new URL(process.argv[6]);
 const jsonContentType = /^application\/json(?:\s*;|$)/i;
 
 async function request(path, { method = 'GET', check = 'gateway route', target = origin } = {}) {
@@ -211,19 +210,6 @@ if (malformedIsJson) {
 const vaultTelemetry = await request('/telemetry/config', { target: vaultOrigin });
 
 assert.equal(vaultTelemetry.status, 404);
-
-if (legacyOrigin) {
-  for (const [path, target, destination] of [
-    ['/es/help/', origin, '/es/help/'],
-    ['/app/en/vault', vaultOrigin, '/en/vault'],
-    ['/app/es/auth/sign-in', authOrigin, '/es/auth/sign-in'],
-  ]) {
-    const response = await request(path, { target: legacyOrigin });
-
-    assert.equal(response.status, 301);
-    assert.equal(response.headers.get('location'), new URL(destination, target).href);
-  }
-}
 
 if (apexOrigin) {
   const response = await request('/en/', { target: apexOrigin });

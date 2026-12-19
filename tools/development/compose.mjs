@@ -28,7 +28,6 @@ try {
 
   env.SITE_ORIGIN ||= `http://www.nive.localhost:${env.APP_PORT}`;
   env.VAULT_ORIGIN ||= `http://vault.nive.localhost:${env.APP_PORT}`;
-  env.LEGACY_ORIGIN ||= `http://legacy.nive.localhost:${env.APP_PORT}`;
 
   const args = process.argv.slice(2);
   const result = spawnSync('podman', ['compose', '-p', composeProject, '-f', 'compose.yaml', ...args], {

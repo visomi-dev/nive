@@ -468,7 +468,6 @@ describe('gateway executable ownership', () => {
         app: 'http://app.nive.localhost:3456',
         vault: 'http://vault.nive.localhost:3456',
         apex: undefined,
-        legacy: undefined,
       },
 
       visits: expect.objectContaining({ router: expect.any(Function) }),

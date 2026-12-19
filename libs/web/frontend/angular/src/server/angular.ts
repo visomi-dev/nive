@@ -45,7 +45,7 @@ function shellPolicy(shell: string, nonce?: string): string {
   ].join('; ');
 }
 
-type Origins = { site: string; auth: string; app: string; vault: string; legacy?: string };
+type Origins = { site: string; auth: string; app: string; vault: string };
 
 function splitDocument(
   html: string,
@@ -62,7 +62,6 @@ function splitDocument(
     ['web-auth-origin', origins.auth],
     ['web-app-origin', origins.app],
     ['web-vault-origin', origins.vault],
-    ['web-legacy-origin', origins.legacy],
   ]
     .filter(([, value]) => value)
     .map(([name, value]) => `<meta name="${name}" content="${value}">`)

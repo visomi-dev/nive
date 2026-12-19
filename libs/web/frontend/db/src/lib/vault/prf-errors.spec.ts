@@ -43,117 +43,111 @@ it.each([
 });
 
 it.each([
-  { dual: true, registered: false, migrated: false },
-  { dual: false, registered: false, migrated: false },
-  { dual: true, registered: true, migrated: false },
-  { dual: false, registered: true, migrated: false },
-  { dual: true, registered: false, migrated: true },
-  { dual: false, registered: false, migrated: true },
-])(
-  'keeps the original PRF salts (dual $dual / registered $registered / migrated $migrated)',
-  async ({ dual, registered, migrated }) => {
-    const { deviceCustodyContext } = await import('./device-custody');
-    const { encodeBytes } = await import('../crypto/cipher');
-    const rpId = 'synthetic.example.test';
-    const origin = migrated ? 'https://vault.synthetic.example.test' : binding.origin;
-    const encoder = new TextEncoder();
-    const salts: string[][] = [];
-    const get = vi.fn(async (request: CredentialRequestOptions) => {
-      const options = request.publicKey!;
-      const prf = options.extensions!.prf!;
-      const evaluation = prf.evalByCredential?.[binding.methodId] ?? prf.eval!;
+  { dual: true, registered: false },
+  { dual: false, registered: false },
+  { dual: true, registered: true },
+  { dual: false, registered: true },
+])('keeps the original PRF salts (dual $dual / registered $registered)', async ({ dual, registered }) => {
+  const { deviceCustodyContext } = await import('./device-custody');
+  const { encodeBytes } = await import('../crypto/cipher');
+  const rpId = 'synthetic.example.test';
+  const origin = binding.origin;
+  const encoder = new TextEncoder();
+  const salts: string[][] = [];
+  const get = vi.fn(async (request: CredentialRequestOptions) => {
+    const options = request.publicKey!;
+    const prf = options.extensions!.prf!;
+    const evaluation = prf.evalByCredential?.[binding.methodId] ?? prf.eval!;
 
-      const inputs = [evaluation.first, evaluation.second].filter((value) => value !== undefined);
+    const inputs = [evaluation.first, evaluation.second].filter((value) => value !== undefined);
 
-      salts.push(inputs.map((input) => encodeBytes(new Uint8Array(input as ArrayBuffer))));
-      const auth = new Uint8Array(37);
-      const hash = await crypto.subtle.digest('SHA-256', encoder.encode(rpId));
+    salts.push(inputs.map((input) => encodeBytes(new Uint8Array(input as ArrayBuffer))));
+    const auth = new Uint8Array(37);
+    const hash = await crypto.subtle.digest('SHA-256', encoder.encode(rpId));
 
-      auth.set(new Uint8Array(hash));
-      auth[32] = 5;
+    auth.set(new Uint8Array(hash));
+    auth[32] = 5;
 
-      return {
-        id: 'AQ',
-        rawId: Uint8Array.of(1).buffer,
-        type: 'public-key',
-        response: {
-          authenticatorData: auth.buffer,
-          clientDataJSON: encoder.encode(
-            JSON.stringify({
-              type: 'webauthn.get',
-              challenge: encodeBytes(new Uint8Array(options.challenge as ArrayBuffer)),
-              origin,
-            }),
-          ),
-        },
-        getClientExtensionResults: () => ({
-          prf: {
-            results: {
-              first: new Uint8Array(32).fill(salts.length === 1 ? 1 : 2),
-              ...(dual && { second: new Uint8Array(32).fill(2) }),
-            },
+    return {
+      id: 'AQ',
+      rawId: Uint8Array.of(1).buffer,
+      type: 'public-key',
+      response: {
+        authenticatorData: auth.buffer,
+        clientDataJSON: encoder.encode(
+          JSON.stringify({
+            type: 'webauthn.get',
+            challenge: encodeBytes(new Uint8Array(options.challenge as ArrayBuffer)),
+            origin,
+          }),
+        ),
+      },
+      getClientExtensionResults: () => ({
+        prf: {
+          results: {
+            first: new Uint8Array(32).fill(salts.length === 1 ? 1 : 2),
+            ...(dual && { second: new Uint8Array(32).fill(2) }),
           },
-        }),
-      };
-    });
-    const provider = new PrfUnlock({
-      origin,
-      previousOrigin: migrated ? binding.origin : undefined,
-      rpId,
-      credentials: { get } as unknown as CredentialsContainer,
-      crypto,
-    });
-    const cancel = new AbortController();
-    const method = await (registered
-      ? provider.forRegisteredDevice(binding, ['Ag', 'AQ'], cancel.signal).then(({ unlock }) => unlock)
-      : provider.forDevice(binding, cancel.signal));
-    const device = deviceCustodyContext(binding);
+        },
+      }),
+    };
+  });
+  const provider = new PrfUnlock({
+    origin,
+    rpId,
+    credentials: { get } as unknown as CredentialsContainer,
+    crypto,
+  });
+  const cancel = new AbortController();
+  const method = await (registered
+    ? provider.forRegisteredDevice(binding, ['Ag', 'AQ'], cancel.signal).then(({ unlock }) => unlock)
+    : provider.forDevice(binding, cancel.signal));
+  const device = deviceCustodyContext(binding);
+
+  if (registered) {
+    const options = get.mock.calls[0][0].publicKey!;
+    const byCredential = options.extensions!.prf!.evalByCredential!;
+    const saltFor = (id: string) => encodeBytes(new Uint8Array(byCredential[id].first as ArrayBuffer));
+
+    expect(options.allowCredentials?.map(({ id }) => encodeBytes(new Uint8Array(id as ArrayBuffer)))).toEqual([
+      'Ag',
+      'AQ',
+    ]);
+    expect(saltFor('Ag')).not.toBe(saltFor('AQ'));
+  }
+
+  await expect(method.secret({ ...binding, origin: 'https://other.example.test' })).rejects.toMatchObject({
+    code: 'stale-operation',
+  });
+
+  await expect(method.secret(binding)).resolves.toEqual(new Uint8Array(32).fill(1));
+
+  await expect(method.secret(binding)).rejects.toMatchObject({ code: 'stale-operation' });
+
+  await expect(method.secret(device)).resolves.toEqual(new Uint8Array(32).fill(2));
+
+  expect(salts[0][0]).not.toBe(salts[0][1]);
+  expect(get).toHaveBeenCalledTimes(dual ? 1 : 2);
+
+  if (!dual) {
+    expect(salts[1]).toEqual([salts[0][1]]);
 
     if (registered) {
-      const options = get.mock.calls[0][0].publicKey!;
-      const byCredential = options.extensions!.prf!.evalByCredential!;
-      const saltFor = (id: string) => encodeBytes(new Uint8Array(byCredential[id].first as ArrayBuffer));
+      get.mockImplementationOnce(get.getMockImplementation()!);
+      get.mockRejectedValueOnce(new DOMException('Synthetic cancellation', 'NotAllowedError'));
 
-      expect(options.allowCredentials?.map(({ id }) => encodeBytes(new Uint8Array(id as ArrayBuffer)))).toEqual([
-        'Ag',
-        'AQ',
-      ]);
-      expect(saltFor('Ag')).not.toBe(saltFor('AQ'));
+      await expect(provider.forRegisteredDevice(binding, ['AQ'], cancel.signal)).rejects.toMatchObject({
+        code: 'cancelled',
+      });
     }
+  }
 
-    await expect(method.secret({ ...binding, origin: 'https://other.example.test' })).rejects.toMatchObject({
-      code: 'stale-operation',
-    });
+  method.cancel();
+  const interrupted = await provider.forDevice(binding, cancel.signal);
 
-    await expect(method.secret(binding)).resolves.toEqual(new Uint8Array(32).fill(1));
+  cancel.abort();
 
-    await expect(method.secret(binding)).rejects.toMatchObject({ code: 'stale-operation' });
+  await expect(interrupted.secret(binding)).rejects.toMatchObject({ code: 'stale-operation' });
 
-    await expect(method.secret(device)).resolves.toEqual(new Uint8Array(32).fill(2));
-
-    expect(salts[0][0]).not.toBe(salts[0][1]);
-    expect(get).toHaveBeenCalledTimes(dual ? 1 : 2);
-
-    if (!dual) {
-      expect(salts[1]).toEqual([salts[0][1]]);
-
-      if (registered) {
-        get.mockImplementationOnce(get.getMockImplementation()!);
-        get.mockRejectedValueOnce(new DOMException('Synthetic cancellation', 'NotAllowedError'));
-
-        await expect(provider.forRegisteredDevice(binding, ['AQ'], cancel.signal)).rejects.toMatchObject({
-          code: 'cancelled',
-        });
-      }
-    }
-
-    method.cancel();
-    const interrupted = await provider.forDevice(binding, cancel.signal);
-
-    cancel.abort();
-
-    await expect(interrupted.secret(binding)).rejects.toMatchObject({ code: 'stale-operation' });
-
-    interrupted.cancel();
-  },
-);
+  interrupted.cancel();
+});
