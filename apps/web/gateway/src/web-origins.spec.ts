@@ -192,7 +192,7 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [302, authHost, '/'],
       [302, authHost, '/es/'],
       [302, vaultHost, '/en/auth/reauthenticate'],
-      [200, authHost, '/handoff/send?lang=es'],
+      [303, authHost, '/handoff/send?lang=es'],
       [200, authHost, '/handoff/entry.js'],
       [403, authHost, '/auth/password/sign-in', 'POST', undefined, origins.vault],
       [200, authHost, '/auth/password/sign-in', 'POST', undefined, origins.auth],
@@ -202,7 +202,7 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [200, authHost, '/en/auth/sign-in'],
       [404, authHost, '/en/personal'],
       [404, authHost, '/en/ngsw-worker.js'],
-      [200, authHost, '/handoff/send'],
+      [303, authHost, '/handoff/send'],
       [200, vaultHost, '/handoff/return'],
       [200, authHost, '/auth/session'],
       [404, authHost, '/api/auth/session'],
@@ -362,16 +362,82 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
     }
 
     for (const [query, destination] of [
-      ['?returnTo=/es/vault/unlock', 'vault'],
+      ['?returnTo=/es/vault/unlock&to=app', 'vault'],
       ['?returnTo=/es/security/passkeys&to=vault', 'app'],
       ['?to=vault', 'vault'],
-      ['?returnTo=https://foreign.example.test', 'app'],
+      ['?returnTo=https://foreign.example.test&to=app', 'app'],
     ] as const) {
       const result = await request(`/handoff/send${query}`);
 
       expect(result.status).toBe(200);
       expect(result.body).toContain(`<meta name="peer-origin" content="${origins[destination]}">`);
       expect(result.body).toContain(`<meta name="handoff-target" content="${destination}">`);
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('redirects handoff navigation only to the configured peer', async () => {
+  const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const cases = [
+      [
+        authHost,
+        '/handoff/send?lang=es&returnTo=/es/vault',
+        origins.vault,
+        '/handoff/start',
+        {
+          lang: 'es',
+          returnTo: '/es/vault',
+        },
+      ],
+      [
+        authHost,
+        '/handoff/send?to=https://foreign.example.test',
+        origins.app,
+        '/handoff/start',
+        {
+          lang: 'en',
+          returnTo: '',
+        },
+      ],
+      [
+        appHost,
+        '/handoff/send?lang=es&returnTo=/es/account&to=vault',
+        origins.auth,
+        '/handoff/send',
+        {
+          lang: 'es',
+          to: 'app',
+          returnTo: '/es/account',
+        },
+      ],
+      [
+        vaultHost,
+        '/handoff/send?returnTo[]=unsafe',
+        origins.auth,
+        '/handoff/send',
+        {
+          lang: 'en',
+          to: 'vault',
+          returnTo: '',
+        },
+      ],
+      [authHost, '/handoff/return?lang=es&to=vault', origins.vault, '/handoff/return', { lang: 'es' }],
+      [authHost, '/handoff/return?to=https://foreign.example.test', origins.app, '/handoff/return', { lang: 'en' }],
+    ] as const;
+
+    for (const [host, path, origin, destination, query] of cases) {
+      const result = await hostRequest(port, host, path);
+
+      expect(result.status).toBe(303);
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(result.headers.location).toBe(`${origin}${destination}?${new URLSearchParams(query)}`);
     }
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));

@@ -250,7 +250,7 @@ export const sourceTags = {
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
-  'apps/web/gateway/src/web-origins.ts': ['@gateway', '@shell', '@google', '@vault-unlock'],
+  'apps/web/gateway/src/web-origins.ts': ['@gateway', '@shell', '@google', '@vault-unlock', '@session'],
   'apps/web/gateway/src/entries/entry.ts': ['@google', '@session'],
   'apps/web/gateway/src/entries/migration.ts': ['@vault-unlock'],
   'apps/web/gateway/src/entries/csp-validation.ts': ['@vault-unlock', '@google'],

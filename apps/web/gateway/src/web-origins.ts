@@ -223,14 +223,38 @@ export function handoffRoutes(
     router.get('/handoff/send', (request, response) => {
       const language = request.query['lang'] === 'es' ? 'es' : 'en';
       const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+      const to = request.query['to'];
       const path = target.split(/[?#]/, 1)[0];
-      const fallback = request.query['to'] === 'vault' && !accountDocument(path);
+      const fallback = to === 'vault' && !accountDocument(path);
       const destination = vaultDocument(path) || fallback ? 'vault' : 'app';
+
+      if (to !== 'app' && to !== 'vault') {
+        return redirectHandoff(response, origins[destination], '/handoff/start', { lang: language, returnTo: target });
+      }
+
       const metadata = `<meta name="handoff-target" content="${destination}">`;
 
       return document(response, origins[destination], '/handoff/entry.js', language, metadata);
     });
+
+    router.get('/handoff/return', (request, response) => {
+      const language = request.query['lang'] === 'es' ? 'es' : 'en';
+      const destination = request.query['to'] === 'vault' ? 'vault' : 'app';
+
+      return redirectHandoff(response, origins[destination], '/handoff/return', { lang: language });
+    });
   } else {
+    router.get('/handoff/send', (request, response) => {
+      const language = request.query['lang'] === 'es' ? 'es' : 'en';
+      const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+
+      return redirectHandoff(response, origins.auth, '/handoff/send', {
+        lang: language,
+        to: surface,
+        returnTo: target,
+      });
+    });
+
     router.get(['/handoff/start', '/handoff/return'], (request, response) =>
       document(
         response,
@@ -247,6 +271,19 @@ export function handoffRoutes(
       response.set('cache-control', 'no-store').sendFile(join(directory, 'entry.js')),
     );
   }
+}
+
+function redirectHandoff(
+  response: Parameters<RequestHandler>[1],
+  origin: string,
+  path: string,
+  query: Record<string, string>,
+): void {
+  // The browser carries the fragment to the new origin without sending it to the redirect endpoint.
+  const target = new URL(path, origin);
+
+  target.search = new URLSearchParams(query).toString();
+  response.set('cache-control', 'no-store').redirect(303, target.href);
 }
 
 function document(

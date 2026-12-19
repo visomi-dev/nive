@@ -10,7 +10,6 @@ const api = returning ? '/api/auth' : '/auth';
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
-const navigationTimeout = 3_000;
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
@@ -60,11 +59,11 @@ function safePath(requested: string | null): string {
 }
 
 function navigate(route: string, hash?: string, returnTo?: string) {
-  const target = new URL(route, peer);
+  const target = new URL(route, location.origin);
 
   target.searchParams.set('lang', locale);
 
-  if (route === '/handoff/send') {
+  if (route === '/handoff/return') {
     target.searchParams.set('to', surface === 'vault' ? 'vault' : 'app');
   }
 
@@ -76,13 +75,11 @@ function navigate(route: string, hash?: string, returnTo?: string) {
     target.hash = hash;
   }
 
-  // A browser can abandon a navigation before it commits. Retry the same URL while this page is active.
-  let timer = window.setTimeout(() => {
-    timer = window.setTimeout(failed, navigationTimeout);
-    location.replace(target);
-  }, navigationTimeout);
+  const link = document.createElement('a');
 
-  window.addEventListener('pagehide', () => window.clearTimeout(timer), { once: true });
+  link.href = target.href;
+  link.textContent = locale === 'es' ? 'Abre Nive' : 'Open Nive';
+  document.querySelector('main')!.replaceChildren(link);
   location.replace(target);
 }
 
@@ -97,7 +94,7 @@ async function start() {
 
 async function send() {
   if (!location.hash) {
-    navigate('/handoff/start', undefined, destination());
+    navigate('/handoff/send', undefined, destination());
 
     return;
   }
@@ -147,4 +144,5 @@ const run = new Map([
   ['/handoff/return', exchange],
 ]).get(location.pathname);
 
-void run?.().catch(failed);
+// Start in a new task after load so consecutive handoff documents finish their own navigation first.
+window.addEventListener('load', () => window.setTimeout(() => void run?.().catch(failed)), { once: true });
