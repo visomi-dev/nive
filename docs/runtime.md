@@ -644,6 +644,25 @@ elicitation, Personal plan apply and import export an owner-only plan file and r
 Bootstrap needs an explicit export request. For a Household review without elicitation,
 run the corresponding Household command in a terminal.
 
+### Read-only MCP Apps views
+
+A local MCP client that supports [SEP-1865 MCP Apps](https://modelcontextprotocol.io/seps/1865-mcp-apps-interactive-user-interfaces-for-mcp)
+can display three views in its sandboxed iframe. The runtime serves their HTML over stdio.
+
+| Tool                    | UI resource                  | What the view shows                                                  |
+| ----------------------- | ---------------------------- | -------------------------------------------------------------------- |
+| `nive_summary`          | `ui://nive/monthly-summary`  | Month, income and expenses by currency, and closing account balances |
+| `nive_prepare_import`   | `ui://nive/import-review`    | Import outcome and any returned review or export summary             |
+| `nive_household_status` | `ui://nive/household-status` | The local Household vault state                                      |
+
+The views render selected fields from the existing structured tool results. Imported text is
+displayed as data and labeled where it can appear. Import row decisions stay in the existing
+approval flow. Clients without MCP Apps support can still use the same JSON tool results.
+
+The HTML contains only the view code. The MCP host receives the decrypted tool result and
+controls its own handling of that data, including any retention or use in the conversation.
+The views make no network requests, call no tools and send no telemetry.
+
 ## Revoke a runtime member
 
 To end the account session, use `nive logout` or revoke **Nive local agent** in

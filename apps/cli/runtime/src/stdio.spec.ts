@@ -10,7 +10,7 @@ import { expect, it, vi } from 'vitest';
 import { VaultAgent } from './vault-agent';
 import { startVaultSocket } from './vault-socket';
 
-it('advertises signed-vault tools over official stdio', async () => {
+it('serves signed-vault tools and MCP App resources over official stdio', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'nive-mcp-'));
   const client = new Client({ name: 'nive-test', version: '1.0.0' });
   const transport = new StdioClientTransport({
@@ -65,24 +65,56 @@ it('advertises signed-vault tools over official stdio', async () => {
       'nive_update_shopping_list',
     ]);
 
-    await expect(client.callTool({ name: 'nive_prepare_import', arguments: { groups: [] } })).resolves.toMatchObject({
-      isError: true,
-      structuredContent: { error: 'invalid_input' },
-    });
+    const linkedApps = {
+      nive_summary: 'ui://nive/monthly-summary',
+      nive_prepare_import: 'ui://nive/import-review',
+      nive_household_status: 'ui://nive/household-status',
+    };
 
-    await expect(client.callTool({ name: 'nive_approve_import', arguments: {} })).resolves.toMatchObject({
-      isError: true,
-      structuredContent: { error: 'invalid' },
-    });
+    expect(
+      Object.fromEntries(available.tools.filter((tool) => tool._meta).map((tool) => [tool.name, tool._meta])),
+    ).toEqual(
+      Object.fromEntries(Object.entries(linkedApps).map(([tool, uri]) => [tool, { ui: { resourceUri: uri } }])),
+    );
 
-    await expect(client.callTool({ name: 'nive_summary', arguments: {} })).resolves.toMatchObject({
-      isError: true,
-      structuredContent: { error: 'login_required' },
-    });
+    expect(client.getServerCapabilities()).toHaveProperty('resources');
+    const { resources } = await client.listResources();
 
-    await expect(client.callTool({ name: 'nive_household_status' })).resolves.toMatchObject({
-      structuredContent: { status: 'not_enrolled' },
-    });
+    expect(resources.map(({ uri }) => uri).sort()).toEqual(Object.values(linkedApps).sort());
+
+    for (const { uri } of resources) {
+      await expect(client.readResource({ uri })).resolves.toEqual({
+        contents: [
+          {
+            uri,
+            mimeType: 'text/html;profile=mcp-app',
+            _meta: { ui: { csp: { connectDomains: [], resourceDomains: [], frameDomains: [], baseUriDomains: [] } } },
+            text: expect.stringContaining('ui/notifications/tool-result'),
+          },
+        ],
+      });
+    }
+
+    for (const { name, args, result } of [
+      {
+        name: 'nive_prepare_import',
+        args: { groups: [] },
+        result: { error: 'invalid_input', field: 'requestId', message: 'Invalid input for requestId.' },
+      },
+      { name: 'nive_approve_import', args: {}, result: { error: 'invalid' } },
+      {
+        name: 'nive_summary',
+        args: {},
+        result: { error: 'login_required', message: 'Signed out. Run nive login.' },
+      },
+      { name: 'nive_household_status', args: {}, result: { status: 'not_enrolled' } },
+    ]) {
+      await expect(client.callTool({ name, arguments: args })).resolves.toEqual({
+        isError: 'error' in result,
+        structuredContent: result,
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+      });
+    }
 
     await expect(client.callTool({ name: 'nive_household_month' })).resolves.toMatchObject({
       isError: true,
