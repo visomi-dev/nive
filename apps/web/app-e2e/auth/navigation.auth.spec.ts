@@ -1,4 +1,4 @@
-import { expect, test } from './support/fixtures';
+import { expect, test, surfacePath } from './support/fixtures';
 
 const area = { tag: ['@shell', '@i18n'] };
 
@@ -9,7 +9,7 @@ test.describe('navigation with classic scrollbars', area, () => {
   test('keeps content width stable across loading, taller pages and language changes', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto('/en/auth/sign-in');
+    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 
@@ -91,7 +91,7 @@ for (const { locale, passwordLink, loadingLabel } of [
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    await page.goto(`/${locale}/auth/sign-in`);
+    await page.goto(surfacePath('auth', `/${locale}/auth/sign-in`));
 
     const switcher = page.locator('[data-theme-switcher]');
 

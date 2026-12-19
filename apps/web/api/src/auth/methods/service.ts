@@ -23,7 +23,12 @@ export class Methods {
       .select({ id: credentials.id, label: credentials.label })
       .from(credentials)
       .where(
-        and(eq(credentials.userId, current.id), isNull(credentials.revokedAt), isNull(credentials.pendingGrantId)),
+        and(
+          eq(credentials.userId, current.id),
+          eq(credentials.purpose, 'sign-in'),
+          isNull(credentials.revokedAt),
+          isNull(credentials.pendingGrantId),
+        ),
       );
     const totp = await this.factors.active(this.database, current.id);
 

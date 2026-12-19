@@ -8,6 +8,7 @@ export const spanishMarketingCopy: MarketingCopy = {
   signIn: 'Entrar',
   start: 'Crear mi bóveda',
   explore: 'Ver cómo funciona',
+  agentPrivacy: 'Tu agente ve los datos que le compartes. Su proveedor los procesa con sus propias reglas.',
   heroNote: 'Funciona con agentes compatibles con MCP, como Claude o Codex. No pedimos la contraseña de tu banco.',
   preview: {
     label: 'Ejemplo ilustrativo · MXN',

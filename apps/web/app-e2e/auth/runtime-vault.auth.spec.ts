@@ -505,6 +505,8 @@ test(
         const url = new URL(/^Approve at: (.+)$/m.exec(link.output())![1]);
         const code = /^Vault pairing code: (\d{8})$/m.exec(link.output())![1];
 
+        expect(url.origin).toBe(new URL(baseURL!).origin);
+        expect(url.pathname).toBe('/en/vault/pairing');
         expect(url.searchParams.get('scopeId')).toBe(workspace.scopeId);
         expect(url.searchParams.get('kind')).toBe('family');
         expect(url.href.includes(code)).toBe(false);

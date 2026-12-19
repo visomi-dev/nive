@@ -1,0 +1,11 @@
+<section class="flex flex-col gap-4">
+  <h1 appUI i18n="@@authAddPasskey">Add a passkey</h1>
+
+  <p appUI i18n="@@authPasskeysDescription">The devices and keys you can sign in with.</p>
+
+  <button appUI type="button" [uiBusy]="action.pending() === 'enroll'" (click)="enroll()" i18n="@@authAddPasskey">
+    Add a passkey
+  </button>
+
+  <app-auth-feedback [action]="action" />
+</section>

@@ -4,21 +4,20 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import type { SessionSnapshot } from '@nive/web-angular/auth/session/models';
+import { anonymousSession, Session } from '@nive/web-angular/auth/session/session';
 
-import { AuthenticatedLayout } from '../../layouts/authenticated-layout/authenticated-layout';
-import { EmailVerify } from '../email/verify/verify';
 import { Enroll } from '../recovery/enroll/enroll';
-import { Journey } from '../shared/journey';
-import { AuthNavigation } from '../shared/navigation';
-
-import type { SessionSnapshot } from './models';
-import { anonymousSession, Session } from './session';
+import { EmailVerify } from '../email/verify/verify';
+import { AuthenticatedLayout } from '../../layouts/authenticated-layout/authenticated-layout';
 
 @Component({ template: '' })
 class SignInTarget {}
 
 const flows = [
-  { path: 'home', component: AuthenticatedLayout, access: 'full' },
+  { path: 'account', component: AuthenticatedLayout, access: 'full' },
   { path: 'auth/verify-email', component: EmailVerify, access: 'unverified' },
   { path: 'auth/recovery/enroll', component: Enroll, access: 'enrollment' },
 ] as const;

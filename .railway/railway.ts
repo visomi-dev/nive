@@ -4,7 +4,8 @@ import { bucket, defineRailway, github, image, preserve, project, ref, service, 
 
 const apexHost = 'gonive.com';
 const siteHost = `www.${apexHost}`;
-const authHost = `app.${apexHost}`;
+const authHost = `auth.${apexHost}`;
+const appHost = `app.${apexHost}`;
 const vaultHost = `vault.${apexHost}`;
 const legacyHost = 'nive.visomi.dev';
 const region = 'us-east4-eqdc4a';
@@ -18,6 +19,7 @@ export const watchPatterns = [
   '/apps/web/api/**',
   '/apps/web/site/**',
   '/apps/web/app/**',
+  '/apps/web/vault/**',
   '/assets/brand/**',
   '/tools/branding/**',
   '/libs/backend/db/**',
@@ -26,6 +28,9 @@ export const watchPatterns = [
   '/libs/web/backend/shared/**',
   '/libs/web/frontend/db/**',
   '/libs/web/frontend/ui/**',
+  '/libs/web/frontend/angular/**',
+  '/libs/shared/finance/**',
+  '/libs/shared/household/**',
   '/libs/web/shared/observability/**',
   '/styles.base.css',
   '/.postcssrc.json',
@@ -121,6 +126,7 @@ export default defineRailway((context) => {
     domains: [
       { domain: siteHost, port: 8080 },
       { domain: authHost, port: 8080 },
+      { domain: appHost, port: 8080 },
       { domain: legacyHost, port: 8080 },
       { domain: vaultHost, port: 8080 },
     ],
@@ -143,11 +149,12 @@ export default defineRailway((context) => {
       DATABASE_URL: appDatabase.env.DATABASE_URL,
       SITE_ORIGIN: `https://${siteHost}`,
       AUTH_ORIGIN: `https://${authHost}`,
+      APP_ORIGIN: `https://${appHost}`,
       APEX_ORIGIN: `https://${apexHost}`,
       LEGACY_ORIGIN: `https://${legacyHost}`,
       AUTH_RP_ID: apexHost,
       VAULT_ORIGIN: `https://${vaultHost}`,
-      NG_ALLOWED_HOSTS: `${authHost},${vaultHost}`,
+      NG_ALLOWED_HOSTS: `${authHost},${appHost},${vaultHost}`,
       SESSION_SECRET: preserve(),
       // One Railway HTTP ingress and only trusted private-network callers.
       AUTH_TRUST_PROXY: '1-hop',

@@ -189,12 +189,13 @@ describe('gateway composition', () => {
       application,
       origins: {
         site: 'https://www.example.test',
-        auth: 'https://app.example.test',
+        auth: 'https://auth.example.test',
+        app: 'https://app.example.test',
         vault: 'https://vault.example.test',
       },
     });
     const documentHeaders = vi.fn();
-    const rendered = await dispatch(app, '/en/auth/sign-in', documentHeaders, 'app.example.test');
+    const rendered = await dispatch(app, '/en/auth/reauthenticate', documentHeaders, 'auth.example.test');
 
     expect(rendered.body).toEqual({ available: true, session: snapshot });
     expect(auth.snapshot).toHaveBeenCalledOnce();
@@ -311,6 +312,7 @@ describe('gateway composition', () => {
     expect(inspect.mock.calls[0][0]['content-security-policy']).toContain("'nonce-");
     expect(application.createApp).toHaveBeenCalledExactlyOnceWith({
       authContext: expect.any(Function),
+      requiresSession: expect.any(Function),
       observability: undefined,
       errorMode: 'inherited',
       helmetMode: 'inherited',
@@ -395,6 +397,7 @@ describe('gateway composition', () => {
     expect(authenticate).not.toHaveBeenCalled();
     expect(api.createApp).toHaveBeenCalledExactlyOnceWith({
       basePath: '/api',
+      surface: undefined,
       authMode: 'managed',
       errorMode: 'inherited',
       helmetMode: 'inherited',

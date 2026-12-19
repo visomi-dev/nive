@@ -61,11 +61,15 @@ test(
 
         await expect(page).toHaveURL(/\/welcome\?requestId=/);
 
-        await page.getByLabel('Pairing code', { exact: true }).fill(code);
+        const [review] = await Promise.all([page.waitForEvent('popup'), link(page, 'Review request').click()]);
 
-        await button(page, 'Approve request').click();
+        await review.getByLabel('Pairing code', { exact: true }).fill(code);
+
+        await button(review, 'Approve request').click();
 
         await login.success();
+
+        await review.close();
       } finally {
         login.child.kill();
       }

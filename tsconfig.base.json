@@ -15,6 +15,7 @@
     "skipDefaultLibCheck": true,
     "strict": true,
     "paths": {
+      "@nive/web-angular/*": ["./libs/web/frontend/angular/src/*"],
       "@nive/finance": ["./libs/shared/finance/src/index.ts"],
       "@nive/household": ["./libs/shared/household/src/index.ts"],
       "@nive/household/access": ["./libs/shared/household/src/lib/household-access.ts"],

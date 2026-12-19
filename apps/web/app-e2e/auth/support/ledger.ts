@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { exampleVaultWorkspacePageSchema } from '@visomi-stack/shared-db';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { Pool } from 'pg';
 
 import { expect, register, saveRecoveryKey } from './fixtures';
@@ -220,4 +220,17 @@ export async function compactBrowserLedger(page: Page) {
   );
 
   expect(result).toMatchObject({ status: 200, body: { events: 1, publishedObjects: 0 } });
+}
+
+export async function expectCenteredCard(card: Locator): Promise<void> {
+  await expect(card).toBeVisible();
+
+  const offset = await card.evaluate((element) => {
+    const cardBounds = element.getBoundingClientRect();
+    const container = element.parentElement!.getBoundingClientRect();
+
+    return Math.abs(cardBounds.left + cardBounds.width / 2 - (container.left + container.width / 2));
+  });
+
+  expect(offset).toBeLessThanOrEqual(1);
 }

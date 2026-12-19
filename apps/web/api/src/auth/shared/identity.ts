@@ -153,7 +153,14 @@ export async function activeMethod(tx: Transaction | Database, user: Principal):
       const [key] = await tx
         .select()
         .from(credentials)
-        .where(and(eq(credentials.id, user.methodId!), eq(credentials.userId, user.id), isNull(credentials.revokedAt)));
+        .where(
+          and(
+            eq(credentials.id, user.methodId!),
+            eq(credentials.userId, user.id),
+            eq(credentials.purpose, 'sign-in'),
+            isNull(credentials.revokedAt),
+          ),
+        );
 
       return Boolean(key && (!key.pendingGrantId || key.pendingGrantId === user.grantId));
     }
@@ -276,7 +283,14 @@ export async function lastMethod(
   const keys = await tx
     .select()
     .from(credentials)
-    .where(and(eq(credentials.userId, user.id), isNull(credentials.revokedAt), isNull(credentials.pendingGrantId)));
+    .where(
+      and(
+        eq(credentials.userId, user.id),
+        eq(credentials.purpose, 'sign-in'),
+        isNull(credentials.revokedAt),
+        isNull(credentials.pendingGrantId),
+      ),
+    );
   const providers = await tx
     .select()
     .from(federatedIdentities)

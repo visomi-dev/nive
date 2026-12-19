@@ -1,16 +1,15 @@
 import { DOCUMENT, Location } from '@angular/common';
 import { Component, DestroyRef, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text, Link } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action, errorMessage } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { EmailEntry } from '@nive/web-angular/auth/shared/email-entry/email-entry';
+import { webOrigin } from '@nive/web-angular/shared/web-surface';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action, errorMessage } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { EmailEntry } from '../../shared/email-entry/email-entry';
-import { BrowserRealtimeSession } from '../../session/browser-realtime-session';
-import { webOrigin, webSurface } from '../../../shared/web-surface';
 import { Devices, type DeviceRequest, type DeviceStatus } from '../devices';
 
 @Component({
@@ -22,7 +21,6 @@ import { Devices, type DeviceRequest, type DeviceStatus } from '../devices';
 export class DeviceApproval {
   private readonly api = inject(Devices);
   private readonly navigation = inject(AuthNavigation);
-  private readonly realtime = inject(BrowserRealtimeSession, { optional: true });
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router);
@@ -32,8 +30,6 @@ export class DeviceApproval {
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   private polling: AbortController | null = null;
-  private disconnect: (() => void) | undefined;
-  private live = false;
   private refreshQueued = false;
 
   readonly action = inject(Action);
@@ -56,7 +52,7 @@ export class DeviceApproval {
     }
 
     const path = this.location.prepareExternalUrl(this.router.serializeUrl(route));
-    const origin = webOrigin(this.document, 'vault-origin') ?? this.document.location?.origin;
+    const origin = webOrigin(this.document, 'app-origin') ?? this.document.location?.origin;
 
     return origin ? new URL(path, origin).href : path;
   });
@@ -91,18 +87,6 @@ export class DeviceApproval {
 
         this.request.set(pending);
         this.status.set('pending');
-        this.disconnect =
-          webSurface(this.document) === 'auth'
-            ? undefined
-            : this.realtime?.watchDeviceApproval(pending.requestId, (event) => {
-                if (event === 'disconnected' && !this.live) {
-                  return;
-                }
-
-                this.live = event !== 'disconnected';
-                this.refreshStatus();
-              });
-
         void this.poll();
       },
       { name: 'start' },
@@ -132,12 +116,11 @@ export class DeviceApproval {
       return;
     }
 
-    if (!this.live && this.document.visibilityState === 'hidden') {
+    if (this.document.visibilityState === 'hidden') {
       return;
     }
 
     const controller = new AbortController();
-    let failed = false;
 
     this.polling = controller;
 
@@ -150,14 +133,13 @@ export class DeviceApproval {
       }
     } catch (error) {
       if (!controller.signal.aborted) {
-        failed = true;
         this.action.setError(errorMessage(error));
       }
     } finally {
       if (this.polling === controller) {
         this.polling = null;
 
-        this.schedulePoll(pending.expiresAt, failed);
+        this.schedulePoll(pending.expiresAt);
       }
     }
   }
@@ -201,7 +183,7 @@ export class DeviceApproval {
     this.action.setError('');
   }
 
-  private schedulePoll(expiresAt: string, failed: boolean): void {
+  private schedulePoll(expiresAt: string): void {
     if (!['pending', 'approved'].includes(this.status())) {
       this.stopWatching();
     } else if (this.refreshQueued) {
@@ -209,10 +191,8 @@ export class DeviceApproval {
       void this.poll();
     } else {
       const remaining = Math.max(0, Date.parse(expiresAt) - Date.now());
-      // Redis Pub/Sub can miss an event even while the browser socket stays connected.
-      const interval = this.live && !failed ? 30_000 : 5000;
 
-      this.timer = setTimeout(() => void this.poll(), Math.min(remaining, interval));
+      this.timer = setTimeout(() => void this.poll(), Math.min(remaining, 5000));
     }
   }
 
@@ -232,9 +212,6 @@ export class DeviceApproval {
 
     this.polling?.abort();
     this.polling = null;
-    this.disconnect?.();
-    this.disconnect = undefined;
-    this.live = false;
     this.refreshQueued = false;
   }
 

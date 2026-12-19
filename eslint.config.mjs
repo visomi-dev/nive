@@ -81,6 +81,8 @@ export const moduleBoundaryOptions = {
   allow: ['^.*/eslint(\\.base)?\\.config\\.[cm]?[jt]s$', '^(?:\\.\\./)+template\\.json$'],
   depConstraints: [
     { sourceTag: 'scope:shared', onlyDependOnLibsWithTags: ['scope:shared'] },
+    { sourceTag: 'scope:app', notDependOnLibsWithTags: ['scope:vault'] },
+    { sourceTag: 'scope:shared-angular', notDependOnLibsWithTags: ['scope:vault'] },
     { sourceTag: 'scope:backend', onlyDependOnLibsWithTags: ['scope:backend', 'scope:shared'] },
     {
       sourceTag: 'scope:web-frontend',
@@ -237,7 +239,7 @@ export default [
           'newlines-between': 'always',
           // Classify workspace source aliases consistently from root hooks and project-level Nx tasks.
           pathGroups: [
-            { pattern: '@nive/{finance,household}{,/**}', group: 'external' },
+            { pattern: '@nive/{finance,household,web-angular}{,/**}', group: 'external' },
             { pattern: '@visomi-stack/dev-testing{,/**}', group: 'external' },
             { pattern: '@visomi-stack/backend-{db,shared}{,/**}', group: 'external' },
             { pattern: '@visomi-stack/shared-db', group: 'external' },

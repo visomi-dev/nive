@@ -14,12 +14,13 @@ import {
   passwordStart,
   completeAuthRequest,
   requestRecoveryCode,
+  surfacePath,
 } from './support/fixtures';
 
 async function pendingAccount(page: Page, locale: string): Promise<string> {
   const email = address();
 
-  await page.goto(`/${locale}/auth/sign-up/password`);
+  await page.goto(surfacePath('auth', `/${locale}/auth/sign-up/password`));
 
   await page.locator('input[type="email"]').fill(email);
 
@@ -38,7 +39,7 @@ async function localizePasswordChallenge(page: Page, locale: string, email: stri
   }
 
   // Changing locales restarts this sensitive step; request a fresh localized challenge.
-  await page.goto('/es/auth/sign-in/password');
+  await page.goto(surfacePath('auth', '/es/auth/sign-in/password'));
 
   await page.locator('input[type="email"]').fill(email);
 
@@ -213,7 +214,7 @@ for (const locale of ['en', 'es']) {
           // eslint-disable-next-line playwright/no-skipped-test -- WebAuthn coverage uses Chromium.
           test.skip(path === 'sign-up' && browserName !== 'chromium', 'Passkey browser coverage uses Chromium.');
 
-          await page.goto(`/${locale}/auth/${path}`);
+          await page.goto(surfacePath('auth', `/${locale}/auth/${path}`));
 
           await page.locator('input[type="email"]').fill(address());
 
@@ -246,7 +247,7 @@ for (const locale of ['en', 'es']) {
             });
           });
 
-          await page.goto(`/${locale}/auth/sign-up`);
+          await page.goto(surfacePath('auth', `/${locale}/auth/sign-up`));
 
           await page.locator('input[type="email"]').fill(address());
 
@@ -286,7 +287,7 @@ for (const locale of ['en', 'es']) {
           expect(after?.height).toBe(before?.height);
 
           await expect(page).toHaveURL(
-            (url) => url.hostname === 'app.nive.localhost' && url.pathname === `/${locale}/auth/sign-up`,
+            (url) => url.hostname === 'auth.nive.localhost' && url.pathname === `/${locale}/auth/sign-up`,
           );
         },
       );
@@ -366,7 +367,7 @@ for (const locale of ['en', 'es']) {
       test('reauthentication marks only the password submit button', { tag: '@pwd-auth' }, async ({ page }) => {
         await signup(page);
 
-        await page.goto(`/${locale}/auth/reauthenticate`);
+        await page.goto(surfacePath('auth', `/${locale}/auth/reauthenticate`));
 
         await page.locator('#reauth-password').fill(password);
 
@@ -376,7 +377,7 @@ for (const locale of ['en', 'es']) {
       test('password changes keep progress in the save button', { tag: '@pwd-auth' }, async ({ page }) => {
         await signup(page);
 
-        await page.goto(`/${locale}/security/password`);
+        await page.goto(surfacePath('app', `/${locale}/security/password`));
 
         await page.locator('#manage-password').fill(password);
 
@@ -386,7 +387,7 @@ for (const locale of ['en', 'es']) {
       test('account email change keeps progress in the email form', { tag: '@otp' }, async ({ page }) => {
         await signup(page);
 
-        await page.goto(`/${locale}/account`);
+        await page.goto(surfacePath('app', `/${locale}/account`));
 
         await page.locator('input[type="email"]').fill(address());
 

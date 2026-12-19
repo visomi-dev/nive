@@ -4,8 +4,9 @@ import { z } from 'zod';
 
 const peer = document.querySelector<HTMLMetaElement>('meta[name="peer-origin"]')!.content;
 const locale = document.documentElement.lang === 'es' ? 'es' : 'en';
-const vault = location.pathname !== '/handoff/send';
-const api = vault ? '/api/auth' : '/auth';
+const surface = document.querySelector<HTMLMetaElement>('meta[name="handoff-target"]')?.content;
+const returning = location.pathname !== '/handoff/send';
+const api = returning ? '/api/auth' : '/auth';
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
@@ -35,21 +36,36 @@ async function post(path: string, body: object) {
 }
 
 function destination(): string {
-  const requested = new URL(location.href).searchParams.get('returnTo');
+  return safePath(new URL(location.href).searchParams.get('returnTo'));
+}
 
+function safePath(requested: string | null): string {
   if (!requested?.startsWith(`/${locale}/`) || requested.includes('\\')) {
     return `/${locale}/`;
   }
 
   const url = new URL(requested, location.origin);
 
-  return url.pathname.startsWith(`/${locale}/`) ? url.pathname + url.search : `/${locale}/`;
+  const account =
+    /^\/(en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/;
+  const vault =
+    /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys))?|db-example(?:\/vault)?)\/?$/;
+
+  const allowed = surface === 'vault' ? vault : account;
+
+  return url.origin === location.origin && allowed.test(url.pathname) && !url.hash
+    ? url.pathname + url.search
+    : `/${locale}/`;
 }
 
 function navigate(route: string, hash?: string, returnTo?: string) {
-  const target = new URL(route, peer);
+  const target = new URL(route, location.origin);
 
   target.searchParams.set('lang', locale);
+
+  if (route === '/handoff/return') {
+    target.searchParams.set('to', surface === 'vault' ? 'vault' : 'app');
+  }
 
   if (returnTo) {
     target.searchParams.set('returnTo', returnTo);
@@ -59,6 +75,11 @@ function navigate(route: string, hash?: string, returnTo?: string) {
     target.hash = hash;
   }
 
+  const link = document.createElement('a');
+
+  link.href = target.href;
+  link.textContent = locale === 'es' ? 'Abre Nive' : 'Open Nive';
+  document.querySelector('main')!.replaceChildren(link);
   location.replace(target);
 }
 
@@ -68,18 +89,18 @@ async function start() {
 
   sessionStorage.setItem(proofKey, verifier);
   sessionStorage.setItem(returnKey, destination());
-  navigate('/handoff/send', base64url(new Uint8Array(hash)));
+  navigate('/handoff/send', base64url(new Uint8Array(hash)), destination());
 }
 
 async function send() {
   if (!location.hash) {
-    navigate('/handoff/start', undefined, destination());
+    navigate('/handoff/send', undefined, destination());
 
     return;
   }
 
   const challenge = takeFragment();
-  const issued = await post('issue', { challenge });
+  const issued = await post('issue', { challenge, target: peer });
   const { handoffCode } = z.object({ handoffCode: secret }).parse(issued);
 
   navigate('/handoff/return', handoffCode);
@@ -95,7 +116,7 @@ async function exchange() {
 
   await post('exchange', { code, verifier });
 
-  location.replace(returnTo ?? `/${locale}/`);
+  location.replace(safePath(returnTo));
 }
 
 function takeFragment(): string {
@@ -109,7 +130,10 @@ function takeFragment(): string {
 function failed() {
   const link = document.createElement('a');
 
-  link.href = new URL(`/${locale}/auth/sign-in`, vault ? peer : location.origin).href;
+  const target = new URL(`/${locale}/auth/sign-in`, returning ? peer : location.origin);
+
+  target.searchParams.set('returnTo', destination());
+  link.href = target.href;
   link.textContent = locale === 'es' ? 'Vuelve a iniciar sesión' : 'Sign in again';
   document.querySelector('main')!.replaceChildren(link);
 }
@@ -120,4 +144,5 @@ const run = new Map([
   ['/handoff/return', exchange],
 ]).get(location.pathname);
 
-void run?.().catch(failed);
+// Start in a new task after load so consecutive handoff documents finish their own navigation first.
+window.addEventListener('load', () => window.setTimeout(() => void run?.().catch(failed)), { once: true });

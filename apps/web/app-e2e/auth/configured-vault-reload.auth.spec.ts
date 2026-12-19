@@ -90,7 +90,7 @@ function expectSignInRedirect(status: number, location: string | undefined, prot
   expect(status).toBe(302);
   const auth = new URL(target);
 
-  auth.hostname = 'app.nive.localhost';
+  auth.hostname = 'auth.nive.localhost';
 
   expect(redirect.origin).toBe(auth.origin);
   expect(redirect.pathname).toBe('/en/auth/sign-in');
@@ -131,9 +131,9 @@ test(
       browserName !== 'chromium',
       'Requires a real WebAuthn PRF assertion from a Chromium virtual authenticator',
     );
-    const { cdp, credentialIds } = await virtualPasskey(page);
+    const { cdp, authenticatorId, credentialIds } = await virtualPasskey(page);
     const email = await passkeySignup(page);
-    const registered = await credentialIds();
+    const signIn = await credentialIds();
     const assertions: string[] = [];
 
     cdp.on('WebAuthn.credentialAsserted', ({ credential }) => assertions.push(credential.credentialId));
@@ -143,6 +143,14 @@ test(
     await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
 
     await saveRecoveryKey(page);
+
+    const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+    const registered = credentials
+      .filter(({ rpId }) => rpId === 'vault.nive.localhost')
+      .map(({ credentialId }) => credentialId);
+
+    expect(registered).toHaveLength(1);
+    expect(registered).not.toEqual(signIn);
 
     await publishLedgerAccount(page, note);
 
@@ -221,7 +229,8 @@ test(
     expect(assertions).toEqual([...beforeReload, ...registered]);
     const afterUnlock = await credentialIds();
 
-    expect(afterUnlock).toEqual(registered);
+    expect(afterUnlock).toEqual(expect.arrayContaining([...signIn, ...registered]));
+    expect(afterUnlock).toHaveLength(2);
 
     const anonymous = await browser.newContext({ extraHTTPHeaders: authClientHeaders() });
 
@@ -266,7 +275,7 @@ test(
     ]);
 
     expect(verified.status()).toBe(200);
-    expect(assertions).toHaveLength(beforeSignIn + 1);
+    expect(assertions.slice(beforeSignIn)).toEqual(signIn);
 
     await expect(page).toHaveURL(unlockUrl);
 

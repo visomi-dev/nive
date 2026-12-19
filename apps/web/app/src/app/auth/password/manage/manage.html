@@ -1,23 +1,13 @@
 @switch (phase()) {
   @case ('verify') {
-    <app-reauthenticate
-      class="block max-w-lg"
-      [embedded]="true"
-      [heading]="confirmationTitle"
-      [description]="confirmationDescription"
-      (completed)="verified()"
-      (cancelled)="cancelVerification()"
-    />
-  }
-  @case ('saving') {
-    <section class="flex max-w-lg min-w-0 flex-col gap-6">
-      <h1 appUI appNavigationHeading i18n="@@authManagePassword">Manage password</h1>
+    <section class="flex max-w-lg flex-col gap-4">
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true">{{ confirmationTitle }}</h1>
 
-      <button appUI type="button" class="w-full sm:w-fit" [uiBusy]="true" i18n="@@authSavePassword">
-        Save password
-      </button>
+      <p appUI>{{ confirmationDescription }}</p>
 
-      <app-auth-feedback [action]="action" />
+      <a appUI [href]="links.reauthenticate('/security/password')" i18n="@@authReauthTitle">Confirm it’s you</a>
+
+      <button appUI type="button" (click)="cancelVerification()" i18n="@@authCancel">Cancel</button>
     </section>
   }
   @case ('saved') {

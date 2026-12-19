@@ -11,7 +11,7 @@ for (const locale of ['en', 'es']) {
       async ({ page, baseURL }) => {
         const auth = new URL(baseURL!);
 
-        auth.hostname = 'app.nive.localhost';
+        auth.hostname = 'auth.nive.localhost';
 
         await page.setViewportSize({ width, height: 900 });
 
@@ -60,12 +60,33 @@ for (const locale of ['en', 'es']) {
   test(`the ${locale} footer links to both localized legal documents`, { tag: '@site-pages' }, async ({ page }) => {
     await page.goto(`/${locale}/`);
 
+    const agentNotice =
+      locale === 'es'
+        ? 'Tu agente ve los datos que le compartes. Su proveedor los procesa con sus propias reglas.'
+        : 'Your agent sees the data you share. Its provider processes that data under its own rules.';
+
+    await expect(page.getByText(agentNotice, { exact: true })).toHaveCount(1);
+
     const documents = [
-      { path: 'privacy', title: locale === 'es' ? 'Política de Privacidad' : 'Privacy Policy' },
-      { path: 'terms', title: locale === 'es' ? 'Términos y Condiciones' : 'Terms and Conditions' },
+      {
+        path: 'privacy',
+        title: locale === 'es' ? 'Política de Privacidad' : 'Privacy Policy',
+        content:
+          locale === 'es'
+            ? 'Vemos el correo de tu cuenta y los correos de las personas que invitas a un hogar.'
+            : 'We see your account email and the email addresses of people you invite to a household.',
+      },
+      {
+        path: 'terms',
+        title: locale === 'es' ? 'Términos y Condiciones' : 'Terms and Conditions',
+        content:
+          locale === 'es'
+            ? 'Nuestros servidores guardan esos datos cifrados y no tienen las llaves para abrirlos.'
+            : 'Our servers store those records encrypted and don’t have the keys to open them.',
+      },
     ];
 
-    for (const { path, title } of documents) {
+    for (const { path, title, content } of documents) {
       const footer = page.getByRole('contentinfo');
       const link = footer.getByRole('link', { name: title, exact: true });
 
@@ -77,11 +98,38 @@ for (const locale of ['en', 'es']) {
 
       await expect(main.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
 
+      await expect(main.getByText(content, { exact: false })).toBeVisible();
+
       const sectionCount = await main.getByRole('heading', { level: 2 }).count();
 
       expect(sectionCount).toBeGreaterThan(1);
 
       await expect(main.getByRole('heading', { level: 3 })).toHaveCount(0);
+
+      if (path === 'privacy') {
+        const hosting = main.getByRole('region', {
+          name: locale === 'es' ? 'Registros de acceso de Railway' : 'Railway request logs',
+        });
+
+        await expect(hosting).toBeVisible();
+
+        const paragraphs =
+          locale === 'es'
+            ? [
+                /dirección IP, el navegador que usas \(User-Agent\) y la fecha y hora de la solicitud/,
+                'Railway guarda estos registros durante 90 días para operar y proteger el servicio. No se pueden borrar antes.',
+                'Estos registros son independientes de la telemetría de Nive. Railway los guarda aunque desactives el envío.',
+                /Los registros no incluyen el contenido de tu bóveda\. Los datos de tu bóveda viajan cifrados/,
+              ]
+            : [
+                /IP address, your browser \(User-Agent\), and the date and time of the request/,
+                'Railway keeps these logs for 90 days to operate and protect the service. The logs can’t be deleted sooner.',
+                'These logs are separate from Nive’s telemetry. Railway records them even if you turn off sharing.',
+                /The logs don’t include the contents of your vault\. Your vault data travels encrypted/,
+              ];
+
+        await expect(hosting.getByRole('paragraph')).toHaveText(paragraphs);
+      }
     }
   });
 

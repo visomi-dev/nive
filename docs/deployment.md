@@ -196,7 +196,7 @@ query Jaeger set it in their own environment.
 After a release passes its health checks, verify its public origin.
 
 ```sh
-node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com https://app.gonive.com https://nive.visomi.dev https://gonive.com
+node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com https://auth.gonive.com https://nive.visomi.dev https://gonive.com https://app.gonive.com
 ```
 
 Check that a fresh browser can reach sign-in from the app entry point, read an
@@ -282,22 +282,23 @@ Attach the public hosts to the existing `web-gateway` service on port 8080.
 Use `/healthz` as the Railway startup probe. Apply the gateway's values together
 when rolling out the image.
 
-| Gateway setting    | Value                             | Purpose                                                        |
-| ------------------ | --------------------------------- | -------------------------------------------------------------- |
-| `SITE_ORIGIN`      | `https://www.gonive.com`          | Astro and public site telemetry                                |
-| `AUTH_ORIGIN`      | `https://app.gonive.com`          | Sign-in pages and same-origin `/auth` endpoints                |
-| `VAULT_ORIGIN`     | `https://vault.gonive.com`        | Angular, reserved `/api`, and Socket.IO                        |
-| `APEX_ORIGIN`      | `https://gonive.com`              | Optional 301 to the site when the apex reaches the gateway     |
-| `LEGACY_ORIGIN`    | `https://nive.visomi.dev`         | 301 mappings, custody migration page and old worker retirement |
-| `AUTH_RP_ID`       | `gonive.com`                      | Shared WebAuthn RP ID for sign-in and vault ceremonies         |
-| `NG_ALLOWED_HOSTS` | `app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                          |
+| Gateway setting    | Value                                             | Purpose                                                           |
+| ------------------ | ------------------------------------------------- | ----------------------------------------------------------------- |
+| `SITE_ORIGIN`      | `https://www.gonive.com`                          | Astro and public site telemetry                                   |
+| `AUTH_ORIGIN`      | `https://auth.gonive.com`                         | Sign-in pages and same-origin `/auth` endpoints                   |
+| `APP_ORIGIN`       | `https://app.gonive.com`                          | Account, security, devices and admin                              |
+| `VAULT_ORIGIN`     | `https://vault.gonive.com`                        | Angular, reserved `/api`, and Socket.IO                           |
+| `APEX_ORIGIN`      | `https://gonive.com`                              | Optional 301 to the site when the apex reaches the gateway        |
+| `LEGACY_ORIGIN`    | `https://nive.visomi.dev`                         | 301 mappings, custody migration page and old worker retirement    |
+| `AUTH_RP_ID`       | `gonive.com`                                      | WebAuthn RP ID for sign-in. Vault unlock uses the vault hostname. |
+| `NG_ALLOWED_HOSTS` | `auth.gonive.com,app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                             |
 
 The Railway profile lists the three new subdomains and the legacy domain on
 this one service. Set Railway's reported CNAME and verification TXT
 records for each attached host. For the apex, use your DNS provider's flattened
 CNAME/ALIAS configuration or an existing HTTPS redirect to the site. Keep the
 legacy hostname and certificate reachable for redirects and browser migration.
-When Google is enabled, authorize `https://app.gonive.com` as its JavaScript
+When Google is enabled, authorize `https://auth.gonive.com` as its JavaScript
 origin. PostgreSQL, object storage and observability services keep their existing
 connection configuration. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
 
@@ -322,7 +323,7 @@ older address-only parser cannot start with it. Release the compatible image
 before applying the new environment value. When rolling back to an older image,
 restore its compatible address/CIDR setting as part of that operation.
 
-Angular SSR has a separate origin policy. In production with HTTPS application origins, auth and vault document requests must carry exactly one matching `Host`,
+Angular SSR has a separate origin policy. In production with HTTPS application origins, auth, app and vault document requests must carry exactly one matching `Host`,
 `X-Forwarded-Host` and HTTPS `X-Forwarded-Proto`. Duplicates, comma lists, foreign
 hosts/ports and insecure protocols are rejected before rendering. Development,
 standalone rendering without a public origin and local HTTP test origins do not
@@ -570,8 +571,9 @@ and a public build asset allowlist with `Cache-Control: no-store`. POSTs require
 configured Origin, JSON content, a valid HMAC-signed permit and at most 2 KiB of
 uncompressed input. Extra fields and arbitrary values are rejected with fixed
 error codes. The process has a shared budget of 120 intake requests per minute,
-including configuration reads; this deliberately avoids retaining IPs or browser
-identifiers. Performance uses a separate fixed budget. Exhaustion drops telemetry
+including configuration reads. Nive’s intake limiter keeps a shared count without
+storing IPs or browser identifiers. [Railway’s request logs](https://www.gonive.com/en/privacy/#railway-request-logs)
+are separate. Performance uses a separate fixed budget. Exhaustion drops telemetry
 while normal application routes continue. The limiter reuses the installed
 `express-rate-limit` memory store with fixed error/configuration and performance
 keys; the owning executable closes that store during shutdown. This public

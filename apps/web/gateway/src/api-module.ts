@@ -26,6 +26,7 @@ export type ApiModule = {
   createApp: (options: {
     observability?: Observability;
     basePath?: string;
+    surface?: 'auth' | 'app' | 'vault';
     auth?: EmbeddedAuthentication;
     authMode: 'managed';
     errorMode: 'inherited';
@@ -37,6 +38,7 @@ export type ApiModule = {
     origin: string;
     rpId: string;
     authOrigin?: string;
+    appOrigin?: string;
     siteOrigin?: string;
     secret: string;
     googleClientId?: string;

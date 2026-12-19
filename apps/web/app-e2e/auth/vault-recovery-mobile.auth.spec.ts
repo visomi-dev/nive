@@ -2,7 +2,15 @@ import type { Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import { expectLedgerAccount, publishLedgerAccount } from './support/ledger';
-import { authClientHeaders, expect, passwordStart, signup, test, virtualPasskey } from './support/fixtures';
+import {
+  authClientHeaders,
+  expect,
+  passwordStart,
+  signup,
+  test,
+  virtualPasskey,
+  addSignInPasskey,
+} from './support/fixtures';
 
 const directory = '/en/vault';
 const pin = '048261';
@@ -48,11 +56,7 @@ async function startVault(page: Page, usePasskey: boolean) {
   const email = await signup(page);
 
   if (usePasskey) {
-    await page.goto('/en/security/passkeys');
-
-    await page.getByRole('button', { name: 'Add a passkey', exact: true }).click();
-
-    await expect(page.getByRole('status').filter({ hasText: 'Passkey added.' })).toBeVisible();
+    await addSignInPasskey(page);
   }
 
   await page.goto(directory);

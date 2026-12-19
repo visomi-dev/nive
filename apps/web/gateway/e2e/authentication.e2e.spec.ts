@@ -6,8 +6,9 @@ import { authenticator, readMailCode } from '@visomi-stack/dev-testing';
 import { expect, authTest as test } from './fixtures/http';
 
 const port = resolvePorts().ports.e2eGateway;
+const app = `http://app.nive.localhost:${port}`;
 const vault = `http://vault.nive.localhost:${port}`;
-const origin = `http://app.nive.localhost:${port}`;
+const origin = `http://auth.nive.localhost:${port}`;
 const auth = (path: string) => `${origin}/auth${path}`;
 
 test(
@@ -49,7 +50,7 @@ test(
     const authCookie = after.cookies.find(({ name }) => name === 'visomi.auth');
 
     expect(authCookie?.value).not.toBe(before.cookies[0].value);
-    expect(authCookie).toMatchObject({ domain: 'app.nive.localhost', httpOnly: true, sameSite: 'Lax', path: '/' });
+    expect(authCookie).toMatchObject({ domain: 'auth.nive.localhost', httpOnly: true, sameSite: 'Lax', path: '/' });
 
     const verifier = randomBytes(32).toString('base64url');
     const issue = await request.post(auth('/handoff/issue'), {
@@ -68,8 +69,9 @@ test(
     });
 
     expect(exchanged.status()).toBe(200);
-    const active = await exchanged.json();
-    const protectedResponse = await request.get('/api/auth/passkeys');
+    const session = await request.get('/api/auth/session');
+    const active = await session.json();
+    const protectedResponse = await request.get('/api/auth/passkeys/vault-credentials');
 
     expect(protectedResponse.status()).toBe(200);
     const cookies = await request.storageState();
@@ -82,7 +84,7 @@ test(
     });
 
     expect(logout.status()).toBe(204);
-    const revoked = await request.get('/api/auth/passkeys', {
+    const revoked = await request.get('/api/auth/passkeys/vault-credentials', {
       headers: { cookie: `${vaultCookie?.name}=${vaultCookie?.value}` },
     });
 
@@ -115,7 +117,7 @@ test(
   'serializes API authorization, CSRF and parser errors through the gateway handler',
   { tag: ['@gateway', '@api'] },
   async ({ request }) => {
-    const denied = await request.get('/api/auth/passkeys');
+    const denied = await request.get('/api/auth/passkeys/vault-credentials');
     const deniedBody = await denied.json();
     const session = await request.get(auth('/session'));
     const state = await session.json();
@@ -155,9 +157,16 @@ test(
 
     expect(signup.status()).toBe(201);
     expect(pending.access).toBe('unverified');
-    const denied = await request.get('/api/auth/methods');
+    const unverified = await request.get(auth('/methods'));
+    const denied = await request.get(`${app}/api/auth/methods`);
 
+    expect(unverified.status()).toBe(403);
     expect(denied.status()).toBe(401);
+    const unverifiedBody = await unverified.json();
+    const deniedBody = await denied.json();
+
+    expect(unverifiedBody).toEqual({ error: 'account_verification_required' });
+    expect(deniedBody).toEqual({ error: 'authentication_required' });
     const signupCode = await readMailCode(email);
     const verification = await request.post(auth('/email/verify'), {
       headers: { origin, 'x-csrf-token': pending.csrfToken },
@@ -180,9 +189,12 @@ test(
     const challenge = await start.json();
 
     expect(start.status()).toBe(202);
-    const stillDenied = await request.get('/api/auth/methods');
+    const stillDenied = await request.get(`${app}/api/auth/methods`);
 
     expect(stillDenied.status()).toBe(401);
+    const stillDeniedBody = await stillDenied.json();
+
+    expect(stillDeniedBody).toEqual({ error: 'authentication_required' });
     const loginCode = await readMailCode(email);
     const login = await request.post(auth('/password/verify'), {
       headers,

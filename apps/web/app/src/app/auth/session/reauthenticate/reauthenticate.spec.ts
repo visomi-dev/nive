@@ -2,15 +2,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Methods } from '@nive/web-angular/auth/session/methods';
 
-import { Action } from '../../shared/action';
-import { Google } from '../../google/google';
-import { Passwords } from '../../password/passwords';
 import { Passkeys } from '../../passkeys/passkeys';
-import { AuthNavigation } from '../../shared/navigation';
-import { Journey } from '../../shared/journey';
-import { Session } from '../session';
-import { Methods } from '../methods';
+import { Passwords } from '../../password/passwords';
+import { Google } from '../../google/google';
 
 import { Reauthenticate } from './reauthenticate';
 

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, test, address, password, signup, continueAfterSignup } from './support/fixtures';
+import { expect, test, address, password, signup, continueAfterSignup, surfacePath } from './support/fixtures';
 
 async function separated(first: Locator, second: Locator, horizontal = false): Promise<void> {
   await expect
@@ -49,7 +49,7 @@ test(
   'keeps access actions separated, password controls usable and language changes explicit',
   { tag: ['@sign-in', '@sign-up', '@pwd-auth'] },
   async ({ page }) => {
-    await page.goto('/es/auth/sign-up/password');
+    await page.goto(surfacePath('auth', '/es/auth/sign-up/password'));
 
     await expect(page.getByRole('navigation', { name: 'Idioma', exact: true }).getByRole('link')).toHaveText('English');
 
@@ -76,7 +76,7 @@ test(
       await expect(input).toHaveAttribute('type', 'password');
     });
 
-    await page.goto('/en/auth/reset-password');
+    await page.goto(surfacePath('auth', '/en/auth/reset-password'));
 
     await expect(page.getByRole('status').filter({ hasText: 'We couldn’t resume verification.' })).toContainText(
       'We couldn’t resume verification.',
@@ -88,7 +88,7 @@ test(
       expect(bounds?.height).toBeGreaterThanOrEqual(44);
     });
 
-    await page.goto('/en/auth/sign-up/password');
+    await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
     const email = address();
 
@@ -140,7 +140,7 @@ test(
   async ({ page }) => {
     await signup(page);
 
-    await page.goto('/en/security');
+    await page.goto(surfacePath('app', '/en/security'));
 
     await reviewSizes(page, async () => {
       const hierarchy = await page.locator('main').evaluate((main) => {
@@ -154,23 +154,29 @@ test(
       expect(hierarchy).toBe(true);
     });
 
-    for (const [path, action] of [
-      ['passkeys', 'Add a passkey'],
-      ['totp', 'Set up authenticator'],
-      ['recovery-codes', 'Replace backup codes'],
-      ['password', 'Remove password'],
-    ]) {
-      await page.goto(`/en/security/${path}`);
+    for (const [path, role, action] of [
+      ['passkeys', 'link', 'Add a passkey'],
+      ['totp', 'button', 'Set up authenticator'],
+      ['recovery-codes', 'button', 'Replace backup codes'],
+      ['password', 'button', 'Remove password'],
+    ] as const) {
+      await page.goto(surfacePath('app', `/en/security/${path}`));
 
-      await expect(page.getByRole('button', { name: action, exact: true })).toBeEnabled();
+      const primaryAction = page.getByRole(role, { name: action, exact: true });
+
+      await expect(primaryAction).toBeEnabled();
 
       await reviewSizes(page, () =>
-        separated(
-          page.getByRole('button', { name: action, exact: true }),
-          page.getByRole('link', { name: 'Back to security', exact: true }),
-        ),
+        separated(primaryAction, page.getByRole('link', { name: 'Back to security', exact: true })),
       );
     }
+
+    await page.goto(surfacePath('app', '/en/security/passkeys'));
+
+    await expect(page.getByRole('link', { name: 'Add a passkey', exact: true })).toHaveAttribute(
+      'href',
+      surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'),
+    );
 
     await page.route('**/api/auth/providers', (route) =>
       route.fulfill({
@@ -178,13 +184,13 @@ test(
       }),
     );
 
-    await page.goto('/en/security/google');
+    await page.goto(surfacePath('app', '/en/security/google'));
 
     await expect(
       page.getByRole('status').filter({ hasText: 'You can’t sign in with Google right now.' }),
     ).toContainText('You can’t sign in with Google right now.');
 
-    await page.goto('/en/security/recovery-codes');
+    await page.goto(surfacePath('app', '/en/security/recovery-codes'));
 
     await page.getByRole('button', { name: 'Replace backup codes', exact: true }).click();
 
@@ -205,11 +211,12 @@ test(
 
       await cancel.scrollIntoViewIfNeeded();
 
-      const navigation = page.locator('nav[appUI="navbar"]');
+      const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
 
       const [button, bar] = await Promise.all([cancel.boundingBox(), navigation.boundingBox()]);
 
-      expect(button!.y + button!.height).toBeLessThanOrEqual(bar?.y ?? page.viewportSize()!.height);
+      expect(button!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+      expect(button!.y + button!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
     });
 
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();

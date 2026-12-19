@@ -1,0 +1,32 @@
+@if (migrationAvailable() && workspace.enrolled() && workspace.bindingLoaded()) {
+  <section class="mx-auto grid w-full max-w-lg gap-3 py-4" aria-live="polite">
+    @if (!workspace.vaultReady() && (!workspace.hasBinding() || workspace.legacyCustody())) {
+      <p appUI tone="muted" i18n="@@vaultMigrationMethods">
+        After the move to {{ migrationDomain() }}, use your PIN, recovery file or a linked device to open your vault.
+      </p>
+
+      @if (!workspace.hasBinding()) {
+        <button
+          appUI
+          type="button"
+          variant="secondary"
+          [disabled]="copying()"
+          (click)="migrate()"
+          i18n="@@vaultMigrationCopy"
+        >
+          Copy vault data from this browser
+        </button>
+      }
+
+      @if (copyFailed()) {
+        <p appUI role="status" i18n="@@vaultMigrationCopyFailed">
+          We couldn’t copy a vault you can open with a PIN. Use your recovery file or link another device.
+        </p>
+      }
+    }
+  </section>
+}
+
+<router-outlet />
+
+<a appUI routerLink="/vault/passkeys" i18n="@@vaultUnlockPasskeys">Vault passkeys</a>

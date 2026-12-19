@@ -456,6 +456,7 @@ describe('gateway executable ownership', () => {
       api: boundary.api,
       site: boundary.site,
       application: boundary.application,
+      vaultApplication: boundary.application,
       auth: undefined,
       observability: boundary.observability,
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,
@@ -463,7 +464,8 @@ describe('gateway executable ownership', () => {
       entryDirectory: expect.stringMatching(/gateway\/src\/entries\/$/),
       origins: {
         site: 'http://www.nive.localhost:3456',
-        auth: 'http://app.nive.localhost:3456',
+        auth: 'http://auth.nive.localhost:3456',
+        app: 'http://app.nive.localhost:3456',
         vault: 'http://vault.nive.localhost:3456',
         apex: undefined,
         legacy: undefined,

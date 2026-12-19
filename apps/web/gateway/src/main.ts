@@ -138,6 +138,7 @@ async function configureAuthentication(api: ApiModule, databaseUrl: string, orig
   const config = api.authConfig({
     origin: origins.vault,
     authOrigin: origins.auth,
+    appOrigin: origins.app,
     siteOrigin: origins.site,
     rpId: process.env.AUTH_RP_ID!,
     secret: process.env.SESSION_SECRET!,
@@ -168,12 +169,14 @@ function configureApplication({
   api,
   site,
   angular,
+  vaultAngular,
   origins,
   siteAssets,
 }: {
   api: ApiModule;
   site: Awaited<ReturnType<typeof loadSite>>;
   angular: Awaited<ReturnType<typeof loadApplication>>;
+  vaultAngular: Awaited<ReturnType<typeof loadApplication>>;
   origins: WebOrigins;
   siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
 }) {
@@ -203,6 +206,7 @@ function configureApplication({
     api,
     site,
     application: angular,
+    vaultApplication: vaultAngular,
     auth,
     observability,
     staticDirectory: process.env.STATIC_ASSETS_PATH
@@ -235,10 +239,12 @@ async function bootstrap() {
   const entry = resolveEntry(process.env.API_APP_PATH, '../api/app.js');
   const siteEntry = resolveEntry(process.env.SITE_APP_PATH, '../site/server/entry.mjs');
   const applicationEntry = resolveEntry(process.env.APPLICATION_APP_PATH, '../app/server/server.mjs');
-  const [api, site, angular] = await Promise.all([
+  const vaultEntry = resolveEntry(process.env.VAULT_APP_PATH, '../vault/server/server.mjs');
+  const [api, site, angular, vaultAngular] = await Promise.all([
     loadApi(entry),
     loadSite(siteEntry),
     loadApplication(applicationEntry),
+    loadApplication(vaultEntry),
   ]);
 
   if (stopping) {
@@ -259,7 +265,7 @@ async function bootstrap() {
     return;
   }
 
-  const application = configureApplication({ api, site, angular, origins, siteAssets });
+  const application = configureApplication({ api, site, angular, vaultAngular, origins, siteAssets });
 
   server.on('request', application);
 

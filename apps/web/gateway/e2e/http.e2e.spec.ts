@@ -8,12 +8,12 @@ test(
 
     site.hostname = 'www.nive.localhost';
     for (const [path, status] of [
-      ['/api/', 200],
+      ['/api/', 404],
       ['/api/missing', 404],
       [new URL('/api/', site).href, 404],
       [new URL('/en/', site).href, 200],
       [new URL('/es/', site).href, 200],
-      ['/api/auth/passkeys', 401],
+      ['/api/auth/passkeys', 404],
       ['/api/vault/policy', 401],
       ['/api/example/cloud/policy', 404],
       ['/api/persistence/policy', 404],
@@ -57,7 +57,7 @@ test(
       request.get(new URL('/api/auth/session', publicSite).href),
       request.get('/api/', { headers: { host: 'unrecognized.example.test' } }),
       request.post('/telemetry/errors'),
-      request.get('/es/foundations'),
+      request.get('/es/missing'),
       request.get(new URL('/vault-migration', legacy).href),
     ]);
 

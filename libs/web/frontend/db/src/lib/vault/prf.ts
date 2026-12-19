@@ -41,6 +41,12 @@ export function requirePrfOrigin(origin: string, rpId: string): void {
   }
 }
 
+function assertionChallenge(crypto: Crypto, challenge?: string): Uint8Array<ArrayBuffer> {
+  return challenge
+    ? decodeBytes(challenge, Math.floor((challenge.length * 6) / 8))
+    : crypto.getRandomValues(new Uint8Array(32));
+}
+
 function registeredBinding(context: WrappingContext, origin: string, previousOrigin?: string): WrappingContext {
   const binding = wrappingContextSchema.safeParse(context);
 
@@ -165,7 +171,7 @@ function requirePrfResult(prf: Uint8Array | undefined, second: Uint8Array | unde
   }
 }
 
-/** Local WebAuthn ceremony only: PRF output/assertions are never sent to the cloud. */
+/** PRF output stays local. Callers can verify a challenge-bound assertion without sending extension data. */
 export class PrfUnlock implements VaultUnlock {
   private pending: AbortController | undefined;
 
@@ -177,6 +183,13 @@ export class PrfUnlock implements VaultUnlock {
       credentials: CredentialsContainer | undefined;
       crypto: Crypto;
       cancellation?: AbortSignal;
+      verification?: (signal: AbortSignal) => Promise<
+        | {
+            challenge: string;
+            verify: (credential: PublicKeyCredential) => Promise<void>;
+          }
+        | undefined
+      >;
       beforeAssertion?: (signal: AbortSignal, continuation: boolean) => void | Promise<void>;
     },
   ) {}
@@ -318,6 +331,13 @@ export class PrfUnlock implements VaultUnlock {
     }
   }
 
+  private async verify(
+    key: PublicKeyCredential,
+    verification?: { verify: (key: PublicKeyCredential) => Promise<void> },
+  ) {
+    await verification?.verify(key);
+  }
+
   private async assertion(request: {
     contexts?: readonly WrappingContext[];
     device?: boolean;
@@ -347,7 +367,8 @@ export class PrfUnlock implements VaultUnlock {
     let second: Uint8Array | undefined;
 
     try {
-      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const verification = await this.environment.verification?.(signal);
+      const challenge = assertionChallenge(crypto, verification?.challenge);
       const encoder = new TextEncoder();
       const prfInput = await prfEvaluations(crypto, encoder, configured, request.device);
 
@@ -374,6 +395,10 @@ export class PrfUnlock implements VaultUnlock {
       requireAllowedCredential(assertion.id, configured, request.registered);
 
       requirePrfResult(prf, second);
+
+      await this.verify(assertion, verification);
+
+      this.requireCurrentAssertion(signal, controller);
 
       return {
         credentialId: assertion.id,

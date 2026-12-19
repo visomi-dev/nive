@@ -3,10 +3,7 @@ import { Socket } from 'node:net';
 
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
-
-// Exercise the app's Node adapter in the Node test runner, outside the browser-only Angular runner.
-// eslint-disable-next-line @nx/enforce-module-boundaries
-import { createSsrRequest } from '../../../app/src/ssr-request';
+import { createSsrRequest } from '@nive/web-angular/server/ssr-request';
 
 function incoming(method = 'GET') {
   const request = new IncomingMessage(new Socket());

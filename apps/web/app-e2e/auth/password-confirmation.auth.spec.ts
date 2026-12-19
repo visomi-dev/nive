@@ -1,6 +1,13 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, test, signup, expireAuthentication, password as existingPassword } from './support/fixtures';
+import {
+  expect,
+  test,
+  signup,
+  expireAuthentication,
+  password as existingPassword,
+  surfacePath,
+} from './support/fixtures';
 
 const area = { tag: '@pwd-auth' };
 
@@ -15,7 +22,7 @@ for (const locale of ['en', 'es']) {
 
       await page.setViewportSize({ width: 390, height: 844 });
 
-      await page.goto(`/${locale}/security/password`);
+      await page.goto(surfacePath('app', `/${locale}/security/password`));
 
       const spanish = locale === 'es';
       const password = page.getByLabel(spanish ? 'Nueva contraseña' : 'New password', { exact: true });
@@ -34,16 +41,11 @@ for (const locale of ['en', 'es']) {
 
       await expect(heading).toBeFocused();
 
-      await expect(page).toHaveURL(`/${locale}/security/password`);
+      await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
 
       await expect(password).toHaveCount(0);
 
-      await expect(
-        page.getByRole('button', {
-          name: spanish ? 'Continuar' : 'Continue',
-          exact: true,
-        }),
-      ).toBeVisible();
+      await expect(page.locator('a[href*="/auth/reauthenticate"]')).toBeVisible();
 
       const storage = await page.evaluate(() => JSON.stringify({ ...localStorage, ...sessionStorage }));
 
@@ -89,7 +91,7 @@ for (const locale of ['en', 'es']) {
       await page.emulateMedia({ colorScheme: locale === 'es' ? 'dark' : 'light', reducedMotion: 'reduce' });
 
       // An alternate method keeps the current-password form collapsed; verification and saving use the real API.
-      await page.route('**/api/auth/methods', async (route) => {
+      await page.route('**/auth/methods', async (route) => {
         const response = await route.fetch();
         const methods = await response.json();
 
@@ -115,7 +117,7 @@ for (const locale of ['en', 'es']) {
         await route.continue();
       });
 
-      await page.goto(`/${locale}/security/password`);
+      await page.goto(surfacePath('app', `/${locale}/security/password`));
 
       const copy = passwordCopy(locale);
       const newPassword = page.getByLabel(copy.newPassword, { exact: true });
@@ -124,9 +126,20 @@ for (const locale of ['en', 'es']) {
 
       await page.getByRole('button', { name: copy.save, exact: true }).click();
 
-      const currentPassword = page.getByLabel(copy.currentPassword, { exact: true });
+      const confirm = page.locator('a[href*="/auth/reauthenticate"]');
 
       await expect(page.getByRole('heading', { name: copy.confirmIdentity, exact: true })).toBeFocused();
+
+      await confirm.click();
+
+      await expect(page).toHaveURL(
+        (url) =>
+          url.hostname === 'auth.nive.localhost' &&
+          url.pathname === `/${locale}/auth/reauthenticate` &&
+          url.searchParams.get('returnTo') === '/security/password',
+      );
+
+      const currentPassword = page.getByLabel(copy.currentPassword, { exact: true });
 
       await expect(currentPassword).toBeHidden();
 
@@ -160,13 +173,15 @@ for (const locale of ['en', 'es']) {
 
       await page.getByRole('button', { name: copy.verify, exact: true }).click();
 
+      await expect(page).toHaveURL(surfacePath('app', `/${locale}/security/password`));
+
+      await expect(newPassword).toHaveValue('');
+
+      await newPassword.fill('Synthetic updated password 42!');
+
+      await page.getByRole('button', { name: copy.save, exact: true }).click();
+
       try {
-        await expect(page.getByRole('heading', { name: copy.manage, exact: true })).toBeVisible();
-
-        await expect(newPassword).toHaveCount(0);
-
-        await expect(currentPassword).toHaveCount(0);
-
         const saveButton = page.getByRole('button', { name: copy.save, exact: true });
 
         await expect(saveButton).toBeDisabled();

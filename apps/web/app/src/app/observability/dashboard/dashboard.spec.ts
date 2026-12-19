@@ -1,8 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { ReplaySubject } from 'rxjs';
-
-import { Session } from '../../auth/session/session';
+import { Session } from '@nive/web-angular/auth/session/session';
 
 import { ObservabilityDashboard } from './dashboard';
 import { ObservabilityDashboardApi } from './dashboard-api';

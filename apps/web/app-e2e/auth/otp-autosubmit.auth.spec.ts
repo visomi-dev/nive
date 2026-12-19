@@ -10,12 +10,13 @@ import {
   passwordStart,
   signup,
   test,
+  surfacePath,
 } from './support/fixtures';
 
 async function startAccount(page: Page): Promise<string> {
   const email = address();
 
-  await page.goto('/en/auth/sign-up/password');
+  await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 

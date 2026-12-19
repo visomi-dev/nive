@@ -14,6 +14,7 @@ import {
   password,
   continueAfterSignup,
   verifyPasswordSignup,
+  surfacePath,
 } from './support/fixtures';
 
 test(
@@ -22,7 +23,7 @@ test(
   async ({ page, context }) => {
     const email = address();
 
-    await page.goto('/en/auth/sign-up/password');
+    await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -32,9 +33,9 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
 
-    const restricted = await context.request.get('/en/home');
+    const restricted = await context.request.get(surfacePath('auth', '/en/auth/sign-in'));
 
-    expect(restricted.url()).toContain('/auth/verify-email');
+    expect(restricted.url()).toBe(surfacePath('auth', '/en/auth/verify-email'));
     const code = await readMailCode(email);
 
     await page.getByLabel('Verification code', { exact: true }).fill(code);
@@ -85,7 +86,7 @@ test(
 
     await logout(page);
 
-    const blocked = await context.request.get('/en/security');
+    const blocked = await context.request.get(surfacePath('app', '/en/security'));
 
     expect(blocked.url()).toContain('/auth/sign-in');
   },
@@ -138,13 +139,22 @@ test(
 
     try {
       const secondEmail = await signup(otherPage);
-      const firstSessionResponse = await context.request.get('/api/auth/session');
+      const accountPath = surfacePath('app', '/en/account');
+
+      await Promise.all([page.goto(accountPath), otherPage.goto(accountPath)]);
+
+      await expect(page.locator('app-account')).toBeVisible();
+
+      await expect(otherPage.locator('app-account')).toBeVisible();
+
+      const sessionPath = surfacePath('app', '/api/auth/session');
+      const firstSessionResponse = await context.request.get(sessionPath);
       const firstSession = await firstSessionResponse.json();
-      const secondSessionResponse = await otherContext.request.get('/api/auth/session');
+      const secondSessionResponse = await otherContext.request.get(sessionPath);
       const secondSession = await secondSessionResponse.json();
       const [firstResponse, secondResponse] = await Promise.all([
-        context.request.get('/en/account'),
-        otherContext.request.get('/en/account'),
+        context.request.get(accountPath),
+        otherContext.request.get(accountPath),
       ]);
       const [firstHtml, secondHtml] = await Promise.all([firstResponse.text(), secondResponse.text()]);
 
@@ -160,8 +170,6 @@ test(
       expect(secondHtml).toContain('<app-authenticated-layout');
       expect(firstHtml).not.toContain('<app-sign-in');
       expect(secondHtml).not.toContain('<app-sign-in');
-
-      await Promise.all([page.goto('/en/account'), otherPage.goto('/en/account')]);
 
       await expect(page.locator('app-account p.font-medium')).toHaveText(firstEmail);
 
@@ -260,7 +268,7 @@ for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
 
       await prepare?.(page);
 
-      await page.goto('/en/welcome');
+      await page.goto(surfacePath('auth', '/en/auth/sign-in?returnTo=%2Fwelcome'));
 
       await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
 

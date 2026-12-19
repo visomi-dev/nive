@@ -15,12 +15,14 @@ import type { SiteModule } from './site-module';
 import type { ApplicationModule } from './application-module';
 import { pageErrors } from './page-errors';
 import {
+  accountDocument,
   handoffRoutes,
   hasHost,
   legacyRoutes,
   publicAuthApi,
   publicAuthDocument,
   rejectForeignOrigin,
+  vaultDocument,
   type WebOrigins,
 } from './web-origins';
 
@@ -32,6 +34,7 @@ type GatewayOptions = {
   backupObjects?: BackupObjects;
   site?: SiteModule;
   application?: ApplicationModule;
+  vaultApplication?: ApplicationModule;
   auth?: EmbeddedAuthentication;
   observability?: Observability;
   browserTelemetry?: Pick<ReturnType<typeof createBrowserTelemetry>, 'context' | 'router'>;
@@ -59,10 +62,11 @@ export function createGatewayApp(options: GatewayOptions) {
   const { origins } = options;
   const site = Router();
   const auth = Router();
+  const account = Router();
   const vault = Router();
   const legacy = Router();
 
-  registerHostPolicies({ site, auth, vault, legacy }, options);
+  registerHostPolicies({ site, auth, account, vault, legacy }, options);
 
   // This namespace never falls through to authentication or website rendering.
   const publicFiles = Router();
@@ -93,7 +97,7 @@ export function createGatewayApp(options: GatewayOptions) {
   publicFiles.use((_request, response) =>
     response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' }),
   );
-  for (const router of [site, auth, vault]) {
+  for (const router of [site, auth, account, vault]) {
     router.use('/static', markHttpOperation('site.asset'), publicFiles);
   }
 
@@ -131,36 +135,49 @@ export function createGatewayApp(options: GatewayOptions) {
 
   registerTelemetry(site, options);
 
-  const api = options.api.createApp({
-    basePath: '/api',
-    authMode: 'managed',
-    errorMode: 'inherited',
-    helmetMode: 'inherited',
-    auth: options.auth,
-    observability: options.observability,
-    trustProxy: options.trustProxy,
-    ...(supportsVault && options.backupObjects ? { backupObjects: options.backupObjects } : {}),
-  });
+  const createApi = (surface?: 'auth' | 'app' | 'vault') =>
+    options.api.createApp({
+      surface,
+      basePath: '/api',
+      authMode: 'managed',
+      errorMode: 'inherited',
+      helmetMode: 'inherited',
+      auth: options.auth,
+      observability: options.observability,
+      trustProxy: options.trustProxy,
+      ...(supportsVault && options.backupObjects ? { backupObjects: options.backupObjects } : {}),
+    });
 
-  auth.use((request, response, next) => {
-    if (publicAuthApi(request.method, request.path)) {
-      return api(request, response, next);
-    }
-
-    if (/^\/auth(?:\/|$)/i.test(request.path)) {
-      response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
-
-      return;
-    }
-
-    next();
-  });
-  vault.use('/api', markHttpOperation('api.unmatched'), api);
-  vault.use('/socket.io', (_request, response) => response.sendStatus(404));
+  const vaultApi = createApi(origins ? 'vault' : undefined);
 
   if (origins) {
+    const authApi = createApi('auth');
+    const accountApi = createApi('app');
+
+    auth.use((request, response, next) => {
+      if (publicAuthApi(request.method, request.path)) {
+        return authApi(request, response, next);
+      }
+
+      if (/^\/(?:auth|api|socket\.io)(?:\/|$)/i.test(request.path)) {
+        response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
+
+        return;
+      }
+
+      next();
+    });
+    account.use('/api', markHttpOperation('api.unmatched'), (request, response, next) =>
+      isAccountApi(request.method, request.path) || /^\/admin\/observability(?:\/|$)/.test(request.path)
+        ? accountApi(request, response, next)
+        : response.status(404).json({ error: 'not_found' }),
+    );
+
     auth.get(['/', '/en', '/es', '/en/', '/es/'], (request, response) =>
       response.redirect(302, `/${request.path.startsWith('/es') ? 'es' : 'en'}/auth/sign-in`),
+    );
+    vault.get(/^\/(en|es)\/security\/devices\/review$/, (request, response) =>
+      response.redirect(302, origins.app + request.originalUrl),
     );
     vault.get(/^\/(en|es)\/auth\//, (request, response, next) => {
       if (publicAuthDocument(request.path)) {
@@ -173,7 +190,14 @@ export function createGatewayApp(options: GatewayOptions) {
     });
   }
 
-  registerAngular(auth, vault, options);
+  vault.use('/api', markHttpOperation('api.unmatched'), (request, response, next) =>
+    !origins || isVaultApi(request.method, request.path)
+      ? vaultApi(request, response, next)
+      : response.status(404).json({ error: 'not_found' }),
+  );
+  vault.use('/socket.io', (_request, response) => response.sendStatus(404));
+
+  registerAngular(auth, account, vault, options);
 
   if (options.site) {
     site.use(
@@ -187,7 +211,7 @@ export function createGatewayApp(options: GatewayOptions) {
     );
   }
 
-  app.use(routeHost({ site, auth, vault, legacy }, origins));
+  app.use(routeHost({ site, auth, account, vault, legacy }, origins));
 
   app.use((request, response, next) => errors(new HttpError(404, 'not_found'), request, response, next));
 
@@ -198,14 +222,15 @@ export function createGatewayApp(options: GatewayOptions) {
   return app;
 }
 
-type HostRouters = { site: Router; auth: Router; vault: Router; legacy: Router };
+type HostRouters = { site: Router; auth: Router; account: Router; vault: Router; legacy: Router };
 
-function registerHostPolicies({ site, auth, vault, legacy }: HostRouters, options: GatewayOptions): void {
+function registerHostPolicies({ site, auth, account, vault, legacy }: HostRouters, options: GatewayOptions): void {
   const { origins } = options;
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
     site.use(securityHeaders());
     auth.use(securityHeaders({ nonce: true, vault: {}, google: options.auth?.googleEnabled === true }));
+    account.use(securityHeaders({ nonce: true, vault: {} }));
     vault.use(securityHeaders({ nonce: true, wasm: true, vault: {} }));
 
     if (origins?.legacy) {
@@ -224,28 +249,49 @@ function registerHostPolicies({ site, auth, vault, legacy }: HostRouters, option
 
   auth.use(rejectForeignOrigin(origins.auth));
   vault.use(rejectForeignOrigin(origins.vault));
-  handoffRoutes(auth, origins.vault, 'auth', options.entryDirectory);
-  handoffRoutes(vault, origins.auth, 'vault', options.entryDirectory);
+
+  account.use(rejectForeignOrigin(origins.app));
+  handoffRoutes(account, origins, 'app', options.entryDirectory);
+
+  handoffRoutes(auth, origins, 'auth', options.entryDirectory);
+  handoffRoutes(vault, origins, 'vault', options.entryDirectory);
   legacyRoutes(legacy, origins, options.entryDirectory);
 }
 
-function registerAngular(auth: Router, vault: Router, options: GatewayOptions): void {
+function registerAngular(auth: Router, account: Router, vault: Router, options: GatewayOptions): void {
   if (!options.application) {
     return;
   }
 
   const surfaces = [
-    [auth, 'auth'],
-    [vault, 'vault'],
+    [auth, 'auth', options.application],
+    [account, 'app', options.application],
+    [vault, 'vault', options.vaultApplication ?? (options.origins ? undefined : options.application)],
   ] as const;
 
-  for (const [router, surface] of options.origins ? surfaces : [surfaces[1]]) {
-    const application = options.application.createApp({
+  for (const [router, surface, module] of options.origins ? surfaces : [surfaces[2]]) {
+    if (!module) {
+      continue;
+    }
+
+    const application = module.createApp({
       observability: options.observability,
       errorMode: 'inherited',
       helmetMode: 'inherited',
       ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}),
       ...(options.origins ? { origins: options.origins, surface } : {}),
+      requiresSession: (path) => {
+        if (surface === 'auth') {
+          return false;
+        }
+
+        if (/^\/(en|es)\/?$/.test(path)) {
+          return true;
+        }
+
+        // The invite view saves its secret fragment locally before navigating to auth.
+        return surface === 'app' ? accountDocument(path) : vaultDocument(path) && !/\/household\/invite\/?$/.test(path);
+      },
       authContext: (request) => ({
         available: Boolean(options.auth?.snapshot),
         session: options.auth?.snapshot?.(request) ?? null,
@@ -257,6 +303,24 @@ function registerAngular(auth: Router, vault: Router, options: GatewayOptions): 
       documents.use(options.auth.middleware);
     }
 
+    if (surface === 'auth') {
+      documents.get(/^\/(en|es)\/auth\/sign-in(?:\/password)?$/, (request, response, next) => {
+        if (options.auth?.snapshot?.(request)?.access !== 'full') {
+          return next();
+        }
+
+        const lang = request.path.split('/')[1];
+        const requested = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+        const localized = requested.startsWith(`/${lang}/`) ? requested : `/${lang}${requested}`;
+        const path = localized.split(/[?#]/, 1)[0];
+        const returnTo = accountDocument(path) || vaultDocument(path) ? localized : `/${lang}/account`;
+
+        return response
+          .set('cache-control', 'no-store')
+          .redirect(302, `/handoff/send?${new URLSearchParams({ lang, returnTo })}`);
+      });
+    }
+
     documents.use(application);
     router.use(markHttpOperation('app.render'), (request, response, next) => {
       const localized = /^\/(?:en|es)(?:\/|$)/.test(request.path);
@@ -266,10 +330,8 @@ function registerAngular(auth: Router, vault: Router, options: GatewayOptions): 
       }
 
       const asset = localized && /\.[a-z0-9]+$/i.test(request.path);
-      const worker = /\/(?:index\.csr\.html|ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(request.path);
-      const authPage = asset || publicAuthDocument(request.path);
 
-      if (surface === 'auth' && (!authPage || worker)) {
+      if (!angularPath(surface, request.path, asset)) {
         return next();
       }
 
@@ -278,7 +340,25 @@ function registerAngular(auth: Router, vault: Router, options: GatewayOptions): 
   }
 }
 
-function routeHost({ site, auth, vault, legacy }: HostRouters, origins?: WebOrigins): RequestHandler {
+function angularPath(surface: 'auth' | 'app' | 'vault', path: string, asset: boolean): boolean {
+  const worker = /\/(?:index\.csr\.html|ngsw\.json|ngsw-worker\.js|app-shell-worker\.js)$/.test(path);
+
+  if (surface === 'vault') {
+    return !accountDocument(path);
+  }
+
+  if (worker) {
+    return false;
+  }
+
+  if (surface === 'auth') {
+    return asset || publicAuthDocument(path);
+  }
+
+  return !vaultDocument(path) && !publicAuthDocument(path);
+}
+
+function routeHost({ site, auth, account, vault, legacy }: HostRouters, origins?: WebOrigins): RequestHandler {
   return (request, response, next) => {
     if (!origins) {
       return (/^\/(?:api|app|en|es)(?:\/|$)/i.test(request.path) ? vault : site)(request, response, next);
@@ -287,6 +367,7 @@ function routeHost({ site, auth, vault, legacy }: HostRouters, origins?: WebOrig
     const routes = [
       [origins.site, site],
       [origins.auth, auth],
+      [origins.app, account],
       [origins.vault, vault],
       [origins.legacy, legacy],
     ] as const;
@@ -318,6 +399,55 @@ function routeHost({ site, auth, vault, legacy }: HostRouters, origins?: WebOrig
 
     return match[1](request, response, next);
   };
+}
+
+const accountReads = new Set(['/auth/session', '/auth/providers', '/auth/methods', '/auth/sessions', '/auth/passkeys']);
+const accountWrites = new Set([
+  '/auth/logout',
+  '/auth/handoff/exchange',
+  '/auth/email/change/request',
+  '/auth/email/change/verify',
+  '/auth/challenges/resend',
+  '/auth/password/add',
+  '/auth/password/change',
+  '/auth/password/remove',
+  '/auth/sessions/revoke-others',
+  '/auth/device-approval/review',
+  '/auth/device-approval/approve',
+  '/auth/device-approval/deny',
+  '/auth/totp/setup',
+  '/auth/totp/confirm',
+  '/auth/recovery-codes/regenerate',
+]);
+
+function isAccountApi(method: string, path: string): boolean {
+  switch (method) {
+    case 'GET':
+      return accountReads.has(path);
+    case 'POST':
+      return accountWrites.has(path);
+    case 'PATCH':
+      return /^\/auth\/passkeys\/[a-f0-9-]{36}$/.test(path);
+    case 'DELETE':
+      return (
+        path === '/auth/totp' ||
+        /^\/auth\/(?:passkeys|google)\/[a-f0-9-]{36}$/.test(path) ||
+        /^\/auth\/sessions\/[\w-]{1,64}$/.test(path)
+      );
+    default:
+      return false;
+  }
+}
+
+function isVaultApi(method: string, path: string): boolean {
+  if (path.startsWith('/vault/') || path === '/vault' || (method === 'POST' && path === '/telemetry/runtime')) {
+    return true;
+  }
+
+  return (
+    (method === 'GET' && ['/auth/session', '/auth/providers', '/auth/passkeys/vault-credentials'].includes(path)) ||
+    (method === 'POST' && ['/auth/logout', '/auth/handoff/exchange'].includes(path))
+  );
 }
 
 function registerTelemetry(app: Router, options: GatewayOptions): void {

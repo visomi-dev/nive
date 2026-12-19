@@ -1,74 +1,40 @@
 import { expect, test } from './support/fixtures';
 
 for (const width of [360, 1023, 1024, 1440]) {
-  test(
-    `Angular shell preserves native navigation and clear focus at ${width}px`,
-    { tag: ['@shell', '@i18n'] },
-    async ({ page }, info) => {
-      await page.setViewportSize({ width, height: 850 });
+  test(`keeps sign-in keyboard navigation visible at ${width}px`, { tag: ['@shell', '@i18n'] }, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
 
-      await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
 
-      const response = await page.goto('/es/foundations');
+    const response = await page.goto('/es/auth/sign-in/password');
 
-      expect(response?.status()).toBe(200);
+    expect(response?.ok()).toBe(true);
 
-      await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
+    await expect(page.locator('app-root')).not.toHaveAttribute('ngh');
 
-      const navigation = page.getByRole('navigation', { name: 'Navegación principal', exact: true });
+    await expect(page.locator('#password-email')).toBeEnabled();
 
-      await expect(navigation).toHaveCount(1);
+    await page.locator('#password-email').focus();
 
-      await expect(navigation.locator('a[aria-current=page]')).toHaveCount(1);
+    await page.keyboard.press('Tab');
 
-      await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator('#account-password')).toBeFocused();
 
-      await page.screenshot({ path: info.outputPath('shell-initial.png'), animations: 'disabled' });
+    await expect(page.locator('#account-password')).toBeInViewport();
 
-      await page.keyboard.press('Tab');
+    const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-      await expect(page.getByRole('link', { name: 'Saltar al contenido' })).toBeFocused();
+    expect(fits).toBe(true);
 
-      await page.keyboard.press('Enter');
+    const links = page.locator('section footer a');
 
-      await expect(page.getByRole('main')).toBeFocused();
+    const targets = await links.all();
 
-      await navigation
-        .getByRole('link', { name: width < 1024 ? 'Campos' : 'Validación de campos', exact: true })
-        .click();
+    for (const link of targets) {
+      const bounds = await link.boundingBox();
 
-      await expect(page).toHaveURL(/#field-example$/);
-
-      await page.locator('#angular-email').focus();
-
-      const visible = await page.locator('#angular-email').evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        const topbar = document.querySelector('header[app-topbar]')?.getBoundingClientRect();
-        const navbar = document.querySelector('nav[appUI=navbar]')?.getBoundingClientRect();
-
-        return (
-          rect.top >= Math.max(0, topbar?.bottom ?? 0) &&
-          rect.bottom <= (navbar && navbar.height > 0 ? navbar.top : innerHeight)
-        );
-      });
-
-      expect(visible).toBe(true);
-      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-
-      expect(fits).toBe(true);
-      const sizes = await navigation.getByRole('link').evaluateAll((elements) =>
-        elements.map((element) => {
-          const rect = element.getBoundingClientRect();
-
-          return rect.width >= 44 && rect.height >= 44;
-        }),
-      );
-
-      expect(sizes.every(Boolean)).toBe(true);
-
-      await page.evaluate(() => document.fonts.ready);
-
-      await page.screenshot({ path: info.outputPath('shell.png'), animations: 'disabled' });
-    },
-  );
+      expect(bounds?.width).toBeGreaterThanOrEqual(44);
+      expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    }
+  });
 }

@@ -2,7 +2,7 @@ import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import type { NextFunction, Request, Response } from 'express';
 import { Router, json } from 'express';
 
-import { createDeviceRouter } from './devices/router';
+import { createAgentApprovalRouter, createDeviceRouter } from './devices/router';
 import { createEmailRouter } from './email/router';
 import { createGoogleRouter } from './google/router';
 import { createMethodRouter } from './methods/router';
@@ -28,12 +28,18 @@ export function createAuthRouter(auth: AuthRuntime): Router {
 
   if (auth.config.authOrigin) {
     router.use((request, _response, next) => {
-      const anonymousPasskey = !request.user && /^\/passkeys\/(?:authentication|registration)\//.test(request.path);
+      const host = request.get('host');
+      const vaultHost = new URL(auth.config.origin).host;
+      const appHost = auth.config.appOrigin && new URL(auth.config.appOrigin).host;
+      const registration = /^\/passkeys\/registration\//.test(request.path);
+      const signInOnly = publicSignInOnly.has(request.path) || /^\/passkeys\/authentication\//.test(request.path);
+      const onVault = host === vaultHost;
+      const onApp = host === appHost;
+      const anonymousApp = onApp && !request.user;
+      const registrationDenied = registration && (onVault || anonymousApp);
+      const loginDenied = signInOnly && (onApp || onVault);
 
-      if (
-        request.get('host') === new URL(auth.config.origin).host &&
-        (publicSignInOnly.has(request.path) || anonymousPasskey)
-      ) {
+      if (registrationDenied || loginDenied) {
         next(new AuthHttpError(403, 'permission_denied'));
 
         return;
@@ -75,6 +81,19 @@ function restrictLocalAgent(request: Request, _response: Response, next: NextFun
   const allowed = readsSession || logsOut || readsVaultCredentials;
 
   next(request.user?.method === 'local-agent' && !allowed ? new AuthHttpError(403, 'permission_denied') : undefined);
+}
+
+export function localAgentRouter(auth: AuthRuntime): Router {
+  const router = Router();
+
+  router.use(disableCaching, auth.requireInitialized, rateLimit(auth.requestLimits, auth.config), csrf(auth.config));
+  router.use(json({ limit: '32kb' }));
+  router.get('/status', auth.authenticated(), (request, response) =>
+    auth.controllers.sessions.agentStatus(request, response),
+  );
+  router.use(createAgentApprovalRouter(auth.controllers.devices));
+
+  return router;
 }
 
 function disableCaching(_request: Request, response: Response, next: NextFunction): void {

@@ -1,18 +1,18 @@
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { disabled, email, form, FormField, required, submit } from '@angular/forms/signals';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text, Link, Field, Input } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { emailMessage, requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link, Field, Input } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { Journey } from '../../shared/journey';
-import { emailMessage, requiredMessage, focusInvalid } from '../../shared/form-errors';
-import { Passkeys } from '../../passkeys/passkeys';
-import { passwordPolicy } from '../validation';
 import { Passwords } from '../passwords';
+import { passwordPolicy } from '../validation';
+import { Passkeys } from '../../passkeys/passkeys';
 
 @Component({
   selector: 'app-password-credentials',

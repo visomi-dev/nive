@@ -17,7 +17,7 @@ NX_DAEMON=false pnpm nx show projects --json
 NX_DAEMON=false pnpm nx show project web-api --json
 ```
 
-Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-site`,
+Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-vault`, `web-site`,
 `web-realtime` and `cli-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
@@ -27,13 +27,14 @@ port from `pnpm --silent ports dev`.
 | Local host              | Surface                                                                |
 | ----------------------- | ---------------------------------------------------------------------- |
 | `www.nive.localhost`    | Public site                                                            |
-| `app.nive.localhost`    | Sign-in, sign-up and Google Sign-In                                    |
+| `auth.nive.localhost`   | Sign-in, sign-up and recovery                                          |
+| `app.nive.localhost`    | Account, security, sessions, devices and admin                         |
 | `vault.nive.localhost`  | Angular at `/en/` and `/es/`, API at `/api`, realtime at `/socket.io/` |
 | `legacy.nive.localhost` | Legacy redirects and browser custody transfer when configured          |
 
-Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `VAULT_ORIGIN` and optionally `LEGACY_ORIGIN`
+Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `APP_ORIGIN`, `VAULT_ORIGIN` and optionally `LEGACY_ORIGIN`
 with the correct port when overriding the defaults. Use `AUTH_RP_ID=nive.localhost`
-for the local auth and vault hosts. The auth E2E fixture uses
+for local sign-in passkeys. Vault unlock passkeys use `vault.nive.localhost`. The auth E2E fixture uses
 `legacy.old-nive.localhost` so migration crosses a site boundary.
 
 ## Database migrations
@@ -580,15 +581,14 @@ and deployment are not implicit maintenance steps.
 
 ## Web foundations
 
-See [Web foundations](web-foundations.md) for the independent Angular SSR app,
-Astro development server, compiled Astro/Express composition, themes and UI checks.
+See [Web foundations](web-foundations.md) for the UI contract shared by the Angular
+SSR apps and the Astro site, including themes and component checks.
 
 ## Authentication frontend
 
-The Angular root now selects the appropriate authentication or private route.
-Use `/en/foundations` or `/es/foundations` for the original UI examples.
-Full auth runs through the gateway with its existing PostgreSQL, SMTP, origin and
-session configuration; the standalone Angular executable does not own those resources.
+The gateway serves the account Angular build on the auth and app origins. It serves
+the vault Angular build on the vault origin. The gateway owns the PostgreSQL, SMTP,
+origin and session configuration used by the full authentication suite.
 
 Run the browser suite with an owned synthetic database and mailbox:
 
@@ -614,7 +614,7 @@ pnpm exec tsx tools/e2e-impact/cli.ts select
 ```
 
 `run` accepts `web-app-e2e`, `web-api`, `web-gateway` or `web-site`.
-For `web-app-e2e` it includes foundations and the applicable auth browsers.
+For `web-app-e2e` it includes public sign-in pages and the applicable auth browsers.
 `select` previews the area filter across all suites without running tests.
 Add paths after `select` to preview a synthetic diff against the working tree.
 Selection reasons appear on stderr. Stdout remains the JSON job list.

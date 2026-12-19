@@ -4,7 +4,7 @@
   "projectType": "application",
   "prefix": "app",
   "sourceRoot": "apps/web/app/src",
-  "tags": ["scope:web-frontend", "type:app"],
+  "tags": ["scope:web-frontend", "scope:app", "type:app"],
   "targets": {
     "build": {
       "executor": "@angular/build:application",
@@ -19,11 +19,6 @@
             "glob": "*.svg",
             "input": "assets/brand",
             "output": "brand"
-          },
-          {
-            "glob": "app-shell-worker.js",
-            "input": "apps/web/app/src",
-            "output": "."
           }
         ],
         "styles": ["apps/web/app/src/styles.css"],
@@ -38,7 +33,8 @@
             "app.nive.localhost",
             "vault.nive.localhost",
             "127.0.0.1",
-            "nive.example.invalid"
+            "nive.example.invalid",
+            "auth.nive.localhost"
           ]
         },
         "baseHref": "/",
@@ -47,8 +43,11 @@
       },
       "configurations": {
         "production": {
-          "optimization": { "styles": { "inlineCritical": false } },
-          "serviceWorker": "apps/web/app/ngsw-config.json",
+          "optimization": {
+            "styles": {
+              "inlineCritical": false
+            }
+          },
           "sourceMap": {
             "scripts": true,
             "styles": false,

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -11,7 +11,12 @@ import {
   passkeySignup,
   virtualPasskey,
   continueAfterSignup,
+  saveRecoveryKey,
+  openAccount,
+  surfaceURL,
+  surfacePath,
 } from './support/fixtures';
+import { openPersonal } from './support/ledger';
 
 const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 
@@ -37,7 +42,7 @@ async function signInWithoutRename(page: Page) {
 
   await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
 
   expect(calls).toBe(0);
 }
@@ -60,7 +65,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   const email = address();
 
-  await page.goto('/en/auth/sign-up');
+  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -102,7 +107,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await signInWithoutRename(page);
 
-  await page.goto('/en/security/passkeys');
+  await page.goto(surfacePath('app', '/en/security/passkeys'));
 
   await expect(page.getByRole('heading', { name: 'Device-bound passkey', exact: true })).toBeVisible();
 
@@ -136,7 +141,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await expireAuthentication(email);
 
-  await page.goto('/en/security/password');
+  await page.goto(surfacePath('app', '/en/security/password'));
 
   await page.getByLabel('New password', { exact: true }).fill(password);
 
@@ -146,13 +151,19 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
 
+  await page.getByRole('link', { name: 'Confirm it’s you', exact: true }).click();
+
   await page.getByRole('button', { name: 'Confirm with a passkey', exact: true }).click();
+
+  await page.getByLabel('New password', { exact: true }).fill(password);
+
+  await page.getByRole('button', { name: 'Save password', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'Password saved', exact: true })).toBeFocused();
 
   await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
 
-  await page.goto('/en/security/passkeys');
+  await page.goto(surfacePath('app', '/en/security/passkeys'));
 
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
 
@@ -208,3 +219,109 @@ test('sign-in preserves an existing passkey with a historical display name', are
 
   await cdp.detach();
 });
+
+test('uses separate virtual sign-in and vault unlock credentials', area, async ({ page, baseURL }) => {
+  const { cdp, authenticatorId } = await virtualPasskey(page);
+
+  await passkeySignup(page);
+
+  const signIn = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+
+  expect(signIn.credentials.map(({ rpId }) => rpId)).toEqual(['nive.localhost']);
+
+  const scripts: Request[] = [];
+  const vaultOrigin = new URL(baseURL!).origin;
+  const observeScript = (request: Request) => scripts.push(request);
+
+  page.on('request', observeScript);
+
+  await page.goto('/en/vault');
+
+  await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Set up with a passkey', exact: true }).click();
+
+  await saveRecoveryKey(page);
+
+  await expect(openPersonal(page)).toBeVisible();
+
+  const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+  const unlock = result.credentials.find(({ rpId }) => rpId === 'vault.nive.localhost');
+
+  expect(unlock).toBeDefined();
+  expect(result.credentials).toHaveLength(2);
+
+  const account = await openAccount(page);
+
+  await account.getByRole('button', { name: 'Lock vault now', exact: true }).click();
+
+  const signInId = Buffer.from(signIn.credentials[0].credentialId, 'base64').toString('base64url');
+
+  await substituteCredential(page, '**/unlock-passkeys/authentication/verify', signInId);
+
+  const rejectedUnlock = page.waitForResponse('**/unlock-passkeys/authentication/verify');
+
+  await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+
+  const rejectedUnlockResponse = await rejectedUnlock;
+
+  expect(rejectedUnlockResponse.status()).toBe(400);
+  const acceptedUnlock = page.waitForResponse('**/unlock-passkeys/authentication/verify');
+
+  await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
+
+  const acceptedUnlockResponse = await acceptedUnlock;
+
+  expect(acceptedUnlockResponse.status()).toBe(204);
+
+  await expect(page.getByRole('button', { name: 'Use a passkey', exact: true })).toBeHidden();
+
+  await page.goto('/en/vault/passkeys');
+
+  await expect(page.getByRole('heading', { name: 'Vault passkey', exact: true })).toBeVisible();
+
+  await page.getByLabel('Name', { exact: true }).fill('Synthetic vault key');
+
+  await page.getByRole('button', { name: 'Rename passkey', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Synthetic vault key', exact: true })).toBeVisible();
+
+  page.off('request', observeScript);
+  const foreignScripts = scripts.filter(
+    (request) => request.resourceType() === 'script' && new URL(request.url()).origin !== vaultOrigin,
+  );
+
+  expect(foreignScripts).toEqual([]);
+
+  await logout(page);
+
+  await page.goto(surfaceURL(baseURL!, 'auth', '/en/auth/sign-in'));
+
+  await substituteCredential(
+    page,
+    '**/auth/passkeys/authentication/verify',
+    Buffer.from(unlock!.credentialId, 'base64').toString('base64url'),
+  );
+
+  const rejectedSignIn = page.waitForResponse('**/auth/passkeys/authentication/verify');
+
+  await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
+
+  const rejectedSignInResponse = await rejectedSignIn;
+
+  expect(rejectedSignInResponse.status()).toBe(400);
+
+  await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+});
+
+async function substituteCredential(page: Page, path: string, id: string): Promise<void> {
+  await page.route(
+    path,
+    async (route) => {
+      const body = route.request().postDataJSON();
+
+      await route.continue({ postData: { ...body, response: { ...body.response, id, rawId: id } } });
+    },
+    { times: 1 },
+  );
+}

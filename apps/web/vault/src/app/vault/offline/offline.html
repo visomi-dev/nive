@@ -1,0 +1,7 @@
+<main class="mx-auto max-w-lg space-y-4 px-4 py-8">
+  <h1 appUI appNavigationHeading [appHeadingFocus]="true" i18n="@@authNoConnection">
+    No connection. Go online to sign in.
+  </h1>
+
+  <a appUI [href]="links.href('auth', '/auth/sign-in')" i18n="@@authSignIn">Sign in</a>
+</main>

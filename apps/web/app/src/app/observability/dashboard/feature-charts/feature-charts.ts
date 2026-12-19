@@ -1,7 +1,6 @@
 import { DatePipe, DecimalPipe, PercentPipe } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
-
-import { Card, Heading, LineChart, Table, Text } from '../../../ui';
+import { Card, Heading, LineChart, Table, Text } from '@nive/web-angular/ui';
 
 import type { TelemetrySeries } from '@visomi-stack/web-shared-observability';
 

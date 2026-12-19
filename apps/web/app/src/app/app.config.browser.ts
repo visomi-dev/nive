@@ -2,20 +2,17 @@ import { APP_BASE_HREF } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ErrorHandler,
-  isDevMode,
   mergeApplicationConfig,
   provideBrowserGlobalErrorListeners,
   type ApplicationConfig,
 } from '@angular/core';
-import { provideServiceWorker } from '@angular/service-worker';
+import { webSurface } from '@nive/web-angular/shared/web-surface';
+import { authInterceptor } from '@nive/web-angular/auth/session/interceptor';
+import { BrowserSession } from '@nive/web-angular/auth/session/browser-session';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { BrowserErrors } from '@nive/web-angular/observability/browser-errors';
 
-import { webSurface } from './shared/web-surface';
 import { appConfig } from './app.config';
-import { authInterceptor } from './auth/session/interceptor';
-import { BrowserRealtimeSession } from './auth/session/browser-realtime-session';
-import { BrowserSession } from './auth/session/browser-session';
-import { Session } from './auth/session/session';
-import { BrowserErrors } from './observability/browser-errors';
 
 const surface = typeof document === 'undefined' ? undefined : webSurface(document);
 const baseHref = /^\/(en|es)\//.exec(globalThis.location?.pathname ?? '')?.[0] ?? '/';
@@ -24,17 +21,11 @@ const browserConfig: ApplicationConfig = {
   providers: [
     BrowserSession,
     { provide: Session, useExisting: BrowserSession },
-    BrowserRealtimeSession,
     BrowserErrors,
     { provide: ErrorHandler, useExisting: BrowserErrors },
     provideBrowserGlobalErrorListeners(),
     ...(surface ? [{ provide: APP_BASE_HREF, useValue: baseHref }] : []),
     provideHttpClient(withInterceptors([authInterceptor])),
-    provideServiceWorker(surface === 'vault' ? `${baseHref}app-shell-worker.js` : 'app-shell-worker.js', {
-      enabled: !isDevMode() && surface !== 'auth',
-      registrationStrategy: 'registerImmediately',
-      updateViaCache: 'none',
-    }),
   ],
 };
 

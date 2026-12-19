@@ -2,15 +2,16 @@ import { DatePipe } from '@angular/common';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { form, FormField, required, maxLength, disabled, submit } from '@angular/forms/signals';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Card } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { LoadingSkeleton, Button, Heading, Text, Link, Field, Input, Card } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { Session } from '../../session/session';
-import { requiredMessage, focusInvalid } from '../../shared/form-errors';
 import { Passkeys, type Passkey } from '../passkeys';
 
 @Component({
@@ -37,6 +38,8 @@ export class ManagePasskeys {
   private readonly api = inject(Passkeys);
   private readonly session = inject(Session);
   private readonly navigation = inject(AuthNavigation);
+
+  protected readonly links = inject(SurfaceLinks);
 
   readonly action = inject(Action);
 
@@ -77,19 +80,6 @@ export class ManagePasskeys {
     const result = await this.api.list();
 
     this.keys.set(result.credentials);
-  }
-
-  add(): void {
-    void this.action.run(
-      async () => {
-        await this.api.register();
-
-        await this.reload();
-
-        this.action.setNotice($localize`:@@authPasskeyAdded:Passkey added.`);
-      },
-      { name: 'add' },
-    );
   }
 
   edit(key: Passkey): void {

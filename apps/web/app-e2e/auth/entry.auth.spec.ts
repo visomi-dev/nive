@@ -1,6 +1,14 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { expect, test, address, password, expireEmailVerification, continueAfterSignup } from './support/fixtures';
+import {
+  expect,
+  test,
+  address,
+  password,
+  expireEmailVerification,
+  continueAfterSignup,
+  surfacePath,
+} from './support/fixtures';
 
 test(
   'keeps the device review destination when changing the sign-in language',
@@ -26,7 +34,7 @@ test(
   async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/es/auth/sign-in');
+    await page.goto(surfacePath('auth', '/es/auth/sign-in'));
 
     await expect(page.getByRole('heading', { name: 'Opciones para entrar', exact: true })).toBeVisible();
 
@@ -89,7 +97,7 @@ test(
 
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.goto('/en/auth/sign-in');
+    await page.goto(surfacePath('auth', '/en/auth/sign-in'));
 
     const lightSwitcher = page.getByRole('button', { name: 'Dark theme', exact: true });
 
@@ -131,7 +139,7 @@ test(
 
     await page.clock.install();
 
-    await page.goto('/en/auth/sign-up/password');
+    await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 

@@ -1,19 +1,21 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
+import { webSurface } from '@nive/web-angular/shared/web-surface';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { LoadingSkeleton, Button, Heading, Text, Link, Card, Alert } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Methods, type MethodsView } from '@nive/web-angular/auth/session/methods';
+import { Session } from '@nive/web-angular/auth/session/session';
+import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { LoadingSkeleton, Button, Heading, Text, Link, Card, Alert } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { Methods, type MethodsView } from '../../session/methods';
-import { Session } from '../../session/session';
-import type { Pending, SessionView } from '../../session/models';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { GoogleButton } from '../google-button/google-button';
-import { GoogleProgress } from '../google-progress/google-progress';
 import { Google } from '../google';
+import { GoogleProgress } from '../google-progress/google-progress';
+import { GoogleButton } from '../google-button/google-button';
 
 @Component({
   selector: 'app-manage-google',
@@ -25,7 +27,6 @@ import { Google } from '../google';
     Text,
     Link,
     Card,
-    RouterLink,
     AuthFeedback,
     GoogleButton,
     GoogleProgress,
@@ -36,9 +37,12 @@ import { Google } from '../google';
   templateUrl: './manage.html',
 })
 export class ManageGoogle {
+  private readonly document = inject(DOCUMENT);
   private readonly google = inject(Google);
   private readonly api = inject(Methods);
   private readonly navigation = inject(AuthNavigation);
+
+  protected readonly links = inject(SurfaceLinks);
 
   readonly session = inject(Session);
   readonly action = inject(Action);
@@ -102,6 +106,9 @@ export class ManageGoogle {
       { name: `unlink:${id}` },
     );
   }
+
+  protected readonly canLinkHere = () =>
+    webSurface(this.document) !== 'app' && !this.document.location?.pathname.includes('/security/google');
 
   protected cancelUnlink(trigger: HTMLButtonElement): void {
     this.confirm.set(null);

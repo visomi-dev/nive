@@ -1,20 +1,20 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { webOrigin } from '@nive/web-angular/shared/web-surface';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text, Link, Alert } from '@nive/web-angular/ui';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
 
-import { webOrigin } from '../../../shared/web-surface';
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link, Alert } from '../../../ui';
-import { Session } from '../../session/session';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthNavigation } from '../../shared/navigation';
-import { Journey } from '../../shared/journey';
-import { GoogleButton } from '../../google/google-button/google-button';
-import { GoogleProgress } from '../../google/google-progress/google-progress';
-import type { Pending, SessionView } from '../../session/models';
 import { Passkeys } from '../passkeys';
+import { GoogleProgress } from '../../google/google-progress/google-progress';
+import { GoogleButton } from '../../google/google-button/google-button';
 
 @Component({
   selector: 'app-sign-in',

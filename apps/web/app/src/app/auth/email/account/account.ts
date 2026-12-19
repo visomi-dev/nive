@@ -1,16 +1,15 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { Button, Heading, Text, Link } from '../../../ui';
-import { Session } from '../../session/session';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { EmailEntry } from '../../shared/email-entry/email-entry';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import type { Pending } from '../../session/models';
-import { Email } from '../email';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { Button, Heading, Text, Link } from '@nive/web-angular/ui';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { EmailEntry } from '@nive/web-angular/auth/shared/email-entry/email-entry';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import type { Pending } from '@nive/web-angular/auth/session/models';
+import { Email } from '@nive/web-angular/auth/email/email';
 
 @Component({
   selector: 'app-account',

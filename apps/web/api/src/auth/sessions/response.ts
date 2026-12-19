@@ -5,7 +5,7 @@ import { HttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
 import { Recovery } from '../recovery/service';
-import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
+import { AUTH_CONFIG, cookieScope, surfaceOrigin, type AuthConfig } from '../shared/config';
 import { destroySession, saveSession, sessionView } from '../shared/http';
 import type { Principal } from '../shared/identity';
 
@@ -40,11 +40,9 @@ export class SessionResponses {
     } else {
       await destroySession(request);
 
-      const authOrigin = this.config.authOrigin ?? this.config.mainOrigin;
-      const cookie =
-        authOrigin && request.get('origin') === authOrigin ? this.config.authCookieName : this.config.cookieName;
+      const { name } = cookieScope(this.config, surfaceOrigin(this.config, request.get('host')));
 
-      response.clearCookie(cookie, {
+      response.clearCookie(name, {
         httpOnly: true,
         secure: this.config.secure,
         sameSite: 'lax',

@@ -1,7 +1,6 @@
 import { Service, inject } from '@angular/core';
-
-import { AuthHttp } from '../shared/http';
-import type { SessionView } from '../session/models';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import type { SessionView } from '@nive/web-angular/auth/session/models';
 
 export type DeviceRequest = { requestId: string; userCode: string; expiresAt: string };
 export type DeviceStatus = {

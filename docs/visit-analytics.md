@@ -1,19 +1,14 @@
 # Self-hosted visit analytics
 
-upstream review supplies the bounded intake and PostgreSQL summary. The website reports
-four fixed page categories: home, architecture, docs and UI. Angular reports
-foundations and the authenticated home dashboard as `app-foundations` and
-`app-dashboard`. It observes completed router navigations. Account, vault,
-persistence, authentication and other routes have no visit category. The
-dashboard's existing session checks govern access.
+The website reports four fixed page categories covering home, architecture,
+docs, and UI. Browser consent and visit collection run on the public site.
 
 ## Browser consent
 
 Automatic sharing starts off. The in-flow notice offers equivalent buttons for
 the two choices. The public Privacy page explains the choice in English and
-Spanish and lets visitors change it. The website and app link to it from their
-footers. The
-decision is shared across Angular and Astro pages on the same origin. It survives
+Spanish and lets visitors change it. You can open it from the site's footer
+or the Vault navigation. The public site stores the choice. It survives
 reload and responds to changes in other tabs. The browser keeps the decision in
 local storage and never transmits its local grant value. Unavailable storage
 fails closed. Global Privacy Control and Do Not Track take precedence over a
@@ -29,9 +24,9 @@ are excluded. This counts page openings and provides no estimate of unique
 visitors. Privacy signals, offline clients, blocking and rate limits can reduce
 the counts.
 
-The same browser choice controls [feature activity](observability-dashboard.md#feature-catalog-and-consent).
-That activity uses a separate fixed event catalog and goes to the trace intake.
-Visit counters still use only the page categories above.
+The same browser choice controls the public site's
+[page-open event](observability-dashboard.md#feature-catalog-and-consent).
+That event goes to the trace intake. Visit counters use the page categories above.
 
 The visit receiver checks the exact configured origin, honors the GPC and DNT
 request headers, bounds all input and uses a global process rate limit. Each

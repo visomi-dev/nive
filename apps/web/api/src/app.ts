@@ -13,7 +13,7 @@ import {
 import express, { Router } from 'express';
 import type { BackupObjects } from '@visomi-stack/backend-db';
 
-import { authErrorHandler, createAuthRouter } from './auth/router';
+import { authErrorHandler, createAuthRouter, localAgentRouter } from './auth/router';
 import type { AuthRuntime } from './auth/runtime';
 import { apiOperationContracts, createOpenApiDocument, documentationContract, homeContract } from './openapi';
 import { createVaultRouter, vaultApiContracts, vaultPath } from './db/router';
@@ -35,6 +35,7 @@ export type AppOptions = {
   helmetMode?: 'managed' | 'inherited';
   trustProxy?: string[] | 1;
   basePath?: string;
+  surface?: 'auth' | 'app' | 'vault';
   backupObjects?: BackupObjects;
 };
 
@@ -58,20 +59,7 @@ export function createApp(options: AppOptions = {}) {
     app.use(securityHeaders());
   }
 
-  app.use(createRuntimeIntake(observability));
-  app.use(observabilityPath, privateObservability);
-
-  if (options.auth) {
-    if ((options.authMode ?? 'managed') === 'managed') {
-      app.use(options.auth.middleware);
-    }
-
-    app.use('/auth', createAuthRouter(options.auth), authErrorHandler);
-    app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
-    app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects));
-  } else {
-    app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
-  }
+  registerSurface(app, options, observability);
 
   routes.register(app, [
     { contract: documentationContract, handler: (_request, response) => response.json(document) },
@@ -86,6 +74,41 @@ export function createApp(options: AppOptions = {}) {
   }
 
   return app;
+}
+
+function registerSurface(app: ReturnType<typeof express>, options: AppOptions, observability?: Observability): void {
+  const accountSurface = options.surface === undefined || options.surface === 'app';
+  const vaultSurface = options.surface === undefined || options.surface === 'vault';
+
+  if (vaultSurface) {
+    app.use(createRuntimeIntake(observability));
+  }
+
+  if (accountSurface) {
+    app.use(observabilityPath, privateObservability);
+  }
+
+  if (options.auth) {
+    if ((options.authMode ?? 'managed') === 'managed') {
+      app.use(options.auth.middleware);
+    }
+
+    app.use('/auth', createAuthRouter(options.auth), authErrorHandler);
+
+    if (accountSurface) {
+      app.use(observabilityPath, createObservabilityRouter(options.auth, process.env));
+    }
+
+    if (vaultSurface) {
+      if (options.auth.config?.appOrigin) {
+        app.use('/vault/agent', localAgentRouter(options.auth), authErrorHandler);
+      }
+
+      app.use(vaultPath, createVaultRouter(options.auth, options.backupObjects));
+    }
+  } else {
+    app.use('/auth', (_request, _response, next) => next(new HttpError(503, 'authentication_unavailable')));
+  }
 }
 
 // Match static API templates before authentication and request validation can reject them.

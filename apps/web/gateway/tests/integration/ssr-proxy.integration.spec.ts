@@ -6,12 +6,11 @@ import type { AddressInfo } from 'node:net';
 import { httpErrorHandler } from '@visomi-stack/web-backend-shared';
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createSsrProxyPolicy } from '@nive/web-angular/server/ssr-proxy-policy';
 
 import { loadApplication } from '../../src/application-module';
 import type { AuthSnapshot } from '../../src/application-module';
 // This Node-only SSR boundary cannot run in Angular's browser-only unit runner.
-// eslint-disable-next-line @nx/enforce-module-boundaries
-import { createSsrProxyPolicy } from '../../../app/src/ssr-proxy-policy';
 
 const canonical = 'https://app.example.test';
 const canonicalHeaders = {
@@ -25,7 +24,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpHeaders) {
+function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpHeaders, path = '/en/auth/sign-in') {
   const rawHeaders = Object.entries(headers).flatMap(([name, value]) =>
     value === undefined ? [] : (Array.isArray(value) ? value : [value]).flatMap((entry) => [name, String(entry)]),
   );
@@ -35,7 +34,7 @@ function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpH
       {
         host: '127.0.0.1',
         port: (server.address() as AddressInfo).port,
-        path: '/en/foundations',
+        path,
         headers: rawHeaders,
       },
       (response) => {
@@ -164,9 +163,23 @@ describe('compiled SSR forwarded-header boundary', () => {
       return { available: true, session };
     };
     const parent = express();
+    const origins = {
+      site: 'https://www.example.test',
+      auth: 'https://auth.example.test',
+      app: canonical,
+      vault: 'https://vault.example.test',
+    };
 
     parent.use(
-      module.createApp({ errorMode: 'inherited', helmetMode: 'inherited', trustProxy: ['loopback'], authContext }),
+      module.createApp({
+        errorMode: 'inherited',
+        helmetMode: 'inherited',
+        trustProxy: ['loopback'],
+        authContext,
+        origins,
+        surface: 'app',
+        requiresSession: (path) => path === '/en/account',
+      }),
     );
     parent.use(httpErrorHandler);
     const server = parent.listen(0, '127.0.0.1');
@@ -175,19 +188,24 @@ describe('compiled SSR forwarded-header boundary', () => {
 
     try {
       const [owner, anonymous, other] = await Promise.all([
-        request(server, {
-          ...canonicalHeaders,
-          cookie: 'session=synthetic_owner_secret',
-          'x-forwarded-for': '192.0.2.123',
-        }),
-        request(server, canonicalHeaders),
-        request(server, { ...canonicalHeaders, cookie: 'session=synthetic_other_secret' }),
+        request(
+          server,
+          {
+            ...canonicalHeaders,
+            cookie: 'session=synthetic_owner_secret',
+            'x-forwarded-for': '192.0.2.123',
+          },
+          '/en/account',
+        ),
+        request(server, canonicalHeaders, '/en/account'),
+        request(server, { ...canonicalHeaders, cookie: 'session=synthetic_other_secret' }, '/en/account'),
       ]);
 
       expect(owner.status).toBe(200);
       expect(owner.body).toContain('synthetic-owner-id');
       expect(owner.body).not.toContain('synthetic_owner_secret');
-      expect(anonymous.status).toBe(200);
+      expect(anonymous.status).toBe(302);
+      expect(anonymous.headers.location).toBe(`${origins.auth}/en/auth/sign-in?returnTo=%2Faccount`);
       expect(anonymous.body).not.toContain('synthetic-owner-id');
       expect(other.body).not.toContain('synthetic-owner-id');
       expect(seen).toContainEqual({ cookie: 'session=synthetic_owner_secret', ip: '192.0.2.123', xff: '192.0.2.123' });

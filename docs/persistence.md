@@ -236,12 +236,14 @@ are rejected; the server cannot bridge them by decrypting.
 ## Privacy limits
 
 - **Vault.** The browser and enrolled local runtime decrypt Personal and Household
-  ledger content. The server sees account and membership data, public device keys,
-  encrypted key deliveries, scope and revision metadata, object sizes and traffic
-  timing. It receives signed ciphertext and has no vault data key, PIN, PRF output
-  or recovery private key. The client authenticates the context and ciphertext
-  before accepting a replica. Zero-knowledge describes this vault storage and sync
-  boundary. [Client encryption][cipher-policy], [server authority][server-policy],
+  ledger content. They encrypt records before syncing them. The server sees
+  account and membership data, household invitation emails, public device keys,
+  encrypted key deliveries, scope and revision metadata, padded ledger object
+  sizes, and sync timing. Older household display labels can remain on the server
+  until they sync to the encrypted ledger. The server receives signed ciphertext
+  without the vault data key, PIN, PRF output or recovery private key. The client
+  authenticates the context and ciphertext before accepting a replica.
+  [Client encryption][cipher-policy], [server authority][server-policy],
   [opaque sync][opaque-policy].
 - **Server-readable data.** The authentication service handles account identity,
   verified email, password input during password authentication, and TOTP while
@@ -254,7 +256,8 @@ are rejected; the server cannot bridge them by decrypting.
 - **Telemetry.** Backend logs and traces use allowlisted operations, statuses and
   random operation correlation. Request and response bodies, credentials, cookies,
   customer identifiers, IPs, raw URLs and raw exceptions are excluded from captured
-  records. Browser automatic reporting requires local consent. Browser visits
+  records. The public site asks for local consent before automatically reporting
+  browser data. Browser visits
   contain allowlisted page category and language. A configured private OTLP receiver
   receives allowlisted traces. [Server capture policy][telemetry-policy],
   [browser consent][consent-policy], [visit analytics](visit-analytics.md).

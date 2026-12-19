@@ -9,11 +9,17 @@ const require = createRequire(import.meta.url);
 const { parseAllDocuments } = createRequire(require.resolve('nx/package.json'))('yaml');
 const policyPath = 'docs/vault-security-review.md';
 const projects = [
+  'libs/web/frontend/angular',
   'libs/web/frontend/db',
   'libs/shared/db',
+  'libs/shared/finance',
+  'libs/shared/household',
   'libs/backend/db',
   'apps/web/api',
   'apps/web/app',
+  'apps/web/gateway',
+  'apps/web/realtime',
+  'apps/web/vault',
   'apps/cli/runtime',
 ];
 

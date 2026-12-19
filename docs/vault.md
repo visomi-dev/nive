@@ -1,6 +1,6 @@
 # Web and Vault
 
-Sign up or sign in at `https://app.gonive.com`,
+Sign up or sign in at `https://auth.gonive.com`,
 then complete email verification when prompted. In the onboarding screen, choose
 **Set up on the web** to create the vault in this browser, or **Connect my agent**
 to start with the [local runtime](runtime.md#onboarding).
@@ -11,22 +11,22 @@ The gateway serves the Vault API at `/api/vault`. The standalone API serves it a
 
 ## Browser origins
 
-The public site is at `https://www.gonive.com`. Sign in at `https://app.gonive.com`.
-After sign-in, your session moves to `https://vault.gonive.com`, where you open
-your vault and use the finance, household and settings screens. Both hosts use
-their own host-only session cookie. A single-use code, valid for 60 seconds,
-moves the authenticated session. Its exchange requires a browser-held verifier
-and a CSRF token from the vault origin.
+The public site is at `https://www.gonive.com`. Sign in at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
+After sign-in, Nive takes you to your account or the vault page you requested.
+Each of the three hosts has its own host-only cookie for the same revocable
+server session. A one-use handoff code lasts 60 seconds and requires the
+browser’s verifier and a CSRF token from the receiving origin.
 
-Create new passkeys after the move to `gonive.com`. The previous passkeys were
-registered to `nive.visomi.dev`. Choose **Use an email code** to recover access
-to your account and register again. Once the vault opens, **Create a new passkey**
-opens passkey settings. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
+Sign-in passkeys use the `gonive.com` relying party. Vault passkeys use
+`vault.gonive.com` and protect the keys that open your vault. For a vault
+wrapped by an older passkey, open it with a PIN or a recovery key, then add a
+vault passkey. Passkeys registered for the older `nive.visomi.dev` sign-in can
+be replaced after signing in with an email code. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
 
-Angular, its API and realtime use the vault origin. The CSP limits connections
-to that origin and permits nonce-authorized scripts and styles and WebAssembly
-for Argon2id. Google’s script runs on the sign-in origin. The vault has no browser
-telemetry.
+The vault host serves the vault Angular app, vault API, and realtime. The CSP
+limits connections to the vault origin. It authorizes local scripts and styles
+with nonces, and allows WebAssembly for Argon2id. Google’s script runs on the
+auth host. Browser telemetry runs on the public site.
 
 ### Move an existing browser's custody
 
@@ -79,7 +79,7 @@ The list includes a Vault workspace once the server has committed the initial de
 
 Personal finances selects the oldest accessible owned vault workspace, using scope ID to break a tie. Within that workspace, object UUID `8d1d93a7-0c32-4cea-9e21-729ba9e87cc1` identifies the single `ledgerSchema` record in `private-resources`. The identity stays the same across devices, recovery and key rotation. The first ledger change creates revision 1. Additional vault workspaces remain available for management. A browser that has opened Personal finances remembers the workspace address for offline PIN unlock with a valid account session and verified local custody. Old browser-local `personal-ledger` bindings and units are ignored.
 
-1. From **Personal finances**, open **Set up or link your vault**. Select **Set up my vault**, use a registered passkey or choose a local PIN, then save and confirm the recovery file. Select **Open personal finances** to return with the vault unlocked.
+1. From **Personal finances**, open **Set up or link your vault**. Select **Set up my vault**, use a vault passkey or choose a local PIN, then save and confirm the recovery file. Select **Open personal finances** to return with the vault unlocked.
 2. Saving an account, reviewed movement, import or budget encrypts the next ledger revision and adds it to the existing IndexedDB outbox. A signed `/sync/push` checks the expected revision, checkpoint and current device membership. The replica clears the outbox only after it verifies the committed write. A conflicting online save reloads the synchronized ledger and reports a revision conflict. A conflict discovered when retrying a pending offline change requires the user to discard the pending copy before retrying the edit.
 3. On a new profile signed in to the same account, open the vault workspace and choose **Link a device**. On the unlocked device, open **Review request**, enter the new profile’s 8-digit code and approve. Finish linking on the new profile using its chosen unlock method.
 4. Select **Open vault**, then **Open personal finances**. The recipient verifies the encrypted history and renders the ledger. The recovery file restores the same ledger after enrollment. During rotation, the remaining members receive the keys needed to read the retained ledger history.
@@ -88,9 +88,21 @@ Vault uses an authenticated socket hint to refresh pending requests, pairing mes
 
 Review shows the request time and coarse device, browser and operating system families. These families come from the requesting device’s self-reported user agent, which the requester can change. The country is approximate and depends on `CF-IPCountry` from Cloudflare. A client that can reach the Railway origin directly, for example through its `*.up.railway.app` hostname, can forge that header. For the country to be meaningful, operators must restrict origin access to traffic through their Cloudflare zone or strip `CF-*` headers at the gateway unless it can verify that the request passed through their Cloudflare zone. Location is unavailable when the country header is absent. The request stores these fields only for review and removes them when consumed, cancelled or expired. [Cloudflare origin protection](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/).
 
-Initial Vault setup obtains the active WebAuthn credential IDs for the verified account from `GET /api/auth/passkeys/vault-credentials`. This endpoint returns only those IDs and is served with `Cache-Control: no-store`. The browser performs a user-verified WebAuthn assertion scoped to those IDs and the configured RP, and checks the returned ID against the account’s list before writing local wrappers. New account passkey registrations request PRF support without evaluating it. Passkey sign-in accepts credentials with or without PRF. A credential registered before this change can still be used when its assertion returns PRF. An assertion without PRF offers the explicit PIN option. If the account has no registered passkey, the setup action points to passkey management in Security. Canceling the picker leaves setup retryable.
+Initial setup offers to enroll a vault passkey or use a local PIN. Setup
+obtains the active vault credential IDs for the verified account from
+`GET /api/auth/passkeys/vault-credentials` with `Cache-Control: no-store`.
+The browser requests user verification for the vault RP ID, checks the
+credential against the account’s list, and verifies the assertion on the
+server before creating local wrappers when online.
 
-The browser asks for the resource and device PRF outputs in one assertion. If the authenticator returns only the first output, setup obtains the second in a separate assertion before saving either wrapper. Both outputs stay in the browser and are consumed only by their original wrappers. Previously configured vaults use their stored credential or PIN, including dedicated vault credentials created by older versions. A synced passkey alone cannot restore the encrypted device identity or data-key wrapper held in the original profile. A new profile needs an authorized delivery. Pairing prefers a registered account credential and remembers the scoped request across reloads. A separate action creates a new credential. A local PIN is available even when the browser advertises PRF. The vault locks after five minutes without interaction, on page exit, and when the account session ends. The account menu also offers immediate locking. [WebAuthn PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension).
+The browser asks for the resource and device PRF outputs in one assertion. If
+the authenticator returns one output, setup requests the second before saving
+either wrapper. PRF outputs stay in the browser. A previously enrolled device
+can unlock its copy while offline. A new browser profile needs an authorized
+delivery even when its passkey has synced. Pairing can reuse an active vault
+credential or create another one. A local PIN remains available. The vault
+locks after five minutes without interaction, on page exit, or when the session
+ends. To lock it immediately, use the account menu. [WebAuthn PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension).
 
 Object-backed requests check the current account and private scope. The existing signed `sync` action authorizes each pull against the current device roster and the verified session. The recipient still needs the approved device delivery to decrypt the ledger. The bucket stays private. The API reads the object server-side and checks its size, SHA-256 digest and envelope version before returning it. A prefix provides organization. Scope and device checks provide authorization. The browser or enrolled local runtime holds ledger plaintext and raw decryption keys. The web PIN and PRF output stay in the browser. The server uses the MIT-licensed S3 Lite Client’s public signing API and sends the short-lived signed request through native fetch. Credentials and signed URLs stay on the server. Fetch rejects redirects and aborts on a four-second deadline that also covers streamed reads.
 
@@ -153,7 +165,7 @@ The gateway resolves the session before SSR. After hydration, a configured vault
 that needs unlocking opens the localized unlock page inside the authenticated
 shell. Cancel stays there, and unlock returns to the same workspace. An expired
 or absent session redirects to sign-in with the original safe return path.
-[Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/app/src/app/vault/vault-routes.ts).
+[Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/vault/src/app/vault/vault-routes.ts).
 
 ## Household
 

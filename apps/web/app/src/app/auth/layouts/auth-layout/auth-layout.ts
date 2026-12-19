@@ -1,13 +1,12 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, LOCALE_ID, afterNextRender, inject, signal } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-
-import { Journey } from '../../shared/journey';
-import { AuthNavigation } from '../../shared/navigation';
-import { Alert, Card, ThemeSwitcher } from '../../../ui';
-import { LanguageSwitcher } from '../../../i18n/language-switcher/language-switcher';
-import { PrivacyLink } from '../../../observability/privacy-link/privacy-link';
-import { webOrigin } from '../../../shared/web-surface';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
+import { Alert, Card, ThemeSwitcher } from '@nive/web-angular/ui';
+import { LanguageSwitcher } from '@nive/web-angular/i18n/language-switcher/language-switcher';
+import { PrivacyLink } from '@nive/web-angular/observability/privacy-link/privacy-link';
+import { webOrigin } from '@nive/web-angular/shared/web-surface';
 
 @Component({
   selector: 'app-auth-layout',

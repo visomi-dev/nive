@@ -1,0 +1,30 @@
+<section class="flex max-w-4xl min-w-0 flex-col gap-6">
+  <header class="space-y-2">
+    <a
+      appUI
+      class="inline-flex min-h-11 items-center"
+      [routerLink]="householdPairing() ? '/household' : '/vault'"
+      [queryParams]="pairingTargets()[0]"
+      i18n="@@vaultPairingBack"
+    >
+      Back to your vault
+    </a>
+
+    <h1 appUI appNavigationHeading i18n="@@vaultLinkDevice">Link a device</h1>
+  </header>
+
+  @if (pairingRelyingParty(); as rpId) {
+    @for (
+      target of pairingTargets();
+      track target.tenantId + target.scopeId + target.objectId + pairingBackedSample()
+    ) {
+      <app-example-vault-devices
+        [target]="target"
+        [household]="householdPairing()"
+        [rpId]="rpId"
+        [backed]="pairingBackedSample()"
+        [review]="pairingRequestId()"
+      />
+    }
+  }
+</section>

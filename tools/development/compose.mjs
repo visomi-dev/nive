@@ -23,7 +23,8 @@ try {
     MINIO_CONSOLE_PORT: process.env.MINIO_CONSOLE_PORT ?? String(ports.minioConsole),
   };
 
-  env.AUTH_ORIGIN ||= `http://app.nive.localhost:${env.APP_PORT}`;
+  env.APP_ORIGIN ||= `http://app.nive.localhost:${env.APP_PORT}`;
+  env.AUTH_ORIGIN ||= `http://auth.nive.localhost:${env.APP_PORT}`;
 
   env.SITE_ORIGIN ||= `http://www.nive.localhost:${env.APP_PORT}`;
   env.VAULT_ORIGIN ||= `http://vault.nive.localhost:${env.APP_PORT}`;

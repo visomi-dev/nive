@@ -1,0 +1,386 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  afterNextRender,
+  afterRenderEffect,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import type { ElementRef } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { FormField, form, maxLength, required, type SchemaFn } from '@angular/forms/signals';
+import {
+  distinctLedgerLabel,
+  formatMoney,
+  ledgerLabel,
+  movementInput,
+  parseMoney,
+  positiveMinor,
+  type FinanceOperation,
+  type Ledger,
+  type MovementInput,
+} from '@nive/finance';
+import { Button, Field, Heading, Input, Link, Select, Text } from '@nive/web-angular/ui';
+
+import { VaultWorkspace } from '../../../db/vault-workspace';
+import { LedgerChanges } from '../ledger-changes';
+import { LedgerStore } from '../ledger-store';
+import { localDate, movementName } from '../ledger-view';
+
+type Movement = Ledger['movements'][number];
+
+type MovementDraft = {
+  kind: MovementInput['kind'];
+  accountId: string;
+  destinationId: string;
+  goalId: string;
+  amount: string;
+  date: string;
+  category: string;
+  note: string;
+};
+
+const movementForm: SchemaFn<MovementDraft> = (path) => {
+  required(path.accountId);
+  required(path.amount);
+  required(path.date);
+  required(path.destinationId, { when: ({ valueOf }) => valueOf(path.kind) === 'transfer' });
+  maxLength(path.amount, 23);
+  maxLength(path.category, 80);
+  maxLength(path.note, 140);
+};
+
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block min-w-0' },
+  selector: 'app-movement-editor',
+  imports: [Button, Field, FormField, Heading, Input, Link, RouterLink, Select, Text],
+  templateUrl: './movement-editor.html',
+})
+export class MovementEditor {
+  private readonly store = inject(LedgerStore);
+  private readonly changes = inject(LedgerChanges);
+  private readonly workspace = inject(VaultWorkspace);
+
+  private readonly draft = linkedSignal(() => this.initialDraft());
+  private readonly focusNewEntry = signal(false);
+
+  protected readonly ledger = this.store.ledger;
+
+  readonly original = input<Movement | null>(null);
+
+  private readonly originalCurrency = computed(
+    () => this.ledger()?.accounts.find(({ id }) => id === this.original()?.movement.accountId)?.currency,
+  );
+  private readonly hasEntry = computed(() => {
+    const { amount, category, note, goalId } = this.draft();
+
+    return Boolean(amount || category || note || goalId);
+  });
+
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('editorHeading');
+  private readonly kindInput = viewChild<ElementRef<HTMLSelectElement>>('kindInput');
+
+  protected readonly amountError = signal('');
+  protected readonly sourceError = signal('');
+  protected readonly destinationError = signal('');
+  protected readonly goalError = signal('');
+  protected readonly categoryError = signal('');
+  protected readonly dateError = signal('');
+  protected readonly saving = signal(false);
+
+  protected readonly fields = form(this.draft, movementForm);
+
+  protected readonly editable = computed(() => this.workspace.canWriteObject() && !this.changes.busy());
+  protected readonly activeAccounts = computed(() => this.ledger()?.accounts.filter(({ archived }) => !archived) ?? []);
+  protected readonly latest = computed(() => {
+    const original = this.original();
+
+    return this.ledger()?.movements.find(({ id, revision }) => id === original?.id && revision !== original.revision);
+  });
+  protected readonly transfer = computed(() => this.draft().kind === 'transfer');
+  protected readonly canSubmit = computed(() => this.editable() && !this.latest()?.voided);
+  protected readonly prefix = computed(() => (this.original() ? 'personal-edit' : 'personal-add'));
+  protected readonly source = computed(() => this.ledger()?.accounts.find(({ id }) => id === this.draft().accountId));
+  protected readonly sources = computed(() => {
+    const original = this.original();
+    const code = this.originalCurrency();
+    const retained = this.hasEntry() ? this.draft().accountId : undefined;
+
+    return (
+      this.ledger()?.accounts.filter(
+        (account) =>
+          (!code || account.currency === code) &&
+          (!account.archived || account.id === original?.movement.accountId || account.id === retained),
+      ) ?? []
+    );
+  });
+  protected readonly destinations = computed(() => {
+    const original = this.original()?.movement;
+    const source = this.source();
+    const existing = original?.kind === 'transfer' ? original.destinationId : undefined;
+    const retained = this.hasEntry() ? this.draft().destinationId : undefined;
+
+    return (
+      this.ledger()?.accounts.filter(
+        (account) =>
+          account.id !== source?.id &&
+          (!source || account.currency === source.currency) &&
+          (!account.archived || account.id === existing || account.id === retained),
+      ) ?? []
+    );
+  });
+  protected readonly goals = computed(() => {
+    const { accountId, destinationId } = this.draft();
+    const source = this.source();
+
+    return (this.ledger()?.goals ?? []).filter(
+      (goal) =>
+        goal.currency === source?.currency && (goal.accountId === accountId || goal.accountId === destinationId),
+    );
+  });
+  protected readonly unavailableGoal = computed(() => {
+    const { goalId } = this.draft();
+
+    return Boolean(goalId && this.goals().every(({ id }) => id !== goalId));
+  });
+
+  protected readonly movementName = movementName;
+
+  readonly saved = output<string>();
+  readonly cancelled = output();
+  readonly reviewing = input(false);
+
+  readonly save = input.required<(operation: FinanceOperation) => Promise<boolean>>();
+
+  protected goalLabel(goal: NonNullable<Ledger['goals']>[number]): string {
+    return distinctLedgerLabel(this.ledger()?.goals ?? [], goal);
+  }
+
+  protected archivedDestination(id: string): boolean {
+    const original = this.original()?.movement;
+
+    return original?.kind !== 'transfer' || original.destinationId !== id;
+  }
+
+  protected async submit(event: Event): Promise<void> {
+    event.preventDefault();
+
+    if (!this.canSubmit() || this.saving()) {
+      return;
+    }
+
+    const draft = this.draft();
+    const movement = this.validate(draft);
+    const category = draft.category.trim();
+    const validCategory = !category || ledgerLabel.safeParse(category).success;
+    const validGoal = !this.transfer() || !this.unavailableGoal();
+
+    this.categoryError.set(
+      validCategory ? '' : $localize`:@@personalCategoryInvalid:Enter a category of up to 80 characters.`,
+    );
+
+    this.goalError.set(
+      validGoal
+        ? ''
+        : $localize`:@@personalGoalTransferInvalid:Choose a goal for one of the transfer accounts in the transfer currency.`,
+    );
+
+    if (!movement || !validCategory || !validGoal) {
+      return;
+    }
+
+    this.saving.set(true);
+
+    try {
+      const original = this.original();
+
+      if (original) {
+        const changes = this.changesToMovement(original, movement, category);
+
+        const saved = await this.applyEdit(original.id, changes);
+
+        if (saved) {
+          this.saved.emit(original.id);
+        }
+
+        return;
+      }
+
+      const movementId = crypto.randomUUID();
+
+      const saved = await this.save()({
+        kind: 'add_transaction',
+        movementId,
+        movement,
+        category: category || undefined,
+      });
+
+      if (!saved) {
+        return;
+      }
+
+      this.fields().reset(this.nextDraft(draft));
+      this.focusNewEntry.set(true);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  private nextDraft(draft: MovementDraft): MovementDraft {
+    const accounts = this.activeAccounts();
+    const transfer = draft.kind === 'transfer';
+    const previousSource = accounts.find(({ id }) => id === draft.accountId);
+    const transferSource =
+      transfer && !previousSource
+        ? accounts.find((account) =>
+            accounts.some(({ id, currency }) => id !== account.id && currency === account.currency),
+          )
+        : undefined;
+    const source = previousSource ?? transferSource ?? accounts[0];
+    const destinations = accounts.filter(({ id, currency }) => id !== source?.id && currency === source?.currency);
+    const destination = destinations.find(({ id }) => id === draft.destinationId) ?? destinations[0];
+
+    return {
+      ...draft,
+      accountId: source?.id ?? '',
+      destinationId: transfer ? (destination?.id ?? '') : '',
+      goalId: '',
+      amount: '',
+      category: '',
+      note: '',
+    };
+  }
+
+  private applyEdit(
+    id: string,
+    changes: Extract<FinanceOperation, { kind: 'edit_transaction' }>['changes'],
+  ): Promise<boolean> {
+    if (!Object.keys(changes).length) {
+      return Promise.resolve(true);
+    }
+
+    return this.save()({ kind: 'edit_transaction', movementId: id, changes });
+  }
+
+  private initialDraft(): MovementDraft {
+    const original = this.original();
+    const code = this.originalCurrency();
+
+    if (!original || !code) {
+      return {
+        kind: 'expense',
+        accountId: '',
+        destinationId: '',
+        goalId: '',
+        amount: '',
+        date: localDate(),
+        category: '',
+        note: '',
+      };
+    }
+
+    const { movement, category } = original;
+
+    return {
+      kind: movement.kind,
+      accountId: movement.accountId,
+      destinationId: movement.kind === 'transfer' ? movement.destinationId : '',
+      goalId: movement.kind === 'transfer' ? (movement.goalId ?? '') : '',
+      amount: formatMoney(movement.amountMinor, code),
+      date: movement.date,
+      category: category ?? '',
+      note: movement.note,
+    };
+  }
+
+  private validate(draft: MovementDraft): MovementInput | undefined {
+    const account = this.source();
+    const original = this.original()?.movement;
+    const validSource = account && (!account.archived || account.id === original?.accountId);
+    const validDestination = !this.transfer() || this.validDestination(draft.destinationId);
+
+    this.amountError.set('');
+    this.sourceError.set(validSource ? '' : $localize`:@@personalInvalidSource:Select an active source account.`);
+    this.destinationError.set(
+      validDestination
+        ? ''
+        : $localize`:@@personalInvalidDestination:Select a different active account in the same currency.`,
+    );
+
+    if (!validSource || !validDestination) {
+      return;
+    }
+
+    let amountMinor: string;
+
+    try {
+      amountMinor = positiveMinor.parse(parseMoney(draft.amount.trim(), account.currency));
+    } catch {
+      this.amountError.set($localize`:@@personalInvalidAmount:Enter a positive amount for this currency.`);
+
+      return;
+    }
+
+    const movement = movementInput.safeParse({
+      accountId: draft.accountId,
+      kind: draft.kind,
+      amountMinor,
+      date: draft.date,
+      note: draft.note,
+      ...(this.transfer() && { destinationId: draft.destinationId, ...(draft.goalId && { goalId: draft.goalId }) }),
+    });
+
+    this.dateError.set(movement.success ? '' : $localize`:@@personalInvalidDate:Enter a valid date.`);
+
+    return movement.data;
+  }
+
+  private validDestination(id: string): boolean {
+    const destination = this.destinations().find((candidate) => candidate.id === id);
+
+    return destination !== undefined && (!destination.archived || !this.archivedDestination(id));
+  }
+
+  private changesToMovement(original: Movement, next: MovementInput, category: string) {
+    const { movement } = original;
+
+    return {
+      ...(next.amountMinor !== movement.amountMinor && { amountMinor: next.amountMinor }),
+      ...(next.date !== movement.date && { date: next.date }),
+      ...(next.accountId !== movement.accountId && { accountId: next.accountId }),
+      ...(next.note !== movement.note && { note: next.note }),
+      ...(next.kind === 'transfer' &&
+        movement.kind === 'transfer' &&
+        next.destinationId !== movement.destinationId && { destinationId: next.destinationId }),
+      ...(next.kind === 'transfer' &&
+        movement.kind === 'transfer' &&
+        next.goalId !== movement.goalId && { goalId: next.goalId ?? null }),
+      ...(category !== (original.category ?? '') && { category: category || null }),
+    };
+  }
+
+  private readonly focusAfterAdd = afterRenderEffect({
+    write: () => {
+      if (!this.focusNewEntry()) {
+        return;
+      }
+
+      const control = this.kindInput() ?? this.heading();
+
+      control.nativeElement.focus();
+      this.focusNewEntry.set(false);
+    },
+  });
+
+  private readonly focusHeading = afterNextRender(() => {
+    if (this.original()) {
+      this.heading().nativeElement.focus();
+    }
+  });
+}

@@ -8,6 +8,7 @@ const vaultOrigin = new URL(process.argv[3]);
 const authOrigin = new URL(process.argv[4]);
 const legacyOrigin = process.argv[5] && new URL(process.argv[5]);
 const apexOrigin = process.argv[6] && new URL(process.argv[6]);
+const accountOrigin = process.argv[7] && new URL(process.argv[7]);
 const jsonContentType = /^application\/json(?:\s*;|$)/i;
 
 async function request(path, { method = 'GET', check = 'gateway route', target = origin } = {}) {
@@ -41,12 +42,21 @@ const redirect = await request('/');
 
 assert.equal(redirect.status, 302);
 assert.equal(new URL(redirect.headers.get('location'), origin).pathname, '/es/');
-const api = await request('/api/', { target: vaultOrigin });
+const foreignApi = await request('/api/auth/sessions', { target: vaultOrigin });
 
-assert.equal(api.status, 200);
-const greeting = await readJson(api, 'API greeting');
+assert.equal(foreignApi.status, 404);
 
-assert.deepEqual(greeting, { message: 'Hello API' });
+if (accountOrigin) {
+  const account = await request('/en/account', { target: accountOrigin });
+
+  assert.equal(account.status, 302);
+  assert.equal(new URL(account.headers.get('location'), accountOrigin).origin, authOrigin.origin);
+  assert.match(account.headers.get('content-security-policy'), /connect-src 'self'/);
+
+  const foreignVault = await request('/api/vault/policy', { target: accountOrigin });
+
+  assert.equal(foreignVault.status, 404);
+}
 
 for (const locale of ['en', 'es']) {
   const response = await request(`/${locale}/`);
@@ -87,12 +97,12 @@ for (const locale of ['en', 'es']) {
 
   for (const [path, target] of [
     [destination.pathname, authOrigin],
-    [`/${locale}/foundations`, vaultOrigin],
+    [`/${locale}/missing`, vaultOrigin],
   ]) {
     const response = await request(path, { target });
     const html = await response.text();
 
-    assert.equal(response.status, 200);
+    assert.equal(response.status, target === vaultOrigin ? 404 : 200);
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.ok(html.includes('<app-root'));
     assert.ok(!html.includes('__VISOMI_CSP_NONCE__'));

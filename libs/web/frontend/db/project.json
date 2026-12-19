@@ -3,7 +3,7 @@
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "libs/web/frontend/db/src",
   "projectType": "library",
-  "tags": ["scope:web-frontend", "type:util"],
+  "tags": ["scope:web-frontend", "scope:vault", "type:util"],
   "targets": {
     "vectors-check": {
       "executor": "nx:run-commands",

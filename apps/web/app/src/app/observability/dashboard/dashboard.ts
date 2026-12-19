@@ -3,10 +3,20 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { afterNextRender, Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
-
-import { isAdminSession, Session } from '../../auth/session/session';
-import { NavigationHeading } from '../../shared/navigation-heading';
-import { Skeleton, LoadingSkeleton, Alert, Button, Card, Code, Heading, Label, Select, Text } from '../../ui';
+import { isAdminSession, Session } from '@nive/web-angular/auth/session/session';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import {
+  Skeleton,
+  LoadingSkeleton,
+  Alert,
+  Button,
+  Card,
+  Code,
+  Heading,
+  Label,
+  Select,
+  Text,
+} from '@nive/web-angular/ui';
 
 import { ObservabilityDashboardApi } from './dashboard-api';
 import { ActivityTable } from './activity-table/activity-table';

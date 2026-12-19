@@ -12,15 +12,15 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { webSurface } from '@nive/web-angular/shared/web-surface';
+import { Button, Loader } from '@nive/web-angular/ui';
+import type { Pending, SessionView } from '@nive/web-angular/auth/session/models';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 
-import { webSurface } from '../../../shared/web-surface';
-import { Button, Loader } from '../../../ui';
-import type { Pending, SessionView } from '../../session/models';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { AuthHttp } from '../../shared/http';
-import { Google } from '../google';
 import { GoogleProgress } from '../google-progress/google-progress';
+import { Google } from '../google';
 
 import { skeleton } from '@visomi-stack/web-frontend-ui';
 

@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { Session } from '@nive/web-angular/auth/session/session';
 
-import { Action } from '../../shared/action';
-import { Session } from '../../session/session';
 import { Devices, type DeviceReview as Review } from '../devices';
 
 import { DeviceReview } from './review';

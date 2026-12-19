@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import type { RequestHandler, Router } from 'express';
 
-export type WebOrigins = { site: string; auth: string; vault: string; apex?: string; legacy?: string };
+export type WebOrigins = { site: string; auth: string; app: string; vault: string; apex?: string; legacy?: string };
 
 export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOrigins {
   const local = (subdomain: string) => `http://${subdomain}.nive.localhost:${port}`;
@@ -26,17 +26,29 @@ export function webOrigins(environment: NodeJS.ProcessEnv, port: number): WebOri
     return value ? checkedOrigin(value) : undefined;
   };
   const site = required('SITE_ORIGIN', 'www');
-  const auth = required('AUTH_ORIGIN', 'app');
+  const auth = required('AUTH_ORIGIN', 'auth');
+  const app = required('APP_ORIGIN', 'app');
   const vault = required('VAULT_ORIGIN', 'vault');
   const apex = optional('APEX_ORIGIN');
   const legacy = optional('LEGACY_ORIGIN');
-  const urls = [site, auth, vault, apex, legacy].filter((url) => url !== undefined);
+  const urls = [site, auth, app, vault, apex, legacy].filter((url) => url !== undefined);
 
-  if (new Set(urls.map((url) => url.hostname)).size !== urls.length || auth.protocol !== vault.protocol) {
+  if (
+    new Set(urls.map((url) => url.hostname)).size !== urls.length ||
+    auth.protocol !== vault.protocol ||
+    app.protocol !== auth.protocol
+  ) {
     throw new Error('gateway_configuration_invalid');
   }
 
-  return { site: site.origin, auth: auth.origin, vault: vault.origin, apex: apex?.origin, legacy: legacy?.origin };
+  return {
+    site: site.origin,
+    auth: auth.origin,
+    app: app.origin,
+    vault: vault.origin,
+    apex: apex?.origin,
+    legacy: legacy?.origin,
+  };
 }
 
 function checkedOrigin(value: string): URL {
@@ -59,15 +71,17 @@ export function hasHost(request: IncomingMessage, origin?: string): boolean {
 }
 
 export function publicAuthDocument(path: string): boolean {
-  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/verify)?|device-approval)\/?$/.test(
+  return /^\/(?:en|es)\/auth\/(?:sign-in(?:\/(?:password|verify))?|sign-up(?:\/password)?|verify-email|forgot-password|reset-password|google\/verify-email|recovery(?:\/(?:verify|enroll))?|reauthenticate|passkeys\/enroll|google\/link|device-approval)\/?$/.test(
     path,
   );
 }
 
-const publicReads = new Set(['/auth/session', '/auth/providers']);
+const publicReads = new Set(['/auth/session', '/auth/providers', '/auth/methods']);
 const publicWrites = new Set([
   '/auth/logout',
   '/auth/handoff/issue',
+  '/auth/reauth/password/start',
+  '/auth/reauth/password/complete',
   '/auth/passkeys/registration/options',
   '/auth/passkeys/registration/verify',
   '/auth/passkeys/authentication/options',
@@ -85,6 +99,8 @@ const publicWrites = new Set([
   '/auth/google/email/verify',
   '/auth/recovery/request',
   '/auth/recovery/verify',
+  '/auth/recovery/password',
+  '/auth/recovery/password/complete',
   '/auth/device-approval/request',
   '/auth/device-approval/status',
   '/auth/device-approval/cancel',
@@ -165,22 +181,109 @@ export function legacyRoutes(router: Router, origins: WebOrigins, directory?: st
     const auth = publicAuthDocument(path) || /^\/auth(?:\/|$)/i.test(path);
     const api = /^\/(?:api|socket\.io)(?:\/|$)/i.test(path);
 
+    const account = accountDocument(path);
+
+    if (account && path.endsWith('/security') && request.query['sample'] === 'vault-backup') {
+      response.redirect(301, origins.vault + path.replace(/security$/, 'vault/pairing') + suffix);
+
+      return;
+    }
+
+    if (account) {
+      response.redirect(301, origins.app + path + suffix);
+
+      return;
+    }
+
     const destination = app || api ? origins.vault : origins.site;
 
     response.redirect(301, `${auth ? origins.auth : destination}${path}${suffix}`);
   });
 }
 
-export function handoffRoutes(router: Router, peer: string, side: 'auth' | 'vault', directory?: string) {
-  router.get(side === 'auth' ? '/handoff/send' : ['/handoff/start', '/handoff/return'], (request, response) =>
-    document(response, peer, '/handoff/entry.js', request.query['lang']),
+export function accountDocument(path: string): boolean {
+  return /^\/(?:en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/.test(
+    path,
   );
+}
+
+export function vaultDocument(path: string): boolean {
+  return /^\/(?:en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys))?|db-example(?:\/vault)?)\/?$/.test(
+    path,
+  );
+}
+
+export function handoffRoutes(
+  router: Router,
+  origins: WebOrigins,
+  surface: 'auth' | 'app' | 'vault',
+  directory?: string,
+) {
+  if (surface === 'auth') {
+    router.get('/handoff/send', (request, response) => {
+      const language = request.query['lang'] === 'es' ? 'es' : 'en';
+      const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+      const to = request.query['to'];
+      const path = target.split(/[?#]/, 1)[0];
+      const fallback = to === 'vault' && !accountDocument(path);
+      const destination = vaultDocument(path) || fallback ? 'vault' : 'app';
+
+      if (to !== 'app' && to !== 'vault') {
+        return redirectHandoff(response, origins[destination], '/handoff/start', { lang: language, returnTo: target });
+      }
+
+      const metadata = `<meta name="handoff-target" content="${destination}">`;
+
+      return document(response, origins[destination], '/handoff/entry.js', language, metadata);
+    });
+
+    router.get('/handoff/return', (request, response) => {
+      const language = request.query['lang'] === 'es' ? 'es' : 'en';
+      const destination = request.query['to'] === 'vault' ? 'vault' : 'app';
+
+      return redirectHandoff(response, origins[destination], '/handoff/return', { lang: language });
+    });
+  } else {
+    router.get('/handoff/send', (request, response) => {
+      const language = request.query['lang'] === 'es' ? 'es' : 'en';
+      const target = typeof request.query['returnTo'] === 'string' ? request.query['returnTo'] : '';
+
+      return redirectHandoff(response, origins.auth, '/handoff/send', {
+        lang: language,
+        to: surface,
+        returnTo: target,
+      });
+    });
+
+    router.get(['/handoff/start', '/handoff/return'], (request, response) =>
+      document(
+        response,
+        origins.auth,
+        '/handoff/entry.js',
+        request.query['lang'],
+        `<meta name="handoff-target" content="${surface}">`,
+      ),
+    );
+  }
 
   if (directory) {
     router.get('/handoff/entry.js', (_request, response) =>
       response.set('cache-control', 'no-store').sendFile(join(directory, 'entry.js')),
     );
   }
+}
+
+function redirectHandoff(
+  response: Parameters<RequestHandler>[1],
+  origin: string,
+  path: string,
+  query: Record<string, string>,
+): void {
+  // The browser carries the fragment to the new origin without sending it to the redirect endpoint.
+  const target = new URL(path, origin);
+
+  target.search = new URLSearchParams(query).toString();
+  response.set('cache-control', 'no-store').redirect(303, target.href);
 }
 
 function document(

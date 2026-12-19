@@ -11,31 +11,18 @@ import { defineConfig, devices } from '@playwright/test';
 import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
 
 const { ports } = resolvePorts();
-const appOrigin = `http://127.0.0.1:${ports.e2eApp}`;
 const gatewayOrigin = `http://vault.nive.localhost:${ports.e2eAppGateway}`;
-const gatewayAuthOrigin = `http://app.nive.localhost:${ports.e2eAppGateway}`;
+const gatewayAuthOrigin = `http://auth.nive.localhost:${ports.e2eAppGateway}`;
 const authSuiteVaultOrigin = `http://vault.nive.localhost:${ports.e2eAuth}`;
 
-const foundations = defineConfig({
+const publicPages = defineConfig({
   ...nxE2EPreset(import.meta.dirname, { testDir: './src' }),
-  use: { baseURL: appOrigin, trace: 'off', serviceWorkers: 'allow' },
+  use: { baseURL: gatewayAuthOrigin, trace: 'off', serviceWorkers: 'allow' },
   webServer: [
-    playwrightPortCheck('e2eApp', 'e2eAppGateway'),
-    {
-      command: 'node dist/apps/web/app/server/standalone.mjs',
-      url: `${appOrigin}/en/`,
-      cwd: workspaceRoot,
-      env: {
-        HOST: '127.0.0.1',
-        PORT: String(ports.e2eApp),
-        NODE_ENV: 'test',
-        AUTH_TRUST_PROXY: '127.0.0.1',
-      },
-      reuseExistingServer: false,
-    },
+    playwrightPortCheck('e2eAppGateway'),
     {
       command: 'node dist/apps/web/gateway/main.js',
-      url: `${gatewayOrigin}/api/`,
+      url: `${gatewayOrigin}/healthz`,
       cwd: workspaceRoot,
       env: {
         HOST: '127.0.0.1',
@@ -54,14 +41,15 @@ const foundations = defineConfig({
   ],
   projects: [
     {
-      name: 'angular-chromium',
-      metadata: { application: 'angular', authOrigin: appOrigin },
-      use: { ...devices['Desktop Chrome'] },
-    },
-    {
       name: 'gateway-angular-chromium',
-      metadata: { application: 'angular', authOrigin: gatewayAuthOrigin },
-      use: { ...devices['Desktop Chrome'], baseURL: gatewayOrigin },
+      metadata: {
+        application: 'angular',
+        authOrigin: gatewayAuthOrigin,
+        appOrigin: `http://app.nive.localhost:${ports.e2eAppGateway}`,
+        vaultOrigin: gatewayOrigin,
+        siteOrigin: `http://www.nive.localhost:${ports.e2eAppGateway}`,
+      },
+      use: { ...devices['Desktop Chrome'] },
     },
   ],
 });
@@ -129,5 +117,5 @@ export default defineConfig(
           },
         ],
       }
-    : foundations,
+    : publicPages,
 );

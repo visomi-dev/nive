@@ -57,6 +57,7 @@ describe('authentication schema contract', () => {
 
   it('declares owner and expiration indexes alongside database-enforced security constraints', () => {
     expect(getTableConfig(credentials).checks.map((constraint) => constraint.name)).toEqual([
+      'auth_credentials_purpose_check',
       'auth_credentials_counter_check',
       'auth_credentials_backup_check',
       'auth_credentials_id_check',

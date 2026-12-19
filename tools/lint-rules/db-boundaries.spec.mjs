@@ -26,36 +26,55 @@ async function messages(directory, path, source, ruleId) {
   ]);
 }
 
-for (const mode of ['root', 'project']) {
-  test(`${mode}: backend database imports keep the same order in hooks and project lint`, () => {
+const angularBootstrapImports =
+  "import { bootstrapApplication } from '@angular/platform-browser';\nimport { App } from '@nive/web-angular/app';\n\nimport { config } from './app/app.config.browser';\n";
+const importOrderCases = [
+  {
+    directory: 'libs/backend/db',
+    file: 'src/lib/tokens.ts',
+    source:
+      "import type { Pool } from 'pg';\nimport { InjectionToken } from '@visomi-stack/backend-shared';\n\nimport type { Database } from './database';\n\nexport const DATABASE = new InjectionToken<Database>('database');\nexport const DATABASE_POOL = new InjectionToken<Pool>('database pool');\n",
+  },
+  { directory: 'apps/web/app', file: 'src/bootstrap.ts', source: angularBootstrapImports },
+  { directory: 'apps/web/vault', file: 'src/bootstrap.ts', source: angularBootstrapImports },
+  {
+    directory: 'libs/web/frontend/angular',
+    file: 'src/server/angular.ts',
+    source:
+      "import { AngularNodeAppEngine } from '@angular/ssr/node';\nimport { App } from '@nive/web-angular/app';\n\nimport { createSsrRequest } from './ssr-request';\n",
+  },
+];
+
+for (const { directory, file, source } of importOrderCases) {
+  test(`${directory}: imports keep the same order in hooks and project lint`, () => {
     // Resolver caches and process cwd must match separate hook/Nx invocations.
-    const result = execFileSync(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `
+    for (const cwd of [root, resolve(root, directory)]) {
+      const result = execFileSync(
+        process.execPath,
+        [
+          '--input-type=module',
+          '-e',
+          `
       import { readFileSync } from 'node:fs';
       import { ESLint } from 'eslint';
       const { source, filePath } = JSON.parse(readFileSync(0, 'utf8'));
       const [result] = await new ESLint().lintText(source, { filePath });
       process.stdout.write(JSON.stringify(result.messages.filter(({ fatal, ruleId }) => fatal || ruleId === 'import-x/order')));
     `,
-      ],
-      {
-        cwd: resolve(root, mode === 'root' ? '.' : 'libs/backend/db'),
-        encoding: 'utf8',
-        input: JSON.stringify({
-          source:
-            "import type { Pool } from 'pg';\nimport { InjectionToken } from '@visomi-stack/backend-shared';\n\nimport type { Database } from './database';\n\nexport const DATABASE = new InjectionToken<Database>('database');\nexport const DATABASE_POOL = new InjectionToken<Pool>('database pool');\n",
-          filePath: resolve(root, 'libs/backend/db/src/lib/tokens.ts'),
-        }),
-      },
-    );
+        ],
+        {
+          cwd,
+          encoding: 'utf8',
+          input: JSON.stringify({ source, filePath: resolve(root, directory, file) }),
+        },
+      );
 
-    assert.deepEqual(JSON.parse(result), []);
+      assert.deepEqual(JSON.parse(result), [], `Unexpected import ordering from ${cwd}`);
+    }
   });
+}
 
+for (const mode of ['root', 'project']) {
   test(`${mode}: shared contracts reject runtime adapters and browser adapters reject server imports`, async () => {
     for (const [project, file, imports] of [
       ['libs/shared/db', 'src/lib/policy.ts', ['dexie', 'node:crypto', '@angular/core', 'express', 'drizzle-orm']],

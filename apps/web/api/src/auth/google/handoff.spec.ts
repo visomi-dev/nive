@@ -15,6 +15,7 @@ import { Google } from './service';
 
 const origin = 'https://vault.nive.example.test';
 const mainOrigin = 'https://nive.example.test';
+const appOrigin = 'https://app.nive.example.test';
 const user = {
   id: 'synthetic-principal',
   method: 'password',
@@ -30,6 +31,7 @@ function fixture(split: boolean) {
     origin,
     rpId: 'nive.example.test',
     authOrigin: split ? mainOrigin : undefined,
+    appOrigin: split ? appOrigin : undefined,
     secret: 'synthetic-session-secret-with-32-bytes',
   });
   const query = vi.fn();
@@ -61,9 +63,10 @@ function exchange(from: string) {
     get: (header: string) => ({ origin: from, 'x-auth-locale': 'en' })[header as 'origin'],
   } as Request;
   const json = vi.fn();
-  const response = { json, status: vi.fn().mockReturnValue({ json }) } as unknown as Response;
+  const cookie = vi.fn();
+  const response = { json, cookie, status: vi.fn().mockReturnValue({ json }) } as unknown as Response;
 
-  return { request, response, json };
+  return { request, response, json, cookie };
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -71,7 +74,7 @@ afterEach(() => vi.restoreAllMocks());
 it('stores only the digest and consumes against the source session and target-origin verifier', async () => {
   const { handoff, query } = fixture(true);
   const read = vi.spyOn(identity, 'readPrincipal').mockResolvedValueOnce(user).mockResolvedValueOnce(false);
-  const code = await handoff.issue('synthetic-source-session', user, challenge);
+  const code = await handoff.issue('synthetic-source-session', challenge);
   const key = query.mock.calls[0][1][0];
 
   expect(key).not.toContain(code);
@@ -137,11 +140,12 @@ it('accepts Google only on public auth when the hosts are split', async () => {
   expect(standalone.send).toHaveBeenCalledWith(vault.request, vault.response, user);
 });
 
-it('issues from public auth and accepts exchange only on the vault', async () => {
+it('issues from public auth and exchanges on the vault or account host with distinct cookie signatures', async () => {
   const split = fixture(true);
   const standalone = fixture(false);
   const main = exchange(mainOrigin);
   const vault = exchange(origin);
+  const app = exchange(appOrigin);
   const body = { code: 'b'.repeat(43), verifier };
 
   main.request.user = user;
@@ -153,6 +157,7 @@ it('issues from public auth and accepts exchange only on the vault', async () =>
 
   main.request.body = body;
   vault.request.body = body;
+  app.request.body = body;
   vault.request.isAuthenticated = (() => true) as Request['isAuthenticated'];
   vault.request.session = { csrf: 'synthetic-token' } as Request['session'];
   vi.spyOn(identity, 'readPrincipal').mockResolvedValue(user);
@@ -166,7 +171,20 @@ it('issues from public auth and accepts exchange only on the vault', async () =>
 
   await split.handoff.exchangeRequest(vault.request, vault.response);
 
-  expect(split.establish).toHaveBeenCalledWith(vault.request, user, 'synthetic-source-session');
+  await split.handoff.exchangeRequest(app.request, app.response);
+
+  expect(vault.cookie).toHaveBeenCalledWith(
+    '__Host-visomi.sid',
+    expect.stringMatching(/^s:synthetic-source-session\.[^=]+$/),
+    { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: expect.any(Number) },
+  );
+  expect(app.cookie).toHaveBeenCalledWith(
+    '__Host-visomi.app',
+    expect.stringMatching(/^s:synthetic-source-session\.[^=]+$/),
+    { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: expect.any(Number) },
+  );
+  expect(app.cookie.mock.calls[0][1]).not.toBe(vault.cookie.mock.calls[0][1]);
+  expect(split.establish).not.toHaveBeenCalled();
 });
 
 it('rejects handoff requests with an invalid origin, identity, or proof', async () => {
@@ -183,6 +201,12 @@ it('rejects handoff requests with an invalid origin, identity, or proof', async 
   await expect(split.handoff.issueRequest(vault.request, vault.response)).rejects.toMatchObject({ status: 403 });
 
   await expect(split.handoff.issueRequest(main.request, main.response)).rejects.toMatchObject({ status: 400 });
+
+  main.request.body = { challenge, target: 'https://foreign.example.test' };
+
+  await expect(split.handoff.issueRequest(main.request, main.response)).rejects.toMatchObject({ status: 403 });
+
+  expect(split.query).not.toHaveBeenCalled();
 
   main.request.user = { ...user, level: 'unverified' };
   main.request.body = { challenge };

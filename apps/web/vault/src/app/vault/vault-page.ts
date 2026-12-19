@@ -1,0 +1,223 @@
+import type { ElementRef } from '@angular/core';
+import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
+import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import {
+  LoadingSkeleton,
+  Alert,
+  Button,
+  Card,
+  Dialog,
+  Disclosure,
+  Field,
+  Heading,
+  LinkButton,
+  PinInput,
+  Text,
+} from '@nive/web-angular/ui';
+
+import { VaultWorkspace } from '../db/vault-workspace';
+
+import { VaultCeremony } from './ceremony/vault-ceremony';
+
+@Component({
+  selector: 'app-vault-page',
+  host: { '(keydown.escape)': 'cancelAccess($event)' },
+  imports: [
+    LoadingSkeleton,
+    Alert,
+    Card,
+    Dialog,
+    Disclosure,
+    PinInput,
+    Button,
+    Field,
+    LinkButton,
+    Heading,
+    Text,
+    NavigationHeading,
+    RouterLink,
+    DatePipe,
+    NgTemplateOutlet,
+    VaultCeremony,
+  ],
+  templateUrl: './vault-page.html',
+})
+export class VaultPage {
+  private readonly document = inject(DOCUMENT);
+
+  private readonly accessDialog = viewChild<Dialog>('accessDialog');
+
+  private readonly accessFocus = signal<string | null>(null);
+  private readonly params = toSignal(inject(ActivatedRoute).queryParamMap);
+
+  private readonly accessTriggers = viewChildren<ElementRef<HTMLButtonElement>>('accessTrigger');
+  private readonly accessHeading = viewChild<ElementRef<HTMLHeadingElement>>('accessHeading');
+
+  private accessInvoker = '';
+
+  protected readonly decision = signal<{ ids: string[]; affected: string[]; checkpoint: string } | null>(null);
+  protected readonly accessError = signal(false);
+  protected readonly accessSubmitting = signal(false);
+  protected readonly focusRecoveryResult = signal(false);
+
+  protected readonly personalSetup = computed(() => {
+    const step = this.params()?.get('personalSetup');
+
+    return step === 'choose' || step === 'local' || step === 'agent' || step === 'web' ? step : null;
+  });
+  protected readonly returnToAgent = computed(() => this.params()?.get('personalSetup') === 'connect-agent');
+
+  readonly workspace = inject(VaultWorkspace);
+
+  protected readonly recoveryDownload = computed(() => this.workspace.privateResource.recovery?.recoveryDownload());
+  protected readonly hasPersonalWorkspaces = computed(
+    () => this.workspace.workspaces()?.items.some(({ kind }) => kind !== 'family') === true,
+  );
+  protected readonly canEnrollRecovery = computed(
+    () => this.workspace.privateResource.membership()?.registry.phase === 'ready',
+  );
+  protected readonly accessMembers = computed(() => {
+    const access = this.workspace.privateResource.membership();
+
+    return (
+      access?.registry.devices
+        .filter(({ revokedAt }) => !revokedAt)
+        .map((row) => ({
+          ...row,
+          current: row.id === access.deviceId,
+          kind: access.verified.head.members.get(row.id)?.memberKind,
+        }))
+        .sort(
+          (left, right) =>
+            Number(right.current) - Number(left.current) ||
+            Number(left.kind === 'recovery') - Number(right.kind === 'recovery'),
+        ) ?? []
+    );
+  });
+  protected readonly recoveryMember = computed(() => this.accessMembers().find(({ kind }) => kind === 'recovery'));
+  protected readonly needsRecoveryFile = computed(() => {
+    const head = this.workspace.privateResource.membership()?.verified.head;
+
+    return Boolean(
+      head &&
+      head.key.generation > 1 &&
+      !head.rotating &&
+      [...head.members.values()].every(({ memberKind }) => !(memberKind === 'recovery')),
+    );
+  });
+
+  protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
+    const access = this.workspace.privateResource.membership();
+
+    if (!access) {
+      return;
+    }
+
+    this.accessInvoker = invoker.id;
+    this.accessFocus.set(null);
+    this.accessError.set(false);
+
+    const ids = deviceId
+      ? [deviceId]
+      : this.accessMembers()
+          .filter((row) => !row.current && (row.removalRequested === true || row.kind === 'recovery'))
+          .map(({ id }) => id);
+    const affected = ids.length
+      ? [
+          ...new Set([
+            ...ids,
+            ...this.accessMembers()
+              .filter((row) => row.kind === 'recovery')
+              .map(({ id }) => id),
+          ]),
+        ]
+      : [];
+
+    this.decision.set({ ids, affected, checkpoint: access.verified.head.pin.checkpoint });
+  }
+
+  protected cancelAccess(event: Event): void {
+    const dialog = this.accessDialog();
+
+    if (!(dialog && this.decision())) {
+      return;
+    }
+
+    event.preventDefault();
+    this.closeAccess(dialog);
+  }
+
+  protected closeAccess(dialog: Dialog, confirmed = false): void {
+    if (this.accessSubmitting() || !this.decision()) {
+      return;
+    }
+
+    dialog.close();
+    this.decision.set(null);
+    this.accessFocus.set(confirmed ? '' : this.accessInvoker);
+  }
+
+  protected async confirmAccess(dialog: Dialog): Promise<void> {
+    const decision = this.decision();
+
+    if (!decision || this.workspace.busy()) {
+      return;
+    }
+
+    this.accessError.set(false);
+
+    this.accessSubmitting.set(true);
+
+    const done = await this.workspace
+      .changeMembership(
+        decision,
+        $localize`:@@vaultRotationComplete:You’ve secured your vault. Save a new recovery key because older ones no longer work.`,
+      )
+      .finally(() => this.accessSubmitting.set(false));
+
+    if (done) {
+      this.closeAccess(dialog, true);
+    } else {
+      this.accessError.set(true);
+    }
+  }
+
+  private readonly focusVaultStep = afterRenderEffect({
+    write: () => {
+      if (!this.focusRecoveryResult() || this.workspace.busy() || this.recoveryDownload()) {
+        return;
+      }
+
+      this.focusRecoveryResult.set(false);
+
+      if (this.workspace.vaultReady() && this.document.activeElement === this.document.body) {
+        this.accessHeading()?.nativeElement.focus();
+      }
+    },
+  });
+
+  private readonly renderAccessDialog = afterRenderEffect({
+    write: () => {
+      if (this.decision()) {
+        this.accessDialog()?.showModal();
+
+        return;
+      }
+
+      const id = this.accessFocus();
+
+      if (id === null) {
+        return;
+      }
+
+      const trigger = this.accessTriggers().find(({ nativeElement }) => nativeElement.id === id);
+      const target = trigger?.nativeElement ?? this.accessHeading()?.nativeElement;
+
+      target?.focus();
+      this.accessFocus.set(null);
+    },
+  });
+}

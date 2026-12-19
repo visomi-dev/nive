@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { IncomingMessage, ServerResponse, request as httpRequest } from 'node:http';
+import { IncomingMessage, ServerResponse, request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { Socket, type AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
@@ -7,15 +7,22 @@ import { Router, type Request, type RequestHandler, type Response } from 'expres
 import { expect, it, vi } from 'vitest';
 
 import { createGatewayApp } from './app';
+import type { ApplicationModule, AuthSnapshot } from './application-module';
 import { webOrigins } from './web-origins';
 
 const apiResponse: RequestHandler = (_request, response) => {
   response.json({});
 };
 
+const initializeDocument: RequestHandler = (_request, response, next) => {
+  response.set('x-fixture-initialized', 'yes');
+  next();
+};
+
 const origins = {
   site: 'https://www.nive.example.test',
-  auth: 'https://app.nive.example.test',
+  auth: 'https://auth.nive.example.test',
+  app: 'https://app.nive.example.test',
   vault: 'https://vault.nive.example.test',
   legacy: 'https://legacy.example.test',
   apex: 'https://nive.example.test',
@@ -72,7 +79,8 @@ it('keeps the vault CSP limited to local sources and disables framing', async ()
 it('validates origins before startup', () => {
   expect(webOrigins({}, 3000)).toEqual({
     site: 'http://www.nive.localhost:3000',
-    auth: 'http://app.nive.localhost:3000',
+    auth: 'http://auth.nive.localhost:3000',
+    app: 'http://app.nive.localhost:3000',
     vault: 'http://vault.nive.localhost:3000',
     apex: undefined,
     legacy: undefined,
@@ -82,6 +90,7 @@ it('validates origins before startup', () => {
       {
         SITE_ORIGIN: origins.site,
         AUTH_ORIGIN: origins.auth,
+        APP_ORIGIN: origins.app,
         VAULT_ORIGIN: origins.vault,
         LEGACY_ORIGIN: origins.legacy,
         APEX_ORIGIN: origins.apex,
@@ -94,11 +103,27 @@ it('validates origins before startup', () => {
   expect(() => webOrigins({ LEGACY_ORIGIN: `${origins.legacy}/migrate` }, 3000)).toThrow();
 });
 
-const authHost = 'app.nive.example.test';
+const authHost = 'auth.nive.example.test';
+const appHost = 'app.nive.example.test';
 const siteHost = 'www.nive.example.test';
 const legacyHost = 'legacy.example.test';
 const vaultHost = 'vault.nive.example.test';
 const entryDirectory = fileURLToPath(new URL('../../../../dist/apps/web/gateway/entries/', import.meta.url));
+
+function hostRequest(port: number, host: string, path: string) {
+  return new Promise<{ status?: number; headers: IncomingHttpHeaders; body: string }>((resolve, reject) => {
+    httpRequest({ hostname: '127.0.0.1', port, path, headers: { host } }, (response) => {
+      let body = '';
+
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => (body += chunk));
+      response.on('error', reject);
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body }));
+    })
+      .on('error', reject)
+      .end();
+  });
+}
 
 it.each([true, false])('routes hosted paths with Google enabled %s', async (googleEnabled) => {
   const server = createGatewayApp({
@@ -111,6 +136,10 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
     application: {
       createApp: () => apiResponse,
       clientDirectory: fileURLToPath(new URL('../../../../dist/apps/web/app/browser/', import.meta.url)),
+    },
+    vaultApplication: {
+      createApp: () => apiResponse,
+      clientDirectory: fileURLToPath(new URL('../../../../dist/apps/web/vault/browser/', import.meta.url)),
     },
   }).listen(0, '127.0.0.1');
 
@@ -134,6 +163,7 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [200, 'healthcheck.railway.app', '/healthz'],
       [200, siteHost, '/healthz'],
       [200, authHost, '/healthz'],
+      [200, appHost, '/healthz'],
       [200, vaultHost, '/healthz'],
       [421, 'unknown.example.test', '/healthz'],
       [421, siteHost, '/', 'GET', vaultHost],
@@ -146,6 +176,8 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [301, legacyHost, '/api/vault'],
       [301, legacyHost, '/auth/google?lang=es'],
       [301, legacyHost, '/auth/google/start'],
+      [301, legacyHost, '/app/en/security?sample=vault-backup'],
+      [301, legacyHost, '/app/es/account'],
       [200, legacyHost, '/vault-migration?lang=es'],
       [200, legacyHost, '/vault-migration'],
       [200, legacyHost, '/vault-migration/migration.js'],
@@ -153,23 +185,47 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [404, vaultHost, '/socket.io/'],
       [200, vaultHost, '/en/'],
       [302, vaultHost, '/en/auth/sign-in'],
+      [200, vaultHost, '/en/auth/unknown'],
+      [302, vaultHost, '/en/security/devices/review'],
+      [404, vaultHost, '/en/account'],
       [404, vaultHost, '/telemetry/errors', 'POST'],
       [302, authHost, '/'],
       [302, authHost, '/es/'],
-      [200, vaultHost, '/en/auth/reauthenticate'],
-      [200, authHost, '/handoff/send?lang=es'],
+      [302, vaultHost, '/en/auth/reauthenticate'],
+      [303, authHost, '/handoff/send?lang=es'],
       [200, authHost, '/handoff/entry.js'],
       [403, authHost, '/auth/password/sign-in', 'POST', undefined, origins.vault],
       [200, authHost, '/auth/password/sign-in', 'POST', undefined, origins.auth],
+      [200, authHost, '/auth/recovery/password', 'POST', undefined, origins.auth],
+      [200, authHost, '/auth/recovery/password/complete', 'POST', undefined, origins.auth],
       [404, authHost, '/auth/unknown', 'POST'],
       [200, authHost, '/en/auth/sign-in'],
       [404, authHost, '/en/personal'],
       [404, authHost, '/en/ngsw-worker.js'],
-      [200, authHost, '/handoff/send'],
+      [303, authHost, '/handoff/send'],
       [200, vaultHost, '/handoff/return'],
       [200, authHost, '/auth/session'],
       [404, authHost, '/api/auth/session'],
       [404, authHost, '/auth/passkeys'],
+      [200, appHost, '/en/account'],
+      [200, appHost, '/en/admin/observability'],
+      [404, appHost, '/en/home'],
+      [404, appHost, '/en/auth/sign-in'],
+      [404, appHost, '/en/ngsw-worker.js'],
+      [404, appHost, '/api/auth/recovery/password', 'POST'],
+      [200, appHost, '/handoff/start?lang=es&returnTo=/es/account'],
+      [200, appHost, '/handoff/return'],
+      [200, appHost, '/api/auth/sessions'],
+      [200, appHost, '/api/auth/handoff/exchange', 'POST', undefined, origins.app],
+      [403, appHost, '/api/auth/handoff/exchange', 'POST', undefined, origins.vault],
+      [200, appHost, '/api/auth/passkeys/11111111-1111-4111-8111-111111111111', 'PATCH'],
+      [404, appHost, '/api/auth/passkeys/invalid', 'PATCH'],
+      [200, appHost, '/api/auth/google/11111111-1111-4111-8111-111111111111', 'DELETE'],
+      [200, appHost, '/api/auth/totp', 'DELETE'],
+      [200, appHost, '/api/auth/sessions/synthetic-session', 'DELETE'],
+      [404, appHost, '/api/auth/sessions/synthetic-session', 'PUT'],
+      [404, vaultHost, '/api/auth/device-approval/approve', 'POST'],
+      [404, vaultHost, '/api/auth/recovery/password/complete', 'POST'],
       [404, siteHost, '/api/vault'],
     ];
     const actual = await Promise.all(
@@ -177,6 +233,212 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
     );
 
     expect(actual).toEqual(calls.map(([code]) => code));
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('allows each API only on its configured host and keeps Google on auth', async () => {
+  const gateway = createGatewayApp({ api, origins, auth: { middleware: [], googleEnabled: true } });
+  const server = gateway.listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  try {
+    const port = (server.address() as AddressInfo).port;
+
+    for (const [path, allowed] of [
+      ['/auth/providers', 'auth'],
+      ['/api/auth/passkeys', 'app'],
+      ['/api/vault/policy', 'vault'],
+      ['/api/admin/observability', 'app'],
+    ] as const) {
+      for (const surface of ['site', 'auth', 'app', 'vault'] as const) {
+        const response = await new Promise<{ status?: number; policy?: string }>((resolve, reject) => {
+          const request = httpRequest(
+            { host: '127.0.0.1', port, path, headers: { host: new URL(origins[surface]).host } },
+            (incoming) => {
+              incoming.resume();
+              incoming.once('end', () =>
+                resolve({
+                  status: incoming.statusCode,
+                  policy: incoming.headersDistinct['content-security-policy']?.[0],
+                }),
+              );
+            },
+          );
+
+          request.on('error', reject);
+          request.end();
+        });
+
+        expect(response.status).toBe(surface === allowed ? 200 : 404);
+        expect(response.policy?.includes('accounts.google.com')).toBe(surface === 'auth');
+        expect(response.policy?.includes('wasm-unsafe-eval')).toBe(surface === 'vault');
+      }
+    }
+  } finally {
+    server.close();
+  }
+});
+
+it('applies the appropriate session policy to documents and keeps assets outside that policy', async () => {
+  const application = {
+    createApp:
+      ({ requiresSession, surface }: Parameters<ApplicationModule['createApp']>[0]): RequestHandler =>
+      (request, response) =>
+        response.json({ surface, requiresSession: requiresSession?.(request.path) }),
+    clientDirectory: '/synthetic/browser',
+  };
+  const gateway = createGatewayApp({
+    api,
+    origins,
+    application,
+    vaultApplication: application,
+    auth: { middleware: [initializeDocument] },
+  });
+  const server = gateway.listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  try {
+    const port = (server.address() as AddressInfo).port;
+
+    for (const [surface, path, requiresSession] of [
+      ['auth', '/en/auth/sign-in', false],
+      ['app', '/es', true],
+      ['app', '/en/security/passkeys', true],
+      ['app', '/en/unknown', false],
+      ['vault', '/es/vault/unlock', true],
+      ['vault', '/en/household/invite', false],
+      ['vault', '/en/unknown', false],
+      ['vault', '/en/main.js', false],
+    ] as const) {
+      const result = await hostRequest(port, new URL(origins[surface]).host, path);
+
+      expect(result.status).toBe(200);
+      expect(result.headers['x-fixture-initialized']).toBe(path.endsWith('.js') ? undefined : 'yes');
+      expect(JSON.parse(result.body)).toEqual({ surface, requiresSession });
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('hands signed-in auth visitors off only to allowed localized account or vault documents', async () => {
+  const session: AuthSnapshot = {
+    authenticated: true,
+    access: 'full',
+    user: { id: 'synthetic', email: null, emailVerified: true },
+    method: 'passkey',
+    nextStep: null,
+  };
+  const application = { createApp: () => apiResponse, clientDirectory: '/synthetic/browser' };
+  const server = createGatewayApp({
+    api,
+    origins,
+    application,
+    auth: { middleware: [], snapshot: () => session },
+  }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const request = (path: string) => hostRequest(port, authHost, path);
+
+    for (const [query, target] of [
+      ['?returnTo=%2Fsecurity%2Fpasskeys', '/es/security/passkeys'],
+      ['?returnTo=%2Fes%2Fvault%2Funlock', '/es/vault/unlock'],
+      ['?returnTo=https%3A%2F%2Fforeign.example.test', '/es/account'],
+      ['?returnTo%5B%5D=%2Fvault', '/es/account'],
+      ['', '/es/account'],
+    ]) {
+      const result = await request(`/es/auth/sign-in/password${query}`);
+
+      expect(result.status).toBe(302);
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(result.headers.location).toBe(`/handoff/send?${new URLSearchParams({ lang: 'es', returnTo: target })}`);
+    }
+
+    for (const [query, destination] of [
+      ['?returnTo=/es/vault/unlock&to=app', 'vault'],
+      ['?returnTo=/es/security/passkeys&to=vault', 'app'],
+      ['?to=vault', 'vault'],
+      ['?returnTo=https://foreign.example.test&to=app', 'app'],
+    ] as const) {
+      const result = await request(`/handoff/send${query}`);
+
+      expect(result.status).toBe(200);
+      expect(result.body).toContain(`<meta name="peer-origin" content="${origins[destination]}">`);
+      expect(result.body).toContain(`<meta name="handoff-target" content="${destination}">`);
+    }
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+it('redirects handoff navigation only to the configured peer', async () => {
+  const server = createGatewayApp({ api, origins }).listen(0, '127.0.0.1');
+
+  await once(server, 'listening');
+
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const cases = [
+      [
+        authHost,
+        '/handoff/send?lang=es&returnTo=/es/vault',
+        origins.vault,
+        '/handoff/start',
+        {
+          lang: 'es',
+          returnTo: '/es/vault',
+        },
+      ],
+      [
+        authHost,
+        '/handoff/send?to=https://foreign.example.test',
+        origins.app,
+        '/handoff/start',
+        {
+          lang: 'en',
+          returnTo: '',
+        },
+      ],
+      [
+        appHost,
+        '/handoff/send?lang=es&returnTo=/es/account&to=vault',
+        origins.auth,
+        '/handoff/send',
+        {
+          lang: 'es',
+          to: 'app',
+          returnTo: '/es/account',
+        },
+      ],
+      [
+        vaultHost,
+        '/handoff/send?returnTo[]=unsafe',
+        origins.auth,
+        '/handoff/send',
+        {
+          lang: 'en',
+          to: 'vault',
+          returnTo: '',
+        },
+      ],
+      [authHost, '/handoff/return?lang=es&to=vault', origins.vault, '/handoff/return', { lang: 'es' }],
+      [authHost, '/handoff/return?to=https://foreign.example.test', origins.app, '/handoff/return', { lang: 'en' }],
+    ] as const;
+
+    for (const [host, path, origin, destination, query] of cases) {
+      const result = await hostRequest(port, host, path);
+
+      expect(result.status).toBe(303);
+      expect(result.headers['cache-control']).toBe('no-store');
+      expect(result.headers.location).toBe(`${origin}${destination}?${new URLSearchParams(query)}`);
+    }
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

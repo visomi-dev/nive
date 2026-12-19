@@ -55,10 +55,51 @@ test('warns on optional resolution and integrity changes, not range-only or dev 
 
 test('uses the paths documented at either revision', () => {
   const lockfile = JSON.stringify(fixture());
-  const files = ['apps/cli/runtime/src/vault-agent.ts', 'apps/web/app/src/server.ts', 'README.md'];
-  const { files: matched } = reviewChanges({ policy, lockfile }, { policy: '', lockfile }, files);
+  const previousPath = 'apps/web/app/src/server.ts';
+  const previousPolicy = ['```vault-review-paths', previousPath, '```'].join('\n');
+  const currentPaths = [
+    'apps/cli/runtime/src/vault-agent.ts',
+    'apps/web/api/src/auth/sessions/handoff.ts',
+    'apps/web/gateway/src/application-module.ts',
+    'apps/web/realtime/src/vault/watch.ts',
+    'apps/web/vault/src/server.ts',
+    'libs/shared/db/project.json',
+    'libs/shared/finance/project.json',
+    'libs/shared/household/project.json',
+    'libs/web/frontend/angular/src/auth/session/navigation.ts',
+    'libs/web/frontend/angular/src/server/angular.ts',
+    'libs/web/frontend/angular/src/shared/surface-links.ts',
+    'libs/web/frontend/angular/src/ui/index.ts',
+    'libs/web/frontend/db/project.json',
+  ];
+  const files = [previousPath, ...currentPaths, 'apps/web/app/src/app/auth/email/account/account.ts', 'README.md'];
+  const current = { policy, lockfile };
+  const atBothRevisions = reviewChanges({ policy: previousPolicy, lockfile }, current, files);
+  const atCurrentRevision = reviewChanges(current, current, files);
 
-  assert.deepEqual(matched, files.slice(0, 2));
+  assert.deepEqual(atBothRevisions.files, [previousPath, ...currentPaths].sort());
+  assert.deepEqual(atCurrentRevision.files, currentPaths);
+});
+
+test('uses separate production importers for the vault app and its shared libraries when present', () => {
+  const lock = fixture();
+  const roots = [
+    'apps/web/vault',
+    'libs/shared/finance',
+    'libs/shared/household',
+    'libs/web/frontend/angular',
+    'libs/web/frontend/db',
+  ];
+
+  for (const root of roots) {
+    lock.importers[root] = lock.importers['.'];
+  }
+
+  const closure = productionClosure(lock);
+
+  for (const root of roots) {
+    assert.equal(closure.get(`importer ${root}: wrapper`), '1.0.0(peer@2.0.0)');
+  }
 });
 
 test('reads pnpm 12 workspace resolutions after the package manager document', () => {

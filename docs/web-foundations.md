@@ -174,7 +174,7 @@ to each application. Astro evaluates the recipe on the server and needs no
 client hydration for the styled button itself. Angular hydrates its native
 button normally.
 
-The Angular foundations page includes the sample. The isolated Astro sample is
+The isolated Astro sample is
 available at `/en/button/` and `/es/button/`; it includes a small counter script
 and a native GET form that works without JavaScript. No Angular Elements runtime
 is loaded. See the [library README](../libs/web/frontend/ui/README.md) for usage
@@ -225,14 +225,14 @@ contains Angular `appField` reference helpers and equivalent Astro markup.
 
 The component catalog also links to full-page shell examples at `/en/ui/shell/`
 and `/es/ui/shell/`. These exercise the shared sidebar, application header and
-mobile navbar recipes through Express SSR. Angular's foundation page uses the
+mobile navbar recipes through Express SSR. The Angular vault layout uses the
 matching composition, with native routing and hydration. Shell layout needs no
 website client script; only the existing appearance preference script is loaded.
 
 ## Public website experience
 
 The homepage introduces the stack and its broader product direction. The
-original visual samples now live at `/en/foundations/` and `/es/foundations/`.
+Astro visual samples live at `/en/foundations/` and `/es/foundations/` on the site origin.
 The localized `/architecture/` and `/docs/` pages explain the runtime boundaries
 and local setup. Shared public navigation also wraps the existing component
 catalog. See [the website guide](website.md) for page ownership and verification.

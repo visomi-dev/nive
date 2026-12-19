@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 
-import { expect, test, address, signup, submitEmailEntry } from './support/fixtures';
+import { expect, test, address, signup, submitEmailEntry, surfacePath } from './support/fixtures';
 import { expectCenteredDigits } from './support/pin-layout';
 
 async function expectPinLayout(widget: Locator): Promise<void> {
@@ -55,7 +55,7 @@ for (const locale of ['en', 'es']) {
 
       await signup(page);
 
-      await page.goto(`/${locale}/account`);
+      await page.goto(surfacePath('app', `/${locale}/account`));
 
       await submitEmailEntry(page, address());
 

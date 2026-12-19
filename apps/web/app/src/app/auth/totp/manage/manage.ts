@@ -1,17 +1,17 @@
 import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
+import { LoadingSkeleton, Button, Heading, Text, Link, Card, Code } from '@nive/web-angular/ui';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
+import { CodeEntry } from '@nive/web-angular/auth/shared/code-entry/code-entry';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Methods } from '@nive/web-angular/auth/session/methods';
 
-import { NavigationHeading } from '../../../shared/navigation-heading';
-import { LoadingSkeleton, Button, Heading, Text, Link, Card, Code } from '../../../ui';
-import { AuthHttp } from '../../shared/http';
-import { Action } from '../../shared/action';
-import { AuthFeedback } from '../../shared/feedback/feedback';
-import { CodeEntry } from '../../shared/code-entry/code-entry';
-import { Session } from '../../session/session';
-import { Methods } from '../../session/methods';
-import { QrCode } from '../qr-code/qr-code';
-import { BackupDisplay } from '../backup-display/backup-display';
 import { Totp, type TotpSetup } from '../totp';
+import { BackupDisplay } from '../backup-display/backup-display';
+import { QrCode } from '../qr-code/qr-code';
 
 @Component({
   selector: 'app-manage-totp',

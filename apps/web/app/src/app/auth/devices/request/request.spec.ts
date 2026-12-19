@@ -2,11 +2,10 @@ import { APP_BASE_HREF } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Action } from '@nive/web-angular/auth/shared/action';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 
-import { Action } from '../../shared/action';
-import { Session } from '../../session/session';
-import { BrowserRealtimeSession } from '../../session/browser-realtime-session';
-import { AuthNavigation } from '../../shared/navigation';
 import { Devices, type DeviceStatus } from '../devices';
 
 import { DeviceApproval } from './request';
@@ -56,8 +55,6 @@ describe('device approval updates', () => {
   const polls: { id: string; signal: AbortSignal; resolve: (value: DeviceStatus) => void }[] = [];
   const request = vi.fn();
   const cancel = vi.fn();
-  const disconnect = vi.fn();
-  let notify: (event: 'connected' | 'disconnected' | 'changed') => void;
   const status = vi.fn(
     (id: string, signal: AbortSignal) =>
       new Promise<DeviceStatus>((resolve) => {
@@ -71,22 +68,11 @@ describe('device approval updates', () => {
     request.mockReset().mockResolvedValueOnce({ requestId: firstId, userCode: '001234', expiresAt });
     request.mockResolvedValueOnce({ requestId: secondId, userCode: '005678', expiresAt });
     cancel.mockReset().mockResolvedValue(undefined);
-    disconnect.mockClear();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: Session, useValue: { full: () => false } },
         { provide: AuthNavigation, useValue: {} },
-        {
-          provide: BrowserRealtimeSession,
-          useValue: {
-            watchDeviceApproval: (_id: string, listener: typeof notify) => {
-              notify = listener;
-
-              return disconnect;
-            },
-          },
-        },
       ],
     });
 
@@ -95,7 +81,7 @@ describe('device approval updates', () => {
     });
   });
 
-  it('refreshes on connection and preserves an update that arrives during an HTTP read', async () => {
+  it('refreshes on visibility and preserves an update that arrives during an HTTP read', async () => {
     const fixture = TestBed.createComponent(DeviceApproval);
     const page = fixture.componentInstance;
     const expiry = new Date(Date.now() + 60_000).toISOString();
@@ -108,13 +94,13 @@ describe('device approval updates', () => {
 
     await fixture.whenStable();
 
-    notify('connected');
+    document.dispatchEvent(new Event('visibilitychange'));
     polls[0].resolve({ requestId: firstId, status: 'pending', expiresAt: expiry });
 
     await fixture.whenStable();
 
     expect(polls).toHaveLength(2);
-    notify('changed');
+    document.dispatchEvent(new Event('visibilitychange'));
     polls[1].resolve({ requestId: firstId, status: 'pending', expiresAt: expiry });
 
     await fixture.whenStable();
@@ -126,7 +112,6 @@ describe('device approval updates', () => {
 
     expect(page.status()).toBe('approved');
     fixture.destroy();
-    expect(disconnect).toHaveBeenCalledOnce();
   });
 
   it('starts polling a replacement request and ignores the cancelled poll even when it resolves late', async () => {

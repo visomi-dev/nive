@@ -3,11 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { CSP_NONCE, Component, computed, signal, type Type } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import { Journey } from '@nive/web-angular/auth/shared/journey';
+import type { SessionSnapshot, SessionView } from '@nive/web-angular/auth/session/models';
+import { anonymousSession, Session } from '@nive/web-angular/auth/session/session';
 
-import { AuthHttp } from '../shared/http';
-import { Journey } from '../shared/journey';
-import type { SessionSnapshot, SessionView } from '../session/models';
-import { anonymousSession, Session } from '../session/session';
 import { SignIn } from '../passkeys/sign-in/sign-in';
 import { SignUp } from '../passkeys/sign-up/sign-up';
 
@@ -131,7 +131,7 @@ describe.each([
   ['sign-up', SignUp],
 ] as const)('%s Google completion', (_name, page) => {
   it.each([
-    ['home', session],
+    ['account', session],
     ['auth/google/verify-email', emailChallenge],
   ] as const)('keeps progress visible while navigating to %s', async (path, result) => {
     const router = TestBed.inject(Router);
@@ -209,7 +209,7 @@ describe.each([
     const router = TestBed.inject(Router);
     const canActivate = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
 
-    router.resetConfig([{ path: 'home', canActivate: [canActivate], component: Destination }]);
+    router.resetConfig([{ path: 'account', canActivate: [canActivate], component: Destination }]);
 
     const { root, complete, status } = await startSignIn(page);
 
@@ -229,7 +229,7 @@ describe.each([
 
     button?.click();
 
-    await vi.waitFor(() => expect(router.url).toBe('/home'));
+    await vi.waitFor(() => expect(router.url).toBe('/account'));
   });
 });
 

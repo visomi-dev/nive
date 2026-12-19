@@ -3,11 +3,10 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { Action, errorMessage } from '@nive/web-angular/auth/shared/action';
 
-import { Session } from '../session/session';
 import { BackupDisplay } from '../totp/backup-display/backup-display';
-
-import { Action, errorMessage } from './action';
 
 @Component({
   imports: [BackupDisplay],

@@ -1,7 +1,6 @@
 import { Service, inject } from '@angular/core';
-
-import { AuthHttp } from '../shared/http';
-import type { Pending, Factor, FactorPending, SessionResult } from '../session/models';
+import { AuthHttp } from '@nive/web-angular/auth/shared/http';
+import type { Pending, Factor, FactorPending, SessionResult } from '@nive/web-angular/auth/session/models';
 
 @Service({ autoProvided: false })
 export class Recovery {

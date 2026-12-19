@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "dd6836d0-6000-418a-863a-3152a00d8fd1",
+  "prevIds": ["b6245252-ef2a-4a53-883c-fdddc1da8e64"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "auth_credentials", "purpose"],
+      "writes": [
+        "s|col|public.auth_credentials.purpose",
+        "n|col|public.auth_credentials.purpose",
+        "e|col|public.auth_credentials.purpose"
+      ],
+      "reads": ["n|tbl|public.auth_credentials", "n|sch|public"]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "auth_credentials"],
+      "writes": [
+        "s|ck|public.auth_credentials.auth_credentials_purpose_check",
+        "n|ck|public.auth_credentials.auth_credentials_purpose_check",
+        "e|ck|public.auth_credentials.auth_credentials_purpose_check",
+        "n|con|public.auth_credentials.auth_credentials_purpose_check"
+      ],
+      "reads": ["n|tbl|public.auth_credentials", "n|sch|public", "n|col|public.auth_credentials.purpose"]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "auth_challenges"],
+      "writes": ["s|ck|public.auth_challenges.auth_challenges_purpose_check"],
+      "reads": [
+        "n|tbl|public.auth_challenges",
+        "n|sch|public",
+        "n|col|public.auth_challenges.purpose",
+        "e|col|public.auth_challenges.purpose"
+      ],
+      "sqlHash": "2255e3c118b91f24"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_credentials",
+        "name": "purpose",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'sign-in'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "auth_credentials",
+        "name": "auth_credentials_purpose_check",
+        "value": "\"purpose\" IN ('sign-in', 'vault-unlock')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"auth_challenges\",\"auth_challenges_purpose_check\"]",
+      "set": {
+        "value": "\"purpose\" IN ('signup', 'enrollment', 'authentication', 'vault-enrollment', 'vault-authentication')"
+      }
+    }
+  ]
+}

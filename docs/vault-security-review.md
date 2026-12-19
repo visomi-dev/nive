@@ -5,21 +5,34 @@ Check what can execute during PIN entry, key unwrapping, or plaintext access. Fo
 security headers, review each route served by the changed policy.
 
 The CI warning reads the following path globs from both revisions of this document.
+The vault app loads shared Angular rendering, session, navigation, and UI code on pages
+that can handle plaintext. The review also covers the gateway, API, and realtime code
+that routes vault requests and enforces the session and origin boundaries.
 
 ```vault-review-paths
+apps/web/vault/**
+libs/web/frontend/angular/**
 libs/web/frontend/db/**
 libs/shared/db/**
+libs/shared/finance/**
+libs/shared/household/**
 libs/backend/db/src/lib/**
-apps/web/api/src/db/**
-apps/web/app/src/app/vault/**
-apps/web/app/src/app/db/**
-apps/web/app/src/app/shared/vault/**
-apps/web/app/src/app/app.routes*.ts
-apps/web/app/src/app/auth/google/google.ts
-apps/web/app/src/server.ts
-apps/web/app/src/index.html
 apps/web/api/src/app.ts
+apps/web/api/src/auth/devices/**
+apps/web/api/src/auth/passkeys/**
+apps/web/api/src/auth/router.ts
+apps/web/api/src/auth/runtime.ts
+apps/web/api/src/auth/sessions/**
+apps/web/api/src/db/**
+apps/web/api/src/household/**
+apps/web/gateway/src/api-module.ts
 apps/web/gateway/src/app.ts
+apps/web/gateway/src/application-module.ts
+apps/web/gateway/src/entries/**
+apps/web/gateway/src/main.ts
+apps/web/gateway/src/realtime-module.ts
+apps/web/gateway/src/web-origins.ts
+apps/web/realtime/**
 apps/web/edge/src/worker.ts
 libs/web/backend/shared/src/lib/http/security-headers*
 apps/cli/runtime/src/vault-*
@@ -31,13 +44,13 @@ pnpm-workspace.yaml
 .github/workflows/ci.yml
 ```
 
-The closure starts with the crypto projects and their production importers. The browser,
-shared vault libraries, and API use the workspace root importer. The runtime's package is
-built from that same importer and has a separate distribution manifest. CI follows resolved
-production and optional edges, including peer variants in their resolved snapshots. It
-reports additions, removals, and package or snapshot changes such as integrity and patch
-changes. A change to an importer range with the same resolution does not trigger a
-dependency warning.
+The closure starts with the production importers for the vault and account apps, the shared
+Angular and vault libraries, the gateway, the API, realtime, and the CLI runtime. These
+projects use the workspace root importer today. The runtime also has a separate distribution
+manifest. CI follows resolved production and optional edges, including peer variants in their
+resolved snapshots. It reports additions, removals, and package or snapshot changes such as
+integrity and patch changes. A change to an importer range with the same resolution does not
+trigger a dependency warning.
 
 The release delay is three days (4,320 minutes). It gives registry operators and maintainers
 time to detect and remove a compromised release while keeping routine updates within the week.
@@ -45,3 +58,15 @@ If a fix cannot wait, review the exact release and its lockfile diff, then add o
 `'package-name@exact.version'` under `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`.
 Record the reason and supporting advisory or upstream review in the PR. Remove the exception
 once the release clears the delay. [pnpm 12.15 dependency resolution settings](https://github.com/pnpm/pnpm/blob/v12.15.0/pnpm/docs/settings/dependency-resolution.md#minimumreleaseageexclude)
+
+## WebAuthn scope
+
+Sign-in passkeys use the `gonive.com` relying party. Vault unlock passkeys use
+`vault.gonive.com` as the RP ID. Vault PRF output is bound to that RP ID, so
+scripts on other `gonive.com` subdomains cannot request it. The vault API
+verifies registrations and online assertions for the vault purpose, RP ID, and
+origin. Offline unlock uses a previously enrolled local wrapper and requires
+WebAuthn user verification.
+
+Pre-split credentials remain usable for sign-in. Create a vault passkey after
+opening existing vault data with a PIN or a recovery key.

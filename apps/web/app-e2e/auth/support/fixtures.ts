@@ -39,17 +39,27 @@ export function authClientHeaders(): Record<string, string> {
   return { 'x-forwarded-for': clientAddress };
 }
 
-export function surfaceURL(baseURL: string, surface: 'auth' | 'site' | 'legacy' | 'apex', path: string): string {
+export function surfaceURL(
+  baseURL: string,
+  surface: 'auth' | 'app' | 'vault' | 'site' | 'legacy' | 'apex',
+  path: string,
+): string {
   const origin = new URL(baseURL);
 
   origin.hostname = {
-    auth: 'app.nive.localhost',
+    auth: 'auth.nive.localhost',
+    app: 'app.nive.localhost',
+    vault: 'vault.nive.localhost',
     site: 'www.nive.localhost',
     legacy: 'legacy.old-nive.localhost',
     apex: 'nive.localhost',
   }[surface];
 
   return new URL(path, origin).href;
+}
+
+export function surfacePath(surface: 'auth' | 'app' | 'vault' | 'site', path: string): string {
+  return surfaceURL(test.info().project.use.baseURL!, surface, path);
 }
 
 export function address(): string {
@@ -205,7 +215,7 @@ export async function expireSession(email: string): Promise<void> {
 }
 
 export async function passkeySignup(page: Page, email = address()): Promise<string> {
-  await page.goto('/en/auth/sign-up');
+  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -222,6 +232,74 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
   await continueAfterSignup(page);
 
   return email;
+}
+
+export async function addSignInPasskey(page: Page): Promise<void> {
+  const manage = surfacePath('app', '/en/security/passkeys');
+
+  await page.goto(manage);
+
+  await page.getByRole('link', { name: 'Add a passkey', exact: true }).click();
+
+  await expect(page).toHaveURL(surfacePath('auth', '/en/auth/passkeys/enroll?returnTo=%2Fsecurity%2Fpasskeys'));
+
+  const [registration] = await Promise.all([
+    page.waitForResponse('**/auth/passkeys/registration/verify'),
+    page.getByRole('button', { name: 'Add a passkey', exact: true }).click(),
+  ]);
+
+  expect(registration.status()).toBe(201);
+
+  await expect(page).toHaveURL(manage);
+
+  await expect(page.getByRole('button', { name: 'Rename', exact: true }).first()).toBeVisible();
+}
+
+export async function enrollVaultPasskey(page: Page, url: string): Promise<void> {
+  // Seed an existing device passkey for journeys that exercise reusing one during pairing or recovery.
+  await page.goto(url);
+
+  await expect(page).toHaveURL(surfacePath('vault', url));
+
+  const result = await page.evaluate(async () => {
+    const session = await fetch('/api/auth/session');
+    const state: { csrfToken: string } = await session.json();
+    const { csrfToken } = state;
+    const endpoint = '/api/vault/unlock-passkeys/registration';
+    const post = (path: string, body: unknown) =>
+      fetch(`${endpoint}/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': csrfToken },
+        body: JSON.stringify(body),
+      });
+    const pending = await post('options', {});
+
+    if (!pending.ok) {
+      throw new Error(`Vault registration options failed with ${pending.status}`);
+    }
+
+    const registration: {
+      challengeId: string;
+      options: Parameters<typeof PublicKeyCredential.parseCreationOptionsFromJSON>[0];
+    } = await pending.json();
+    const { challengeId, options } = registration;
+    const credential = await navigator.credentials.create({
+      publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
+    });
+
+    if (!(credential instanceof PublicKeyCredential) || credential.getClientExtensionResults().prf?.enabled !== true) {
+      throw new Error('The virtual authenticator must create a PRF-enabled credential');
+    }
+
+    const verified = await post('verify', {
+      challengeId,
+      response: { ...credential.toJSON(), clientExtensionResults: {} },
+    });
+
+    return { status: verified.status, rpId: options.rp.id };
+  });
+
+  expect(result).toEqual({ status: 201, rpId: 'vault.nive.localhost' });
 }
 
 export async function virtualPasskey(page: Page, hasPrf = true) {
@@ -241,13 +319,15 @@ export async function virtualPasskey(page: Page, hasPrf = true) {
     },
   });
 
-  const credentialIds = async () => {
+  const credentialIds = async (rpId?: string) => {
     const result = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
 
-    return result.credentials.map(({ credentialId }) => credentialId);
+    return result.credentials
+      .filter((credential) => !rpId || credential.rpId === rpId)
+      .map(({ credentialId }) => credentialId);
   };
 
-  return { cdp, credentialIds };
+  return { cdp, authenticatorId, credentialIds };
 }
 
 /** Several full journeys run in seconds on one synthetic client. Respect the gateway's real one-minute budget. */
@@ -275,7 +355,7 @@ export async function waitForRequestWindow(): Promise<void> {
 }
 
 export async function verifyPasswordSignup(page: Page, email = address()): Promise<string> {
-  await page.goto('/en/auth/sign-up/password');
+  await page.goto(surfacePath('auth', '/en/auth/sign-up/password'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -313,6 +393,10 @@ export async function continueAfterSignup(page: Page): Promise<void> {
 }
 
 export async function openAccount(page: Page): Promise<Locator> {
+  if (new URL(page.url()).hostname === 'app.nive.localhost') {
+    return page.getByRole('navigation', { name: /^(Primary navigation|Navegación principal)$/ });
+  }
+
   const desktop = await page.locator('app-sidebar').isVisible();
 
   if (desktop) {
@@ -358,7 +442,7 @@ export async function requestRecoveryCode(
   const reset = flow === 'reset';
   const endpoint = `/auth/${reset ? 'password/reset/request' : 'recovery/request'}`;
 
-  await page.goto(`/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`);
+  await page.goto(surfacePath('auth', `/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`));
 
   const [response] = await Promise.all([
     page.waitForResponse((result) => result.url().endsWith(endpoint) && result.request().method() === 'POST'),
@@ -381,7 +465,7 @@ export async function submitEmailEntry(page: Page, email: string): Promise<void>
 }
 
 export async function passwordStart(page: Page, email: string, value = password): Promise<void> {
-  await page.goto('/en/auth/sign-in/password');
+  await page.goto(surfacePath('auth', '/en/auth/sign-in/password?returnTo=/home'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
