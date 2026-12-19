@@ -42,7 +42,7 @@ async function signInWithoutRename(page: Page) {
 
   await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
-  await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vault', exact: true })).toBeVisible();
 
   expect(calls).toBe(0);
 }
@@ -100,6 +100,8 @@ test('registers and authenticates a real virtual passkey through the browser', a
   const code = await readMailCode(email);
 
   await page.getByLabel('Verification code', { exact: true }).fill(code);
+
+  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
 
   await continueAfterSignup(page);
 

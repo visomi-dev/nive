@@ -39,11 +39,7 @@ export function authClientHeaders(): Record<string, string> {
   return { 'x-forwarded-for': clientAddress };
 }
 
-export function surfaceURL(
-  baseURL: string,
-  surface: 'auth' | 'app' | 'vault' | 'site' | 'legacy' | 'apex',
-  path: string,
-): string {
+export function surfaceURL(baseURL: string, surface: 'auth' | 'app' | 'vault' | 'site' | 'apex', path: string): string {
   const origin = new URL(baseURL);
 
   origin.hostname = {
@@ -51,7 +47,6 @@ export function surfaceURL(
     app: 'app.nive.localhost',
     vault: 'vault.nive.localhost',
     site: 'www.nive.localhost',
-    legacy: 'legacy.old-nive.localhost',
     apex: 'nive.localhost',
   }[surface];
 
@@ -215,6 +210,16 @@ export async function expireSession(email: string): Promise<void> {
 }
 
 export async function passkeySignup(page: Page, email = address()): Promise<string> {
+  await verifyPasskeySignup(page, email);
+
+  await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+
+  await continueAfterSignup(page);
+
+  return email;
+}
+
+export async function verifyPasskeySignup(page: Page, email = address()): Promise<string> {
   await page.goto(surfacePath('auth', '/en/auth/sign-up'));
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
@@ -229,7 +234,7 @@ export async function passkeySignup(page: Page, email = address()): Promise<stri
     page.getByLabel('Verification code', { exact: true }).fill(code),
   );
 
-  await continueAfterSignup(page);
+  await expect(page).toHaveURL(surfacePath('vault', '/en/vault/onboarding'));
 
   return email;
 }

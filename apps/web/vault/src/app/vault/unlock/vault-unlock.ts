@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { afterRenderEffect, Component, signal, inject, input, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import {
   Alert,
@@ -16,6 +16,7 @@ import {
 } from '@nive/web-angular/ui';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
+import { chainedVaultUnlock } from '../vault-navigation';
 
 @Component({
   selector: 'app-vault-unlock',
@@ -37,6 +38,7 @@ import { VaultWorkspace } from '../../db/vault-workspace';
 })
 export class VaultUnlock {
   private readonly document = inject(DOCUMENT);
+  private startUnlock = inject(Router).currentNavigation()?.extras.info === chainedVaultUnlock;
 
   private readonly pin = viewChild(PinInput);
 
@@ -64,6 +66,15 @@ export class VaultUnlock {
       this.pinPending.set(false);
     }
   }
+
+  private readonly tryChainedUnlock = afterRenderEffect(() => {
+    if (!(this.startUnlock && this.workspace.available() && !this.workspace.busy() && this.workspace.showPrf())) {
+      return;
+    }
+
+    this.startUnlock = false;
+    void this.workspace.unlock(false, true);
+  });
 
   private readonly refocusAfterUnlockError = afterRenderEffect({
     write: () => {

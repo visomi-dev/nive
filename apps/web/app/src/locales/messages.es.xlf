@@ -794,14 +794,7 @@
           <context context-type="linenumber">6,9</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="authMigrationPasskeys" datatype="html">
-        <source> If you used a passkey before the move to <x id="INTERPOLATION" equiv-text="{{ domain }}" />, use an email code and create a new passkey. </source>
-        <target>Si usabas una llave de acceso antes de la mudanza a <x id="INTERPOLATION" equiv-text="{{ domain }}" />, usa un código de correo y crea una nueva llave.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/sign-in/sign-in.html</context>
-          <context context-type="linenumber">10,12</context>
-        </context-group>
-      </trans-unit>
+
       <trans-unit id="authSignInDescription" datatype="html">
         <source>Sign in with your face, fingerprint or phone PIN.</source>
         <target>Entra con tu rostro, tu huella o el PIN de tu teléfono.</target>
@@ -2962,6 +2955,22 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/ui/layout/page-loader/page-loader.html</context>
           <context context-type="linenumber">3,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="passkeySignupProgressAccount" datatype="html">
+        <source>Step 1 of 3</source>
+        <target>Paso 1 de 3</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="passkeySignupProgressEmail" datatype="html">
+        <source>Step 2 of 3</source>
+        <target>Paso 2 de 3</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">4,7</context>
         </context-group>
       </trans-unit>
     </body>

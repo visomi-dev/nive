@@ -3,7 +3,7 @@ import { REQUEST_CONTEXT, Service, inject } from '@angular/core';
 
 import { webOrigin } from './web-surface';
 
-export type WebSurface = 'site' | 'auth' | 'app' | 'vault' | 'legacy';
+export type WebSurface = 'site' | 'auth' | 'app' | 'vault';
 
 @Service()
 export class SurfaceLinks {

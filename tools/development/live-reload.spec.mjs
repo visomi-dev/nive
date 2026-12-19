@@ -111,7 +111,6 @@ test('limits source observation and preserves explicit database configuration', 
   assert.equal(env.APP_ORIGIN, 'http://app.nive.localhost:8123');
   assert.equal(env.SITE_ORIGIN, 'http://www.nive.localhost:8123');
   assert.equal(env.VAULT_ORIGIN, 'http://vault.nive.localhost:8123');
-  assert.equal(env.LEGACY_ORIGIN, 'http://legacy.nive.localhost:8123');
   assert.equal(env.AUTH_RP_ID, 'nive.localhost');
   assert.equal(runtimeEnvironment({ DEV_PORT_BASE: '31000' }).PORT, '31000');
   assert.equal(env.NX_DAEMON, 'false');

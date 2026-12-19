@@ -24,7 +24,6 @@ const origins = {
   auth: 'https://auth.nive.example.test',
   app: 'https://app.nive.example.test',
   vault: 'https://vault.nive.example.test',
-  legacy: 'https://legacy.example.test',
   apex: 'https://nive.example.test',
 };
 const api = { createApp: () => apiResponse, authConfig: vi.fn(), createAuthentication: vi.fn() };
@@ -83,7 +82,6 @@ it('validates origins before startup', () => {
     app: 'http://app.nive.localhost:3000',
     vault: 'http://vault.nive.localhost:3000',
     apex: undefined,
-    legacy: undefined,
   });
   expect(
     webOrigins(
@@ -92,7 +90,6 @@ it('validates origins before startup', () => {
         AUTH_ORIGIN: origins.auth,
         APP_ORIGIN: origins.app,
         VAULT_ORIGIN: origins.vault,
-        LEGACY_ORIGIN: origins.legacy,
         APEX_ORIGIN: origins.apex,
       },
       3000,
@@ -100,13 +97,11 @@ it('validates origins before startup', () => {
   ).toEqual(origins);
   expect(() => webOrigins({ NODE_ENV: 'production' }, 3000)).toThrow();
   expect(() => webOrigins({ AUTH_ORIGIN: origins.vault, VAULT_ORIGIN: origins.vault }, 3000)).toThrow();
-  expect(() => webOrigins({ LEGACY_ORIGIN: `${origins.legacy}/migrate` }, 3000)).toThrow();
 });
 
 const authHost = 'auth.nive.example.test';
 const appHost = 'app.nive.example.test';
 const siteHost = 'www.nive.example.test';
-const legacyHost = 'legacy.example.test';
 const vaultHost = 'vault.nive.example.test';
 const entryDirectory = fileURLToPath(new URL('../../../../dist/apps/web/gateway/entries/', import.meta.url));
 
@@ -168,19 +163,6 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
       [421, 'unknown.example.test', '/healthz'],
       [421, siteHost, '/', 'GET', vaultHost],
       [301, 'nive.example.test', '/en/'],
-      [301, legacyHost, '/app/en/?synthetic=1'],
-      [301, legacyHost, '/app/es/auth/sign-in', 'HEAD'],
-      [200, legacyHost, '/app/en/app-shell-worker.js'],
-      [301, legacyHost, '/'],
-      [301, legacyHost, '/app'],
-      [301, legacyHost, '/api/vault'],
-      [301, legacyHost, '/auth/google?lang=es'],
-      [301, legacyHost, '/auth/google/start'],
-      [301, legacyHost, '/app/en/security?sample=vault-backup'],
-      [301, legacyHost, '/app/es/account'],
-      [200, legacyHost, '/vault-migration?lang=es'],
-      [200, legacyHost, '/vault-migration'],
-      [200, legacyHost, '/vault-migration/migration.js'],
       [404, authHost, '/socket.io/'],
       [404, vaultHost, '/socket.io/'],
       [200, vaultHost, '/en/'],
@@ -363,6 +345,7 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
 
     for (const [query, destination] of [
       ['?returnTo=/es/vault/unlock&to=app', 'vault'],
+      ['?returnTo=/es/vault/onboarding&to=app', 'vault'],
       ['?returnTo=/es/security/passkeys&to=vault', 'app'],
       ['?to=vault', 'vault'],
       ['?returnTo=https://foreign.example.test&to=app', 'app'],

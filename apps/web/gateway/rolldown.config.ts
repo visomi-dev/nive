@@ -65,7 +65,7 @@ export default defineConfig([
       sourcemap: true,
     },
   },
-  ...['entry', 'migration'].map((name) => ({
+  ...['entry'].map((name) => ({
     input: { [name]: `src/entries/${name}.ts` },
     platform: 'browser' as const,
     tsconfig: 'tsconfig.app.json',

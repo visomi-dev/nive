@@ -383,18 +383,6 @@
   >
     Link a device
   </a>
-
-  @if (workspace.vaultReady() && workspace.primaryPin() && !workspace.hasAlternate()) {
-    <a
-      appUI
-      routerLink="/vault/pairing"
-      [queryParams]="workspace.pairingParams()"
-      fragment="vault-local-methods"
-      i18n="@@vaultMigrationNewPasskey"
-    >
-      Create a new passkey
-    </a>
-  }
 </ng-template>
 
 <ng-template #manageRecovery>

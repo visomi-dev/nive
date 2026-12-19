@@ -47,10 +47,10 @@ function assertionChallenge(crypto: Crypto, challenge?: string): Uint8Array<Arra
     : crypto.getRandomValues(new Uint8Array(32));
 }
 
-function registeredBinding(context: WrappingContext, origin: string, previousOrigin?: string): WrappingContext {
+function registeredBinding(context: WrappingContext, origin: string): WrappingContext {
   const binding = wrappingContextSchema.safeParse(context);
 
-  if (!binding.success || (binding.data.origin !== origin && binding.data.origin !== previousOrigin)) {
+  if (!binding.success || binding.data.origin !== origin) {
     throw new VaultError('origin-mismatch');
   }
 
@@ -178,7 +178,6 @@ export class PrfUnlock implements VaultUnlock {
   constructor(
     private readonly environment: {
       origin: string;
-      previousOrigin?: string;
       rpId: string;
       credentials: CredentialsContainer | undefined;
       crypto: Crypto;
@@ -350,9 +349,7 @@ export class PrfUnlock implements VaultUnlock {
 
     requirePrfOrigin(origin, rpId);
 
-    const configured = request.contexts?.map((context) =>
-      registeredBinding(context, origin, this.environment.previousOrigin),
-    );
+    const configured = request.contexts?.map((context) => registeredBinding(context, origin));
 
     requirePrfSupport(credentials, crypto);
     const controller = new AbortController();

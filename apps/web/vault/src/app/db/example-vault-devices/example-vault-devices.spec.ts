@@ -77,7 +77,6 @@ async function fixture(enrolled: boolean) {
             loadReview: vi.fn(),
             recoveryPassphrase: () => '',
             recoveryReauth: () => false,
-            legacyRecovery: () => false,
             recoveryInput: () => new File([], 'synthetic-recovery.txt'),
             capabilities: { prf: () => 'available' },
             pinSelected: () => false,

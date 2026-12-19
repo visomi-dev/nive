@@ -66,8 +66,13 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@sign-in',
   ],
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
-  'apps/web/app-e2e/auth/custody-migration.auth.spec.ts': ['@vault-unlock', '@gateway'],
-  'apps/web/app-e2e/auth/legacy-redirect.auth.spec.ts': ['@gateway'],
+  'apps/web/app-e2e/auth/vault-passkey-onboarding.auth.spec.ts': [
+    '@sign-up',
+    '@sign-in',
+    '@vault-setup',
+    '@vault-unlock',
+    '@unlock-methods',
+  ],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@i18n', '@backup', '@sync'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
@@ -192,6 +197,7 @@ export const sourceTags = {
 
   'apps/web/app-e2e/src/field-table.spec.ts': ['@shell', '@sign-up'],
   'apps/web/vault/src/app/vault/{passkeys,pairing}/**': ['@passkeys', '@pairing', '@vault-unlock'],
+  'apps/web/vault/src/app/vault/passkey-step/**': ['@sign-up', '@vault-setup', '@unlock-methods'],
   'apps/web/vault/src/app/shared/vault/unlock-passkeys.ts': ['@passkeys', '@unlock-methods'],
   'apps/web/vault/src/app/household/**': ['@household'],
   'apps/web/vault/src/app/onboarding/**': ['@welcome', '@onboarding-agent'],
@@ -252,10 +258,8 @@ export const sourceTags = {
   'apps/web/gateway/src/*': ['@gateway'],
   'apps/web/gateway/src/web-origins.ts': ['@gateway', '@shell', '@google', '@vault-unlock', '@session'],
   'apps/web/gateway/src/entries/entry.ts': ['@google', '@session'],
-  'apps/web/gateway/src/entries/migration.ts': ['@vault-unlock'],
   'apps/web/gateway/src/entries/csp-validation.ts': ['@vault-unlock', '@google'],
   'apps/web/app/src/bootstrap.ts': ['@shell', '@telemetry'],
-  'apps/web/app/src/app/shared/vault/custody-migration.ts': ['@vault-unlock'],
   'apps/web/gateway/src/assets/**': ['@gateway'],
   'apps/web/gateway/src/{api-module,page-errors}*.ts': ['@telemetry'],
   'apps/web/site/src/{components,scripts}/**': ['@site', '@site-pages'],
@@ -275,7 +279,7 @@ export const sourceTags = {
 
   'libs/web/frontend/db/src/{index.ts,storage.ts,lib/crypto/**,lib/db/database.ts}': vaultTags,
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
-  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,custody-migration}.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
   'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [

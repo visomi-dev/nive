@@ -94,7 +94,6 @@ services:
       - PORT=8080
       - SITE_ORIGIN
       - APEX_ORIGIN
-      - LEGACY_ORIGIN
       - VAULT_ORIGIN
       - APP_ORIGIN
       - AUTH_ORIGIN=${AUTH_ORIGIN:?Set AUTH_ORIGIN to the published auth origin}

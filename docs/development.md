@@ -24,18 +24,16 @@ Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-vault`, `
 The gateway listens on loopback and routes by hostname. Use the development
 port from `pnpm --silent ports dev`.
 
-| Local host              | Surface                                                                |
-| ----------------------- | ---------------------------------------------------------------------- |
-| `www.nive.localhost`    | Public site                                                            |
-| `auth.nive.localhost`   | Sign-in, sign-up and recovery                                          |
-| `app.nive.localhost`    | Account, security, sessions, devices and admin                         |
-| `vault.nive.localhost`  | Angular at `/en/` and `/es/`, API at `/api`, realtime at `/socket.io/` |
-| `legacy.nive.localhost` | Legacy redirects and browser custody transfer when configured          |
+| Local host             | Surface                                                                |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `www.nive.localhost`   | Public site                                                            |
+| `auth.nive.localhost`  | Sign-in, sign-up and recovery                                          |
+| `app.nive.localhost`   | Account, security, sessions, devices and admin                         |
+| `vault.nive.localhost` | Angular at `/en/` and `/es/`, API at `/api`, realtime at `/socket.io/` |
 
-Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `APP_ORIGIN`, `VAULT_ORIGIN` and optionally `LEGACY_ORIGIN`
+Set `SITE_ORIGIN`, `AUTH_ORIGIN`, `APP_ORIGIN` and `VAULT_ORIGIN`
 with the correct port when overriding the defaults. Use `AUTH_RP_ID=nive.localhost`
-for local sign-in passkeys. Vault unlock passkeys use `vault.nive.localhost`. The auth E2E fixture uses
-`legacy.old-nive.localhost` so migration crosses a site boundary.
+for local sign-in passkeys. Vault unlock passkeys use `vault.nive.localhost`.
 
 ## Database migrations
 

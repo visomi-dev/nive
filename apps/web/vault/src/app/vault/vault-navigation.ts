@@ -3,6 +3,8 @@ import { ActivatedRoute, Router, type UrlTree } from '@angular/router';
 
 import type { VaultTarget } from '../db/vault-contracts';
 
+export const chainedVaultUnlock = 'chained-vault-unlock';
+
 @Service({ autoProvided: false })
 export class VaultNavigation {
   private readonly router = inject(Router);
@@ -21,7 +23,9 @@ export class VaultNavigation {
     this.destination = destination;
 
     try {
-      await this.router.navigateByUrl(tree, { replaceUrl: true });
+      const chained = locked && this.route.snapshot.queryParamMap.get('open') === 'personal';
+
+      await this.router.navigateByUrl(tree, { replaceUrl: true, ...(chained && { info: chainedVaultUnlock }) });
     } finally {
       if (this.destination === destination) {
         this.destination = undefined;

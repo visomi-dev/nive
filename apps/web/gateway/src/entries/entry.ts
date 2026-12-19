@@ -49,7 +49,7 @@ function safePath(requested: string | null): string {
   const account =
     /^\/(en|es)\/(?:account|security(?:\/(?:passkeys|password|google|totp|recovery-codes|sessions|devices\/review))?|admin\/observability)\/?$/;
   const vault =
-    /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys))?|db-example(?:\/vault)?)\/?$/;
+    /^\/(en|es)\/(?:home|personal|household(?:\/invite)?|welcome(?:\/agent)?|vault(?:\/(?:unlock|pairing|passkeys|onboarding))?)\/?$/;
 
   const allowed = surface === 'vault' ? vault : account;
 

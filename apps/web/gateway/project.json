@@ -58,6 +58,13 @@
         "command": "node tools/deployment/jaeger-check.mjs"
       }
     },
+    "reset-data-check": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "node --import tsx --test tools/deployment/reset-all-data.integration.mjs"
+      }
+    },
     "deployment-check": {
       "executor": "nx:run-commands",
       "dependsOn": ["development-check"],
@@ -66,7 +73,7 @@
           "tsc --noEmit --module esnext --moduleResolution bundler --allowImportingTsExtensions --target es2022 --types node --skipLibCheck .railway/railway.ts",
           "eslint .railway tools/deployment/*.mjs tools/branding/*.mjs",
           "bash -n tools/deployment/container.sh",
-          "node --import tsx --test tools/deployment/affected.spec.mjs tools/deployment/resolve-browser-error.spec.mjs tools/deployment/bimi-check.spec.mjs tools/deployment/telemetry-report.spec.mjs"
+          "node --import tsx --test tools/deployment/affected.spec.mjs tools/deployment/resolve-browser-error.spec.mjs tools/deployment/bimi-check.spec.mjs tools/deployment/telemetry-report.spec.mjs tools/deployment/reset-all-data.spec.mjs"
         ],
         "parallel": false
       },

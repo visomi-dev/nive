@@ -12,48 +12,18 @@ The gateway serves the Vault API at `/api/vault`. The standalone API serves it a
 ## Browser origins
 
 The public site is at `https://www.gonive.com`. Sign in at `https://auth.gonive.com`. Manage your account at `https://app.gonive.com`. Open your finances at `https://vault.gonive.com`.
-After sign-in, Nive takes you to your account or the vault page you requested.
+Passkey sign-in opens the vault unlock step by default.
 Each of the three hosts has its own host-only cookie for the same revocable
 server session. A one-use handoff code lasts 60 seconds and requires the
 browser’s verifier and a CSRF token from the receiving origin.
 
 Sign-in passkeys use the `gonive.com` relying party. Vault passkeys use
-`vault.gonive.com` and protect the keys that open your vault. For a vault
-wrapped by an older passkey, open it with a PIN or a recovery key, then add a
-vault passkey. Passkeys registered for the older `nive.visomi.dev` sign-in can
-be replaced after signing in with an email code. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
+`vault.gonive.com` and protect the keys that open your vault. Passkey sign-up offers to create the vault passkey after email verification. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
 
 The vault host serves the vault Angular app, vault API, and realtime. The CSP
 limits connections to the vault origin. It authorizes local scripts and styles
 with nonces, and allows WebAssembly for Argon2id. Google’s script runs on the
 auth host. Browser telemetry runs on the public site.
-
-### Move an existing browser's custody
-
-Use the same browser profile that opened your vault before the move. Sign in,
-open **Vault**, and choose **Copy vault data from this browser**. This opens
-`https://nive.visomi.dev/vault-migration` in a top-level window. The page reads
-encrypted IndexedDB records and sends them to the vault window using
-`postMessage`. Both pages check the exact origin, sending window, message
-schema and a fresh nonce. The serialized transfer is capped at 8 MiB. The
-ciphertext retains its original authenticated origin binding. [Window messaging](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage)
-
-The copy includes PIN-wrapped keys and the encrypted replica if the destination
-replica is empty. For a vault whose primary wrapper uses the old passkey, the
-copy keeps that wrapper and the matching device record only when a PIN alternate
-can open them. A vault with only an old-RP passkey wrapper needs recovery or
-device linking. The PRF output of the old passkey cannot be reproduced at the
-new RP ID.
-
-Enter your PIN normally to open the copied vault. After the vault verifies the
-workspace key and device signing identity, the legacy page deletes the matching
-unchanged custody records. It retains legacy replicas and records for any
-other workspaces. If the popup is blocked, the transfer stalls, or you don’t
-have a usable PIN, open your vault with a recovery file or link a device.
-Version 4 recovery files still require their passphrase and can use the
-configured legacy origin. Keep that origin configured while any copied PIN
-wrappers or recovery files still use its binding. This transfer operates on browser storage. Server
-backups and membership data remain available.
 
 ## Storage availability
 

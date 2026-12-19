@@ -1,5 +1,4 @@
-import { inject } from '@angular/core';
-import { Router, type Routes } from '@angular/router';
+import type { Routes } from '@angular/router';
 import { NotFound } from '@nive/web-angular/not-found/not-found';
 import { entryGuard, fullGuard } from '@nive/web-angular/auth/session/navigation';
 
@@ -15,6 +14,11 @@ export const appRoutes: Routes = [
     loadComponent: () => import('./vault/offline/offline').then((feature) => feature.VaultOffline),
   },
   {
+    path: 'vault/onboarding',
+    canActivate: [fullGuard],
+    loadComponent: () => import('./vault/passkey-step/passkey-step').then((m) => m.VaultPasskeyStep),
+  },
+  {
     path: 'household/invite',
     loadComponent: () => import('./household/join/household-join').then((m) => m.HouseholdJoin),
   },
@@ -24,12 +28,6 @@ export const appRoutes: Routes = [
     loadComponent: () =>
       import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
     children: [
-      {
-        path: 'db-example/vault',
-        pathMatch: 'full',
-        redirectTo: ({ queryParams }) => inject(Router).createUrlTree(['/vault'], { queryParams }),
-      },
-      { path: 'db-example', pathMatch: 'full', redirectTo: 'vault' },
       { path: 'home', data: { personalVault: true }, loadComponent: () => import('./home/home').then((m) => m.Home) },
       {
         path: 'personal',

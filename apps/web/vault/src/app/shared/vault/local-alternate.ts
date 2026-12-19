@@ -3,7 +3,6 @@ import { type BrowserVault, createPinMethodId, isVaultPin, PinUnlock, replicaId 
 
 import type { ClientDatabase } from '../db/database';
 
-import { legacyVaultOrigin } from './custody-migration';
 import { enrollVaultPasskey } from './unlock-passkeys';
 import { devicePrfUnlock } from './local-unlock';
 import type { VaultSession } from './vault-session';
@@ -55,10 +54,7 @@ async function wrapAlternate(
   signal.addEventListener('abort', clearPin, { once: true });
 
   try {
-    if (
-      !view?.isSecureContext ||
-      (view.location.origin !== primary.origin && legacyVaultOrigin(view.document) !== primary.origin)
-    ) {
+    if (!view?.isSecureContext || view.location.origin !== primary.origin) {
       throw new VaultError('locked');
     }
 
