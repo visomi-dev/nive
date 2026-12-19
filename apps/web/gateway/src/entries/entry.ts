@@ -10,6 +10,7 @@ const api = returning ? '/api/auth' : '/auth';
 const secret = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const proofKey = 'nive:handoff-verifier';
 const returnKey = 'nive:handoff-return';
+const navigationTimeout = 3_000;
 
 function base64url(bytes: Uint8Array): string {
   return btoa(String.fromCharCode(...bytes))
@@ -75,6 +76,13 @@ function navigate(route: string, hash?: string, returnTo?: string) {
     target.hash = hash;
   }
 
+  // A browser can abandon a navigation before it commits. Retry the same URL while this page is active.
+  let timer = window.setTimeout(() => {
+    timer = window.setTimeout(failed, navigationTimeout);
+    location.replace(target);
+  }, navigationTimeout);
+
+  window.addEventListener('pagehide', () => window.clearTimeout(timer), { once: true });
   location.replace(target);
 }
 
