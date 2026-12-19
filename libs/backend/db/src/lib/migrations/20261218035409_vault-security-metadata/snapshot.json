@@ -1,0 +1,102 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b6245252-ef2a-4a53-883c-fdddc1da8e64",
+  "prevIds": ["a1d6215f-56b6-4832-9af1-3074c1bff33a"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_household_invites", "pairing_origin"],
+      "writes": [
+        "s|col|public.vault_household_invites.pairing_origin",
+        "n|col|public.vault_household_invites.pairing_origin",
+        "e|col|public.vault_household_invites.pairing_origin"
+      ],
+      "reads": ["n|tbl|public.vault_household_invites", "n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "vault_key_challenges", "pairing_origin"],
+      "writes": [
+        "s|col|public.vault_key_challenges.pairing_origin",
+        "n|col|public.vault_key_challenges.pairing_origin",
+        "e|col|public.vault_key_challenges.pairing_origin"
+      ],
+      "reads": ["n|tbl|public.vault_key_challenges", "n|sch|public"]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "vault_household_invites", "label"],
+      "writes": ["s|colprop|public.vault_household_invites.label.notNull"],
+      "reads": ["n|tbl|public.vault_household_invites", "n|sch|public", "n|col|public.vault_household_invites.label"],
+      "sqlHash": "29bcbdea35682420"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": ["table", "public", "persistence_memberships"],
+      "writes": ["s|ck|public.persistence_memberships.persistence_household_role"],
+      "reads": [
+        "n|tbl|public.persistence_memberships",
+        "n|sch|public",
+        "n|col|public.persistence_memberships.household_role",
+        "n|col|public.persistence_memberships.household_id",
+        "n|col|public.persistence_memberships.household_label",
+        "n|col|public.persistence_memberships.owner",
+        "e|col|public.persistence_memberships.household_role",
+        "e|col|public.persistence_memberships.household_id",
+        "e|col|public.persistence_memberships.household_label",
+        "e|col|public.persistence_memberships.owner"
+      ],
+      "sqlHash": "932f16241ea2a444"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_household_invites",
+        "name": "pairing_origin",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "vault_key_challenges",
+        "name": "pairing_origin",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"vault_household_invites\",\"label\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"persistence_memberships\",\"persistence_household_role\"]",
+      "set": {
+        "value": "\n      (\"household_role\" IS NULL AND \"household_id\" IS NULL AND \"household_label\" IS NULL)\n      OR (\"household_id\" IS NOT NULL AND \"household_role\" IS NOT NULL AND (\n        (\"owner\" AND \"household_role\" = 'owner')\n        OR (NOT \"owner\" AND \"household_role\" IN ('co-admin', 'member'))\n      ))\n    "
+      }
+    }
+  ]
+}

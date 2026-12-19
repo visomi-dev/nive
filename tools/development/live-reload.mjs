@@ -133,8 +133,19 @@ export function runtimeEnvironment(env) {
     ...env,
     PORT: String(port),
     NODE_ENV: 'development',
-    AUTH_ORIGIN: env.AUTH_ORIGIN || `http://localhost:${port}`,
-    AUTH_RP_ID: env.AUTH_RP_ID || 'localhost',
+    ...Object.fromEntries(
+      [
+        ['AUTH', 'app'],
+        ['SITE', 'www'],
+        ['VAULT', 'vault'],
+        ['LEGACY', 'legacy'],
+      ].map(([name, host]) => {
+        const key = `${name}_ORIGIN`;
+
+        return [key, env[key] ?? `http://${host}.nive.localhost:${port}`];
+      }),
+    ),
+    AUTH_RP_ID: env.AUTH_RP_ID || 'nive.localhost',
     DATABASE_URL: env.DATABASE_URL ?? database.href,
     // Nx is a short-lived build runner here; framework watch servers are not started.
     NX_DAEMON: 'false',
@@ -401,11 +412,26 @@ export async function startDevelopment({ cwd = root, env = process.env } = {}) {
         }
 
         try {
-          const result = await fetch(`http://127.0.0.1:${upstreamPort}/api/`, { signal: AbortSignal.timeout(500) });
+          const healthy = await new Promise((complete, reject) => {
+            const probe = forwardRequest(
+              {
+                hostname: '127.0.0.1',
+                port: upstreamPort,
+                path: '/healthz',
+                headers: { host: new URL(runtime.AUTH_ORIGIN).host },
+                signal: AbortSignal.timeout(500),
+              },
+              (result) => {
+                result.resume();
+                complete(result.statusCode === 200);
+              },
+            );
 
-          await result.body?.cancel();
+            probe.on('error', reject);
+            probe.end();
+          });
 
-          if (result.ok) {
+          if (healthy) {
             ready = true;
             revision = randomUUID();
             publish();

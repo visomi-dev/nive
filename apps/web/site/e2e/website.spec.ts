@@ -8,7 +8,11 @@ for (const locale of ['en', 'es']) {
     test(
       `the ${locale} website opens registration in the mounted app at ${width}px`,
       { tag: '@site-pages' },
-      async ({ page }) => {
+      async ({ page, baseURL }) => {
+        const auth = new URL(baseURL!);
+
+        auth.hostname = 'app.nive.localhost';
+
         await page.setViewportSize({ width, height: 900 });
 
         await page.goto(`/${locale}/`);
@@ -17,17 +21,17 @@ for (const locale of ['en', 'es']) {
         const label = locale === 'en' ? 'Create my vault' : 'Crear mi bóveda';
         const link = header.getByRole('link', { name: label, exact: true });
 
-        await expect(link).toHaveAttribute('href', `/app/${locale}/auth/sign-up`);
+        await expect(link).toHaveAttribute('href', new URL(`/${locale}/auth/sign-up`, auth).href);
 
         if (width >= 640) {
           const signIn = header.getByRole('link', { name: locale === 'en' ? 'Sign in' : 'Entrar', exact: true });
 
-          await expect(signIn).toHaveAttribute('href', `/app/${locale}/auth/sign-in`);
+          await expect(signIn).toHaveAttribute('href', new URL(`/${locale}/auth/sign-in`, auth).href);
         }
 
         await link.click();
 
-        await expect(page).toHaveURL(new RegExp(`/app/${locale}/auth/sign-up$`));
+        await expect(page).toHaveURL(new URL(`/${locale}/auth/sign-up`, auth).href);
 
         await expect(page.locator('html')).toHaveAttribute('lang', locale === 'en' ? 'en-US' : 'es');
 
@@ -326,8 +330,8 @@ test('the privacy section retains readable contrast in both themes', { tag: '@si
 test(
   'the legacy English help URL and localized social cards remain available',
   { tag: '@site-pages' },
-  async ({ page, request }) => {
-    const publicOrigin = 'https://nive.visomi.dev';
+  async ({ page, request, baseURL }) => {
+    const publicOrigin = new URL(baseURL!).origin;
     const homepage = await request.get('/', { maxRedirects: 0 });
 
     expect(homepage.status()).toBe(302);

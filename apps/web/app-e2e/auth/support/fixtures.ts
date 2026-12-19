@@ -39,6 +39,19 @@ export function authClientHeaders(): Record<string, string> {
   return { 'x-forwarded-for': clientAddress };
 }
 
+export function surfaceURL(baseURL: string, surface: 'auth' | 'site' | 'legacy' | 'apex', path: string): string {
+  const origin = new URL(baseURL);
+
+  origin.hostname = {
+    auth: 'app.nive.localhost',
+    site: 'www.nive.localhost',
+    legacy: 'legacy.old-nive.localhost',
+    apex: 'nive.localhost',
+  }[surface];
+
+  return new URL(path, origin).href;
+}
+
 export function address(): string {
   return `${randomUUID()}@example.test`;
 }
@@ -50,7 +63,7 @@ export async function completeAuthRequest(
 ): Promise<void> {
   const [response] = await Promise.all([
     page.waitForResponse(
-      (candidate) => candidate.request().method() === 'POST' && candidate.url().endsWith(`/api/auth/${endpoint}`),
+      (candidate) => candidate.request().method() === 'POST' && candidate.url().endsWith(`/auth/${endpoint}`),
     ),
     perform(),
   ]);
@@ -147,6 +160,10 @@ export async function expireAuthentication(email: string): Promise<void> {
   }
 }
 
+export async function recoveryPassphrase(page: Page): Promise<string> {
+  return page.locator('[data-vault-recovery-phrase]').innerText();
+}
+
 export async function saveRecoveryKey(page: Page) {
   const link = page
     .getByRole('link', { name: 'Download recovery key (.txt)', exact: true })
@@ -188,7 +205,7 @@ export async function expireSession(email: string): Promise<void> {
 }
 
 export async function passkeySignup(page: Page, email = address()): Promise<string> {
-  await page.goto('/app/en/auth/sign-up');
+  await page.goto('/en/auth/sign-up');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -257,15 +274,15 @@ export async function waitForRequestWindow(): Promise<void> {
   }
 }
 
-export async function register(page: Page, email = address()): Promise<string> {
-  await page.goto('/app/en/auth/sign-up/password');
+export async function verifyPasswordSignup(page: Page, email = address()): Promise<string> {
+  await page.goto('/en/auth/sign-up/password');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
   await page.getByLabel('Password', { exact: true }).fill(password);
 
   await completeAuthRequest(page, 'password/sign-up', () =>
-    page.getByRole('button', { name: 'Create an account', exact: true }).click(),
+    page.getByRole('button', { name: 'Create an account', exact: true }).press('Enter'),
   );
 
   await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
@@ -276,6 +293,12 @@ export async function register(page: Page, email = address()): Promise<string> {
     page.getByLabel('Verification code', { exact: true }).fill(code),
   );
 
+  return email;
+}
+
+export async function register(page: Page, email = address()): Promise<string> {
+  await verifyPasswordSignup(page, email);
+
   await continueAfterSignup(page);
 
   return email;
@@ -284,7 +307,7 @@ export async function register(page: Page, email = address()): Promise<string> {
 export { register as signup };
 
 export async function continueAfterSignup(page: Page): Promise<void> {
-  await expect(page).toHaveURL('/app/en/welcome');
+  await expect(page).toHaveURL('/en/welcome');
 
   await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 }
@@ -333,9 +356,9 @@ export async function requestRecoveryCode(
   locale = 'en',
 ): Promise<void> {
   const reset = flow === 'reset';
-  const endpoint = `/api/auth/${reset ? 'password/reset/request' : 'recovery/request'}`;
+  const endpoint = `/auth/${reset ? 'password/reset/request' : 'recovery/request'}`;
 
-  await page.goto(`/app/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`);
+  await page.goto(`/${locale}/auth/${reset ? 'forgot-password' : 'recovery'}`);
 
   const [response] = await Promise.all([
     page.waitForResponse((result) => result.url().endsWith(endpoint) && result.request().method() === 'POST'),
@@ -358,7 +381,7 @@ export async function submitEmailEntry(page: Page, email: string): Promise<void>
 }
 
 export async function passwordStart(page: Page, email: string, value = password): Promise<void> {
-  await page.goto('/app/en/auth/sign-in/password');
+  await page.goto('/en/auth/sign-in/password');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -421,6 +444,15 @@ export const test = base.extend<{ consoleErrors: void; rateLimitIsolation: void 
   rateLimitIsolation: [
     async ({ consoleErrors: _consoleErrors, context }, use) => {
       await context.setExtraHTTPHeaders({ ...authClientHeaders(), 'x-e2e-telemetry-scope': randomUUID() });
+
+      await context.route('https://accounts.google.com/**', (route) => route.abort());
+
+      await context.route(/^https:\/\/accounts\.google\.com\/gsi\/client(?:\?|$)/, (route) =>
+        route.fulfill({
+          contentType: 'application/javascript',
+          body: 'window.google = { accounts: { id: { initialize() {}, renderButton() {}, cancel() {} } } };',
+        }),
+      );
 
       // Independent journeys share the fixture's service-wide auth budget.
       // Renew only that bucket in the isolated database and retain all client limits.

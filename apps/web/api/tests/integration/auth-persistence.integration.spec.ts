@@ -521,7 +521,7 @@ describe('isolated PostgreSQL authentication persistence', () => {
       enrollment.challengeId,
       secondDevice.register(enrollment.options.challenge, config.origin, config.rpId),
       'Second',
-      first,
+      { user: first },
     );
     const oldSid = randomUUID();
     const stale = { ...payload(), passport: { user: first } };

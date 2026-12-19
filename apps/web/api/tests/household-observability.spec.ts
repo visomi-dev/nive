@@ -21,10 +21,12 @@ vi.mock('../src/auth/router', async (importOriginal) => {
 const operationNames: Record<string, string> = {
   household_participants: 'household.participants.list',
   household_directory: 'household.directory.read',
+  household_labels_clear: 'household.labels.clear',
   household_invite_create: 'household.invite.create',
   household_invite_revoke: 'household.invite.revoke',
   household_enrollment: 'household.enrollment',
   household_enrollment_review: 'household.enrollment.review',
+  household_enrollment_origin: 'household.enrollment.origin',
   household_enrollment_code: 'household.enrollment.relay',
   household_enrollment_approve: 'household.enrollment.approve',
   household_member_role: 'household.member.role.update',
@@ -94,7 +96,7 @@ it('exports only reviewed span attributes for all Household routes and their con
     for (const { method, path: template } of contracts) {
       const response = await fetch(`${path(template)}?user=${sensitive.userId}&hash=${sensitive.idHash}`, {
         method: method.toUpperCase(),
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', 'user-agent': 'Synthetic device', 'cf-ipcountry': 'MX' },
         ...(method === 'get' ? {} : { body: JSON.stringify(sensitive) }),
       });
 

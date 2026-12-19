@@ -13,6 +13,7 @@ import type { VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 
 import { HouseholdDirectoryState } from './household-directory';
+import { HouseholdApi } from './household-api';
 import { HouseholdStore } from './household-store';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
 
@@ -166,4 +167,70 @@ it('preselects the caller for a shared expense when the directory contains two m
   const payer = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[name="member"]');
 
   expect(payer?.value).toBe(self);
+});
+
+it('clears legacy labels only after the encrypted ledger write has synchronized', async () => {
+  const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
+  const member = { id: crypto.randomUUID(), label: 'Synthetic member', role: 'member' as const };
+  const invite = {
+    id: crypto.randomUUID(),
+    label: 'Synthetic invite',
+    expiresAt: new Date().toISOString(),
+    enrollmentReady: false,
+  };
+  const target = { tenantId: crypto.randomUUID(), scopeId: crypto.randomUUID(), objectId: householdLedgerObjectId };
+  const directory = signal<HouseholdDirectory>({ role: 'owner', self: owner.id, members: [member], invites: [invite] });
+  const pending = signal(false);
+  const object = signal({ text: JSON.stringify(createHouseholdLedger('MXN', owner)), revision: 1, draft: false });
+  const request = vi.fn();
+  const saveObject = vi.fn(async (text: string, revision: number, authorize: () => void) => {
+    authorize();
+    pending.set(true);
+    object.set({ text, revision: revision + 1, draft: true });
+  });
+
+  TestBed.configureTestingModule({
+    providers: [
+      HouseholdStore,
+      { provide: HouseholdApi, useValue: { request } },
+      { provide: HouseholdDirectoryState, useValue: { directory, refresh: vi.fn() } },
+      {
+        provide: VaultWorkspace,
+        useValue: {
+          target: () => target,
+          vaultReady: allowed,
+          canWriteObject: () => !pending(),
+          busy: () => false,
+          privateResource: { object, pending, guard: () => allowed },
+          saveObject,
+        },
+      },
+    ],
+  });
+
+  const store = TestBed.inject(HouseholdStore);
+
+  TestBed.tick();
+
+  await vi.waitFor(() => expect(saveObject).toHaveBeenCalledTimes(1));
+
+  expect(store.ledger()?.members).toContainEqual({ id: member.id, name: member.label });
+  expect(store.ledger()?.inviteLabels?.[invite.id]?.name).toBe(invite.label);
+  expect(request).not.toHaveBeenCalled();
+
+  await Promise.resolve();
+
+  object.update((value) => ({ ...value, draft: false }));
+  pending.set(false);
+  TestBed.tick();
+
+  await vi.waitFor(() =>
+    expect(request).toHaveBeenCalledExactlyOnceWith(target, '/labels/clear', {
+      body: { revision: 2, members: [member.id], invites: [invite.id] },
+      abortSignal: expect.any(AbortSignal),
+    }),
+  );
+
+  directory.set({ ...directory(), members: [{ ...member, label: null }], invites: [] });
+  expect(store.ledger()?.members).toContainEqual({ id: member.id, name: member.label });
 });

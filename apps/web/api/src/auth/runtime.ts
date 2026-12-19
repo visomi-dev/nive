@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto';
+
 import { DATABASE, DATABASE_POOL, type Database } from '@visomi-stack/backend-db';
 import {
   AuthMail,
@@ -21,6 +23,7 @@ import { Devices } from './devices/service';
 import { EmailController } from './email/controller';
 import { EmailIdentity } from './email/service';
 import { GoogleController } from './google/controller';
+import { SessionHandoff } from './sessions/handoff';
 import { Google } from './google/service';
 import { MethodsController } from './methods/controller';
 import { Methods } from './methods/service';
@@ -70,7 +73,7 @@ export function createAuthentication(options: {
     { provide: DATABASE_POOL, useValue: pool },
     { provide: AUTH_CONFIG, useValue: config },
     { provide: MAIL_TRANSPORT, useValue: options.mail },
-    { provide: MAIL_ORIGIN, useValue: config.origin },
+    { provide: MAIL_ORIGIN, useValue: config.siteOrigin ?? config.authOrigin ?? config.mainOrigin ?? config.origin },
     { provide: REALTIME_PUBLISHER, useValue: options.realtimePublisher },
     { provide: AUTHORIZATION_POLICY, useValue: options.authorize ?? denyPermissions },
     Authorization,
@@ -85,6 +88,7 @@ export function createAuthentication(options: {
     SecurityNotifications,
     Passkeys,
     Google,
+    SessionHandoff,
     Recovery,
     Devices,
     RequestLimitStore,
@@ -117,7 +121,7 @@ export function createAuthentication(options: {
       grantId: user.grantId,
     }),
   );
-  const readSession = session({
+  const sessionOptions: session.SessionOptions = {
     store,
     secret: config.secret,
     name: config.cookieName,
@@ -125,9 +129,24 @@ export function createAuthentication(options: {
     saveUninitialized: false,
     // SSR needs the session on cross-site top-level navigations. CSRF tokens guard mutations.
     cookie: { httpOnly: true, secure: config.secure, sameSite: 'lax', path: '/', maxAge: config.sessionMaxAge },
-  });
+  };
+  const readSession = session(sessionOptions);
+  const authOrigin = config.authOrigin ?? config.mainOrigin;
+  const authHost = authOrigin && new URL(authOrigin).host;
+  const readAuthSession =
+    authOrigin &&
+    session({
+      ...sessionOptions,
+      secret: createHmac('sha256', config.secret).update(authOrigin).digest('base64url'),
+      name: config.authCookieName,
+      cookie: { ...sessionOptions.cookie, maxAge: config.flowMaxAge },
+    });
+  const readHttpSession: RequestHandler = readAuthSession
+    ? (request, response, next) =>
+        (request.get('host') === authHost ? readAuthSession : readSession)(request, response, next)
+    : readSession;
   const middleware: RequestHandler[] = [
-    readSession,
+    readHttpSession,
     passport.initialize(),
     async (request: InitializedRequest, _response, next) => {
       try {
@@ -155,6 +174,7 @@ export function createAuthentication(options: {
   };
 
   return {
+    handoff: injector.get<SessionHandoff>(SessionHandoff),
     controllers: {
       devices: injector.get<DevicesController>(DevicesController),
       password: injector.get<PasswordController>(PasswordController),
@@ -173,6 +193,7 @@ export function createAuthentication(options: {
     middleware,
     realtime: {
       origin: config.origin,
+      requireOriginHost: Boolean(authOrigin),
       readSession,
       watchVault: createVaultWatch(database),
       async readUser(serialized: unknown) {

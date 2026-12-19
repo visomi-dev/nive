@@ -16,13 +16,11 @@ import {
   type VaultUnlock,
 } from '@visomi-stack/shared-db';
 
-import type { VaultCeremony } from '../../observability/vault-activity';
 import type { ClientDatabase } from '../db/database';
 
+import { legacyVaultOrigin } from './custody-migration';
 import { vaultLockChannel } from './vault-auto-lock';
 import type { VaultSession } from './vault-session';
-
-import type { VaultTemperature } from '@visomi-stack/web-shared-observability';
 
 export function browserPrfUnlock(
   view: Window,
@@ -33,7 +31,14 @@ export function browserPrfUnlock(
 ): PrfUnlock {
   const { location, navigator, crypto } = view;
 
-  return new PrfUnlock({ origin: location.origin, rpId, credentials: navigator.credentials, crypto, ...options });
+  return new PrfUnlock({
+    origin: location.origin,
+    previousOrigin: legacyVaultOrigin(view.document),
+    rpId,
+    credentials: navigator.credentials,
+    crypto,
+    ...options,
+  });
 }
 
 export function devicePrfUnlock(
@@ -43,7 +48,7 @@ export function devicePrfUnlock(
   signal: AbortSignal,
   credentials?: CredentialsContainer,
 ) {
-  if (!view?.isSecureContext || view.location.origin !== binding.origin) {
+  if (!vaultOriginMatches(view, binding.origin)) {
     throw new VaultError('origin-mismatch');
   }
 
@@ -152,7 +157,6 @@ export async function openLocalVault(options: {
   pin?: Uint8Array;
   /** Use only on an explicit unlock action. Passive resume requires already-open custody. */
   allowPasskey?: boolean;
-  ceremony?: VaultCeremony;
   view?: Window | null;
   method?: WrappingContext['method'];
   ownerId: string;
@@ -176,11 +180,8 @@ export async function openLocalVault(options: {
   let storage: Awaited<ReturnType<ClientDatabase['replica']>> | undefined;
 
   try {
-    const temperature: VaultTemperature = vault.canResume(binding) ? 'warm' : 'cold';
-    const credentials = options.view && options.ceremony?.credentials(options.view, temperature);
     const identity = await openLocalDevice(vault, binding, rpId, {
       alternate,
-      credentials: credentials ?? undefined,
       explicit: requested !== undefined,
       pin,
       allowPasskey,
@@ -207,7 +208,7 @@ export async function openLocalVault(options: {
       await completeLocalAlternate(vault, binding, alternate, current);
     }
 
-    return { binding, custody: identity, storage, pinned, temperature };
+    return { binding, custody: identity, storage, pinned };
   } catch (error) {
     storage?.close();
 
@@ -417,8 +418,14 @@ function requirePin(pin: Uint8Array | undefined): void {
   }
 }
 
+function vaultOriginMatches(view: Window | null, origin: string): view is Window {
+  return Boolean(
+    view?.isSecureContext && (view.location.origin === origin || legacyVaultOrigin(view.document) === origin),
+  );
+}
+
 export function requireVaultView(view: Window | null, origin: string): Window {
-  if (!view?.isSecureContext || view.location.origin !== origin) {
+  if (!vaultOriginMatches(view, origin)) {
     throw new VaultError('unavailable');
   }
 

@@ -1,4 +1,5 @@
 ---
+import { applicationPath } from '../../content/site';
 import BaseLayout from '../../layouts/base.astro';
 import Brand from './brand.astro';
 import Card from '../card.astro';
@@ -49,7 +50,7 @@ const labels = {
         <div class="mt-2 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           {retry || signIn ? (
             <>
-              <LinkButton href={signIn ? `/app/${locale}/auth/sign-in` : ''}>
+              <LinkButton href={signIn ? applicationPath(locale, Astro.locals) : ''}>
                 {signIn ? labels.signIn : labels.retry}
               </LinkButton>
 

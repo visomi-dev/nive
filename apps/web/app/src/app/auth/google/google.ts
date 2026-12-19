@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { CSP_NONCE, DestroyRef, LOCALE_ID, Service, afterRenderEffect, inject, signal } from '@angular/core';
 
-import { BrowserTelemetry, measureFlow } from '../../observability/browser-telemetry';
+import { webSurface } from '../../shared/web-surface';
 import { AuthHttp } from '../shared/http';
 import { Session } from '../session/session';
 import type { Pending, SessionView, SessionResult } from '../session/models';
@@ -38,7 +38,6 @@ let library: Promise<GoogleApi> | null = null;
 export class Google {
   private readonly document = inject(DOCUMENT);
   private readonly nonce = inject(CSP_NONCE, { optional: true });
-  private readonly telemetry = inject(BrowserTelemetry, { optional: true });
   private readonly http = inject(AuthHttp);
   private readonly destroyRef = inject(DestroyRef);
   private readonly session = inject(Session);
@@ -64,11 +63,13 @@ export class Google {
       complete,
       failed,
       allowed = () => true,
+      requireEmail = false,
       processing = () => undefined,
     }: {
       complete: (result: SessionView | (Pending & { factor: 'email' })) => void;
       failed: (error: unknown) => void;
       allowed?: () => boolean;
+      requireEmail?: boolean;
       processing?: (active: boolean) => void;
     },
   ): Promise<void> {
@@ -80,8 +81,13 @@ export class Google {
 
     this.buttonLifetime = controller;
 
+    if (webSurface(this.document) === 'vault') {
+      throw new Error('google_unavailable');
+    }
+
     const pending = await this.http.request<Pending & { clientId: string; nonce: string }>('POST', '/google/start', {
       intent,
+      ...(requireEmail && { requireEmail }),
     });
     const google = await this.load();
 
@@ -129,11 +135,7 @@ export class Google {
             idToken: result.credential,
           });
 
-        void (
-          intent === 'login'
-            ? measureFlow(this.telemetry, 'signin_google', finish, (value) => !('access' in value))
-            : finish()
-        )
+        void finish()
           .then((value) => {
             if (!(!lifetime.aborted && !cancellation.aborted)) {
               return;

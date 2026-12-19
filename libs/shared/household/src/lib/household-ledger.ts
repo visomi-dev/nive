@@ -1,7 +1,7 @@
 import { currency, period, positiveMinor, type Currency } from '@nive/finance';
 import { z } from 'zod';
 
-import type { HouseholdParticipants } from './household-access';
+import { householdLabelSchema, type HouseholdParticipants } from './household-access';
 
 const memberSchema = z.strictObject({ id: z.uuid(), name: z.string().trim().min(1).max(80) });
 const entrySchema = z.strictObject({
@@ -40,14 +40,19 @@ function uniqueIds(records: { id: string }[]): boolean {
 
 export const householdLedgerSchema = z
   .strictObject({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     currency,
     // One distinct participant per entry or recurring expense plus the currently enrolled household.
     members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
     expenses: z.array(householdExpenseSchema).max(400).refine(uniqueIds),
     contributions: z.array(householdContributionSchema).max(400).refine(uniqueIds),
     recurring: z.array(householdRecurringExpenseSchema).max(50).refine(uniqueIds).optional(),
+    inviteLabels: z
+      .record(z.uuid(), z.strictObject({ name: householdLabelSchema, memberId: z.uuid().optional() }))
+      .optional(),
+    retiredLabels: z.record(z.uuid(), householdLabelSchema).optional(),
   })
+  .refine(({ version, inviteLabels, retiredLabels }) => version === 2 || (!inviteLabels && !retiredLabels))
   .refine(
     ({ members, expenses, contributions, recurring = [] }) => {
       const ids = new Set(members.map(({ id }) => id));
@@ -79,7 +84,15 @@ export function mergeHouseholdParticipants(
   participants: HouseholdParticipants,
 ): HouseholdLedger {
   const [owner] = ledger.members;
-  const active = participants.filter(({ id }) => id !== owner.id).map(({ id, label }) => ({ id, name: label }));
+  const stored = new Map(ledger.members.map(({ id, name }) => [id, name]));
+  const fromInvite = new Map(
+    Object.entries(ledger.inviteLabels ?? {}).map(([id, { name, memberId }]) => [memberId ?? id, name]),
+  );
+  const active = participants.flatMap(({ id, label }) => {
+    const name = stored.get(id) ?? fromInvite.get(id) ?? ledger.retiredLabels?.[id] ?? label;
+
+    return id !== owner.id && name ? [{ id, name }] : [];
+  });
   const known = new Set([owner.id, ...active.map(({ id }) => id)]);
   const used = new Set([
     ...ledger.expenses.map(({ payerId }) => payerId),

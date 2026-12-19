@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { createConnection } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,9 @@ import {
 import type { ImportBatch } from '@nive/finance';
 import { workspaceRoot } from '@nx/devkit';
 import type { Page } from '@playwright/test';
+import { wrappingContextSchema } from '@visomi-stack/shared-db';
+import { readRecoveryText, restoreDeviceIdentity, WebCryptoDevices } from '@visomi-stack/web-frontend-db';
+import { z } from 'zod';
 
 import { authClientHeaders, expect } from './fixtures';
 import { fixtureMcpTransport } from './mcp-stdio';
@@ -86,6 +89,12 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
   const diagnosticsMarker = captureTelemetry ? `nive-fixture-diagnostics-${randomUUID()}` : '';
   const env = {
     ...process.env,
+    ...(process.platform === 'linux' && {
+      // Match headless CI even on a developer desktop. The daemon exercises its real PIN-only fallback.
+      DBUS_SESSION_BUS_ADDRESS: undefined,
+      XDG_RUNTIME_DIR: undefined,
+      DISPLAY: undefined,
+    }),
     NIVE_RUNTIME_DIR: directory,
     NIVE_WEB_ORIGIN: origin,
     E2E_RUNTIME_ADDRESS: authClientHeaders()['x-forwarded-for'],
@@ -216,6 +225,71 @@ export async function runtime(origin: string, { captureTelemetry = false } = {})
     stopAgent,
     stop,
   };
+}
+
+type RuntimeFixture = Awaited<ReturnType<typeof runtime>>;
+
+export async function expectEncryptedRuntimeRecovery(local: RuntimeFixture, path: string, output: string) {
+  expect([...output.matchAll(/^Recovery passphrase: /gm)]).toHaveLength(1);
+  const phrase = /^Recovery passphrase: (.+)$/m.exec(output)?.[1] ?? '';
+
+  expect(/^[a-z]+(?: [a-z]+){5}$/.test(phrase), 'The CLI must show six recovery words').toBe(true);
+  expect(output.includes('Move the recovery file off this computer and delete the local copy.')).toBe(true);
+  expect(output.includes('Avoid saving it to a cloud drive linked to the email you use for Nive.')).toBe(true);
+  const info = await stat(path);
+  const contents = await readFile(path, 'utf8');
+
+  expect(info.mode & 0o777).toBe(0o600);
+  expect(contents.startsWith('# Nive recovery key\n')).toBe(true);
+  expect(/^Format: visomi\.vault-recovery\.v4$/m.test(contents)).toBe(true);
+  expect(contents.includes(phrase), 'The recovery file must keep the phrase separate').toBe(false);
+
+  const snapshot = await readFile(join(local.directory, 'vault.json'), 'utf8');
+  const { enrollment } = z
+    .object({ enrollment: z.object({ binding: wrappingContextSchema }) })
+    .parse(JSON.parse(snapshot));
+  const { key, ownerId, origin } = enrollment.binding;
+  const file = new File([contents], 'recovery.txt', { type: 'text/plain' });
+
+  await expect(readRecoveryText(file, key, ownerId, origin)).rejects.toThrow('recovery-required');
+
+  await expect(readRecoveryText(file, key, ownerId, origin, `wrong ${phrase}`)).rejects.toThrow('recovery-required');
+
+  const recovered = await readRecoveryText(file, key, ownerId, origin, phrase);
+
+  try {
+    const identity = await restoreDeviceIdentity(crypto, recovered.bytes);
+    const { encryption } = await new WebCryptoDevices(crypto).publicKeys(identity);
+
+    expect(recovered.legacy).toBe(false);
+    expect(encryption).toBe(recovered.recipient.encryption);
+  } finally {
+    recovered.bytes.fill(0);
+  }
+}
+
+export async function reviewRuntimeTransactionPlan(local: RuntimeFixture, path: string, answer: 'y' | 'n') {
+  const apply = local.command(['apply', '--plan', path, '--json']);
+
+  try {
+    await apply.respond('Apply this plan? [y/N] ', answer);
+
+    await apply.success();
+
+    const receipt = apply.output().trimEnd().split('\n').at(-1) ?? '';
+
+    return z
+      .discriminatedUnion('status', [
+        z.object({ status: z.literal('declined') }),
+        z.object({
+          status: z.literal('applied'),
+          data: z.object({ results: z.array(z.object({ movementId: z.uuid() })) }),
+        }),
+      ])
+      .parse(JSON.parse(receipt));
+  } finally {
+    apply.child.kill();
+  }
 }
 
 export async function approveRuntimeAccount(page: Page, env: NodeJS.ProcessEnv, email: string) {

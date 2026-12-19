@@ -9,7 +9,7 @@ import { authService } from '../../../tests/support/injection';
 
 import { authConfig } from './config';
 import { RequestLimitStore } from './request-limit-store';
-import { csrf, rateLimit, requireFresh } from './security';
+import { csrf, rateLimit, requireFresh, requireRecoveryAuthentication } from './security';
 
 const config = authConfig({
   origin: 'http://localhost',
@@ -160,4 +160,39 @@ describe('authentication request protections', () => {
       'reauthentication_required',
     );
   });
+});
+
+it('requires a fresh passkey or a verified second factor to recover a vault', () => {
+  const user = { id: 'synthetic', authenticatedAt: Date.now() };
+
+  expect(() => requireRecoveryAuthentication({ ...user, method: 'passkey' })).not.toThrow();
+  expect(() => requireRecoveryAuthentication({ ...user, method: 'password', secondFactor: 'totp' })).not.toThrow();
+  expect(() => requireRecoveryAuthentication({ ...user, method: 'google', secondFactor: 'email' })).not.toThrow();
+
+  expect(() => requireRecoveryAuthentication({ ...user, method: 'google' })).toThrow('reauthentication_required');
+  expect(() => requireRecoveryAuthentication({ ...user, method: 'password' })).toThrow('reauthentication_required');
+  expect(() =>
+    requireRecoveryAuthentication({
+      ...user,
+      authenticatedAt: Date.now() - 600_000,
+      method: 'passkey',
+    }),
+  ).toThrow('reauthentication_required');
+});
+
+it.each([
+  ['http://localhost', 'localhost', '/google/complete', undefined],
+  ['http://localhost', 'vault.localhost', '/google/complete', 'csrf_invalid'],
+  ['http://localhost', 'localhost', '/logout', undefined],
+  ['http://other.localhost', 'localhost', '/google/complete', 'csrf_invalid'],
+])('accepts public-auth mutations only with its own host and origin', async (origin, host, path, code) => {
+  const headers: Record<string, string> = { origin, host, 'x-csrf-token': 'synthetic' };
+  const error = await invoke(csrf({ ...config, origin: 'http://vault.localhost', authOrigin: config.origin }), {
+    method: 'POST',
+    path,
+    session: { csrf: 'synthetic' } as Request['session'],
+    get: ((key: string) => headers[key]) as Request['get'],
+  });
+
+  expect(error && 'code' in error ? error.code : undefined).toBe(code);
 });

@@ -8,7 +8,10 @@ import { getSiteContent } from '../content/site-content';
 
 type Props = { locale: SiteLocale; page: 'home' | 'help'; title: string; description: string };
 const { locale, page, title, description } = Astro.props;
-const origin = Astro.site ?? Astro.url.origin;
+const origin =
+  'siteOrigin' in Astro.locals && typeof Astro.locals.siteOrigin === 'string'
+    ? Astro.locals.siteOrigin
+    : (Astro.site ?? Astro.url.origin);
 const canonical = new URL(sitePath(locale, page), origin);
 const image = new URL(`/images/seo/${locale}/home.png`, origin);
 const imageAlt = getSiteContent(locale).socialImageAlt;

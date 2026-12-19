@@ -1,6 +1,8 @@
 import { inject, REALTIME_PUBLISHER, type RealtimePublisher } from '@visomi-stack/backend-shared';
+import { AuthHttpError } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 
+import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { requirePrincipal } from '../shared/http';
 import { Devices } from '../devices/service';
 import { SessionResponses } from '../sessions/response';
@@ -16,12 +18,20 @@ import type {
 } from './contract';
 
 export class DevicesController {
+  private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly devices = inject(Devices);
   private readonly responses = inject(SessionResponses);
   private readonly realtime = inject<RealtimePublisher>(REALTIME_PUBLISHER, { optional: true });
 
   async requestApproval(request: Request, response: Response, input: RequestApprovalInput) {
-    const pending = await this.devices.request(request.sessionID, input.body.email, input.body.kind);
+    const kind = input.body.kind ?? 'browser';
+    const allowed = this.approvalKind(request);
+
+    if (allowed && allowed !== kind) {
+      throw new AuthHttpError(403, 'permission_denied');
+    }
+
+    const pending = await this.devices.request(request.sessionID, input.body.email, kind);
 
     response.status(201).json(pending);
   }
@@ -45,7 +55,12 @@ export class DevicesController {
   }
 
   async consumeApproval(request: Request, response: Response, input: ConsumeApprovalInput) {
-    const user = await this.devices.consume(request.sessionID, input.body.requestId, input.body.userCode);
+    const user = await this.devices.consume(
+      request.sessionID,
+      input.body.requestId,
+      input.body.userCode,
+      this.approvalKind(request),
+    );
 
     await this.responses.send(request, response, user);
 
@@ -76,5 +91,13 @@ export class DevicesController {
     );
 
     response.status(204).end();
+  }
+
+  private approvalKind(request: Request): 'browser' | 'local-agent' | undefined {
+    const auth = this.config.authOrigin;
+
+    if (auth) {
+      return request.get('origin') === auth ? 'browser' : 'local-agent';
+    }
   }
 }

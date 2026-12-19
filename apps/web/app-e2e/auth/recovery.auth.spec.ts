@@ -1,3 +1,4 @@
+import type { Response } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -9,6 +10,9 @@ import {
   requestRecoveryCode,
   submitEmailEntry,
 } from './support/fixtures';
+
+const isApprovalStatusResponse = (response: Response) =>
+  new URL(response.url()).pathname === '/auth/device-approval/status' && response.ok();
 
 test(
   'restarts replacement-password preparation without losing recovery access',
@@ -103,11 +107,11 @@ test(
       releaseStatus = resolve;
     });
 
-    await page.route('**/api/auth/device-approval/request', (route) =>
+    await page.route('**/auth/device-approval/request', (route) =>
       route.fulfill({ status: 201, json: { requestId: ids[requests++], userCode: '001234', expiresAt } }),
     );
 
-    await page.route('**/api/auth/device-approval/status', async (route) => {
+    await page.route('**/auth/device-approval/status', async (route) => {
       const requestId = route.request().postDataJSON().requestId as string;
 
       polled.push(requestId);
@@ -121,10 +125,10 @@ test(
       }
     });
 
-    await page.route('**/api/auth/device-approval/cancel', (route) => route.fulfill({ status: 204 }));
+    await page.route('**/auth/device-approval/cancel', (route) => route.fulfill({ status: 204 }));
 
     try {
-      await page.goto('/app/en/auth/device-approval');
+      await page.goto('/en/auth/device-approval');
 
       await submitEmailEntry(page, 'demo@example.test');
 
@@ -172,37 +176,29 @@ test(
       baseURL: test.info().project.use.baseURL,
     });
     const requester = await requesterContext.newPage();
-    let subscribed = false;
-    let notified = false;
-
-    requester.on('websocket', (socket) => {
-      if (new URL(socket.url()).pathname === '/socket.io/') {
-        socket.on('framereceived', ({ payload }) => {
-          if (!(typeof payload === 'string')) {
-            return;
-          }
-
-          subscribed ||= payload.startsWith('40{');
-          notified ||= payload === '42["device-approval:changed"]';
-        });
-      }
-    });
 
     try {
-      await requester.goto('/app/en/auth/device-approval');
+      await requester.goto('/en/auth/device-approval');
 
-      await submitEmailEntry(requester, email);
+      await requester.bringToFront();
+
+      const [pending] = await Promise.all([
+        requester.waitForResponse(isApprovalStatusResponse),
+        submitEmailEntry(requester, email),
+      ]);
+      const approval = await pending.json();
+
+      expect(approval).toMatchObject({ status: 'pending' });
 
       await expect(
         requester.getByText('Waiting for you to approve on your other device.', { exact: true }),
       ).toBeVisible();
 
-      await expect.poll(() => subscribed).toBe(true);
-
       const review = requester.locator('a[target="_blank"]');
       const link = await review.getAttribute('href');
       const code = await requester.locator('p.font-mono').innerText();
 
+      expect(new URL(link!).hostname).toBe('vault.nive.localhost');
       expect(link).not.toContain(code);
 
       await page.goto(link!);
@@ -213,7 +209,11 @@ test(
 
       await expect(page.getByText('This request is no longer pending.', { exact: true })).toBeVisible();
 
-      await expect.poll(() => notified).toBe(true);
+      await requester.bringToFront();
+
+      await expect(requester.getByText('Request approved. Continue to set up a new sign-in method.')).toBeVisible({
+        timeout: 10_000,
+      });
 
       await requester.getByRole('button', { name: 'Continue recovery', exact: true }).click();
 
@@ -238,7 +238,7 @@ test('cancels and denies device requests without granting access', { tag: '@devi
   const requester = await context.newPage();
 
   try {
-    await requester.goto('/app/en/auth/device-approval');
+    await requester.goto('/en/auth/device-approval');
 
     await submitEmailEntry(requester, email);
 

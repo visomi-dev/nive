@@ -6,6 +6,7 @@ import { EmailIdentity } from '../email/service';
 import { Passkeys } from '../passkeys/service';
 import { SessionResponses } from '../sessions/response';
 import { requirePrincipal, resolveMailLocale, sessionView } from '../shared/http';
+import { AUTH_CONFIG, type AuthConfig } from '../shared/config';
 import { SecurityNotifications } from '../shared/notifications';
 
 import type {
@@ -17,6 +18,7 @@ import type {
 } from './contract';
 
 export class PasskeysController {
+  private readonly config = inject<AuthConfig>(AUTH_CONFIG);
   private readonly passkeys = inject(Passkeys);
   private readonly email = inject(EmailIdentity);
   private readonly notifications = inject(SecurityNotifications);
@@ -44,7 +46,7 @@ export class PasskeysController {
       input.body.challengeId,
       input.body.response,
       input.body.label,
-      request.user,
+      { user: request.user, origin: this.origin(request) },
     );
 
     await this.responses.establish(request, result);
@@ -72,6 +74,7 @@ export class PasskeysController {
       input.body.challengeId,
       input.body.response,
       request.user?.grantId ? request.user : undefined,
+      this.origin(request),
     );
 
     if (request.user && request.user.id !== result.id) {
@@ -111,5 +114,11 @@ export class PasskeysController {
     await this.passkeys.revoke(request.sessionID, requirePrincipal(request), input.params.id);
 
     response.status(204).end();
+  }
+
+  private origin(request: Request): string {
+    const auth = this.config.authOrigin;
+
+    return auth && request.get('origin') === auth ? auth : this.config.origin;
   }
 }

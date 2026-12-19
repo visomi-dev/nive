@@ -30,6 +30,7 @@ export const googleContracts = {
     security: csrfSecurity,
     request: z.object({
       body: z.strictObject({
+        requireEmail: z.boolean().optional(),
         intent: z.enum(['login', 'link', 'reauth'], { error: 'intent_invalid' }).nullish().transform(defaultIntent),
       }),
     }),
@@ -50,7 +51,9 @@ export const googleContracts = {
     tags: ['google'],
     description: mutationDescription,
     security: csrfSecurity,
-    request: z.object({ body: z.strictObject({ flowId: identifierSchema, idToken: z.string().min(1).max(16384) }) }),
+    request: z.object({
+      body: z.strictObject({ flowId: identifierSchema, idToken: z.string().min(1).max(16384) }),
+    }),
     responses: {
       ...commonErrors,
       200: {

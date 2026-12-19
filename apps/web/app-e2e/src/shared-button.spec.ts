@@ -5,7 +5,7 @@ for (const locale of ['en', 'es']) {
     `SSR includes a native button and hydration reuses it in ${locale}`,
     { tag: '@shell' },
     async ({ page, request }) => {
-      const path = `/app/${locale}/foundations`;
+      const path = `/${locale}/foundations`;
       const response = await request.get(path);
       const markup = await response.text();
 
@@ -86,7 +86,7 @@ test('the native Angular button remains available without JavaScript', { tag: '@
   try {
     const page = await context.newPage();
 
-    await page.goto('/app/en/foundations');
+    await page.goto('/en/foundations');
 
     await expect(page.getByRole('button', { name: 'Add one', exact: true })).toBeVisible();
 

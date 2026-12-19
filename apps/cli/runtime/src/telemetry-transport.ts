@@ -23,7 +23,7 @@ export async function sendRuntimeActivity(directory: string, activity: unknown):
     return;
   }
 
-  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://vault.nive.localhost:8080');
   const endpoint = new URL(`/api${runtimeTelemetryPath}`, origin);
   const request = endpoint.protocol === 'https:' ? httpsRequest : httpRequest;
   const body = JSON.stringify(parsed.data);

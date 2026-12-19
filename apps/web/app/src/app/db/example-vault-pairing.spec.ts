@@ -148,9 +148,9 @@ it.each([
 
   await pairing.request(true);
 
-  expect(pairing.message()).toContain('Use your recovery key or link this device to open your vault.');
+  expect(pairing.message()).toContain('Check the file and its passphrase.');
   expect(roster).not.toHaveBeenCalled();
-  expect(api.vault).not.toHaveBeenCalled();
+  expect(api.vault).toHaveBeenCalledExactlyOnceWith('/recovery-authentication', undefined, expect.any(AbortSignal));
 });
 
 it('deletes the server request after reload discards the recipient code', async () => {

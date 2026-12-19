@@ -5,6 +5,7 @@ import {
   deviceProofMessage,
   deviceProofSchema,
   keyDomainId,
+  vaultLocalKey,
   membershipChange,
   membershipRecipient,
   pairingCodeExchangeSchema,
@@ -35,6 +36,23 @@ import { writePrivateFile, syncDirectory, type Enrollment, type FileVaultStorage
 
 export type Roster = ReturnType<typeof rosterSchema.parse>;
 export type PairingNotice = { pairingCode: string; reviewUrl: string };
+
+export async function initialKey(api: VaultHttp, storage: FileVaultStorage, signal: AbortSignal) {
+  const target = await api.workspace(signal, true);
+  const key = { ...vaultLocalKey(target), generation: 1 };
+
+  const roster = await api.roster(vaultPath(key), signal);
+
+  if (roster) {
+    throw new Error(storage.enrollment?.initializing ? 'init_resume' : 'vault_exists');
+  }
+
+  if (storage.enrollment && !storage.enrollment.initializing) {
+    throw new Error('vault_exists');
+  }
+
+  return key;
+}
 
 export async function verifiedRoster(api: VaultHttp, roster: Roster, key: Roster['key'], pin: MembershipPin) {
   const { ownerId } = api;
@@ -72,7 +90,7 @@ export async function prepareInitialMembership(
   api: VaultHttp,
   custody: RuntimeCustody,
   filePath: string,
-  confirmSaved: (signal: AbortSignal) => Promise<void>,
+  confirmSaved: (signal: AbortSignal, passphrase: string) => Promise<void>,
   signal: AbortSignal,
 ): Promise<Enrollment> {
   const { binding, device, vault, devices } = custody;
@@ -110,9 +128,13 @@ export async function prepareInitialMembership(
   );
   const recovered = await verifyMembershipRecord(membershipCrypto(crypto), recovery, head);
   const signer = { deviceId, signing: proof.keys.signing };
-  const secret = writeRecoveryText(api.origin, recipient, signer, { material, length, pin: recovered.pin });
+  const { file, passphrase } = await writeRecoveryText(api.origin, recipient, signer, {
+    material,
+    length,
+    pin: recovered.pin,
+  });
 
-  const buffer = await secret.arrayBuffer();
+  const buffer = await file.arrayBuffer();
   const bytes = new Uint8Array(buffer);
 
   try {
@@ -130,7 +152,7 @@ export async function prepareInitialMembership(
   const deadline = Math.min(Date.parse(proof.expiresAt), Date.parse(recoveryProof.expiresAt));
   const wait = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, deadline - Date.now()))]);
 
-  await confirmSaved(wait);
+  await confirmSaved(wait, passphrase);
 
   wait.throwIfAborted();
 
@@ -162,7 +184,7 @@ export async function requestPairing(
 
     await api.request(`${path}/code`, wait, { step: 'r1', r1: attempt.r1 });
 
-    const review = new URL('/app/en/security', api.origin);
+    const review = new URL('/en/security', api.origin);
     const { tenantId, scopeId } = workspaceTarget(binding.key);
 
     review.search = new URLSearchParams({

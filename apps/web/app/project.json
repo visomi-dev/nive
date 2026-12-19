@@ -33,14 +33,21 @@
         },
         "outputMode": "server",
         "security": {
-          "allowedHosts": ["localhost", "127.0.0.1", "nive.example.invalid"]
+          "allowedHosts": [
+            "localhost",
+            "app.nive.localhost",
+            "vault.nive.localhost",
+            "127.0.0.1",
+            "nive.example.invalid"
+          ]
         },
-        "baseHref": "/app/",
+        "baseHref": "/",
         "polyfills": ["@angular/localize/init"],
         "allowedCommonJsDependencies": ["qrcode", "dijkstrajs"]
       },
       "configurations": {
         "production": {
+          "optimization": { "styles": { "inlineCritical": false } },
           "serviceWorker": "apps/web/app/ngsw-config.json",
           "sourceMap": {
             "scripts": true,
@@ -69,14 +76,14 @@
           "extractLicenses": false,
           "sourceMap": true,
           "localize": ["en-US"],
-          "baseHref": "/app/en/"
+          "baseHref": "/en/"
         },
         "development-es": {
           "optimization": false,
           "extractLicenses": false,
           "sourceMap": true,
           "localize": ["es"],
-          "baseHref": "/app/es/"
+          "baseHref": "/es/"
         }
       },
       "inputs": [

@@ -32,7 +32,7 @@ export type Household = Awaited<ReturnType<typeof household>>;
 export type Client = Household['owner'];
 
 export async function invite(room: Household, email = inviteEmail, admin = room.owner) {
-  const result = await admin.call(`${room.access}/invites`, 'POST', { email, label });
+  const result = await admin.call(`${room.access}/invites`, 'POST', { email });
 
   expect(result.status).toBe(200);
   expect(result.cache).toBe('no-store');
@@ -77,6 +77,11 @@ export async function joinHousehold(
   await expect(code({ step: 'r1', r1 })).resolves.toMatchObject({ status: 200 });
 
   await expect(administrator.call(`${path}/review`)).resolves.toMatchObject({ status: 200, body: proof });
+
+  await expect(administrator.call(`${path}/origin`)).resolves.toMatchObject({
+    status: 200,
+    body: { memberId: invitation.id, origin: { device: 'unknown', country: null } },
+  });
 
   await expect(administrator.call(`${path}/code`, 'POST', { message: { step: 'a1', a1 } })).resolves.toMatchObject({
     status: 200,
@@ -123,6 +128,11 @@ export async function joinHousehold(
       .update(memberships)
       .set({ revokedAt: new Date() })
       .where(eq(memberships.householdId, householdId));
+
+    await expect(administrator.call(`${path}/origin`)).resolves.toMatchObject({
+      status: 200,
+      body: { memberId: householdId },
+    });
   }
 
   await expect(recipient.call(`${room.path}/devices`)).resolves.toMatchObject(denied);

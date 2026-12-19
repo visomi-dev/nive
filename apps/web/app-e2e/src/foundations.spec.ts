@@ -1,7 +1,7 @@
 import { expect, test } from './support/fixtures';
 
 function route(locale = 'en') {
-  return `/app/${locale}/foundations`;
+  return `/${locale}/foundations`;
 }
 
 for (const locale of ['en', 'es']) {
@@ -20,11 +20,11 @@ for (const locale of ['en', 'es']) {
 
       await expect(current).toHaveAttribute('aria-current', 'true');
 
-      await expect(alternate).toHaveAttribute('href', `/app/${destination}/foundations?view=buttons#button-heading`);
+      await expect(alternate).toHaveAttribute('href', `/${destination}/foundations?view=buttons#button-heading`);
 
       await alternate.click();
 
-      await expect(page).toHaveURL(`/app/${destination}/foundations?view=buttons#button-heading`);
+      await expect(page).toHaveURL(`/${destination}/foundations?view=buttons#button-heading`);
 
       await expect(page.locator('#button-heading')).toBeVisible();
     },

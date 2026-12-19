@@ -3,7 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { securityHeaders } from './security-headers';
 
-function headers(production?: boolean, nonce = false, google = false, wasm = false) {
+function headers(
+  production?: boolean,
+  nonce = false,
+  google = false,
+  wasm = false,
+  vault?: { migrationOrigin?: string; embeddedBy?: string },
+) {
   const values = new Map<string, string>();
   const response = {
     locals: {} as Record<string, string>,
@@ -12,7 +18,7 @@ function headers(production?: boolean, nonce = false, google = false, wasm = fal
   };
   const next = vi.fn();
 
-  securityHeaders({ production, nonce, google, wasm })({} as Request, response as unknown as Response, next);
+  securityHeaders({ production, nonce, google, wasm, vault })({} as Request, response as unknown as Response, next);
 
   return { values, next, response };
 }
@@ -96,4 +102,20 @@ it('permits WebAssembly only for the opted-in application while still rejecting 
   expect(enabled).not.toContain("'unsafe-inline'");
   expect(enabled).toContain("script-src-attr 'none'");
   expect(defaults).not.toContain('wasm-unsafe-eval');
+});
+
+it('permits only the configured migration frame and enforces the inverse ancestry on the migration document', () => {
+  const main = 'https://nive.example.test';
+  const isolated = 'https://vault.nive.example.test';
+  const vault = headers(false, true, false, true, { migrationOrigin: main }).values;
+  const migration = headers(false, false, false, false, { embeddedBy: isolated }).values;
+
+  expect(vault.get('content-security-policy')).toContain(`frame-src ${main}`);
+  expect(vault.get('content-security-policy')).toContain("frame-ancestors 'none'");
+  expect(vault.get('x-frame-options')).toBe('SAMEORIGIN');
+  expect(migration.get('content-security-policy')).toContain(`frame-ancestors ${isolated}`);
+  expect(migration.get('content-security-policy')).toContain("frame-src 'none'");
+  expect(migration.get('content-security-policy')).toContain("default-src 'none'");
+  expect(migration.has('x-frame-options')).toBe(false);
+  expect(migration.has('cross-origin-resource-policy')).toBe(false);
 });

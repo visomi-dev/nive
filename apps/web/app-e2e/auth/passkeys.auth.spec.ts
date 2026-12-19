@@ -18,24 +18,26 @@ const area = { tag: ['@passkeys', '@sign-in', '@sign-up'] };
 type RegistrationOptions = { options: { user: { id: string; name: string; displayName: string } } };
 
 async function signInWithoutRename(page: Page) {
-  const observed = await page.evaluateHandle(() => {
-    let calls = 0;
-    const original = PublicKeyCredential.signalCurrentUserDetails.bind(PublicKeyCredential);
+  let calls = 0;
 
-    PublicKeyCredential.signalCurrentUserDetails = (details) => {
-      calls++;
+  await page.exposeFunction('recordPasskeyRename', () => {
+    calls++;
+  });
+
+  await page.evaluate(() => {
+    const original = PublicKeyCredential.signalCurrentUserDetails.bind(PublicKeyCredential);
+    const view = window as unknown as { recordPasskeyRename: () => Promise<void> };
+
+    PublicKeyCredential.signalCurrentUserDetails = async (details) => {
+      await view.recordPasskeyRename();
 
       return original(details);
     };
-
-    return () => calls;
   });
 
   await page.getByRole('button', { name: 'Sign in with a passkey', exact: true }).click();
 
   await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
-
-  const calls = await observed.evaluate((count) => count());
 
   expect(calls).toBe(0);
 }
@@ -58,7 +60,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   const email = address();
 
-  await page.goto('/app/en/auth/sign-up');
+  await page.goto('/en/auth/sign-up');
 
   await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -69,7 +71,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   // Retain the real response before automatic credential presence can navigate and evict its CDP body.
   await page.route(
-    '**/api/auth/passkeys/registration/options',
+    '**/auth/passkeys/registration/options',
     async (route) => {
       const response = await route.fetch();
       const body = await response.json();
@@ -100,7 +102,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await signInWithoutRename(page);
 
-  await page.goto('/app/en/security/passkeys');
+  await page.goto('/en/security/passkeys');
 
   await expect(page.getByRole('heading', { name: 'Device-bound passkey', exact: true })).toBeVisible();
 
@@ -134,7 +136,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await expireAuthentication(email);
 
-  await page.goto('/app/en/security/password');
+  await page.goto('/en/security/password');
 
   await page.getByLabel('New password', { exact: true }).fill(password);
 
@@ -150,7 +152,7 @@ test('registers and authenticates a real virtual passkey through the browser', a
 
   await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
 
-  await page.goto('/app/en/security/passkeys');
+  await page.goto('/en/security/passkeys');
 
   await page.getByRole('button', { name: 'Remove', exact: true }).click();
 
@@ -167,7 +169,7 @@ test('sign-in preserves an existing passkey with a historical display name', are
 
   // Model an older registration's display metadata while keeping the issued user handle and challenge.
   await page.route(
-    '**/api/auth/passkeys/registration/options',
+    '**/auth/passkeys/registration/options',
     async (route) => {
       const response = await route.fetch();
       const body = await response.json();

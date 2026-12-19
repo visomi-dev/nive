@@ -51,5 +51,7 @@ export function refreshPairingProof(
   recovering: boolean,
   enrolled: boolean,
 ): boolean {
-  return (backed && !recovering) || (!enrolled && Date.parse(proof.expiresAt) <= Date.now());
+  return (
+    (backed && !recovering) || (!enrolled && recovering) || (!enrolled && Date.parse(proof.expiresAt) <= Date.now())
+  );
 }

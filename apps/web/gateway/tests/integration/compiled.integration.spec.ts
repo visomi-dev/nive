@@ -1,7 +1,9 @@
+import '@visomi-stack/dev-testing/loopback-origins';
+
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { request as nodeRequest } from 'node:http';
+import { createServer, request as nodeRequest } from 'node:http';
 import type { AddressInfo, Server } from 'node:net';
 import { join, resolve as resolvePath } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -71,11 +73,26 @@ afterAll(async () => {
 }, 120000);
 
 async function launch(databaseUrl?: string, trustProxy?: string, secure = false) {
-  const authOrigin = secure ? 'https://127.0.0.1' : 'http://127.0.0.1';
+  const listener = createServer();
+
+  await new Promise<void>((resolve) => listener.listen(0, '127.0.0.1', resolve));
+
+  const { port } = listener.address() as AddressInfo;
+
+  await new Promise<void>((resolve) => listener.close(() => resolve()));
+
+  const protocol = secure ? 'https' : 'http';
+  const authOrigin = `${protocol}://app.nive.localhost:${port}`;
+  const vaultOrigin = `${protocol}://vault.nive.localhost:${port}`;
+  const mainOrigin = `${protocol}://www.nive.localhost:${port}`;
   const gateway = await startHttpChild([join(output, 'main.js')], {
     cwd: directory,
     env: {
       NODE_ENV: 'test',
+      PORT: String(port),
+      SITE_ORIGIN: mainOrigin,
+      AUTH_ORIGIN: authOrigin,
+      VAULT_ORIGIN: vaultOrigin,
       ...(trustProxy ? { AUTH_TRUST_PROXY: trustProxy } : {}),
       ...(databaseUrl
         ? {
@@ -84,8 +101,7 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
             SMTP_FROM: 'auth@example.test',
             SMTP_ALLOW_INSECURE_LOCAL: 'true',
             DATABASE_URL: databaseUrl,
-            AUTH_ORIGIN: authOrigin,
-            AUTH_RP_ID: '127.0.0.1',
+            AUTH_RP_ID: 'nive.localhost',
             SESSION_SECRET: 'synthetic-gateway-session-secret-32-bytes',
           }
         : {}),
@@ -93,8 +109,12 @@ async function launch(databaseUrl?: string, trustProxy?: string, secure = false)
   });
 
   return {
-    url: gateway.origin,
+    url: `http://vault.nive.localhost:${port}`,
+    authUrl: `http://app.nive.localhost:${port}`,
+    siteUrl: `http://www.nive.localhost:${port}`,
     authOrigin,
+    vaultOrigin,
+    mainOrigin,
     cleanup: gateway.cleanup,
     async stop(signal: NodeJS.Signals) {
       gateway.child.kill(signal);
@@ -155,9 +175,10 @@ describe('compiled ESM gateway and embedded API', () => {
     try {
       const response = await new Promise<{ status: number; body: string }>((resolve, reject) => {
         const request = nodeRequest(
-          `${gateway.url}/en/?reviewMarker=synthetic_private_query`,
+          `${gateway.siteUrl}/en/?reviewMarker=synthetic_private_query`,
           {
             method: 'TRACE',
+            headers: { host: new URL(gateway.mainOrigin).host },
           },
           (incoming) => {
             let body = '';
@@ -192,8 +213,8 @@ describe('compiled ESM gateway and embedded API', () => {
     const gateway = await launch(undefined, '127.0.0.1');
 
     try {
-      const headers = { 'x-forwarded-for': '192.0.2.1' };
-      const document = await fetch(`${gateway.url}/app/en/foundations`, { headers });
+      const headers = { host: new URL(gateway.vaultOrigin).host, 'x-forwarded-for': '192.0.2.1' };
+      const document = await fetch(`${gateway.url}/en/foundations`, { headers });
       const html = await document.text();
       const stylesheet = html.match(/href="([^"]+\.css)"/)?.[1];
 
@@ -201,7 +222,7 @@ describe('compiled ESM gateway and embedded API', () => {
       expect(stylesheet).toBeTruthy();
 
       for (let count = 0; count < 60; count++) {
-        const response = await fetch(`${gateway.url}/app/en/ssr-limit-probe`, { headers, method: 'OPTIONS' });
+        const response = await fetch(`${gateway.url}/en/ssr-limit-probe`, { headers, method: 'OPTIONS' });
 
         await response.arrayBuffer();
 
@@ -209,7 +230,7 @@ describe('compiled ESM gateway and embedded API', () => {
         expect(response.headers.get('allow')).toBe('GET, HEAD');
       }
 
-      const unsupported = await fetch(`${gateway.url}/app/unsupported/ssr-limit-probe`, { headers });
+      const unsupported = await fetch(`${gateway.url}/unsupported/ssr-limit-probe`, { headers });
 
       expect(unsupported.status).toBe(404);
       expect(unsupported.headers.has('ratelimit')).toBe(false);
@@ -218,8 +239,8 @@ describe('compiled ESM gateway and embedded API', () => {
 
       for (let client = 1; client <= 10; client++) {
         for (let count = client === 1 ? 1 : 0; count < 60; count++) {
-          const response = await fetch(`${gateway.url}/app/en/ssr-limit-probe`, {
-            headers: { 'x-forwarded-for': `192.0.2.${client}` },
+          const response = await fetch(`${gateway.url}/en/ssr-limit-probe`, {
+            headers: { ...headers, 'x-forwarded-for': `192.0.2.${client}` },
             redirect: 'manual',
           });
 
@@ -229,7 +250,7 @@ describe('compiled ESM gateway and embedded API', () => {
         }
 
         if (client === 1) {
-          const limited = await fetch(`${gateway.url}/app/en/foundations`, {
+          const limited = await fetch(`${gateway.url}/en/foundations`, {
             headers: { ...headers, accept: 'text/html' },
           });
 
@@ -240,8 +261,8 @@ describe('compiled ESM gateway and embedded API', () => {
         }
       }
 
-      const rejected = await fetch(`${gateway.url}/app/en/foundations`, {
-        headers: { 'x-forwarded-for': '192.0.2.11' },
+      const rejected = await fetch(`${gateway.url}/en/foundations`, {
+        headers: { ...headers, 'x-forwarded-for': '192.0.2.11' },
         redirect: 'manual',
       });
 
@@ -250,7 +271,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
       await expect(rejected.json()).resolves.toEqual({ error: 'rate_limited' });
 
-      const asset = await fetch(new URL(stylesheet!, `${gateway.url}/app/en/`), { headers });
+      const asset = await fetch(new URL(stylesheet!, `${gateway.url}/en/`), { headers });
 
       expect(asset.status).toBe(200);
       expect(asset.headers.get('content-type')).toContain('text/css');
@@ -317,16 +338,22 @@ describe('compiled ESM gateway and embedded API', () => {
     const gateway = await launch();
 
     try {
-      const specification = await fetch(`${gateway.url}/api/openapi.json`);
+      const specification = await fetch(`${gateway.url}/api/openapi.json`, {
+        headers: { host: new URL(gateway.vaultOrigin).host },
+      });
       const document = await specification.json();
 
       expect(specification.status).toBe(200);
       expect(document.servers).toEqual([{ url: '/api' }]);
       expect(document.paths['/auth/session'].get.operationId).toBe('sessions_getSession');
-      const paths = ['/api/', '/api/auth/session', '/api/missing', '/'];
-      const responses = await Promise.all(paths.map((path) => fetch(gateway.url + path, { redirect: 'manual' })));
+      const paths = ['/api/', '/api/auth/session', '/api/missing', '/missing'];
+      const responses = await Promise.all(
+        paths.map((path) =>
+          fetch(gateway.url + path, { redirect: 'manual', headers: { host: new URL(gateway.vaultOrigin).host } }),
+        ),
+      );
 
-      expect(responses.map((response) => response.status)).toEqual([200, 503, 404, 302]);
+      expect(responses.map((response) => response.status)).toEqual([200, 503, 404, 404]);
       for (const response of responses) {
         expect(response.headers.get('x-content-type-options')).toBe('nosniff');
         expect(response.headers.get('content-security-policy')).toContain("script-src 'self'");
@@ -356,7 +383,7 @@ describe('compiled ESM gateway and embedded API', () => {
 
     try {
       const response = await fetch(`${gateway.url}/api/auth/session`, {
-        headers: { 'x-forwarded-proto': 'https' },
+        headers: { host: new URL(gateway.vaultOrigin).host, 'x-forwarded-proto': 'https' },
       });
       const anonymous = await response.json();
 
@@ -365,7 +392,8 @@ describe('compiled ESM gateway and embedded API', () => {
       const mutation = await fetch(`${gateway.url}/api/auth/passkeys/registration/options`, {
         method: 'POST',
         headers: {
-          origin: gateway.authOrigin,
+          host: new URL(gateway.vaultOrigin).host,
+          origin: gateway.vaultOrigin,
           'x-forwarded-proto': 'https',
           'x-csrf-token': anonymous.csrfToken,
           'content-type': 'application/json',
@@ -395,17 +423,20 @@ describe('compiled ESM gateway and embedded API', () => {
       const gateway = await launch(connection.toString(), trustProxy, secure);
       const { authOrigin } = gateway;
       const device = authenticator();
-      let cookie = '';
-      let token = '';
+      const clients = { auth: { cookie: '', token: '' }, vault: { cookie: '', token: '' } };
       let requests = 0;
-      const request = async (method: string, path: string, body?: unknown) => {
-        const response = await fetch(`${gateway.url}/api/auth${path}`, {
+      const request = async (method: string, path: string, body?: unknown, surface: 'auth' | 'vault' = 'auth') => {
+        const origin = surface === 'auth' ? authOrigin : gateway.vaultOrigin;
+        const client = clients[surface];
+        const base = surface === 'auth' ? `${gateway.authUrl}/auth` : `${gateway.url}/api/auth`;
+        const response = await fetch(base + path, {
           method,
           headers: {
-            origin: authOrigin,
+            host: new URL(origin).host,
+            origin,
             ...(secure ? { 'x-forwarded-proto': 'https' } : {}),
-            cookie,
-            'x-csrf-token': token,
+            cookie: client.cookie,
+            'x-csrf-token': client.token,
             ...(body ? { 'content-type': 'application/json' } : {}),
           },
           ...(body ? { body: JSON.stringify(body) } : {}),
@@ -414,14 +445,14 @@ describe('compiled ESM gateway and embedded API', () => {
 
         if (updated) {
           if (secure) {
-            expect(updated).toMatch(/^__Host-visomi\.sid=/);
+            expect(updated.startsWith(surface === 'auth' ? '__Host-visomi.auth=' : '__Host-visomi.sid=')).toBe(true);
             expect(updated).toContain('Secure');
             expect(updated).toContain('HttpOnly');
             expect(updated).toContain('SameSite=Lax');
             expect(updated).not.toMatch(/;\s*Domain=/i);
           }
 
-          cookie = updated.split(';')[0];
+          client.cookie = updated.split(';')[0];
         }
 
         requests++;
@@ -433,33 +464,33 @@ describe('compiled ESM gateway and embedded API', () => {
       try {
         const anonymous = await request('GET', '/session');
 
-        token = anonymous.body.csrfToken;
+        clients.auth.token = anonymous.body.csrfToken;
         expect(anonymous.status).toBe(200);
         expect(anonymous.body.authenticated).toBe(false);
-        const denied = await request('GET', '/passkeys');
+        const denied = await request('GET', '/passkeys', undefined, 'vault');
 
         expect(denied.status).toBe(401);
         expect(denied.body).toEqual({ error: 'authentication_required' });
-        const csrfToken = token;
+        const csrfToken = clients.auth.token;
 
-        token = 'synthetic_invalid_csrf';
+        clients.auth.token = 'synthetic_invalid_csrf';
         const forbidden = await request('POST', '/passkeys/registration/options', {});
 
-        token = csrfToken;
+        clients.auth.token = csrfToken;
         expect(forbidden.status).toBe(403);
         expect(forbidden.body).toEqual({ error: 'csrf_invalid' });
         const signup = await request('POST', '/passkeys/registration/options', {
           email: `${randomUUID()}@example.test`,
         });
-        const originalCookie = cookie;
+        const originalCookie = clients.auth.cookie;
         const registered = await request('POST', '/passkeys/registration/verify', {
           challengeId: signup.body.challengeId,
-          response: device.register(signup.body.options.challenge, authOrigin, '127.0.0.1'),
+          response: device.register(signup.body.options.challenge, authOrigin, 'nive.localhost'),
         });
 
         expect(registered.status).toBe(201);
-        expect(cookie).not.toBe(originalCookie);
-        token = registered.body.csrfToken;
+        expect(clients.auth.cookie).not.toBe(originalCookie);
+        clients.auth.token = registered.body.csrfToken;
         const sent = messages.at(-1);
         const code = sent?.match(/\b\d{6}\b/)?.[0];
 
@@ -469,26 +500,44 @@ describe('compiled ESM gateway and embedded API', () => {
 
         const mail = sent.replaceAll(/=\r?\n/g, '').replaceAll('=3D', '=');
 
-        expect(mail).toContain(`${authOrigin}/static/brand/email/v2/nive.png`);
+        expect(mail).toContain(`${gateway.mainOrigin}/static/brand/email/v2/nive.png`);
         const verified = await request('POST', '/email/verify', { flowId: registered.body.flowId, code });
 
         expect(verified.status).toBe(200);
-        token = verified.body.csrfToken;
-        const listed = await request('GET', '/passkeys');
+        clients.auth.token = verified.body.csrfToken;
+        const verifier = randomBytes(32).toString('base64url');
+        const issued = await request('POST', '/handoff/issue', {
+          challenge: createHash('sha256').update(verifier).digest('base64url'),
+        });
+
+        expect(issued.status).toBe(200);
+        const initialVault = await request('GET', '/session', undefined, 'vault');
+
+        clients.vault.token = initialVault.body.csrfToken;
+        const exchanged = await request(
+          'POST',
+          '/handoff/exchange',
+          { code: issued.body.handoffCode, verifier },
+          'vault',
+        );
+
+        expect(exchanged.status).toBe(200);
+        clients.vault.token = exchanged.body.csrfToken;
+        const listed = await request('GET', '/passkeys', undefined, 'vault');
 
         expect(listed.status).toBe(200);
         expect(listed.body.credentials).toHaveLength(1);
-        const logout = await request('POST', '/logout', {});
+        const logout = await request('POST', '/logout', {}, 'vault');
 
         expect(logout.status).toBe(204);
         const session = await request('GET', '/session');
 
-        token = session.body.csrfToken;
+        clients.auth.token = session.body.csrfToken;
         expect(session.body.authenticated).toBe(false);
         const pending = await request('POST', '/passkeys/authentication/options', {});
         const login = await request('POST', '/passkeys/authentication/verify', {
           challengeId: pending.body.challengeId,
-          response: device.authenticate(pending.body.options.challenge, authOrigin, '127.0.0.1', {
+          response: device.authenticate(pending.body.options.challenge, authOrigin, 'nive.localhost', {
             userId: registered.body.user.id,
           }),
         });

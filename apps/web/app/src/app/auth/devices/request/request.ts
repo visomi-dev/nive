@@ -10,6 +10,7 @@ import { AuthFeedback } from '../../shared/feedback/feedback';
 import { AuthNavigation } from '../../shared/navigation';
 import { EmailEntry } from '../../shared/email-entry/email-entry';
 import { BrowserRealtimeSession } from '../../session/browser-realtime-session';
+import { webOrigin, webSurface } from '../../../shared/web-surface';
 import { Devices, type DeviceRequest, type DeviceStatus } from '../devices';
 
 @Component({
@@ -55,7 +56,7 @@ export class DeviceApproval {
     }
 
     const path = this.location.prepareExternalUrl(this.router.serializeUrl(route));
-    const origin = this.document.location?.origin;
+    const origin = webOrigin(this.document, 'vault-origin') ?? this.document.location?.origin;
 
     return origin ? new URL(path, origin).href : path;
   });
@@ -90,14 +91,17 @@ export class DeviceApproval {
 
         this.request.set(pending);
         this.status.set('pending');
-        this.disconnect = this.realtime?.watchDeviceApproval(pending.requestId, (event) => {
-          if (event === 'disconnected' && !this.live) {
-            return;
-          }
+        this.disconnect =
+          webSurface(this.document) === 'auth'
+            ? undefined
+            : this.realtime?.watchDeviceApproval(pending.requestId, (event) => {
+                if (event === 'disconnected' && !this.live) {
+                  return;
+                }
 
-          this.live = event !== 'disconnected';
-          this.refreshStatus();
-        });
+                this.live = event !== 'disconnected';
+                this.refreshStatus();
+              });
 
         void this.poll();
       },

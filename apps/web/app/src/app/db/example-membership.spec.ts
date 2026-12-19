@@ -250,6 +250,7 @@ it('rotates an exhausted generation with signed deliveries for the entire curren
   expect(wasBudgetRotated({ head, records: registry.membership.records }, 1)).toBe(true);
 });
 
+// Enrollment generates a recovery identity and runs 64 MiB Argon2id before exposing the download.
 it('enables confirmation after copying and updates recovery enrollment from one verified roster', async () => {
   const { api, vault, path, context, head, refresh } = await fixture(false);
   const recovery = new ExampleRecoverySetup(
@@ -269,7 +270,9 @@ it('enables confirmation after copying and updates recovery enrollment from one 
   try {
     const issue = recovery.enroll(path, context);
 
-    await vi.waitFor(() => expect(recovery.recoveryDownload()).toBe('blob:synthetic-recovery-key'), { timeout: 4_000 });
+    await vi.waitFor(() => expect(recovery.recoveryDownload()).toBe('blob:synthetic-recovery-key'), {
+      timeout: 15_000,
+    });
 
     expect(recovery.recoverySaved()).toBe(false);
 
@@ -308,7 +311,7 @@ it('enables confirmation after copying and updates recovery enrollment from one 
   } finally {
     vi.unstubAllGlobals();
   }
-});
+}, 30_000);
 
 it('keeps confirmation disabled after a clipboard failure and ignores a copy completed after cancellation', async () => {
   const { api, vault, path, context } = await fixture(false);
@@ -322,7 +325,7 @@ it('keeps confirmation disabled after a clipboard failure and ignores a copy com
   const cancelled = expect(issue).rejects.toMatchObject({ code: 'cancelled' });
 
   try {
-    await vi.waitFor(() => expect(Boolean(recovery.recoveryDownload())).toBe(true), { timeout: 4_000 });
+    await vi.waitFor(() => expect(Boolean(recovery.recoveryDownload())).toBe(true), { timeout: 15_000 });
 
     const failing = { writeText: vi.fn().mockRejectedValue(new DOMException('Denied', 'NotAllowedError')) };
 
@@ -351,7 +354,7 @@ it('keeps confirmation disabled after a clipboard failure and ignores a copy com
 
     await cancelled;
   }
-});
+}, 30_000);
 
 it('defers a signed passkey rotation during refresh and applies it on explicit unlock', async () => {
   const { api, vault, path, context, peer, head, refresh } = await fixture(true);

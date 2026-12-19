@@ -147,9 +147,12 @@ test(
 
       const contents = await readFile(path, 'utf8');
       const { mode } = await stat(path);
+      const { plan: exportedPlan } = z
+        .strictObject({ niveExportedPlan: z.literal(1), plan: changePlanSchema })
+        .parse(JSON.parse(contents));
 
       expect(mode & 0o777).toBe(0o600);
-      expect(changePlanSchema.parse(JSON.parse(contents)).operations).toEqual(plan.operations);
+      expect(exportedPlan.operations).toEqual(plan.operations);
 
       approve = false;
 

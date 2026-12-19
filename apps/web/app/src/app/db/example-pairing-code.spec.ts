@@ -260,6 +260,7 @@ it('authenticates both peers once and refuses to replay either finish message', 
   expect(() => approver.finish(r2)).toThrow();
 });
 
+// Recovery enrollment runs a real 64 MiB Argon2id derivation before the pairing exchanges.
 it('authenticates the checkpoint after recovery enrollment and rotation and rejects a substituted pin', async () => {
   const { proof: _syntheticSignature, ...enrollment } = proof;
   const devices = new WebCryptoDevices(crypto);
@@ -306,7 +307,7 @@ it('authenticates the checkpoint after recovery enrollment and rotation and reje
   const text = await file.text();
 
   expect(file.type).toBe('text/plain');
-  expect(text).toContain('Format: visomi.vault-recovery.v3\n');
+  expect(text).toContain('Format: visomi.vault-recovery.v4\n');
   expect(text).toContain(`Generation: 1\nCheckpoint: ${head.pin.checkpoint}\nEpoch: 2\n`);
 
   const recovery = record.payload.change;
@@ -360,7 +361,7 @@ it('authenticates the checkpoint after recovery enrollment and rotation and reje
       approver.clear();
     }
   }
-});
+}, 30_000);
 
 it.each([
   ['wrong code', proof, signer, true],

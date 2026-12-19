@@ -20,7 +20,7 @@ import { shoppingWriteOperation } from './shopping-cli';
 import { requireTerminal, reviewInTerminal, reviewTerminal } from './terminal';
 import { readPlan, reviewVaultPlan } from './vault-cli';
 import { approveReviewedPlan, callVault } from './vault-socket';
-import { writePrivateFile } from './vault-storage';
+import { readPlanForApply, unwrapExportedPlan, writeExportedPlan } from './exported-plan';
 
 import type { RuntimeOutcome } from '@visomi-stack/web-shared-observability';
 
@@ -417,7 +417,9 @@ async function applyPlan(directory: string, plan: ChangePlan | RuntimeImportPlan
   );
 }
 
-export function readFinancePlan(value: unknown) {
+export function readFinancePlan(input: unknown) {
+  const value = unwrapExportedPlan(input);
+
   if (importPlanSchema.safeParse(value).success) {
     throw new Error('import_plan_legacy');
   }
@@ -475,10 +477,13 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
   }
 
   if ('path' in parsed) {
-    const value = await readPlan(parsed.path);
-    const plan = readFinancePlan(value);
+    const file = await readPlanForApply(parsed.path, directory);
+    const plan = readFinancePlan(file.value);
+    const result = await applyPlan(directory, plan, signal, parsed.json);
 
-    return applyPlan(directory, plan, signal, parsed.json);
+    await file.complete(result.status);
+
+    return result;
   }
 
   if ('batchPath' in parsed) {
@@ -505,7 +510,7 @@ async function invokeFinanceCommand(parsed: ParsedCommand, directory: string, si
 }
 
 async function exportPlan(path: string, contents: string, summary: string): Promise<Result> {
-  await writePrivateFile(path, contents).catch(() => {
+  await writeExportedPlan(path, contents).catch(() => {
     throw new Error('plan_export_failed');
   });
 

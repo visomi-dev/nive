@@ -79,8 +79,9 @@ export class Passkeys {
     challengeId: string,
     response: RegistrationResponseJSON,
     label: string | undefined,
-    user?: Express.User,
+    context: { user?: Express.User; origin?: string } = {},
   ) {
+    const { user, origin = this.config.origin } = context;
     const pending = await this.consume(sid, challengeId, user ? 'enrollment' : 'signup');
 
     if (user) {
@@ -97,7 +98,7 @@ export class Passkeys {
       const result = await verifyRegistrationResponse({
         response,
         expectedChallenge: (value) => hash(value) === pending.challengeHash,
-        expectedOrigin: this.config.origin,
+        expectedOrigin: origin,
         expectedRPID: this.config.rpId,
         requireUserPresence: true,
         requireUserVerification: true,
@@ -164,6 +165,7 @@ export class Passkeys {
     challengeId: string,
     response: AuthenticationResponseJSON,
     enrollment?: Express.User,
+    origin = this.config.origin,
   ) {
     const pending = await this.consume(sid, challengeId, 'authentication');
 
@@ -212,7 +214,7 @@ export class Passkeys {
             transports: credential.transports,
           },
           expectedChallenge: (value) => hash(value) === pending.challengeHash,
-          expectedOrigin: this.config.origin,
+          expectedOrigin: origin,
           expectedRPID: this.config.rpId,
           requireUserVerification: true,
         });
@@ -289,7 +291,7 @@ export class Passkeys {
     const result = await this.database
       .select({ credentialId: credentials.credentialId })
       .from(credentials)
-      .where(activeCredentials(user.id));
+      .where(and(activeCredentials(user.id), eq(credentials.rpId, this.config.rpId)));
 
     return result.map(({ credentialId }) => credentialId);
   }

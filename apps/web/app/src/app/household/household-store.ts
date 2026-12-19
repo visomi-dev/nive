@@ -1,23 +1,28 @@
-import { Service, computed, inject } from '@angular/core';
+import { DestroyRef, Service, computed, effect, inject, untracked } from '@angular/core';
 import { VaultError } from '@visomi-stack/shared-db';
 import {
   householdLedgerObjectId,
   householdLedgerSchema,
   mergeHouseholdParticipants,
   type HouseholdLedger,
+  type HouseholdDirectory,
 } from '@nive/household';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 
+import { HouseholdApi } from './household-api';
 import { HouseholdDirectoryState } from './household-directory';
 
 @Service({ autoProvided: false })
 export class HouseholdStore {
   private readonly workspace = inject(VaultWorkspace);
   private readonly directory = inject(HouseholdDirectoryState, { optional: true });
+  private readonly api = inject(HouseholdApi, { optional: true });
+
+  private readonly lifetime = new AbortController();
+  private readonly cleanup = inject(DestroyRef).onDestroy(() => this.lifetime.abort());
 
   private readonly resource = this.workspace.privateResource;
-
   private readonly object = computed(() => {
     if (this.workspace.vaultReady() && this.workspace.target()?.objectId === householdLedgerObjectId) {
       return this.resource.object();
@@ -25,6 +30,9 @@ export class HouseholdStore {
 
     return null;
   });
+
+  private migrating = false;
+  private migration?: { directory: HouseholdDirectory; revision: number };
 
   readonly ledger = computed(() => {
     const text = this.object()?.text;
@@ -43,7 +51,7 @@ export class HouseholdStore {
 
       return mergeHouseholdParticipants(
         stored,
-        directory.members.flatMap(({ role, id, label }) => (role !== 'owner' && label ? [{ id, label }] : [])),
+        directory.members.filter(({ role }) => role !== 'owner'),
       );
     } catch {
       return null;
@@ -77,11 +85,30 @@ export class HouseholdStore {
     Boolean(this.object() && this.workspace.canWriteObject() && !this.workspace.busy()),
   );
 
+  async saveInviteLabel(id: string, name: string, memberId?: string): Promise<void> {
+    await this.save((ledger) => {
+      if (!ledger) {
+        throw new VaultError('unavailable');
+      }
+
+      return {
+        ...ledger,
+        version: 2,
+        members: ledger.members.map((member) => (member.id === memberId ? { ...member, name } : member)),
+        inviteLabels: { ...ledger.inviteLabels, [id]: { name, memberId } },
+      };
+    });
+
+    if (this.resource.pending() || this.object()?.draft) {
+      throw new VaultError('unavailable');
+    }
+  }
+
   async save(transform: (current: HouseholdLedger | null) => HouseholdLedger): Promise<void> {
     const object = this.object();
     const target = this.workspace.target();
 
-    if (!object || !target || !this.canWrite()) {
+    if (!object || !target) {
       throw new VaultError('unavailable');
     }
 
@@ -100,4 +127,87 @@ export class HouseholdStore {
       }
     });
   }
+
+  private async migrateLabels(directory: HouseholdDirectory, revision: number): Promise<void> {
+    const target = this.workspace.target();
+    const object = this.object();
+    const api = this.api;
+    const current = this.ledger();
+
+    if (!target || !object || !current || !api) {
+      return;
+    }
+
+    const retired = directory.retiredLabels ?? [];
+    const members = [...directory.members, ...retired].filter(({ label }) => label !== null);
+    const invites = directory.invites.filter(({ label }) => label !== null);
+
+    if (!members.length && !invites.length) {
+      return;
+    }
+
+    this.migration = { directory, revision };
+    const retiredLabels = {
+      ...Object.fromEntries(retired.map(({ id, label }) => [id, label!])),
+      ...current.retiredLabels,
+    };
+    const inviteLabels = {
+      ...Object.fromEntries(invites.map(({ id, label }) => [id, { name: label! }])),
+      ...current.inviteLabels,
+    };
+
+    this.migrating = true;
+
+    try {
+      const next = householdLedgerSchema.parse({ ...current, version: 2, retiredLabels, inviteLabels });
+
+      if (JSON.stringify(next) !== object.text) {
+        await this.save(() => next);
+      }
+
+      const confirmed = this.object();
+
+      if (
+        target !== this.workspace.target() ||
+        !confirmed ||
+        confirmed.draft ||
+        this.resource.pending() ||
+        confirmed.text !== JSON.stringify(next)
+      ) {
+        return;
+      }
+
+      await api.request(target, '/labels/clear', {
+        body: {
+          revision: confirmed.revision,
+          members: members.map(({ id }) => id),
+          invites: invites.map(({ id }) => id),
+        },
+        abortSignal: this.lifetime.signal,
+      });
+
+      await this.directory!.refresh();
+    } catch {
+      // Leave the legacy values intact for the next unlock or revision.
+    } finally {
+      this.migrating = false;
+    }
+  }
+
+  private readonly migrateOnUnlock = effect(() => {
+    const directory = this.directory?.directory();
+    const object = this.object();
+
+    if (
+      this.api &&
+      !this.migrating &&
+      directory?.role === 'owner' &&
+      object?.text &&
+      !object.draft &&
+      this.canWrite() &&
+      (this.migration?.directory !== directory || this.migration.revision !== object.revision)
+    ) {
+      untracked(() => void this.migrateLabels(directory, object.revision));
+    }
+  });
 }

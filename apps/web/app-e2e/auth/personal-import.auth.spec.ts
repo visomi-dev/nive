@@ -44,7 +44,7 @@ test(
 
       await publishLedgerAccount(page, checking);
 
-      await expect(page).toHaveURL(/\/app\/en\/personal$/);
+      await expect(page).toHaveURL(/\/en\/personal$/);
 
       const personalUrl = page.url();
       const approval = await page.context().newPage();
@@ -586,7 +586,7 @@ test(
 
     await expect(locked).toBeVisible();
 
-    await expect(page).toHaveURL(/\/app\/en\/personal$/);
+    await expect(page).toHaveURL(/\/en\/personal$/);
 
     await expect(page.getByRole('region', { name: 'Movements' })).toHaveCount(0);
 

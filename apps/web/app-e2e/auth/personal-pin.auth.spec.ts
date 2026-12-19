@@ -37,7 +37,7 @@ test(
 
     await expect(account).toHaveCount(0);
 
-    await page.goto('/app/en/personal#personal-movements');
+    await page.goto('/en/personal#personal-movements');
 
     await page.reload();
 

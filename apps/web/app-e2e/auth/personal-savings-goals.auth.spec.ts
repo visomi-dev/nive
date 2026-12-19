@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { budgetPeriodContaining, localCalendarDate, nextBudgetPeriod, previousBudgetPeriod } from '@nive/finance';
@@ -5,7 +6,14 @@ import { z } from 'zod';
 
 import { expect, signup, test } from './support/fixtures';
 import { completeVaultPull, publishLedgerAccount, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
-import { approveRuntimeAccount, connectRuntimeMcp, joinRuntimeVault, runtime, runtimeProcess } from './support/runtime';
+import {
+  approveRuntimeAccount,
+  connectRuntimeMcp,
+  joinRuntimeVault,
+  reviewRuntimeTransactionPlan,
+  runtime,
+  runtimeProcess,
+} from './support/runtime';
 
 const browserPin = '048261';
 const checking = 'Synthetic checking';
@@ -91,27 +99,58 @@ test(
 
       try {
         const response = await mcp.call('nive_list_accounts');
-        const { data } = z
+        const { data, untrusted } = z
           .object({
             data: z.object({ accounts: z.array(z.object({ id: z.uuid(), name: z.string() })) }),
+            untrusted: z.object({ provenance: z.literal('possibly-imported-file'), paths: z.array(z.string()) }),
           })
           .parse(response.structuredContent);
-        const source = data.accounts.find(({ name }) => name === checking)!;
+        const sourceIndex = data.accounts.findIndex(({ name }) => name === checking);
+
+        expect(sourceIndex).toBeGreaterThanOrEqual(0);
+        expect(untrusted.paths).toContain(`/data/accounts/${sourceIndex}/name`);
+        const exports = [];
 
         for (const [kind, amountMinor] of [
           ['income', '100000'],
           ['expense', '20000'],
         ]) {
-          await expect(
-            mcp.call('nive_add_transaction', {
-              requestId: crypto.randomUUID(),
-              movement: { kind, accountId: source.id, date: previous.end, amountMinor, note: 'Synthetic cash flow' },
-            }),
-          ).resolves.toMatchObject({ structuredContent: { status: 'applied' } });
+          const pending = await mcp.call('nive_add_transaction', {
+            requestId: crypto.randomUUID(),
+            movement: {
+              kind,
+              accountId: data.accounts[sourceIndex].id,
+              date: previous.end,
+              amountMinor,
+              note: 'Synthetic cash flow',
+            },
+          });
+          const { path } = z
+            .object({ status: z.literal('exported'), path: z.string() })
+            .parse(pending.structuredContent);
+
+          exports.push(path);
+        }
+
+        await expect(mcp.call('nive_list_transactions')).resolves.toMatchObject({
+          structuredContent: { status: 'ok', data: { transactions: [] } },
+        });
+
+        for (const path of exports) {
+          await expect(reviewRuntimeTransactionPlan(local, path, 'y')).resolves.toEqual({
+            status: 'applied',
+            data: { results: [{ movementId: expect.any(String) }] },
+          });
+
+          await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
         }
 
         await expect(mcp.call('nive_list_goals', { currency: 'MXN' })).resolves.toMatchObject({
-          structuredContent: { status: 'ok', data: { goals: [{ name: goal, progressMinor: '0' }] } },
+          structuredContent: {
+            status: 'ok',
+            data: { goals: [{ name: goal, progressMinor: '0' }] },
+            untrusted: { provenance: 'possibly-imported-file', paths: ['/data/goals/0/name'] },
+          },
         });
 
         await expect(
@@ -156,6 +195,8 @@ test(
         expect(apply.output()).toContain('Selected monthly floor MXN 250.00');
         expect(apply.output()).toContain('Target-date shortfall MXN 750.00');
         expect(apply.output()).toContain('Estimates assume no new borrowing.');
+
+        await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
       } finally {
         apply.child.kill();
       }

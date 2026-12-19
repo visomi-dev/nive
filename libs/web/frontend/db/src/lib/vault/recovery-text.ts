@@ -1,3 +1,4 @@
+import { argon2id } from 'hash-wasm';
 import {
   deliveryBindingSchema,
   encodedBytes,
@@ -11,20 +12,73 @@ import {
   type SigningPin,
 } from '@visomi-stack/shared-db';
 
-import { decodeBytes } from '../crypto/cipher';
+import { decodeBytes, encodeBytes } from '../crypto/cipher';
+
+import { effLargeWordlist } from './eff-large-wordlist';
+import { vaultArgon2idParameters } from './pin';
 
 const maxFileSize = 20_000;
 const maxMaterialLength = 8192;
 const recoveryTitle = '# Nive recovery key';
 const recoveryHeading = '## Recovery data';
 
+const legacyFormat = 'visomi.vault-recovery.v3';
+const encryptedFormat = 'visomi.vault-recovery.v4';
+
+type RecoveryFormat = typeof legacyFormat | typeof encryptedFormat;
+
+export function generateRecoveryPassphrase(crypto: Crypto): string {
+  const words: string[] = [];
+  const sample = new Uint16Array(1);
+  const limit = 65536 - (65536 % effLargeWordlist.length);
+
+  while (words.length < 6) {
+    const [value] = crypto.getRandomValues(sample);
+
+    if (value < limit) {
+      words.push(effLargeWordlist[value % effLargeWordlist.length]);
+    }
+  }
+
+  return words.join(' ');
+}
+
+function normalizePassphrase(phrase: string): string {
+  return phrase.trim().toLowerCase().replaceAll(/\s+/g, ' ');
+}
+
+async function recoveryKey(phrase: string, salt: Uint8Array, usage: KeyUsage): Promise<CryptoKey> {
+  const password = new TextEncoder().encode(normalizePassphrase(phrase));
+
+  try {
+    const derived = await argon2id({ ...vaultArgon2idParameters, password, salt });
+    const raw = Uint8Array.from(derived);
+
+    derived.fill(0);
+
+    try {
+      const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, [usage]);
+
+      return key;
+    } finally {
+      raw.fill(0);
+    }
+  } finally {
+    password.fill(0);
+  }
+}
+
+function recoveryAad(lines: string[]): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(lines.join('\n'));
+}
+
 const recoverySignerSchema = signingPinSchema.omit({ membership: true });
 
-function vaultHeader(origin: string, ownerId: string, key: KeyDomain): string[] {
+function vaultHeader(format: RecoveryFormat, origin: string, ownerId: string, key: KeyDomain): string[] {
   const [kind, tenant, group, resource] = scopeTuple(key.scope);
 
   return [
-    'Format: visomi.vault-recovery.v3',
+    `Format: ${format}`,
     `Origin: ${origin}`,
     `Owner: ${ownerId}`,
     `Product: ${key.product}`,
@@ -37,12 +91,12 @@ function vaultHeader(origin: string, ownerId: string, key: KeyDomain): string[] 
   ];
 }
 
-export function writeRecoveryText(
+export async function writeRecoveryText(
   origin: string,
   recipient: DeliveryBinding,
   signer: Omit<SigningPin, 'membership'>,
   { material, length, pin }: { material: string; length: number; pin: MembershipPin },
-): Blob {
+): Promise<{ file: Blob; passphrase: string }> {
   deliveryBindingSchema.parse(recipient);
   recoverySignerSchema.parse(signer);
   membershipPinSchema.parse(pin);
@@ -56,17 +110,8 @@ export function writeRecoveryText(
     throw new VaultError('corrupt');
   }
 
-  const lines = [
-    recoveryTitle,
-    '',
-    'Keep this private file somewhere safe outside your device.',
-    'To restore access, sign in, open this vault, then choose “Link a device” and “Recover with a saved key”.',
-    '',
-    'Guarda este archivo privado en un lugar seguro fuera de tu dispositivo.',
-    'Para recuperar el acceso, inicia sesión, abre esta bóveda y elige «Vincular un dispositivo» y «Recuperar con una clave guardada».',
-    '',
-    recoveryHeading,
-    ...vaultHeader(origin, recipient.ownerId, recipient.key),
+  const metadata = [
+    ...vaultHeader(encryptedFormat, origin, recipient.ownerId, recipient.key),
     `Checkpoint: ${pin.checkpoint}`,
     `Epoch: ${pin.epoch}`,
     `Recipient device: ${recipient.deviceId}`,
@@ -77,7 +122,40 @@ export function writeRecoveryText(
     `Approving device: ${signer.deviceId}`,
     `Signing key: ${signer.signing}`,
     `Identity bytes: ${length}`,
-    `Identity: ${material}`,
+  ];
+  const passphrase = generateRecoveryPassphrase(crypto);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const nonce = crypto.getRandomValues(new Uint8Array(12));
+  const key = await recoveryKey(passphrase, salt, 'encrypt');
+  const bytes = decodeBytes(material, length);
+  let ciphertext: ArrayBuffer;
+
+  try {
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: nonce, additionalData: recoveryAad(metadata) },
+      key,
+      bytes,
+    );
+
+    ciphertext = encrypted;
+  } finally {
+    bytes.fill(0);
+  }
+
+  const lines = [
+    recoveryTitle,
+    '',
+    'Keep this file outside this device. You’ll need the recovery passphrase to open it.',
+    'Avoid saving it to a cloud drive linked to the email you use for Nive.',
+    '',
+    'Guarda este archivo fuera de este dispositivo. Necesitas la frase de recuperación para abrirlo.',
+    'Evita guardarlo en una nube vinculada al correo que usas en Nive.',
+    '',
+    recoveryHeading,
+    ...metadata,
+    `Salt: ${encodeBytes(salt)}`,
+    `Nonce: ${encodeBytes(nonce)}`,
+    `Identity: ${encodeBytes(new Uint8Array(ciphertext))}`,
     '',
   ];
   const file = new Blob([lines.join('\n')], { type: 'text/plain' });
@@ -86,7 +164,7 @@ export function writeRecoveryText(
     throw new VaultError('corrupt');
   }
 
-  return file;
+  return { file, passphrase };
 }
 
 export async function readRecoveryText(
@@ -94,6 +172,7 @@ export async function readRecoveryText(
   key: Omit<KeyDomain, 'generation'> & { generation?: number },
   ownerId: string,
   origin: string,
+  passphrase = '',
 ) {
   const plainText =
     file.type === '' || file.type === 'application/octet-stream' || file.type.split(';')[0] === 'text/plain';
@@ -105,8 +184,9 @@ export async function readRecoveryText(
   try {
     const buffer = await file.arrayBuffer();
     const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer).replaceAll('\r\n', '\n');
-    const { lines, generation } = readRecoveryHeader(text, origin, ownerId, key);
+    const { lines, generation, format, header } = readRecoveryHeader(text, origin, ownerId, key);
 
+    const metadata = [...header];
     const field = (label: string) => {
       const line = lines.shift();
       const start = `${label}: `;
@@ -115,10 +195,44 @@ export async function readRecoveryText(
         throw new VaultError('recovery-required');
       }
 
+      metadata.push(line);
+
       return line.slice(start.length);
     };
 
-    return readRecoveryFields(field, lines, ownerId, { ...key, generation });
+    const { length, ...binding } = readRecoveryFields(field, ownerId, { ...key, generation });
+    const legacy = format === legacyFormat;
+    let bytes: Uint8Array<ArrayBuffer>;
+
+    if (legacy) {
+      bytes = decodeBytes(field('Identity'), length);
+    } else {
+      if (passphrase.length > 256 || !normalizePassphrase(passphrase)) {
+        throw new VaultError('recovery-required');
+      }
+
+      const aad = recoveryAad(metadata);
+      const salt = decodeBytes(field('Salt'), 16);
+      const nonce = decodeBytes(field('Nonce'), 12);
+      const ciphertext = decodeBytes(field('Identity'), length + 16);
+      const derived = await recoveryKey(passphrase, salt, 'decrypt');
+
+      const plaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: nonce, additionalData: aad },
+        derived,
+        ciphertext,
+      );
+
+      bytes = new Uint8Array(plaintext);
+    }
+
+    if (lines.some((line) => line !== '')) {
+      bytes.fill(0);
+
+      throw new VaultError('recovery-required');
+    }
+
+    return { ...binding, bytes, legacy };
   } catch {
     // Schema and decoder diagnostics can contain file contents.
     throw new VaultError('recovery-required');
@@ -139,31 +253,29 @@ function readRecoveryHeader(
   }
 
   const lines = fileLines.slice(heading + 1);
+  const format = lines[0]?.slice('Format: '.length);
   const generationLine = lines[9];
   const generation = Number(generationLine?.slice('Generation: '.length));
 
   const generationOutOfRange =
     !Number.isSafeInteger(generation) || generation < 1 || generation > (key.generation ?? 2_147_483_647);
 
-  if (generationOutOfRange) {
+  if (generationOutOfRange || (format !== legacyFormat && format !== encryptedFormat)) {
     throw new VaultError('recovery-required');
   }
 
-  for (const expected of vaultHeader(origin, ownerId, { ...key, generation })) {
+  const header = vaultHeader(format, origin, ownerId, { ...key, generation });
+
+  for (const expected of header) {
     if (lines.shift() !== expected) {
       throw new VaultError('recovery-required');
     }
   }
 
-  return { lines, generation };
+  return { lines, generation, format, header };
 }
 
-function readRecoveryFields(
-  field: (label: string) => string,
-  lines: string[],
-  ownerId: string,
-  key: DeliveryBinding['key'],
-) {
+function readRecoveryFields(field: (label: string) => string, ownerId: string, key: DeliveryBinding['key']) {
   const checkpoint = field('Checkpoint');
   const epoch = field('Epoch');
 
@@ -183,12 +295,11 @@ function readRecoveryFields(
   });
   const signer = recoverySignerSchema.parse({ deviceId: field('Approving device'), signing: field('Signing key') });
   const size = field('Identity bytes');
-  const material = field('Identity');
   const length = Number(size);
 
-  if (lines.some((line) => line !== '') || !/^[1-9][0-9]{0,3}$/.test(size) || length > maxMaterialLength) {
+  if (!/^[1-9][0-9]{0,3}$/.test(size) || length > maxMaterialLength) {
     throw new VaultError('recovery-required');
   }
 
-  return { recipient, signer, pin, bytes: decodeBytes(material, length) };
+  return { recipient, signer, pin, length };
 }

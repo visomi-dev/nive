@@ -1,23 +1,24 @@
+import { APP_BASE_HREF } from '@angular/common';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
   ErrorHandler,
-  inject,
   isDevMode,
   mergeApplicationConfig,
   provideBrowserGlobalErrorListeners,
-  provideEnvironmentInitializer,
   type ApplicationConfig,
 } from '@angular/core';
 import { provideServiceWorker } from '@angular/service-worker';
 
+import { webSurface } from './shared/web-surface';
 import { appConfig } from './app.config';
 import { authInterceptor } from './auth/session/interceptor';
 import { BrowserRealtimeSession } from './auth/session/browser-realtime-session';
 import { BrowserSession } from './auth/session/browser-session';
 import { Session } from './auth/session/session';
 import { BrowserErrors } from './observability/browser-errors';
-import { BrowserRoutePerformance } from './observability/browser-route-performance';
-import { BrowserTelemetry } from './observability/browser-telemetry';
+
+const surface = typeof document === 'undefined' ? undefined : webSurface(document);
+const baseHref = /^\/(en|es)\//.exec(globalThis.location?.pathname ?? '')?.[0] ?? '/';
 
 const browserConfig: ApplicationConfig = {
   providers: [
@@ -26,18 +27,13 @@ const browserConfig: ApplicationConfig = {
     BrowserRealtimeSession,
     BrowserErrors,
     { provide: ErrorHandler, useExisting: BrowserErrors },
-    BrowserTelemetry,
-    BrowserRoutePerformance,
     provideBrowserGlobalErrorListeners(),
+    ...(surface ? [{ provide: APP_BASE_HREF, useValue: baseHref }] : []),
     provideHttpClient(withInterceptors([authInterceptor])),
-    provideServiceWorker('app-shell-worker.js', {
-      enabled: !isDevMode(),
+    provideServiceWorker(surface === 'vault' ? `${baseHref}app-shell-worker.js` : 'app-shell-worker.js', {
+      enabled: !isDevMode() && surface !== 'auth',
       registrationStrategy: 'registerImmediately',
       updateViaCache: 'none',
-    }),
-    provideEnvironmentInitializer(() => {
-      inject(BrowserTelemetry);
-      inject(BrowserRoutePerformance);
     }),
   ],
 };

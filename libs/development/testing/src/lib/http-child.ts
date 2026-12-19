@@ -9,7 +9,7 @@ const preload = join(checkoutRoot, 'libs/development/testing/src/lib/http-child-
 export async function startHttpChild(args: string[], options: { cwd: string; env: NodeJS.ProcessEnv }) {
   const child = spawn(process.execPath, ['--require', preload, ...args], {
     cwd: options.cwd,
-    env: { ...options.env, HOST: '127.0.0.1', PORT: '0' },
+    env: { ...options.env, HOST: '127.0.0.1', PORT: options.env['PORT'] ?? '0' },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   const closed = once(child, 'close') as Promise<[code: number | null, signal: NodeJS.Signals | null]>;

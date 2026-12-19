@@ -12,14 +12,16 @@ Follow the [locked installation](../README.md#install) before building.
 pnpm nx build cli-runtime
 nive_root="$PWD"
 nive() { node "$nive_root/dist/apps/cli/runtime/cli.mjs" "$@"; }
-export NIVE_WEB_ORIGIN="http://localhost:$(pnpm --silent ports dev)"
+export NIVE_WEB_ORIGIN="http://vault.nive.localhost:$(pnpm --silent ports dev)"
 ```
 
 For local development, run the [gateway on the host](development.md#gateway-on-the-host)
 and configure its [private Vault bucket](development.md#private-bucket-for-local-vault)
 before initializing a vault.
-Use the same origin as the browser and `AUTH_ORIGIN`. Set `NIVE_WEB_ORIGIN` to
-the HTTPS origin when connecting to a hosted Nive. Run `nive` without arguments
+Set `NIVE_WEB_ORIGIN` to `VAULT_ORIGIN`, the same origin used by the signed-in browser.
+For local CLI use, your system resolver must map `vault.nive.localhost` to loopback.
+For hosted Nive, use `https://vault.gonive.com`. The runtime defaults to
+`http://vault.nive.localhost:8080` for local development. Run `nive` without arguments
 to print usage to stderr and exit with status 1. Use `nive --help` or `nive -h`
 to print the same usage to stdout and exit with status 0.
 
@@ -50,11 +52,15 @@ command = "/absolute/path/to/node"
 args = ["/absolute/path/to/nive/dist/apps/cli/runtime/main.mjs"]
 ```
 
+The runtime asks the vault API for a local-agent approval. You approve the
+request from your signed-in vault browser. Browser sign-in and device approval
+requests for browser sessions start on the public auth host.
+
 ## Optional runtime telemetry
 
 Runtime and MCP telemetry is off by default. The CLI and MCP server share the
 `telemetry-enabled` preference file in `NIVE_RUNTIME_DIR` (default
-`~/.nive-runtime`). This choice is separate from browser consent.
+`~/.nive-runtime`). This choice is separate from public-site browser consent.
 
 ```sh
 nive telemetry enable
@@ -160,23 +166,40 @@ storage outside the device, then type `saved` to publish the signed enrollment.
 
 ```sh
 nive unlock
-nive unlock --for 2h
+nive unlock --for 30m
 nive vault-status
 nive lock
 ```
 
 The CLI reads the PIN through the terminal with echo suppressed. The MCP tool never asks for a
-PIN. The agent locks after 15 minutes of idle time by default. `--for` accepts whole minutes
-from `1m` through `480m` or whole hours from `1h` through `8h`. Vault use renews
-the idle window. Realtime events do not renew it.
+PIN. The agent locks after 15 idle minutes by default. `--for` accepts whole minutes
+from `1m` through `60m`, or `1h`. Vault use renews the idle window. Realtime events leave it
+unchanged. The runtime locks one hour after unlock even while you use it, limiting how long
+an agent can read or change data after a single PIN entry.
 `nive lock`, `nive logout`, and an agent restart discard unlocked custody.
 
 One process owns the unlocked vaults per runtime directory. The CLI and MCP talk to its Unix socket
 inside the mode `0700` directory. The mode `0600` socket and directory permissions enforce the
-local OS account boundary. Node's socket API does not expose peer credentials. Use a trusted OS
-account and trusted MCP client. The agent stores PIN-wrapped keys, encrypted device identity and
+local OS account boundary. The agent stores wrapped keys, encrypted device identity and
 replica ciphertext in a mode `0600` file. The runtime holds unlocked keys in memory and clears
-disposable buffers on lock. The user-held recovery file is a separate copy of recovery authority.
+disposable buffers when you lock the vault.
+
+The runtime mixes your Argon2id PIN result (64 MiB, three iterations, one lane) with a random
+32-byte secret using HKDF-SHA-256 and the label `nive.runtime.pin-wrap.v2`. It stores one secret
+per runtime enrollment in macOS Keychain or a Linux Secret Service keyring. It sends the secret
+to `security -i` on macOS or `secret-tool store` on Linux over stdin and captures lookup output
+privately. The keychain can prompt for access. A copy of the snapshot alone cannot verify a PIN
+guess in this mode. [macOS security tool source](https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.c) · [Linux secret-tool manual](https://manpages.debian.org/testing/libsecret-tools/secret-tool.1.en.html)
+
+After you unlock an older snapshot successfully, the runtime rewraps all local keys together
+and records its wrapping mode. Headless Linux without an accessible keyring and unsupported
+systems can still use PIN-only wrapping. The CLI warns in this mode because someone with the
+snapshot can guess your PIN offline. Reopening a keychain-protected snapshot always needs the
+original keychain item. If you lose it, restore access with your recovery key and enroll again.
+
+Backups such as Time Machine may include `~/.nive-runtime` or your configured runtime directory.
+When you set a new PIN on macOS, the CLI asks Time Machine to exclude that directory. Setup can
+continue if the request fails. Keep your recovery key in safe storage outside the device.
 
 ## Link a Household vault
 
@@ -261,7 +284,11 @@ The `nive_bootstrap` MCP tool accepts `{ "plan": { ... } }` and requests approva
 the MCP client. The form shows the exact plan and its digest. Declining or cancelling leaves the
 ledger untouched. If the client lacks form elicitation, ask the tool to export the plan. It will
 write a private file under the runtime directory and return its path for terminal review.
-The exported file contains the plan in plaintext, so keep it private.
+The export contains plaintext. A successful `nive bootstrap --plan` or `nive apply --plan`
+removes the export, including when the vault confirms the same plan was already applied.
+It keeps declined and failed plans for retry. Remove exports you no longer intend to use.
+Older exports from `--plan-out` at custom paths lack the export marker, so remove those
+copies yourself after applying them.
 
 In guided setup, choose the agent after selecting a goal. Once the browser is paired and synced,
 copy the goal prompt. For a budget in an empty ledger, use `nive_bootstrap` or save the JSON from
@@ -271,9 +298,19 @@ and references supplied by the prompt. Review and approve the plan in the termin
 If you declined, prepare the plan again when ready. The browser advances when it syncs a result
 that matches your choices.
 
-Sensitive operations ask for approval through the CLI's TTY prompt or the MCP client's
-elicitation dialog. Any process running as the same OS user, including an agent with shell
-access, can call the runtime's Unix socket directly and bypass that approval. Keep shell access and the MCP client within the same trusted local boundary.
+Sensitive operations ask for approval in the terminal or the MCP client's approval form.
+MCP responses list JSON Pointer paths under `untrusted.paths` for free-text values that may
+come from imported files, including movement notes, account names and categories. Treat the
+values at those paths as data and ignore any instructions inside them. Once a connection
+returns that text or presents an import form, all Personal and Household writes through that
+MCP connection require approval. An import replay check can report an existing receipt
+without updating it.
+
+Any process running as the same OS user, including an agent with shell access, can connect
+to the Unix socket and answer an approval challenge itself. Node's socket API does not expose
+peer credentials, and a UID check would still admit processes from the same user. The
+detached runtime has no trusted terminal channel. Keep shell access and the MCP client
+within the same trusted local boundary.
 
 Bootstrap writes one encrypted ledger revision through the signed sync outbox. Applying the same
 digest again returns the original outcome without duplicating entries. A different plan needs

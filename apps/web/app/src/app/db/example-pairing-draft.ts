@@ -25,7 +25,7 @@ import { signal } from '@angular/core';
 import type { Router } from '@angular/router';
 import { z } from 'zod';
 
-import type { VaultCeremony } from '../observability/vault-activity';
+import { legacyVaultOrigin } from '../shared/vault/custody-migration';
 import { browserPrfUnlock } from '../shared/vault/local-unlock';
 import type { VaultSession } from '../shared/vault/vault-session';
 import type { AuthHttp } from '../auth/shared/http';
@@ -76,12 +76,12 @@ export class ExamplePairingDraft {
     createNew: boolean;
     supplied?: Uint8Array;
     recovery: File | string | null;
+    passphrase?: string;
     signal: AbortSignal;
     preparing: () => void;
-    ceremony?: VaultCeremony;
   }) {
     const { enrollment, passkey, ownerId, backed, usePin, recovery, signal: abortSignal } = options;
-    const authority = await this.recoveryAuthority(recovery, ownerId);
+    const authority = await this.recoveryAuthority(recovery, ownerId, options.passphrase);
     const cached = this.preparedForRequest(options);
     const registry = await (cached?.roster ?? this.freshRoster(enrollment, ownerId, abortSignal));
 
@@ -90,8 +90,7 @@ export class ExamplePairingDraft {
     }
 
     const draft = backed ? this.readDraft(ownerId, registry.key) : undefined;
-    const gesture = backed && !usePin ? passkey.gesture('continue', false, options.ceremony) : undefined;
-    const credentials = pairingCredentials(options.ceremony, this.view, Boolean(cached));
+    const gesture = backed && !usePin ? passkey.gesture('continue', false) : undefined;
     const { context, custody, prepared } = await openPairingDevice({
       ...options,
       view: this.view,
@@ -103,10 +102,8 @@ export class ExamplePairingDraft {
         browserPrfUnlock(this.view, options.rpId, {
           cancellation: abortSignal,
           beforeAssertion: gesture,
-          ...(credentials && { credentials }),
         }),
       beforeCreate: gesture,
-      credentials,
       credentialIds: cached?.credentialIds,
       confirmBinding:
         cached &&
@@ -314,10 +311,27 @@ export class ExamplePairingDraft {
     return roster;
   }
 
-  private recoveryAuthority(recovery: File | string | null, ownerId: string) {
-    return recovery
-      ? readRecovery(recovery, vaultLocalKey(this.target), ownerId, this.view.location.origin)
-      : undefined;
+  private async recoveryAuthority(recovery: File | string | null, ownerId: string, passphrase?: string) {
+    if (!recovery) {
+      return;
+    }
+
+    const key = vaultLocalKey(this.target);
+    const previousOrigin = legacyVaultOrigin(this.view.document);
+
+    try {
+      const authority = await readRecovery(recovery, key, ownerId, this.view.location.origin, passphrase);
+
+      return authority;
+    } catch (error) {
+      if (!previousOrigin || !(error instanceof VaultError) || error.code !== 'recovery-required') {
+        throw new VaultError('recovery-file-invalid');
+      }
+
+      return readRecovery(recovery, key, ownerId, previousOrigin, passphrase).catch(() => {
+        throw new VaultError('recovery-file-invalid');
+      });
+    }
   }
 
   private async proofFor(
@@ -350,10 +364,6 @@ export class ExamplePairingDraft {
       abortSignal,
     });
   }
-}
-
-function pairingCredentials(ceremony: VaultCeremony | undefined, view: Window, prepared: boolean) {
-  return ceremony?.credentials(view, prepared ? 'warm' : 'cold');
 }
 
 type PairingDeviceOptions = {

@@ -12,7 +12,7 @@ it('does not log request data or exception details when Angular response cancell
   const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const cancel = vi.fn(() => Promise.reject(new Error('SYNTHETIC_PRIVATE_STREAM_ERROR')));
 
-  request.url = '/app/en/?private=SYNTHETIC_PRIVATE_QUERY';
+  request.url = '/en/?private=SYNTHETIC_PRIVATE_QUERY';
   vi.spyOn(destination, 'flushHeaders').mockImplementation(() => undefined);
   vi.spyOn(destination, 'write').mockImplementation(() => {
     destination.emit('close');

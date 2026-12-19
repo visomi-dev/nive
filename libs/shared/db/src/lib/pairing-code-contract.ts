@@ -22,3 +22,15 @@ export const pairingCodeExchangeSchema = z.strictObject({
 
 export type PairingCodeMessage = z.infer<typeof pairingCodeMessageSchema>;
 export type PairingCodeExchange = z.infer<typeof pairingCodeExchangeSchema>;
+
+export const pairingOriginSchema = z.strictObject({
+  device: z.enum(['desktop', 'phone', 'tablet', 'unknown']),
+  browser: z.enum(['Edge', 'Opera', 'Samsung Internet', 'Firefox', 'Chrome', 'Safari', 'unknown']),
+  os: z.enum(['Windows', 'Android', 'iOS', 'ChromeOS', 'macOS', 'Linux', 'unknown']),
+  requestedAt: z.iso.datetime(),
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .nullable(),
+});
+export type PairingOrigin = z.infer<typeof pairingOriginSchema>;

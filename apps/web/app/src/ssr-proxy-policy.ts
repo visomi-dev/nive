@@ -10,7 +10,7 @@ export function createSsrProxyPolicy(environment: NodeJS.ProcessEnv) {
     return undefined;
   }
 
-  const configuredOrigin = environment['AUTH_ORIGIN'];
+  const configuredOrigin = environment['VAULT_ORIGIN'] ?? environment['AUTH_ORIGIN'];
 
   // Production builds also run standalone and in local browser/container tests.
   // No public origin means no proxy trust, not an invented ingress boundary.
@@ -26,7 +26,9 @@ export function createSsrProxyPolicy(environment: NodeJS.ProcessEnv) {
     throw new Error('ssr_public_origin_invalid');
   }
 
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
+  const loopback =
+    ['localhost', 'vault.localhost', '127.0.0.1', '[::1]'].includes(origin.hostname) ||
+    origin.hostname.endsWith('.localhost');
 
   if (loopback && origin.protocol === 'http:' && bareOrigin(origin)) {
     return undefined;

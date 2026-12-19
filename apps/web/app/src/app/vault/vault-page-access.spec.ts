@@ -6,7 +6,10 @@ import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultPage } from './vault-page';
 
+afterEach(() => vi.restoreAllMocks());
+
 it.each([true, false])('restores focus after Escape with the invoking member present = %s', async (present) => {
+  const errors = vi.spyOn(console, 'error');
   const epoch = signal(1);
   const hasMember = signal(true);
   const busy = signal(false);
@@ -94,4 +97,5 @@ it.each([true, false])('restores focus after Escape with the invoking member pre
 
   expect(target).toBeTruthy();
   expect(host.ownerDocument.activeElement).toBe(target);
+  expect(errors).not.toHaveBeenCalled();
 });

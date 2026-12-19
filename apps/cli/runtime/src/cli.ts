@@ -17,7 +17,7 @@ const usage = [
   'Usage: nive login [--email <address>] | status | logout | init [--recovery <file.txt>] | join | unlock [--for <duration>] | lock | vault-status | pair --request <id> | bootstrap --plan <file.json>',
   'nive household status|link|lock [--scope <id>]',
   'nive household unlock [--scope <id>] [--for <duration>]',
-  'Unlock duration: whole minutes (1m–480m) or whole hours (1h–8h).',
+  'Unlock duration: whole minutes (1m–60m) or 1h.',
   householdUsage,
   financeUsage,
   'nive telemetry enable|disable|status',
@@ -64,7 +64,7 @@ async function login(client: AccountClient, store: AccountCredentials, email: st
   await client.session(signal);
 
   const approval = await client.requestApproval(email, signal);
-  const review = new URL('/app/en/security/devices/review', client.origin);
+  const review = new URL('/en/security/devices/review', client.origin);
 
   review.searchParams.set('requestId', approval.requestId);
   output(`Pairing code: ${approval.userCode}`);
@@ -257,7 +257,7 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
     throw new Error('usage');
   }
 
-  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://vault.nive.localhost:8080');
   const store = await AccountCredentials.open(directory);
 
   if (vault) {
@@ -299,7 +299,7 @@ async function runHousehold(
     throw new Error('usage');
   }
 
-  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://localhost:8080');
+  const origin = accountOrigin(process.env['NIVE_WEB_ORIGIN'] ?? 'http://vault.nive.localhost:8080');
 
   await AccountCredentials.open(directory);
 
@@ -321,13 +321,18 @@ const messages = new Map([
   ['init_resume', 'Initialization is pending. Run nive unlock to resume it.'],
   ['invalid_code', 'Enter the eight-digit code from the browser.'],
   ['invalid_plan', 'The bootstrap plan is invalid. Check the JSON and account references.'],
-  ['invalid_duration', 'Use a duration from 1m to 8h.'],
+  ['invalid_duration', 'Use a duration from 1m to 1h.'],
   ['ledger_missing', 'The personal ledger has been deleted from this vault.'],
   ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
   ['plan_changed', 'The plan changed after review. Approve the updated plan before applying it.'],
   ['locked', 'Vault locked. Run nive unlock in a terminal.'],
   ['login_required', 'Sign in first with nive login.'],
   ['not_enrolled', 'Run nive init or nive join first.'],
+  [
+    'keychain_unavailable',
+    'We could not read the vault item in your OS keychain. Open your keychain and try again, or use your recovery key.',
+  ],
+  ['plan_cleanup_failed', 'The plan was applied. Remove the exported plaintext file.'],
   ['pin-invalid', 'Enter a matching six-digit PIN.'],
   ['corrupt', 'Vault unlock or verification failed. Check the PIN and local vault state.'],
   ['recovery_exists', 'The recovery file already exists. Choose another path.'],

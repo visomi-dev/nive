@@ -181,7 +181,7 @@ query Jaeger set it in their own environment.
    backup round trip and a synthetic server trace through the private collector.
 5. Railway's IaC planner does not register a new custom domain. After the
    gateway exists, register it once with
-   `railway domain nive.visomi.dev --port 8080 --service web-gateway`.
+   `railway domain www.gonive.com --port 8080 --service web-gateway`.
    Use the returned DNS records to update only the Nive hostname. Publish the
    CNAME in DNS-only mode and add the Railway verification TXT record. Wait
    for ownership verification and the HTTPS certificate. Keep this hostname
@@ -196,7 +196,7 @@ query Jaeger set it in their own environment.
 After a release passes its health checks, verify its public origin.
 
 ```sh
-node tools/deployment/smoke.mjs https://nive.visomi.dev
+node tools/deployment/smoke.mjs https://www.gonive.com https://vault.gonive.com https://app.gonive.com https://nive.visomi.dev https://gonive.com
 ```
 
 Check that a fresh browser can reach sign-in from the app entry point, read an
@@ -278,9 +278,37 @@ exporter agree.
 
 ## Authentication configuration
 
+Attach the public hosts to the existing `web-gateway` service on port 8080.
+Use `/healthz` as the Railway startup probe. Apply the gateway's values together
+when rolling out the image.
+
+| Gateway setting    | Value                             | Purpose                                                        |
+| ------------------ | --------------------------------- | -------------------------------------------------------------- |
+| `SITE_ORIGIN`      | `https://www.gonive.com`          | Astro and public site telemetry                                |
+| `AUTH_ORIGIN`      | `https://app.gonive.com`          | Sign-in pages and same-origin `/auth` endpoints                |
+| `VAULT_ORIGIN`     | `https://vault.gonive.com`        | Angular, reserved `/api`, and Socket.IO                        |
+| `APEX_ORIGIN`      | `https://gonive.com`              | Optional 301 to the site when the apex reaches the gateway     |
+| `LEGACY_ORIGIN`    | `https://nive.visomi.dev`         | 301 mappings, custody migration page and old worker retirement |
+| `AUTH_RP_ID`       | `gonive.com`                      | Shared WebAuthn RP ID for sign-in and vault ceremonies         |
+| `NG_ALLOWED_HOSTS` | `app.gonive.com,vault.gonive.com` | Angular SSR hostnames                                          |
+
+The Railway profile lists the three new subdomains and the legacy domain on
+this one service. Set Railway's reported CNAME and verification TXT
+records for each attached host. For the apex, use your DNS provider's flattened
+CNAME/ALIAS configuration or an existing HTTPS redirect to the site. Keep the
+legacy hostname and certificate reachable for redirects and browser migration.
+When Google is enabled, authorize `https://app.gonive.com` as its JavaScript
+origin. PostgreSQL, object storage and observability services keep their existing
+connection configuration. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains)
+
+The vault reserves `/api` because API namespaces such as `/vault` and `/auth`
+overlap Angular route names. Vault browser requests and realtime stay on the
+vault host. Sign-in pages call their own host. The public site sets no session
+cookie and the gateway rejects hosts outside this map.
+
 Provision a private PostgreSQL service and supply its connection through
 `DATABASE_URL`. Supply a random session secret
-of at least 32 bytes, the HTTPS `AUTH_ORIGIN`, its hostname as `AUTH_RP_ID`, and
+of at least 32 bytes and
 a reviewed proxy policy in `AUTH_TRUST_PROXY`. The checked-in Railway profile
 and environment example select `1-hop`. That policy requires one sanitizing HTTP
 ingress, no raw TCP exposure of the Node port, and only trusted private-network
@@ -294,8 +322,7 @@ older address-only parser cannot start with it. Release the compatible image
 before applying the new environment value. When rolling back to an older image,
 restore its compatible address/CIDR setting as part of that operation.
 
-Angular SSR has a separate origin policy. In production with an HTTPS
-`AUTH_ORIGIN`, document requests must carry exactly one matching `Host`,
+Angular SSR has a separate origin policy. In production with HTTPS application origins, auth and vault document requests must carry exactly one matching `Host`,
 `X-Forwarded-Host` and HTTPS `X-Forwarded-Proto`. Duplicates, comma lists, foreign
 hosts/ports and insecure protocols are rejected before rendering. Development,
 standalone rendering without a public origin and local HTTP test origins do not
@@ -311,16 +338,17 @@ context are preserved. SSR engines are scoped to each composed application and
 rendered responses are not cached, including when a parent owns Helmet.
 
 Deploy each locale’s `app-shell-worker.js`, `ngsw-worker.js`, `ngsw.json`,
-`index.csr.html`, and hashed assets together under `/app/en/` and `/app/es/`.
+`index.csr.html`, and hashed assets together under `/en/` and `/es/`.
 Serve both worker scripts and the manifest with `Cache-Control: no-cache`.
 The entry script gives Angular only locale navigations and build assets. The
-browser sends API, telemetry, realtime and cross-origin requests directly with
+browser sends API, realtime and cross-origin requests directly with
 their original request options. The worker tries the network first for navigation,
 so online documents still use SSR, `no-store`, and a fresh nonce. If the network
 fetch fails, the worker serves that locale’s generic CSR shell. The shell has its
-own CSP for same-origin scripts and WebAssembly, a hash for Angular’s inline
-stylesheet loader, and inline styles for Angular’s runtime components. It
-contains no SSR state and uses Angular’s client-render marker to bypass hydration.
+own CSP for same-origin scripts and WebAssembly. The gateway supplies a nonce
+for Angular's runtime styles and updates the shell entry in the worker manifest
+to match the served HTML. The shell contains no SSR state and uses Angular’s
+client-render marker to bypass hydration.
 The manifest caches only build assets and contains no API cache rules. New
 versions take effect on navigation without reloading an open editor.
 
@@ -423,12 +451,11 @@ logs. Do not publish collector access details, raw captures or credentials.
 
 ### Auth and vault health report
 
-The Angular app sends these events through the same-origin browser telemetry
-intake with automatic reporting consent. A timing starts and ends under the same
-grant. GPC or DNT disables capture. Intake uses the existing signed report token,
-origin, payload-size and rate checks and rejects extra fields or unapproved values.
-Each accepted event starts a fresh trace. Browser measurements use `duration_ms`
-in whole milliseconds, capped at one hour.
+The report can show historical browser auth and vault health events from before
+the origin split. The event contract uses the signed report
+token, origin, payload-size and rate checks. Each accepted event starts a fresh
+trace. Browser measurements use `duration_ms` in whole milliseconds, capped at
+one hour.
 
 | Span                   | Allowed attributes                                                                                                                                                                                               |
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -513,11 +540,10 @@ and [BullMQ production guidance](https://docs.bullmq.io/guide/going-to-productio
 
 ### Browser error reporting
 
-The gateway and standalone Angular executable mount the browser error and
-performance intake by default. The gateway uses its canonical `AUTH_ORIGIN`.
-For the independent Angular executable, set `BROWSER_TELEMETRY_ORIGIN` to its
-public origin. Automatic client capture and delivery require an active browser
-opt-in. The privacy dialog lets a visitor send one selected sanitized report
+The gateway mounts browser error and performance intake for the public Astro site
+on `SITE_ORIGIN`. Angular uses browser error listeners for fixed, local
+diagnostics. Automatic client capture and delivery on the public site require an
+active browser opt-in. The privacy dialog lets a visitor send one selected sanitized report
 while automatic sharing is off. Accepted reports use the same bounded server
 export to the authenticated private OTLP receiver when it is configured.
 Platform-managed telemetry must independently satisfy the capture policy.
@@ -525,30 +551,18 @@ Platform-managed telemetry must independently satisfy the capture policy.
 The independent Angular Node executable owns its telemetry runtime and closes
 it on SIGTERM/SIGINT.
 `APP_VERSION` optionally supplies a bounded numeric service version; otherwise the
-service version is `unknown`. Only the Node composition and executable can import backend telemetry;
-Angular browser code uses the portable TypeScript capture library.
+service version is `unknown`. The Node composition and executable import
+backend telemetry.
 
 The gateway mounts the Angular composition with its existing telemetry runtime;
-Angular does not initialize or close a second SDK. One browser intake accepts
-both `web-app` and `web-site`, with separate asset allowlists and release
-fingerprints. An asset from the other application is rejected. The gateway owns
-the permit/correlation signing key, rate-limit store and shutdown for both.
+Angular does not initialize or close a second SDK. The gateway browser intake uses
+the Astro asset allowlist and owns the permit and correlation signing key,
+rate-limit store, and shutdown.
 
-Angular uses `provideBrowserGlobalErrorListeners()` and a custom `ErrorHandler`
-that delegates to the `BrowserTelemetry` service. The browser entrypoint creates
-one reporter, supplies it through dependency injection, and reuses it if bootstrap
-fails. The same error object shares its pending report across those paths; shutdown
-waits for that report. The service stops the reporter when Angular is destroyed.
-No reporter is supplied during SSR. Raw diagnostics are printed only in browser
-development builds; production browser reporting and SSR logs stay filtered.
-
-Angular forwards both global errors and unhandled rejection reasons to the same
-handler, so both use `unhandled_exception`; Astro's own listeners distinguish
-`unhandled_rejection`. Source positions come from approved asset frames in the
-error's stack, inspected locally without exporting the stack. Angular's native
-handler does not forward the original `ErrorEvent` source fields when it already
-has an error object. Expected and handled HTTP responses do not produce client reports. The intake
-retains validation of the existing report and signed correlation contracts.
+Astro's browser listeners distinguish unhandled exceptions and rejections.
+Source positions come from approved asset frames. The browser inspects those
+frames locally and sends only verified positions. Intake validates each report
+and its signed permit.
 
 The browser POSTs individual reports to `/telemetry/errors`; it never receives
 collector credentials. `/telemetry/config` supplies a short-lived reporting permit

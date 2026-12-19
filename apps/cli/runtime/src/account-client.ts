@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 export function accountOrigin(raw: string): string {
   const url = URL.parse(raw);
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url?.hostname ?? '');
+  const hostname = url?.hostname ?? '';
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(hostname) || hostname.endsWith('.localhost');
   const allowed = url?.protocol === 'https:' || (local && url?.protocol === 'http:');
 
   if (url?.origin !== raw || !allowed) {

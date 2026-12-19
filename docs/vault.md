@@ -1,13 +1,59 @@
 # Web and Vault
 
-Open the app at `/app/en/` or `/app/es/` on your Nive origin. Sign up or sign in,
+Sign up or sign in at `https://app.gonive.com`,
 then complete email verification when prompted. In the onboarding screen, choose
 **Set up on the web** to create the vault in this browser, or **Connect my agent**
 to start with the [local runtime](runtime.md#onboarding).
 
-Open **Vault** in Nive at `/app/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
+Open **Vault** in Nive at `/{en,es}/vault` to manage devices, recovery and unlock methods. **Personal finances** uses that same vault. The browser encrypts the ledger, keeps a ciphertext replica in IndexedDB and backs it up to private object storage. PostgreSQL holds backup references and the metadata needed to verify and authorize access.
 
 The gateway serves the Vault API at `/api/vault`. The standalone API serves it at `/vault`. Both require a verified session. See [backup and restore](persistence.md#backup-and-restore) for the database and bucket recovery procedure.
+
+## Browser origins
+
+The public site is at `https://www.gonive.com`. Sign in at `https://app.gonive.com`.
+After sign-in, your session moves to `https://vault.gonive.com`, where you open
+your vault and use the finance, household and settings screens. Both hosts use
+their own host-only session cookie. A single-use code, valid for 60 seconds,
+moves the authenticated session. Its exchange requires a browser-held verifier
+and a CSRF token from the vault origin.
+
+Create new passkeys after the move to `gonive.com`. The previous passkeys were
+registered to `nive.visomi.dev`. Choose **Use an email code** to recover access
+to your account and register again. Once the vault opens, **Create a new passkey**
+opens passkey settings. [WebAuthn relying party IDs](https://www.w3.org/TR/webauthn-2/#relying-party-identifier)
+
+Angular, its API and realtime use the vault origin. The CSP limits connections
+to that origin and permits nonce-authorized scripts and styles and WebAssembly
+for Argon2id. Google’s script runs on the sign-in origin. The vault has no browser
+telemetry.
+
+### Move an existing browser's custody
+
+Use the same browser profile that opened your vault before the move. Sign in,
+open **Vault**, and choose **Copy vault data from this browser**. This opens
+`https://nive.visomi.dev/vault-migration` in a top-level window. The page reads
+encrypted IndexedDB records and sends them to the vault window using
+`postMessage`. Both pages check the exact origin, sending window, message
+schema and a fresh nonce. The serialized transfer is capped at 8 MiB. The
+ciphertext retains its original authenticated origin binding. [Window messaging](https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage)
+
+The copy includes PIN-wrapped keys and the encrypted replica if the destination
+replica is empty. For a vault whose primary wrapper uses the old passkey, the
+copy keeps that wrapper and the matching device record only when a PIN alternate
+can open them. A vault with only an old-RP passkey wrapper needs recovery or
+device linking. The PRF output of the old passkey cannot be reproduced at the
+new RP ID.
+
+Enter your PIN normally to open the copied vault. After the vault verifies the
+workspace key and device signing identity, the legacy page deletes the matching
+unchanged custody records. It retains legacy replicas and records for any
+other workspaces. If the popup is blocked, the transfer stalls, or you don’t
+have a usable PIN, open your vault with a recovery file or link a device.
+Version 4 recovery files still require their passphrase and can use the
+configured legacy origin. Keep that origin configured while any copied PIN
+wrappers or recovery files still use its binding. This transfer operates on browser storage. Server
+backups and membership data remain available.
 
 ## Storage availability
 
@@ -40,6 +86,8 @@ Personal finances selects the oldest accessible owned vault workspace, using sco
 
 Vault uses an authenticated socket hint to refresh pending requests, pairing messages and approval status. Visible tabs recheck over HTTP when they resume and when a socket is disconnected. The review link identifies a scoped, five-minute request. The server verifies the recipient’s signed proof before listing the request and relays three public OPAQUE messages. The code stays on the approving browser and the requesting browser or runtime terminal for one attempt. The approver verifies the recipient’s signed enrollment before wrapping the data key. The recipient verifies the approval and delivery against the signing key authenticated during the exchange.
 
+Review shows the request time and coarse device, browser and operating system families. These families come from the requesting device’s self-reported user agent, which the requester can change. The country is approximate and depends on `CF-IPCountry` from Cloudflare. A client that can reach the Railway origin directly, for example through its `*.up.railway.app` hostname, can forge that header. For the country to be meaningful, operators must restrict origin access to traffic through their Cloudflare zone or strip `CF-*` headers at the gateway unless it can verify that the request passed through their Cloudflare zone. Location is unavailable when the country header is absent. The request stores these fields only for review and removes them when consumed, cancelled or expired. [Cloudflare origin protection](https://developers.cloudflare.com/fundamentals/security/protect-your-origin-server/).
+
 Initial Vault setup obtains the active WebAuthn credential IDs for the verified account from `GET /api/auth/passkeys/vault-credentials`. This endpoint returns only those IDs and is served with `Cache-Control: no-store`. The browser performs a user-verified WebAuthn assertion scoped to those IDs and the configured RP, and checks the returned ID against the account’s list before writing local wrappers. New account passkey registrations request PRF support without evaluating it. Passkey sign-in accepts credentials with or without PRF. A credential registered before this change can still be used when its assertion returns PRF. An assertion without PRF offers the explicit PIN option. If the account has no registered passkey, the setup action points to passkey management in Security. Canceling the picker leaves setup retryable.
 
 The browser asks for the resource and device PRF outputs in one assertion. If the authenticator returns only the first output, setup obtains the second in a separate assertion before saving either wrapper. Both outputs stay in the browser and are consumed only by their original wrappers. Previously configured vaults use their stored credential or PIN, including dedicated vault credentials created by older versions. A synced passkey alone cannot restore the encrypted device identity or data-key wrapper held in the original profile. A new profile needs an authorized delivery. Pairing prefers a registered account credential and remembers the scoped request across reloads. A separate action creates a new credential. A local PIN is available even when the browser advertises PRF. The vault locks after five minutes without interaction, on page exit, and when the account session ends. The account menu also offers immediate locking. [WebAuthn PRF extension](https://www.w3.org/TR/webauthn-3/#prf-extension).
@@ -69,11 +117,15 @@ at teardown.
 The [MVP checklist](mvp-verification.md) maps synthetic Vault coverage and tracks
 the pending physical iPhone checks.
 
+New data envelopes use `visomi.data` version 2. They encrypt a four-byte plaintext length, the payload, and zero padding together. Power-of-two buckets from 4 KiB through 1 MiB hide size changes within each bucket and cap overhead below one additional bucket. A v2 payload can contain up to 1,048,572 bytes plus the length prefix. The largest ciphertext remains 1 MiB plus the 16-byte GCM tag. The authenticated envelope version selects the decoder. Version 1 envelopes remain readable. Each write still uses one nonce and one revision.
+
 ### Recovery, revocation, and deletion
 
-Each new vault generates a separate ECDSA P-256 and RSA-OAEP-3072 recovery identity in the browser. Its UTF-8 plain-text recovery file (`.txt`, format `visomi.vault-recovery.v3`) contains the private recovery keys, the expected recipient, the approving device’s public signing key, and the signed membership checkpoint and epoch. Keep this bearer file outside the browser. The original device’s signed bootstrap and the signed recovery approval commit in a single database transaction after confirmation. The server stores public identities and a ciphertext delivery of the vault data key. The file, PIN, PRF output and clear data key stay client-side.
+Each new vault generates a separate ECDSA P-256 and RSA-OAEP-3072 recovery identity. Its UTF-8 TXT file (`visomi.vault-recovery.v4`) encrypts the private keys with AES-256-GCM and authenticates the format and public recovery metadata. Nive independently draws six words from the EFF large wordlist, for about 77 bits of entropy. The phrase derives a key with Argon2id (64 MiB, three iterations, one lane, a random 16-byte salt). The file stores the salt and AES-GCM nonce. Nive shows the phrase during setup. Losing it makes that file unusable. Keep the file and phrase somewhere safe outside the device. Avoid saving the file to a cloud drive tied to the email used for Nive.
 
-In a fresh signed-in profile open the same vault, choose **Link a device**, then **Recover with a saved key**. Select the file and a local method. The browser verifies the signed delivery against the file, decrypts it and signs a new delivery to this profile’s independently protected device identity. Recovery requires a TXT v3 file. TXT v2 and earlier JSON recovery files are rejected, including JSON files renamed to `.txt`. On a device that can still unlock the vault, open **Recovery key** → **Set up a recovery key** to generate and save a new text file locally.
+The original device’s signed bootstrap and the signed recovery approval commit together after confirmation. The server stores public identities and a ciphertext delivery of the vault data key. The file, phrase, PIN, PRF output and clear data key stay client-side. After terminal export, move the file off that computer and delete the local copy.
+
+In a signed-in profile, open the same vault and choose **Link a device**, then **Use recovery key**. Select the TXT file, enter its phrase and choose a local unlock method. Nive requires a recent passkey or verified second factor before a recovery identity can approve a device. Capitalization and extra whitespace in the phrase are ignored. TXT v3 recovery files still import without a phrase. After using one, create an encrypted file from **Recovery key** → **Set up a recovery key**. TXT v2 and older JSON files are rejected.
 
 Pairing and recovery verify the current signed delivery and the earlier-generation grants required to replay retained history. Recovery also requires the file’s recovery identity to remain active in the verified membership log. A vault with every working unlock method lost and no enrolled recovery file cannot be recovered through this flow.
 
@@ -105,7 +157,7 @@ or absent session redirects to sign-in with the original safe return path.
 
 ## Household
 
-Household uses its own vault, keys and ledger. In **Household members**, the owner or co-admin can create a seven-day invitation with an email address and display name. Copy the link once and share it directly. Nive stores a digest of the random secret and sends no email. Pending invitations can be revoked. The invitee signs in with the matching verified email address. The invitation shows the chosen display name and explains that approval shares all retained household history.
+Household uses its own vault, keys and ledger. In **Household members**, the owner or co-admin can create a seven-day invitation with an email address and display name. Copy the link once and share it directly. Nive stores a digest of the random secret and sends no email. Pending invitations can be revoked. The invitee signs in with the matching verified email address. The invitation explains that approval shares all retained household history. New invitee names are saved in the encrypted household ledger before the link is shared. The invitee can see their name after receiving the household key.
 
 The invitee sets up a local PIN or a registered passkey with PRF and gives the displayed one-time pairing code to the approving owner or co-admin. The code stays in the two browsers. The existing OPAQUE exchange binds the invite’s scoped possession proof to the approver’s device signing key and verified checkpoint. The recipient verifies that checkpoint and the signed delivery before installing the key. The approval transaction consumes the invite and challenge, activates the resource grant, and appends the signed approval. Pending invites grant access only to their enrollment exchange.
 
@@ -115,12 +167,12 @@ enrolled in that Household. Approval grants the current key and every retained h
 Removing the member also revokes their linked runtimes. See the [runtime guide](runtime.md#link-a-household-vault).
 
 The runtime uses the same encrypted ledger as the web app. A signed participant read returns
-active invitees’ Household IDs and display labels, so their first entry can be attributed to them.
+active invitees’ Household IDs and any legacy labels that are pending migration. The runtime reads current names from the encrypted ledger.
 The ledger keeps former participants who are referenced by existing entries or recurring templates.
 Reviewed runtime changes require approval against the current Household revision. See the
 [Household ledger commands](runtime.md#work-with-the-household-ledger).
 
-All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers and are saved with the next ledger write. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
+All members can add, edit or void expenses and contributions. Joined display names appear in the ledger pickers. When an owner unlocks, the client copies legacy member and pending invite names into the encrypted ledger, syncs the revision, and asks the server to clear those rows. The server checks the owner role and the committed ledger revision. The nullable `persistence_memberships.household_label` and `vault_household_invites.label` columns preserve names for households awaiting migration. Drop both columns in a follow-up after those households have migrated. Former members referenced by an entry keep their display name in that history. The ledger stores random participant IDs and display names. The owner appoints or demotes the co-admin and can delete the vault. The co-admin can remove ordinary members. Household uses the existing limit of 64 historical key deliveries per approval. When more are needed, new invitations and device enrollment are paused. A legacy scope containing other objects is also ineligible for invitations because its historical keys cover every object in that scope.
 
 Removing a member denies their Household access, cancels their pending enrollments and signs removal of their devices and active recovery identities under the tenant lock. Writes pause while rotation installs a fresh key for surviving devices. An owner or co-admin can select **Finish securing this household** after an interruption. Each saves a fresh recovery file after rotation. Removed accounts lose access to new writes. Data and keys already copied remain usable for the history they cover. The browser test checks access denial after removal. The API integration test also checks that the retained old key fails to open a new ciphertext.
 

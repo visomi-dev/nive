@@ -17,7 +17,7 @@ async function capture(page: Page, info: TestInfo, filename: string) {
 test(
   'keeps the continuous shell, compact navigation and nested account destinations keyboard accessible',
   { tag: '@devices' },
-  async ({ page }, info) => {
+  async ({ page, baseURL }, info) => {
     await page.setViewportSize({ width: 1680, height: 900 });
 
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
@@ -42,7 +42,7 @@ test(
 
     await expect(brand).toHaveCount(1);
 
-    await expect(brand).toHaveAttribute('href', '/app/en/home');
+    await expect(brand).toHaveAttribute('href', '/en/home');
 
     await expect(navigation.getByRole('link')).toHaveText(['Home', 'Personal finances', 'Household', 'Vault']);
 
@@ -66,7 +66,11 @@ test(
 
     await expect(page.getByRole('link', { name: policy, exact: true })).toHaveCount(1);
 
-    await expect(privacy).toHaveAttribute('href', '/en/privacy/');
+    const policyUrl = new URL('/en/privacy/', baseURL);
+
+    policyUrl.hostname = 'www.nive.localhost';
+
+    await expect(privacy).toHaveAttribute('href', policyUrl.href);
 
     await main.evaluate((element) => {
       const fixture = document.createElement('div');
@@ -189,6 +193,19 @@ test(
 
     await expect(account.getByRole('link', { name: 'Account', exact: true })).toBeFocused();
 
+    await account
+      .locator('summary')
+      .filter({ hasText: /^Settings$/ })
+      .press('Enter');
+
+    await page.keyboard.press('Tab');
+
+    const settingsPrivacy = account.getByRole('link', { name: browserPrivacyCopy.en.privacy, exact: true });
+
+    await expect(settingsPrivacy).toBeFocused();
+
+    await expect(settingsPrivacy).toHaveAttribute('href', policyUrl.href);
+
     await page.keyboard.press('Escape');
 
     await expect(account).toBeHidden();
@@ -225,11 +242,11 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/es\/security\/sessions$/);
+    await expect(page).toHaveURL(/\/es\/security\/sessions$/);
 
     await expect(brand).toHaveCount(1);
 
-    await expect(brand).toHaveAttribute('href', '/app/es/home');
+    await expect(brand).toHaveAttribute('href', '/es/home');
 
     await expect(page.getByRole('button', { name: 'Contraer menú lateral' })).toHaveCount(0);
 
@@ -336,7 +353,7 @@ test(
 
     expect(backgrounds.size).toBe(2);
 
-    await expect(mobilePrivacy).toHaveAttribute('href', '/es/privacy/');
+    await expect(mobilePrivacy).toHaveAttribute('href', new URL('/es/privacy/', policyUrl).href);
 
     await summary.focus();
 
@@ -382,13 +399,13 @@ test(
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/es\/home$/);
+    await expect(page).toHaveURL(/\/es\/home$/);
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Inicio');
 
     const personal = main.getByRole('link', { name: 'Finanzas personales', exact: true });
 
-    await expect(personal).toHaveAttribute('href', '/app/es/personal');
+    await expect(personal).toHaveAttribute('href', '/es/personal');
 
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
@@ -398,112 +415,119 @@ test(
 
     await personal.press('Enter');
 
-    await expect(page).toHaveURL(/\/app\/es\/personal$/);
+    await expect(page).toHaveURL(/\/es\/personal$/);
 
     await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
   },
 );
 
-test('switches the marketing website language with compact localized links', { tag: '@devices' }, async ({ page }) => {
-  await page.setViewportSize({ width: 768, height: 850 });
+test(
+  'switches the marketing website language with compact localized links',
+  { tag: '@devices' },
+  async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 768, height: 850 });
 
-  const query = '?source=language-test';
+    const query = '?source=language-test';
+    const main = new URL(baseURL!);
 
-  await page.goto(`/en/${query}`);
+    main.hostname = 'www.nive.localhost';
 
-  const language = page.getByRole('navigation', { name: 'Language', exact: true });
-  const currentEnglish = language.locator('[aria-current="true"]');
-  const spanish = language.getByRole('link', { name: 'Español', exact: true });
+    await page.goto(new URL(`/en/${query}`, main).href);
 
-  await expect(language.locator('svg')).toHaveCount(0);
+    const language = page.getByRole('navigation', { name: 'Language', exact: true });
+    const currentEnglish = language.locator('[aria-current="true"]');
+    const spanish = language.getByRole('link', { name: 'Español', exact: true });
 
-  await expect(currentEnglish).toHaveAttribute('lang', 'en');
+    await expect(language.locator('svg')).toHaveCount(0);
 
-  await expect(currentEnglish).toContainText('English');
+    await expect(currentEnglish).toHaveAttribute('lang', 'en');
 
-  await expect(currentEnglish.getByText('EN', { exact: true })).toBeVisible();
+    await expect(currentEnglish).toContainText('English');
 
-  await expect(spanish).toHaveText('ES');
+    await expect(currentEnglish.getByText('EN', { exact: true })).toBeVisible();
 
-  await expect(spanish).toHaveAttribute('hreflang', 'es');
+    await expect(spanish).toHaveText('ES');
 
-  await expect(spanish).toHaveAttribute('lang', 'es');
+    await expect(spanish).toHaveAttribute('hreflang', 'es');
 
-  await expect(spanish).toHaveAttribute('href', `/es/${query}`);
+    await expect(spanish).toHaveAttribute('lang', 'es');
 
-  await expect(spanish).toHaveCSS('min-height', '44px');
+    await expect(spanish).toHaveAttribute('href', `/es/${query}`);
 
-  await expect(spanish).toHaveCSS('min-width', '44px');
+    await expect(spanish).toHaveCSS('min-height', '44px');
 
-  await page.getByRole('link', { name: 'Nive — Home', exact: true }).focus();
+    await expect(spanish).toHaveCSS('min-width', '44px');
 
-  await page.keyboard.press('Tab');
+    await page.getByRole('link', { name: 'Nive — Home', exact: true }).focus();
 
-  await expect(spanish).toBeFocused();
+    await page.keyboard.press('Tab');
 
-  await page.keyboard.press('Enter');
+    await expect(spanish).toBeFocused();
 
-  await expect(page).toHaveURL(`/es/${query}`);
+    await page.keyboard.press('Enter');
 
-  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+    await expect(page).toHaveURL(new URL(`/es/${query}`, main).href);
 
-  // Set the mobile viewport before navigation so Firefox does not resize a document in transition.
-  const mobile = await page.context().newPage();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 
-  await mobile.setViewportSize({ width: 320, height: 750 });
+    // Set the mobile viewport before navigation so Firefox does not resize a document in transition.
+    const mobile = await page.context().newPage();
 
-  await mobile.goto(page.url());
+    await mobile.setViewportSize({ width: 320, height: 750 });
 
-  const localized = mobile.getByRole('navigation', { name: 'Idioma', exact: true });
-  const currentSpanish = localized.locator('[aria-current="true"]');
-  const english = localized.getByRole('link', { name: 'English', exact: true });
+    await mobile.goto(page.url());
 
-  await expect(localized.locator('svg')).toHaveCount(0);
+    const localized = mobile.getByRole('navigation', { name: 'Idioma', exact: true });
+    const currentSpanish = localized.locator('[aria-current="true"]');
+    const english = localized.getByRole('link', { name: 'English', exact: true });
 
-  await expect(currentSpanish).toHaveAttribute('lang', 'es');
+    await expect(localized.locator('svg')).toHaveCount(0);
 
-  await expect(currentSpanish).toContainText('Español');
+    await expect(currentSpanish).toHaveAttribute('lang', 'es');
 
-  await expect(currentSpanish.getByText('ES', { exact: true })).toBeVisible();
+    await expect(currentSpanish).toContainText('Español');
 
-  await expect(english).toBeVisible();
+    await expect(currentSpanish.getByText('ES', { exact: true })).toBeVisible();
 
-  await expect(english).toHaveText('EN');
+    await expect(english).toBeVisible();
 
-  await expect(english).toHaveAttribute('hreflang', 'en');
+    await expect(english).toHaveText('EN');
 
-  await expect(english).toHaveAttribute('lang', 'en');
+    await expect(english).toHaveAttribute('hreflang', 'en');
 
-  await expect(english).toHaveAttribute('href', `/en/${query}`);
+    await expect(english).toHaveAttribute('lang', 'en');
 
-  await expect(english).toHaveCSS('min-height', '44px');
+    await expect(english).toHaveAttribute('href', `/en/${query}`);
 
-  await expect(english).toHaveCSS('min-width', '44px');
+    await expect(english).toHaveCSS('min-height', '44px');
 
-  const footer = mobile.getByRole('contentinfo');
+    await expect(english).toHaveCSS('min-width', '44px');
 
-  await expect(footer.getByRole('link', { name: browserPrivacyCopy.es.privacyPolicy, exact: true })).toBeVisible();
+    const footer = mobile.getByRole('contentinfo');
 
-  await expect(footer.getByRole('link', { name: 'Términos y Condiciones', exact: true })).toBeVisible();
+    await expect(footer.getByRole('link', { name: browserPrivacyCopy.es.privacyPolicy, exact: true })).toBeVisible();
 
-  const scrollWidth = await mobile.evaluate(() => document.documentElement.scrollWidth);
+    await expect(footer.getByRole('link', { name: 'Términos y Condiciones', exact: true })).toBeVisible();
 
-  expect(scrollWidth).toBeLessThanOrEqual(320);
+    const scrollWidth = await mobile.evaluate(() => document.documentElement.scrollWidth);
 
-  await mobile.getByRole('link', { name: 'Nive — Inicio', exact: true }).focus();
+    expect(scrollWidth).toBeLessThanOrEqual(320);
 
-  await mobile.keyboard.press('Tab');
+    await mobile.getByRole('link', { name: 'Nive — Inicio', exact: true }).focus();
 
-  await expect(english).toBeFocused();
+    await mobile.keyboard.press('Tab');
 
-  await mobile.keyboard.press('Enter');
+    await expect(english).toBeFocused();
 
-  await expect(mobile).toHaveURL(`/en/${query}`);
+    await mobile.keyboard.press('Enter');
 
-  await expect(mobile.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(mobile).toHaveURL(new URL(`/en/${query}`, main).href);
 
-  await mobile.close();
-});
+    await expect(mobile.locator('html')).toHaveAttribute('lang', 'en');
+
+    await mobile.close();
+  },
+);
 
 test(
   'gives the Angular auth language icon room while preserving localized links',
@@ -511,7 +535,7 @@ test(
   async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 850 });
 
-    await page.goto('/app/en/auth/sign-in/password');
+    await page.goto('/en/auth/sign-in/password');
 
     const language = page.getByRole('navigation', { name: 'Language', exact: true });
     const icon = language.locator('svg');
@@ -525,7 +549,9 @@ test(
 
     await spanish.press('Enter');
 
-    await expect(page).toHaveURL('/app/es/auth/sign-in/password');
+    await expect(page).toHaveURL(
+      (url) => url.hostname === 'app.nive.localhost' && url.pathname === '/es/auth/sign-in/password',
+    );
 
     const localized = page.getByRole('navigation', { name: 'Idioma', exact: true });
     const english = localized.getByRole('link', { name: 'English', exact: true });

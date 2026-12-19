@@ -33,8 +33,8 @@ export class LanguageSwitcher {
   readonly locale = inject(LOCALE_ID);
 
   // Compile-time locales use separate bundles, so switching language requires document navigation.
-  readonly english = computed(() => `/app/en${this.localizedPath()}`);
-  readonly spanish = computed(() => `/app/es${this.localizedPath()}`);
+  readonly english = computed(() => `/en${this.localizedPath()}`);
+  readonly spanish = computed(() => `/es${this.localizedPath()}`);
 
   readonly languages = [
     { code: 'en', label: 'English' },

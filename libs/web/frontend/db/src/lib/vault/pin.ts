@@ -5,7 +5,13 @@ import { decodeBytes, encodeBytes } from '../crypto/cipher';
 
 // A fixed method name versions the KDF profile; stored data cannot choose weaker or unbounded parameters.
 export const pinMethod = 'pin-argon2id' as const;
-const parameters = { parallelism: 1, iterations: 3, memorySize: 65536, hashLength: 32, outputType: 'binary' as const };
+export const vaultArgon2idParameters = {
+  parallelism: 1,
+  iterations: 3,
+  memorySize: 65536,
+  hashLength: 32,
+  outputType: 'binary' as const,
+};
 let derivations = Promise.resolve();
 
 export function isVaultPin(pin: Uint8Array): boolean {
@@ -67,7 +73,7 @@ export class PinUnlock implements VaultUnlock {
         }
 
         const derived = await argon2id({
-          ...parameters,
+          ...vaultArgon2idParameters,
           password: suppliedPin,
           salt: decodeBytes(context.methodId, 32),
         });

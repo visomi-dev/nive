@@ -234,7 +234,17 @@ describe('WebCrypto protocol reference against independent public vectors', () =
     const second = await cipher.seal(key, data.context, plaintext);
 
     expect(first.nonce).not.toBe(second.nonce);
-    expect(decryptWithNode(rawKey, vectors.dataAad, first)).toEqual(Buffer.from(plaintext));
+    expect(first.version).toBe(2);
+    const padded = decryptWithNode(rawKey, dataAad(first.context, first.version), first);
+
+    expect(padded.length).toBe(4096);
+    expect(padded.readUInt32BE()).toBe(plaintext.length);
+    expect(padded.subarray(4, 4 + plaintext.length)).toEqual(Buffer.from(plaintext));
+
+    await expect(cipher.open(key, data.context, { ...first, version: 1 })).rejects.toMatchObject({
+      code: 'integrity-failure',
+    });
+
     expect(rawKey).toEqual(new Uint8Array(32).fill(7));
     expect(secret).toEqual(new Uint8Array(32).fill(9));
   });
@@ -289,16 +299,32 @@ describe('WebCrypto protocol reference against independent public vectors', () =
 
     const key = await cipher.importDataKey(rawKey);
 
-    await expect(cipher.seal(key, data.context, new Uint8Array(1_048_577))).rejects.toMatchObject({
+    await expect(cipher.seal(key, data.context, new Uint8Array(1_048_573))).rejects.toMatchObject({
       code: 'quota-exceeded',
     });
 
-    const maximum = new Uint8Array(1_048_576).fill(42);
+    const maximum = new Uint8Array(1_048_572).fill(42);
     const envelope = await cipher.seal(key, data.context, maximum);
     const result = await cipher.open(key, data.context, envelope);
 
     expect(result).toEqual(maximum);
     result.fill(0);
+  });
+
+  it.each([
+    [0, 4096],
+    [4092, 4096],
+    [4093, 8192],
+    [8188, 8192],
+    [8189, 16384],
+  ])('pads %i payload bytes to the %i-byte bucket before the tag', async (length, bucket) => {
+    const key = await cipher.importDataKey(rawKey);
+    const input = new Uint8Array(length).fill(42);
+    const envelope = await cipher.seal(key, data.context, input);
+
+    expect(Buffer.from(envelope.ciphertext, 'base64url').length).toBe(bucket + 16);
+
+    await expect(cipher.open(key, data.context, envelope)).resolves.toEqual(input);
   });
 
   it('wraps only raw 32-byte DEKs and binds owner/device/method/origin and generations', async () => {

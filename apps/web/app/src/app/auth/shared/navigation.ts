@@ -1,7 +1,8 @@
-import { Location } from '@angular/common';
+import { DOCUMENT, Location } from '@angular/common';
 import { Service, inject, signal } from '@angular/core';
 import { Router, type UrlTree } from '@angular/router';
 
+import { webSurface } from '../../shared/web-surface';
 import { Session } from '../session/session';
 import type { Notified, Pending, SessionView } from '../session/models';
 import { destination, safeReturnTo } from '../session/navigation';
@@ -10,6 +11,7 @@ import type { Journey } from './journey';
 
 @Service()
 export class AuthNavigation {
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly session = inject(Session);
@@ -44,17 +46,24 @@ export class AuthNavigation {
     const full = this.session.full();
     const returnTo = full ? this.returnPath() : null;
 
-    if (full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount) {
-      return this.router.navigateByUrl('/welcome', { replaceUrl: true });
-    }
+    const welcome = full && !returnTo && newPersonalAccount && this.session.user()?.id === newPersonalAccount;
 
     if (this.session.status() !== 'ready') {
       return this.router.navigateByUrl('/auth/sign-in');
     }
 
-    const target = full ? (returnTo ?? '/home') : destination(this.session.snapshot());
+    const target = full ? (returnTo ?? (welcome ? '/welcome' : '/home')) : destination(this.session.snapshot());
 
-    return this.router.navigateByUrl(target);
+    if (webSurface(this.document) === 'auth' && (full || target === '/auth/recovery/enroll')) {
+      const localized = this.location.prepareExternalUrl(target);
+      const query = new URLSearchParams({ lang: localized.split('/')[1], returnTo: localized });
+
+      this.document.defaultView?.location.replace(`/handoff/send?${query}`);
+
+      return true;
+    }
+
+    return this.router.navigateByUrl(target, { replaceUrl: Boolean(welcome) });
   }
 
   async completeGoogle(result: SessionView | (Pending & { factor: 'email' }), journey: Journey): Promise<void> {

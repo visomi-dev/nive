@@ -1,6 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
+import { webOrigin } from '../../../shared/web-surface';
 import { NavigationHeading } from '../../../shared/navigation-heading';
 import { Button, Heading, Text, Link, Alert } from '../../../ui';
 import { Session } from '../../session/session';
@@ -34,6 +36,9 @@ import { Passkeys } from '../passkeys';
 export class SignIn {
   private readonly keys = inject(Passkeys);
   private readonly journey = inject(Journey);
+  private readonly document = inject(DOCUMENT);
+
+  protected readonly migrationDomain = signal<string | undefined>(undefined);
 
   readonly session = inject(Session);
   readonly navigation = inject(AuthNavigation);
@@ -57,7 +62,7 @@ export class SignIn {
   passkey(): void {
     void this.action.run(
       async () => {
-        await this.keys.authenticate(false, true);
+        await this.keys.authenticate(false);
 
         await this.navigation.complete();
       },
@@ -68,4 +73,12 @@ export class SignIn {
   google(result: SessionView | (Pending & { factor: 'email' })): void {
     void this.action.run(() => this.navigation.completeGoogle(result, this.journey), { name: 'provider' });
   }
+
+  private readonly migrationCopy = afterNextRender(() => {
+    const auth = webOrigin(this.document, 'auth-origin');
+
+    if (webOrigin(this.document, 'legacy-origin') && auth) {
+      this.migrationDomain.set(new URL(auth).hostname.split('.').slice(1).join('.'));
+    }
+  });
 }

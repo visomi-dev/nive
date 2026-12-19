@@ -12,6 +12,7 @@ import { ClientDatabase } from '../../shared/db/database';
 import { VaultSession } from '../../shared/vault/vault-session';
 import { DatabaseHttp } from '../../shared/db/http';
 import { HouseholdApi } from '../household-api';
+import { HouseholdStore } from '../household-store';
 import { HouseholdDirectoryState } from '../household-directory';
 
 import { HouseholdMembers } from './household-members';
@@ -39,6 +40,7 @@ function render(role: HouseholdDirectory['role']) {
     providers: [
       provideRouter([]),
       HouseholdApi,
+      { provide: HouseholdStore, useValue: { ledger: () => null } },
       { provide: Session, useValue: { user: () => ({ id: ownerId }) } },
       { provide: DatabaseHttp, useValue: { vault: api } },
       { provide: ClientDatabase, useValue: {} },
@@ -115,6 +117,7 @@ it('explains the history limit when the server refuses a new invitation', async 
 
   api.mockRejectedValue(new HttpErrorResponse({ status: 409, error: { error: 'household_history_limit' } }));
 
+  host.querySelector<HTMLInputElement>('input[name=label]')!.value = 'Synthetic label';
   host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 
   await fixture.whenStable();

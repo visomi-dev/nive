@@ -1,10 +1,8 @@
 import type { Page } from '@playwright/test';
 
-import { expect, test } from './support/fixtures';
+import { authSurface, expect, test } from './support/fixtures';
 
-test.beforeEach(async ({ page }) => {
-  await page.route('**/telemetry/config', (route) => route.fulfill({ json: {} }));
-});
+test.use({ serviceWorkers: 'block' });
 
 for (const locale of ['en', 'es']) {
   test(
@@ -12,7 +10,9 @@ for (const locale of ['en', 'es']) {
     { tag: ['@sign-in', '@sign-up', '@i18n'] },
     async ({ page }, testInfo) => {
       // Reuse native client navigation so the visual matrix stays within the SSR request limit.
-      await page.goto(`/app/${locale}/auth/sign-up/password`);
+      await page.goto(`/${locale}/auth/sign-up/password`);
+
+      const surface = authSurface(testInfo);
 
       for (const theme of ['light', 'dark'] as const) {
         for (const width of [375, 1440]) {
@@ -32,7 +32,7 @@ for (const locale of ['en', 'es']) {
           await expect(page.locator('form').getByRole('link')).toHaveCount(0);
 
           for (const [routeIndex, [path, destinations]] of routes.entries()) {
-            await expect(page).toHaveURL(`/app/${locale}/auth/${path}`);
+            await expect(page).toHaveURL(new URL(`/${locale}/auth/${path}`, surface).href);
 
             await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
@@ -61,7 +61,7 @@ for (const locale of ['en', 'es']) {
 
           await expect(recovery).toHaveCount(1);
 
-          await expect(recovery).toHaveAttribute('href', `/app/${locale}/auth/forgot-password`);
+          await expect(recovery).toHaveAttribute('href', `/${locale}/auth/forgot-password`);
 
           const fieldBox = await password.boundingBox();
           const recoveryBox = await recovery.boundingBox();
@@ -91,10 +91,10 @@ for (const locale of ['en', 'es']) {
 
           await page.keyboard.press('Enter');
 
-          await expect(page).toHaveURL(`/app/${locale}/auth/forgot-password`);
+          await expect(page).toHaveURL(new URL(`/${locale}/auth/forgot-password`, surface).href);
 
           for (const destination of ['sign-in/password', 'sign-in', 'sign-up', 'sign-up/password']) {
-            await page.locator(`section a[href="/app/${locale}/auth/${destination}"]`).click();
+            await followNextLink(page, locale, destination);
           }
         }
       }
@@ -119,7 +119,7 @@ async function checkFooter(page: Page, locale: string, destinations: readonly st
   for (let index = 0; index < destinations.length; index++) {
     const link = links.nth(index);
 
-    await expect(link).toHaveAttribute('href', `/app/${locale}/auth/${destinations[index]}`);
+    await expect(link).toHaveAttribute('href', `/${locale}/auth/${destinations[index]}`);
 
     await expect(link).toBeVisible();
 
@@ -151,7 +151,15 @@ async function checkFooter(page: Page, locale: string, destinations: readonly st
 }
 
 async function followNextLink(page: Page, locale: string, nextPath: string | undefined): Promise<void> {
-  if (nextPath) {
-    await page.locator(`section a[href="/app/${locale}/auth/${nextPath}"]`).click();
+  if (!nextPath) {
+    return;
   }
+
+  const path = `/${locale}/auth/${nextPath}`;
+
+  const destination = new URL(path, page.url()).href;
+
+  await page.locator(`section a[href="${path}"]`).click();
+
+  await expect(page).toHaveURL(destination);
 }

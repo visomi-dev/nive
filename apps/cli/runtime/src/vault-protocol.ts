@@ -7,16 +7,15 @@ import { applyFinanceCommand, prepareImportCommand, readFinanceCommand, writeFin
 import { readHouseholdCommand, writeHouseholdCommand, type HouseholdReview } from './household-protocol';
 import type { PairingNotice } from './vault-membership';
 
+export const defaultUnlockIdle = 15 * 60_000;
+export const maxUnlockDuration = 60 * 60_000;
+
 const pinSchema = z.string().regex(/^\d{6}$/);
 const joinCommand = z.strictObject({ kind: z.literal('join'), pin: pinSchema });
 const unlockCommand = z.strictObject({
   kind: z.literal('unlock'),
   pin: pinSchema,
-  milliseconds: z
-    .number()
-    .int()
-    .min(1000)
-    .max(8 * 60 * 60 * 1000),
+  milliseconds: z.number().int().min(1000).max(maxUnlockDuration),
 });
 const lockCommand = z.strictObject({ kind: z.literal('lock') });
 const statusCommand = z.strictObject({ kind: z.literal('vault-status') });
@@ -55,5 +54,7 @@ export function isHouseholdLedgerCommand(value: VaultCommand): value is Househol
 }
 
 export type Notice =
-  PairingNotice | { recoverySaved: true } | { approvalDigest: string; householdReview?: HouseholdReview };
+  | PairingNotice
+  | { recoverySaved: true; passphrase: string }
+  | { approvalDigest: string; householdReview?: HouseholdReview };
 export type Approve = (digest: string, signal: AbortSignal, review?: HouseholdReview) => Promise<string | undefined>;

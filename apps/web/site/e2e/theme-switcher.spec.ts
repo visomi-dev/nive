@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 for (const [adapter, path] of [
   ['Astro', '/en/'],
-  ['Angular', '/app/en/auth/sign-in'],
+  ['Angular', '/en/auth/sign-in'],
 ]) {
   test(`${adapter} page colors follow the theme icon timing`, { tag: '@site' }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });

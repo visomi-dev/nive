@@ -55,7 +55,7 @@ export function pageErrors(clientDirectory?: string): ErrorRequestHandler {
     }
 
     const status = HttpError.is(error) ? error.status : 500;
-    const locale = /^\/(?:app\/)?es(?:\/|$)/.test(request.path) ? 'es' : 'en';
+    const locale = /^\/es(?:\/|$)/.test(request.path) ? 'es' : 'en';
 
     try {
       const pages = await documents;

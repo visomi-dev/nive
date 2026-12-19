@@ -1,10 +1,17 @@
 @let googlePending = action.pending() === 'provider';
+@let domain = migrationDomain();
 
-<section class="flex min-w-0 flex-col gap-6">
-  <header class="space-y-3">
+<section class="flex min-w-0 flex-col gap-4">
+  <header class="space-y-2">
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignInHeading">Sign-in options</h1>
 
-    <p appUI tone="muted" i18n="@@authSignInDescription">Sign in with your face, fingerprint or phone PIN.</p>
+    @if (domain) {
+      <p appUI tone="muted" i18n="@@authMigrationPasskeys">
+        If you used a passkey before the move to {{ domain }}, use an email code and create a new passkey.
+      </p>
+    } @else {
+      <p appUI tone="muted" i18n="@@authSignInDescription">Sign in with your face, fingerprint or phone PIN.</p>
+    }
   </header>
 
   <div class="relative">
@@ -71,7 +78,7 @@
   <app-auth-feedback [action]="action" [class.invisible]="googlePending" [attr.inert]="googlePending ? '' : null" />
 
   <footer
-    class="flex flex-col items-center gap-3 border-t border-zinc-200 pt-5 text-center text-sm dark:border-zinc-800"
+    class="flex flex-col items-center gap-3 border-t border-zinc-200 pt-4 text-center text-sm dark:border-zinc-800"
     [class.invisible]="googlePending"
     [attr.inert]="googlePending ? '' : null"
   >
@@ -93,10 +100,14 @@
       appUI
       variant="muted"
       routerLink="/auth/recovery"
+      [queryParams]="navigation.returnQuery()"
       class="inline-flex min-h-11 items-center justify-center text-center"
-      i18n="@@authCannotAccess"
     >
-      Can't access your account?
+      @if (domain) {
+        <ng-container i18n="@@authMigrationEmailCode">Use an email code</ng-container>
+      } @else {
+        <ng-container i18n="@@authCannotAccess">Can't access your account?</ng-container>
+      }
     </a>
   </footer>
 </section>

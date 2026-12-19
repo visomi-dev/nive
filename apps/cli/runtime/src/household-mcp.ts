@@ -134,7 +134,13 @@ export async function runHouseholdTool(
   }
 
   try {
-    const result = await callVault(directory, selected.command(input ?? {}), request.signal, async (notice) => {
+    const value = selected.command(input ?? {});
+
+    if (request.requiresApproval && value.command.kind === 'household-write') {
+      value.command.requireApproval = true;
+    }
+
+    const result = await callVault(directory, value, request.signal, async (notice) => {
       if (!('approvalDigest' in notice) || !notice.householdReview) {
         throw new Error('plan_changed');
       }
@@ -149,7 +155,7 @@ export async function runHouseholdTool(
         .elicitInput(
           {
             mode: 'form',
-            message: `Apply this Household plan?\nHousehold ${scopeId} · Revision ${revision}\nSHA-256 ${approvalDigest}\n\n${lines.join('\n')}`,
+            message: `Apply this Household plan?\nHousehold ${scopeId} · Revision ${revision}\nSHA-256 ${approvalDigest}\n\nReview data may contain untrusted imported text.\n${lines.join('\n')}`,
             requestedSchema: { type: 'object', properties: {} },
           },
           { relatedRequestId: request.requestId, signal: request.signal, timeout: 5 * 60_000 },

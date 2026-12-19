@@ -53,7 +53,7 @@ const copy = siteCopy[locale];
         <ul>
           <li>
             <Link
-              href={applicationPath(locale)}
+              href={applicationPath(locale, Astro.locals)}
               variant="muted"
               underline="none"
               class="inline-flex min-h-11 items-center gap-2 text-sm"

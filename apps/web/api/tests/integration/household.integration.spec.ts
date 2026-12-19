@@ -6,7 +6,7 @@ import {
   householdParticipantsBody,
   householdRemovalSchema,
 } from '@nive/household/access';
-import { authSchema, vaultSchema } from '@visomi-stack/backend-db';
+import { authSchema, persistenceSchema, vaultSchema } from '@visomi-stack/backend-db';
 import {
   createOperationId,
   dataAad,
@@ -19,7 +19,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-import { denied, household, invite, inviteEmail, label, unavailable, joinHousehold } from './support/household';
+import { denied, household, invite, inviteEmail, unavailable, joinHousehold } from './support/household';
 import { authRuntime, enableBackupObjects, resource, vaultNotice } from './support/persistence';
 import {
   authorize,
@@ -56,7 +56,10 @@ it('conceals whether an email exists and denies wrong, expired, revoked and pend
 
   await expect(unknown.enroll(member, { step: 'preview' })).resolves.toMatchObject(unavailable);
 
-  await expect(known.enroll(member, { step: 'preview' })).resolves.toMatchObject({ status: 200, body: { label } });
+  await expect(known.enroll(member, { step: 'preview' })).resolves.toMatchObject({
+    status: 200,
+    body: { label: null },
+  });
 
   await expect(member.call(`${path}/devices`)).resolves.toMatchObject(denied);
 
@@ -122,7 +125,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   });
 
   await expect(member.call(participantsPath, 'POST', participantProof(member.browserAuth.csrf))).resolves.toMatchObject(
-    { status: 200, body: [{ id: memberId, label }], cache: 'no-store' },
+    { status: 200, body: [{ id: memberId, label: null }], cache: 'no-store' },
   );
 
   await expect(member.call(participantsPath, 'POST', participantProof(owner.browserAuth.csrf))).resolves.toMatchObject({
@@ -144,7 +147,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
     }),
   ).resolves.toMatchObject(unavailable);
 
-  await expect(member.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject(denied);
+  await expect(member.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject(denied);
 
   await expect(member.call(rolePath, 'POST', { role: 'co-admin' })).resolves.toMatchObject(denied);
 
@@ -327,7 +330,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
 
   expect(vaultNotice).toHaveBeenCalledWith(target.scopeId, 'private-resources', 0);
 
-  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail, label })).resolves.toMatchObject({
+  await expect(owner.call(`${access}/invites`, 'POST', { email: inviteEmail })).resolves.toMatchObject({
     status: 409,
     body: { error: 'rotation_required' },
   });
@@ -412,7 +415,7 @@ it('enforces Household roles, freezes before rotation and isolates Personal', as
   const ciphertext = Buffer.from(next.envelope.ciphertext, 'base64url');
   const old = createDecipheriv('aes-256-gcm', oldKey, Buffer.from(next.envelope.nonce, 'base64url'));
 
-  old.setAAD(Buffer.from(dataAad(next.envelope.context)));
+  old.setAAD(Buffer.from(dataAad(next.envelope.context, next.envelope.version)));
   old.setAuthTag(ciphertext.subarray(-16));
   old.update(ciphertext.subarray(0, -16));
   expect(() => old.final()).toThrow();
@@ -561,5 +564,71 @@ it('rejects removal when the signed roster is missing', async () => {
   await expect(owner.call(`${access}/members/${memberId}/removal`)).resolves.toMatchObject({
     status: 409,
     body: { error: 'key_scope_uninitialized' },
+  });
+});
+
+it('clears legacy labels for the owner only at the committed ledger revision', async () => {
+  const room = await household();
+  const { owner, member, outsider, access, path, signer, target, first } = room;
+
+  await joinHousehold(room, member);
+
+  const pending = await invite(room);
+  const roster = await owner.call(access);
+  const { members } = householdDirectorySchema.parse(roster.body);
+  const memberId = members.find(({ role }) => role === 'member')!.id;
+
+  await resource.db
+    .update(persistenceSchema.memberships)
+    .set({ householdLabel: 'Synthetic legacy member' })
+    .where(eq(persistenceSchema.memberships.householdId, memberId));
+
+  await resource.db
+    .update(vaultSchema.householdInvites)
+    .set({ label: 'Synthetic legacy invite' })
+    .where(eq(vaultSchema.householdInvites.id, pending.id));
+
+  const retiredId = crypto.randomUUID();
+
+  await resource.db.insert(persistenceSchema.memberships).values({
+    tenantId: target.tenantId,
+    userId: outsider.actor.principal.id,
+    householdRole: 'member',
+    householdId: retiredId,
+    householdLabel: 'Synthetic retired member',
+    revokedAt: new Date(),
+  });
+
+  await expect(owner.call(access)).resolves.toMatchObject({
+    body: { retiredLabels: [{ id: retiredId, label: 'Synthetic retired member' }] },
+  });
+
+  const body = { revision: 1, members: [memberId, retiredId], invites: [pending.id] };
+
+  await expect(member.call(`${access}/labels/clear`, 'POST', body)).resolves.toMatchObject(denied);
+
+  await expect(owner.call(`${access}/labels/clear`, 'POST', body)).resolves.toMatchObject({
+    status: 409,
+    body: { error: 'revision_conflict' },
+  });
+
+  const head = await membershipHead(owner, target);
+  const write = push(signer, first, { id: householdLedgerObjectId, epoch: head.pin.epoch });
+
+  await expect(owner.call(`${path}/sync/push`, 'POST', write)).resolves.toMatchObject({ status: 200 });
+
+  await expect(owner.call(`${access}/labels/clear`, 'POST', body)).resolves.toMatchObject({ status: 200 });
+
+  await expect(
+    owner.call(`${access}/labels/clear`, 'POST', { ...body, members: [], invites: [] }),
+  ).resolves.toMatchObject({
+    status: 200,
+  });
+
+  await expect(owner.call(access)).resolves.toMatchObject({
+    body: {
+      members: expect.arrayContaining([{ id: memberId, role: 'member', label: null }]),
+      invites: [expect.objectContaining({ id: pending.id, label: null })],
+    },
   });
 });

@@ -28,8 +28,6 @@ import { VaultSyncIndicator } from '../../shared/vault/vault-sync-indicator/vaul
 import { VaultSession } from '../../shared/vault/vault-session';
 import { DatabaseHttp } from '../../shared/db/http';
 import { LanguageSwitcher } from '../../i18n/language-switcher/language-switcher';
-import { BrowserPrivacy } from '../../observability/browser-privacy/browser-privacy';
-import { ConsentNotice } from '../../observability/consent-notice/consent-notice';
 import { PrivacyLink } from '../../observability/privacy-link/privacy-link';
 import { vaultReviewParams } from '../../db/vault-contracts';
 import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notices';
@@ -37,8 +35,6 @@ import { ExampleVaultPairingNotices } from '../../db/example-vault-pairing-notic
 @Component({
   selector: 'app-authenticated-layout',
   imports: [
-    BrowserPrivacy,
-    ConsentNotice,
     PrivacyLink,
     VaultSyncIndicator,
     AppShell,
@@ -103,11 +99,6 @@ export class AuthenticatedLayout {
     const path = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments[0]?.path;
 
     return path === 'account' || path === 'security';
-  });
-  protected readonly vaultPageActive = computed(() => {
-    const segments = this.router.lastSuccessfulNavigation()?.finalUrl?.root.children['primary']?.segments;
-
-    return segments?.length === 1 && segments[0]?.path === 'vault';
   });
   protected readonly canLockVault = computed(() =>
     this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),

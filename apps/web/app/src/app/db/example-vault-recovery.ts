@@ -84,7 +84,8 @@ export async function prepareCheckpointRecovery(
   const record = await custody.signMembership(payload, head);
 
   signal.throwIfAborted();
-  const file = writeRecoveryText(binding.origin, recipient, signer, {
+
+  const recovery = await writeRecoveryText(binding.origin, recipient, signer, {
     material,
     length,
     pin: {
@@ -93,7 +94,7 @@ export async function prepareCheckpointRecovery(
     },
   });
 
-  return { file, record, expiresAt: proof.expiresAt };
+  return { ...recovery, record, expiresAt: proof.expiresAt };
 }
 
 async function prepareIdentity(
@@ -151,14 +152,15 @@ export async function readRecovery(
   key: Parameters<typeof readRecoveryText>[1],
   ownerId: string,
   origin: string,
+  passphrase?: string,
 ) {
   const file = typeof input === 'string' ? new File([input], 'recovery.txt', { type: 'text/plain' }) : input;
-  const { bytes, signer, recipient, pin } = await readRecoveryText(file, key, ownerId, origin);
+  const { bytes, signer, recipient, pin, legacy } = await readRecoveryText(file, key, ownerId, origin, passphrase);
 
   try {
     const identity = await restoreDeviceIdentity(crypto, bytes);
 
-    return { identity, recipient, signer, pin };
+    return { identity, recipient, signer, pin, legacy };
   } finally {
     bytes.fill(0);
   }

@@ -25,6 +25,7 @@ export class ExampleRecoverySetup {
   private recoveryText = '';
 
   readonly recoveryDownload = signal('');
+  readonly passphrase = signal('');
   readonly pin = signal('');
   readonly recoverySaved = signal(false);
   readonly copyStatus = signal<'copied' | 'failed' | null>(null);
@@ -102,7 +103,7 @@ export class ExampleRecoverySetup {
         generations: registry.history,
       });
 
-      await this.confirmFile(recovery.file, abortSignal, recovery.expiresAt);
+      await this.confirmFile(recovery, abortSignal);
 
       const committed = await commitMembership(this.api, path, context, { registry, verified }, recovery.record);
 
@@ -157,7 +158,7 @@ export class ExampleRecoverySetup {
         pin,
       });
 
-      await this.confirmFile(prepared.file, abortSignal, prepared.expiresAt);
+      await this.confirmFile(prepared, abortSignal);
 
       recovery = prepared.record;
     }
@@ -185,7 +186,10 @@ export class ExampleRecoverySetup {
     return { registry: rosterSchema.parse(roster), anchor: head.pin };
   }
 
-  private async confirmFile(file: Blob, lifetime: AbortSignal, expiresAt: string): Promise<void> {
+  private async confirmFile(
+    { file, passphrase, expiresAt }: Awaited<ReturnType<typeof prepareCheckpointRecovery>>,
+    lifetime: AbortSignal,
+  ): Promise<void> {
     const timeout = AbortSignal.timeout(Math.max(0, Date.parse(expiresAt) - Date.now()));
     const abortSignal = AbortSignal.any([lifetime, timeout]);
     const cancellation = () =>
@@ -204,6 +208,7 @@ export class ExampleRecoverySetup {
     const url = URL.createObjectURL(file);
 
     this.recoveryText = text;
+    this.passphrase.set(passphrase);
     this.recoveryDownload.set(url);
     let abort: () => void;
 
@@ -221,6 +226,7 @@ export class ExampleRecoverySetup {
       this.recoverySaved.set(false);
       this.copyStatus.set(null);
       this.recoveryDownload.set('');
+      this.passphrase.set('');
       URL.revokeObjectURL(url);
     }
   }

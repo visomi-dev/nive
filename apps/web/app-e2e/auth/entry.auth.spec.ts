@@ -8,12 +8,12 @@ test(
   async ({ page }) => {
     const destination = '/security/devices/review?requestId=11111111-1111-4111-8111-111111111111';
 
-    await page.goto(`/app/en${destination}`);
+    await page.goto(`/en${destination}`);
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
     await expect(page).toHaveURL(
-      (url) => url.pathname === '/app/es/auth/sign-in' && url.searchParams.get('returnTo') === destination,
+      (url) => url.pathname === '/es/auth/sign-in' && url.searchParams.get('returnTo') === destination,
     );
 
     await expect(page.getByRole('link', { name: 'Entrar con contraseña', exact: true })).toBeVisible();
@@ -26,7 +26,7 @@ test(
   async ({ page }, info) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/app/es/auth/sign-in');
+    await page.goto('/es/auth/sign-in');
 
     await expect(page.getByRole('heading', { name: 'Opciones para entrar', exact: true })).toBeVisible();
 
@@ -58,7 +58,7 @@ test(
 
     await expect(page.getByRole('link', { name: 'English', exact: true })).toHaveAttribute(
       'href',
-      '/app/en/auth/sign-in/password',
+      '/en/auth/sign-in/password',
     );
 
     await page.getByRole('link', { name: 'English', exact: true }).click();
@@ -89,7 +89,7 @@ test(
 
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    await page.goto('/app/en/auth/sign-in');
+    await page.goto('/en/auth/sign-in');
 
     const lightSwitcher = page.getByRole('button', { name: 'Dark theme', exact: true });
 
@@ -131,7 +131,7 @@ test(
 
     await page.clock.install();
 
-    await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/en/auth/sign-up/password');
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -147,7 +147,7 @@ test(
 
     await expect(page.getByLabel('Verification code', { exact: true })).toHaveCount(0);
 
-    await page.route('**/api/auth/email/request', async (route) => {
+    await page.route('**/auth/email/request', async (route) => {
       const response = await route.fetch();
 
       await page.clock.setSystemTime(Date.now());
@@ -165,6 +165,6 @@ test(
 
     await continueAfterSignup(page);
 
-    await expect(page).toHaveURL('/app/en/welcome');
+    await expect(page).toHaveURL('/en/welcome');
   },
 );

@@ -184,7 +184,7 @@ it.each<{ title: string; operations: HouseholdOperation[]; reviewed: boolean; da
   const load = vi.fn(async () => snapshot);
   const approve = vi.fn(async (digest: string) => digest);
 
-  await expect(writeHousehold(load, operations, signal, approve, date ?? today)).resolves.toMatchObject({
+  await expect(writeHousehold(load, operations, signal, approve, { today: date ?? today })).resolves.toMatchObject({
     status: 'applied',
   });
 
@@ -198,13 +198,13 @@ it('does not write a declined plan, reuse a digest or apply against a newer Hous
   const load = vi.fn(async () => snapshot);
   const stale = { ...snapshot, revision: snapshot.revision + 1 };
 
-  await expect(writeHousehold(load, [voidExpense], signal, async () => undefined, today)).resolves.toEqual({
+  await expect(writeHousehold(load, [voidExpense], signal, async () => undefined, { today })).resolves.toEqual({
     status: 'declined',
   });
 
   expect(load).toHaveBeenCalledOnce();
 
-  await expect(writeHousehold(load, [voidExpense], signal, async () => 'a'.repeat(64), today)).rejects.toThrow(
+  await expect(writeHousehold(load, [voidExpense], signal, async () => 'a'.repeat(64), { today })).rejects.toThrow(
     'plan_changed',
   );
 
@@ -221,7 +221,7 @@ it('does not write a declined plan, reuse a digest or apply against a newer Hous
 
         return digest;
       },
-      today,
+      { today },
     ),
   ).rejects.toThrow('plan_changed');
 
@@ -338,16 +338,18 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
 
       dropNextPush = true;
 
-      await expect(writeHousehold(load, [post], signal, approve, today)).rejects.toThrow('unavailable');
+      await expect(writeHousehold(load, [post], signal, approve, { today })).rejects.toThrow('unavailable');
 
       const replicaKey = replicaId(binding.ownerId, head.key, head.key.scope);
 
       await expect(storage.pending(replicaKey)).resolves.toEqual(pushes[1]);
 
-      await expect(writeHousehold(load, [post], signal, approve, today)).rejects.toThrow('household_recurring_posted');
+      await expect(writeHousehold(load, [post], signal, approve, { today })).rejects.toThrow(
+        'household_recurring_posted',
+      );
 
       await expect(
-        writeHousehold(load, [{ ...post, expenseId: crypto.randomUUID() }], signal, approve, today),
+        writeHousehold(load, [{ ...post, expenseId: crypto.randomUUID() }], signal, approve, { today }),
       ).rejects.toThrow('household_recurring_posted');
 
       expect(pushes).toHaveLength(3);
@@ -367,4 +369,20 @@ it('retries an exact signed recurring outbox write and rejects a duplicate post'
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+it('requires approval for a current Household expense after the MCP session sees imported text', async () => {
+  const snapshot = exampleSnapshot();
+  const operation: HouseholdOperation = {
+    kind: 'add-expense',
+    value: { ...expense, id: crypto.randomUUID() },
+  };
+  const approve = vi.fn(async () => undefined);
+
+  await expect(
+    writeHousehold(async () => snapshot, [operation], signal, approve, { today, requireApproval: true }),
+  ).resolves.toEqual({ status: 'declined' });
+
+  expect(approve).toHaveBeenCalledOnce();
+  expect(snapshot.save).not.toHaveBeenCalled();
 });

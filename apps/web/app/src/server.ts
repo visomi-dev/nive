@@ -13,7 +13,6 @@ import { createSsrRequest } from './ssr-request';
 
 import {
   type Observability,
-  type createBrowserTelemetry,
   HttpError,
   httpErrorHandler,
   httpObservability,
@@ -23,8 +22,8 @@ import {
 
 export const clientDirectory = resolve(import.meta.dirname, '../browser');
 
-function shellPolicy(shell: string): string {
-  // Authorize Angular CLI's inline stylesheet loader by content, without authorizing the SSR placeholder.
+function shellPolicy(shell: string, nonce?: string): string {
+  // Authorize any inline CLI bootstrap by content.
   const scripts = [...shell.matchAll(/<script\b[^>]*>([^]*?)<\/script>/gi)]
     .map((match) => match[1])
     .filter(Boolean)
@@ -32,22 +31,53 @@ function shellPolicy(shell: string): string {
 
   return [
     "default-src 'none'",
-    "base-uri 'self'",
+    nonce ? "base-uri 'none'" : "base-uri 'self'",
     "connect-src 'self'",
     "font-src 'self'",
-    "form-action 'none'",
+    "form-action 'self'",
+    "object-src 'none'",
+    "frame-src 'none'",
     "frame-ancestors 'none'",
     "img-src 'self' data:",
-    ["script-src 'self' 'wasm-unsafe-eval'", ...scripts].join(' '),
-    "style-src 'self' 'unsafe-inline'",
+    ["script-src 'self' 'wasm-unsafe-eval'", ...(nonce ? [`'nonce-${nonce}'`] : []), ...scripts].join(' '),
+    nonce ? `style-src 'self' 'nonce-${nonce}'` : "style-src 'self' 'unsafe-inline'",
     "worker-src 'self'",
   ].join('; ');
+}
+
+type Origins = { site: string; auth: string; vault: string; legacy?: string };
+
+function splitDocument(
+  html: string,
+  locale: string,
+  nonce: string,
+  origins: Origins,
+  surface: 'auth' | 'vault',
+): string {
+  // base-uri forbids <base>. Resolve CLI asset URLs and provide Angular's router base separately.
+  const base = `/${locale}/`;
+  const metadata = [
+    ['web-surface', surface],
+    ['web-site-origin', origins.site],
+    ['web-auth-origin', origins.auth],
+    ['web-vault-origin', origins.vault],
+    ['web-legacy-origin', origins.legacy],
+  ]
+    .filter(([, value]) => value)
+    .map(([name, value]) => `<meta name="${name}" content="${value}">`)
+    .join('');
+
+  return html
+    .replace(/<base [^>]*>/i, metadata)
+    .replaceAll(/(<(?:script|link)\b[^>]*?\s(?:src|href)=")(?![\w-]+:|\/|#)([^"]+)"/gi, `$1${base}$2"`)
+    .replaceAll('__VISOMI_CSP_NONCE__', nonce);
 }
 
 export function createApp(
   options: {
     observability?: Observability;
-    browserTelemetry?: Pick<ReturnType<typeof createBrowserTelemetry>, 'context' | 'router'>;
+    origins?: Origins;
+    surface?: 'auth' | 'vault';
     errorMode?: 'managed' | 'inherited';
     helmetMode?: 'managed' | 'inherited';
     trustProxy?: string[] | 1;
@@ -55,7 +85,19 @@ export function createApp(
   } = {},
 ) {
   const app = express();
-  const proxyPolicy = createSsrProxyPolicy(process.env);
+  const surface = options.surface ?? 'vault';
+  const proxyPolicy = createSsrProxyPolicy({
+    ...process.env,
+    VAULT_ORIGIN: options.origins?.[surface] ?? process.env['VAULT_ORIGIN'],
+  });
+  // The worker caches the CSR document and its CSP as one response. Keep its bytes stable
+  // for the manifest hash. SSR documents use their own fresh per-response nonces.
+  const shellNonce = options.origins && randomBytes(32).toString('base64');
+  const splitShell = async (locale: string) => {
+    const shell = await readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8');
+
+    return splitDocument(shell, locale, shellNonce!, options.origins!, surface);
+  };
   let engine: AngularNodeAppEngine | undefined;
 
   app.disable('x-powered-by');
@@ -66,22 +108,11 @@ export function createApp(
 
   if (options.observability) {
     app.use(httpObservability(options.observability), markHttpOperation('app.render'));
-    app.use('/telemetry', markHttpOperation('observability.browser.intake'));
-    app.use('/telemetry/visits', markHttpOperation('observability.visits'));
   }
 
   if ((options.helmetMode ?? 'managed') === 'managed') {
     app.use(securityHeaders({ nonce: true, wasm: true }));
   }
-
-  if (options.browserTelemetry) {
-    app.use(options.browserTelemetry.context);
-    app.use('/telemetry', options.browserTelemetry.router);
-  }
-
-  app.get(['/telemetry/config', '/telemetry/visits/config'], (_request, response) =>
-    response.set('cache-control', 'no-store').json({ enabled: false }),
-  );
 
   app.use((request, response, next) => {
     let path: string;
@@ -103,20 +134,38 @@ export function createApp(
     next();
   });
 
-  app.get(['/app', '/app/'], (_request, response) => response.redirect(302, '/app/en/'));
+  app.use('/static/brand', serveStatic(resolve(clientDirectory, 'en/brand'), { index: false, redirect: false }));
 
-  app.get(/^\/app\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
-    if (request.get('sec-fetch-dest') !== 'empty') {
+  app.get('/', (_request, response) => response.redirect(302, '/en/'));
+
+  app.get(/^\/(en|es)\/ngsw\.json$/, async (request, response, next) => {
+    if (!options.origins || surface !== 'vault') {
       return next();
     }
 
-    const shell = await readFile(resolve(clientDirectory, request.params[0], 'index.csr.html'), 'utf8').catch(
-      (error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') {
-          throw error;
-        }
-      },
-    );
+    const locale = request.params[0];
+    const contents = await readFile(resolve(clientDirectory, locale, 'ngsw.json'), 'utf8');
+    const manifest = JSON.parse(contents);
+    const shell = await splitShell(locale);
+
+    manifest.hashTable[manifest.index] = createHash('sha1').update(shell).digest('hex');
+
+    return response.set('cache-control', 'no-cache').json(manifest);
+  });
+
+  app.get(/^\/(en|es)\/index\.csr\.html$/, async (request, response, next) => {
+    if (surface !== 'vault' || request.get('sec-fetch-dest') !== 'empty') {
+      return next();
+    }
+
+    const locale = request.params[0];
+    const shell = await (
+      options.origins ? splitShell(locale) : readFile(resolve(clientDirectory, locale, 'index.csr.html'), 'utf8')
+    ).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') {
+        throw error;
+      }
+    });
 
     if (shell === undefined) {
       return response.status(404).set('cache-control', 'no-store').json({ error: 'not_found' });
@@ -125,7 +174,7 @@ export function createApp(
     return response
       .type('html')
       .set('cache-control', 'no-cache')
-      .set('content-security-policy', shellPolicy(shell))
+      .set('content-security-policy', shellPolicy(shell, shellNonce))
       .send(shell);
   });
 
@@ -139,7 +188,7 @@ export function createApp(
     },
   });
 
-  app.use('/app', (request, response, next) => {
+  app.use((request, response, next) => {
     // The preceding guard validates encoding; HTML must pass through Angular and nonce substitution.
     if (decodeURIComponent(request.path).toLowerCase().endsWith('.html')) {
       next();
@@ -161,7 +210,7 @@ export function createApp(
   const documents = Router();
 
   documents.use((request, response, next) => {
-    if (!/^\/app\/(?:en|es)(?:\/|$)/.test(request.path)) {
+    if (!/^\/(?:en|es)(?:\/|$)/.test(request.path)) {
       next('router');
 
       return;
@@ -215,7 +264,12 @@ export function createApp(
       return;
     }
 
-    engine ??= new AngularNodeAppEngine(proxyPolicy?.engineOptions);
+    const host = options.origins && new URL(options.origins[surface]).hostname;
+
+    engine ??= new AngularNodeAppEngine({
+      ...proxyPolicy?.engineOptions,
+      ...(host ? { allowedHosts: [host] } : {}),
+    });
 
     engine
       .handle(createSsrRequest(request, proxyPolicy?.engineOptions.trustProxyHeaders), {
@@ -233,6 +287,18 @@ export function createApp(
           rendered.headers.get('cache-control') === 'private, no-store' ? 'private, no-store' : 'no-store',
         );
 
+        if (options.origins) {
+          const target = rendered.headers.get('location');
+
+          if (surface === 'vault' && target && /^\/(?:en|es)\/auth\/sign-in(?:[/?]|$)/.test(target)) {
+            rendered.headers.set('location', options.origins.auth + target);
+          } else if (surface === 'auth' && target && /^\/(en|es)\/(?:home|auth\/recovery\/enroll)$/.test(target)) {
+            const locale = target.split('/')[1];
+
+            rendered.headers.set('location', `/handoff/send?lang=${locale}&returnTo=${encodeURIComponent(target)}`);
+          }
+        }
+
         rendered.headers.delete('etag');
         const nonce = response.locals['cspNonce'] as string | undefined;
 
@@ -242,7 +308,12 @@ export function createApp(
           const headers = new Headers(rendered.headers);
 
           headers.delete('content-length');
-          rendered = new Response(html.replaceAll('__VISOMI_CSP_NONCE__', nonce), {
+          const locale = request.path.split('/')[1];
+          const document = options.origins
+            ? splitDocument(html, locale, nonce, options.origins, surface)
+            : html.replaceAll('__VISOMI_CSP_NONCE__', nonce);
+
+          rendered = new Response(document, {
             status: rendered.status,
             statusText: rendered.statusText,
             headers,

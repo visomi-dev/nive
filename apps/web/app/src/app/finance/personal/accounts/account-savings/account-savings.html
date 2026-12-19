@@ -105,7 +105,7 @@
       </form>
     </details>
 
-    <details #goalPanel class="min-w-0" (toggle)="goalDisclosure(goalPanel.open)">
+    <details class="min-w-0">
       <summary class="w-fit cursor-pointer font-medium ui-focus-ring" i18n="@@personalGoalAdd">Add goal</summary>
 
       <form novalidate (submit)="reviewGoal.track(saveGoal($event))" class="mt-2 grid gap-3">

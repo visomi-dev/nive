@@ -3,8 +3,6 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowserErrors } from './browser-errors';
-import { BrowserRoutePerformance } from './browser-route-performance';
-import { BrowserTelemetry, BROWSER_ERROR_REPORTER } from './browser-telemetry';
 import { ServerErrors } from './server-errors';
 
 afterEach(() => {
@@ -29,9 +27,6 @@ describe('Angular server error handler', () => {
     expect(log).toHaveBeenCalledExactlyOnceWith('{"event":"app.render_failed"}');
     expect(fetch).not.toHaveBeenCalled();
     expect(TestBed.inject(BrowserErrors, null)).toBeNull();
-    expect(TestBed.inject(BrowserTelemetry, null)).toBeNull();
-    expect(TestBed.inject(BrowserRoutePerformance, null)).toBeNull();
-    expect(TestBed.inject(BROWSER_ERROR_REPORTER, null)).toBeNull();
   });
 
   it('does not inspect or serialize the supplied error', () => {

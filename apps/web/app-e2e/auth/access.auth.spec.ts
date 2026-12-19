@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
@@ -12,6 +13,7 @@ import {
   passwordStart,
   password,
   continueAfterSignup,
+  verifyPasswordSignup,
 } from './support/fixtures';
 
 test(
@@ -20,7 +22,7 @@ test(
   async ({ page, context }) => {
     const email = address();
 
-    await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/en/auth/sign-up/password');
 
     await page.getByLabel('Email address', { exact: true }).fill(email);
 
@@ -30,7 +32,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Verify your email', exact: true })).toBeVisible();
 
-    const restricted = await context.request.get('/app/en/home');
+    const restricted = await context.request.get('/en/home');
 
     expect(restricted.url()).toContain('/auth/verify-email');
     const code = await readMailCode(email);
@@ -39,7 +41,7 @@ test(
 
     await continueAfterSignup(page);
 
-    const rendered = await context.request.get('/app/en/home');
+    const rendered = await context.request.get('/en/home');
     const result3 = await rendered.text();
 
     expect(result3).toMatch(/<h1\b[^>]*>\s*Home\s*<\/h1>/);
@@ -73,7 +75,7 @@ test(
 
     const skip = page.getByRole('link', { name: 'Skip to content', exact: true });
 
-    await expect(skip).toHaveAttribute('href', '/app/en/security#workspace-main');
+    await expect(skip).toHaveAttribute('href', '/en/security#workspace-main');
 
     await skip.focus();
 
@@ -83,7 +85,7 @@ test(
 
     await logout(page);
 
-    const blocked = await context.request.get('/app/en/security');
+    const blocked = await context.request.get('/en/security');
 
     expect(blocked.url()).toContain('/auth/sign-in');
   },
@@ -141,8 +143,8 @@ test(
       const secondSessionResponse = await otherContext.request.get('/api/auth/session');
       const secondSession = await secondSessionResponse.json();
       const [firstResponse, secondResponse] = await Promise.all([
-        context.request.get('/app/en/account'),
-        otherContext.request.get('/app/en/account'),
+        context.request.get('/en/account'),
+        otherContext.request.get('/en/account'),
       ]);
       const [firstHtml, secondHtml] = await Promise.all([firstResponse.text(), secondResponse.text()]);
 
@@ -159,7 +161,7 @@ test(
       expect(firstHtml).not.toContain('<app-sign-in');
       expect(secondHtml).not.toContain('<app-sign-in');
 
-      await Promise.all([page.goto('/app/en/account'), otherPage.goto('/app/en/account')]);
+      await Promise.all([page.goto('/en/account'), otherPage.goto('/en/account')]);
 
       await expect(page.locator('app-account p.font-medium')).toHaveText(firstEmail);
 
@@ -208,74 +210,91 @@ test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ pag
   await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 });
 
-test(
-  'Continue and Try again can resume onboarding without a passkey ceremony',
-  { tag: ['@sign-in', '@session'] },
-  async ({ page, context }) => {
-    let ceremonies = 0;
+const publicAuthResumeCases = [
+  { label: 'Continue' },
+  {
+    label: 'Try again',
+    prepare: async (page: Page) => {
+      await page.route(
+        (url) => url.pathname === '/auth/session',
+        async (route) => {
+          if (new URL(route.request().frame().url()).pathname.startsWith('/handoff/')) {
+            await route.continue();
 
-    context.on('request', (request) => {
-      if (new URL(request.url()).pathname.startsWith('/api/auth/passkeys/authentication/')) {
-        ceremonies++;
-      }
-    });
+            return;
+          }
 
-    await page.goto('/app/en/home');
+          const retryClicked = await page.evaluate(() => document.documentElement.hasAttribute('data-session-retry'));
 
-    await expect(page.getByRole('button', { name: 'Sign in with a passkey', exact: true })).toBeVisible();
-
-    // Only the second tab has a deliberately unavailable session read.
-    const retryTab = await context.newPage();
-
-    await retryTab.route('**/api/auth/session', async (route) => {
-      const retryClicked = await retryTab.evaluate(() => document.documentElement.hasAttribute('data-session-retry'));
-
-      if (retryClicked) {
-        await route.continue();
-      } else {
-        await route.fulfill({ status: 503 });
-      }
-    });
-
-    await retryTab.goto('/app/en/home');
-
-    const retry = retryTab.getByRole('button', { name: 'Try again', exact: true });
-
-    await expect(retry).toBeVisible();
-
-    const account = await context.newPage();
-
-    await signup(account);
-
-    await page.bringToFront();
-
-    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
-
-    await retryTab.bringToFront();
-
-    // Keep automatic cross-tab and focus refreshes failed until the manual Retry click.
-    await retry.evaluate((button) => {
-      button.addEventListener('click', () => document.documentElement.setAttribute('data-session-retry', ''), {
-        capture: true,
-        once: true,
+          if (retryClicked) {
+            await route.continue();
+          } else {
+            await route.fulfill({ status: 503 });
+          }
+        },
+      );
+    },
+    beforeClick: async (resume: Locator) => {
+      await resume.evaluate((button) => {
+        button.addEventListener('click', () => document.documentElement.setAttribute('data-session-retry', ''), {
+          capture: true,
+          once: true,
+        });
       });
-    });
-
-    const [session] = await Promise.all([
-      retryTab.waitForResponse(
-        (result) => new URL(result.url()).pathname === '/api/auth/session' && result.status() !== 503,
-      ),
-      retry.click(),
-    ]);
-
-    expect(session.status()).toBe(200);
-
-    await expect(retryTab.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
-
-    expect(ceremonies).toBe(0);
+    },
   },
-);
+];
+
+for (const { label, prepare, beforeClick } of publicAuthResumeCases) {
+  test(
+    `${label} can resume public auth without a passkey ceremony`,
+    { tag: ['@sign-in', '@session'] },
+    async ({ page, context }) => {
+      let ceremonies = 0;
+
+      context.on('request', (request) => {
+        if (new URL(request.url()).pathname.startsWith('/auth/passkeys/authentication/')) {
+          ceremonies++;
+        }
+      });
+
+      await prepare?.(page);
+
+      await page.goto('/en/welcome');
+
+      await expect(page.getByRole('heading', { name: 'Sign-in options', exact: true })).toBeVisible();
+
+      const account = await context.newPage();
+
+      // Leave the verified source session on public auth for the other tab to transfer.
+      await account.route('**/handoff/send?**', (route) =>
+        route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Verified</title>' }),
+      );
+
+      await verifyPasswordSignup(account);
+
+      await account.waitForURL((url) => url.pathname === '/handoff/send');
+
+      await page.bringToFront();
+
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+
+      const resume = page.getByRole('button', { name: label, exact: true });
+
+      await beforeClick?.(resume);
+
+      const [exchange] = await Promise.all([
+        page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/handoff/exchange'),
+        resume.click(),
+      ]);
+
+      expect(exchange.status()).toBe(200);
+
+      await expect(page).toHaveURL((url) => url.hostname === 'vault.nive.localhost');
+
+      await continueAfterSignup(page);
+
+      expect(ceremonies).toBe(0);
+    },
+  );
+}

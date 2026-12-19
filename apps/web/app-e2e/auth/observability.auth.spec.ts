@@ -4,10 +4,10 @@ import {
   syntheticTraceMarker,
 } from '@visomi-stack/dev-testing';
 
-import { expect, observeBrowserActivities, setAccountRole, signup, test } from './support/fixtures';
+import { expect, setAccountRole, signup, test } from './support/fixtures';
 
 const api = '/api/admin/observability';
-const pagePath = '/app/en/admin/observability';
+const pagePath = '/en/admin/observability';
 const area = { tag: '@observability' };
 
 test('shows private telemetry to an admin in the desktop and mobile shell', area, async ({ page, request }, info) => {
@@ -43,6 +43,13 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   const heading = page.getByRole('heading', { name: 'Observability', exact: true, level: 1 });
   const example = page.getByRole('button', { name: 'Run example', exact: true });
+  const readLayout = async () => {
+    await page.evaluate(() => document.fonts.ready);
+
+    await page.locator('#workspace-main').evaluate((main) => main.scrollTo({ top: 0, behavior: 'instant' }));
+
+    return Promise.all([heading.boundingBox(), example.boundingBox()]);
+  };
   let loadingLayout: Awaited<ReturnType<typeof heading.boundingBox>>[];
 
   try {
@@ -63,9 +70,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
     await expect(placeholder).toHaveCSS('animation-name', 'none');
 
-    await page.evaluate(() => document.fonts.ready);
-
-    const layout = await Promise.all([heading.boundingBox(), example.boundingBox()]);
+    const layout = await readLayout();
 
     loadingLayout = layout;
   } finally {
@@ -76,7 +81,7 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await expect(operation.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
 
-  const loadedLayout = await Promise.all([heading.boundingBox(), example.boundingBox()]);
+  const loadedLayout = await readLayout();
 
   expect(loadedLayout).toEqual(loadingLayout);
 
@@ -237,22 +242,11 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   expect(attempts).toEqual([]);
 
-  const activities = await observeBrowserActivities(page);
-
   await page.setViewportSize({ width: 390, height: 844 });
 
   await page.emulateMedia({ colorScheme: 'dark' });
 
-  const usageReport = page.waitForResponse(
-    (response) =>
-      response.url().endsWith('/telemetry/activity') &&
-      response.request().postData()?.includes('observability_opened') === true,
-  );
-  const rendered = await page.goto('/app/es/admin/observability');
-
-  const usageResponse = await usageReport;
-
-  expect(usageResponse.status()).toBe(202);
+  const rendered = await page.goto('/es/admin/observability');
 
   expect(rendered?.headers()['cache-control']).toBe('private, no-store');
 
@@ -278,9 +272,9 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
 
   await page.getByRole('button', { name: 'Ejecutar ejemplo', exact: true }).click();
 
-  await expect
-    .poll(() => activities)
-    .toEqual([{ kind: 'flow', flow: 'telemetry_example', outcome: 'success', durationMs: expect.any(Number) }]);
+  await expect(page.getByText('El ejemplo se completó.', { exact: true })).toBeVisible();
+
+  expect(attempts).toEqual([]);
 
   await page.getByRole('button', { name: 'Menú', exact: true }).click();
 

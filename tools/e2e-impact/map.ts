@@ -38,6 +38,7 @@ const vaultTags = [
 
 // These files verify distinct features or their integration. Adding another tag requires review here.
 export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
+  'apps/web/site/e2e/consent.spec.ts': ['@site', '@consent', '@telemetry', '@i18n'],
   // The HTTP auth suites exercise session handling, both credential flows, and the host boundary.
   'apps/web/api/e2e/authentication.e2e.spec.ts': ['@api', '@passkeys', '@session', '@telemetry', '@pwd-auth', '@otp'],
   'apps/web/gateway/e2e/authentication.e2e.spec.ts': ['@gateway', '@session', '@passkeys', '@api', '@pwd-auth', '@otp'],
@@ -65,6 +66,8 @@ export const crossFeatureSpecs: Readonly<Record<string, readonly string[]>> = {
     '@sign-in',
   ],
   // The vault journeys verify setup, local custody, and what persists across reload and sync.
+  'apps/web/app-e2e/auth/custody-migration.auth.spec.ts': ['@vault-unlock', '@gateway'],
+  'apps/web/app-e2e/auth/legacy-redirect.auth.spec.ts': ['@gateway'],
   'apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts': ['@vault-unlock', '@session', '@shell', '@vault-setup'],
   'apps/web/app-e2e/auth/vault-demo.auth.spec.ts': ['@vault-setup', '@backup', '@vault-unlock', '@sync', '@session'],
   'apps/web/app-e2e/auth/personal-offline-sync.auth.spec.ts': ['@personal', '@sync'],
@@ -79,12 +82,17 @@ const personalTags = ['@personal', '@personal-import', '@runtime', '@onboarding-
 export const personalImportFixtures = 'docs/fixtures/personal-import/**';
 
 export const sourceTags = {
+  'apps/web/app-e2e/auth/support/google-double.ts': ['@google'],
+  'libs/development/testing/src/loopback-origins.cjs': ['@gateway', ...authTags],
   'apps/web/app-e2e/auth/support/household.ts': ['@household'],
   [personalImportFixtures]: ['@personal-import', '@pairing'],
   'apps/cli/runtime/**': ['@runtime', '@onboarding-agent', '@personal-import'],
   'apps/cli/runtime/src/household-*.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/household.spec.ts': ['@household', '@runtime'],
   'apps/cli/runtime/src/vault-protocol.ts': ['@household', '@runtime'],
+  'apps/cli/runtime/src/vault-keychain.ts': ['@runtime'],
+  'apps/cli/runtime/src/mcp-session.ts': ['@runtime'],
+  'apps/cli/runtime/src/exported-plan.ts': ['@runtime'],
   'apps/web/app/src/app/onboarding/**': ['@welcome', '@onboarding-agent', '@personal'],
   'apps/web/app/src/app/finance/personal/{local-import,import-account,import-review}/**': ['@personal-import'],
   'apps/web/app/src/app/finance/personal/budgets/**': ['@personal'],
@@ -174,6 +182,7 @@ export const sourceTags = {
   'apps/web/app/src/app/shared/vault/{vault-auto-lock*,vault-bindings}.ts': ['@vault-unlock', '@unlock-methods'],
   'apps/web/app/src/app/shared/vault/{vault-sync-*.ts,vault-sync-indicator/**}': ['@sync'],
   'apps/web/app/src/app/shared/vault/{local-unlock*,vault-messages*,vault-panel/**,vault-session*}': vaultTags,
+  'apps/web/app/src/app/shared/vault/pairing-request-details/**': ['@pairing', '@household'],
   'apps/web/app/src/app/shared/vault/vault-pin-help-link/**': vaultTags,
   'apps/web/app/src/app/shared/realtime/**': vaultTags,
   'apps/web/app/src/app/vault/unlock/**': ['@vault-unlock', '@unlock-methods'],
@@ -205,6 +214,7 @@ export const sourceTags = {
   'apps/web/api/src/auth/{router,runtime}*.ts': ['@api', ...authTags],
   'apps/web/api/src/auth/shared/**': ['@api', ...authTags],
   'apps/web/api/src/db/{backup-payload,s3-backup*}.ts': ['@backup'],
+  'apps/web/api/src/db/pairing-origin*.ts': ['@pairing', '@household'],
   'apps/web/api/src/db/{devices,device-schemas}.ts': ['@vault-setup', '@pairing', '@recovery', '@household'],
   'apps/web/api/src/db/{device-history,device-proof*,membership*,vault-access*,vault-contracts,vault-router}.ts':
     vaultTags,
@@ -220,6 +230,12 @@ export const sourceTags = {
   'apps/web/api/src/db/{router,contracts,composition*,maintenance}.ts': [...vaultTags],
   'apps/web/api/tests/integration/vault-objects-compaction.integration.spec.ts': ['@sync', '@backup', '@household'],
   'apps/web/gateway/src/*': ['@gateway'],
+  'apps/web/gateway/src/web-origins.ts': ['@gateway', '@shell', '@google', '@vault-unlock'],
+  'apps/web/gateway/src/entries/entry.ts': ['@google'],
+  'apps/web/gateway/src/entries/migration.ts': ['@vault-unlock'],
+  'apps/web/gateway/src/entries/csp-validation.ts': ['@vault-unlock', '@google'],
+  'apps/web/app/src/bootstrap.ts': ['@shell', '@telemetry'],
+  'apps/web/app/src/app/shared/vault/custody-migration.ts': ['@vault-unlock'],
   'apps/web/gateway/src/assets/**': ['@gateway'],
   'apps/web/gateway/src/{api-module,page-errors}*.ts': ['@telemetry'],
   'apps/web/site/src/{components,scripts}/**': ['@site', '@site-pages'],
@@ -239,10 +255,14 @@ export const sourceTags = {
 
   'libs/web/frontend/db/src/{index.ts,storage.ts,lib/crypto/**,lib/db/database.ts}': vaultTags,
   'libs/web/frontend/db/src/lib/{db/replica-{outbox,storage}.ts,sync/**}': ['@sync', '@backup'],
-  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage}.ts': vaultTags,
+  'libs/web/frontend/db/src/lib/db/{vault-key-row,vault-storage,custody-migration}.ts': vaultTags,
   'libs/web/frontend/db/src/{pairing.ts,lib/vault/pairing-code.ts}': ['@pairing', '@runtime'],
   'libs/web/frontend/db/src/lib/vault/validate-envelope.ts': vaultTags,
-  'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text}.ts': ['@recovery', '@backup', '@vault-setup'],
+  'libs/web/frontend/db/src/lib/vault/{backup,recovery,recovery-text,eff-large-wordlist}.ts': [
+    '@recovery',
+    '@backup',
+    '@vault-setup',
+  ],
   'libs/web/frontend/db/src/lib/vault/{local-passkey,pin,prf*,stored-key}.ts': [
     '@vault-setup',
     '@vault-unlock',
@@ -277,7 +297,9 @@ const testEntrypoints = [
 
 export const globalEntrypoints = [
   'apps/web/app/src/app/app.*',
-  'apps/web/app/src/app/shared/navigation*.ts',
+  'apps/web/app/src/app/shared/{navigation*,web-surface}.ts',
+  'apps/web/gateway/src/{web-origins,entries/**}.ts',
+  'apps/web/api/src/auth/sessions/handoff.ts',
   'apps/web/app/src/{index.html,main*.ts,standalone.ts,server.ts}',
   'apps/web/{api,gateway,realtime}/src/{app,main,server}*.ts',
   ...testEntrypoints,
@@ -295,7 +317,13 @@ export const viaImportGraph = [
 export const projectConfig = 'apps/web/app-e2e/tsconfig.json';
 
 // The host and fixture commands load .env or their own compose.env, respectively.
-export const noE2e = ['docs/**', '**/*.md', '.env.example', '**/eslint.config.{js,cjs,mjs,ts,cts,mts}'] as const;
+export const noE2e = [
+  'docs/**',
+  '**/*.md',
+  '.env.example',
+  '**/eslint.config.{js,cjs,mjs,ts,cts,mts}',
+  'tools/vault-review/**',
+] as const;
 
 export const ciWorkflow = '.github/workflows/ci.yml';
 

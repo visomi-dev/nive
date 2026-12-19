@@ -61,6 +61,8 @@ test(
 
       await waitForRequestWindow();
 
+      await owner.context().setExtraHTTPHeaders(authClientHeaders());
+
       await joinHousehold(owner, survivor, survivorEmail, 'Synthetic survivor');
 
       await expect(member.getByText('Synthetic expense before invitation')).toBeVisible(householdSync);

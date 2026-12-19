@@ -15,6 +15,20 @@
       devices.
     </p>
 
+    <div class="grid gap-2">
+      <p appUI i18n="@@vaultRecoveryPhrase">Your recovery passphrase</p>
+
+      <code class="break-words" data-vault-recovery-phrase>{{ recovery.passphrase() }}</code>
+
+      <p appUI tone="muted" i18n="@@vaultRecoveryPhraseOnce">
+        Write down these six words now. If you lose them, you can’t recover your vault with this file.
+      </p>
+
+      <p appUI tone="muted" i18n="@@vaultRecoverySameEmail">
+        Avoid saving this file to a cloud drive linked to the email you use for Nive.
+      </p>
+    </div>
+
     @if (!prefersRecoveryCopy() || recovery.copyStatus() === 'failed') {
       <a
         appUI="button"
@@ -117,7 +131,7 @@
         Set up with a passkey
       </button>
 
-      @if (!guided() && !workspace.hasBinding()) {
+      @if (!workspace.hasBinding()) {
         <div class="flex items-center gap-3">
           <hr appUI class="flex-1" aria-hidden="true" />
 
@@ -144,7 +158,7 @@
 
       <div appUI="alert" tone="warning" id="vault-pin-warning">
         <ng-container i18n="@@vaultPinWarning">
-          Use a PIN only if this device has no face or fingerprint unlock. It's easier to guess than a passkey.
+          If someone copies the data on this device, a PIN is easier to guess than a passkey.
         </ng-container>
 
         <app-vault-pin-help-link />
@@ -181,7 +195,7 @@
           </button>
         </form>
 
-        @if (!guided() && workspace.showPrf()) {
+        @if (workspace.showPrf()) {
           <button
             appUI
             type="button"

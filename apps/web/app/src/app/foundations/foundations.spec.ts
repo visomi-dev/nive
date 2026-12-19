@@ -24,7 +24,7 @@ describe('design foundations', () => {
     expect(select?.closest('label')?.textContent).toContain('Appearance');
     expect(Array.from(select?.options ?? [], (option) => option.value)).toEqual(['system', 'light', 'dark']);
     expect(Array.from(languageLinks, (link) => [link.textContent.trim(), link.getAttribute('href')])).toEqual([
-      ['Español', '/app/es/foundations?view=buttons#button-heading'],
+      ['Español', '/es/foundations?view=buttons#button-heading'],
     ]);
 
     expect(element.querySelector('a[href$="#main"]')).not.toBeNull();

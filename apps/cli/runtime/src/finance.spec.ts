@@ -22,6 +22,8 @@ import { expect, it, vi } from 'vitest';
 
 import { reviewMcpChanges } from './bootstrap-mcp';
 import { formatFinanceResult, parseFinanceArgs } from './finance-cli';
+import { readPlanForApply, writeExportedPlan } from './exported-plan';
+import { McpSession } from './mcp-session';
 import { financeFailure } from './finance-errors';
 import { runFinanceTool } from './finance-mcp';
 import type { RuntimeCustody } from './vault-custody';
@@ -489,11 +491,87 @@ it('exports a private terminal plan when an MCP client lacks form elicitation', 
       const text = await readFile(result.path, 'utf8');
 
       expect(file.mode & 0o777).toBe(0o600);
-      expect(JSON.parse(text)).toEqual(plan);
+      expect(JSON.parse(text)).toEqual({ niveExportedPlan: 1, plan });
     }
 
     expect(client.elicitInput).not.toHaveBeenCalled();
     expect(apply).not.toHaveBeenCalled();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('marks imported text and gates normally immediate writes in the same MCP session', async () => {
+  const session = new McpSession();
+  const head: MembershipHead = {
+    ownerId: accountId,
+    key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
+    pin: { epoch: 1, checkpoint: 'A'.repeat(43) },
+    members: new Map(),
+    previouslyEnrolled: new Set(),
+    rotating: false,
+  };
+  const initial = addAccount(emptyLedger(), accountId, { name: 'Synthetic cash', currency: 'MXN', openingMinor: '0' });
+  const ledger = postMovement(initial, movementId, {
+    kind: 'expense',
+    accountId,
+    amountMinor: '50',
+    date: '2026-12-01',
+    note: 'Synthetic imported merchant',
+  });
+  const custody = {
+    binding: { key: head.key, ownerId: accountId },
+    vault: { writer: { begin: vi.fn() } },
+  } as unknown as RuntimeCustody;
+  const vault = new VaultLedger({} as FileVaultStorage, custody, { head, records: [] }, {} as VaultHttp, signal);
+
+  vi.spyOn(vault, 'readObject').mockResolvedValue({ value: ledger, revision: 1 });
+
+  const save = vi.spyOn(vault, 'writeObject').mockResolvedValue(undefined);
+  const change: ChangePlan = {
+    requestId,
+    operations: [{ kind: 'categorize_transaction', movementId, category: 'Synthetic category' }],
+  };
+  const read = session.run(signal, () => vault.query({ query: 'transactions', filters: {} }));
+  const write = session.run(signal, (requireApproval) => vault.change(head, change, undefined, requireApproval));
+
+  await expect(read).resolves.toMatchObject({
+    untrusted: { provenance: 'possibly-imported-file', paths: ['/data/transactions/0/movement/note'] },
+  });
+
+  await expect(write).resolves.toMatchObject({ status: 'approval_required', plan: change });
+
+  expect(save).not.toHaveBeenCalled();
+
+  const digest = await changePlanDigest(change);
+
+  await expect(vault.change(head, change, digest)).resolves.toMatchObject({ status: 'applied' });
+
+  expect(save).toHaveBeenCalledOnce();
+
+  await expect(new McpSession().run(signal, async (requiresApproval) => ({ requiresApproval }))).resolves.toEqual({
+    requiresApproval: false,
+  });
+});
+
+it('deletes an applied plaintext export and keeps copies for retry after decline', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-plaintext-plan-unit-'));
+  const path = join(directory, 'custom-plan.json');
+
+  try {
+    await writeExportedPlan(path, JSON.stringify(plan));
+
+    const file = await readPlanForApply(path, directory);
+
+    expect(file.value).toEqual(plan);
+
+    await file.complete('declined');
+
+    await expect(stat(path)).resolves.toBeDefined();
+
+    await file.complete('already_applied');
+
+    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

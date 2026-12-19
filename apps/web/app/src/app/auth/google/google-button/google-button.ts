@@ -1,6 +1,8 @@
+import { DOCUMENT } from '@angular/common';
 import type { ElementRef } from '@angular/core';
 import {
   Component,
+  afterNextRender,
   afterRenderEffect,
   computed,
   inject,
@@ -11,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { webSurface } from '../../../shared/web-surface';
 import { Button, Loader } from '../../../ui';
 import type { Pending, SessionView } from '../../session/models';
 import { Action } from '../../shared/action';
@@ -30,18 +33,19 @@ import { skeleton } from '@visomi-stack/web-frontend-ui';
 })
 export class GoogleButton {
   private readonly google = inject(Google);
+  private readonly document = inject(DOCUMENT);
 
   private readonly initializing = signal(true);
 
   private readonly button = viewChild.required<ElementRef<HTMLElement>>('button');
 
+  protected readonly splitOrigin = signal(false);
   protected readonly submitted = signal(false);
 
   readonly action = inject(Action);
 
   readonly intent = input<'login' | 'link' | 'reauth'>('login');
   readonly checking = input(false);
-
   protected readonly loading = computed(
     () =>
       this.intent() === 'login' &&
@@ -55,6 +59,8 @@ export class GoogleButton {
 
   protected readonly skeleton = skeleton.classes();
 
+  // eslint-disable-next-line @angular-eslint/no-input-rename -- Kebab-case template input.
+  readonly requireEmail = input(false, { alias: 'require-email' });
   readonly disabled = input(false);
   readonly completed = output<SessionView | (Pending & { factor: 'email' })>();
   readonly processing = output<boolean>();
@@ -68,6 +74,7 @@ export class GoogleButton {
     void this.action.run(
       () =>
         this.google.button(this.button().nativeElement, this.intent(), {
+          requireEmail: this.requireEmail(),
           complete: (result) => {
             this.submitted.set(true);
             this.completed.emit(result);
@@ -94,8 +101,10 @@ export class GoogleButton {
     );
   }
 
+  private readonly isolate = afterNextRender(() => this.splitOrigin.set(webSurface(this.document) === 'vault'));
+
   private readonly initialize = afterRenderEffect(() => {
-    if (!this.checking()) {
+    if (!this.checking() && webSurface(this.document) !== 'vault') {
       untracked(() => this.render());
     }
   });

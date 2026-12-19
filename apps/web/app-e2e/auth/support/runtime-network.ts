@@ -1,6 +1,9 @@
 import { appendFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
+// The CLI starts this preload with Node's native TypeScript loader.
+await import(new URL('../../../../../libs/development/testing/src/loopback-origins.cjs', import.meta.url).href);
+
 const origin = new URL(process.env['NIVE_WEB_ORIGIN']!);
 const address = process.env['E2E_RUNTIME_ADDRESS']!;
 const directory = process.env['NIVE_RUNTIME_DIR']!;
@@ -10,7 +13,7 @@ const diagnosticsMarker = process.env['E2E_RUNTIME_DIAGNOSTICS_MARKER'];
 
 if (
   origin.protocol !== 'http:' ||
-  origin.hostname !== 'localhost' ||
+  origin.hostname !== 'vault.nive.localhost' ||
   !/^2001:db8:[\da-f]+:[\da-f]+::1$/.test(address)
 ) {
   throw new Error('isolated_runtime_fixture_required');

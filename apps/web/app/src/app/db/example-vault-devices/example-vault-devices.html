@@ -87,6 +87,10 @@
         This request is no longer available. Start a new request on the other device.
       </div>
     } @else if (pairing.paired()) {
+      @if (pairing.legacyRecovery()) {
+        <p appUI i18n="@@vaultLegacyRecovery">Create a new encrypted recovery file for this vault.</p>
+      }
+
       @if (!runtimePairing()) {
         <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open your vault</a>
       }
@@ -123,6 +127,8 @@
             </div>
           }
         } @else if (backed()) {
+          <app-pairing-request-details [origin]="pairing.reviewOrigin()" />
+
           <form class="grid max-w-md gap-4" (submit)="approveCode($event)">
             <app-field
               control-id="vault-pairing-code"
@@ -147,6 +153,18 @@
 
             <ng-container [ngTemplateOutlet]="approveButton" />
           </form>
+
+          <button
+            appUI
+            variant="secondary"
+            type="button"
+            class="w-fit"
+            [disabled]="pairing.busy()"
+            (click)="pairing.denyReview()"
+            i18n="@@vaultPairingDeny"
+          >
+            Deny request
+          </button>
         } @else {
           <form class="space-y-3" (submit)="approveManually($event, credential)">
             <p appUI tone="muted" i18n="@@vaultDevicesApproveInstructions">
@@ -399,13 +417,21 @@
       <p appUI role="status" i18n="@@vaultPairingNeedsLinkedDevice">
         Open this review link on a device that can already unlock this vault.
       </p>
+    } @else if (pairing.recoveryReauth()) {
+      <app-reauthenticate
+        [embedded]="true"
+        [require-passkey-or-factor]="true"
+        [description]="recoveryConfirmation"
+        (completed)="pairing.recoveryReauth.set(false)"
+        (cancelled)="pairing.recoveryReauth.set(false)"
+      />
     } @else {
       @if (!pairing.recoveryInput()) {
         <ng-container [ngTemplateOutlet]="requestActions" />
       }
 
       @if (backed() && !runtimePairing()) {
-        <details appUI>
+        <details appUI [open]="!!pairing.recoveryInput()">
           <summary i18n="@@vaultRestoreFile">Use recovery key</summary>
 
           <div class="grid gap-3">
@@ -421,7 +447,11 @@
                 accept=".txt,text/plain"
                 #file
                 [disabled]="pairing.busy()"
-                (change)="pasted.value = ''; pairing.recoveryInput.set(file.files?.item(0) ?? null)"
+                (change)="
+                  pasted.value = '';
+                  pairing.recoveryPassphrase.set('');
+                  pairing.recoveryInput.set(file.files?.item(0) ?? null)
+                "
               />
             </app-field>
 
@@ -439,11 +469,33 @@
                 spellcheck="false"
                 #pasted
                 [disabled]="pairing.busy()"
-                (input)="file.value = ''; pairing.recoveryInput.set(pasted.value || null)"
+                (input)="
+                  file.value = ''; pairing.recoveryPassphrase.set(''); pairing.recoveryInput.set(pasted.value || null)
+                "
               ></textarea>
             </app-field>
 
             @if (pairing.recoveryInput()) {
+              <app-field
+                control-id="recover-vault-phrase"
+                label="Recovery passphrase"
+                i18n-label="@@vaultRecoveryPhraseLabel"
+                description="Enter the six words for an encrypted recovery file."
+                i18n-description="@@vaultRecoveryPhraseHelp"
+              >
+                <input
+                  appUI
+                  #recoveryPhrase
+                  id="recover-vault-phrase"
+                  type="password"
+                  autocomplete="off"
+                  maxlength="256"
+                  [disabled]="pairing.busy()"
+                  [value]="pairing.recoveryPassphrase()"
+                  (input)="pairing.recoveryPassphrase.set(recoveryPhrase.value)"
+                />
+              </app-field>
+
               <ng-container [ngTemplateOutlet]="requestActions" />
 
               <button
@@ -452,7 +504,12 @@
                 type="button"
                 class="w-full sm:w-fit"
                 [disabled]="pairing.busy()"
-                (click)="file.value = ''; pasted.value = ''; pairing.recoveryInput.set(null)"
+                (click)="
+                  file.value = '';
+                  pasted.value = '';
+                  pairing.recoveryInput.set(null);
+                  pairing.recoveryPassphrase.set('')
+                "
                 i18n="@@vaultPairingUseDevice"
               >
                 Link a device

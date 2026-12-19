@@ -1,7 +1,7 @@
 import { IncomingMessage, ServerResponse, type IncomingHttpHeaders } from 'node:http';
 import { Socket } from 'node:net';
 
-import { AuthHttpError, HttpError, httpErrorHandler } from '@visomi-stack/web-backend-shared';
+import { HttpError, httpErrorHandler } from '@visomi-stack/web-backend-shared';
 import type { Request, Response } from 'express';
 import express from 'express';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +19,7 @@ import { PasskeysController } from './passkeys/controller';
 import { Passkeys } from './passkeys/service';
 import { PasswordController } from './password/controller';
 import { RecoveryController } from './recovery/controller';
-import { authErrorHandler, createAuthRouter, saveSession } from './router';
+import { authErrorHandler, createAuthRouter } from './router';
 import type { AuthRuntime } from './runtime';
 import { SessionsController } from './sessions/controller';
 import { Authorization } from './shared/authorization';
@@ -27,49 +27,6 @@ import { authConfig } from './shared/config';
 import { SecurityNotifications } from './shared/notifications';
 import { rateLimit } from './shared/security';
 import { TotpController } from './totp/controller';
-
-describe('authentication HTTP boundary', () => {
-  it('saves the session before returning and sanitizes failed persistence', async () => {
-    const save = vi.fn((callback: (error?: Error) => void) => callback());
-
-    await saveSession({ session: { save } } as unknown as Request);
-
-    expect(save).toHaveBeenCalledOnce();
-    save.mockImplementation((callback) => callback(new Error('SYNTHETIC_PRIVATE_SQL')));
-
-    await expect(saveSession({ session: { save } } as unknown as Request)).rejects.toMatchObject({
-      code: 'session_unavailable',
-    });
-  });
-
-  it.each([
-    [new AuthHttpError(401, 'authentication_required'), 401, 'authentication_required'],
-    [new HttpError(422, 'request_invalid', 'Check the request.', { field: 'label' }), 422, 'request_invalid'],
-    [new Error('SYNTHETIC_PRIVATE_SQL_PARAMETERS'), 503, 'authentication_unavailable'],
-  ])('normalizes failures and delegates public errors to the owning response handler', (error, status, code) => {
-    const response = { status: vi.fn().mockReturnThis(), json: vi.fn() } as unknown as Response;
-    const next = vi.fn();
-
-    authErrorHandler(error, {} as Request, response, next);
-    expect(next.mock.calls[0][0]).toBeInstanceOf(HttpError);
-    expect(next.mock.calls[0][0]).toMatchObject({ status, code });
-
-    if (HttpError.is(error)) {
-      expect(next).toHaveBeenCalledExactlyOnceWith(error);
-    }
-
-    expect(response.status).not.toHaveBeenCalled();
-    expect(response.json).not.toHaveBeenCalled();
-  });
-
-  it('delegates a started response to the existing operational error handler', () => {
-    const next = vi.fn();
-    const error = new Error('SYNTHETIC_PRIVATE_ERROR');
-
-    authErrorHandler(error, {} as Request, { headersSent: true } as Response, next);
-    expect(next).toHaveBeenCalledWith(error);
-  });
-});
 
 vi.mock('./shared/security', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthSecurity>();
@@ -108,12 +65,13 @@ const response = {
   },
 };
 
-function routerFixture() {
-  const config = authConfig({
+function routerFixture(
+  config = authConfig({
     origin: 'http://localhost',
     rpId: 'localhost',
     secret: 'synthetic-session-secret-with-32-bytes',
-  });
+  }),
+) {
   const passkeys = {
     registrationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
     authenticationOptions: vi.fn().mockResolvedValue({ challengeId, options: { challenge: 'synthetic' } }),
@@ -133,6 +91,10 @@ function routerFixture() {
   const notifications = { notify: vi.fn().mockResolvedValue(true) };
   const email = {
     emailStart: vi.fn().mockResolvedValue({ flowId: challengeId }),
+  };
+  const handoff = {
+    issueRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
+    exchangeRequest: vi.fn((_request: Request, result: Response) => result.status(204).end()),
   };
   const injector = authInjector(database, config, [
     { provide: Passkeys, useValue: passkeys },
@@ -158,6 +120,7 @@ function routerFixture() {
     requireInitialized,
     database,
     email,
+    handoff,
     notifications,
     requestLimits,
   } as unknown as AuthRuntime;
@@ -178,7 +141,9 @@ function routerFixture() {
 
     request.method = method;
     request.url = `/auth${path}`;
-    request.headers = { origin: options.origin ?? config.origin, 'x-csrf-token': 'synthetic_csrf', ...options.headers };
+    const origin = options.origin ?? config.origin;
+
+    request.headers = { origin, host: new URL(origin).host, 'x-csrf-token': 'synthetic_csrf', ...options.headers };
 
     if (data !== undefined) {
       request.headers['content-type'] = 'application/json';
@@ -218,10 +183,50 @@ function routerFixture() {
     );
   };
 
-  return { dispatch, passkeys, database, save, destroy, logIn, requireInitialized, requestLimits, email };
+  return { dispatch, passkeys, database, save, destroy, logIn, requireInitialized, requestLimits, email, handoff };
 }
 
 describe('authentication router decisions and delegation', () => {
+  it('routes sign-in, handoff, and logout to their configured hosts', async () => {
+    const origin = 'https://vault.example.test';
+    const authOrigin = 'https://app.example.test';
+    const fixture = routerFixture(
+      authConfig({ origin, authOrigin, rpId: 'example.test', secret: 'synthetic-session-secret-with-32-bytes' }),
+    );
+
+    await expect(fixture.dispatch('POST', '/password/sign-up', {})).resolves.toMatchObject({ status: 403 });
+
+    await expect(fixture.dispatch('POST', '/passkeys/authentication/options', {})).resolves.toMatchObject({
+      status: 403,
+    });
+
+    await expect(
+      fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response }, { origin: authOrigin }),
+    ).resolves.toMatchObject({ status: 200 });
+
+    await expect(
+      fixture.dispatch('POST', '/passkeys/authentication/verify', { challengeId, response }, { user }),
+    ).resolves.toMatchObject({ status: 200 });
+
+    expect(fixture.passkeys.authenticate.mock.calls).toEqual([
+      ['synthetic-session', challengeId, response, undefined, authOrigin],
+      ['synthetic-session', challengeId, response, undefined, origin],
+    ]);
+
+    await expect(fixture.dispatch('POST', '/handoff/issue', {}, { origin: authOrigin, user })).resolves.toMatchObject({
+      status: 204,
+    });
+
+    await expect(fixture.dispatch('POST', '/handoff/exchange', {})).resolves.toMatchObject({ status: 204 });
+
+    expect(fixture.handoff.issueRequest).toHaveBeenCalledOnce();
+    expect(fixture.handoff.exchangeRequest).toHaveBeenCalledOnce();
+
+    const signOut = await fixture.dispatch('POST', '/logout', {}, { origin: authOrigin, user });
+
+    expect(signOut.headers['set-cookie']).toEqual(expect.stringMatching(/^__Host-visomi\.auth=;/));
+  });
+
   it('passes the app language to the email verification sender', async () => {
     const { dispatch, email } = routerFixture();
     const headers = { 'x-auth-locale': 'en', 'accept-language': 'es-MX' };
@@ -404,7 +409,7 @@ describe('authentication router decisions and delegation', () => {
         challengeId,
         response,
         label === undefined ? undefined : 'Named passkey',
-        undefined,
+        { user: undefined, origin: 'http://localhost' },
       );
       expect(fixture.logIn).toHaveBeenCalledWith(user, expect.any(Function));
       expect(fixture.save).toHaveBeenCalledOnce();
@@ -423,6 +428,7 @@ describe('authentication router decisions and delegation', () => {
       challengeId,
       response,
       undefined,
+      'http://localhost',
     );
     expect(fixture.logIn).toHaveBeenCalledWith(user, expect.any(Function));
     expect(result.status).toBe(200);

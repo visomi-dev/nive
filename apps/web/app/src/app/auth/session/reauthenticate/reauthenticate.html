@@ -57,6 +57,7 @@
 
         @if (methods()?.google?.length && session.providers()?.google?.enabled) {
           <app-google-button
+            [require-email]="requirePasskeyOrFactor()"
             [disabled]="action.busy()"
             (processing)="action.setProcessing($event)"
             intent="reauth"

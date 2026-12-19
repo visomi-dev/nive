@@ -31,14 +31,14 @@ export async function readVaultBinding({
   database,
   read,
   session,
-  browser,
+  document,
 }: {
   database: ClientDatabase;
   read: ReadVaultBinding;
   session: VaultOperation;
-  browser: boolean;
+  document: Document;
 }): Promise<WrappingContext | undefined> {
-  if (!browser) {
+  if (!document.defaultView) {
     throw new VaultError('unavailable');
   }
 

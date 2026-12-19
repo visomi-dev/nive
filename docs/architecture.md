@@ -228,6 +228,13 @@ should be usable without starting a server, opening a database, or importing a
 frontend framework. Shared libraries should have clear owners and public entry
 points; their names and layout can be decided when needed.
 
+## Public and vault origins
+
+One gateway executable serves Astro at `SITE_ORIGIN`, public Angular sign-in
+at `AUTH_ORIGIN`, and authenticated Angular, API and realtime at `VAULT_ORIGIN`.
+The gateway matches the exact configured host and keeps session cookies and
+API traffic on their owning origins.
+
 ## Personal finance vault
 
 The browser and the Nive runtime operate the same encrypted ledger as signed vault members.

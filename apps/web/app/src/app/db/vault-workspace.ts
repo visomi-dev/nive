@@ -5,12 +5,14 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { VaultError } from '@visomi-stack/shared-db';
 import type { WrappingContext } from '@visomi-stack/shared-db';
+import { DOCUMENT } from '@angular/common';
 
 import { Session, localVaultOwner } from '../auth/session/session';
 import { BrowserRealtimeSession } from '../auth/session/browser-realtime-session';
 import { Navigation } from '../shared/navigation';
 import { canTryPrf, UnlockCapabilities } from '../shared/vault/unlock-capabilities';
 import { vaultMessage, vaultWorkspaceNotice } from '../shared/vault/vault-messages';
+import { CustodyMigration, legacyVaultOrigin } from '../shared/vault/custody-migration';
 import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 
@@ -32,6 +34,8 @@ import { watchBackedVault } from './vault-transport';
 /** Route-local orchestration; components only bind state and invoke domain actions. */
 @Service({ autoProvided: false })
 export class VaultWorkspace {
+  private readonly document = inject(DOCUMENT);
+  private readonly custodyMigration = inject(CustodyMigration);
   private readonly workspaceDirectory = inject(VaultWorkspaces);
   private readonly session = inject(Session);
   private readonly route = inject(ActivatedRoute);
@@ -64,7 +68,6 @@ export class VaultWorkspace {
   );
 
   readonly hasBinding = computed(() => this.binding() !== null);
-
   private readonly canChooseUnlockMethod = computed(() => this.methodLoaded() && !this.hasBinding());
 
   readonly enrolled = computed(() => this.backedScope() === 'enrolled');
@@ -106,6 +109,7 @@ export class VaultWorkspace {
   readonly busy = computed(() => this.busyState() !== null);
 
   readonly vault = this.privateResource.vault;
+
   readonly awaitingHouseholdVerification = computed(() => {
     const binding = this.binding();
 
@@ -135,6 +139,9 @@ export class VaultWorkspace {
   readonly pinConfirmation = signal('');
   readonly preparingVault = signal(false);
 
+  readonly legacyCustody = computed(
+    () => this.hasBinding() && this.binding()?.origin === legacyVaultOrigin(this.document),
+  );
   readonly objectBackups = computed(() => this.policy.current()?.objectBackups === true);
   readonly interactiveBusy = computed(() => this.busyState() === 'interactive');
   readonly unlockMethod = computed(() => this.binding()?.method ?? this.alternate()?.method ?? null);
@@ -147,7 +154,7 @@ export class VaultWorkspace {
   });
   readonly showPrf = computed(
     () =>
-      this.binding()?.method === 'passkey-prf' ||
+      (!this.legacyCustody() && this.binding()?.method === 'passkey-prf') ||
       this.alternate()?.method === 'passkey-prf' ||
       (this.canChooseUnlockMethod() && canTryPrf(this.capabilities.prf())),
   );
@@ -384,6 +391,30 @@ export class VaultWorkspace {
     } else {
       this.vault.lock();
       this.privateResource.close();
+    }
+  }
+
+  async migrateCustody(): Promise<boolean> {
+    const owner = this.session.user()?.id;
+    const target = this.target();
+    const cancellation = this.controller.signal;
+
+    if (!owner || !target) {
+      return false;
+    }
+
+    const copied = await this.custodyMigration.prepare(owner, this.session.cancellation());
+
+    if (!copied) {
+      return false;
+    }
+
+    try {
+      await this.loadBinding(target, cancellation);
+
+      return this.hasBinding();
+    } catch {
+      return false;
     }
   }
 

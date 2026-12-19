@@ -2,6 +2,10 @@ import { resolvePorts } from '@visomi-stack/dev-testing/ports';
 
 import { expect, test } from './fixtures/http';
 
+const port = resolvePorts().ports.e2eGateway;
+const auth = `http://app.nive.localhost:${port}`;
+const site = `http://www.nive.localhost:${port}`;
+
 const area = { tag: ['@gateway', '@telemetry', '@api'] };
 
 test(
@@ -9,7 +13,7 @@ test(
   area,
   async ({ request, telemetry: telemetryFiles }) => {
     const responses = await Promise.all(
-      ['/api/', '/api/missing', '/missing', '/app/en/'].map((path) => request.get(path)),
+      ['/api/', '/api/missing', `${site}/missing`, `${site}/en/`].map((path) => request.get(path)),
     );
     const ids = responses.map((response) => response.headers()['x-request-id']);
 
@@ -66,11 +70,11 @@ test(
   area,
   async ({ request, telemetry: telemetryFiles }) => {
     const marker = 'SYNTHETIC_PRIVATE_GATEWAY_71d3';
-    const initial = await request.get('/api/auth/session');
+    const initial = await request.get(`${auth}/auth/session`);
     const state = await initial.json();
-    const rejected = await request.post(`/api/auth/passkeys/registration/options?secret=${marker}`, {
+    const rejected = await request.post(`${auth}/auth/passkeys/registration/options?secret=${marker}`, {
       headers: {
-        origin: `http://127.0.0.1:${resolvePorts().ports.e2eGateway}`,
+        origin: auth,
         'x-csrf-token': state.csrfToken,
         authorization: `Bearer ${marker}`,
         'x-request-id': marker,

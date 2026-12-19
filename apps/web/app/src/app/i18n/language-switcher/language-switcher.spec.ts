@@ -44,7 +44,7 @@ for (const locale of ['en-US', 'es']) {
         const target = locale === 'es' ? 'en' : 'es';
 
         expect(links.length).toBe(1);
-        expect(links[0].getAttribute('href')).toBe(`/app/${target}${destination}`);
+        expect(links[0].getAttribute('href')).toBe(`/${target}${destination}`);
         expect(links[0].getAttribute('lang')).toBe(target);
         expect(links[0].getAttribute('hreflang')).toBe(target);
         expect(links[0].getAttribute('rel')).toBe('alternate');

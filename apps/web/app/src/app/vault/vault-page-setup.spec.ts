@@ -23,6 +23,7 @@ async function setup() {
   const recovery = {
     pin: signal(''),
     recoveryDownload: signal(''),
+    passphrase: signal('synthetic phrase for test use only'),
     recoverySaved: signal(false),
     copyStatus: signal<'copied' | 'failed' | null>(null),
   };
@@ -118,7 +119,7 @@ it('switches vault setup methods and moves focus to the active control', async (
   expect(host.ownerDocument.activeElement).toBe(card.querySelector('#vault-pin'));
   expect(card.querySelector('h2')?.textContent?.trim()).toBe('Set up a PIN');
   expect(warning()?.textContent?.trim().replaceAll(/\s+/g, ' ')).toContain(
-    "Use a PIN only if this device has no face or fingerprint unlock. It's easier to guess than a passkey.",
+    'If someone copies the data on this device, a PIN is easier to guess than a passkey.',
   );
 
   expect(warning()?.querySelector('a')?.getAttribute('href')).toBe('/en/help/#vault-pin');

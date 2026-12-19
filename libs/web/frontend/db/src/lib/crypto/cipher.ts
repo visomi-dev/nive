@@ -40,6 +40,12 @@ function bytes(value: Uint8Array): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(value);
 }
 
+const lengthPrefixBytes = 4;
+
+function paddedLength(length: number): number {
+  return Math.max(4096, 2 ** Math.ceil(Math.log2(length + lengthPrefixBytes)));
+}
+
 export type PreparedKeyWrap = {
   matches: (context: WrappingContext) => boolean;
   wrap: (raw: Uint8Array, context: WrappingContext) => Promise<WrappedKey>;
@@ -98,23 +104,26 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       throw new CryptoContractError('malformed');
     }
 
-    if (plaintext.length > maxVaultPlaintextBytes) {
+    if (plaintext.length + lengthPrefixBytes > maxVaultPlaintextBytes) {
       throw new CryptoContractError('quota-exceeded');
     }
 
     const nonce = this.randomBytes(12);
-    const copy = bytes(plaintext);
+    const copy = new Uint8Array(paddedLength(plaintext.length));
+
+    new DataView(copy.buffer).setUint32(0, plaintext.length);
+    copy.set(plaintext, lengthPrefixBytes);
 
     try {
       const result = await this.crypto.subtle.encrypt(
-        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(dataAad(parsed.data)), tagLength: 128 },
+        { name: 'AES-GCM', iv: nonce, additionalData: this.encoder.encode(dataAad(parsed.data, 2)), tagLength: 128 },
         key,
         copy,
       );
 
       return parseDataEnvelope({
         format: 'visomi.data',
-        version: 1,
+        version: 2,
         algorithm: 'A256GCM',
         context: parsed.data,
         nonce: encodeBytes(nonce),
@@ -136,9 +145,9 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
       throw new CryptoContractError('malformed');
     }
 
-    const aad = dataAad(parsed.data);
+    const aad = dataAad(parsed.data, envelope.version);
 
-    if (aad !== dataAad(envelope.context)) {
+    if (aad !== dataAad(envelope.context, envelope.version)) {
       throw new CryptoContractError('context-mismatch');
     }
 
@@ -154,7 +163,23 @@ export class WebCryptoCipher implements VaultCrypto<CryptoKey> {
         decodeBytes(envelope.ciphertext, Math.floor((envelope.ciphertext.length * 6) / 8)),
       );
 
-      return new Uint8Array(result);
+      if (envelope.version === 1) {
+        return new Uint8Array(result);
+      }
+
+      const padded = new Uint8Array(result);
+
+      try {
+        const length = new DataView(result).getUint32(0);
+
+        if (paddedLength(length) !== padded.length) {
+          throw new CryptoContractError('integrity-failure');
+        }
+
+        return padded.slice(lengthPrefixBytes, lengthPrefixBytes + length);
+      } finally {
+        padded.fill(0);
+      }
     } catch {
       throw new CryptoContractError('integrity-failure');
     }

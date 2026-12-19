@@ -53,7 +53,10 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
       await use(async (offline) => {
         setGate(offline);
 
-        await context.setOffline(offline);
+        // Keep Firefox's service-worker navigation available while the gateway drops this context's traffic.
+        if (!gate) {
+          await context.setOffline(offline);
+        }
 
         if (!gate || !offline) {
           return;
@@ -75,7 +78,7 @@ const test = authTest.extend<{ setOffline: (offline: boolean) => Promise<void> }
 test.use({ serviceWorkers: 'allow' });
 
 async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void> {
-  const root = new URL(`/app/${locale}/`, page.url());
+  const root = new URL(`/${locale}/`, page.url());
   const manifestResponse = await page.request.get(new URL('ngsw.json', root).href);
 
   expect(manifestResponse.ok()).toBe(true);
@@ -87,22 +90,25 @@ async function expectCachedShell(page: Page, locale: 'en' | 'es'): Promise<void>
   await waitForAppShellPrefetch(page, locale);
 
   await expect
-    .poll(() =>
-      page.evaluate(async (files) => {
-        const names = await caches.keys();
-        const cached = new Set<string>();
+    .poll(
+      () =>
+        page.evaluate(async (files) => {
+          const names = await caches.keys();
+          const cached = new Set<string>();
 
-        for (const name of names) {
-          const cache = await caches.open(name);
-          const requests = await cache.keys();
+          for (const name of names) {
+            const cache = await caches.open(name);
+            const requests = await cache.keys();
 
-          for (const request of requests) {
-            cached.add(new URL(request.url).pathname);
+            for (const request of requests) {
+              cached.add(new URL(request.url).pathname);
+            }
           }
-        }
 
-        return files.filter((file) => !cached.has(file));
-      }, assets),
+          return files.filter((file) => !cached.has(file));
+        }, assets),
+      // Angular defers full prefetch on subdomains, using the same idle scheduler as production.
+      { timeout: 90_000 },
     )
     .toEqual([]);
 }
@@ -146,6 +152,8 @@ test(
     tag: ['@personal', '@sync', '@session'],
   },
   async ({ page, setOffline }) => {
+    test.slow();
+
     const failures: string[] = [];
 
     page.on('pageerror', (error) => failures.push(error.name));
@@ -158,12 +166,14 @@ test(
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'credentials', { value: undefined });
       document.addEventListener('securitypolicyviolation', (event) =>
-        document.documentElement.setAttribute('data-csp-violation', `${event.effectiveDirective} ${event.blockedURI}`),
+        document.documentElement.setAttribute(
+          'data-csp-violation',
+          [event.effectiveDirective, event.blockedURI, event.sourceFile.split('/').at(-1)].join(' '),
+        ),
       );
     });
 
-    // Angular blocks the first controlled asset requests on localhost until the shell is prefetched.
-    await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/en/foundations');
 
     await expectCachedShell(page, 'en');
 
@@ -177,7 +187,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    const endpoints = ['/api/auth/session', '/telemetry/config'];
+    const endpoints = ['/api/auth/session'];
     const requests = endpoints.map((path) =>
       page.waitForResponse((response) => new URL(response.url()).pathname === path),
     );
@@ -194,7 +204,7 @@ test(
       expect(headers).not.toHaveProperty('ngsw-bypass');
     }
 
-    const personal = new URL('/app/en/personal', page.url()).href;
+    const personal = new URL('/en/personal', page.url()).href;
     const movements = page.getByRole('region', { name: 'Movements' });
     const expense = movements
       .getByRole('list', { name: 'Movement list' })
@@ -205,8 +215,14 @@ test(
 
     const shell = await page.reload();
     const shellHtml = await shell?.text();
+    const shellNonce = shellHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
     expect(shell?.ok()).toBe(true);
+    expect(shellNonce).toBeTruthy();
+    const shellPolicy = shell?.headers()['content-security-policy'];
+
+    expect(shellPolicy).toContain(`style-src 'self' 'nonce-${shellNonce}'`);
+    expect(shellPolicy).not.toContain("'unsafe-inline'");
     expect(shellHtml).toMatch(/<body[^>]*\bngcm/);
     expect(shellHtml).not.toContain('auth-initial-session');
     expect(shellHtml).not.toContain(email);
@@ -222,7 +238,7 @@ test(
       return results.map((result) => result.status === 'rejected' && result.reason.name === 'TypeError');
     }, endpoints);
 
-    expect(failedNatively).toEqual([true, true]);
+    expect(failedNatively).toEqual([true]);
 
     await expect(movements).toHaveCount(0);
 
@@ -311,6 +327,7 @@ test(
     const nonce = renderedHtml?.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
     expect(nonce).toBeTruthy();
+    expect(nonce).not.toBe(shellNonce);
     expect(rendered?.headers()['content-security-policy']).toContain(`'nonce-${nonce}'`);
 
     await enterPin(page);
@@ -322,6 +339,8 @@ test(
     await logout(page);
 
     await setOffline(true);
+
+    await page.goto('/en/home');
 
     await page.reload();
 
@@ -338,7 +357,7 @@ test(
     const stored = await inspectCache(page, [email, account, category, note]);
 
     expect(stored.filter(({ path }) => /^\/(?:api|telemetry)(?:\/|$)/.test(path))).toEqual([]);
-    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/app/en/index.csr.html']);
+    expect(stored.filter(({ html }) => html).map(({ path }) => path)).toEqual(['/en/index.csr.html']);
     expect(stored.filter(({ leaked }) => leaked)).toEqual([]);
   },
 );
@@ -351,7 +370,7 @@ test(
 
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
 
-    await page.goto('/app/en/auth/sign-up/password');
+    await page.goto('/en/foundations');
 
     await expectCachedShell(page, 'en');
 
@@ -417,6 +436,8 @@ test(
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
       await expect(vaultSync(peer)).toHaveText('Vault synced');
+
+      await page.bringToFront();
 
       await page.goto(workspace);
 
@@ -501,13 +522,15 @@ test(
   'uses the Spanish shell for an offline visitor without an eligible session',
   { tag: ['@i18n'] },
   async ({ page, setOffline }) => {
-    await page.goto('/app/es/auth/sign-in');
+    test.slow();
+
+    await page.goto('/es/foundations');
 
     await expectCachedShell(page, 'es');
 
     await setOffline(true);
 
-    await page.goto('/app/es/personal');
+    await page.goto('/es/personal');
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
 

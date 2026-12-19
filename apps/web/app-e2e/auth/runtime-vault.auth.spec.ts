@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -7,6 +7,7 @@ import type { ImportRow } from '@nive/finance';
 import { householdLedgerObjectId } from '@nive/household/access';
 import { exampleVaultWorkspacePageSchema, rosterSchema, syncReadSchema } from '@visomi-stack/shared-db';
 import { workspaceRoot } from '@nx/devkit';
+import { z } from 'zod';
 
 import { authClientHeaders, expect, signup, test, waitForRequestWindow } from './support/fixtures';
 import {
@@ -17,7 +18,7 @@ import {
   setupPersonalVault,
   vaultSync,
 } from './support/ledger';
-import { approveRuntimeAccount, joinRuntimeVault, runtime } from './support/runtime';
+import { approveRuntimeAccount, expectEncryptedRuntimeRecovery, joinRuntimeVault, runtime } from './support/runtime';
 import { expectPairedImportReplay, writeRuntimeCsv } from './support/import';
 import {
   addExpense,
@@ -34,6 +35,19 @@ test.use({ actionTimeout: 15_000 });
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const execute = promisify(execFile);
 const pin = '208146';
+const pinOnlyWarning =
+  'Warning: Your vault uses PIN-only protection. Someone with a copy of the vault file can guess the PIN offline.';
+
+async function protectionNotice(snapshot: string) {
+  const contents = await readFile(snapshot, 'utf8');
+  const { pinWrapping } = z.object({ pinWrapping: z.enum(['pin-only-v1', 'keychain-v2']) }).parse(JSON.parse(contents));
+
+  if (process.platform === 'linux') {
+    expect(pinWrapping).toBe('pin-only-v1');
+  }
+
+  return pinWrapping === 'keychain-v2' ? 'Your OS keychain protects your vault PIN.' : pinOnlyWarning;
+}
 
 test(
   'the runtime initializes its signed vault, bootstraps once, and pairs a browser that reads the ledger',
@@ -64,12 +78,11 @@ test(
 
         await init.success();
 
-        expect(init.output()).not.toContain(pin);
-        const info = await stat(recovery);
-        const contents = await readFile(recovery, 'utf8');
+        const output = init.output();
 
-        expect(info.mode & 0o777).toBe(0o600);
-        expect(contents).toMatch(/^# Nive recovery key\n[\s\S]*Format: visomi\.vault-recovery\.v3/);
+        expect(output.includes(pin), 'The CLI must keep the PIN hidden').toBe(false);
+
+        await expectEncryptedRuntimeRecovery(local, recovery, output);
       } finally {
         init.child.kill();
       }
@@ -100,7 +113,7 @@ test(
         }
       }
 
-      await page.goto('/app/en/vault');
+      await page.goto('/en/vault');
 
       await page.getByRole('button', { name: 'Open your vault', exact: true }).click();
 
@@ -333,13 +346,15 @@ test(
 
       await joinRuntimeVault(page, local, pin, '048261');
 
+      const protection = await protectionNotice(join(local.directory, 'vault.json'));
+
       await expect(local.status()).resolves.toMatchObject({
-        stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
+        stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
       });
 
       await execute(process.execPath, [cli, 'lock'], { env: local.env });
 
-      await expect(local.status()).resolves.toMatchObject({ stdout: 'Vault locked.\n' });
+      await expect(local.status()).resolves.toMatchObject({ stdout: `Vault locked.\n${protection}\n` });
 
       const unlock = local.command(['unlock', '--for', '1m']);
 
@@ -354,7 +369,7 @@ test(
       }
 
       await expect(local.status()).resolves.toMatchObject({
-        stdout: 'Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n',
+        stdout: `Vault unlocked. 1 accounts, 0 transactions, 0 budgets.\n${protection}\n`,
       });
 
       await page.getByRole('link', { name: 'Back to your vault', exact: true }).click();
@@ -530,10 +545,11 @@ test(
         });
 
       const linked = await inspect();
+      const protection = await protectionNotice(snapshot);
 
       expect(linked).toEqual({ revoked: false, generation: 2, pulledLedger: true, generations: [1, 2] });
 
-      await expect(householdStatus()).resolves.toMatchObject({ stdout: 'Household vault unlocked.\n' });
+      await expect(householdStatus()).resolves.toMatchObject({ stdout: `Household vault unlocked.\n${protection}\n` });
 
       const date = await owner.evaluate(() => {
         const now = new Date();
@@ -624,7 +640,7 @@ test(
 
       await execute(process.execPath, [cli, 'household', 'lock'], { env: local.env });
 
-      await expect(householdStatus()).resolves.toMatchObject({ stdout: 'Household vault locked.\n' });
+      await expect(householdStatus()).resolves.toMatchObject({ stdout: `Household vault locked.\n${protection}\n` });
 
       const unlock = local.command(['household', 'unlock', '--for', '1m']);
 

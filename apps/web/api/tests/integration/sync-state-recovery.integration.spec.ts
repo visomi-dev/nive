@@ -15,7 +15,7 @@ import { KeyDevices } from '../../src/db/devices';
 import { OpaqueSync } from '../../src/db/opaque';
 import { PersistenceMaintenance } from '../../src/db/maintenance';
 
-import { fixture, policy, resource } from './support/persistence';
+import { browserSession, fixture, policy, resource } from './support/persistence';
 import {
   bootstrapBody,
   deliver,
@@ -31,6 +31,19 @@ import {
 it('authenticates the last signed state after recovery-key enrollment and rotation following device loss', async () => {
   const { owner } = await fixture();
   const { actor } = owner;
+  const confirmed = await browserSession({ ...actor.principal, authenticatedAt: Date.now(), secondFactor: 'email' });
+
+  await expect(owner.call('/vault/recovery-authentication')).resolves.toMatchObject({
+    status: 401,
+    body: { error: 'reauthentication_required' },
+  });
+
+  await expect(
+    owner.call('/vault/recovery-authentication', 'GET', undefined, {
+      cookie: `visomi.sid=${confirmed.cookie}`,
+    }),
+  ).resolves.toMatchObject({ status: 200, body: { confirmed: true } });
+
   const configured = structuredClone(policy);
 
   Object.assign(configured.domains[1], { recovery: 'user-held-recovery-key' });
@@ -100,7 +113,24 @@ it('authenticates the last signed state after recovery-key enrollment and rotati
     delivery: deliver(replacementProof),
   });
 
-  await devices.approve(actor, target, domain, approved);
+  const unconfirmed = await challenge(identity());
+  const refused = await transition(recovery, beforeApproval.head, {
+    kind: 'approve',
+    memberKind: 'device',
+    proof: unconfirmed,
+    delivery: deliver(unconfirmed),
+  });
+
+  await expect(devices.approve(actor, target, domain, refused)).rejects.toMatchObject({
+    code: 'reauthentication_required',
+  });
+
+  await devices.approve(
+    { ...actor, principal: { ...actor.principal, authenticatedAt: Date.now(), secondFactor: 'email' } },
+    target,
+    domain,
+    approved,
+  );
 
   const beforeRevoke = await verified();
   const revoke = await transition(replacement, beforeRevoke.head, { kind: 'revoke', deviceIds: [lost.id] });

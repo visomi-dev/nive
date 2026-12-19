@@ -328,7 +328,7 @@ function parseApprovalLink(value: string, origin: string): string | null {
     !url.username &&
     !url.password &&
     !url.hash &&
-    /^\/app\/(en|es)\/security\/devices\/review$/.test(url.pathname) &&
+    /^\/(en|es)\/security\/devices\/review$/.test(url.pathname) &&
     url.searchParams.size === 1 &&
     requestId &&
     /^[a-f0-9-]{36}$/.test(requestId)

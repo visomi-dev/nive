@@ -222,7 +222,7 @@
         <ul class="grid gap-2">
           @for (invite of invites; track invite.id) {
             <li class="flex flex-wrap items-center gap-2">
-              <span>{{ invite.label }}</span>
+              <span>{{ inviteName(invite) }}</span>
 
               @if (invite.enrollmentReady && phase() === 'ready') {
                 <button
@@ -276,6 +276,8 @@
       <p i18n="@@householdApprovalInstruction">
         Enter the code from the invited device. Approving it gives access to the household’s full transaction history.
       </p>
+
+      <app-pairing-request-details [origin]="selected.origin" />
 
       <form #reviewForm class="grid gap-3" (submit)="approveInvite.track(approve($event, reviewForm))">
         <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">

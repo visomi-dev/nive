@@ -36,7 +36,7 @@ try {
       ...process.env,
       HOST: host,
       PORT: String(port),
-      AUTH_ORIGIN: process.env.AUTH_ORIGIN || `http://localhost:${port}`,
+      AUTH_ORIGIN: process.env.AUTH_ORIGIN || `http://app.nive.localhost:${port}`,
     },
   });
 

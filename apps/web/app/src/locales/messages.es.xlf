@@ -354,6 +354,10 @@
         <source>Sign out</source>
         <target>Cerrar sesión</target>
       </trans-unit>
+      <trans-unit id="authGoogleHandoff" datatype="html">
+        <source>Sign in with Google</source>
+        <target>Entra con Google</target>
+      </trans-unit>
       <trans-unit id="authGoogleRetry" datatype="html">
         <source>Try Google again</source>
         <target>Volver a intentar con Google</target>
@@ -1123,8 +1127,8 @@
         <target>Venció el plazo para volver a guardar este cambio. Conserva la copia cifrada, sincroniza y resuelve el cambio pendiente antes de guardar otro.</target>
       </trans-unit>
       <trans-unit id="vaultPinWarning" datatype="html">
-        <source> Use a PIN only if this device has no face or fingerprint unlock. It&apos;s easier to guess than a passkey. </source>
-        <target>Usa un PIN solo si este equipo no tiene rostro ni huella. Es más fácil de adivinar que una llave de acceso.</target>
+        <source> If someone copies the data on this device, a PIN is easier to guess than a passkey. </source>
+        <target>Si alguien copia los datos del dispositivo, puede adivinar tu PIN con más facilidad que tu llave de acceso.</target>
       </trans-unit>
       <trans-unit id="vaultPinHelpLink" datatype="html">
         <source>Read about PIN risks</source>
@@ -4866,9 +4870,13 @@
         <source>Telemetry example</source>
         <target>Ejemplo de telemetría</target>
       </trans-unit>
+      <trans-unit id="shellSettings" datatype="html">
+        <source>Settings</source>
+        <target>Ajustes</target>
+      </trans-unit>
       <trans-unit id="observabilityExampleDescription" datatype="html">
-        <source> Run a synthetic server operation. The browser sends its own timing only with automatic diagnostics enabled. </source>
-        <target>Ejecuta una operación sintética en el servidor. El navegador envía su propia medición solo si el diagnóstico automático está activado.</target>
+        <source> Run a synthetic operation to check server telemetry. </source>
+        <target>Ejecuta una operación de prueba para comprobar la telemetría del servidor.</target>
       </trans-unit>
       <trans-unit id="observabilityExampleRun" datatype="html">
         <source> Run example </source>
@@ -4906,14 +4914,6 @@
         <source>Rejected</source>
         <target>Rechazo</target>
       </trans-unit>
-      <trans-unit id="shellSettings" datatype="html">
-        <source>Settings</source>
-        <target>Ajustes</target>
-      </trans-unit>
-      <trans-unit id="settingsPrivacyTitle" datatype="html">
-        <source>Privacy</source>
-        <target>Privacidad</target>
-      </trans-unit>
       <trans-unit id="observabilityUsageEvent" datatype="html">
         <source>Feature event</source>
         <target>Evento de la función</target>
@@ -4941,22 +4941,6 @@
       <trans-unit id="observabilityUsage" datatype="html">
         <source>Product usage</source>
         <target>Uso del producto</target>
-      </trans-unit>
-      <trans-unit id="settingsPrivacyDescription" datatype="html">
-        <source> This choice applies to this browser. It is independent of your Nive account. </source>
-        <target>Esta decisión se aplica a este navegador. Es independiente de tu cuenta de Nive.</target>
-      </trans-unit>
-      <trans-unit id="settingsTelemetrySwitch" datatype="html">
-        <source>Share browser diagnostics and usage</source>
-        <target>Compartir diagnóstico y uso del navegador</target>
-      </trans-unit>
-      <trans-unit id="settingsTelemetryDescription" datatype="html">
-        <source> Turn this on to share visit counts too. Global Privacy Control and Do Not Track can override this setting. </source>
-        <target>Si lo activas, también compartes el número de visitas. Tu navegador puede bloquear el envío con Control Global de Privacidad o No rastrear.</target>
-      </trans-unit>
-      <trans-unit id="settingsPrivacyPolicy" datatype="html">
-        <source> Privacy Policy </source>
-        <target>Política de privacidad</target>
       </trans-unit>
       <trans-unit id="observabilityAgent" datatype="html">
         <source>Agent</source>
@@ -5137,6 +5121,127 @@
       <trans-unit id="importReadingFile" datatype="html">
         <source>Reading your file…</source>
         <target>Leyendo tu archivo…</target>
+      </trans-unit>
+      <trans-unit id="householdInvited" datatype="html">
+        <source>You’re invited to join a household</source>
+        <target>Te invitaron a unirte a un hogar</target>
+      </trans-unit>
+      <trans-unit id="householdUnnamedMember" datatype="html">
+        <source>Household member</source>
+        <target>Integrante del hogar</target>
+      </trans-unit>
+      <trans-unit id="vaultLegacyRecovery" datatype="html">
+        <source>Create a new encrypted recovery file for this vault.</source>
+        <target>Crea un archivo de recuperación cifrado para esta bóveda.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingDenyUnknown" datatype="html">
+        <source>Deny the request if you didn’t start it.</source>
+        <target>Si no iniciaste esta solicitud, recházala.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingDesktop" datatype="html">
+        <source>Desktop</source>
+        <target>Computadora</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingLocationUnavailable" datatype="html">
+        <source>Approximate location unavailable</source>
+        <target>Ubicación aproximada no disponible</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingNeverAsk" datatype="html">
+        <source>Nive will never ask you for this code</source>
+        <target>Nive nunca te pedirá este código</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingPhone" datatype="html">
+        <source>Phone</source>
+        <target>Teléfono</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSourceBrowser" datatype="html">
+        <source>Browser</source>
+        <target>Navegador</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSourceDevice" datatype="html">
+        <source>Device</source>
+        <target>Dispositivo</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSourceReported" datatype="html">
+        <source> The requesting device reports its type, browser, and operating system.
+</source>
+        <target>El dispositivo que solicita vincularse indica su tipo, navegador y sistema operativo.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSourceLocation" datatype="html">
+        <source>Approximate location</source>
+        <target>Ubicación aproximada</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSourceOs" datatype="html">
+        <source>Operating system</source>
+        <target>Sistema operativo</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingSourceTime" datatype="html">
+        <source>Requested at</source>
+        <target>Hora de la solicitud</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingTablet" datatype="html">
+        <source>Tablet</source>
+        <target>Tableta</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingUnknown" datatype="html">
+        <source>Unknown</source>
+        <target>Sin datos</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryConfirmation" datatype="html">
+        <source>Confirm with a passkey or a sign-in method with a verification code. Then try recovering again.</source>
+        <target>Confirma con una llave de acceso o un método con código de verificación. Luego inténtalo de nuevo.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryFileRetry" datatype="html">
+        <source>We couldn’t open this recovery file. Check the file and its passphrase.</source>
+        <target>No pudimos abrir el archivo de recuperación. Revisa el archivo y su frase de recuperación.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPhrase" datatype="html">
+        <source>Your recovery passphrase</source>
+        <target>Tu frase de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPhraseHelp" datatype="html">
+        <source>Enter the six words for an encrypted recovery file.</source>
+        <target>Escribe las seis palabras si tu archivo está cifrado.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPhraseLabel" datatype="html">
+        <source>Recovery passphrase</source>
+        <target>Frase de recuperación</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoveryPhraseOnce" datatype="html">
+        <source> Write down these six words now. If you lose them, you can’t recover your vault with this file. </source>
+        <target>Anota estas seis palabras ahora. Si las pierdes, ya no podrás recuperar tu bóveda con este archivo.</target>
+      </trans-unit>
+      <trans-unit id="vaultRecoverySameEmail" datatype="html">
+        <source> Avoid saving this file to a cloud drive linked to the email you use for Nive. </source>
+        <target>Evita guardar este archivo en una nube vinculada al correo que usas en Nive.</target>
+      </trans-unit>
+      <trans-unit id="vaultPairingDeny" datatype="html">
+        <source> Deny request </source>
+        <target>Rechazar solicitud</target>
+      </trans-unit>
+      <trans-unit id="authMigrationPasskeys" datatype="html">
+        <source>If you used a passkey before the move to <x id="INTERPOLATION" equiv-text="{{ domain }}"/>, use an email code and create a new passkey.</source>
+        <target>Si usabas una llave de acceso antes de la mudanza a <x id="INTERPOLATION" equiv-text="{{ domain }}"/>, usa un código de correo y crea una nueva llave.</target>
+      </trans-unit>
+      <trans-unit id="authMigrationEmailCode" datatype="html">
+        <source>Use an email code</source>
+        <target>Usa un código de correo</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationMethods" datatype="html">
+        <source>After the move to <x id="INTERPOLATION" equiv-text="{{ migrationDomain() }}"/>, use your PIN, recovery file or a linked device to open your vault.</source>
+        <target>Tras la mudanza a <x id="INTERPOLATION" equiv-text="{{ migrationDomain() }}"/>, abre tu bóveda con tu PIN, tu archivo de recuperación o un dispositivo vinculado.</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationNewPasskey" datatype="html">
+        <source>Create a new passkey</source>
+        <target>Crea una llave de acceso</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationCopy" datatype="html">
+        <source>Copy vault data from this browser</source>
+        <target>Copia tu bóveda de este navegador</target>
+      </trans-unit>
+      <trans-unit id="vaultMigrationCopyFailed" datatype="html">
+        <source>We couldn’t copy a vault you can open with a PIN. Use your recovery file or link another device.</source>
+        <target>No pudimos copiar una bóveda que puedas abrir con PIN. Usa tu archivo de recuperación o vincula otro dispositivo.</target>
       </trans-unit>
     </body>
   </file>

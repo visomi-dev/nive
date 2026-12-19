@@ -3,23 +3,48 @@ set -euo pipefail
 
 engine=${CONTAINER_ENGINE:-docker}
 image=visomi-stack:ci
-container=visomi-stack-ci-$$
 
 "$engine" build --target runtime --tag "$image" .
 test "$("$engine" image inspect --format '{{.Config.User}}' "$image")" = node
-"$engine" run --detach --read-only --tmpfs /tmp --name "$container" --publish 127.0.0.1::8080 "$image"
-trap '"$engine" rm --force "$container" >/dev/null' EXIT
-endpoint=$("$engine" port "$container" 8080/tcp)
-origin=http://$endpoint
+port=$(node -e 'const server = require("node:net").createServer(); server.listen(0, "127.0.0.1", () => { process.stdout.write(String(server.address().port)); server.close(); });')
+if [[ ! "$port" =~ ^[0-9]+$ ]]; then
+  printf 'Expected a numeric loopback port, got %q\n' "$port" >&2
+  exit 1
+fi
+origin=http://www.nive.localhost:$port
+auth_origin=http://app.nive.localhost:$port
+vault_origin=http://vault.nive.localhost:$port
+legacy_origin=http://legacy.old-nive.localhost:$port
+apex_origin=http://nive.localhost:$port
+project=visomi-stack-ci-$$
+fixture_dir=$(mktemp -d)
+fixture=$fixture_dir/compose.yaml
+cat >"$fixture" <<YAML
+services:
+  gateway:
+    image: "$image"
+    read_only: true
+    tmpfs: [/tmp]
+    ports: ["127.0.0.1:$port:8080"]
+    environment:
+      SITE_ORIGIN: "$origin"
+      AUTH_ORIGIN: "$auth_origin"
+      VAULT_ORIGIN: "$vault_origin"
+      LEGACY_ORIGIN: "$legacy_origin"
+      APEX_ORIGIN: "$apex_origin"
+YAML
+trap '"$engine" compose -p "$project" -f "$fixture" down --volumes >/dev/null; rm -f "$fixture"; rmdir "$fixture_dir"' EXIT
+"$engine" compose -p "$project" -f "$fixture" up --detach
+container=$("$engine" compose -p "$project" -f "$fixture" ps -q gateway)
 
 for attempt in $(seq 1 60); do
-  if curl --fail --silent "$origin/api/" >/dev/null; then
+  if curl --fail --silent --resolve "vault.nive.localhost:$port:127.0.0.1" "$vault_origin/api/" >/dev/null; then
     break
   fi
   sleep 1
 done
 
-node tools/deployment/smoke.mjs "$origin"
+node --require ./libs/development/testing/src/loopback-origins.cjs tools/deployment/smoke.mjs "$origin" "$vault_origin" "$auth_origin" "$legacy_origin" "$apex_origin"
 "$engine" exec "$container" node --input-type=module -e '
   import assert from "node:assert/strict";
   import { spawnSync } from "node:child_process";

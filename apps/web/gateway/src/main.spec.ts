@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- One boundary fixture verifies the complete gateway executable lifecycle. */
 import type * as BackendWeb from '@visomi-stack/web-backend-shared';
 import type * as Backend from '@visomi-stack/backend-shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +91,8 @@ beforeEach(() => {
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('NX_READY_SIGNAL_SOCKET', '');
   vi.stubEnv('AUTH_ORIGIN', undefined);
+  vi.stubEnv('SITE_ORIGIN', undefined);
+  vi.stubEnv('VAULT_ORIGIN', undefined);
   boundary.browserAssets.mockResolvedValue(new Map());
   boundary.browserTelemetry.mockReturnValue({
     context: 'synthetic-context',
@@ -170,7 +173,7 @@ describe('gateway executable ownership', () => {
   it.each([undefined, 'https://synthetic.example.test'])(
     'owns visit intake independently of technical telemetry for %s',
     async (origin) => {
-      vi.stubEnv('AUTH_ORIGIN', origin);
+      vi.stubEnv('SITE_ORIGIN', origin);
 
       await start();
 
@@ -202,11 +205,15 @@ describe('gateway executable ownership', () => {
 
   it('resolves the explicit public asset directory used by source-based development', async () => {
     vi.stubEnv('STATIC_ASSETS_PATH', '/synthetic/compiled/gateway/static');
+    vi.stubEnv('ENTRY_ASSETS_PATH', '/synthetic/compiled/gateway/entries');
 
     await start();
 
     expect(boundary.createGatewayApp).toHaveBeenCalledWith(
-      expect.objectContaining({ staticDirectory: '/synthetic/compiled/gateway/static' }),
+      expect.objectContaining({
+        staticDirectory: '/synthetic/compiled/gateway/static',
+        entryDirectory: '/synthetic/compiled/gateway/entries',
+      }),
     );
   });
 
@@ -321,15 +328,15 @@ describe('gateway executable ownership', () => {
   it.each([undefined, 'https://frontend.example.test'])(
     'mounts browser telemetry by default using origin %s',
     async (origin) => {
-      vi.stubEnv('AUTH_ORIGIN', origin);
+      vi.stubEnv('SITE_ORIGIN', origin);
 
       await start();
 
       expect(boundary.browserAssets).toHaveBeenCalledWith(boundary.site.clientDirectory);
       expect(boundary.browserTelemetry).toHaveBeenCalledWith({
         observability: boundary.observability,
-        assets: { 'web-site': new Map(), 'web-app': new Map() },
-        origin: origin ?? 'http://localhost:3000',
+        assets: { 'web-site': new Map() },
+        origin: origin ?? 'http://www.nive.localhost:3456',
       });
       expect(boundary.createGatewayApp).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -348,14 +355,12 @@ describe('gateway executable ownership', () => {
     },
   );
 
-  it('still captures Angular errors when the website is unavailable', async () => {
+  it('registers no browser assets when the website is unavailable', async () => {
     boundary.loadSite.mockResolvedValue(undefined);
 
     await start();
 
-    expect(boundary.browserTelemetry).toHaveBeenCalledWith(
-      expect.objectContaining({ assets: { 'web-app': new Map() } }),
-    );
+    expect(boundary.browserTelemetry).toHaveBeenCalledWith(expect.objectContaining({ assets: {} }));
   });
   it('does not create intake resources after shutdown while the asset allowlist is loading', async () => {
     let loaded!: (assets: Map<string, unknown>) => void;
@@ -455,6 +460,15 @@ describe('gateway executable ownership', () => {
       observability: boundary.observability,
       browserTelemetry: boundary.browserTelemetry.mock.results[0].value,
       staticDirectory: expect.stringMatching(/gateway\/src\/static\/$/),
+      entryDirectory: expect.stringMatching(/gateway\/src\/entries\/$/),
+      origins: {
+        site: 'http://www.nive.localhost:3456',
+        auth: 'http://app.nive.localhost:3456',
+        vault: 'http://vault.nive.localhost:3456',
+        apex: undefined,
+        legacy: undefined,
+      },
+
       visits: expect.objectContaining({ router: expect.any(Function) }),
     });
     expect(boundary.server.on).toHaveBeenCalledWith('request', 'synthetic-app');

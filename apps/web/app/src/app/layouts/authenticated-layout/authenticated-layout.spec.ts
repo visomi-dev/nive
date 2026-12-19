@@ -58,7 +58,6 @@ it('recreates private routed content only when the account identity changes', as
     expect(identity?.textContent?.trim()).toBe('casey.rivera@example.test');
   }
   expect(initials()).toEqual(['CR', 'CR']);
-  expect(layout?.querySelector('main app-consent-notice')).not.toBeNull();
 
   original.codes.set(['synthetic-account-a-backup-code']);
 

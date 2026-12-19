@@ -9,7 +9,7 @@ test.describe('navigation with classic scrollbars', area, () => {
   test('keeps content width stable across loading, taller pages and language changes', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
 
-    await page.goto('/app/en/auth/sign-in');
+    await page.goto('/en/auth/sign-in');
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 
@@ -45,7 +45,7 @@ test.describe('navigation with classic scrollbars', area, () => {
       release();
     }
 
-    await expect(page).toHaveURL(/\/app\/en\/auth\/sign-in\/password$/);
+    await expect(page).toHaveURL(/\/en\/auth\/sign-in\/password$/);
 
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
@@ -53,7 +53,7 @@ test.describe('navigation with classic scrollbars', area, () => {
 
     await page.getByRole('link', { name: 'Español', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/es\/auth\/sign-in\/password$/);
+    await expect(page).toHaveURL(/\/es\/auth\/sign-in\/password$/);
 
     await expect(page.locator('[data-theme-switcher]')).toBeEnabled();
 
@@ -70,11 +70,11 @@ test.describe('navigation with classic scrollbars', area, () => {
 
     await page.getByRole('link', { name: 'English', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/en\/auth\/sign-in\/password$/);
+    await expect(page).toHaveURL(/\/en\/auth\/sign-in\/password$/);
 
     await page.getByRole('link', { name: 'Choose another method', exact: true }).click();
 
-    await expect(page).toHaveURL(/\/app\/en\/auth\/sign-in$/);
+    await expect(page).toHaveURL(/\/en\/auth\/sign-in$/);
 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBe(initial.height);
 
@@ -91,7 +91,7 @@ for (const { locale, passwordLink, loadingLabel } of [
 
     await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-    await page.goto(`/app/${locale}/auth/sign-in`);
+    await page.goto(`/${locale}/auth/sign-in`);
 
     const switcher = page.locator('[data-theme-switcher]');
 
@@ -151,7 +151,7 @@ for (const { locale, passwordLink, loadingLabel } of [
       release();
     }
 
-    await expect(page).toHaveURL(new RegExp(`/app/${locale}/auth/sign-in/password$`));
+    await expect(page).toHaveURL(new RegExp(`/${locale}/auth/sign-in/password$`));
 
     await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
 
