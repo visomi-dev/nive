@@ -571,8 +571,9 @@ and a public build asset allowlist with `Cache-Control: no-store`. POSTs require
 configured Origin, JSON content, a valid HMAC-signed permit and at most 2 KiB of
 uncompressed input. Extra fields and arbitrary values are rejected with fixed
 error codes. The process has a shared budget of 120 intake requests per minute,
-including configuration reads; this deliberately avoids retaining IPs or browser
-identifiers. Performance uses a separate fixed budget. Exhaustion drops telemetry
+including configuration reads. Nive’s intake limiter keeps a shared count without
+storing IPs or browser identifiers. [Railway’s request logs](https://www.gonive.com/en/privacy/#railway-request-logs)
+are separate. Performance uses a separate fixed budget. Exhaustion drops telemetry
 while normal application routes continue. The limiter reuses the installed
 `express-rate-limit` memory store with fixed error/configuration and performance
 keys; the owning executable closes that store during shutdown. This public

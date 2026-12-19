@@ -105,6 +105,31 @@ for (const locale of ['en', 'es']) {
       expect(sectionCount).toBeGreaterThan(1);
 
       await expect(main.getByRole('heading', { level: 3 })).toHaveCount(0);
+
+      if (path === 'privacy') {
+        const hosting = main.getByRole('region', {
+          name: locale === 'es' ? 'Registros de acceso de Railway' : 'Railway request logs',
+        });
+
+        await expect(hosting).toBeVisible();
+
+        const paragraphs =
+          locale === 'es'
+            ? [
+                /dirección IP, el navegador que usas \(User-Agent\) y la fecha y hora de la solicitud/,
+                'Railway guarda estos registros durante 90 días para operar y proteger el servicio. No se pueden borrar antes.',
+                'Estos registros son independientes de la telemetría de Nive. Railway los guarda aunque desactives el envío.',
+                /Los registros no incluyen el contenido de tu bóveda\. Los datos de tu bóveda viajan cifrados/,
+              ]
+            : [
+                /IP address, your browser \(User-Agent\), and the date and time of the request/,
+                'Railway keeps these logs for 90 days to operate and protect the service. The logs can’t be deleted sooner.',
+                'These logs are separate from Nive’s telemetry. Railway records them even if you turn off sharing.',
+                /The logs don’t include the contents of your vault\. Your vault data travels encrypted/,
+              ];
+
+        await expect(hosting.getByRole('paragraph')).toHaveText(paragraphs);
+      }
     }
   });
 

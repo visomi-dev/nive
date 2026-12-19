@@ -12,6 +12,15 @@ export const privacyPageCopy = {
         'Older households may still have member and invitee display names on our servers while those names move into the encrypted vault.',
       ],
     },
+    hosting: {
+      heading: 'Railway request logs',
+      paragraphs: [
+        'Our hosting provider, Railway, logs each request to Nive’s public domains, including every visit. Each log entry includes your IP address, your browser (User-Agent), and the date and time of the request.',
+        'Railway keeps these logs for 90 days to operate and protect the service. The logs can’t be deleted sooner.',
+        'These logs are separate from Nive’s telemetry. Railway records them even if you turn off sharing.',
+        'The logs don’t include the contents of your vault. Your vault data travels encrypted.',
+      ],
+    },
     server: {
       heading: 'Server operational telemetry',
       paragraphs: [
@@ -30,9 +39,9 @@ export const privacyPageCopy = {
       ],
     },
     excluded: {
-      heading: 'What telemetry never includes',
+      heading: 'What Nive’s telemetry leaves out',
       paragraphs: [
-        'Telemetry never includes vault contents, amounts, merchants, imported files or their contents, household data, identity information, secrets, or conversations with your agent.',
+        'Nive’s telemetry never includes vault contents, amounts, merchants, imported files or their contents, household data, identity information, secrets, or conversations with your agent.',
       ],
     },
     browserSettings: 'Use the controls below to change what this browser shares on the public site.',
@@ -50,6 +59,15 @@ export const privacyPageCopy = {
       paragraphs: [
         'Vemos el correo de tu cuenta y los correos de las personas que invitas a un hogar. También vemos cuándo sincronizas cambios y el tamaño de tu bóveda.',
         'Los hogares de versiones anteriores pueden tener nombres de integrantes e invitados en el servidor mientras se trasladan a la bóveda cifrada.',
+      ],
+    },
+    hosting: {
+      heading: 'Registros de acceso de Railway',
+      paragraphs: [
+        'Railway, nuestro proveedor de alojamiento, registra cada solicitud a los dominios públicos de Nive, incluidas tus visitas. Cada registro incluye tu dirección IP, el navegador que usas (User-Agent) y la fecha y hora de la solicitud.',
+        'Railway guarda estos registros durante 90 días para operar y proteger el servicio. No se pueden borrar antes.',
+        'Estos registros son independientes de la telemetría de Nive. Railway los guarda aunque desactives el envío.',
+        'Los registros no incluyen el contenido de tu bóveda. Los datos de tu bóveda viajan cifrados.',
       ],
     },
     server: {
@@ -70,9 +88,9 @@ export const privacyPageCopy = {
       ],
     },
     excluded: {
-      heading: 'Qué nunca incluye la telemetría',
+      heading: 'Qué excluye la telemetría de Nive',
       paragraphs: [
-        'La telemetría nunca incluye el contenido de tu bóveda, montos, comercios, archivos importados ni su contenido, datos del hogar, datos de identidad, secretos ni conversaciones con tu agente.',
+        'La telemetría de Nive nunca incluye el contenido de tu bóveda, montos, comercios, archivos importados ni su contenido, datos del hogar, datos de identidad, secretos ni conversaciones con tu agente.',
       ],
     },
     browserSettings: 'Usa los controles de abajo para cambiar qué comparte este navegador en el sitio público.',

@@ -14,6 +14,7 @@ const copy = browserPrivacyCopy[locale];
 const privacy = privacyPageCopy[locale];
 const groups = [
   { id: 'vault-metadata', ...privacy.vaultMetadata },
+  { id: 'railway-request-logs', ...privacy.hosting },
   { id: 'server-telemetry', ...privacy.server },
   { id: 'consented-telemetry', ...privacy.consent },
   { id: 'excluded-telemetry', ...privacy.excluded },
