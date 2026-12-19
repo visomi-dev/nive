@@ -17,9 +17,10 @@ import {
 } from './bootstrap-mcp';
 import { financeToolDefinitions, isFinanceTool, runFinanceTool } from './finance-mcp';
 import { householdToolDefinitions, isHouseholdTool, runHouseholdTool } from './household-mcp';
+import { mcpAppToolMetadata, registerMcpApps } from './mcp-apps';
 import { importedTextGuidance, McpSession } from './mcp-session';
-import { callVault } from './vault-socket';
 import { runtimeErrorOutcome, runtimeResultOutcome, toolActivity } from './runtime-telemetry';
+import { callVault } from './vault-socket';
 
 const tools = [
   ...financeToolDefinitions,
@@ -107,7 +108,11 @@ async function main(): Promise<void> {
 
   await AccountCredentials.open(directory);
 
-  const { server } = new McpServer({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
+  const app = new McpServer({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
+  const { server } = app;
+
+  registerMcpApps(app);
+
   const transport = new StdioServerTransport();
   const session = new McpSession();
   let stopping = false;
@@ -127,6 +132,7 @@ async function main(): Promise<void> {
   server.setRequestHandler(ListToolsRequestSchema, () => ({
     tools: tools.map(({ description, inputSchema, ...tool }) => ({
       ...tool,
+      ...mcpAppToolMetadata(tool.name),
       description: `${description} ${importedTextGuidance}`,
       inputSchema: { ...inputSchema, type: 'object' },
     })),
