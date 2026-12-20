@@ -113,7 +113,7 @@ export const en = {
       [
         'Angular app',
         'Angular SSR development server, running independently.',
-        'pnpm nx serve web-app',
+        'pnpm nx serve web-account',
         'http://vault.nive.localhost:<app>/en/',
       ],
       [

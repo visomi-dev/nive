@@ -8,8 +8,7 @@ import { AuthHttp } from '@nive/web-angular/auth/shared/http';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { codeLength, codeMessage, requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
-
-import { Devices, type DeviceReview as Review, type DeviceStatus } from '../devices';
+import { Devices, type DeviceReview as Review, type DeviceStatus } from '@nive/web-angular/auth/devices/devices';
 
 function validRequestId(value: string | null): string | null {
   return value && /^[a-f0-9-]{36}$/.test(value) ? value : null;

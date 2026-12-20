@@ -94,16 +94,25 @@ for (const locale of ['en', 'es']) {
   assert.equal(destination.origin, authOrigin.origin);
   assert.equal(destination.pathname, `/${locale}/auth/sign-in`);
 
-  for (const [path, target] of [
-    [destination.pathname, authOrigin],
-    [`/${locale}/missing`, vaultOrigin],
-  ]) {
+  const documents = [
+    [destination.pathname, authOrigin, 'auth', 200],
+    [`/${locale}/missing`, vaultOrigin, 'vault', 404],
+  ];
+
+  if (accountOrigin) {
+    documents.push([`/${locale}/missing`, accountOrigin, 'app', 404]);
+  }
+
+  const scripts = new Set();
+
+  for (const [path, target, surface, status] of documents) {
     const response = await request(path, { target });
     const html = await response.text();
 
-    assert.equal(response.status, target === vaultOrigin ? 404 : 200);
+    assert.equal(response.status, status);
     assert.match(response.headers.get('content-type'), /text\/html/);
     assert.ok(html.includes('<app-root'));
+    assert.ok(html.includes(`<meta name="web-surface" content="${surface}">`));
     assert.ok(!html.includes('__VISOMI_CSP_NONCE__'));
     const nonce = html.match(/ngcspnonce="([^"]+)"/i)?.[1];
 
@@ -119,7 +128,17 @@ for (const locale of ['en', 'es']) {
 
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('content-type'), /text\/css/);
+    const main = html.match(/<script\b[^>]*\bsrc="([^"]*\/main-[^"]+\.js)"/)?.[1];
+
+    assert.ok(main, 'Compiled Angular entry point must be linked');
+    scripts.add(main);
+    const script = await request(new URL(main, target));
+
+    assert.equal(script.status, 200);
+    assert.match(script.headers.get('content-type'), /(?:javascript|ecmascript)/);
   }
+
+  assert.equal(scripts.size, documents.length);
 }
 
 const missingApi = await request('/api/missing', { target: vaultOrigin });

@@ -19,6 +19,7 @@ const projectRoots = [
   'apps/web/realtime',
   'apps/web/site',
   'apps/web/app/account',
+  'apps/web/app/auth',
   'libs/backend/shared',
   'libs/backend/db',
   'libs/shared/db',
@@ -154,6 +155,7 @@ export function runtimeEnvironment(env) {
     API_APP_PATH: '',
     SITE_APP_PATH: '',
     APPLICATION_APP_PATH: '',
+    AUTH_APP_PATH: '',
     VAULT_APP_PATH: '',
   };
 }

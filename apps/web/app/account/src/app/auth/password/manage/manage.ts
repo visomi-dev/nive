@@ -13,9 +13,8 @@ import { Session } from '@nive/web-angular/auth/session/session';
 import { Methods } from '@nive/web-angular/auth/session/methods';
 import { SurfaceLinks } from '@nive/web-angular/shared/surface-links';
 import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
-
-import { Passwords } from '../passwords';
-import { passwordPolicy } from '../validation';
+import { Passwords } from '@nive/web-angular/auth/password/passwords';
+import { passwordPolicy } from '@nive/web-angular/auth/password/validation';
 
 @Component({
   selector: 'app-manage-password',

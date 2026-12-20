@@ -3,8 +3,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { Session } from '@nive/web-angular/auth/session/session';
-
-import { Devices, type DeviceReview as Review } from '../devices';
+import { Devices, type DeviceReview as Review } from '@nive/web-angular/auth/devices/devices';
 
 import { DeviceReview } from './review';
 

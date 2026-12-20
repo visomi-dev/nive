@@ -27,6 +27,7 @@ export default defineConfig({
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
+        AUTH_APP_PATH: '',
         SITE_ORIGIN: origin,
       },
       reuseExistingServer: false,

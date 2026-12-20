@@ -3,9 +3,9 @@ import { describe, expect, test } from 'vitest';
 import type { Snapshot } from './import-graph';
 import { planSelection } from './impact';
 
-const sourceCatalog = 'apps/web/app/account/src/locales/messages.xlf';
-const localized = 'apps/web/app/account/src/locales/messages.es.xlf';
-const signInSource = 'apps/web/app/account/src/app/auth/passkeys/sign-in/sign-in.html';
+const sourceCatalog = 'apps/web/app/auth/src/locales/messages.xlf';
+const localized = 'apps/web/app/auth/src/locales/messages.es.xlf';
+const signInSource = 'apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html';
 const financeSource = 'apps/web/app/account/src/app/finance/personal/import-review/import-review.html';
 
 function snapshot(contents: Record<string, string>): Snapshot {

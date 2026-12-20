@@ -18,6 +18,7 @@ export const watchPatterns = [
   '/apps/web/api/**',
   '/apps/web/site/**',
   '/apps/web/app/account/**',
+  '/apps/web/app/auth/**',
   '/apps/web/app/vault/**',
   '/assets/brand/**',
   '/tools/branding/**',

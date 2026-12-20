@@ -101,7 +101,7 @@ the URL, and its redirect/critical-CSS diagnostics use controlled event codes. T
 [patch maintenance](../patches/README.md); keep these files in dependency installs
 and build-cache inputs until replacement versions pass the regressions.
 
-Nx builds `web-site`, `web-app` and `web-api` before the gateway. Preserve all four sibling
+Nx builds the site, auth, account, vault, API, and realtime projects before the gateway. Preserve their sibling
 output directories, including site chunks and client assets. The existing Docker
 build copies `dist/apps/web` into the runtime image; dependencies required there
 remain in the root production manifest. The gateway serves Angular at `/en/` and `/es/` alongside the website and API.
@@ -109,14 +109,15 @@ remain in the root production manifest. The gateway serves Angular at `/en/` and
 Angular's compiled `server/server.mjs` exports `createApp()` and `clientDirectory`.
 The gateway validates that contract, injects its existing observability runtime,
 and owns authentication, Helmet, final error handling, the listener and shutdown.
-`APPLICATION_APP_PATH` can override the adjacent `../app/server/server.mjs` artifact.
+`AUTH_APP_PATH`, `APPLICATION_APP_PATH`, and `VAULT_APP_PATH` can override the adjacent
+compiled auth, account, and vault artifacts.
 Importing Angular composition installs no SDK, listener or shutdown handler. The
-Angular SSR engine is created lazily once for the process.
+Angular SSR engine is created lazily for each mounted application.
 
-For independent execution, `pnpm nx run web-app:standalone-build` compiles the
-Angular composition and its separate `server/standalone.mjs` executable.
-`pnpm nx run web-app:preview` starts that executable with its own telemetry and
-optional browser intake. Both executables use the same factory.
+For independent execution, `pnpm nx run-many -t standalone-build -p web-auth,web-account`
+compiles each Angular composition and its own `server/standalone.mjs` executable.
+The `preview` targets start those executables with the shared Node startup and
+telemetry setup. Use the gateway for flows that require the account and auth hosts.
 
 Angular documents use a fresh CSP nonce for each response. The build-time
 `ngCspNonce` placeholder also covers Angular's early hydration bootstrap script;
@@ -141,8 +142,8 @@ fixed `400 request_invalid` response before routing, without reflecting the URL.
 ## Verification
 
 ```sh
-pnpm nx run-many -t build,lint,typecheck -p web-site,web-app,web-gateway,web-app-e2e
-pnpm nx test web-app
+pnpm nx run-many -t build,lint,typecheck -p web-site,web-auth,web-account,web-gateway,web-app-e2e
+pnpm nx run-many -t test -p web-auth,web-account
 pnpm nx test web-gateway
 pnpm nx run-many -t e2e -p web-site,web-app-e2e
 ```

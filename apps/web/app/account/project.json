@@ -1,5 +1,5 @@
 {
-  "name": "web-app",
+  "name": "web-account",
   "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "prefix": "app",
@@ -100,15 +100,15 @@
       "continuous": true,
       "defaultConfiguration": "development",
       "options": {
-        "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:development"
+        "command": "node tools/development/serve.mjs app pnpm nx run web-account:serve-angular:development"
       },
       "configurations": {
         "production": {
-          "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:production"
+          "command": "node tools/development/serve.mjs app pnpm nx run web-account:serve-angular:production"
         },
         "development": {},
         "development-es": {
-          "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:development-es"
+          "command": "node tools/development/serve.mjs app pnpm nx run web-account:serve-angular:development-es"
         }
       }
     },
@@ -121,13 +121,13 @@
       "defaultConfiguration": "development",
       "configurations": {
         "production": {
-          "buildTarget": "web-app:build:production"
+          "buildTarget": "web-account:build:production"
         },
         "development": {
-          "buildTarget": "web-app:build:development"
+          "buildTarget": "web-account:build:development"
         },
         "development-es": {
-          "buildTarget": "web-app:build:development-es"
+          "buildTarget": "web-account:build:development-es"
         }
       }
     },
@@ -148,7 +148,7 @@
     "extract-i18n": {
       "executor": "@angular/build:extract-i18n",
       "options": {
-        "buildTarget": "web-app:build",
+        "buildTarget": "web-account:build",
         "format": "xlf",
         "outputPath": "apps/web/app/account/src/locales",
         "outFile": "messages.xlf"

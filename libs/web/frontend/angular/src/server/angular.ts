@@ -104,7 +104,11 @@ function protectedRedirect(request: Request, auth: AuthRenderContext, options: S
   return signIn.href;
 }
 
-export function createAngularApp(clientDirectory: string, defaultSurface: 'app' | 'vault', options: ServerOptions) {
+export function createAngularApp(
+  clientDirectory: string,
+  defaultSurface: 'auth' | 'app' | 'vault',
+  options: ServerOptions,
+) {
   const app = express();
   const surface = options.surface ?? defaultSurface;
   const proxyPolicy = createSsrProxyPolicy({

@@ -130,34 +130,37 @@ export const sourceTags = {
   'apps/web/app/account/src/app/household/**': ['@household'],
   'apps/web/api/src/household/**': ['@household'],
 
-  'apps/web/app/account/src/app/auth/passkeys/enroll/**': ['@passkeys'],
-  'apps/web/app/account/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
-  'apps/web/app/account/src/app/auth/passkeys/sign-up/**': ['@sign-up'],
+  'apps/web/app/auth/src/app/auth/passkeys/enroll/**': ['@passkeys'],
+  'apps/web/app/auth/src/app/auth/passkeys/sign-in/**': ['@sign-in'],
+  'apps/web/app/auth/src/app/auth/passkeys/sign-up/**': ['@sign-up'],
   'apps/web/app/account/src/app/auth/passkeys/manage/**': ['@passkeys'],
-  'apps/web/app/account/src/app/auth/passkeys/passkeys*.ts': [
+  'libs/web/frontend/angular/src/auth/passkeys/passkeys*.ts': [
     '@passkeys',
     '@sign-in',
     '@sign-up',
     '@vault-setup',
     '@pairing',
   ],
-  'apps/web/app/account/src/app/auth/password/credentials/**': ['@pwd-auth', '@sign-in', '@sign-up'],
-  'apps/web/app/account/src/app/auth/password/verify/**': ['@pwd-auth', '@otp', '@totp'],
+  'apps/web/app/auth/src/app/auth/password/credentials/**': ['@pwd-auth', '@sign-in', '@sign-up'],
+  'apps/web/app/auth/src/app/auth/password/verify/**': ['@pwd-auth', '@otp', '@totp'],
   'apps/web/app/account/src/app/auth/password/manage/**': ['@pwd-auth'],
-  'apps/web/app/account/src/app/auth/password/{reset,reset-request}/**': ['@pwd-reset'],
-  'apps/web/app/account/src/app/auth/password/{passwords,validation*}.ts': [
+  'apps/web/app/auth/src/app/auth/password/{reset,reset-request}/**': ['@pwd-reset'],
+  'libs/web/frontend/angular/src/auth/password/{passwords,validation*}.ts': [
     '@pwd-auth',
     '@pwd-reset',
     '@recovery-codes',
   ],
-  'apps/web/app/account/src/app/auth/email/**': ['@otp'],
-  'apps/web/app/account/src/app/auth/google/**': ['@google'],
-  'apps/web/app/account/src/app/auth/recovery/**': ['@recovery-codes'],
+  'apps/web/app/{account,auth}/src/app/auth/email/**': ['@otp'],
+  'apps/web/app/{account,auth}/src/app/auth/google/**': ['@google'],
+  'libs/web/frontend/angular/src/auth/google/**': ['@google'],
+  'libs/web/frontend/angular/src/auth/google/manage/**': ['@security-ui'],
+  'libs/web/frontend/angular/src/auth/devices/**': ['@devices'],
+  'apps/web/app/auth/src/app/auth/recovery/**': ['@recovery-codes'],
   'apps/web/app/account/src/app/auth/totp/{backup-codes,backup-display}/**': ['@recovery-codes'],
   'apps/web/app/account/src/app/auth/totp/{manage,qr-code}/**': ['@totp'],
   'apps/web/app/account/src/app/auth/totp/totp.ts': ['@totp', '@recovery-codes'],
-  'apps/web/app/account/src/app/auth/devices/**': ['@devices'],
-  'apps/web/app/account/src/app/auth/session/reauthenticate/**': ['@pwd-auth', '@google', '@devices'],
+  'apps/web/app/{account,auth}/src/app/auth/devices/**': ['@devices'],
+  'apps/web/app/auth/src/app/auth/session/reauthenticate/**': ['@pwd-auth', '@google', '@devices'],
   'apps/web/app/account/src/app/auth/session/methods.ts': ['@passkeys', '@pwd-auth', '@google', '@totp'],
   'apps/web/app/account/src/app/auth/session/browser-realtime-session*.ts': ['@sync'],
   'apps/web/app/account/src/app/auth/{session/security,passkeys/manage,password/manage,google/manage,totp/{manage,backup-codes}}/**':
@@ -173,7 +176,7 @@ export const sourceTags = {
   ],
   'apps/web/app/account/src/app/auth/shared/{action*.ts,feedback/**,form-errors.ts,http*.ts,journey*.ts,navigation.ts}':
     authTags,
-  'apps/web/app/account/src/app/auth/layouts/**': [...authTags, '@consent'],
+  'apps/web/app/auth/src/app/auth/layouts/**': [...authTags, '@consent'],
 
   'apps/web/app/account/src/app/db/{vault-workspace*,vault-resource*}.ts': vaultTags,
   'apps/web/app/account/src/app/db/{example-pairing-*,example-vault-pairing*,example-vault-devices/**}': ['@pairing'],
@@ -333,11 +336,12 @@ const testEntrypoints = [
 ] as const;
 
 export const globalEntrypoints = [
-  'apps/web/app/account/src/app/app.*',
+  'apps/web/app/{account,auth}/src/app/app.*',
   'apps/web/app/account/src/app/shared/{navigation*,web-surface}.ts',
   'apps/web/gateway/src/{web-origins,entries/**}.ts',
   'apps/web/api/src/auth/sessions/handoff.ts',
-  'apps/web/app/account/src/{index.html,main*.ts,standalone.ts,server.ts}',
+  'apps/web/app/{account,auth}/src/{index.html,bootstrap.ts,main*.ts,standalone.ts,server.ts}',
+  'libs/web/frontend/angular/src/{shared/{application,browser}-config,server/{angular,render-config,standalone}}.ts',
   'apps/web/{api,gateway,realtime}/src/{app,main,server}*.ts',
   ...testEntrypoints,
 ] as const;
@@ -371,7 +375,7 @@ export const runAll = [
   'apps/web/app/vault/src/app/app.routes*.ts',
   'apps/web/app/vault/ngsw-config.json',
 
-  'apps/web/app/{account,vault}/src/locales/**',
+  'apps/web/app/{account,auth,vault}/src/locales/**',
   'apps/web/site/src/{layouts,styles}/**',
   'apps/web/site/src/middleware.ts',
   'libs/{shared/db,backend/db,web/frontend/db}/{project.json,tsconfig*.json,vitest.config.*}',
@@ -398,6 +402,7 @@ export const runAll = [
 export const sourceRoots = [
   'apps/cli/runtime/',
   'apps/web/app/account/src/',
+  'apps/web/app/auth/src/',
   'apps/web/app/vault/src/',
   'apps/web/api/src/',
   'apps/web/gateway/src/',

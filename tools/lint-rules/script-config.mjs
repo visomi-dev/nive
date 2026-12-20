@@ -14,6 +14,7 @@ const standaloneTypeScript = [
   'apps/cli/runtime/rolldown.config.ts',
   'apps/web/api/rolldown.config.ts',
   'apps/web/app/account/standalone.config.ts',
+  'apps/web/app/auth/standalone.config.ts',
   'apps/web/app/vault/standalone.config.ts',
   'apps/web/gateway/rolldown.config.ts',
   'apps/web/realtime/rolldown.config.ts',

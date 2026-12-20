@@ -53,7 +53,11 @@ afterEach(() => {
 describe('test app build context', () => {
   it.each([
     { app: 'web-api', directory: 'api', artifacts: ['api'] },
-    { app: 'web-gateway', directory: 'gateway', artifacts: ['gateway', 'api', 'app', 'vault', 'site', 'realtime'] },
+    {
+      app: 'web-gateway',
+      directory: 'gateway',
+      artifacts: ['gateway', 'api', 'app', 'auth', 'vault', 'site', 'realtime'],
+    },
   ] as const)('stages the host artifacts and preload for $app', async ({ app, directory, artifacts }) => {
     const context = await prepareTestAppBuild({ ...owner, app });
     const copyOptions = { recursive: true, preserveTimestamps: true };

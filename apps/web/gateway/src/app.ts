@@ -32,7 +32,8 @@ type GatewayOptions = {
   visits?: VisitAnalytics;
   backupObjects?: BackupObjects;
   site?: SiteModule;
-  application?: ApplicationModule;
+  authApplication?: ApplicationModule;
+  accountApplication?: ApplicationModule;
   vaultApplication?: ApplicationModule;
   auth?: EmbeddedAuthentication;
   observability?: Observability;
@@ -69,10 +70,10 @@ export function createGatewayApp(options: GatewayOptions) {
   // This namespace never falls through to authentication or website rendering.
   const publicFiles = Router();
 
-  if (options.application && options.origins) {
+  if (options.accountApplication && options.origins) {
     publicFiles.use(
       '/brand',
-      serveStatic(`${options.application.clientDirectory}/en/brand`, {
+      serveStatic(`${options.accountApplication.clientDirectory}/en/brand`, {
         index: false,
         redirect: false,
       }),
@@ -247,14 +248,10 @@ function registerHostPolicies({ site, auth, account, vault }: HostRouters, optio
 }
 
 function registerAngular(auth: Router, account: Router, vault: Router, options: GatewayOptions): void {
-  if (!options.application) {
-    return;
-  }
-
   const surfaces = [
-    [auth, 'auth', options.application],
-    [account, 'app', options.application],
-    [vault, 'vault', options.vaultApplication ?? (options.origins ? undefined : options.application)],
+    [auth, 'auth', options.authApplication],
+    [account, 'app', options.accountApplication],
+    [vault, 'vault', options.vaultApplication ?? (options.origins ? undefined : options.accountApplication)],
   ] as const;
 
   for (const [router, surface, module] of options.origins ? surfaces : [surfaces[2]]) {

@@ -17,7 +17,7 @@ NX_DAEMON=false pnpm nx show projects --json
 NX_DAEMON=false pnpm nx show project web-api --json
 ```
 
-Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-vault`, `web-site`,
+Use Nx project names such as `web-api`, `web-gateway`, `web-auth`, `web-account`, `web-vault`, `web-site`,
 `web-realtime` and `cli-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
@@ -116,7 +116,8 @@ vault origins. The site root redirects to `/es/`. Both Angular surfaces use
 `/en/` and `/es/` for locale prefixes. Rebuild a mounted application after
 changing its source, then restart the gateway to load the new artifact.
 
-Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, and `APPLICATION_APP_PATH` for
+Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, `AUTH_APP_PATH`,
+`APPLICATION_APP_PATH`, and `VAULT_APP_PATH` for
 source-mode serving. Compiled startup defaults to sibling artifacts
 `../api/app.js`, `../site/server/entry.mjs`, and `../app/server/server.mjs`,
 independent of the working directory. Explicit overrides must point to these
@@ -597,7 +598,7 @@ pnpm nx e2e web-app-e2e --configuration=auth
 It includes Chromium virtual passkeys and password/recovery workflows in Firefox
 and WebKit. Select the installed Compose provider through `TEST_COMPOSE_CLI`
 when necessary. No real Google account, customer records or developer database is
-used. See the [application guide](../apps/web/app/account/README.md) for route, SSR and
+used. See the [application guide](../apps/web/app/README.md) for route, SSR and
 challenge-restart behavior and the remaining manual device/provider checks.
 
 ## Affected end-to-end specs

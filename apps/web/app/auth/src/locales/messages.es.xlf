@@ -1,0 +1,1267 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en-US" target-language="es" datatype="plaintext" original="ng2.template">
+    <body>
+      <trans-unit id="authDeviceApprovalTitle" datatype="html">
+        <source>Approve on your other device</source>
+      <target>Aprueba la solicitud en tu otro dispositivo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">2,4</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceApprovalInstructions" datatype="html">
+        <source> Open this link on a device where you’re signed in and enter the pairing code shown here. Only approve requests you started. </source>
+      <target>Abre este enlace en un dispositivo donde ya tengas una sesión abierta. Escribe el código que ves aquí. Aprueba solo las solicitudes que hayas iniciado.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">6,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPairingCode" datatype="html">
+        <source>Pairing code</source>
+      <target>Código de vinculación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">20,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authContinueRecovery" datatype="html">
+        <source> Continue recovery </source>
+      <target>Continuar con la recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">35,39</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCancelRequest" datatype="html">
+        <source> Cancel request </source>
+      <target>Cancelar solicitud</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">49,51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authStartAgain" datatype="html">
+        <source>Start again</source>
+      <target>Empezar de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">52,55</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">132,135</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.html</context>
+          <context context-type="linenumber">37,40</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">36,39</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">89,92</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceApprovalDescription" datatype="html">
+        <source> Ask for approval to set up a new sign-in method. Approve the request from another session where you’re already signed in. </source>
+      <target>Solicita permiso para configurar otra forma de entrar. Aprueba la solicitud desde otra sesión que ya tengas abierta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">56,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackRecovery" datatype="html">
+        <source> Back to recovery </source>
+      <target>Volver a la recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.html</context>
+          <context context-type="linenumber">66,69</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDevicePending" datatype="html">
+        <source>Waiting for you to approve on your other device.</source>
+      <target>Falta que apruebes la solicitud en tu otro dispositivo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.ts</context>
+          <context context-type="linenumber">62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceApproved" datatype="html">
+        <source>Request approved. Continue to set up a new sign-in method.</source>
+      <target>Solicitud aprobada. Continúa para configurar otra forma de entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.ts</context>
+          <context context-type="linenumber">64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceDenied" datatype="html">
+        <source>This request was declined.</source>
+      <target>La solicitud se rechazó.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceCancelled" datatype="html">
+        <source>This request was canceled.</source>
+      <target>La solicitud se canceló.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceConsumed" datatype="html">
+        <source>This request has already been used.</source>
+      <target>Esta solicitud ya se usó.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.ts</context>
+          <context context-type="linenumber">70</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authDeviceExpired" datatype="html">
+        <source>This request expired. Start again.</source>
+      <target>La solicitud caducó. Empieza de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/devices/request/request.ts</context>
+          <context context-type="linenumber">72</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="passkeySignupProgressEmail" datatype="html">
+        <source>Step 2 of 3</source>
+      <target>Paso 2 de 3</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">7,10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerifyEmailTitle" datatype="html">
+        <source>Verify your email</source>
+      <target>Verifica tu correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerifyEmailDescription" datatype="html">
+        <source> We created your account. Verify your email to finish signing in. </source>
+      <target>Tu cuenta ya está creada. Verifica tu correo para terminar de entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">13,17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmailRestart" datatype="html">
+        <source>Request a new code to verify your email.</source>
+      <target>Pide otro código para verificar tu correo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">32,35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRequestCode" datatype="html">
+        <source> Request a code </source>
+      <target>Pedir un código</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">42,45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignOut" datatype="html">
+        <source> Sign out </source>
+      <target>Cerrar sesión</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/email/verify/verify.html</context>
+          <context context-type="linenumber">58,60</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">143,145</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleVerifyTitle" datatype="html">
+        <source>Verify your email for Google sign-in</source>
+      <target>Verifica tu correo para entrar con Google</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/verify/verify.html</context>
+          <context context-type="linenumber">2,4</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleVerifyDescription" datatype="html">
+        <source> Enter the code we sent to your email to finish signing in with Google. </source>
+      <target>Escribe el código que enviamos a tu correo para terminar de entrar con Google.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/verify/verify.html</context>
+          <context context-type="linenumber">6,9</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">19,23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRestartChallenge" datatype="html">
+        <source> We couldn’t resume verification. Start again to request a new code. </source>
+      <target>No pudimos continuar la verificación. Empieza de nuevo para pedir otro código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/verify/verify.html</context>
+          <context context-type="linenumber">14,18</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">119,123</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.html</context>
+          <context context-type="linenumber">24,28</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">76,80</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackSignIn" datatype="html">
+        <source> Back to sign in </source>
+      <target>Volver a entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/google/verify/verify.html</context>
+          <context context-type="linenumber">27,30</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset-request/reset-request.html</context>
+          <context context-type="linenumber">21,24</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/request/request.html</context>
+          <context context-type="linenumber">40,43</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNotificationFailed" datatype="html">
+        <source> Saved, but we couldn&apos;t send the notice email. </source>
+      <target>Se guardó, pero no pudimos mandarte el correo de aviso.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/layouts/auth-layout/auth-layout.html</context>
+          <context context-type="linenumber">7,10</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">97</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.ts</context>
+          <context context-type="linenumber">100</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
+          <context context-type="linenumber">30,33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authAddPasskey" datatype="html">
+        <source>Add a passkey</source>
+      <target>Agregar llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/enroll/enroll-passkey.html</context>
+          <context context-type="linenumber">2,4</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/enroll/enroll-passkey.html</context>
+          <context context-type="linenumber">7,10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasskeysDescription" datatype="html">
+        <source>The devices and keys you can sign in with.</source>
+      <target>Los dispositivos y llaves con los que puedes entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/enroll/enroll-passkey.html</context>
+          <context context-type="linenumber">4,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignInHeading" datatype="html">
+        <source>Sign-in options</source>
+      <target>Opciones para entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignInDescription" datatype="html">
+        <source>Sign in with your face, fingerprint or phone PIN.</source>
+      <target>Entra con tu rostro, tu huella o el PIN de tu teléfono.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">7,10</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">99,102</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNoConnection" datatype="html">
+        <source> No connection. Go online to sign in. </source>
+      <target>No hay conexión. Conéctate para entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">17,19</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUnavailable" datatype="html">
+        <source> Sign-in is temporarily unavailable. Try again later. </source>
+      <target>Por ahora no puedes entrar. Intenta más tarde.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">21,23</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">150</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">172</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRetry" datatype="html">
+        <source> Try again </source>
+      <target>Intentar de nuevo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">33,34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authContinue" datatype="html">
+        <source>Continue</source>
+      <target>Continuar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">36,38</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">19,21</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
+          <context context-type="linenumber">16</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/not-found/not-found.html</context>
+          <context context-type="linenumber">11,13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignInPasskey" datatype="html">
+        <source> Sign in with a passkey </source>
+      <target>Entrar con llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">46,49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignInWithPassword" datatype="html">
+        <source> Sign in with a password </source>
+      <target>Entrar con contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">65,68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNewHere" datatype="html">
+        <source>New here?</source>
+      <target>¿Todavía no tienes cuenta?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">79,82</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCreateAccount" datatype="html">
+        <source> Create an account </source>
+      <target>Crear una cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.html</context>
+          <context context-type="linenumber">88,92</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="passkeySignupProgressAccount" datatype="html">
+        <source>Step 1 of 3</source>
+      <target>Paso 1 de 3</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignUpHeading" datatype="html">
+        <source>Create an account</source>
+      <target>Crea una cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">8,10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignUpDescription" datatype="html">
+        <source> No password to remember. Your phone or computer is your key. </source>
+      <target>Sin contraseña que recordar. Tu teléfono o tu computadora son tu llave.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">11,15</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignUpPassword" datatype="html">
+        <source> Create an account with a password </source>
+      <target>Crear una cuenta con contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">55,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authAlreadyAccount" datatype="html">
+        <source>Already have an account?</source>
+      <target>¿Ya tienes una cuenta?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">65,69</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSignIn" datatype="html">
+        <source> Sign in </source>
+      <target>Entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
+          <context context-type="linenumber">74,76</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">62</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">8,10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCreatePasskeyAccount" datatype="html">
+        <source>Create account</source>
+      <target>Crear cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.ts</context>
+          <context context-type="linenumber">42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authTogglePassword" datatype="html">
+        <source>Show or hide password</source>
+      <target>Mostrar u ocultar contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">55,56</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">51,52</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">109,110</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">104,105</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authForgotPassword" datatype="html">
+        <source> Forgot your password? </source>
+      <target>¿Olvidaste tu contraseña?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">72,75</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authOtherMethod" datatype="html">
+        <source> Choose another method </source>
+      <target>Elegir otro método</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.html</context>
+          <context context-type="linenumber">100,103</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasswordSignUpTitle" datatype="html">
+        <source>Create your account</source>
+      <target>Crea tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">51</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasswordSignInTitle" datatype="html">
+        <source>Sign in with a password</source>
+      <target>Entrar con contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasswordSignupDescription" datatype="html">
+        <source>Choose a password, then verify your email.</source>
+      <target>Elige una contraseña y verifica tu correo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">54</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasswordSigninDescription" datatype="html">
+        <source>Enter your password first. Then we’ll ask for a verification code.</source>
+      <target>Escribe tu contraseña. Después te pediremos un código de verificación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmail" datatype="html">
+        <source>Email address</source>
+      <target>Correo electrónico</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">56</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/email-entry/email-entry.ts</context>
+          <context context-type="linenumber">28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPassword" datatype="html">
+        <source>Password</source>
+      <target>Contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasswordPolicy" datatype="html">
+        <source>Use 12–128 characters. You can use spaces and phrases.</source>
+      <target>Usa entre 12 y 128 caracteres. Puedes incluir espacios y frases.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">58</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">69</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
+          <context context-type="linenumber">58</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/password/validation.ts</context>
+          <context context-type="linenumber">11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authShowPassword" datatype="html">
+        <source>Show</source>
+      <target>Mostrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">59</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">65</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
+          <context context-type="linenumber">55</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
+          <context context-type="linenumber">86</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authHidePassword" datatype="html">
+        <source>Hide</source>
+      <target>Ocultar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
+          <context context-type="linenumber">56</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
+          <context context-type="linenumber">87</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authResetRequestTitle" datatype="html">
+        <source>Reset your password</source>
+      <target>Restablece tu contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset-request/reset-request.html</context>
+          <context context-type="linenumber">3,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRecoveryUniform" datatype="html">
+        <source>If this email has a Nive account, we&apos;ll send a code.</source>
+      <target>Si este correo tiene cuenta en Nive, te enviaremos un código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset-request/reset-request.html</context>
+          <context context-type="linenumber">5,8</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/request/request.html</context>
+          <context context-type="linenumber">5,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authResetTitle" datatype="html">
+        <source>Choose a new password</source>
+      <target>Elige una nueva contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">2,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authResetDone" datatype="html">
+        <source>Password reset. Sign in with your new password.</source>
+      <target>Se restableció tu contraseña. Entra con la nueva.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNoExtraFactor" datatype="html">
+        <source>No additional code</source>
+      <target>Sin código adicional</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">62,64</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">23,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authAuthenticator" datatype="html">
+        <source>Authenticator app</source>
+      <target>App autenticadora</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">64,66</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">25,27</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackupCode" datatype="html">
+        <source>Backup code</source>
+      <target>Código de respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">66,68</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">27,29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authExtraFactorHint" datatype="html">
+        <source> If you set up an authenticator app, enter its code or a backup code. The email code alone won’t work. </source>
+      <target>Si configuraste una app autenticadora, escribe su código o un código de respaldo. El código del correo por sí solo no basta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">71,74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authResetPassword" datatype="html">
+        <source> Reset password </source>
+      <target>Restablecer contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.html</context>
+          <context context-type="linenumber">112,114</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmailCode" datatype="html">
+        <source>Email verification code</source>
+      <target>Código de verificación del correo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">64</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.ts</context>
+          <context context-type="linenumber">61</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNewPassword" datatype="html">
+        <source>New password</source>
+      <target>Nueva contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">67</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.ts</context>
+          <context context-type="linenumber">57</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authAdditionalCode" datatype="html">
+        <source>Additional verification</source>
+      <target>Verificación adicional</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.ts</context>
+          <context context-type="linenumber">62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authConfirmSignIn" datatype="html">
+        <source>Confirm your sign-in</source>
+      <target>Confirma que eres tú</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.html</context>
+          <context context-type="linenumber">2,4</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmailFactorHint" datatype="html">
+        <source>Enter the code we sent to your email.</source>
+      <target>Escribe el código que enviamos a tu correo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.ts</context>
+          <context context-type="linenumber">35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authTotpFactorHint" datatype="html">
+        <source>Enter a code from your authenticator app or a backup code.</source>
+      <target>Escribe un código de tu app autenticadora o un código de respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.ts</context>
+          <context context-type="linenumber">36</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUseAuthenticator" datatype="html">
+        <source>Use authenticator app</source>
+      <target>Usar la app autenticadora</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.ts</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUseBackup" datatype="html">
+        <source>Use a backup code</source>
+      <target>Usar código de respaldo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/password/verify/verify.ts</context>
+          <context context-type="linenumber">38</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEnrollTitle" datatype="html">
+        <source>Set up a new way to sign in</source>
+      <target>Configura otra forma de entrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">3,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEnrollDescription" datatype="html">
+        <source> You’ve verified your recovery request. Set up and verify a new way to sign in. </source>
+      <target>Ya verificaste tu solicitud. Configura y verifica otra forma de entrar a tu cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">6,10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authReplacementPasswordHint" datatype="html">
+        <source> Verify your new password with a code from your authenticator app or a backup code. </source>
+      <target>Para verificar tu nueva contraseña, usa un código de tu app autenticadora o un código de respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">12,16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authReplacementEmailRestart" datatype="html">
+        <source> If the email doesn’t arrive, start again and enter your new password to request another code. </source>
+      <target>Si no llega el correo, vuelve a empezar y escribe tu nueva contraseña para pedir otro código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">24,29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSwitchFactor" datatype="html">
+        <source> Change verification method </source>
+      <target>Cambiar método de verificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">48,51</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">41,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authReplacementPasskeyHint" datatype="html">
+        <source> Sign in with the new passkey to finish recovering your account. </source>
+      <target>Entra con tu nueva llave de acceso para terminar de recuperar tu cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">53,58</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerifyPasskey" datatype="html">
+        <source> Verify new passkey </source>
+      <target>Verificar la nueva llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">64,67</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCreateReplacementPasskey" datatype="html">
+        <source> Create a new passkey </source>
+      <target>Crear una llave de acceso nueva</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">75,79</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUsePassword" datatype="html">
+        <source>Use a password</source>
+      <target>Usar contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">79,81</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authSavePassword" datatype="html">
+        <source> Save password </source>
+      <target>Guardar contraseña</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/enroll/enroll.html</context>
+          <context context-type="linenumber">126,128</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRecoverTitle" datatype="html">
+        <source>Recover your account</source>
+      <target>Recupera tu cuenta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/request/request.html</context>
+          <context context-type="linenumber">3,5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUseOpenDevice" datatype="html">
+        <source> Use a device where you are signed in </source>
+      <target>Usar un dispositivo donde tienes una sesión abierta</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/request/request.html</context>
+          <context context-type="linenumber">21,25</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authOnlyResetPassword" datatype="html">
+        <source> Only need to reset your password? </source>
+      <target>¿Solo necesitas restablecer tu contraseña?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/request/request.html</context>
+          <context context-type="linenumber">30,35</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRecoveryVerifyTitle" datatype="html">
+        <source>Verify recovery</source>
+      <target>Verifica la recuperación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">2,4</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRecoveryProofHint" datatype="html">
+        <source> Enter the code from your email. If you set up an authenticator app, enter its code or a backup code too. </source>
+      <target>Escribe el código de tu correo. Si configuraste una app autenticadora, escribe también el código de la app o uno de respaldo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">6,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerify" datatype="html">
+        <source> Verify </source>
+      <target>Verificar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/recovery/verify/verify.html</context>
+          <context context-type="linenumber">69,71</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
+          <context context-type="linenumber">46,49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authConfirmPasskey" datatype="html">
+        <source> Confirm with a passkey </source>
+      <target>Confirmar con una llave de acceso</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">54,56</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUseCurrentPassword" datatype="html">
+        <source>Use your current password</source>
+      <target>Usar tu contraseña actual</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">70,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authConfirmPassword" datatype="html">
+        <source> Continue </source>
+      <target>Continuar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">122,123</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCancel" datatype="html">
+        <source> Cancel </source>
+      <target>Cancelar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">133,134</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.html</context>
+          <context context-type="linenumber">137,139</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">73,74</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authReauthTitle" datatype="html">
+        <source>Confirm it’s you</source>
+      <target>Confirma que eres tú</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
+          <context context-type="linenumber">68</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authReauthDescription" datatype="html">
+        <source>Use one of your sign-in methods to confirm it’s you. You can review the security change again afterward.</source>
+      <target>Usa una de tus formas de entrar para confirmar que eres tú. Después podrás revisar el cambio de seguridad.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
+          <context context-type="linenumber">70</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCurrentPassword" datatype="html">
+        <source>Current password</source>
+      <target>Contraseña actual</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/auth/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
+          <context context-type="linenumber">88</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="buttonWorking" datatype="html">
+        <source>Working on it…</source>
+      <target>En curso…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/app.html</context>
+          <context context-type="linenumber">5,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleRetry" datatype="html">
+        <source> Try Google again </source>
+      <target>Volver a intentar con Google</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-button/google-button.html</context>
+          <context context-type="linenumber">43,46</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleLinkProgress" datatype="html">
+        <source>Linking your Google account…</source>
+      <target>Vinculando tu cuenta de Google…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-progress/google-progress.html</context>
+          <context context-type="linenumber">18,21</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleReauthProgress" datatype="html">
+        <source>Confirming with Google…</source>
+      <target>Confirmando con Google…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-progress/google-progress.html</context>
+          <context context-type="linenumber">21,24</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleSignInProgress" datatype="html">
+        <source>Signing in with Google…</source>
+      <target>Entrando con Google…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/google-progress/google-progress.html</context>
+          <context context-type="linenumber">24,28</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authManageGoogle" datatype="html">
+        <source>Manage Google</source>
+      <target>Administrar Google</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">5,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleManageDescription" datatype="html">
+        <source> Link Google so you can use it to sign in. Confirm that it’s you before linking or unlinking it. </source>
+      <target>Vincula tu cuenta de Google para entrar con ella. Para vincularla o desvincularla, confirma que eres tú.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">8,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authLinkGoogle" datatype="html">
+        <source>Link Google</source>
+      <target>Vincula Google</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">21,22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleUnavailable" datatype="html">
+        <source> You can’t sign in with Google right now. Go to Security to manage your other sign-in methods. </source>
+      <target>Por ahora no puedes entrar con Google. Ve a Seguridad para administrar tus otras formas de entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">33,37</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authGoogleLinked" datatype="html">
+        <source>Google is linked to your account.</source>
+      <target>Google está vinculado a tu cuenta.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">39,42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUnlinkGoogle" datatype="html">
+        <source> Unlink Google </source>
+      <target>Desvincular Google</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">51,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authUnlinkGoogleConfirm" datatype="html">
+        <source> Unlink Google? This ends sessions that use it. Keep another way to sign in. </source>
+      <target>¿Quieres desvincular Google? Se cerrarán las sesiones que usan Google. Conserva otra forma de entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">57,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authConfirmRemove" datatype="html">
+        <source> Confirm removal </source>
+      <target>Confirmar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">69,70</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authBackSecurity" datatype="html">
+        <source> Back to security </source>
+      <target>Volver a seguridad</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/google/manage/manage.html</context>
+          <context context-type="linenumber">89,92</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRestrictedExpired" datatype="html">
+        <source>This verification can’t continue. Sign out and start recovery again.</source>
+      <target>Ya no puedes continuar con esta verificación. Cierra sesión y vuelve a iniciar la recuperación.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">108</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCancelled" datatype="html">
+        <source>The request was canceled or you didn’t select a credential. Try again or choose another way to sign in.</source>
+      <target>Se canceló la solicitud o no elegiste una credencial. Intenta de nuevo o elige otra forma de entrar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">154</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authPasskeyUnavailable" datatype="html">
+        <source>This browser can&apos;t use passkeys. Sign in with a code by email instead.</source>
+      <target>Este navegador no admite llaves de acceso. Entra con un código por correo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">161</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNetworkError" datatype="html">
+        <source>We couldn’t connect to the sign-in service. Check your connection and try again.</source>
+      <target>No pudimos conectar con Nive. Revisa tu conexión e intenta de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">168</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRateLimited" datatype="html">
+        <source>Too many attempts. Wait a moment and try again.</source>
+      <target>Hiciste demasiados intentos. Espera un momento e intenta de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">176</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCsrf" datatype="html">
+        <source>Your session changed. Try again.</source>
+      <target>Tu sesión cambió. Intenta de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">180</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authConflict" datatype="html">
+        <source>We couldn’t make this change. Keep a working sign-in method, refresh the page, and try again.</source>
+      <target>No pudimos hacer el cambio. Conserva una forma de entrar que funcione, actualiza la página e intenta de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">184</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authProofInvalid" datatype="html">
+        <source>We couldn’t verify these details. Check them and try again, or start over if your request expired.</source>
+      <target>No pudimos verificar los datos. Revisa los datos y vuelve a intentarlo, o empieza de nuevo si la solicitud venció.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">187</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authOperationFailed" datatype="html">
+        <source>That didn&apos;t work. Try again or sign in another way.</source>
+      <target>No funcionó. Inténtalo de nuevo o entra de otra forma.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/action.ts</context>
+          <context context-type="linenumber">190</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="themeToggle" datatype="html">
+        <source>Dark theme</source>
+      <target>Tema oscuro</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/auth-shell/auth-shell.html</context>
+          <context context-type="linenumber">20</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
+          <context context-type="linenumber">20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerifyingCode" datatype="html">
+        <source>Verifying code…</source>
+      <target>Verificando el código…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
+          <context context-type="linenumber">56,60</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authVerificationCode" datatype="html">
+        <source>Verification code</source>
+      <target>Código de verificación</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.ts</context>
+          <context context-type="linenumber">45</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authRequired" datatype="html">
+        <source>Complete this field.</source>
+      <target>Completa este campo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authEmailInvalid" datatype="html">
+        <source>Enter a valid email address.</source>
+      <target>Escribe un correo electrónico válido.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCodeInvalid" datatype="html">
+        <source>Enter the 6-digit code.</source>
+      <target>Escribe el código de 6 dígitos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCodeLength" datatype="html">
+        <source>6 digits</source>
+      <target>6 dígitos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/form-errors.ts</context>
+          <context context-type="linenumber">9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authResend" datatype="html">
+        <source>Send a new code</source>
+      <target>Enviar otro código</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/resend/resend.html</context>
+          <context context-type="linenumber">10,12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authCodeSent" datatype="html">
+        <source>Check your email for a new code.</source>
+      <target>Revisa tu correo para ver el nuevo código.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/resend/resend.ts</context>
+          <context context-type="linenumber">53</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="language" datatype="html">
+        <source>Language</source>
+      <target>Idioma</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/i18n/language-switcher/language-switcher.html</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNotFound" datatype="html">
+        <source>Page not found</source>
+      <target>Página no encontrada</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/not-found/not-found.html</context>
+          <context context-type="linenumber">6,8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authNotFoundDescription" datatype="html">
+        <source>Check the address, go to your account, or sign in.</source>
+      <target>Revisa la dirección, ve a tu cuenta o entra.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/not-found/not-found.html</context>
+          <context context-type="linenumber">8,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="contentLoading" datatype="html">
+        <source>Loading…</source>
+      <target>Cargando…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/ui/feedback/loading-skeleton.html</context>
+          <context context-type="linenumber">1,3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="pageLoading" datatype="html">
+        <source>Loading page…</source>
+      <target>Cargando página…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">libs/web/frontend/angular/src/ui/layout/page-loader/page-loader.html</context>
+          <context context-type="linenumber">3,7</context>
+        </context-group>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

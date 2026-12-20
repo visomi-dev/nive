@@ -61,6 +61,7 @@
       "{workspaceRoot}/tools/lint-rules/**/*",
       "{workspaceRoot}/eslint.config.mjs",
       "{workspaceRoot}/apps/web/app/account/eslint.config.mjs",
+      "{workspaceRoot}/apps/web/app/auth/eslint.config.mjs",
       "{workspaceRoot}/apps/web/site/eslint.config.mjs",
       "{workspaceRoot}/libs/web/frontend/angular/src/shared/navigation.ts",
       "{workspaceRoot}/.prettierrc.json",

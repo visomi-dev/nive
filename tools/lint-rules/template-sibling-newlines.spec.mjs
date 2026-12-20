@@ -197,7 +197,13 @@ test('Nx selects lint and rule regressions when only a shared rule changes', asy
   );
   const graph = JSON.parse(stdout);
 
-  for (const task of ['dev-testing:eslint-check', 'dev-testing:test', 'web-app:lint', 'web-site:lint']) {
+  for (const task of [
+    'dev-testing:eslint-check',
+    'dev-testing:test',
+    'web-account:lint',
+    'web-auth:lint',
+    'web-site:lint',
+  ]) {
     assert.ok(graph.tasks.tasks[task], `Missing affected task: ${task}`);
   }
 });

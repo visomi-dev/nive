@@ -7,7 +7,7 @@
     "test": {
       "executor": "@angular/build:unit-test",
       "options": {
-        "buildTarget": "web-app:build:development",
+        "buildTarget": "web-account:build:development",
         "tsConfig": "libs/web/frontend/angular/tsconfig.json",
         "watch": false
       }
