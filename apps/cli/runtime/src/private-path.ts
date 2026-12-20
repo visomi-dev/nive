@@ -38,7 +38,7 @@ function Assert-PrivatePath($path, $directory) {
     if ($ace.AceType -ne [Security.AccessControl.AceType]::AccessAllowed -or
         $ace.SecurityIdentifier.Value -notin @($user, $system)) { exit 1 }
     if ($ace.SecurityIdentifier.Value -eq $user -and
-        !($ace.AceFlags -band [Security.AccessControl.AceFlags]::InheritOnly)) { $ownerAllowed = $true }
+        !$ace.AceFlags.HasFlag([Security.AccessControl.AceFlags]::InheritOnly)) { $ownerAllowed = $true }
   }
   if (!$ownerAllowed) { exit 1 }
 }
