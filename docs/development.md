@@ -17,7 +17,7 @@ NX_DAEMON=false pnpm nx show projects --json
 NX_DAEMON=false pnpm nx show project web-api --json
 ```
 
-Use Nx project names such as `web-api`, `web-gateway`, `web-app`, `web-vault`, `web-site`,
+Use Nx project names such as `web-api`, `web-gateway`, `web-auth`, `web-app`, `web-vault`, `web-site`,
 `web-realtime` and `cli-runtime`. Follow the Nx skill guidance in
 [AGENTS.md](../AGENTS.md).
 
@@ -116,7 +116,8 @@ vault origins. The site root redirects to `/es/`. Both Angular surfaces use
 `/en/` and `/es/` for locale prefixes. Rebuild a mounted application after
 changing its source, then restart the gateway to load the new artifact.
 
-Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, and `APPLICATION_APP_PATH` for
+Nx supplies `API_APP_PATH`, `SITE_APP_PATH`, `AUTH_APP_PATH`,
+`APPLICATION_APP_PATH`, and `VAULT_APP_PATH` for
 source-mode serving. Compiled startup defaults to sibling artifacts
 `../api/app.js`, `../site/server/entry.mjs`, and `../app/server/server.mjs`,
 independent of the working directory. Explicit overrides must point to these
@@ -584,9 +585,9 @@ SSR apps and the Astro site, including themes and component checks.
 
 ## Authentication frontend
 
-The gateway serves the account Angular build on the auth and app origins. It serves
-the vault Angular build on the vault origin. The gateway owns the PostgreSQL, SMTP,
-origin and session configuration used by the full authentication suite.
+The gateway serves the `web-auth`, `web-app`, and `web-vault` Angular builds on their
+respective origins. The gateway owns the PostgreSQL, SMTP, origin and session
+configuration used by the full authentication suite.
 
 Run the browser suite with an owned synthetic database and mailbox:
 

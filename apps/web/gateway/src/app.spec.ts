@@ -164,7 +164,10 @@ describe('gateway composition', () => {
           (options: { authContext?: (request: Request) => unknown }) => (request: Request, response: Response) =>
             response.json(options.authContext?.(request)),
       };
-      const result = await dispatch(createGatewayApp({ api: apiFixture(), auth, application }), '/en/auth/sign-in');
+      const result = await dispatch(
+        createGatewayApp({ api: apiFixture(), auth, accountApplication: application }),
+        '/en/auth/sign-in',
+      );
 
       expect(result.body).toEqual({ available: false, session: null });
     },
@@ -186,7 +189,7 @@ describe('gateway composition', () => {
     const app = createGatewayApp({
       api: apiFixture(),
       auth,
-      application,
+      authApplication: application,
       origins: {
         site: 'https://www.example.test',
         auth: 'https://auth.example.test',
@@ -248,7 +251,7 @@ describe('gateway composition', () => {
       createGatewayApp({
         api: apiFixture(handler),
         auth: { middleware: [authenticate] },
-        application: { createApp: () => handler, clientDirectory: '/synthetic/app/browser' },
+        accountApplication: { createApp: () => handler, clientDirectory: '/synthetic/app/browser' },
         site: { handler, clientDirectory: '/synthetic/site/client' },
       }),
       `${path}?private=SYNTHETIC_PRIVATE_QUERY`,
@@ -301,7 +304,7 @@ describe('gateway composition', () => {
     const siteHandler = vi.fn<RequestHandler>((_request, response) => response.json({ page: 'site' }));
     const app = createGatewayApp({
       api: apiFixture(),
-      application,
+      accountApplication: application,
       auth,
       site: { handler: siteHandler, clientDirectory: '/synthetic/site/client' },
     });
@@ -478,7 +481,7 @@ describe('gateway composition', () => {
     const auth = { middleware: [(_request, _response, next) => next(error)] } as EmbeddedAuthentication;
     const api = apiFixture();
     const application = { createApp: () => vi.fn(), clientDirectory: '/synthetic/app/browser' };
-    const result = await dispatch(createGatewayApp({ api, auth, application }), '/en/');
+    const result = await dispatch(createGatewayApp({ api, auth, accountApplication: application }), '/en/');
 
     expect(result).toEqual({ status: 403, body: { error: 'access_denied' } });
   });
@@ -490,7 +493,7 @@ describe('gateway composition', () => {
       site,
       trustProxy: ['127.0.0.1'],
       auth: { middleware: [(_request, _response, next) => next()] },
-      application: {
+      accountApplication: {
         clientDirectory: '/synthetic/app/browser',
         createApp: () => errorPageApp,
       },

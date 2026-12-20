@@ -92,12 +92,12 @@ link. Icon-only buttons need an accessible name. Input groups use
 
 ## Angular adapters
 
-Import individual primitives from `apps/web/app/src/app/ui`, or import the
+Import individual primitives from `@nive/web-angular/ui`, or import the
 `UI_IMPORTS` tuple in a component's `imports` for the complete set. Directives
 extend existing elements when they only need appearance or behavior. Components
 own required internal markup. Both use the same portable class recipes.
 
-The Angular adapters are grouped by responsibility under `app/ui/`:
+The Angular adapters are grouped by responsibility under `libs/web/frontend/angular/src/ui/`:
 `actions/`, `typography/`, `layout/` (including shell and navigation), `data/`,
 `forms/`, `feedback/`, `overlays/` and `theme/`. Focused tests live beside their subject;
 `ui.spec.ts` covers the complete catalog. The root `ui/index.ts` remains the
@@ -353,7 +353,7 @@ are documented in [the compendium](../../../../docs/frontend-ui-catalog.md).
 
 ```sh
 pnpm nx run-many -t lint,typecheck,typecheck-tests,test -p web-frontend-ui
-pnpm nx run-many -t build,lint,typecheck,test -p web-app,web-site
+pnpm nx run-many -t build,lint,typecheck,test -p web-auth,web-app,web-site
 pnpm nx run-many -t e2e -p web-app-e2e,web-site
 ```
 

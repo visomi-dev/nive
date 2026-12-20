@@ -33,7 +33,7 @@ export default [
     },
   },
   {
-    files: ['**/*.ts'],
+    files: ['src/**/*.ts', 'standalone.config.ts'],
     rules: {
       '@stylistic/padding-line-between-statements': [
         ...statementPadding,
@@ -108,7 +108,7 @@ export default [
     },
   },
   {
-    files: ['**/*.html'],
+    files: ['src/**/*.html'],
     rules: {
       '@angular-eslint/template/prefer-control-flow': 'error',
       '@angular-eslint/template/prefer-self-closing-tags': 'error',

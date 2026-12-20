@@ -128,7 +128,11 @@ it.each([true, false])('routes hosted paths with Google enabled %s', async (goog
     trustProxy: 1,
     browserTelemetry: { context: (_request, _response, next) => next(), router: Router() },
     entryDirectory,
-    application: {
+    authApplication: {
+      createApp: () => apiResponse,
+      clientDirectory: fileURLToPath(new URL('../../../../dist/apps/web/auth/browser/', import.meta.url)),
+    },
+    accountApplication: {
       createApp: () => apiResponse,
       clientDirectory: fileURLToPath(new URL('../../../../dist/apps/web/app/browser/', import.meta.url)),
     },
@@ -275,7 +279,8 @@ it('applies the appropriate session policy to documents and keeps assets outside
   const gateway = createGatewayApp({
     api,
     origins,
-    application,
+    authApplication: application,
+    accountApplication: application,
     vaultApplication: application,
     auth: { middleware: [initializeDocument] },
   });
@@ -319,7 +324,7 @@ it('hands signed-in auth visitors off only to allowed localized account or vault
   const server = createGatewayApp({
     api,
     origins,
-    application,
+    authApplication: application,
     auth: { middleware: [], snapshot: () => session },
   }).listen(0, '127.0.0.1');
 

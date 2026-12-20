@@ -168,14 +168,16 @@ function resolveEntry(configured: string | undefined, fallback: string): URL {
 function configureApplication({
   api,
   site,
-  angular,
+  accountAngular,
+  authAngular,
   vaultAngular,
   origins,
   siteAssets,
 }: {
   api: ApiModule;
   site: Awaited<ReturnType<typeof loadSite>>;
-  angular: Awaited<ReturnType<typeof loadApplication>>;
+  accountAngular: Awaited<ReturnType<typeof loadApplication>>;
+  authAngular: Awaited<ReturnType<typeof loadApplication>>;
   vaultAngular: Awaited<ReturnType<typeof loadApplication>>;
   origins: WebOrigins;
   siteAssets: Awaited<ReturnType<typeof browserAssets>> | undefined;
@@ -205,7 +207,8 @@ function configureApplication({
     ...(backupObjects ? { backupObjects } : {}),
     api,
     site,
-    application: angular,
+    accountApplication: accountAngular,
+    authApplication: authAngular,
     vaultApplication: vaultAngular,
     auth,
     observability,
@@ -238,12 +241,14 @@ async function bootstrap() {
 
   const entry = resolveEntry(process.env.API_APP_PATH, '../api/app.js');
   const siteEntry = resolveEntry(process.env.SITE_APP_PATH, '../site/server/entry.mjs');
-  const applicationEntry = resolveEntry(process.env.APPLICATION_APP_PATH, '../app/server/server.mjs');
+  const accountEntry = resolveEntry(process.env.APPLICATION_APP_PATH, '../app/server/server.mjs');
+  const authEntry = resolveEntry(process.env.AUTH_APP_PATH, '../auth/server/server.mjs');
   const vaultEntry = resolveEntry(process.env.VAULT_APP_PATH, '../vault/server/server.mjs');
-  const [api, site, angular, vaultAngular] = await Promise.all([
+  const [api, site, accountAngular, authAngular, vaultAngular] = await Promise.all([
     loadApi(entry),
     loadSite(siteEntry),
-    loadApplication(applicationEntry),
+    loadApplication(accountEntry),
+    loadApplication(authEntry),
     loadApplication(vaultEntry),
   ]);
 
@@ -265,7 +270,15 @@ async function bootstrap() {
     return;
   }
 
-  const application = configureApplication({ api, site, angular, vaultAngular, origins, siteAssets });
+  const application = configureApplication({
+    api,
+    site,
+    accountAngular,
+    authAngular,
+    vaultAngular,
+    origins,
+    siteAssets,
+  });
 
   server.on('request', application);
 

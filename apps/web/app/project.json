@@ -134,7 +134,13 @@
     "test": {
       "executor": "@angular/build:unit-test",
       "options": {
+        "include": ["**/*.spec.ts"],
         "watch": false
+      }
+    },
+    "lint": {
+      "options": {
+        "command": "eslint src standalone.config.ts eslint.config.mjs"
       }
     },
     "preview": {
@@ -195,6 +201,12 @@
     }
   },
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals", "{workspaceRoot}/assets/brand/*.svg"]
+    "default": [
+      "{projectRoot}/**/*",
+      "!{projectRoot}/auth/**",
+      "!{projectRoot}/vault/**",
+      "sharedGlobals",
+      "{workspaceRoot}/assets/brand/*.svg"
+    ]
   }
 }

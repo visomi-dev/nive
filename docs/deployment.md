@@ -10,7 +10,7 @@ operational records rather than public documentation.
 The repository-root `Dockerfile` defaults to `APP_NAME=web-gateway`. Its Nx build
 also builds the API, Angular app, Astro site and realtime adapter. Production dependencies are
 installed in a separate build stage. The final image preserves
-`dist/apps/web/{gateway,api,app,site,realtime}` together, runs as the unprivileged `node`
+`dist/apps/web/{gateway,api,auth,app,vault,site,realtime}` together, runs as the unprivileged `node`
 user, and contains neither pnpm nor the root development tooling. The Node base
 is pinned by version and multi-platform image digest. Update the version and
 digest together and verify both images after updating. Compose defaults to
@@ -678,7 +678,8 @@ node tools/deployment/resolve-browser-error.mjs \
   --asset <code.asset> --line <code.line> --column <code.column>
 ```
 
-For Angular use `dist/apps/web/app/browser`. The command uses Node's built-in
+For Angular use the browser directory for the corresponding host under
+`dist/apps/web/{auth,app,vault}`. The command uses Node's built-in
 source-map reader and prints the original source path and line/column. It does not
 upload source maps or print source content. Keep source maps available only to
 operators with access to the private build artifact; review source paths before

@@ -6,7 +6,11 @@ export default defineConfig({
   input: 'src/standalone.ts',
   platform: 'node',
   tsconfig: 'tsconfig.app.json',
-  external: (id) => !id.startsWith('.') && !isAbsolute(id) && !id.startsWith('@visomi-stack/'),
+  external: (id) =>
+    !id.startsWith('.') &&
+    !isAbsolute(id) &&
+    !id.startsWith('@visomi-stack/') &&
+    id !== '@nive/web-angular/server/standalone',
   plugins: [
     {
       name: 'compiled-angular-composition',

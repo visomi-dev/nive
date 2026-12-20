@@ -11,8 +11,7 @@ import { AuthFeedback } from '@nive/web-angular/auth/shared/feedback/feedback';
 import { AuthNavigation } from '@nive/web-angular/auth/shared/navigation';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { requiredMessage, focusInvalid } from '@nive/web-angular/auth/shared/form-errors';
-
-import { Passkeys, type Passkey } from '../passkeys';
+import { Passkeys, type Passkey } from '@nive/web-angular/auth/passkeys/passkeys';
 
 @Component({
   selector: 'app-manage-passkeys',

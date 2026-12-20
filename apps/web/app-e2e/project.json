@@ -3,13 +3,13 @@
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "sourceRoot": "apps/web/app-e2e/src",
-  "implicitDependencies": ["web-app", "web-gateway", "cli-runtime"],
+  "implicitDependencies": ["web-app", "web-auth", "web-gateway", "cli-runtime"],
   "// targets": "to see all targets run: nx show project web-app-e2e --web",
   "targets": {
     "e2e": {
       "dependsOn": [
         {
-          "projects": ["web-app"],
+          "projects": ["web-app", "web-auth"],
           "target": "standalone-build"
         },
         {

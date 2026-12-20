@@ -6,8 +6,7 @@ let parser: DOMParser | undefined;
 type Unit = { source: string; target: string | undefined; files: string[] };
 export type TranslationChange = { id: string; files: string[] };
 
-export const sourceCatalog = 'apps/web/app/src/locales/messages.xlf';
-export const translationCatalog = 'apps/web/{app,vault}/src/locales/messages*.xlf';
+export const translationCatalog = 'apps/web/{app,app/auth,app/vault}/src/locales/messages*.xlf';
 
 function units(xml: string | undefined): Map<string, Unit> {
   const result = new Map<string, Unit>();

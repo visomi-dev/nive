@@ -50,7 +50,7 @@ function filesFor(changed: string[]): string[][] {
 
 describe('E2E selection', () => {
   test('selects and deduplicates sign-in specs only on browsers that discover them', () => {
-    expect(filesFor(['apps/web/app/src/app/auth/passkeys/sign-in/sign-in.ts'])).toEqual([
+    expect(filesFor(['apps/web/app/auth/src/app/auth/passkeys/sign-in/sign-in.ts'])).toEqual([
       ['none'],
       [authLinks],
       [passkeys],
@@ -113,7 +113,7 @@ describe('E2E selection', () => {
   });
 
   test('selects password reset specs across the auth browser suites', () => {
-    expect(filesFor(['apps/web/app/src/app/auth/password/reset/reset.ts'])).toEqual([
+    expect(filesFor(['apps/web/app/auth/src/app/auth/password/reset/reset.ts'])).toEqual([
       ['none'],
       ['none'],
       [access],

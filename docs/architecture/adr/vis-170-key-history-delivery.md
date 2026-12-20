@@ -123,8 +123,8 @@ Design and test this change in **Visomi Stack first**. Put canonical framing, ve
 [household-history-tests]: ../../../apps/web/api/tests/integration/household-history.integration.spec.ts
 [sync-recovery-tests]: ../../../apps/web/api/tests/integration/sync-state-recovery.integration.spec.ts
 [runtime-tests]: ../../../apps/web/api/tests/integration/vault-runtime-membership.integration.spec.ts
-[pairing]: ../../../apps/web/vault/src/app/db/example-pairing-enrollment.ts
-[recovery]: ../../../apps/web/vault/src/app/db/example-vault-recovery.ts
+[pairing]: ../../../apps/web/app/vault/src/app/db/example-pairing-enrollment.ts
+[recovery]: ../../../apps/web/app/vault/src/app/db/example-vault-recovery.ts
 [browser-vault]: ../../../libs/web/frontend/db/src/lib/vault/browser-vault.ts
 [replica]: ../../../libs/web/frontend/db/src/lib/sync/replica.ts
 [runtime-membership]: ../../../apps/cli/runtime/src/vault-membership.ts

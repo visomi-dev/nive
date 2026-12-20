@@ -1,10 +1,22 @@
-# Web application
+# Angular web applications
 
-`web-app` serves sign-in pages on the auth host and account, security, and admin pages on the app host. The separate `web-vault` project serves pages that use private financial data.
+| Project     | Host               | Routes                                                                                                                                                       |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web-auth`  | `auth.gonive.com`  | Localized sign-in, registration, verification, password reset, Google linking, passkey enrollment, reauthentication, recovery, and device approval requests. |
+| `web-app`   | `app.gonive.com`   | Localized account, security, device review, and the operations dashboard.                                                                                    |
+| `web-vault` | `vault.gonive.com` | Localized Vault and private financial pages.                                                                                                                 |
 
-`web-app` is an Angular 22.2 standalone, zoneless application with SSR, hydration,
+The gateway handles cross-host handoff documents and redirects on their existing hosts.
+It loads the compiled auth, app, and vault SSR modules from
+`dist/apps/web/auth`, `dist/apps/web/app`, and `dist/apps/web/vault`.
+
+`web-app` owns `apps/web/app/src`. The nested `auth/` and `vault/` directories
+are separate Nx projects with their own sources and targets. Browser tests live
+in `apps/web/app-e2e` as `web-app-e2e`.
+
+The apps use Angular 22.2 standalone, zoneless rendering with SSR, hydration,
 native compile-time localization and cookie-backed authentication through the
-Express gateway. The gateway serves the compiled application at `/en/` and
+Express gateway. The gateway serves the compiled applications at `/en/` and
 `/es/`. The root directs the current session to sign-in, email verification,
 restricted recovery enrollment or the account page.
 
@@ -13,35 +25,35 @@ restricted recovery enrollment or the account page.
 Run from the workspace root:
 
 ```sh
-pnpm nx serve web-app
+pnpm nx serve web-auth
 pnpm nx serve web-app --configuration=development-es
-pnpm nx build web-app
+pnpm nx run-many -t build,test -p web-auth,web-app
+pnpm nx run web-auth:preview
 pnpm nx run web-app:preview
-pnpm nx run web-app:extract-i18n
-pnpm nx test web-app
+pnpm nx run-many -t extract-i18n -p web-auth,web-app,web-vault
 pnpm nx e2e web-app-e2e
 pnpm nx e2e web-app-e2e --configuration=auth
 ```
 
-The Angular development server and standalone preview do not own an auth runtime.
+Use the gateway to exercise flows that cross hosts or depend on the auth runtime.
 
 Authentication E2E uses a dedicated configuration, an isolated PostgreSQL database,
 a synthetic SMTP mailbox, the compiled gateway, and Chromium/Firefox/WebKit. Its
 resources belong to the test run and are closed on termination. It never reads a
 developer database URL. Tests use rootless Podman Compose locally and run at
-`nive.localhost` and `vault.nive.localhost` with RP ID `nive.localhost`.
+`auth.nive.localhost`, `app.nive.localhost`, and `vault.nive.localhost` with RP ID `nive.localhost`.
 Chromium uses a virtual authenticator. Physical passkeys and actual Google
 accounts require separate manual validation.
 
 ## Platform observability
 
-The browser and server entrypoints merge their own platform configuration with
-`app.config.ts`. `app.config.browser.ts` registers `BrowserErrors` as `ErrorHandler`
+The auth and app entrypoints merge their route configuration with providers
+from `libs/web/frontend/angular`. The browser configuration registers `BrowserErrors` as `ErrorHandler`
 and Angular's global browser error listeners. It writes a fixed diagnostic to the
 local console. The public Astro site owns browser consent, capture, and manual
 reporting.
 
-`app.config.server.ts` registers `ServerErrors` as `ErrorHandler`. It emits only the
+The SSR configuration registers `ServerErrors` as `ErrorHandler`. It emits only the
 fixed `app.render_failed` event without inspecting or serializing exceptions, in
 both development and production. Its HTTP pipeline retains the auth interceptor
 without browser telemetry. Platform selection happens through DI configuration.
@@ -156,9 +168,9 @@ it only to the same-origin API. Sensitive mutations are never retried automatica
   cancels the previous request; obsolete results cannot update the next review.
   Cancelling or restarting a requesting device also aborts its pending status
   query, so a late result cannot block polling the replacement request.
-- `home`, `account`, `security` and its capability pages: minimal private home,
-  verified email, passkeys, password, Google linking, authenticator, backup codes
-  and session revocation.
+- The app host serves `account`, `security` and its capability pages for verified
+  email, passkeys, password, Google linking, authenticator, backup codes, and
+  session revocation. The vault host serves `home`.
 
 Pending challenge metadata remains in memory. Reloading a password factor, Google
 verification, reset or recovery proof requires restarting that step. A valid
@@ -177,15 +189,15 @@ can be copied or downloaded explicitly. They are cleared on departure; a reload
 requires generating a replacement set. The client never sends QR content to an
 external service.
 
-The gateway opens the official Google button on a dedicated page on the public
+The gateway opens the official Google button on a dedicated page on the auth
 origin. The vault exchanges a one-time handoff code for its own session after a
 full navigation. Vault documents use a CSP with local scripts and nonce-authorized
 styles, and browser capture is disabled. See [browser origins](../../../docs/vault.md#browser-origins).
 
 ## Localization and validation limits
 
-English messages are extracted into `src/locales/messages.xlf`; Spanish translations
-live in `src/locales/messages.es.xlf`. Missing production translations fail the build.
+Each app extracts English messages into its own `src/locales/messages.xlf` and
+keeps its Spanish translations in `src/locales/messages.es.xlf`. Missing production translations fail the build.
 New passwords follow the backend's 12–128 Unicode-character policy after NFC
 normalization; login does not impose the new-password policy.
 

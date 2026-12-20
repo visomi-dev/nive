@@ -10,7 +10,16 @@ const cases = [
   [
     'libs/web/frontend/ui/src/lib/forms.ts',
     'lint',
-    ['web-app', 'web-app-e2e', 'web-frontend-angular', 'web-frontend-ui', 'web-gateway', 'web-site', 'web-vault'],
+    [
+      'web-app',
+      'web-app-e2e',
+      'web-auth',
+      'web-frontend-angular',
+      'web-frontend-ui',
+      'web-gateway',
+      'web-site',
+      'web-vault',
+    ],
   ],
   ['libs/web/frontend/ui/src/lib/forms.ts', 'container-check', ['web-gateway']],
   ['libs/web/frontend/angular/src/ui/theme/theme.ts', 'e2e', ['web-app-e2e', 'web-gateway', 'web-site']],

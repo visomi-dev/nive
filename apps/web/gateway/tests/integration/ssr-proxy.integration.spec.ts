@@ -53,12 +53,12 @@ function request(server: ReturnType<typeof createServer>, headers: OutgoingHttpH
   });
 }
 
-async function application() {
+async function application(surface: 'app' | 'auth') {
   vi.stubEnv('NODE_ENV', 'production');
   vi.stubEnv('AUTH_ORIGIN', canonical);
   vi.stubEnv('NG_ALLOWED_HOSTS', 'app.example.test');
 
-  return loadApplication(new URL('../../../../../dist/apps/web/app/server/server.mjs', import.meta.url));
+  return loadApplication(new URL(`../../../../../dist/apps/web/${surface}/server/server.mjs`, import.meta.url));
 }
 
 describe('SSR canonical proxy policy', () => {
@@ -108,7 +108,7 @@ describe('compiled SSR forwarded-header boundary', () => {
   ] as const)(
     'handles %s without logging the original claims',
     async (_label, overrides, expected) => {
-      const module = await application();
+      const module = await application('auth');
       const parent = express();
       const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -147,7 +147,7 @@ describe('compiled SSR forwarded-header boundary', () => {
   );
 
   it('preserves original Express headers and per-request authentication during concurrent rendering', async () => {
-    const module = await application();
+    const module = await application('app');
     const seen: { cookie?: string; ip?: string; xff?: string | string[] }[] = [];
     const authContext = (incoming: express.Request) => {
       seen.push({ cookie: incoming.headers.cookie, ip: incoming.ip, xff: incoming.headers['x-forwarded-for'] });

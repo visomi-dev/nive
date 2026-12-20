@@ -60,9 +60,9 @@ test('uses the paths documented at either revision', () => {
   const currentPaths = [
     'apps/cli/runtime/src/vault-agent.ts',
     'apps/web/api/src/auth/sessions/handoff.ts',
+    'apps/web/app/vault/src/server.ts',
     'apps/web/gateway/src/application-module.ts',
     'apps/web/realtime/src/vault/watch.ts',
-    'apps/web/vault/src/server.ts',
     'libs/shared/db/project.json',
     'libs/shared/finance/project.json',
     'libs/shared/household/project.json',
@@ -84,7 +84,7 @@ test('uses the paths documented at either revision', () => {
 test('uses separate production importers for the vault app and its shared libraries when present', () => {
   const lock = fixture();
   const roots = [
-    'apps/web/vault',
+    'apps/web/app/vault',
     'libs/shared/finance',
     'libs/shared/household',
     'libs/web/frontend/angular',

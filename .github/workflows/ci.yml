@@ -76,6 +76,10 @@ jobs:
           echo "has-container=$(jq 'length > 0' "$RUNNER_TEMP/container-projects.json")" >> "$GITHUB_OUTPUT"
       - name: Check changed-file formatting
         run: pnpm nx format:check --base="$NX_BASE" --head="$NX_HEAD"
+      - name: Verify Angular source catalogs
+        run: |
+          pnpm nx "$NX_TASK_COMMAND" -t extract-i18n --parallel=2
+          git diff --exit-code -- apps/web/app/{src,auth/src,vault/src}/locales/messages.xlf
       - name: Lint and check types, email templates, deployment and vectors
         # Check email freshness before builds and tests can regenerate the templates.
         run: |
@@ -216,7 +220,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Build and verify the production image
+      - name: Build and verify the production image and gateway hosts
         run: pnpm nx run web-gateway:container-check
       - name: Verify private trace storage, dashboard queries and capture policy
         run: pnpm nx run web-gateway:jaeger-check

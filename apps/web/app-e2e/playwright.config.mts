@@ -32,6 +32,7 @@ const publicPages = defineConfig({
         API_APP_PATH: '',
         SITE_APP_PATH: '',
         APPLICATION_APP_PATH: '',
+        AUTH_APP_PATH: '',
         AUTH_ORIGIN: gatewayAuthOrigin,
         VAULT_ORIGIN: gatewayOrigin,
         AUTH_TRUST_PROXY: '127.0.0.1',

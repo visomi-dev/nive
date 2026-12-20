@@ -5,8 +5,7 @@ import { provideRouter } from '@angular/router';
 import { Action } from '@nive/web-angular/auth/shared/action';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { Methods } from '@nive/web-angular/auth/session/methods';
-
-import { Passwords } from '../passwords';
+import { Passwords } from '@nive/web-angular/auth/password/passwords';
 
 import { ManagePassword } from './manage';
 

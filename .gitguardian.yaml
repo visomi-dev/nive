@@ -1,0 +1,9 @@
+version: 2
+secret:
+  # These exact strings are Playwright tags and E2E impact-map keys.
+  ignored_matches:
+    - match: '@pwd-auth'
+    - match: 'apps/web/app/auth/src/app/auth/password/credentials/**'
+    - match: 'apps/web/app/auth/src/app/auth/password/verify/**'
+    - match: 'apps/web/app/auth/src/app/auth/password/{reset,reset-request}/**'
+    - match: 'libs/web/frontend/angular/src/auth/password/{passwords,validation*}.ts'

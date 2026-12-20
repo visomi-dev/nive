@@ -10,7 +10,11 @@ apps/
   web/
     api/          # web-api: application factory and standalone startup
     gateway/      # web-gateway: ESM host for compiled API, Angular and Astro
-    app/          # web-app: import-safe Angular SSR factory and independent executable
+    app/          # web-app: app host SSR
+      src/        # app host sources
+      auth/       # web-auth: auth host SSR
+      vault/      # web-vault: vault host SSR
+    app-e2e/      # web-app-e2e: browser tests
     site/         # web-site: localized Astro public site
     realtime/     # web-realtime: socket adapter and optional split executable
   cli/
@@ -213,14 +217,16 @@ five seconds); failures cannot rewrite application results or expose raw errors.
 
 ## Runtime boundaries
 
-| Boundary    | Location            | Responsibility                                                                        |
-| ----------- | ------------------- | ------------------------------------------------------------------------------------- |
-| Public site | `apps/web/site`     | Localized Astro public pages served at the root.                                      |
-| Application | `apps/web/app`      | Localized Angular SSR and browser app under `/app`.                                   |
-| API         | `apps/web/api`      | Express endpoints mounted at `/api` by the gateway.                                   |
-| Gateway     | `apps/web/gateway`  | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
-| Realtime    | `apps/web/realtime` | Connection auth, subscriptions and authorized notification delivery.                  |
-| Local agent | `apps/cli/runtime`  | CLI, stdio MCP host and custody process for signed client Vault operations.           |
+| Boundary    | Location             | Responsibility                                                                        |
+| ----------- | -------------------- | ------------------------------------------------------------------------------------- |
+| Public site | `apps/web/site`      | Localized Astro public pages served at the root.                                      |
+| Auth        | `apps/web/app/auth`  | Localized sign-in, verification, and recovery on the auth host.                       |
+| App         | `apps/web/app`       | Localized account and security pages on the app host.                                 |
+| Vault       | `apps/web/app/vault` | Localized private application pages on the vault host.                                |
+| API         | `apps/web/api`       | Express endpoints mounted at `/api` by the gateway.                                   |
+| Gateway     | `apps/web/gateway`   | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
+| Realtime    | `apps/web/realtime`  | Connection auth, subscriptions and authorized notification delivery.                  |
+| Local agent | `apps/cli/runtime`   | CLI, stdio MCP host and custody process for signed client Vault operations.           |
 
 As shared code is introduced, keep browser utilities free of backend dependencies
 and browser-only operations out of SSR execution. Platform-neutral contracts

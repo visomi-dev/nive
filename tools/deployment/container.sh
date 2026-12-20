@@ -50,7 +50,7 @@ node --require ./libs/development/testing/src/loopback-origins.cjs tools/deploym
   import { spawnSync } from "node:child_process";
   import { existsSync } from "node:fs";
   assert.notEqual(process.getuid(), 0);
-  for (const surface of ["app", "vault"]) {
+  for (const surface of ["auth", "app", "vault"]) {
     assert.ok(existsSync(`dist/apps/web/${surface}/server/server.mjs`));
     for (const locale of ["en", "es"]) {
       assert.ok(existsSync(`dist/apps/web/${surface}/browser/${locale}`));

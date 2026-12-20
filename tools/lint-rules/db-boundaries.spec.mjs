@@ -36,7 +36,7 @@ const importOrderCases = [
       "import type { Pool } from 'pg';\nimport { InjectionToken } from '@visomi-stack/backend-shared';\n\nimport type { Database } from './database';\n\nexport const DATABASE = new InjectionToken<Database>('database');\nexport const DATABASE_POOL = new InjectionToken<Pool>('database pool');\n",
   },
   { directory: 'apps/web/app', file: 'src/bootstrap.ts', source: angularBootstrapImports },
-  { directory: 'apps/web/vault', file: 'src/bootstrap.ts', source: angularBootstrapImports },
+  { directory: 'apps/web/app/vault', file: 'src/bootstrap.ts', source: angularBootstrapImports },
   {
     directory: 'libs/web/frontend/angular',
     file: 'src/server/angular.ts',

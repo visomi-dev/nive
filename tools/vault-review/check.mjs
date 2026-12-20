@@ -19,7 +19,7 @@ const projects = [
   'apps/web/app',
   'apps/web/gateway',
   'apps/web/realtime',
-  'apps/web/vault',
+  'apps/web/app/vault',
   'apps/cli/runtime',
 ];
 

@@ -28,6 +28,8 @@ const legacyPorts = {
   mailpit: 18025,
   vault: 4205,
   'vault-preview': 4205,
+  auth: 4206,
+  'auth-preview': 4206,
 };
 
 const services = Object.keys(legacyPorts);

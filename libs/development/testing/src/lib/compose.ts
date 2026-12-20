@@ -144,6 +144,7 @@ export async function prepareTestAppBuild(owner: TestCompose) {
           'gateway/main.js',
           'api/app.js',
           'app/server/server.mjs',
+          'auth/server/server.mjs',
           'vault/server/server.mjs',
           'site/server/entry.mjs',
           'realtime/app.js',

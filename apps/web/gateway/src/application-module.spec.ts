@@ -40,17 +40,17 @@ describe('compiled Angular boundary', () => {
     await expect(loadApplication(new URL(entry))).rejects.toThrow('application_entry_invalid');
   });
 
-  it(
-    'imports the real compiled factory without opening a runtime or adding shutdown handlers',
-    async () => {
+  it.each(['app', 'auth'])(
+    'imports the compiled %s factory without opening a runtime or adding shutdown handlers',
+    async (surface) => {
       const signals = [process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')];
       const runtime = (globalThis as Record<symbol, unknown>)[Symbol.for('visomi-stack.observability.v1')];
       const application = await loadApplication(
-        new URL('../../../../dist/apps/web/app/server/server.mjs', import.meta.url),
+        new URL(`../../../../dist/apps/web/${surface}/server/server.mjs`, import.meta.url),
       );
 
       expect(typeof application.createApp).toBe('function');
-      expect(application.clientDirectory).toMatch(/\/dist\/apps\/web\/app\/browser$/);
+      expect(application.clientDirectory).toMatch(new RegExp(`/dist/apps/web/${surface}/browser$`));
       expect([process.listenerCount('SIGTERM'), process.listenerCount('SIGINT')]).toEqual(signals);
       expect((globalThis as Record<symbol, unknown>)[Symbol.for('visomi-stack.observability.v1')]).toBe(runtime);
     },
@@ -60,7 +60,7 @@ describe('compiled Angular boundary', () => {
     'rejects private host material without logging it and leaves process failures with the executable',
     async () => {
       const application = await loadApplication(
-        new URL('../../../../dist/apps/web/app/server/server.mjs', import.meta.url),
+        new URL('../../../../dist/apps/web/auth/server/server.mjs', import.meta.url),
       );
       const before = [process.listenerCount('unhandledRejection'), process.listenerCount('uncaughtException')];
       const parent = express();
@@ -76,7 +76,7 @@ describe('compiled Angular boundary', () => {
       const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
       try {
-        const rendered = await fetch(`${origin}/en/`);
+        const rendered = await fetch(`${origin}/en/auth/sign-in`);
 
         await rendered.text();
 

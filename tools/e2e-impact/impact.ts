@@ -92,7 +92,11 @@ function graphPaths(file: string, graph: ImportGraph): Map<string, string> {
     for (const { importer, route } of [...importers, ...barrelImporters]) {
       // A literal route mount loads a mapped feature. Other uses of the dependency
       // can still reach the router or the application entry point through eager edges.
-      if (route && importer === 'apps/web/app/src/app/app.routes.ts' && mappedTags(dependency).length) {
+      if (
+        route &&
+        matchesGlob(importer, 'apps/web/{app,app/auth}/src/app/app.routes.ts') &&
+        mappedTags(dependency).length
+      ) {
         continue;
       }
 
