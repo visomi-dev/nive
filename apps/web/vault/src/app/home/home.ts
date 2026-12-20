@@ -100,10 +100,9 @@ export class Home {
 
     const checkpoint = readCheckpoint(this.view, owner);
     const eligibleCheckpoint = eligible || state === 'pending-setup' || state === 'locked';
-    const savedCheckpoint =
-      state === 'existing' && ['agent', 'secure', 'import', 'achievement'].includes(checkpoint?.step ?? '');
+    const canResumeExisting = state === 'existing' && checkpoint?.vaultCreated === true;
 
-    this.resumeSetup.set(Boolean(checkpoint) && (eligibleCheckpoint || savedCheckpoint));
+    this.resumeSetup.set(Boolean(checkpoint) && (eligibleCheckpoint || canResumeExisting));
 
     if (!checkpoint && this.canStartWelcome()) {
       untracked(() => void this.router.navigateByUrl('/welcome', { replaceUrl: true }));

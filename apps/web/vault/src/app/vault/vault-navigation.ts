@@ -1,9 +1,11 @@
 import { Service, inject } from '@angular/core';
 import { ActivatedRoute, Router, type UrlTree } from '@angular/router';
+import { Session } from '@nive/web-angular/auth/session/session';
 
 import type { VaultTarget } from '../db/vault-contracts';
 
 export const chainedVaultUnlock = 'chained-vault-unlock';
+const setupDiscovery = Symbol();
 
 export function vaultSetupReturn(value: string | null): string | null {
   const path = value?.split(/[?#]/, 1)[0];
@@ -37,19 +39,51 @@ export function vaultSetupReturn(value: string | null): string | null {
 export class VaultNavigation {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly session = inject(Session);
 
   private destination: { tree: UrlTree; target: VaultTarget } | undefined;
   private viewNavigationId: number | undefined;
 
-  async redirectToSetup(): Promise<void> {
+  async redirectToSetup(pendingSetup?: boolean): Promise<void> {
     const returnTo = vaultSetupReturn(this.router.url);
 
-    if (this.route.snapshot.data['requiresVault'] === true && returnTo) {
-      await this.router.navigate(['/welcome'], {
-        queryParams: returnTo === '/home' ? {} : { returnTo },
-        replaceUrl: true,
-      });
+    if (
+      !returnTo ||
+      this.route.snapshot.data['requiresVault'] !== true ||
+      (returnTo === '/home' &&
+        this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] === true)
+    ) {
+      return;
     }
+
+    const info =
+      pendingSetup === undefined
+        ? undefined
+        : { [setupDiscovery]: { session: this.session.cancellation(), pendingSetup } };
+
+    await this.router.navigate(['/welcome'], {
+      queryParams: returnTo === '/home' ? {} : { returnTo },
+      replaceUrl: true,
+      info,
+    });
+  }
+
+  takeSetupDiscovery(): { target: null; pendingSetup: boolean } | undefined {
+    if (this.route.snapshot.routeConfig?.path !== 'welcome') {
+      return;
+    }
+
+    const info = this.router.lastSuccessfulNavigation()?.extras.info as
+      { [setupDiscovery]?: { session: AbortSignal; pendingSetup: boolean } } | undefined;
+    const discovery = info?.[setupDiscovery];
+
+    if (!info || !discovery || discovery.session.aborted || discovery.session !== this.session.cancellation()) {
+      return;
+    }
+
+    delete info[setupDiscovery];
+
+    return { target: null, pendingSetup: discovery.pendingSetup };
   }
 
   async switchView(locked: boolean, target: VaultTarget): Promise<void> {

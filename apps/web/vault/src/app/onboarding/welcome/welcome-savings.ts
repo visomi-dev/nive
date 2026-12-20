@@ -18,10 +18,6 @@ export type SavingsReview = {
   accountId: string | undefined;
 };
 
-export function isGuidedSavings(draft: WelcomeCheckpoint | null): boolean {
-  return draft?.goal === 'saving';
-}
-
 export function savingsTargetDate(startDate: string, horizon: WelcomeCheckpoint['horizon']): string {
   const date = new Date(`${startDate}T00:00:00Z`);
   const day = date.getUTCDate();
@@ -52,9 +48,8 @@ export function welcomeSavingsScope(
   today: string,
   draft: WelcomeCheckpoint | null,
   ledger: Ledger | null,
-  requestId = draft?.saveId,
 ): string {
-  const receipt = welcomeSaveReceipt(ledger, requestId);
+  const receipt = welcomeSaveReceipt(ledger, draft?.saveId);
   const goalRef = receipt?.results.find((reference) => 'goalId' in reference);
   const goal = ledger?.goals?.find(({ id }) => id === goalRef?.goalId);
 

@@ -1,9 +1,7 @@
-import { budgetLinePeriod, type Ledger } from '@nive/finance';
-import { VaultError } from '@visomi-stack/shared-db';
+import { budgetLinePeriod, distinctLedgerLabel, type Ledger } from '@nive/finance';
 
 import type { LedgerStore } from '../../finance/personal/ledger-store';
 import { formatLedgerDate } from '../../finance/personal/ledger-view';
-import { isEmptyOnboardingLedger } from '../welcome-entry';
 
 import type { WelcomeCheckpoint } from './welcome-checkpoint';
 import { saveWelcomePlan, welcomeSaveReceipt } from './welcome-save';
@@ -37,14 +35,11 @@ export function saveWelcomeBudget(
     draft.saveId,
     today,
     (ledger) => {
-      if (!isEmptyOnboardingLedger(ledger)) {
-        throw new VaultError('revision-conflict');
-      }
-
       const accountId = crypto.randomUUID();
+      const name = distinctLedgerLabel(ledger.accounts, { id: accountId, name: budgetAccountName });
 
       return [
-        { kind: 'add_account', accountId, account: { name: budgetAccountName, currency: 'MXN', openingMinor: '0' } },
+        { kind: 'add_account', accountId, account: { name, currency: 'MXN', openingMinor: '0' } },
         {
           kind: 'set_budget',
           budget: {

@@ -45,7 +45,12 @@ async function setup(fresh = false) {
       ]),
       {
         provide: Session,
-        useValue: { user: () => ({ id: target.tenantId }), full: () => true, operationVersion: () => 0 },
+        useValue: {
+          user: () => ({ id: target.tenantId }),
+          full: () => true,
+          operationVersion: () => 0,
+          cancellation: signal(new AbortController().signal),
+        },
       },
       { provide: UnlockCapabilities, useValue: { prf: () => 'available' } },
       {

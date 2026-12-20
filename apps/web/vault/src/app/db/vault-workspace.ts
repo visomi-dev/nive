@@ -198,7 +198,11 @@ export class VaultWorkspace {
 
         await this.loadTarget(target, abortSignal, existingPolicy ?? policy);
 
-        await this.redirectToSetup(!target && !localOnly, abortSignal);
+        await this.redirectToSetup(
+          !target && !localOnly,
+          abortSignal,
+          verifyDirectory ? this.pendingPersonalSetup() : undefined,
+        );
 
         this.methodLoaded.set(this.bindingLoaded() || target === null);
       },
@@ -642,14 +646,18 @@ export class VaultWorkspace {
     this.methodLoaded.set(this.bindingLoaded() || target === null);
   }
 
-  private async redirectToSetup(missingVault: boolean, abortSignal: AbortSignal): Promise<void> {
+  private async redirectToSetup(
+    missingVault: boolean,
+    abortSignal: AbortSignal,
+    pendingSetup?: boolean,
+  ): Promise<void> {
     if (!missingVault || !this.rendered() || !this.networkAuthorized()) {
       return;
     }
 
     this.current(abortSignal);
 
-    await this.vaultView.redirectToSetup();
+    await this.vaultView.redirectToSetup(pendingSetup);
   }
 
   private async loadTarget(target: VaultTarget | null, abortSignal: AbortSignal, policy?: Promise<unknown>) {
@@ -682,7 +690,10 @@ export class VaultWorkspace {
   }
 
   private async discoverPersonal(abortSignal: AbortSignal): Promise<VaultTarget | null> {
-    const { target, pendingSetup } = await this.workspaceDirectory.discoverPersonal(abortSignal);
+    const redirected = this.vaultView.takeSetupDiscovery();
+    const { target, pendingSetup } = await (this.networkAuthorized() && redirected
+      ? redirected
+      : this.workspaceDirectory.discoverPersonal(abortSignal));
 
     this.current(abortSignal);
     this.pendingPersonalSetupState.set(pendingSetup);

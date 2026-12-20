@@ -1,5 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { Service, inject, signal } from '@angular/core';
+import { Session } from '@nive/web-angular/auth/session/session';
+import { VaultError } from '@visomi-stack/shared-db';
 
 import { DatabaseHttp } from '../shared/db/http';
 import { retryVaultRequest } from '../shared/db/vault-retry';
@@ -8,37 +10,42 @@ import { readVaultProfile } from './vault-contracts';
 
 const rpIdKey = 'nive:vault-rp-id';
 
+type Profile = ReturnType<typeof readVaultProfile>;
+
+const sessionProfiles = new WeakMap<AbortSignal, Profile>();
+
 @Service({ autoProvided: false })
 export class VaultProfile {
   private readonly api = inject(DatabaseHttp);
   private readonly document = inject(DOCUMENT);
+  private readonly session = inject(Session);
 
-  private readonly value = signal<ReturnType<typeof readVaultProfile> | undefined>(undefined);
+  private readonly value = signal<Profile | undefined>(undefined);
 
   private controller = new AbortController();
+  private pending?: { session: AbortSignal; request: Promise<Profile> };
   private reconnecting = false;
 
   readonly current = this.value.asReadonly();
 
   hydrate() {
     const { signal: abortSignal } = this.controller;
+    const session = this.session.cancellation();
 
-    const request = retryVaultRequest(() => this.api.vault('/policy', undefined, abortSignal), abortSignal).then(
-      (raw) => {
-        abortSignal.throwIfAborted();
-        const profile = this.parse(raw);
+    const request = retryVaultRequest(() => this.read(abortSignal), abortSignal).then((profile) => {
+      abortSignal.throwIfAborted();
+      session.throwIfAborted();
 
-        this.value.set(profile);
+      this.value.set(profile);
 
-        try {
-          this.document.defaultView?.localStorage.setItem(rpIdKey, profile.rpId);
-        } catch {
-          // Offline unlock can still use the current hostname as its RP ID.
-        }
+      try {
+        this.document.defaultView?.localStorage.setItem(rpIdKey, profile.rpId);
+      } catch {
+        // Offline unlock can still use the current hostname as its RP ID.
+      }
 
-        return profile;
-      },
-    );
+      return profile;
+    });
 
     // A workspace with verified local PIN custody can proceed while this request settles.
     void request.catch(() => {
@@ -55,6 +62,7 @@ export class VaultProfile {
   reset(): void {
     this.controller.abort();
     this.controller = new AbortController();
+    this.pending = undefined;
     this.reconnecting = false;
     this.value.set(undefined);
   }
@@ -100,10 +108,49 @@ export class VaultProfile {
   }
 
   load() {
-    return this.api
-      .vault('/policy')
-      .then(this.parse)
-      .catch(() => undefined);
+    return this.read(this.controller.signal).catch(() => undefined);
+  }
+
+  private async read(abortSignal: AbortSignal): Promise<Profile> {
+    const session = this.session.cancellation();
+
+    abortSignal.throwIfAborted();
+
+    if (session.aborted || !this.session.full()) {
+      throw new VaultError('unavailable');
+    }
+
+    if (this.pending?.session === session) {
+      return this.pending.request;
+    }
+
+    const cached = sessionProfiles.get(session);
+
+    if (cached) {
+      return cached;
+    }
+
+    const request = this.api.vault('/policy', undefined, abortSignal).then((raw) => {
+      abortSignal.throwIfAborted();
+      session.throwIfAborted();
+      const profile = this.parse(raw);
+
+      sessionProfiles.set(session, profile);
+
+      return profile;
+    });
+
+    this.pending = { session, request };
+
+    try {
+      const profile = await request;
+
+      return profile;
+    } finally {
+      if (this.pending?.request === request) {
+        this.pending = undefined;
+      }
+    }
   }
 
   private readonly retryHydrate = () => {

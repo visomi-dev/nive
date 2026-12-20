@@ -72,11 +72,17 @@ it('creates the starter account and monthly budget together and recognizes a sav
 
   expect(update).toHaveBeenCalledTimes(1);
 
-  await expect(
-    saveWelcomeBudget(store, defaultCheckpoint(crypto.randomUUID()), '2027-01-01', authorize),
-  ).rejects.toMatchObject({ code: 'revision-conflict' });
+  const before = ledger;
 
-  expect(update).toHaveBeenCalledTimes(1);
+  await saveWelcomeBudget(store, defaultCheckpoint(crypto.randomUUID()), '2027-01-01', authorize);
+
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(ledger.accounts).toEqual([
+    before.accounts[0],
+    expect.objectContaining({ name: expect.stringMatching(/^Main account \([a-f0-9]{6}\)$/) }),
+  ]);
+
+  expect(ledger.budgets[0]).toEqual(before.budgets[0]);
 });
 
 it('records the budget and approved import under separate IDs and keeps both through replay', async () => {

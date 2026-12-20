@@ -1,6 +1,18 @@
 import { readMailCode } from '@visomi-stack/dev-testing';
 
-import { address, completeAuthRequest, expect, password, register, surfacePath, test } from './support/fixtures';
+import {
+  address,
+  completeAuthRequest,
+  continueAfterSignup,
+  expect,
+  password,
+  register,
+  saveRecoveryKey,
+  surfacePath,
+  test,
+  verifyPasskeySignup,
+  virtualPasskey,
+} from './support/fixtures';
 import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 import {
   button,
@@ -24,7 +36,8 @@ const locales = [
     method: 'How do you want to start?',
     web: 'Set up on the web',
     shape: 'What’s your budget?',
-    secure: 'How do you want to open your vault?',
+    secure: 'Create your vault',
+    usePin: 'Use a PIN on this device',
     advance: 'Continue',
     back: 'Back',
     account: 'Main account',
@@ -54,7 +67,8 @@ const locales = [
     method: '¿Cómo quieres empezar?',
     web: 'Configurar en la web',
     shape: '¿Cuál es tu presupuesto?',
-    secure: '¿Cómo quieres abrir tu bóveda?',
+    secure: 'Crea tu bóveda',
+    usePin: 'Usar un PIN en este dispositivo',
     advance: 'Continuar',
     back: 'Atrás',
     account: 'Cuenta principal',
@@ -170,7 +184,7 @@ for (const copy of locales) {
 
       await expect(heading(page, copy.secure)).toBeVisible();
 
-      await expect(page.getByLabel(copy.pin, { exact: true })).toBeVisible();
+      await expect(button(page, copy.usePin)).toBeVisible();
 
       await button(page, copy.back).press('Enter');
 
@@ -183,6 +197,8 @@ for (const copy of locales) {
       await expect(radio(page, '$12,000 MXN')).toBeChecked();
 
       await button(page, copy.advance).click();
+
+      await button(page, copy.usePin).click();
 
       await page.getByLabel(copy.pin, { exact: true }).fill(pin);
 
@@ -323,7 +339,7 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await expect(heading(page, 'Your budget is ready')).toBeVisible();
 
-  await expect(heading(page, 'How do you want to open your vault?')).toHaveCount(0);
+  await expect(heading(page, 'Create your vault')).toHaveCount(0);
 });
 
 test(
@@ -340,12 +356,11 @@ test(
 
     await button(page, 'Continue').click();
 
-    const shape = heading(page, 'When do you want to reach your goal?');
+    const amount = heading(page, 'How much will you save?');
+    const date = heading(page, 'When do you want to reach your goal?');
     const target = page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true });
 
-    await expect(shape).toBeFocused();
-
-    await expect(radio(page, '6 months')).toBeChecked();
+    await expect(amount).toBeFocused();
 
     await expect(target).toHaveValue('6000.00');
 
@@ -353,15 +368,25 @@ test(
 
     await button(page, 'Continue').click();
 
-    await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toBeVisible();
-
-    await page.reload();
-
-    await expect(shape).toBeFocused();
+    await expect(date).toBeFocused();
 
     await expect(radio(page, '6 months')).toBeChecked();
 
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, 'Create your vault')).toBeVisible();
+
+    await page.reload();
+
+    await expect(amount).toBeFocused();
+
     await expect(target).toHaveValue('6000.00');
+
+    await button(page, 'Continue').click();
+
+    await expect(date).toBeFocused();
+
+    await expect(radio(page, '6 months')).toBeChecked();
 
     await button(page, 'Continue').click();
 
@@ -427,15 +452,19 @@ test(
 
     await radio(page, 'Credit card').check();
 
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, 'Enter your debt details')).toBeFocused();
+
     await enterWelcomeDebtCard(page);
 
     await button(page, 'Continue').click();
 
-    await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toBeVisible();
+    await expect(heading(page, 'Create your vault')).toBeVisible();
 
     await page.reload();
 
-    await expect(radio(page, 'Credit card')).toBeChecked();
+    await expect(heading(page, 'Enter your debt details')).toBeFocused();
 
     await expect(balance).toHaveValue('');
 
@@ -489,5 +518,49 @@ test(
       .click();
 
     await expect(page.getByText('Payment plan approved.', { exact: true })).toBeVisible();
+  },
+);
+
+test(
+  'creates a vault in Welcome with the passkey registered during sign-up',
+  { tag: '@welcome' },
+  async ({ page, browserName }) => {
+    // eslint-disable-next-line playwright/no-skipped-test -- Only the Chromium authenticator exposes PRF.
+    test.skip(browserName !== 'chromium', 'Requires a virtual authenticator with PRF');
+    const { credentialIds } = await virtualPasskey(page);
+
+    await verifyPasskeySignup(page);
+
+    await button(page, 'Create vault passkey').click();
+
+    await continueAfterSignup(page);
+
+    const keys = await credentialIds('vault.nive.localhost');
+
+    expect(keys).toHaveLength(1);
+
+    await button(page, 'Continue').click();
+
+    await button(page, 'Continue').click();
+
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, 'Create your vault')).toBeFocused();
+
+    await expect(page.getByText('Step 4 of 4', { exact: true })).toBeVisible();
+
+    await expect(button(page, 'Use a PIN instead')).toBeVisible();
+
+    await button(page, 'Create your vault').click();
+
+    const recovery = await saveRecoveryKey(page);
+
+    await recovery.delete();
+
+    await expect(heading(page, 'Your budget is ready')).toBeFocused();
+
+    const retained = await credentialIds('vault.nive.localhost');
+
+    expect(retained).toEqual(keys);
   },
 );

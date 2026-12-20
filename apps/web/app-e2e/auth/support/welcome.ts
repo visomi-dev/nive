@@ -8,6 +8,8 @@ export const radio = (page: Page, name: string) => page.getByRole('radio', { nam
 export const pin = '048261';
 
 export async function completeGuidedPinSetup(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+
   await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
   await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);

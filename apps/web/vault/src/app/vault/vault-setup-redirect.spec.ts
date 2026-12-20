@@ -47,6 +47,7 @@ async function setup(url: string, { online = true, open = false } = {}) {
           user: () => ({ id: 'synthetic-owner' }),
           offlineOwnerId: () => 'synthetic-owner',
           operationVersion: () => 0,
+          cancellation: signal(new AbortController().signal),
         },
       },
       {
@@ -113,7 +114,7 @@ async function setup(url: string, { online = true, open = false } = {}) {
 
   await harness.fixture.whenStable();
 
-  return { workspace, discover, discoverHousehold, router: TestBed.inject(Router) };
+  return { workspace, discover, discoverHousehold, harness, router: TestBed.inject(Router) };
 }
 
 it.each([
@@ -145,6 +146,23 @@ it('redirects a fresh account from Household', async () => {
   const { router } = await setup('/household');
 
   await vi.waitFor(() => expect(router.url).toBe('/welcome?returnTo=%2Fhousehold'));
+});
+
+it('uses verified Home discovery once when entering Welcome and discovers again on retry', async () => {
+  const { workspace, discover, harness } = await setup('/home');
+
+  await workspace.detectPersonal(true);
+
+  const welcomeWorkspace = harness.routeDebugElement!.injector.get(VaultWorkspace);
+
+  await welcomeWorkspace.detectPersonal(true);
+
+  expect(discover).toHaveBeenCalledTimes(1);
+  expect(welcomeWorkspace.bindingLoaded()).toBe(true);
+
+  await welcomeWorkspace.detectPersonal(true);
+
+  expect(discover).toHaveBeenCalledTimes(2);
 });
 
 it.each([false, true])('keeps a configured personal vault on the requested page when open = %s', async (open) => {

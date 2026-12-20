@@ -3,23 +3,29 @@
   aria-labelledby="agent-step"
   [hidden]="inline() && step() === 'done'"
 >
-  <div class="flex flex-wrap items-center justify-between gap-2">
+  @if (inline()) {
+    <ng-content select="[agent-progress]" />
+
     <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+  } @else {
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+
+      @if (number(); as current) {
+        <p class="text-sm tabular-nums" i18n="@@agentProgress">Step {{ current }} of 5</p>
+      }
+    </div>
 
     @if (number(); as current) {
-      <p class="text-sm tabular-nums" i18n="@@agentProgress">Step {{ current }} of 5</p>
+      <ol class="grid grid-cols-5 gap-2" aria-hidden="true">
+        @for (position of [1, 2, 3, 4, 5]; track position) {
+          <li
+            class="h-1.5 rounded-full"
+            [class]="position <= current ? 'bg-zinc-800 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-700'"
+          ></li>
+        }
+      </ol>
     }
-  </div>
-
-  @if (number(); as current) {
-    <ol class="grid grid-cols-5 gap-2" aria-hidden="true">
-      @for (position of [1, 2, 3, 4, 5]; track position) {
-        <li
-          class="h-1.5 rounded-full"
-          [class]="position <= current ? 'bg-zinc-800 dark:bg-zinc-100' : 'bg-zinc-200 dark:bg-zinc-700'"
-        ></li>
-      }
-    </ol>
   }
 
   <p class="sr-only" role="status">{{ announcement() }}</p>
@@ -127,6 +133,15 @@
 
         @if (!workspace.hasBinding()) {
           <a appUI routerLink="/vault" i18n="@@agentOpenVault">Open your vault</a>
+        } @else if (inline() && workspace.canPair()) {
+          <a
+            appUI="button"
+            routerLink="/vault/pairing"
+            [queryParams]="workspace.pairingParams()"
+            i18n="@@vaultLinkDevice"
+          >
+            Link a device
+          </a>
         }
       }
       @case ('pair') {

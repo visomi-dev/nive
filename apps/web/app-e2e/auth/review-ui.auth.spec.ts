@@ -265,7 +265,9 @@ test(
 
     await page.getByRole('link', { name: 'Abre tu bóveda', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/es/home'));
+    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'));
+
+    await expect(main.getByRole('heading', { name: '¿Cómo quieres empezar?', exact: true })).toBeFocused();
 
     await page.setViewportSize({ width: 390, height: 844 });
 
