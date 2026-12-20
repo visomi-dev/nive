@@ -8,6 +8,7 @@ import {
   expireSession,
   passkeySignup,
   signup,
+  surfacePath,
   test,
   vaultUnlockUrl,
   virtualPasskey,
@@ -552,9 +553,9 @@ test(
 
     await page.goto('/en/home');
 
-    await expect(page).toHaveURL('/en/welcome');
+    await expect(page).toHaveURL('/en/vault?returnTo=%2Fhome');
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
 
     await expect(page.getByRole('region', { name: 'Open your vault', exact: true })).toHaveCount(0);
   },
@@ -562,20 +563,12 @@ test(
 
 // Some engines expose only the final navigation response when a worker forwards a redirect.
 test(
-  'Home reload redirects expired and anonymous sessions to sign-in with the Home return path',
+  'Home redirects expired and anonymous sessions to sign-in with the Home return path',
   { tag: '@session' },
   async ({ page, browser }) => {
     const email = await signup(page);
 
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
-
-    await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
-
-    await expect(page.getByRole('link', { name: 'Resume setup', exact: true })).toBeVisible();
-
-    const homeUrl = page.url();
+    const homeUrl = surfacePath('vault', '/en/home');
 
     await expireSession(email);
 
@@ -587,7 +580,7 @@ test(
       const visitor = await anonymous.newPage();
 
       for (const [tab, navigate] of [
-        [page, () => page.reload()],
+        [page, () => page.goto(homeUrl)],
         [visitor, () => visitor.goto(homeUrl)],
       ] as const) {
         const document = firstDocument(tab, homeUrl);

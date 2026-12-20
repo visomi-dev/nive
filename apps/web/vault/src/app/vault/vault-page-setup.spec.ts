@@ -19,7 +19,7 @@ import { button as buttonStyles, linkButton as linkButtonStyles } from '@visomi-
 
 afterEach(() => vi.unstubAllGlobals());
 
-async function setup() {
+async function setup(fresh = false) {
   const recovery = {
     pin: signal(''),
     recoveryDownload: signal(''),
@@ -32,6 +32,7 @@ async function setup() {
     scopeId: '22222222-2222-4222-8222-222222222222',
     objectId: '33333333-3333-4333-8333-333333333333',
   };
+  const directory = signal<{ items: []; next: null } | null>(null);
 
   TestBed.configureTestingModule({
     providers: [
@@ -63,6 +64,8 @@ async function setup() {
         useValue: {
           deleting: signal(null),
           loadFailure: signal(null),
+          page: directory,
+          load: async () => directory.set({ items: [], next: null }),
           reset: vi.fn(),
           verifiedEnrollment: async () => undefined,
           enrollment: async () => ({ phase: 'empty' }),
@@ -88,13 +91,31 @@ async function setup() {
   });
 
   const harness = await RouterTestingHarness.create();
-  const { workspace } = await harness.navigateByUrl(`/vault?${new URLSearchParams(target)}`, VaultPage);
+  const { workspace } = await harness.navigateByUrl(
+    fresh ? '/vault?returnTo=%2Fpersonal' : `/vault?${new URLSearchParams(target)}`,
+    VaultPage,
+  );
   const host = harness.routeNativeElement!;
 
-  await vi.waitFor(() => expect(workspace.canInitialize() && !workspace.busy()).toBe(true));
+  await vi.waitFor(() =>
+    expect((fresh ? directory() !== null : workspace.canInitialize()) && !workspace.busy()).toBe(true),
+  );
 
   return { harness, host, recovery, workspace };
 }
+
+it('offers a single setup action before opening the vault ceremony', async () => {
+  const { host } = await setup(true);
+  const actions = [...host.querySelectorAll('button, a')];
+
+  expect(actions.map((action) => action.textContent?.trim())).toEqual(['Set up my vault']);
+  expect([...actions[0].classList]).toEqual(
+    expect.arrayContaining(buttonStyles.classes({ variant: 'primary', size: 'md' }).split(' ')),
+  );
+
+  expect(host.textContent).toContain('Create a vault to save transactions.');
+  expect(host.querySelector('details, app-vault-ceremony')).toBeNull();
+});
 
 it('switches vault setup methods and moves focus to the active control', async () => {
   const { harness, host, recovery, workspace } = await setup();

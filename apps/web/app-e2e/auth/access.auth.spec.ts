@@ -52,14 +52,19 @@ test(
 
     await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
 
-    for (const width of [360, 1023, 1024, 1440]) {
+    for (const [width, personal] of [
+      [360, 'Personal'],
+      [1023, 'Personal'],
+      [1024, 'Personal finances'],
+      [1440, 'Personal finances'],
+    ] as const) {
       await page.setViewportSize({ width, height: 850 });
 
       const navigation = page.getByRole('navigation', { name: 'Primary navigation', exact: true });
 
       await expect(navigation).toHaveCount(1);
 
-      for (const name of ['Home', 'Personal finances', 'Household', 'Vault']) {
+      for (const name of ['Home', personal, 'Household', 'Vault']) {
         await expect(navigation.getByRole('link', { name, exact: true })).toBeVisible();
       }
 

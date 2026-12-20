@@ -82,17 +82,15 @@ test(
 
       await page.goto('/en/home');
 
-      await expect(link(page, 'Resume setup').locator('app-welcome-art')).toBeVisible();
+      await expect(page).toHaveURL('/en/vault?returnTo=%2Fhome');
 
-      await link(page, 'Link your agent').click();
+      await page.goto('/en/welcome/agent');
 
       await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
 
       await expect(page).toHaveURL('/en/welcome/agent');
 
-      await page.goto('/en/home');
-
-      await link(page, 'Resume setup').click();
+      await page.goto('/en/welcome');
 
       await expect(page).toHaveURL('/en/welcome');
 

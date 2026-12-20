@@ -9,6 +9,7 @@ test(
   async ({ page }) => {
     test.setTimeout(120_000);
     const householdPin = '048261';
+    const personalPin = '072461';
     const owner = 'Synthetic owner';
     const recurring = 'Synthetic internet';
     const account = 'Synthetic personal cash';
@@ -18,6 +19,10 @@ test(
       page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name, exact: true }).click();
 
     await signup(page);
+
+    await navigate('Personal');
+
+    await setupPersonalVault(page, 'pin', personalPin);
 
     await navigate('Household');
 
@@ -86,9 +91,7 @@ test(
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
 
-    await navigate('Personal finances');
-
-    await setupPersonalVault(page, 'pin', '072461');
+    await navigate('Personal');
 
     await createLedgerAccount(page, account);
 

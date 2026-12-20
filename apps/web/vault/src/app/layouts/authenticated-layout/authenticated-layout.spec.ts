@@ -12,7 +12,7 @@ import { AuthenticatedLayout } from './authenticated-layout';
 @Component({ selector: 'app-vault-route-fixture', template: '<h1>Fixture route</h1>' })
 class VaultRouteFixture {}
 
-it('offers to lock an open vault in the account menu', async () => {
+async function setupLayout() {
   const user = signal({
     id: '11111111-1111-4111-8111-111111111111',
     email: 'synthetic@example.test',
@@ -54,6 +54,23 @@ it('offers to lock an open vault in the account menu', async () => {
   TestBed.overrideProvider(VaultSession, { useValue: vault });
 
   const harness = await RouterTestingHarness.create('/home');
+
+  return { harness, resumable, vault };
+}
+
+it('keeps primary navigation icons distinct and shortens the mobile Personal label', async () => {
+  const { harness } = await setupLayout();
+  const links = [...harness.routeNativeElement!.querySelectorAll('nav[appUI="navbar"] a')];
+
+  expect(links.map((link) => link.textContent?.trim())).toEqual(['Home', 'Personal', 'Household', 'Vault']);
+  expect(new Set(links.map((link) => link.querySelector('path')?.getAttribute('d'))).size).toBe(links.length);
+  expect(harness.routeNativeElement!.querySelector('app-sidebar a[href="/personal"]')?.textContent?.trim()).toBe(
+    'Personal finances',
+  );
+});
+
+it('offers to lock an open vault in the account menu', async () => {
+  const { harness, resumable, vault } = await setupLayout();
   const lockButtons = () =>
     [...(harness.routeNativeElement?.querySelectorAll('button') ?? [])].filter(
       (button) => button.textContent?.trim() === 'Lock vault now',

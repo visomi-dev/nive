@@ -3869,14 +3869,6 @@
           <context context-type="linenumber">153,156</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="personalOpenVault" datatype="html">
-        <source> Set up or link your vault </source>
-        <target>Configurar o vincular tu bóveda</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">116,118</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="onboardingRetryVault" datatype="html">
         <source> Check vault again </source>
         <target>Volver a comprobar la bóveda</target>
@@ -4409,6 +4401,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/home/home.html</context>
           <context context-type="linenumber">4,6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalNavLabel" datatype="html">
+        <source>Personal</source>
+        <target>Personal</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
+          <context context-type="linenumber">113</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalFinanceTitle" datatype="html">
@@ -7875,6 +7875,14 @@
           <context context-type="linenumber">148,150</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="vaultSetupRequired" datatype="html">
+        <source>Create a vault to save transactions.</source>
+        <target>Crea tu bóveda para guardar movimientos.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">157,161</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="vaultResumeSetup" datatype="html">
         <source>Continue vault setup</source>
         <target>Continuar configuración de la bóveda</target>
@@ -7905,6 +7913,14 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">174,177</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="vaultSetupReturn" datatype="html">
+        <source> Continue to your workspace </source>
+        <target>Continuar a tu espacio de trabajo</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>
+          <context context-type="linenumber">192,194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentBackSetup" datatype="html">

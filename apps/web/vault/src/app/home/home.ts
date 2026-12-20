@@ -71,6 +71,13 @@ export class Home {
 
   protected readonly debtPlanFragment = debtPlanFragment;
 
+  private canStartWelcome(): boolean {
+    return (
+      this.eligibleForSetup() &&
+      this.router.lastSuccessfulNavigation()?.extras.state?.['returningFromVaultSetup'] !== true
+    );
+  }
+
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 
   private readonly detectOnEntry = effect(() => {
@@ -98,7 +105,7 @@ export class Home {
 
     this.resumeSetup.set(Boolean(checkpoint) && (eligibleCheckpoint || savedCheckpoint));
 
-    if (eligible && !checkpoint) {
+    if (!checkpoint && this.canStartWelcome()) {
       untracked(() => void this.router.navigateByUrl('/welcome', { replaceUrl: true }));
     }
   });
