@@ -162,7 +162,7 @@ test('editor and CLI configurations classify toSignal as state before computed p
 test('actual root and project configs enforce the same template rule', async () => {
   for (const [path, directory] of [
     ['tools/development/fixture.html', '.'],
-    ['apps/web/app/account/src/app/fixture.html', 'apps/web/app/account'],
+    ['apps/web/app/src/app/fixture.html', 'apps/web/app'],
     ['apps/web/site/src/pages/fixture.astro', 'apps/web/site'],
   ]) {
     const filename = resolve(root, path);
@@ -200,7 +200,7 @@ test('Nx selects lint and rule regressions when only a shared rule changes', asy
   for (const task of [
     'dev-testing:eslint-check',
     'dev-testing:test',
-    'web-account:lint',
+    'web-app:lint',
     'web-auth:lint',
     'web-site:lint',
   ]) {

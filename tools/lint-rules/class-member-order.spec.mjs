@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { ESLint, Linter } from 'eslint';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const filename = resolve(root, 'apps/web/app/account/src/app/db/example/example.ts');
+const filename = resolve(root, 'apps/web/app/src/app/db/example/example.ts');
 const ruleId = 'perfectionist/sort-classes';
 
 async function configuration(directory) {
@@ -27,7 +27,7 @@ async function configuration(directory) {
 
 for (const [name, directory] of [
   ['root hooks and editor', '.'],
-  ['Nx Angular task', 'apps/web/app/account'],
+  ['Nx Angular task', 'apps/web/app'],
 ]) {
   test(`${name}: groups signal properties by visibility`, async () => {
     const config = await configuration(directory);

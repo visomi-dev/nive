@@ -72,12 +72,7 @@ test('uses the paths documented at either revision', () => {
     'libs/web/frontend/angular/src/ui/index.ts',
     'libs/web/frontend/db/project.json',
   ];
-  const files = [
-    previousPath,
-    ...currentPaths,
-    'apps/web/app/account/src/app/auth/email/account/account.ts',
-    'README.md',
-  ];
+  const files = [previousPath, ...currentPaths, 'apps/web/app/src/app/auth/email/account/account.ts', 'README.md'];
   const current = { policy, lockfile };
   const atBothRevisions = reviewChanges({ policy: previousPolicy, lockfile }, current, files);
   const atCurrentRevision = reviewChanges(current, current, files);

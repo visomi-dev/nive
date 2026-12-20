@@ -2,7 +2,7 @@ import { appendFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 
 // The CLI starts this preload with Node's native TypeScript loader.
-await import(new URL('../../../../../../libs/development/testing/src/loopback-origins.cjs', import.meta.url).href);
+await import(new URL('../../../../../libs/development/testing/src/loopback-origins.cjs', import.meta.url).href);
 
 const origin = new URL(process.env['NIVE_WEB_ORIGIN']!);
 const address = process.env['E2E_RUNTIME_ADDRESS']!;

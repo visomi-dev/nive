@@ -1,9 +1,9 @@
 {
-  "extends": "../../../../tsconfig.base.json",
+  "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "target": "es2022",
     "allowJs": true,
-    "outDir": "../../../../dist/out-tsc",
+    "outDir": "../../../dist/out-tsc",
     "sourceMap": false,
     "types": ["node"],
     "noImplicitOverride": true,

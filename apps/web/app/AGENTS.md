@@ -1,6 +1,6 @@
 # Angular app working agreement
 
-This applies to the Angular app in this directory and complements the root [AGENTS.md](../../../../AGENTS.md). Leave the upstream Angular skill unchanged.
+This applies to the Angular app in this directory and complements the root [AGENTS.md](../../../AGENTS.md). Leave the upstream Angular skill unchanged.
 
 ## Feature structure
 

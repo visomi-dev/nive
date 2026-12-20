@@ -220,11 +220,11 @@ async function serve(): Promise<void> {
 
     const gatewayArgs = [
       '--import',
-      './apps/web/app/e2e/auth/support/s3-virtual-host.ts',
+      './apps/web/app-e2e/auth/support/s3-virtual-host.ts',
       '--import',
-      './apps/web/app/e2e/auth/support/network-gate.ts',
+      './apps/web/app-e2e/auth/support/network-gate.ts',
       '--import',
-      './apps/web/app/e2e/auth/support/google-double.ts',
+      './apps/web/app-e2e/auth/support/google-double.ts',
       'dist/apps/web/gateway/main.js',
     ];
 

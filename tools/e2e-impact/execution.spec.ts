@@ -12,7 +12,7 @@ const stressSelection = {
   project: 'web-app-e2e',
   browser: 'auth-firefox',
   repeatEach: 3,
-  specs: ['apps/web/app/e2e/auth/configured-vault-reload.auth.spec.ts'],
+  specs: ['apps/web/app-e2e/auth/configured-vault-reload.auth.spec.ts'],
 } satisfies CiSelection;
 
 test('passes the auth stress options and quoted spec filter through Nx args', () => {
@@ -21,12 +21,12 @@ test('passes the auth stress options and quoted spec filter through Nx args', ()
     'run',
     'web-app-e2e:e2e',
     '--configuration=auth',
-    String.raw`--args="--fail-on-flaky-tests --project=auth-firefox --repeat-each=3 --retries=0 '/\x61pps\/web\/app\/e2e\/auth\/configured\x2dvault\x2dreload\.auth\.spec\.ts$'"`,
+    String.raw`--args="--fail-on-flaky-tests --project=auth-firefox --repeat-each=3 --retries=0 '/\x61pps\/web\/app\x2de2e\/auth\/configured\x2dvault\x2dreload\.auth\.spec\.ts$'"`,
   ]);
 });
 
 test.each<CiSelection & { specs: string[] }>([
-  { project: 'web-app-e2e', browser: '', specs: ['apps/web/app/e2e/src/auth-links.spec.ts'] },
+  { project: 'web-app-e2e', browser: '', specs: ['apps/web/app-e2e/src/auth-links.spec.ts'] },
   {
     project: 'web-gateway',
     browser: '',
@@ -43,7 +43,7 @@ test.each<CiSelection & { specs: string[] }>([
     project: 'web-app-e2e',
     browser: 'auth-chromium',
     shard: '1/2',
-    specs: ['apps/web/app/e2e/auth/access.auth.spec.ts'],
+    specs: ['apps/web/app-e2e/auth/access.auth.spec.ts'],
   },
   stressSelection,
 ])(

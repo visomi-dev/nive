@@ -20,7 +20,7 @@ export default defineConfig({
     },
   ],
   output: {
-    file: '../../../../dist/apps/web/app/server/standalone.mjs',
+    file: '../../../dist/apps/web/app/server/standalone.mjs',
     format: 'es',
     sourcemap: true,
   },

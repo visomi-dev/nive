@@ -8,9 +8,9 @@ import { PassThrough } from 'node:stream';
 
 import { expect, test, vi } from 'vitest';
 
-import { gatewayCaptureFiles } from '../../apps/web/app/e2e/auth/support/auth-fixture-config';
-import { captureGatewayOutput, watchGatewayLifecycle } from '../../apps/web/app/e2e/auth/support/gateway-capture';
-import { connectRuntimeMcp, runtimeProcess } from '../../apps/web/app/e2e/auth/support/runtime';
+import { gatewayCaptureFiles } from '../../apps/web/app-e2e/auth/support/auth-fixture-config';
+import { captureGatewayOutput, watchGatewayLifecycle } from '../../apps/web/app-e2e/auth/support/gateway-capture';
+import { connectRuntimeMcp, runtimeProcess } from '../../apps/web/app-e2e/auth/support/runtime';
 
 vi.mock('node:child_process', async (importOriginal) => {
   const original = await importOriginal<typeof ChildProcess>();

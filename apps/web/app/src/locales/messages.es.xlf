@@ -6,7 +6,7 @@
         <source>Review a device request</source>
       <target>Revisar solicitud de un dispositivo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">4,7</context>
         </context-group>
       </trans-unit>
@@ -14,7 +14,7 @@
         <source> Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes. </source>
       <target>Aprueba solo si acabas de pedirle a tu agente que se conecte. Podrá leer tus cuentas y proponerte cambios.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">9,11</context>
         </context-group>
       </trans-unit>
@@ -22,7 +22,7 @@
         <source> Approve only if you started this request. Approval lets someone set up a new sign-in method for your account. </source>
       <target>Aprueba solo si tú iniciaste la solicitud. Al aprobarla, permites que se configure otra forma de entrar en tu cuenta.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">13,18</context>
         </context-group>
       </trans-unit>
@@ -30,7 +30,7 @@
         <source> Approve request </source>
       <target>Aprobar solicitud</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">39,42</context>
         </context-group>
       </trans-unit>
@@ -38,7 +38,7 @@
         <source> Deny request </source>
       <target>Rechazar solicitud</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">51,53</context>
         </context-group>
       </trans-unit>
@@ -46,7 +46,7 @@
         <source>This request is no longer pending.</source>
       <target>Esta solicitud ya no está pendiente.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">56,58</context>
         </context-group>
       </trans-unit>
@@ -54,7 +54,7 @@
         <source>Open the link shown on the device that requested access.</source>
       <target>Abre el enlace que aparece en el dispositivo desde el que pediste acceso.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">58,61</context>
         </context-group>
       </trans-unit>
@@ -62,35 +62,35 @@
         <source> Back to security </source>
       <target>Volver a seguridad</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">65,69</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
           <context context-type="linenumber">44,47</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">152,155</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">35,38</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">162,164</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">120,123</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">54,57</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">93,96</context>
         </context-group>
         <context-group purpose="location">
@@ -102,7 +102,7 @@
         <source>Pairing code</source>
       <target>Código de vinculación</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/devices/review/review.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.ts</context>
           <context context-type="linenumber">54</context>
         </context-group>
       </trans-unit>
@@ -110,15 +110,15 @@
         <source>Account</source>
       <target>Cuenta</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
           <context context-type="linenumber">3,5</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">109,111</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">15,18</context>
         </context-group>
       </trans-unit>
@@ -126,7 +126,7 @@
         <source> Use your verified email to recover access. To change it, confirm that it’s you. </source>
       <target>Tu correo verificado te ayuda a recuperar el acceso. Para cambiarlo, confirma que eres tú.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
           <context context-type="linenumber">6,10</context>
         </context-group>
       </trans-unit>
@@ -134,7 +134,7 @@
         <source>Enter the code we sent to your new email address.</source>
       <target>Escribe el código que enviamos a tu nuevo correo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
           <context context-type="linenumber">13,15</context>
         </context-group>
       </trans-unit>
@@ -142,7 +142,7 @@
         <source> Send a new code </source>
       <target>Enviar otro código</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
           <context context-type="linenumber">26,29</context>
         </context-group>
       </trans-unit>
@@ -150,43 +150,43 @@
         <source> Cancel </source>
       <target>Cancelar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.html</context>
           <context context-type="linenumber">30,32</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">100,101</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">142,143</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">10,12</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">151,152</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">43,45</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">110,111</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">44,45</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">29,31</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">71,73</context>
         </context-group>
         <context-group purpose="location">
@@ -198,7 +198,7 @@
         <source>Change email</source>
       <target>Cambiar correo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.ts</context>
           <context context-type="linenumber">28</context>
         </context-group>
       </trans-unit>
@@ -206,7 +206,7 @@
         <source>Check your email for a new code.</source>
       <target>Revisa tu correo para ver el nuevo código.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.ts</context>
           <context context-type="linenumber">50</context>
         </context-group>
       </trans-unit>
@@ -214,23 +214,23 @@
         <source>Saved, but we couldn&apos;t send the notice email.</source>
       <target>Se guardó, pero no pudimos mandarte el correo de aviso.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.ts</context>
           <context context-type="linenumber">71</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">127</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">172</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.ts</context>
           <context context-type="linenumber">82</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.ts</context>
           <context context-type="linenumber">99</context>
         </context-group>
         <context-group purpose="location">
@@ -246,7 +246,7 @@
         <source>Email updated.</source>
       <target>Correo actualizado.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/email/account/account.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.ts</context>
           <context context-type="linenumber">72</context>
         </context-group>
       </trans-unit>
@@ -254,11 +254,11 @@
         <source>Passkeys</source>
       <target>Llaves de acceso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">3,5</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">15,17</context>
         </context-group>
       </trans-unit>
@@ -266,7 +266,7 @@
         <source> Add a passkey or rename one so you can recognize it. Removing a passkey ends sessions that used it. </source>
       <target>Agrega una llave de acceso o cámbiale el nombre para reconocerla. Si la eliminas, se cierran las sesiones que la usaron.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">6,11</context>
         </context-group>
       </trans-unit>
@@ -274,7 +274,7 @@
         <source> Add a passkey </source>
       <target>Agregar llave de acceso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">16,19</context>
         </context-group>
       </trans-unit>
@@ -282,7 +282,7 @@
         <source> You don’t have any passkeys. Add one to sign in with your device’s screen lock. </source>
       <target>Todavía no tienes llaves de acceso. Agrega una para entrar con el bloqueo de pantalla de tu dispositivo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">23,27</context>
         </context-group>
       </trans-unit>
@@ -290,7 +290,7 @@
         <source>Created with</source>
       <target>Creada con</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">36,38</context>
         </context-group>
       </trans-unit>
@@ -298,7 +298,7 @@
         <source>Type</source>
       <target>Tipo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">41,43</context>
         </context-group>
       </trans-unit>
@@ -306,7 +306,7 @@
         <source>Created</source>
       <target>Creada</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">45,47</context>
         </context-group>
       </trans-unit>
@@ -314,7 +314,7 @@
         <source>Last used</source>
       <target>Último uso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">53,55</context>
         </context-group>
       </trans-unit>
@@ -322,7 +322,7 @@
         <source>Not used yet</source>
       <target>Aún no se ha usado</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">61,63</context>
         </context-group>
       </trans-unit>
@@ -330,7 +330,7 @@
         <source> Save </source>
       <target>Guardar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">96,97</context>
         </context-group>
       </trans-unit>
@@ -338,7 +338,7 @@
         <source> Rename </source>
       <target>Cambiar nombre</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">107,108</context>
         </context-group>
       </trans-unit>
@@ -346,7 +346,7 @@
         <source> Remove </source>
       <target>Eliminar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">120,121</context>
         </context-group>
       </trans-unit>
@@ -354,7 +354,7 @@
         <source> Remove this passkey? This ends sessions that used it. Keep another way to sign in. </source>
       <target>¿Quieres eliminar esta llave de acceso? Se cerrarán las sesiones que la usaron. Conserva otra forma de entrar.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">127,130</context>
         </context-group>
       </trans-unit>
@@ -362,11 +362,11 @@
         <source> Confirm removal </source>
       <target>Confirmar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.html</context>
           <context context-type="linenumber">139,140</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">147,148</context>
         </context-group>
         <context-group purpose="location">
@@ -378,7 +378,7 @@
         <source>Passkey name</source>
       <target>Nombre de la llave de acceso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
           <context context-type="linenumber">57</context>
         </context-group>
       </trans-unit>
@@ -386,7 +386,7 @@
         <source>Saved to your Apple or Google account</source>
       <target>Guardada en tu cuenta de Apple o Google</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
           <context context-type="linenumber">58</context>
         </context-group>
       </trans-unit>
@@ -394,7 +394,7 @@
         <source>Saved to your Apple or Google account</source>
       <target>Guardada en tu cuenta de Apple o Google</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
           <context context-type="linenumber">59</context>
         </context-group>
       </trans-unit>
@@ -402,7 +402,7 @@
         <source>Device-bound passkey</source>
       <target>Llave de acceso vinculada a un dispositivo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/passkeys/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/passkeys/manage/manage.ts</context>
           <context context-type="linenumber">60</context>
         </context-group>
       </trans-unit>
@@ -410,7 +410,7 @@
         <source>Confirm it’s you</source>
       <target>Confirma que eres tú</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">8,10</context>
         </context-group>
       </trans-unit>
@@ -418,7 +418,7 @@
         <source>Password saved</source>
       <target>Contraseña guardada</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">27,29</context>
         </context-group>
       </trans-unit>
@@ -426,7 +426,7 @@
         <source> Use your new password the next time you sign in. You’ll still need a verification code. </source>
       <target>Usa tu nueva contraseña la próxima vez que entres a tu cuenta. Todavía necesitarás un código de verificación.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">30,34</context>
         </context-group>
       </trans-unit>
@@ -434,7 +434,7 @@
         <source> Change password again </source>
       <target>Volver a cambiar la contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">45,47</context>
         </context-group>
       </trans-unit>
@@ -442,11 +442,11 @@
         <source> Manage password </source>
       <target>Administrar contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">56,59</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">42,44</context>
         </context-group>
       </trans-unit>
@@ -454,7 +454,7 @@
         <source> Confirm that it’s you before adding or changing a password. Signing in with a password always requires a second step. </source>
       <target>Confirma que eres tú antes de agregar o cambiar una contraseña. Si entras con contraseña, siempre hay un segundo paso.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">60,63</context>
         </context-group>
       </trans-unit>
@@ -462,7 +462,7 @@
         <source>Show or hide password</source>
       <target>Mostrar u ocultar contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">96,97</context>
         </context-group>
       </trans-unit>
@@ -470,7 +470,7 @@
         <source> Save password </source>
       <target>Guardar contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">113,114</context>
         </context-group>
       </trans-unit>
@@ -478,7 +478,7 @@
         <source> Remove password </source>
       <target>Eliminar contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">129,132</context>
         </context-group>
       </trans-unit>
@@ -486,7 +486,7 @@
         <source> Remove your password? This ends sessions that used it. Keep another way to sign in. </source>
       <target>¿Quieres eliminar tu contraseña? Se cerrarán las sesiones que la usaron. Conserva otra forma de entrar.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.html</context>
           <context context-type="linenumber">135,138</context>
         </context-group>
       </trans-unit>
@@ -494,7 +494,7 @@
         <source>Show</source>
       <target>Mostrar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">69</context>
         </context-group>
       </trans-unit>
@@ -502,7 +502,7 @@
         <source>Hide</source>
       <target>Ocultar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">70</context>
         </context-group>
       </trans-unit>
@@ -510,7 +510,7 @@
         <source>New password</source>
       <target>Nueva contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">71</context>
         </context-group>
       </trans-unit>
@@ -518,7 +518,7 @@
         <source>Use 12–128 characters. You can use spaces and phrases.</source>
       <target>Usa entre 12 y 128 caracteres. Puedes incluir espacios y frases.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">72</context>
         </context-group>
         <context-group purpose="location">
@@ -530,7 +530,7 @@
         <source>Confirm your identity</source>
       <target>Confirma tu identidad</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">73</context>
         </context-group>
       </trans-unit>
@@ -538,7 +538,7 @@
         <source>Confirm it’s you, then enter your new password.</source>
       <target>Confirma que eres tú y vuelve a escribir tu contraseña nueva.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">74</context>
         </context-group>
       </trans-unit>
@@ -546,7 +546,7 @@
         <source>Password removed.</source>
       <target>Contraseña eliminada.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
           <context context-type="linenumber">128</context>
         </context-group>
       </trans-unit>
@@ -554,11 +554,11 @@
         <source>Security</source>
       <target>Seguridad</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">3,5</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">25,28</context>
         </context-group>
       </trans-unit>
@@ -566,7 +566,7 @@
         <source>Manage sign-in methods, verification, and open sessions.</source>
       <target>Administra tus formas de entrar, la verificación y las sesiones abiertas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">5,8</context>
         </context-group>
       </trans-unit>
@@ -574,7 +574,7 @@
         <source>The devices and keys you can sign in with.</source>
       <target>Los dispositivos y llaves con los que puedes entrar.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">17,21</context>
         </context-group>
       </trans-unit>
@@ -582,7 +582,7 @@
         <source> Manage passkeys </source>
       <target>Administrar llaves de acceso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">25,28</context>
         </context-group>
       </trans-unit>
@@ -590,7 +590,7 @@
         <source>Vault passkeys</source>
       <target>Llaves de acceso de tu bóveda</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">28,31</context>
         </context-group>
       </trans-unit>
@@ -598,11 +598,11 @@
         <source>Password</source>
       <target>Contraseña</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">38</context>
         </context-group>
       </trans-unit>
@@ -610,7 +610,7 @@
         <source> Manage Google </source>
       <target>Administrar Google</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">58,60</context>
         </context-group>
         <context-group purpose="location">
@@ -622,11 +622,11 @@
         <source>Authenticator app</source>
       <target>App autenticadora</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">65,67</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">3,5</context>
         </context-group>
       </trans-unit>
@@ -634,7 +634,7 @@
         <source> Manage authenticator </source>
       <target>Administrar app autenticadora</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">75,78</context>
         </context-group>
       </trans-unit>
@@ -642,15 +642,15 @@
         <source> Backup codes </source>
       <target>Códigos de respaldo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">85,86</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">2,4</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">35,39</context>
         </context-group>
       </trans-unit>
@@ -658,11 +658,11 @@
         <source>Sessions</source>
       <target>Sesiones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">92,94</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">3,5</context>
         </context-group>
       </trans-unit>
@@ -670,7 +670,7 @@
         <source> See your active sessions and close any you no longer need. </source>
       <target>Revisa tus sesiones abiertas y cierra las que ya no necesites.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">95,99</context>
         </context-group>
       </trans-unit>
@@ -678,7 +678,7 @@
         <source> Manage sessions </source>
       <target>Administrar sesiones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">104,106</context>
         </context-group>
       </trans-unit>
@@ -686,7 +686,7 @@
         <source>Keep your recovery email up to date.</source>
       <target>Mantén actualizado tu correo de recuperación.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">111,115</context>
         </context-group>
       </trans-unit>
@@ -694,7 +694,7 @@
         <source> Manage account </source>
       <target>Administrar cuenta</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.html</context>
           <context context-type="linenumber">119,121</context>
         </context-group>
       </trans-unit>
@@ -702,7 +702,7 @@
         <source>Enabled</source>
       <target>Activado</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.ts</context>
           <context context-type="linenumber">28</context>
         </context-group>
       </trans-unit>
@@ -710,7 +710,7 @@
         <source>Not enabled</source>
       <target>Sin activar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/security/security.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/security/security.ts</context>
           <context context-type="linenumber">29</context>
         </context-group>
       </trans-unit>
@@ -718,7 +718,7 @@
         <source> See when each session started and which sign-in method it used. We don’t collect device details or locations for this list. </source>
       <target>Consulta cuándo empezó cada sesión y cómo se inició. Para esta lista no recopilamos información de tus dispositivos ni ubicaciones.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">6,11</context>
         </context-group>
       </trans-unit>
@@ -726,7 +726,7 @@
         <source> End other sessions </source>
       <target>Cerrar las demás sesiones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">22,25</context>
         </context-group>
       </trans-unit>
@@ -734,7 +734,7 @@
         <source> End all other sessions? You’ll need to sign in again to use them. </source>
       <target>¿Quieres cerrar las demás sesiones? Tendrás que volver a entrar para usarlas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">28,31</context>
         </context-group>
       </trans-unit>
@@ -742,19 +742,19 @@
         <source> Confirm </source>
       <target>Confirmar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">40,41</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">106,107</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">40,41</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">68,69</context>
         </context-group>
       </trans-unit>
@@ -762,7 +762,7 @@
         <source>Method</source>
       <target>Método</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">58,60</context>
         </context-group>
       </trans-unit>
@@ -770,7 +770,7 @@
         <source>Started</source>
       <target>Inicio</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">62,64</context>
         </context-group>
       </trans-unit>
@@ -778,7 +778,7 @@
         <source>Expires</source>
       <target>Vencimiento</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">68,70</context>
         </context-group>
       </trans-unit>
@@ -786,7 +786,7 @@
         <source> End session </source>
       <target>Cerrar sesión</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">85,88</context>
         </context-group>
       </trans-unit>
@@ -794,7 +794,7 @@
         <source> End this session? If this is your current session, you’ll be signed out. </source>
       <target>¿Quieres cerrar esta sesión? Si es la que estás usando, saldrás de tu cuenta.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.html</context>
           <context context-type="linenumber">94,97</context>
         </context-group>
       </trans-unit>
@@ -802,7 +802,7 @@
         <source>Current session</source>
       <target>Sesión actual</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">29</context>
         </context-group>
       </trans-unit>
@@ -810,7 +810,7 @@
         <source>Other session</source>
       <target>Otra sesión</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">30</context>
         </context-group>
       </trans-unit>
@@ -818,7 +818,7 @@
         <source>Not available</source>
       <target>No disponible</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">31</context>
         </context-group>
       </trans-unit>
@@ -826,7 +826,7 @@
         <source>Passkey</source>
       <target>Llave de acceso</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">36</context>
         </context-group>
       </trans-unit>
@@ -834,7 +834,7 @@
         <source>Recovery</source>
       <target>Recuperación</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">42</context>
         </context-group>
       </trans-unit>
@@ -842,7 +842,7 @@
         <source>Device approval</source>
       <target>Aprobación de dispositivo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">44</context>
         </context-group>
       </trans-unit>
@@ -850,7 +850,7 @@
         <source>Nive local agent</source>
       <target>Agente local de Nive</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/session/sessions/sessions.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">46</context>
         </context-group>
       </trans-unit>
@@ -858,7 +858,7 @@
         <source> We can’t show your old backup codes again. Confirm that it’s you to create new ones. </source>
       <target>No podemos volver a mostrar tus códigos de respaldo. Confirma que eres tú para crear otros.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">8,12</context>
         </context-group>
       </trans-unit>
@@ -866,7 +866,7 @@
         <source> Replace backup codes </source>
       <target>Reemplazar códigos de respaldo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">22,25</context>
         </context-group>
       </trans-unit>
@@ -874,7 +874,7 @@
         <source> Replace all backup codes? Your old codes will stop working now. </source>
       <target>¿Quieres reemplazar todos tus códigos de respaldo? Los anteriores dejarán de funcionar de inmediato.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-codes/backup-codes.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-codes/backup-codes.html</context>
           <context context-type="linenumber">28,31</context>
         </context-group>
       </trans-unit>
@@ -882,7 +882,7 @@
         <source> Save these codes somewhere safe. We’ll only show them once and each works once. If you create new codes, these stop working. </source>
       <target>Guarda estos códigos en un lugar seguro. Solo los mostraremos una vez y cada uno sirve una sola vez. Si creas otros códigos, estos dejarán de funcionar.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-display/backup-display.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-display/backup-display.html</context>
           <context context-type="linenumber">3,7</context>
         </context-group>
       </trans-unit>
@@ -890,7 +890,7 @@
         <source> Copy codes </source>
       <target>Copiar códigos</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-display/backup-display.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-display/backup-display.html</context>
           <context context-type="linenumber">15,19</context>
         </context-group>
       </trans-unit>
@@ -898,7 +898,7 @@
         <source> Download codes </source>
       <target>Descargar códigos</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-display/backup-display.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-display/backup-display.html</context>
           <context context-type="linenumber">27,31</context>
         </context-group>
       </trans-unit>
@@ -906,7 +906,7 @@
         <source>Copied.</source>
       <target>Copiado.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/backup-display/backup-display.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/backup-display/backup-display.ts</context>
           <context context-type="linenumber">27</context>
         </context-group>
       </trans-unit>
@@ -914,7 +914,7 @@
         <source> The app gives you a code when you sign in with a password. Save your backup codes in case you lose access to the app. </source>
       <target>Al entrar con contraseña, la app te da un código. Guarda los códigos de respaldo por si pierdes acceso a la app.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">6,11</context>
         </context-group>
       </trans-unit>
@@ -922,7 +922,7 @@
         <source>Or enter this key in your authenticator app:</source>
       <target>También puedes escribir esta clave en tu app autenticadora:</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">18,20</context>
         </context-group>
       </trans-unit>
@@ -930,7 +930,7 @@
         <source>Authenticator app enabled.</source>
       <target>App autenticadora activada.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
       </trans-unit>
@@ -938,7 +938,7 @@
         <source> Disable authenticator </source>
       <target>Desactivar app autenticadora</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">49,52</context>
         </context-group>
       </trans-unit>
@@ -946,7 +946,7 @@
         <source> Disable your authenticator app? Its backup codes will stop working. We’ll send a code by email when you sign in with a password. </source>
       <target>¿Quieres desactivar la app autenticadora? Sus códigos de respaldo dejarán de funcionar. Cuando entres a tu cuenta con contraseña, te enviaremos un código por correo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">55,59</context>
         </context-group>
       </trans-unit>
@@ -954,7 +954,7 @@
         <source> Set up authenticator </source>
       <target>Configurar app autenticadora</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">84,86</context>
         </context-group>
       </trans-unit>
@@ -962,7 +962,7 @@
         <source>Authenticator setup is not available right now.</source>
       <target>La configuración de la app autenticadora no está disponible en este momento.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/manage/manage.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.html</context>
           <context context-type="linenumber">87,90</context>
         </context-group>
       </trans-unit>
@@ -970,7 +970,7 @@
         <source>Scan this QR code with your authenticator app or enter the key below.</source>
       <target>Escanea este código QR con tu app autenticadora o escribe la clave que aparece abajo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/qr-code/qr-code.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/qr-code/qr-code.html</context>
           <context context-type="linenumber">7,8</context>
         </context-group>
       </trans-unit>
@@ -978,7 +978,7 @@
         <source>We couldn’t display the QR code. Enter the key below instead.</source>
       <target>No pudimos mostrar el código QR. Escribe la clave que aparece abajo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/auth/totp/qr-code/qr-code.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/auth/totp/qr-code/qr-code.html</context>
           <context context-type="linenumber">14,16</context>
         </context-group>
       </trans-unit>
@@ -986,7 +986,7 @@
         <source>Skip to content</source>
       <target>Saltar al contenido</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">1</context>
         </context-group>
       </trans-unit>
@@ -994,7 +994,7 @@
         <source>Primary navigation</source>
       <target>Navegación principal</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">5,6</context>
         </context-group>
       </trans-unit>
@@ -1002,11 +1002,11 @@
         <source>Observability</source>
       <target>Observabilidad</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">29,32</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">4,6</context>
         </context-group>
       </trans-unit>
@@ -1014,7 +1014,7 @@
         <source>Open your vault</source>
       <target>Abre tu bóveda</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">32,34</context>
         </context-group>
       </trans-unit>
@@ -1022,7 +1022,7 @@
         <source>Dark theme</source>
       <target>Tema oscuro</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">36</context>
         </context-group>
         <context-group purpose="location">
@@ -1034,7 +1034,7 @@
         <source>Sign out</source>
       <target>Cerrar sesión</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">38,40</context>
         </context-group>
       </trans-unit>
@@ -1042,7 +1042,7 @@
         <source>Activity</source>
       <target>Actividad</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">6,8</context>
         </context-group>
       </trans-unit>
@@ -1050,23 +1050,23 @@
         <source>Count</source>
       <target>Conteo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">8,10</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">37,38</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">233,235</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">69,71</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">90,91</context>
         </context-group>
       </trans-unit>
@@ -1074,23 +1074,23 @@
         <source>Not found</source>
       <target>No encontrado</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">11,14</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">43,44</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">173</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">71,73</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">95,96</context>
         </context-group>
       </trans-unit>
@@ -1098,23 +1098,23 @@
         <source>Failure rate</source>
       <target>Tasa de fallas</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">14,16</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">49,50</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">28,31</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">75,77</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">105,106</context>
         </context-group>
       </trans-unit>
@@ -1122,11 +1122,11 @@
         <source>Cancelled</source>
       <target>Cancelaciones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">16,18</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">54,55</context>
         </context-group>
       </trans-unit>
@@ -1134,19 +1134,19 @@
         <source>p50 (ms)</source>
       <target>p50 (ms)</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">18,20</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">59,60</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">77,79</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">110,111</context>
         </context-group>
       </trans-unit>
@@ -1154,19 +1154,19 @@
         <source>p95 (ms)</source>
       <target>p95 (ms)</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">20,24</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.html</context>
           <context context-type="linenumber">64,65</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">79,81</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">115,116</context>
         </context-group>
       </trans-unit>
@@ -1174,11 +1174,11 @@
         <source>Operation</source>
       <target>Operación</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">19</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">58,61</context>
         </context-group>
       </trans-unit>
@@ -1186,11 +1186,11 @@
         <source>Product usage</source>
       <target>Uso del producto</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">20</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">216,218</context>
         </context-group>
       </trans-unit>
@@ -1198,7 +1198,7 @@
         <source>Nive flow phase</source>
       <target>Fase del flujo de Nive</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">21</context>
         </context-group>
       </trans-unit>
@@ -1206,7 +1206,7 @@
         <source>Runtime or MCP activity</source>
       <target>Actividad del runtime o de MCP</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">22</context>
         </context-group>
       </trans-unit>
@@ -1214,7 +1214,7 @@
         <source>Browser flow</source>
       <target>Flujo del navegador</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">23</context>
         </context-group>
       </trans-unit>
@@ -1222,7 +1222,7 @@
         <source>Vault phase</source>
       <target>Fase de la bóveda</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">24</context>
         </context-group>
       </trans-unit>
@@ -1230,7 +1230,7 @@
         <source>Signal</source>
       <target>Señal</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/activity-table/activity-table.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/activity-table/activity-table.ts</context>
           <context context-type="linenumber">25</context>
         </context-group>
       </trans-unit>
@@ -1238,7 +1238,7 @@
         <source> Counts and rates reflect the traces returned by Jaeger. Chart times are in UTC. </source>
       <target>Los recuentos y las tasas reflejan las trazas que devuelve Jaeger. Las horas de las gráficas están en UTC.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">7,11</context>
         </context-group>
       </trans-unit>
@@ -1246,7 +1246,7 @@
         <source> Refresh </source>
       <target>Actualizar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">22,26</context>
         </context-group>
       </trans-unit>
@@ -1254,7 +1254,7 @@
         <source>Time window</source>
       <target>Intervalo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">29,31</context>
         </context-group>
       </trans-unit>
@@ -1262,7 +1262,7 @@
         <source>Feature</source>
       <target>Función</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">39,42</context>
         </context-group>
       </trans-unit>
@@ -1270,7 +1270,7 @@
         <source>All features</source>
       <target>Todas las funciones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">48,50</context>
         </context-group>
       </trans-unit>
@@ -1278,7 +1278,7 @@
         <source> All operations </source>
       <target>Todas las operaciones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">68,71</context>
         </context-group>
       </trans-unit>
@@ -1286,7 +1286,7 @@
         <source>Telemetry example</source>
       <target>Ejemplo de telemetría</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">82,84</context>
         </context-group>
       </trans-unit>
@@ -1294,7 +1294,7 @@
         <source> Run a synthetic operation to check server telemetry. </source>
       <target>Ejecuta una operación de prueba para comprobar la telemetría del servidor.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">85,89</context>
         </context-group>
       </trans-unit>
@@ -1302,7 +1302,7 @@
         <source> Run example </source>
       <target>Ejecutar ejemplo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">97,100</context>
         </context-group>
       </trans-unit>
@@ -1310,7 +1310,7 @@
         <source>Example completed.</source>
       <target>El ejemplo se completó.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">102,103</context>
         </context-group>
       </trans-unit>
@@ -1318,7 +1318,7 @@
         <source>The example could not complete.</source>
       <target>No se pudo completar el ejemplo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">104,107</context>
         </context-group>
       </trans-unit>
@@ -1326,7 +1326,7 @@
         <source>Jaeger querying is disabled.</source>
       <target>Las consultas a Jaeger están desactivadas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">113,114</context>
         </context-group>
       </trans-unit>
@@ -1334,7 +1334,7 @@
         <source> The Jaeger query failed. Refresh to try again. </source>
       <target>La consulta a Jaeger falló. Actualiza para volver a intentarlo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">116,118</context>
         </context-group>
       </trans-unit>
@@ -1342,7 +1342,7 @@
         <source> Access to observability is restricted to administrators. </source>
       <target>El acceso a observabilidad está restringido a administradores.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">120,122</context>
         </context-group>
       </trans-unit>
@@ -1350,11 +1350,11 @@
         <source>Backend charts</source>
       <target>Gráficas del servidor</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">125,127</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">257,259</context>
         </context-group>
       </trans-unit>
@@ -1362,7 +1362,7 @@
         <source> The query reached its search limit. The measurements may cover only part of the window. </source>
       <target>La consulta alcanzó el límite de búsqueda. Las mediciones pueden cubrir solo parte del periodo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">130,131</context>
         </context-group>
       </trans-unit>
@@ -1371,7 +1371,7 @@
       <target> Periodo cubierto (UTC) <x id="INTERPOLATION" equiv-text="{{ range.start | date: 'medium' : 'UTC' }}" /> – <x id="INTERPOLATION_1" equiv-text="{{ range.end | date: 'medium' : 'UTC' }}" />
         </target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">135,137</context>
         </context-group>
       </trans-unit>
@@ -1379,7 +1379,7 @@
         <source>No complete time interval is available.</source>
       <target>No hay un intervalo de tiempo con cobertura completa.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">139,141</context>
         </context-group>
       </trans-unit>
@@ -1389,7 +1389,7 @@
           <x id="ICU" equiv-text="{failure.count, plural, =1 {1 occurrence} other {{{ failure.count | number }} occurrences}}" xid="4710992207291859671" />
         </target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">185,186</context>
         </context-group>
       </trans-unit>
@@ -1397,7 +1397,7 @@
         <source>{VAR_PLURAL, plural, =1 {1 occurrence} other {<x id="INTERPOLATION"/> occurrences}}</source>
       <target>{VAR_PLURAL, plural, =1 {1 ocurrencia} other {<x id="INTERPOLATION" /> ocurrencias}}</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">185</context>
         </context-group>
       </trans-unit>
@@ -1405,7 +1405,7 @@
         <source> No failures in the returned traces. </source>
       <target>No hay fallas en las trazas devueltas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">200,201</context>
         </context-group>
       </trans-unit>
@@ -1413,7 +1413,7 @@
         <source> Activity shared with browser diagnostics consent. </source>
       <target>Actividad compartida con el consentimiento para compartir diagnósticos del navegador.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">219,221</context>
         </context-group>
       </trans-unit>
@@ -1421,7 +1421,7 @@
         <source>Feature event</source>
       <target>Evento de la función</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">231,233</context>
         </context-group>
       </trans-unit>
@@ -1429,7 +1429,7 @@
         <source>No product usage in the returned traces.</source>
       <target>No hay datos de uso del producto en las trazas devueltas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.html</context>
           <context context-type="linenumber">251,254</context>
         </context-group>
       </trans-unit>
@@ -1437,7 +1437,7 @@
         <source>Operations and flows</source>
       <target>Operaciones y flujos</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">91</context>
         </context-group>
       </trans-unit>
@@ -1445,7 +1445,7 @@
         <source>Recent failures</source>
       <target>Fallas recientes</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">92</context>
         </context-group>
       </trans-unit>
@@ -1453,7 +1453,7 @@
         <source>No matching operations or flows in this window.</source>
       <target>No hay operaciones ni flujos que coincidan en este intervalo.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">93</context>
         </context-group>
       </trans-unit>
@@ -1461,7 +1461,7 @@
         <source>Household operations</source>
       <target>Operaciones del hogar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">99</context>
         </context-group>
       </trans-unit>
@@ -1469,7 +1469,7 @@
         <source>Recent household failures</source>
       <target>Fallas recientes del hogar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">100</context>
         </context-group>
       </trans-unit>
@@ -1477,7 +1477,7 @@
         <source>No household operations in the returned traces.</source>
       <target>No hay operaciones del hogar en las trazas devueltas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">101</context>
         </context-group>
       </trans-unit>
@@ -1485,7 +1485,7 @@
         <source>Nive browser flows</source>
       <target>Flujos de Nive en el navegador</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">107</context>
         </context-group>
       </trans-unit>
@@ -1493,7 +1493,7 @@
         <source>Recent Nive browser flow failures</source>
       <target>Fallas recientes de los flujos de Nive en el navegador</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">108</context>
         </context-group>
       </trans-unit>
@@ -1501,7 +1501,7 @@
         <source>No Nive browser flows in the returned traces.</source>
       <target>No hay flujos de Nive en el navegador en las trazas devueltas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">109</context>
         </context-group>
       </trans-unit>
@@ -1509,7 +1509,7 @@
         <source>Agent</source>
       <target>Agente</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">115</context>
         </context-group>
       </trans-unit>
@@ -1517,7 +1517,7 @@
         <source>Recent agent failures</source>
       <target>Fallas recientes del agente</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">116</context>
         </context-group>
       </trans-unit>
@@ -1525,7 +1525,7 @@
         <source>No runtime or MCP activity in the returned traces.</source>
       <target>No hay actividad del runtime ni de MCP en las trazas devueltas.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">117</context>
         </context-group>
       </trans-unit>
@@ -1533,7 +1533,7 @@
         <source>API</source>
       <target>API</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">146</context>
         </context-group>
       </trans-unit>
@@ -1541,7 +1541,7 @@
         <source>Application</source>
       <target>Aplicación</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">147</context>
         </context-group>
       </trans-unit>
@@ -1549,7 +1549,7 @@
         <source>Authentication</source>
       <target>Autenticación</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">148</context>
         </context-group>
       </trans-unit>
@@ -1557,7 +1557,7 @@
         <source>Onboarding</source>
       <target>Configuración inicial</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">149</context>
         </context-group>
       </trans-unit>
@@ -1565,7 +1565,7 @@
         <source>Household</source>
       <target>Hogar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">150</context>
         </context-group>
       </trans-unit>
@@ -1573,7 +1573,7 @@
         <source>Accounts</source>
       <target>Cuentas</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">151</context>
         </context-group>
       </trans-unit>
@@ -1581,7 +1581,7 @@
         <source>Transactions</source>
       <target>Movimientos</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">152</context>
         </context-group>
       </trans-unit>
@@ -1589,7 +1589,7 @@
         <source>Budgets</source>
       <target>Presupuestos</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">153</context>
         </context-group>
       </trans-unit>
@@ -1597,7 +1597,7 @@
         <source>Debt plans</source>
       <target>Planes de deuda</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">154</context>
         </context-group>
       </trans-unit>
@@ -1605,7 +1605,7 @@
         <source>Goals</source>
       <target>Metas</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">155</context>
         </context-group>
       </trans-unit>
@@ -1613,7 +1613,7 @@
         <source>Imports</source>
       <target>Importaciones</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">156</context>
         </context-group>
       </trans-unit>
@@ -1621,7 +1621,7 @@
         <source>Shopping</source>
       <target>Compras</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">157</context>
         </context-group>
       </trans-unit>
@@ -1629,7 +1629,7 @@
         <source>CLI runtime</source>
       <target>Runtime de la CLI</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">158</context>
         </context-group>
       </trans-unit>
@@ -1637,7 +1637,7 @@
         <source>MCP</source>
       <target>MCP</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">159</context>
         </context-group>
       </trans-unit>
@@ -1645,7 +1645,7 @@
         <source>Observability</source>
       <target>Observabilidad</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">160</context>
         </context-group>
       </trans-unit>
@@ -1653,7 +1653,7 @@
         <source>Realtime</source>
       <target>Tiempo real</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">161</context>
         </context-group>
       </trans-unit>
@@ -1661,7 +1661,7 @@
         <source>Website</source>
       <target>Sitio web</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">162</context>
         </context-group>
       </trans-unit>
@@ -1669,7 +1669,7 @@
         <source>Vault</source>
       <target>Bóveda</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">163</context>
         </context-group>
       </trans-unit>
@@ -1677,7 +1677,7 @@
         <source>Error</source>
       <target>Error</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">166</context>
         </context-group>
       </trans-unit>
@@ -1685,7 +1685,7 @@
         <source>Rejected</source>
       <target>Rechazo</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">167</context>
         </context-group>
       </trans-unit>
@@ -1693,7 +1693,7 @@
         <source>Unavailable</source>
       <target>No disponible</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">168</context>
         </context-group>
       </trans-unit>
@@ -1701,7 +1701,7 @@
         <source>Internal error</source>
       <target>Error interno</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">169</context>
         </context-group>
       </trans-unit>
@@ -1709,7 +1709,7 @@
         <source>Invalid request</source>
       <target>Solicitud no válida</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">170</context>
         </context-group>
       </trans-unit>
@@ -1717,7 +1717,7 @@
         <source>Unauthenticated</source>
       <target>Sin autenticar</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">171</context>
         </context-group>
       </trans-unit>
@@ -1725,7 +1725,7 @@
         <source>Forbidden</source>
       <target>Acceso prohibido</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">172</context>
         </context-group>
       </trans-unit>
@@ -1733,7 +1733,7 @@
         <source>Conflict</source>
       <target>Conflicto</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">174</context>
         </context-group>
       </trans-unit>
@@ -1741,7 +1741,7 @@
         <source>Rate limited</source>
       <target>Límite de solicitudes alcanzado</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/dashboard.ts</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">175</context>
         </context-group>
       </trans-unit>
@@ -1749,7 +1749,7 @@
         <source> Gaps indicate buckets with no data because the search reached its limit. </source>
       <target>Los espacios indican intervalos sin datos porque la búsqueda alcanzó su límite.</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">9,13</context>
         </context-group>
       </trans-unit>
@@ -1757,7 +1757,7 @@
         <source>Volume</source>
       <target>Volumen</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">15,17</context>
         </context-group>
       </trans-unit>
@@ -1765,7 +1765,7 @@
         <source>Latency (ms)</source>
       <target>Latencia (ms)</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">41,43</context>
         </context-group>
       </trans-unit>
@@ -1773,7 +1773,7 @@
         <source> p50 solid line, p95 dashed line </source>
       <target>Línea continua para p50, línea discontinua para p95</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">54,57</context>
         </context-group>
       </trans-unit>
@@ -1781,7 +1781,7 @@
         <source> View chart data by bucket (UTC) </source>
       <target>Ver los datos de las gráficas por intervalo (UTC)</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">61,64</context>
         </context-group>
       </trans-unit>
@@ -1789,7 +1789,7 @@
         <source>Bucket start (UTC)</source>
       <target>Inicio del intervalo (UTC)</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">67,69</context>
         </context-group>
       </trans-unit>
@@ -1797,11 +1797,11 @@
         <source>Failures</source>
       <target>Fallas</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">73,75</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">100,101</context>
         </context-group>
       </trans-unit>
@@ -1809,7 +1809,7 @@
         <source>No data</source>
       <target>Sin datos</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/account/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
+          <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/feature-charts/feature-charts.html</context>
           <context context-type="linenumber">119,122</context>
         </context-group>
       </trans-unit>

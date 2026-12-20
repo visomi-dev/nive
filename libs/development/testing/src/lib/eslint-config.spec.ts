@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { ESLint, Linter } from 'eslint';
 
 const workspace = fileURLToPath(new URL('../../../../../', import.meta.url));
-const filename = resolve(workspace, 'apps/web/app/e2e/auth/access.auth.spec.ts');
+const filename = resolve(workspace, 'apps/web/app-e2e/auth/access.auth.spec.ts');
 const paddingRule = '@stylistic/padding-line-between-statements';
 
 async function configuredRules(cwd = workspace) {
@@ -32,7 +32,7 @@ describe('workspace lint configuration', () => {
   // The first ESLint run cold-starts the TypeScript project service for typed linting.
   it.each([
     { name: 'root hooks', cwd: workspace },
-    { name: 'Nx project tasks', cwd: resolve(workspace, 'apps/web/app/e2e') },
+    { name: 'Nx project tasks', cwd: resolve(workspace, 'apps/web/app-e2e') },
   ])(
     'keeps testing package imports in the dependency group for $name',
     async ({ cwd }) => {

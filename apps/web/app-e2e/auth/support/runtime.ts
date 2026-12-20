@@ -27,7 +27,7 @@ import { fixtureMcpTransport } from './mcp-stdio';
 
 const cli = join(workspaceRoot, 'dist/apps/cli/runtime/cli.mjs');
 const agent = join(workspaceRoot, 'dist/apps/cli/runtime/agent.mjs');
-const network = pathToFileURL(join(workspaceRoot, 'apps/web/app/e2e/auth/support/runtime-network.ts'));
+const network = pathToFileURL(join(workspaceRoot, 'apps/web/app-e2e/auth/support/runtime-network.ts'));
 const execute = promisify(execFile);
 const quote = (arg: string) => `'${arg.replaceAll("'", "'\\''")}'`;
 

@@ -2,13 +2,13 @@ import { mkdtempSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Nx loads Playwright configuration through Node's native TypeScript loader.
-import '../../../../libs/development/testing/src/loopback-origins.cjs';
+import '../../../libs/development/testing/src/loopback-origins.cjs';
 
 import { workspaceRoot } from '@nx/devkit';
 import { nxE2EPreset } from '@nx/playwright/preset';
 import { defineConfig, devices } from '@playwright/test';
 
-import { playwrightPortCheck, resolvePorts } from '../../../../libs/development/testing/src/lib/ports.cjs';
+import { playwrightPortCheck, resolvePorts } from '../../../libs/development/testing/src/lib/ports.cjs';
 
 const { ports } = resolvePorts();
 const gatewayOrigin = `http://vault.nive.localhost:${ports.e2eAppGateway}`;
@@ -72,7 +72,7 @@ export default defineConfig(
     ? {
         ...nxE2EPreset(import.meta.dirname, { testDir: './auth' }),
         testMatch: '**/*.auth.spec.ts',
-        outputDir: join(workspaceRoot, 'dist/.playwright/apps/web/app/e2e/auth-output'),
+        outputDir: join(workspaceRoot, 'dist/.playwright/apps/web/app-e2e/auth-output'),
         workers: 3,
         retries: 0,
         // Keep each spec in a single shard while workers run separate files concurrently.
@@ -91,14 +91,14 @@ export default defineConfig(
           playwrightPortCheck('e2eAuth'),
           {
             // Keep the fixture owner as the process Playwright waits for on shutdown.
-            command: `${windows ? '' : 'exec '}node --import tsx apps/web/app/e2e/auth/support/serve.ts`,
+            command: `${windows ? '' : 'exec '}node --import tsx apps/web/app-e2e/auth/support/serve.ts`,
             port: ports.e2eAuth,
             cwd: workspaceRoot,
             timeout: 120000,
             reuseExistingServer: false,
             gracefulShutdown: { signal: 'SIGTERM', timeout: 60_000 },
             env: {
-              TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app/e2e/tsconfig.json'),
+              TSX_TSCONFIG_PATH: join(workspaceRoot, 'apps/web/app-e2e/tsconfig.json'),
               E2E_TELEMETRY_DIR: process.env['E2E_TELEMETRY_DIR']!,
               ...composeEnvironment,
             },

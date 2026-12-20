@@ -1,7 +1,7 @@
-@import '../../../../../styles.base.css';
+@import '../../../../styles.base.css';
 @source './';
-@source '../../../../../libs/web/frontend/ui/src';
-@source '../../../../../libs/web/frontend/angular/src';
+@source '../../../../libs/web/frontend/ui/src';
+@source '../../../../libs/web/frontend/angular/src';
 
 /* Route headings receive reading focus without the outline used by interactive controls. */
 @layer base {

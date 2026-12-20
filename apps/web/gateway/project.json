@@ -265,7 +265,7 @@
       }
     }
   },
-  "implicitDependencies": ["web-api", "web-site", "web-account", "web-auth", "web-vault", "web-realtime"],
+  "implicitDependencies": ["web-api", "web-site", "web-app", "web-auth", "web-vault", "web-realtime"],
   "namedInputs": {
     "default": [
       "{projectRoot}/**/*",

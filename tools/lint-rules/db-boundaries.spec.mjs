@@ -35,7 +35,7 @@ const importOrderCases = [
     source:
       "import type { Pool } from 'pg';\nimport { InjectionToken } from '@visomi-stack/backend-shared';\n\nimport type { Database } from './database';\n\nexport const DATABASE = new InjectionToken<Database>('database');\nexport const DATABASE_POOL = new InjectionToken<Pool>('database pool');\n",
   },
-  { directory: 'apps/web/app/account', file: 'src/bootstrap.ts', source: angularBootstrapImports },
+  { directory: 'apps/web/app', file: 'src/bootstrap.ts', source: angularBootstrapImports },
   { directory: 'apps/web/app/vault', file: 'src/bootstrap.ts', source: angularBootstrapImports },
   {
     directory: 'libs/web/frontend/angular',
@@ -102,8 +102,8 @@ for (const mode of ['root', 'project']) {
   test(`${mode}: components delegate transport to services`, async () => {
     for (const transport of ['HttpClient', 'DatabaseHttp', 'AuthHttp']) {
       const result = await messages(
-        mode === 'root' ? '.' : 'apps/web/app/account',
-        'apps/web/app/account/src/app/db/example/example.ts',
+        mode === 'root' ? '.' : 'apps/web/app',
+        'apps/web/app/src/app/db/example/example.ts',
         `@Component({}) class Example { private readonly transport = inject(${transport}); }`,
         'no-restricted-syntax',
       );
@@ -113,8 +113,8 @@ for (const mode of ['root', 'project']) {
     }
 
     const result = await messages(
-      mode === 'root' ? '.' : 'apps/web/app/account',
-      'apps/web/app/account/src/app/db/example/example.ts',
+      mode === 'root' ? '.' : 'apps/web/app',
+      'apps/web/app/src/app/db/example/example.ts',
       '@Component({}) class Example { readonly workspace = inject(ExampleWorkspace); }',
       'no-restricted-syntax',
     );

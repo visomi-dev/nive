@@ -353,7 +353,7 @@ are documented in [the compendium](../../../../docs/frontend-ui-catalog.md).
 
 ```sh
 pnpm nx run-many -t lint,typecheck,typecheck-tests,test -p web-frontend-ui
-pnpm nx run-many -t build,lint,typecheck,test -p web-auth,web-account,web-site
+pnpm nx run-many -t build,lint,typecheck,test -p web-auth,web-app,web-site
 pnpm nx run-many -t e2e -p web-app-e2e,web-site
 ```
 

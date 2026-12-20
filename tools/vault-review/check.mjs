@@ -16,7 +16,7 @@ const projects = [
   'libs/shared/household',
   'libs/backend/db',
   'apps/web/api',
-  'apps/web/app/account',
+  'apps/web/app',
   'apps/web/gateway',
   'apps/web/realtime',
   'apps/web/app/vault',

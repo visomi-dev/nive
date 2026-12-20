@@ -1,9 +1,9 @@
 {
-  "name": "web-account",
-  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "web-app",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
   "prefix": "app",
-  "sourceRoot": "apps/web/app/account/src",
+  "sourceRoot": "apps/web/app/src",
   "tags": ["scope:web-frontend", "scope:app", "type:app"],
   "targets": {
     "build": {
@@ -12,8 +12,8 @@
       "defaultConfiguration": "production",
       "options": {
         "outputPath": "dist/apps/web/app",
-        "browser": "apps/web/app/account/src/main.ts",
-        "tsConfig": "apps/web/app/account/tsconfig.app.json",
+        "browser": "apps/web/app/src/main.ts",
+        "tsConfig": "apps/web/app/tsconfig.app.json",
         "assets": [
           {
             "glob": "*.svg",
@@ -21,10 +21,10 @@
             "output": "brand"
           }
         ],
-        "styles": ["apps/web/app/account/src/styles.css"],
-        "server": "apps/web/app/account/src/main.server.ts",
+        "styles": ["apps/web/app/src/styles.css"],
+        "server": "apps/web/app/src/main.server.ts",
         "ssr": {
-          "entry": "apps/web/app/account/src/server.ts"
+          "entry": "apps/web/app/src/server.ts"
         },
         "outputMode": "server",
         "security": {
@@ -100,15 +100,15 @@
       "continuous": true,
       "defaultConfiguration": "development",
       "options": {
-        "command": "node tools/development/serve.mjs app pnpm nx run web-account:serve-angular:development"
+        "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:development"
       },
       "configurations": {
         "production": {
-          "command": "node tools/development/serve.mjs app pnpm nx run web-account:serve-angular:production"
+          "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:production"
         },
         "development": {},
         "development-es": {
-          "command": "node tools/development/serve.mjs app pnpm nx run web-account:serve-angular:development-es"
+          "command": "node tools/development/serve.mjs app pnpm nx run web-app:serve-angular:development-es"
         }
       }
     },
@@ -121,20 +121,26 @@
       "defaultConfiguration": "development",
       "configurations": {
         "production": {
-          "buildTarget": "web-account:build:production"
+          "buildTarget": "web-app:build:production"
         },
         "development": {
-          "buildTarget": "web-account:build:development"
+          "buildTarget": "web-app:build:development"
         },
         "development-es": {
-          "buildTarget": "web-account:build:development-es"
+          "buildTarget": "web-app:build:development-es"
         }
       }
     },
     "test": {
       "executor": "@angular/build:unit-test",
       "options": {
+        "include": ["**/*.spec.ts"],
         "watch": false
+      }
+    },
+    "lint": {
+      "options": {
+        "command": "eslint src standalone.config.ts eslint.config.mjs"
       }
     },
     "preview": {
@@ -148,16 +154,16 @@
     "extract-i18n": {
       "executor": "@angular/build:extract-i18n",
       "options": {
-        "buildTarget": "web-account:build",
+        "buildTarget": "web-app:build",
         "format": "xlf",
-        "outputPath": "apps/web/app/account/src/locales",
+        "outputPath": "apps/web/app/src/locales",
         "outFile": "messages.xlf"
       }
     },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "pnpm exec tsc -p apps/web/app/account/tsconfig.app.json --noEmit"
+        "command": "pnpm exec tsc -p apps/web/app/tsconfig.app.json --noEmit"
       }
     },
     "standalone-build": {
@@ -177,7 +183,7 @@
         "{workspaceRoot}/dist/apps/web/app/server/standalone.mjs.map"
       ],
       "options": {
-        "cwd": "apps/web/app/account",
+        "cwd": "apps/web/app",
         "command": "rolldown -c standalone.config.ts"
       }
     }
@@ -189,12 +195,18 @@
     },
     "locales": {
       "es": {
-        "translation": "apps/web/app/account/src/locales/messages.es.xlf",
+        "translation": "apps/web/app/src/locales/messages.es.xlf",
         "subPath": "es"
       }
     }
   },
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals", "{workspaceRoot}/assets/brand/*.svg"]
+    "default": [
+      "{projectRoot}/**/*",
+      "!{projectRoot}/auth/**",
+      "!{projectRoot}/vault/**",
+      "sharedGlobals",
+      "{workspaceRoot}/assets/brand/*.svg"
+    ]
   }
 }

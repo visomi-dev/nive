@@ -1,15 +1,15 @@
 {
   "name": "web-app-e2e",
-  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "projectType": "application",
-  "sourceRoot": "apps/web/app/e2e/src",
-  "implicitDependencies": ["web-account", "web-auth", "web-gateway", "cli-runtime"],
+  "sourceRoot": "apps/web/app-e2e/src",
+  "implicitDependencies": ["web-app", "web-auth", "web-gateway", "cli-runtime"],
   "// targets": "to see all targets run: nx show project web-app-e2e --web",
   "targets": {
     "e2e": {
       "dependsOn": [
         {
-          "projects": ["web-account", "web-auth"],
+          "projects": ["web-app", "web-auth"],
           "target": "standalone-build"
         },
         {
@@ -56,15 +56,15 @@
         }
       },
       "outputs": [
-        "{workspaceRoot}/dist/.playwright/apps/web/app/e2e/test-output",
-        "{workspaceRoot}/dist/.playwright/apps/web/app/e2e/auth-output",
-        "{workspaceRoot}/dist/.playwright/apps/web/app/e2e/playwright-report"
+        "{workspaceRoot}/dist/.playwright/apps/web/app-e2e/test-output",
+        "{workspaceRoot}/dist/.playwright/apps/web/app-e2e/auth-output",
+        "{workspaceRoot}/dist/.playwright/apps/web/app-e2e/playwright-report"
       ]
     },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "pnpm exec tsc -p apps/web/app/e2e/tsconfig.json --noEmit"
+        "command": "pnpm exec tsc -p apps/web/app-e2e/tsconfig.json --noEmit"
       }
     },
     "e2e-impact-check": {

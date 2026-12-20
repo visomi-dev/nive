@@ -79,7 +79,7 @@ jobs:
       - name: Verify Angular source catalogs
         run: |
           pnpm nx "$NX_TASK_COMMAND" -t extract-i18n --parallel=2
-          git diff --exit-code -- apps/web/app/{auth,account,vault}/src/locales/messages.xlf
+          git diff --exit-code -- apps/web/app/{src,auth/src,vault/src}/locales/messages.xlf
       - name: Lint and check types, email templates, deployment and vectors
         # Check email freshness before builds and tests can regenerate the templates.
         run: |
@@ -198,9 +198,9 @@ jobs:
         with:
           name: auth-e2e-${{ matrix.browser }}-${{ strategy.job-index }}-failure-context
           path: |
-            dist/.playwright/apps/web/app/e2e/auth-output/**/error-context.md
-            dist/.playwright/apps/web/app/e2e/auth-output/**/attachments/browser-console-errors-*.txt
-            dist/.playwright/apps/web/app/e2e/auth-output/**/trace.zip
+            dist/.playwright/apps/web/app-e2e/auth-output/**/error-context.md
+            dist/.playwright/apps/web/app-e2e/auth-output/**/attachments/browser-console-errors-*.txt
+            dist/.playwright/apps/web/app-e2e/auth-output/**/trace.zip
           if-no-files-found: ignore
           retention-days: 7
       - *stop-app-browser-server

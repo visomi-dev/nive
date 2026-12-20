@@ -94,7 +94,7 @@ function graphPaths(file: string, graph: ImportGraph): Map<string, string> {
       // can still reach the router or the application entry point through eager edges.
       if (
         route &&
-        matchesGlob(importer, 'apps/web/app/{account,auth}/src/app/app.routes.ts') &&
+        matchesGlob(importer, 'apps/web/{app,app/auth}/src/app/app.routes.ts') &&
         mappedTags(dependency).length
       ) {
         continue;

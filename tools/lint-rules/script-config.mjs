@@ -13,7 +13,7 @@ const standaloneTypeScript = [
   '.railway/railway.ts',
   'apps/cli/runtime/rolldown.config.ts',
   'apps/web/api/rolldown.config.ts',
-  'apps/web/app/account/standalone.config.ts',
+  'apps/web/app/standalone.config.ts',
   'apps/web/app/auth/standalone.config.ts',
   'apps/web/app/vault/standalone.config.ts',
   'apps/web/gateway/rolldown.config.ts',
@@ -27,7 +27,7 @@ export function scriptLintConfig(tsconfigRootDir) {
   return [
     {
       files: scriptFiles,
-      ignores: ['**/*.spec.*', '**/*.test.*', '**/app/e2e/**'],
+      ignores: ['**/*.spec.*', '**/*.test.*', '**/app-e2e/**'],
       rules: { 'max-nested-callbacks': ['error', 3] },
     },
     {

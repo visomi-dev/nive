@@ -247,7 +247,7 @@ pnpm nx run web-app-e2e:e2e:auth --args='--project=auth-chromium --grep=hybrid' 
 The E2E run also built both configured Angular locales, standalone/API and the
 compiled gateway. Relevant final runner logs were retained locally in
 `/tmp/visomi-*-final-verification*.log`; synthetic UI screenshots remain under
-`dist/.playwright/apps/web/app/e2e/auth-output/`. These are local development
+`dist/.playwright/apps/web/app-e2e/auth-output/`. These are local development
 artifacts, not published evidence or a substitute for independent review.
 
 ## Follow-up implementation review

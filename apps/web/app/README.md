@@ -1,14 +1,18 @@
 # Angular web applications
 
-| Project       | Host               | Routes                                                                                                                                                       |
-| ------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `web-auth`    | `auth.gonive.com`  | Localized sign-in, registration, verification, password reset, Google linking, passkey enrollment, reauthentication, recovery, and device approval requests. |
-| `web-account` | `app.gonive.com`   | Localized account, security, device review, and the operations dashboard.                                                                                    |
-| `web-vault`   | `vault.gonive.com` | Localized Vault and private financial pages.                                                                                                                 |
+| Project     | Host               | Routes                                                                                                                                                       |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web-auth`  | `auth.gonive.com`  | Localized sign-in, registration, verification, password reset, Google linking, passkey enrollment, reauthentication, recovery, and device approval requests. |
+| `web-app`   | `app.gonive.com`   | Localized account, security, device review, and the operations dashboard.                                                                                    |
+| `web-vault` | `vault.gonive.com` | Localized Vault and private financial pages.                                                                                                                 |
 
 The gateway handles cross-host handoff documents and redirects on their existing hosts.
-It loads the compiled auth, account, and vault SSR modules from
+It loads the compiled auth, app, and vault SSR modules from
 `dist/apps/web/auth`, `dist/apps/web/app`, and `dist/apps/web/vault`.
+
+`web-app` owns `apps/web/app/src`. The nested `auth/` and `vault/` directories
+are separate Nx projects with their own sources and targets. Browser tests live
+in `apps/web/app-e2e` as `web-app-e2e`.
 
 The apps use Angular 22.2 standalone, zoneless rendering with SSR, hydration,
 native compile-time localization and cookie-backed authentication through the
@@ -22,11 +26,11 @@ Run from the workspace root:
 
 ```sh
 pnpm nx serve web-auth
-pnpm nx serve web-account --configuration=development-es
-pnpm nx run-many -t build,test -p web-auth,web-account
+pnpm nx serve web-app --configuration=development-es
+pnpm nx run-many -t build,test -p web-auth,web-app
 pnpm nx run web-auth:preview
-pnpm nx run web-account:preview
-pnpm nx run-many -t extract-i18n -p web-auth,web-account,web-vault
+pnpm nx run web-app:preview
+pnpm nx run-many -t extract-i18n -p web-auth,web-app,web-vault
 pnpm nx e2e web-app-e2e
 pnpm nx e2e web-app-e2e --configuration=auth
 ```
@@ -37,13 +41,13 @@ Authentication E2E uses a dedicated configuration, an isolated PostgreSQL databa
 a synthetic SMTP mailbox, the compiled gateway, and Chromium/Firefox/WebKit. Its
 resources belong to the test run and are closed on termination. It never reads a
 developer database URL. Tests use rootless Podman Compose locally and run at
-`nive.localhost` and `vault.nive.localhost` with RP ID `nive.localhost`.
+`auth.nive.localhost`, `app.nive.localhost`, and `vault.nive.localhost` with RP ID `nive.localhost`.
 Chromium uses a virtual authenticator. Physical passkeys and actual Google
 accounts require separate manual validation.
 
 ## Platform observability
 
-The auth and account entrypoints merge their route configuration with providers
+The auth and app entrypoints merge their route configuration with providers
 from `libs/web/frontend/angular`. The browser configuration registers `BrowserErrors` as `ErrorHandler`
 and Angular's global browser error listeners. It writes a fixed diagnostic to the
 local console. The public Astro site owns browser consent, capture, and manual

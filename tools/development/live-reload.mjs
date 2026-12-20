@@ -18,7 +18,7 @@ const projectRoots = [
   'apps/web/gateway',
   'apps/web/realtime',
   'apps/web/site',
-  'apps/web/app/account',
+  'apps/web/app',
   'apps/web/app/auth',
   'libs/backend/shared',
   'libs/backend/db',
