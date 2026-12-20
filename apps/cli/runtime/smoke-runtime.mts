@@ -90,7 +90,7 @@ async function checkIdentity(cli: string) {
     const rejected = spawnSync(process.execPath, [cli, 'vault-status'], options);
 
     assert.equal(rejected.status, 1);
-    assert.match(rejected.stderr, /vault agent is unavailable/);
+    assert.match(rejected.stderr, /vault runtime is unavailable/);
   } finally {
     await writeFile(identity, original);
   }
