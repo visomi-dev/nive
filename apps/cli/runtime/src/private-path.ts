@@ -6,7 +6,7 @@ import { isAbsolute, join, win32 } from 'node:path';
 import { runWindowsPowerShell } from './windows-powershell';
 
 // Windows PowerShell ships with .NET Framework's atomic ACL-aware creation APIs.
-const windowsPathAccess = String.raw`
+export const windowsPathAccess = String.raw`
 [Console]::InputEncoding = [Text.Encoding]::UTF8
 $request = [Console]::In.ReadToEnd() | ConvertFrom-Json
 $root = [Environment]::GetFolderPath([Environment+SpecialFolder]::LocalApplicationData)

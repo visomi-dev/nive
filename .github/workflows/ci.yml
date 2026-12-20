@@ -246,6 +246,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build and pack MCPB
         run: pnpm nx mcpb cli-runtime
+      - name: Diagnose Windows runtime directory access
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: pnpm exec tsx apps/cli/runtime/diagnose-windows-path.mts
       - name: Smoke test the unpacked runtime
         run: pnpm exec tsx apps/cli/runtime/smoke-runtime.mts dist/apps/cli/runtime-release/nive.mcpb
 
