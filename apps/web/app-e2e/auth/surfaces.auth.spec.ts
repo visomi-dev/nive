@@ -42,7 +42,7 @@ test(
 
     const accountNav = page.getByRole('navigation', { name: 'Primary navigation' });
 
-    await expect(accountNav.getByRole('link', { name: 'Open your vault', exact: true })).toHaveAttribute(
+    await expect(accountNav.getByRole('link', { name: 'Open Nive', exact: true })).toHaveAttribute(
       'href',
       surfacePath('vault', '/en/home'),
     );

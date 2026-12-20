@@ -7,12 +7,12 @@
     <ng-content select="[agent-progress]" />
 
     @if (step() !== 'install') {
-      <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+      <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your AI assistant</p>
     }
   } @else {
     <div class="flex flex-wrap items-center justify-between gap-2">
       @if (step() !== 'install') {
-        <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+        <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your AI assistant</p>
       }
 
       @if (number(); as current) {
@@ -47,7 +47,7 @@
         <app-agent-client-setup />
 
         <p appUI tone="muted" i18n="@@agentAfterClientSetup">
-          After setup, get a pairing code to approve this device in Nive.
+          Once your assistant is set up, get a code to approve this device in Nive.
         </p>
 
         <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">Get a pairing code</a>
@@ -119,11 +119,11 @@
         <app-copy-code [label]="joinLabel" [code]="joinCommand" [wrap]="true" />
 
         <p appUI tone="muted" i18n="@@agentPreviouslyLinked">
-          If you already linked this agent, unlock the vault on that computer to confirm the connection.
+          If you already connected your assistant, unlock the vault on that computer to confirm the connection.
         </p>
 
         @if (!workspace.hasBinding()) {
-          <a appUI routerLink="/vault" i18n="@@agentOpenVault">Open your vault</a>
+          <a appUI routerLink="/vault" i18n="@@agentOpenVault">Unlock your vault</a>
         } @else if (inline() && workspace.canPair()) {
           <a
             appUI="button"
@@ -154,22 +154,26 @@
       }
       @case ('syncing') {
         <p appUI tone="muted" role="status" i18n="@@agentFirstPull">
-          This browser is linked. Waiting for the first vault sync…
+          This browser is linked. Waiting for your data to sync…
         </p>
       }
       @case ('locked') {
-        <p appUI tone="muted" i18n="@@agentUnlockHelp">Open your vault in this browser to see where you left off.</p>
+        <p appUI tone="muted" i18n="@@agentUnlockHelp">
+          Unlock your vault in this browser to pick up where you left off.
+        </p>
 
         <a appUI="button" routerLink="/vault" [queryParams]="{ personalSetup: 'connect-agent' }" i18n="@@agentUnlock">
-          Open your vault
+          Unlock your vault
         </a>
       }
       @case ('done') {
-        <p appUI tone="muted" i18n="@@agentFirstPrompt">Try asking your agent “Set up my budget with my accounts.”</p>
+        <p appUI tone="muted" i18n="@@agentFirstPrompt">
+          Try asking your assistant to build a budget from your bank statements.
+        </p>
 
         <p appUI tone="muted" i18n="@@agentApprovalRule">
-          Approve plans for changes like your initial accounts, transactions and budgets in the terminal or your MCP
-          client. Your agent can handle day-to-day actions without approval.
+          You approve plans and major changes, such as updates to your accounts or your first budget. Your assistant can
+          record everyday expenses without asking.
         </p>
 
         <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>

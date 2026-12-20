@@ -123,7 +123,7 @@ it('offers resume with a checkpoint and unlock when a locked vault has no checkp
 
   await fixture.whenStable();
 
-  expect(setupLink()?.textContent?.trim()).toBe('Link your agent');
+  expect(setupLink()?.textContent?.trim()).toBe('Link your AI assistant');
   expect(host.querySelector('a[href="/welcome"]')?.textContent?.trim()).toBe('Resume setup');
   expect(navigate).not.toHaveBeenCalled();
 
@@ -133,7 +133,7 @@ it('offers resume with a checkpoint and unlock when a locked vault has no checkp
   await fixture.whenStable();
 
   expect(setupLink()).toBeNull();
-  expect(host.querySelector('a[href="/vault"]')?.textContent?.trim()).toBe('Open your vault');
+  expect(host.querySelector('a[href="/vault"]')?.textContent?.trim()).toBe('Unlock your vault');
 
   ready.set(true);
   ledger.set(emptyLedger());
@@ -176,7 +176,7 @@ it('offers resume with a checkpoint and unlock when a locked vault has no checkp
     budgets: [
       {
         accountId: value!.accounts[0].id,
-        category: 'Monthly spending',
+        category: 'My spending',
         limitMinor: '1200000',
         basisMonths: [],
         month,

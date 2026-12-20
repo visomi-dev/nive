@@ -272,7 +272,7 @@ for (const locale of ['en', 'es']) {
 
         await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-        await expect(page.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+        await expect(page.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
         for (const route of ['home', 'personal', 'household', 'home']) {
           await page.goto(`/${locale}/${route}`);

@@ -1,5 +1,6 @@
 import {
   applyImportReconciliation,
+  budgetLinePeriod,
   changePlanDigest,
   classifyImportReconciliation,
   emptyLedger,
@@ -39,7 +40,7 @@ it('creates the starter account and monthly budget together and recognizes a sav
   expect(ledger.budgets).toEqual([
     {
       accountId: ledger.accounts[0].id,
-      category: 'Monthly spending',
+      category: 'My spending',
       month: '2026-12',
       limitMinor: '1200000',
       basisMonths: [],
@@ -61,11 +62,11 @@ it('creates the starter account and monthly budget together and recognizes a sav
   const savedInSpanish = {
     ...ledger,
     accounts: ledger.accounts.map((account) => ({ ...account, name: 'Cuenta principal' })),
-    budgets: ledger.budgets.map((budget) => ({ ...budget, category: 'Gastos del mes' })),
+    budgets: ledger.budgets.map((budget) => ({ ...budget, category: 'Mis gastos' })),
   };
 
   expect(welcomeBudgetScope('en', '2027-01-01', savedInSpanish, draft.saveId)).toBe(
-    'December 2026 · Cuenta principal (MXN, starts at zero) · Gastos del mes.',
+    'December 2026 · Cuenta principal (MXN, starts at zero) · Mis gastos.',
   );
 
   await saveWelcomeBudget(store, draft, '2027-01-01', authorize);
@@ -83,6 +84,26 @@ it('creates the starter account and monthly budget together and recognizes a sav
   ]);
 
   expect(ledger.budgets[0]).toEqual(before.budgets[0]);
+});
+
+it.each([
+  ['weekly', '2026-12-14', '2026-12-20'],
+  ['biweekly', '2026-12-16', '2026-12-31'],
+] as const)('creates a %s budget for the window that contains today', async (period, start, end) => {
+  let ledger = emptyLedger();
+  const store = {
+    guardReady: () => authorize,
+    runtimeSnapshot: async () => ({ ledger, revision: 4 }),
+    update: async (apply: (input: Ledger) => Ledger) => {
+      ledger = apply(ledger);
+    },
+  } as unknown as LedgerStore;
+
+  await saveWelcomeBudget(store, { ...defaultCheckpoint(crypto.randomUUID()), period }, '2026-12-18', authorize);
+
+  expect(ledger.budgets).toHaveLength(1);
+  expect(budgetLinePeriod(ledger.budgets[0])).toEqual({ kind: period, start, end });
+  expect(ledger.budgets[0].limitMinor).toBe('1200000');
 });
 
 it('records the budget and approved import under separate IDs and keeps both through replay', async () => {
@@ -112,7 +133,7 @@ it('records the budget and approved import under separate IDs and keeps both thr
             currency: 'MXN',
             amountMinor: '100',
             note: 'Synthetic expense',
-            category: 'Monthly spending',
+            category: 'My spending',
             needsReview: false,
           },
         ],

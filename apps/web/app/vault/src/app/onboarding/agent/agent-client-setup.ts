@@ -11,7 +11,7 @@ const clients = [
   { id: 'claude-code', name: 'Claude Code', command: `claude mcp add nive -- ${runtimeCommand}` },
   { id: 'codex', name: 'Codex', command: `codex mcp add nive -- ${runtimeCommand}` },
   { id: 'claude-desktop', name: 'Claude Desktop' },
-  { id: 'other', name: $localize`:@@agentOtherClients:Other MCP clients` },
+  { id: 'other', name: $localize`:@@agentOtherClients:Other compatible assistants (MCP)` },
 ] as const;
 
 @Component({
@@ -26,7 +26,7 @@ export class AgentClientSetup {
   protected readonly clients = clients;
   protected readonly desktopDownload = claudeDesktopDownloadUrl;
   protected readonly commandLabel = $localize`:@@agentCopyClientCommand:Copy setup command`;
-  protected readonly configLabel = $localize`:@@agentCopyConfig:Copy MCP configuration`;
+  protected readonly configLabel = $localize`:@@agentCopyConfig:Copy connection settings`;
   protected readonly config = JSON.stringify(
     { mcpServers: { nive: { command: 'npx', args: ['-y', '@gonive/mcp'] } } },
     null,

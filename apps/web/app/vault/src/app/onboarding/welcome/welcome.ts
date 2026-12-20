@@ -54,10 +54,18 @@ import {
   writeCheckpoint,
   type WelcomeCheckpoint,
 } from './welcome-checkpoint';
-import { guidedChoices, guidedTitles, type ChoiceStep } from './welcome-choices';
+import { guidedChoices, guidedTitle, type ChoiceStep } from './welcome-choices';
 import { savedWelcomeDebt, saveWelcomeDebt, type WelcomeDebtAccount } from './welcome-debt';
 import { WelcomeDebtFields } from './welcome-debt-fields';
-import { adjacentWelcomeStep, reachesHousehold, resumeWelcomeStep, welcomeFlow } from './welcome-flow';
+import {
+  adjacentWelcomeStep,
+  householdSetupStep,
+  previousWelcomeStep,
+  reachesHousehold,
+  resumeWelcomeStep,
+  welcomeFlow,
+  welcomeProgressSteps,
+} from './welcome-flow';
 import {
   presetSavingsAmount,
   reviewWelcomeSavings,
@@ -137,34 +145,13 @@ export class Welcome {
   protected readonly agentConnected = signal(false);
 
   protected readonly steps = computed(() => welcomeFlow(this.draft() ?? { goal: 'spend', method: 'web' }));
-  protected readonly numberedSteps = computed(() => this.steps().slice(0, -1));
+  protected readonly householdStep = computed(() => householdSetupStep(this.draft()?.step));
+  protected readonly numberedSteps = computed(() => welcomeProgressSteps(this.steps(), this.draft()?.step));
   protected readonly position = computed(() => {
     const step = this.draft()?.step;
 
     return this.numberedSteps().findIndex((candidate) => candidate === step) + 1;
   });
-  protected readonly previousStep = computed(() => {
-    const draft = this.draft();
-
-    if (!draft || draft.step === 'done') {
-      return undefined;
-    }
-
-    const completed = (step: WelcomeStep) =>
-      (step === 'create' && draft.vaultCreated) || (step === 'import' && this.importCount() !== null);
-    const steps = this.steps().filter((step) => step === draft.step || !completed(step));
-
-    return adjacentWelcomeStep(steps, draft.step, -1);
-  });
-  protected readonly returnTo = computed(() => welcomeReturn(this.draft()));
-
-  protected readonly state = this.entry.state;
-  protected readonly showAgent = computed(
-    () => this.draft()?.step === 'agent' && (this.state() === 'empty' || this.state() === 'existing'),
-  );
-  protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
-  protected readonly debtAccount = computed(() => savedWelcomeDebt(this.store.ledger(), this.draft()));
-  protected readonly savedPlan = computed(() => welcomeSaveReceipt(this.store.ledger(), this.draft()?.saveId));
   protected readonly importCount = computed(() => {
     const draft = this.draft();
 
@@ -177,10 +164,20 @@ export class Welcome {
     // Recover imports already committed by older builds that used the goal request ID.
     return welcomeImportedCount(ledger, draft.importId) ?? welcomeImportedCount(ledger, draft.saveId);
   });
+  protected readonly previousStep = computed(() => previousWelcomeStep(this.draft(), this.importCount() !== null));
+  protected readonly returnTo = computed(() => welcomeReturn(this.draft()));
+
+  protected readonly state = this.entry.state;
+  protected readonly showAgent = computed(
+    () => this.draft()?.step === 'agent' && (this.state() === 'empty' || this.state() === 'existing'),
+  );
+  protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
+  protected readonly debtAccount = computed(() => savedWelcomeDebt(this.store.ledger(), this.draft()));
+  protected readonly savedPlan = computed(() => welcomeSaveReceipt(this.store.ledger(), this.draft()?.saveId));
   protected readonly agentPrompt = computed(() => {
     const draft = this.draft();
 
-    return draft?.method === 'agent' && draft.goal !== 'household' ? welcomeAgentPrompt(draft.goal) : '';
+    return draft?.method === 'agent' ? welcomeAgentPrompt(draft.goal, draft.period) : '';
   });
   protected readonly scope = computed(() => {
     const ledger = this.store.ledger();
@@ -188,21 +185,15 @@ export class Welcome {
 
     return draft?.goal === 'saving'
       ? welcomeSavingsScope(this.locale, this.today(), draft, ledger)
-      : welcomeBudgetScope(this.locale, this.today(), ledger, draft?.saveId);
+      : welcomeBudgetScope(this.locale, this.today(), ledger, draft?.saveId, draft?.period);
   });
+  protected readonly choices = computed(() => guidedChoices(this.locale, this.draft()?.period ?? 'monthly'));
 
   protected readonly homeState = { returningFromVaultSetup: true };
-  protected readonly agentPromptLabel = $localize`:@@guidedAgentCopyPrompt:Copy text for your agent`;
-  protected readonly titles = guidedTitles;
-  protected readonly choices = guidedChoices(this.locale);
 
-  protected titleFor(step: ChoiceStep): string {
-    return this.titles[step];
-  }
+  protected readonly titleFor = (step: ChoiceStep) => guidedTitle(step, this.draft()?.period ?? 'monthly');
 
-  protected choicesFor(step: ChoiceStep) {
-    return this.choices[step];
-  }
+  protected readonly choicesFor = (step: ChoiceStep) => this.choices()[step];
 
   protected select(step: ChoiceStep, option: string): void {
     const draft = this.draft();
@@ -213,17 +204,17 @@ export class Welcome {
 
     switch (step) {
       case 'goal':
-        this.selectBranch(draft, { goal: option as WelcomeCheckpoint['goal'], method: draft.method });
-        break;
+        return this.selectBranch(draft, { goal: option as WelcomeCheckpoint['goal'], method: draft.method });
+      case 'period':
+        return this.update({ period: option as WelcomeCheckpoint['period'] });
       case 'method':
-        this.selectBranch(draft, { goal: draft.goal, method: option as WelcomeCheckpoint['method'] });
-        break;
+        return this.selectBranch(draft, { goal: draft.goal, method: option as WelcomeCheckpoint['method'] });
+      case 'household-question':
+        return this.update({ household: option as WelcomeCheckpoint['household'] });
       case 'budget':
-        this.update({ limit: option as WelcomeCheckpoint['limit'] });
-        break;
+        return this.update({ limit: option as WelcomeCheckpoint['limit'] });
       case 'savings-date':
-        this.update({ horizon: option as WelcomeCheckpoint['horizon'] });
-        break;
+        return this.update({ horizon: option as WelcomeCheckpoint['horizon'] });
       case 'debt-type':
         if (option !== draft.debtType) {
           this.debtReview.set(null);
@@ -247,11 +238,26 @@ export class Welcome {
       return;
     }
 
+    if (draft.step === 'household-question') {
+      if (draft.household === 'yes') {
+        const bringExpenses = this.store
+          .ledger()
+          ?.movements.some(({ movement, voided }) => !voided && movement.kind === 'expense');
+
+        this.update({ bringExpenses });
+        this.moveTo('household');
+      } else if (draft.household === 'later') {
+        this.moveTo('done');
+      }
+
+      return;
+    }
+
     const next = adjacentWelcomeStep(this.steps(), draft.step, 1);
 
-    if (next === 'done' && draft.method === 'import') {
+    if (next === 'household-question' && draft.method === 'import' && !this.savedPlan()) {
       void this.save(draft);
-    } else if (next && (next !== 'done' || draft.goal === 'household')) {
+    } else if (next) {
       this.moveTo(next);
     }
   }
@@ -311,10 +317,8 @@ export class Welcome {
       return;
     }
 
-    const next = chooseWelcomeBranch(draft, { goal: draft.goal, method: 'web' });
-
-    this.resetReview();
-    this.update({ ...next, step: adjacentWelcomeStep(welcomeFlow(next), 'method', 1) ?? 'method' });
+    this.selectBranch(draft, { goal: draft.goal, method: 'web' });
+    this.moveTo(adjacentWelcomeStep(this.steps(), 'method', 1) ?? 'method');
 
     return this.router.navigate(['/welcome'], { replaceUrl: true });
   }
@@ -336,11 +340,6 @@ export class Welcome {
       return;
     }
 
-    this.resetReview();
-    this.update(next);
-  }
-
-  private resetReview(): void {
     this.agentConnected.set(false);
     this.debtReview.set(null);
     this.savingsReview.set(null);
@@ -348,6 +347,7 @@ export class Welcome {
     this.savingsAmount.set(presetSavingsAmount);
     this.savingsAmountError.set('');
     this.error.set('');
+    this.update(next);
   }
 
   private moveTo(step: WelcomeStep): void {
@@ -357,10 +357,6 @@ export class Welcome {
     this.agentCheckFailed.set(false);
     this.error.set('');
     this.update({ step });
-
-    if (step === 'goal' && this.state() === 'household') {
-      this.entry.resumePersonal();
-    }
   }
 
   private reviewStep(draft: WelcomeCheckpoint): boolean {
@@ -419,7 +415,7 @@ export class Welcome {
 
     if (next) {
       // Older import drafts may already have a saved plan.
-      this.moveTo(this.savedPlan() ? 'done' : next);
+      this.moveTo(this.savedPlan() ? 'household-question' : next);
     }
   }
 
@@ -474,8 +470,8 @@ export class Welcome {
       await this.workspace.startPersonalSetup();
     } catch {
       const message = this.workspace.objectBackups()
-        ? $localize`:@@guidedSetupFailed:Couldn’t start vault setup. Try again.`
-        : $localize`:@@vaultBackupUnavailable:The Vault backup service is unavailable right now.`;
+        ? $localize`:@@guidedSetupFailed:We couldn’t start setting up your space. Try again.`
+        : $localize`:@@vaultBackupUnavailable:Data backups are unavailable right now.`;
 
       this.error.set(message);
     } finally {
@@ -484,10 +480,6 @@ export class Welcome {
   }
 
   private async save(draft: WelcomeCheckpoint): Promise<void> {
-    if (draft.goal === 'household') {
-      return;
-    }
-
     this.operation.set('save');
     this.error.set('');
     const debt = this.debtReview();
@@ -516,25 +508,29 @@ export class Welcome {
 
     const next = adjacentWelcomeStep(this.steps(), draft.step, 1);
 
-    if (next && next !== 'done') {
+    if (next === 'household-question' && !draft.entry && !this.savedPlan()) {
+      if (this.workspace.canWriteObject()) {
+        void this.save(draft);
+      }
+    } else if (next) {
       this.moveTo(next);
-    } else if (this.workspace.canWriteObject()) {
-      void this.save(draft);
     }
   }
 
   private reconcileStep(draft: WelcomeCheckpoint, state: ReturnType<WelcomeEntry['state']>): void {
-    if (state === 'existing' && this.savedPlan() && draft.step !== 'import') {
-      if (draft.step !== 'done') {
-        const next = draft.step === 'create' ? adjacentWelcomeStep(this.steps(), draft.step, 1) : undefined;
+    const personalSteps = this.steps().slice(0, this.steps().indexOf('household-question'));
 
-        this.update({ step: next ?? 'done', vaultCreated: true });
-      }
+    const existing = state === 'existing' && personalSteps.includes(draft.step);
+
+    if (existing && this.savedPlan() && draft.step !== 'import') {
+      const step = draft.step === 'create' && draft.method === 'import' ? 'import' : 'household-question';
+
+      this.update({ step, vaultCreated: true });
 
       return;
     }
 
-    if (state === 'existing' && !draft.vaultCreated && draft.step !== 'done' && draft.goal !== 'household') {
+    if (existing && !draft.vaultCreated && !draft.entry) {
       void this.finish();
 
       return;
@@ -566,8 +562,11 @@ export class Welcome {
       this.finishCreation(draft);
     } else if (draft.step === 'import' && this.importCount() !== null) {
       this.continueImport(draft);
-    } else if (draft.step === 'agent-plan' && hasWelcomeAgentPlan(this.store.ledger(), draft.goal, this.today())) {
-      this.moveTo('done');
+    } else if (
+      draft.step === 'agent-plan' &&
+      hasWelcomeAgentPlan(this.store.ledger(), draft.goal, this.today(), draft.period)
+    ) {
+      this.moveTo('household-question');
     }
   }
 
@@ -603,7 +602,9 @@ export class Welcome {
       return;
     }
 
-    if (reachesHousehold(draft) && (state === 'empty' || state === 'existing' || state === 'locked')) {
+    const vaultExists = state === 'empty' || state === 'existing' || (state === 'locked' && draft.vaultCreated);
+
+    if (reachesHousehold(draft) && vaultExists) {
       this.entry.handoffToHousehold();
     } else {
       this.reconcileStep(draft, state);

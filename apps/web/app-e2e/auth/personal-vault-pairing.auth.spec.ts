@@ -93,7 +93,7 @@ test(
 
     await expectImportedLedger(page);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.goBack();
 
@@ -141,7 +141,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
+      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
@@ -157,9 +157,9 @@ test(
 
       await expectImportedLedger(page);
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
-      await expect(vaultSync(peer)).toHaveText('Vault synced');
+      await expect(vaultSync(peer)).toHaveText('Your data is synced');
 
       const localName = 'Synthetic offline rename';
       const remoteName = 'Synthetic synchronized rename';
@@ -167,7 +167,7 @@ test(
       await page.context().setOffline(true);
 
       try {
-        await expect(vaultSync(page)).toHaveText('Vault offline');
+        await expect(vaultSync(page)).toHaveText('Your data is offline');
 
         await renameAccount(page, localName);
 
@@ -180,7 +180,7 @@ test(
 
         expect(published.ok()).toBe(true);
 
-        await expect(vaultSync(peer)).toHaveText('Vault synced');
+        await expect(vaultSync(peer)).toHaveText('Your data is synced');
 
         const [rejected] = await Promise.all([
           page.waitForResponse((response) => response.url().endsWith('/sync/push')),
@@ -243,7 +243,7 @@ test(
         page.getByRole('list', { name: 'Movement list' }).getByText(movement, { exact: true }),
       ).toBeVisible();
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
     } finally {
       await device.close();
     }

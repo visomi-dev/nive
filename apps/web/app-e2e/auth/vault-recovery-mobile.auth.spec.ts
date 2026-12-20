@@ -134,7 +134,7 @@ test(
 
       await confirm.tap();
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
       const note = 'Synthetic note recovered from the clipboard';
 
@@ -162,7 +162,7 @@ test(
 
       await peer.getByRole('textbox', { name: 'Or paste your recovery key', exact: true }).fill(copied);
 
-      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
+      await peer.getByLabel('Recovery key', { exact: true }).fill(phrase);
 
       await localPin(peer).fill(pin);
 
@@ -170,7 +170,7 @@ test(
 
       await peer.getByRole('button', { name: 'Recover with PIN', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
     } finally {

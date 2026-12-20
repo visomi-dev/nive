@@ -153,14 +153,14 @@ test('shows private telemetry to an admin in the desktop and mobile shell', area
     await expect(usage.getByRole('row', { name: new RegExp(`onboarding\\.${event}`) })).toContainText('1');
   }
 
-  const agent = page.getByRole('region', { name: 'Agent', exact: true });
+  const agent = page.getByRole('region', { name: 'Runtime and MCP', exact: true });
   const command = agent.getByRole('row', { name: /accounts list/ });
 
   await expect(command.getByRole('cell', { name: '50%', exact: true })).toBeVisible();
 
   await expect(command.getByRole('cell', { name: '121', exact: true })).toHaveCount(2);
 
-  await expect(agent.getByRole('region', { name: 'Recent agent failures' })).toContainText('accounts list');
+  await expect(agent.getByRole('region', { name: 'Recent runtime and MCP failures' })).toContainText('accounts list');
 
   await expect(agent).not.toContainText('6'.repeat(32));
 

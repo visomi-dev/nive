@@ -34,3 +34,17 @@ export async function reloadGuidedVault(page: Page): Promise<void> {
 
   await button(page, 'Open with PIN').click();
 }
+
+export const householdQuestion = 'Do you organize expenses with family?';
+
+export async function finishWithoutHousehold(page: Page, locale = 'en'): Promise<void> {
+  if (locale === 'es') {
+    await page.getByRole('radio', { name: 'Ahora no', exact: true }).check();
+
+    await button(page, 'Terminar configuración').click();
+  } else {
+    await radio(page, 'Not now').check();
+
+    await button(page, 'Finish setup').click();
+  }
+}

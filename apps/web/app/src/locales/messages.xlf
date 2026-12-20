@@ -10,7 +10,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authReviewLocalAgentWarning" datatype="html">
-        <source> Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes. </source>
+        <source> Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">9,11</context>
@@ -762,7 +762,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authMethodLocalAgent" datatype="html">
-        <source>Nive local agent</source>
+        <source>Nive local runtime</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">46</context>
@@ -906,7 +906,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authOpenVault" datatype="html">
-        <source>Open your vault</source>
+        <source>Open Nive</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">32,34</context>
@@ -1348,14 +1348,14 @@
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityAgent" datatype="html">
-        <source>Agent</source>
+        <source>Runtime and MCP</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">115</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityAgentFailures" datatype="html">
-        <source>Recent agent failures</source>
+        <source>Recent runtime and MCP failures</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">116</context>

@@ -418,7 +418,7 @@ export { register as signup };
 export async function continueAfterSignup(page: Page): Promise<void> {
   await expect(page).toHaveURL('/en/welcome');
 
-  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
 }
 
 export async function openAccount(page: Page): Promise<Locator> {

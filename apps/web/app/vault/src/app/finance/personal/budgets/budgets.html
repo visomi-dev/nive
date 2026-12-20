@@ -13,7 +13,7 @@
   </h2>
 
   <div class="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
-    <app-field control-id="budget-kind" label="Period kind" i18n-label="@@budgetKind">
+    <app-field control-id="budget-kind" label="How often" i18n-label="@@budgetKind">
       <select #periodKind appUI id="budget-kind" [value]="kind()" (change)="chooseKind(periodKind.value)">
         <option value="weekly">{{ kindLabel('weekly') }}</option>
 
@@ -123,7 +123,7 @@
 
               <dd class="text-end">{{ row.spentMinor | ledgerMoney: row.currency }}</dd>
 
-              <dt i18n="@@budgetCarryover">Carryover</dt>
+              <dt i18n="@@budgetCarryover">Carried over from last time</dt>
 
               <dd class="text-end">{{ row.carryoverMinor | ledgerMoney: row.currency }}</dd>
 
@@ -300,7 +300,7 @@
 
   @if (pending().length || hasDismissed()) {
     <section class="space-y-3" aria-labelledby="budget-carryover-title">
-      <h3 appUI uiSize="sm" id="budget-carryover-title" i18n="@@budgetPendingCarryover">Pending carryover</h3>
+      <h3 appUI uiSize="sm" id="budget-carryover-title" i18n="@@budgetPendingCarryover">Review what to carry over</h3>
 
       <ul class="grid gap-3">
         @for (proposal of pending(); track proposal.digest) {

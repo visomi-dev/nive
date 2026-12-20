@@ -75,7 +75,7 @@ export class VaultResource {
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly onlineHousehold =
-    inject(householdVaultScope, { optional: true }) === true || this.route?.snapshot.data['householdVault'] === true;
+    inject(householdVaultScope, { optional: true }) ?? this.route?.snapshot.data['householdVault'] === true;
 
   private readonly objectState = signal<VaultObject | null>(null);
   private readonly pendingState = signal(false);

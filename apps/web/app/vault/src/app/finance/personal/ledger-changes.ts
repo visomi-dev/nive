@@ -42,7 +42,7 @@ export function ledgerChangeError(error: unknown): string {
   }
 
   if (code === 'locked' || code === 'stale-operation') {
-    return $localize`:@@personalActionVaultLocked:Open your vault to save this.`;
+    return $localize`:@@personalActionVaultLocked:Unlock your vault to save this.`;
   }
 
   if (error instanceof PendingUploadError) {
@@ -61,7 +61,7 @@ export function ledgerChangeError(error: unknown): string {
     case 'goal_transfer_invalid':
       return $localize`:@@personalGoalTransferInvalid:Choose a goal for one of the transfer accounts in the transfer currency.`;
     case 'shopping_list_limit':
-      return $localize`:@@shoppingListLimit:The vault can hold up to ${maxShoppingLists}:limit: shopping lists, including archived lists.`;
+      return $localize`:@@shoppingListLimit:Your space can hold up to ${maxShoppingLists}:limit: shopping lists, including archived lists.`;
     case 'shopping_item_limit':
       return $localize`:@@shoppingItemLimit:A shopping list can hold up to ${maxShoppingItems}:limit: items, including purchased items.`;
     default:

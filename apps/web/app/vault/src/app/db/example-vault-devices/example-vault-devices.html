@@ -88,7 +88,7 @@
       </div>
     } @else if (pairing.paired()) {
       @if (!runtimePairing()) {
-        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open your vault</a>
+        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Unlock your vault</a>
       }
     } @else if (pairing.existing()) {
       @if (backed() ? pairing.approverReady() : pairing.approverFingerprint()) {
@@ -199,10 +199,10 @@
         @if (pairingPrimaryPrompt(); as prompt) {
           <p appUI role="status">{{ prompt }}</p>
         } @else {
-          <p appUI i18n="@@vaultDevicesUnlockFirst">Open the vault on this device before approving another one.</p>
+          <p appUI i18n="@@vaultDevicesUnlockFirst">Unlock your vault on this device before approving another.</p>
         }
 
-        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Open your vault</a>
+        <a appUI [routerLink]="workspacePath()" [queryParams]="target()" i18n="@@vaultDevicesOpen">Unlock your vault</a>
       }
     } @else if (pairing.pending(); as request) {
       @if (request.reviewLink; as link) {
@@ -335,7 +335,7 @@
 
               <button appUI #finishBackedButton="appButton" uiBusyDelay="300" type="submit" class="w-full sm:w-fit">
                 @if (request.context.method === 'pin-argon2id') {
-                  <span i18n="@@vaultPairingUnlockToFinish">Open your vault</span>
+                  <span i18n="@@vaultPairingUnlockToFinish">Unlock your vault</span>
                 } @else {
                   <ng-container [ngTemplateOutlet]="finishWithPasskeyLabel" />
                 }
@@ -467,9 +467,9 @@
             @if (pairing.recoveryInput()) {
               <app-field
                 control-id="recover-vault-phrase"
-                label="Recovery passphrase"
+                label="Recovery key"
                 i18n-label="@@vaultRecoveryPhraseLabel"
-                description="Enter the six words for an encrypted recovery file."
+                description="Enter the six words if your file is encrypted."
                 i18n-description="@@vaultRecoveryPhraseHelp"
               >
                 <input
@@ -513,7 +513,7 @@
 
 @if (backed() && primaryMethod()) {
   <section appUI="card" aria-labelledby="vault-local-methods" [attr.aria-busy]="methodBusy()">
-    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Ways to open your vault</h2>
+    <h2 appUI uiSize="sm" id="vault-local-methods" i18n="@@vaultLocalMethodsHeading">Ways to unlock your vault</h2>
 
     <p appUI tone="muted" i18n="@@vaultLocalMethodsScope">These settings apply to this browser on this device.</p>
 
@@ -535,7 +535,7 @@
 
     @if (!alternate()) {
       @if (!usableMethods()) {
-        <p appUI i18n="@@vaultUnlockBeforeAdding">Open this vault to add another method.</p>
+        <p appUI i18n="@@vaultUnlockBeforeAdding">Unlock this vault to add another method.</p>
       } @else if (primaryMethod() === 'pin-argon2id') {
         <button
           appUI

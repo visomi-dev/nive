@@ -11,24 +11,24 @@ type SiteCopy = {
 
 const siteContent: Record<SiteLocale, SiteCopy> = {
   es: {
-    eyebrow: 'Tu bóveda cifrada',
-    headline: 'Tu presupuesto del próximo mes, armado por tu agente.',
-    title: 'Presupuesto y plan de deudas con tu agente de IA',
+    eyebrow: 'Gastos, deudas y ahorro en un plan',
+    headline: 'Decide a dónde va tu dinero antes de que se acabe.',
+    title: 'Nive: presupuesto por quincena, semana o mes',
     description:
-      'Dale a tu agente tus estados de cuenta y facturas CFDI. Te propone un presupuesto, un plan de deudas y uno de ahorro para que los revises y apruebes.',
-    hero: 'Dale a tu agente, como Claude o Codex, tus estados de cuenta en CSV y tus facturas CFDI. Revisa qué movimientos entran a tu bóveda y aprueba tu presupuesto, tu plan de deudas o tu plan de ahorro.',
+      'Arma gratis tu presupuesto por quincena, semana o mes, ve cuánto te queda en cada categoría y haz un plan para tus deudas y tu ahorro. Sin dar la contraseña de tu banco.',
+    hero: 'Reparte tu quincena entre gastos, deudas y ahorro, y ve qué tarjeta conviene pagar primero.',
     socialImageAlt:
-      'Nive: Tu presupuesto del próximo mes, armado por tu agente. A la derecha, un presupuesto de ejemplo para el próximo mes en pesos mexicanos.',
+      'Nive: Decide a dónde va tu dinero antes de que se acabe. Una quincena de ejemplo en pesos mexicanos se reparte entre gastos, deudas y ahorro.',
   },
   en: {
-    eyebrow: 'Your encrypted vault',
-    headline: 'Next month’s budget, built by your agent.',
-    title: 'Budget and debt planning with your AI agent',
+    eyebrow: 'Spending, debt and savings in one plan',
+    headline: 'Decide where your money goes before it runs out.',
+    title: 'Nive: budget by paycheck, week or month',
     description:
-      'Share bank statements and CFDI invoices with your agent to draft a budget, a debt payoff plan or a savings plan. Review each plan before it’s saved.',
-    hero: 'Give your bank CSVs and CFDI invoices to your agent, such as Claude or Codex. Review what goes into your vault, then ask for a budget, a debt payoff schedule or a savings plan you can approve.',
+      'Make a free weekly, twice-monthly or monthly budget. See what’s left in each category and make a plan for debt and savings without sharing your bank password.',
+    hero: 'Split each paycheck between spending, debt and savings, and see which card to pay off first.',
     socialImageAlt:
-      'Nive: Next month’s budget, built by your agent. A sample budget card on the right shows what’s left to spend next month in Mexican pesos.',
+      'Nive: Decide where your money goes before it runs out. An example paycheck in Mexican pesos is split between spending, debt and savings.',
   },
 };
 

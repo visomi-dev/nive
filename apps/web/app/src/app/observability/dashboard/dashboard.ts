@@ -112,8 +112,8 @@ export class ObservabilityDashboard {
       },
       {
         id: 'observability-agent',
-        title: $localize`:@@observabilityAgent:Agent`,
-        failuresTitle: $localize`:@@observabilityAgentFailures:Recent agent failures`,
+        title: $localize`:@@observabilityAgent:Runtime and MCP`,
+        failuresTitle: $localize`:@@observabilityAgentFailures:Recent runtime and MCP failures`,
         emptyMessage: $localize`:@@observabilityAgentEmpty:No runtime or MCP activity in the returned traces.`,
         data: snapshot.usage,
         includes: ({ kind }: TelemetryGroup) => kind === 'agent',

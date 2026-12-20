@@ -1,7 +1,24 @@
-import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
-import { createLedgerAccount, vaultSync } from './support/ledger';
+import { mkdir, writeFile } from 'node:fs/promises';
 
-test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
+import type { Page } from '@playwright/test';
+
+import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
+import { createLedgerAccount, setLedgerDay, vaultSync } from './support/ledger';
+import { button, completeGuidedPinSetup, heading, householdQuestion, radio, startHandoff } from './support/welcome';
+
+test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+
+async function screenshot(page: Page, name: string): Promise<void> {
+  const directory = process.env['HOUSEHOLD_SCREENSHOT_DIR'];
+
+  if (!(directory && test.info().project.name === 'auth-chromium')) {
+    return;
+  }
+
+  await page.evaluate(() => document.fonts.ready);
+
+  await page.screenshot({ path: `${directory}/${name}.png`, fullPage: true, animations: 'disabled' });
+}
 
 test(
   'starts with Household onboarding and keeps both ledgers separate',
@@ -28,7 +45,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Create your vault', exact: true })).toBeFocused();
 
-    await expect(page.getByText('Step 2 of 4', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 1 of 2', { exact: true })).toBeVisible();
 
     const setUpPin = async (pin: string) => {
       await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
@@ -44,11 +61,17 @@ test(
 
     await setUpPin(personalPin);
 
+    await expect(heading(page, householdQuestion)).toBeFocused();
+
+    await expect(radio(page, 'Yes')).toBeChecked();
+
+    await button(page, 'Set up your household').click();
+
     await expect(page.getByRole('heading', { name: 'Create your household', exact: true })).toBeFocused();
 
-    await expect(page.getByText('Step 3 of 4', { exact: true })).toBeVisible();
+    await expect(page.getByText('Household · step 1 of 2', { exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Create household vault' }).click();
+    await page.getByRole('button', { name: 'Create Household' }).click();
 
     await setUpPin(familyPin);
 
@@ -62,7 +85,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Invite members', exact: true })).toBeFocused();
 
-    await expect(page.getByText('Step 4 of 4', { exact: true })).toBeVisible();
+    await expect(page.getByText('Household · step 2 of 2', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Create invitation', exact: true })).toBeVisible();
 
@@ -70,11 +93,11 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Create your household', exact: true })).toBeFocused();
 
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await button(page, 'Review invitations').click();
 
     await expect(page.getByRole('heading', { name: 'Invite members', exact: true })).toBeFocused();
 
-    await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+    await page.getByRole('button', { name: 'Skip invitations', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: 'Your household is ready', exact: true })).toBeFocused();
 
@@ -84,7 +107,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const actions = page.getByRole('heading', { name: household, exact: true }).locator('..');
     const addExpense = actions.getByRole('button', { name: 'Add expense', exact: true });
@@ -113,7 +136,7 @@ test(
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.getByRole('button', { name: 'Add contribution' }).click();
 
@@ -125,7 +148,7 @@ test(
 
     await expect(page.getByText(contribution, { exact: false })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.reload();
 
@@ -155,7 +178,7 @@ test(
 
     await createLedgerAccount(page, account);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const movements = page.getByRole('region', { name: 'Movements' });
 
@@ -173,7 +196,7 @@ test(
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const directory = await page.request.get('/api/vault/workspaces');
 
@@ -205,7 +228,7 @@ test(
     await page.context().setOffline(true);
 
     try {
-      await expect(page.getByText('Connect to the internet to open your household vault.')).toBeVisible();
+      await expect(page.getByText('Connect to the internet to open your Household.')).toBeVisible();
 
       await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
     } finally {
@@ -219,7 +242,7 @@ test(
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await navigate('Personal');
 
@@ -227,7 +250,7 @@ test(
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const membership = '**/api/vault/tenants/*/scopes/*/domains/private-resources/devices';
 
@@ -275,16 +298,219 @@ test(
 
     expect(response.headers()['retry-after']).toBe('60');
 
-    await expect(vaultSync(page)).toHaveText('Syncing Vault…');
+    await expect(vaultSync(page)).toHaveText('Syncing your data…');
 
     await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const pin = await pinObserver.jsonValue();
 
     expect(pin.shown).toBe(false);
+  },
+);
+
+test(
+  'brings selected expenses into Household and updates personal spending',
+  { tag: ['@household', '@personal', '@welcome'] },
+  async ({ page }) => {
+    test.setTimeout(180_000);
+    const expense = 'Synthetic groceries';
+    const contribution = 'Synthetic joint deposit';
+    const later = 'Synthetic extra deposit';
+
+    await startHandoff(page);
+
+    await setLedgerDay(page, '2026-12-14');
+
+    await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
+
+    await expect(page.getByRole('group', { name: 'What do you want to tackle first?' }).getByRole('radio')).toHaveCount(
+      3,
+    );
+
+    await screenshot(page, '01-goals');
+
+    await button(page, 'Continue').click();
+
+    await button(page, 'Continue').click();
+
+    await radio(page, 'Upload my bank statement').check();
+
+    await button(page, 'Continue').click();
+
+    await completeGuidedPinSetup(page);
+
+    const importer = page.locator('app-local-import');
+    const review = page.locator('app-import-review');
+
+    const file = test.info().outputPath('synthetic-household.csv');
+
+    await mkdir(test.info().outputDir, { recursive: true });
+
+    await writeFile(
+      file,
+      [
+        'memo,value,day,type,code,ref',
+        `${expense},24.50,2026-12-14,expense,MXN,ONE`,
+        `${contribution},2,2026-12-14,expense,MXN,TWO`,
+        `${later},8,2026-12-14,expense,MXN,THREE`,
+      ].join('\n'),
+    );
+
+    await expect(heading(page, 'Import movements')).toBeFocused();
+
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
+
+    await importer.getByLabel('Local file', { exact: true }).setInputFiles(file);
+
+    await expect(importer.getByRole('combobox', { name: 'Note', exact: true })).toBeVisible();
+
+    for (const [name, value] of Object.entries({
+      Note: '0',
+      Amount: '1',
+      Date: '2',
+      'Movement type': '3',
+      Currency: '4',
+      Reference: '5',
+    })) {
+      await importer.getByRole('combobox', { name, exact: true }).selectOption(value);
+    }
+
+    await button(page, 'Review assigned rows').click();
+
+    await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption('new');
+
+    await review.getByRole('textbox', { name: 'Account name', exact: true }).fill('Synthetic checking');
+
+    await review.getByRole('combobox', { name: 'Currency', exact: true }).first().selectOption('MXN');
+
+    await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('100');
+
+    const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
+
+    for (const category of categories) {
+      await category.fill('My spending');
+    }
+
+    await button(page, 'Review exact values').click();
+
+    await button(page, 'Approve and save import').click();
+
+    await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
+
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, householdQuestion)).toBeFocused();
+
+    await screenshot(page, '02-household-question');
+
+    await radio(page, 'Yes').check();
+
+    await expect(page.getByText('Step 7 of 7', { exact: true })).toBeVisible();
+
+    await button(page, 'Set up your household').click();
+
+    await expect(heading(page, 'Create your household')).toBeFocused();
+
+    await expect(page.getByText('Household · step 1 of 3', { exact: true })).toBeVisible();
+
+    await button(page, 'Create Household').click();
+
+    await completeGuidedPinSetup(page);
+
+    await page.getByLabel('Household name', { exact: true }).fill('Synthetic shared home');
+
+    await page.getByLabel('Display name', { exact: true }).fill('Synthetic owner');
+
+    await page.getByLabel('Household currency').selectOption('MXN');
+
+    await button(page, 'Save household details').click();
+
+    await expect(heading(page, 'Invite members')).toBeFocused();
+
+    await expect(page.getByText('Household · step 2 of 3', { exact: true })).toBeVisible();
+
+    await button(page, 'Skip invitations').click();
+
+    const bring = page.locator('app-household-copy-form');
+
+    await expect(heading(page, 'Bring expenses to your household')).toBeFocused();
+
+    await expect(page.getByText('Household · step 3 of 3', { exact: true })).toBeVisible();
+
+    await expect(bring.getByRole('checkbox')).toHaveCount(3);
+
+    await expect(bring.getByRole('checkbox', { checked: true })).toHaveCount(0);
+
+    await screenshot(page, '03-bring-expenses');
+
+    await bring.getByRole('checkbox', { name: /Synthetic groceries · Dec 14, 2026 · MXN 24.50/ }).check();
+
+    const transferRow = bring.getByRole('listitem').filter({ hasText: contribution });
+
+    await transferRow.getByRole('checkbox').check();
+
+    await transferRow.getByRole('combobox', { name: 'Share as' }).selectOption('contribution');
+
+    await button(page, 'Bring expenses to household').click();
+
+    await expect(heading(page, 'Your household is ready')).toBeFocused({ timeout: 20_000 });
+
+    await screenshot(page, '04-done');
+
+    await button(page, 'Open Household').click();
+
+    const totals = page.getByRole('region', { name: 'Monthly totals' });
+
+    await expect(totals.locator('dd')).toHaveText(['MXN 24.50', 'MXN 2.00', 'MXN 24.50', 'MXN 2.00']);
+
+    await expect(page.getByText(`Expense · ${expense}`, { exact: true })).toBeVisible();
+
+    await expect(page.getByText(`Contribution · ${contribution}`, { exact: true })).toBeVisible();
+
+    await expect(page.getByText(later, { exact: false })).toHaveCount(0);
+
+    const nav = page.getByRole('navigation', { name: 'Primary navigation' });
+
+    await nav.getByRole('link', { name: 'Personal', exact: true }).click();
+
+    const movements = page.getByRole('list', { name: 'Movement list' });
+    const row = (note: string) => movements.getByRole('listitem').filter({ hasText: note });
+
+    await expect(row(contribution)).toContainText('Transfer');
+
+    await expect(row(contribution)).toContainText('Already in your household');
+
+    await expect(row(expense)).toContainText('Expense');
+
+    await expect(row(expense).getByRole('button', { name: 'Share with household' })).toHaveCount(0);
+
+    await expect(row(later).getByRole('button', { name: 'Share with household' })).toBeEnabled();
+
+    const personal = page.getByRole('region', { name: 'Movements' });
+
+    await personal.locator('app-movement-filters').getByLabel('Movement type', { exact: true }).selectOption('expense');
+
+    await expect(row(contribution)).toHaveCount(0);
+
+    await personal.getByText('Balance breakdown', { exact: true }).click();
+
+    const breakdown = personal
+      .locator('details')
+      .getByRole('listitem')
+      .filter({
+        has: heading(page, 'Synthetic checking'),
+      });
+
+    await expect(breakdown.getByText('Ending balance', { exact: true }).locator('..').locator('dd')).toHaveText(
+      /65\.50/,
+    );
+
+    await expect(
+      breakdown.getByText('From matching movements', { exact: true }).locator('..').locator('dd'),
+    ).toHaveText(/-.*32\.50/);
   },
 );

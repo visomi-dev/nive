@@ -10,6 +10,7 @@ import {
 } from './budget-period';
 import { peakDebtPayment } from './debt-plans';
 import { canonicalFinanceInput, safeTerminalText, sha256 } from './digest';
+import { movementKind } from './household-movements';
 import { ledgerAccount, type Ledger } from './ledger';
 import {
   goalContributionInput,
@@ -39,16 +40,18 @@ function monthlyCashFlow(ledger: Ledger, currency: Currency, today: string) {
     cashSpending: 0n,
   }));
 
-  for (const { movement, voided } of ledger.movements) {
+  for (const entry of ledger.movements) {
+    const { movement, voided } = entry;
+    const kind = movementKind(entry);
     const account = accounts.get(movement.accountId);
 
-    if (!account || voided || movement.kind === 'transfer') {
+    if (!account || voided || kind === 'transfer') {
       continue;
     }
 
     const month = months.find(({ start, end }) => start <= movement.date && movement.date <= end);
 
-    if (month && movement.kind === 'income') {
+    if (month && kind === 'income') {
       month.income += BigInt(movement.amountMinor);
     } else if (month && account.profile?.kind !== 'debt') {
       month.cashSpending += BigInt(movement.amountMinor);

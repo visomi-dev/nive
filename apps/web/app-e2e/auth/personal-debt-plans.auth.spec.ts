@@ -188,7 +188,7 @@ test(
 
       await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
 
@@ -233,7 +233,7 @@ test(
 
       await expect(loanRow.locator('dd')).toHaveText(['MXN 20.00', 'MXN 0.00', 'MXN 20.00']);
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       await expect(connected.call('nive_list_transactions')).resolves.toMatchObject({
         structuredContent: {

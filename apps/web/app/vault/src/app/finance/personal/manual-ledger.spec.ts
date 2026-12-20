@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { accountBalances, archiveAccount, editMovement, emptyLedger, ledgerLabel, postMovement } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
+import { shareMovement } from '../../household/ledger/household-copy';
 import { PendingUploadError } from '../../db/vault-resource';
 
 import { Accounts } from './accounts/accounts';
@@ -14,7 +15,7 @@ import { Movements } from './movements/movements';
 
 const incomeId = '9135387c-1d45-42c2-89cf-7184beb9c607';
 
-it('shares only the date, currency-qualified amount and note of a personal expense', async () => {
+it('passes only the movement ID in transient navigation info', async () => {
   const date = localDate();
   const { fixture, host, ledger, navigate, update } = setup(Movements, date);
 
@@ -36,10 +37,7 @@ it('shares only the date, currency-qualified amount and note of a personal expen
   const [commands, options] = navigate.mock.calls[0];
 
   expect(commands).toEqual(['/household']);
-  expect(Object.getOwnPropertyDescriptor(options?.state ?? {}, 'sharedExpense')).toMatchObject({
-    enumerable: false,
-    value: { date, amount: { minor: '1200', currency: 'MXN' }, note: 'Synthetic note' },
-  });
+  expect(options).toEqual({ info: { [shareMovement]: movementId } });
 
   expect(update).not.toHaveBeenCalled();
 });
@@ -188,8 +186,8 @@ it('validates and reviews card terms and edits installment schedules without cha
 });
 
 it.each([
-  { error: new VaultError('locked'), message: 'Open your vault to save this.' },
-  { error: new VaultError('stale-operation'), message: 'Open your vault to save this.' },
+  { error: new VaultError('locked'), message: 'Unlock your vault to save this.' },
+  { error: new VaultError('stale-operation'), message: 'Unlock your vault to save this.' },
   {
     error: new HttpErrorResponse({ status: 0 }),
     message: "Couldn't connect. Try again when the connection is back.",
@@ -359,7 +357,7 @@ it('keeps movement entry when validation or an unavailable vault prevents the sa
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Open your vault to save this.');
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Unlock your vault to save this.');
   expect(value('personal-add-account')).toBe(accountId);
   expect(value('personal-add-amount')).toBe(' 3.14 ');
   expect(value('personal-add-category')).toBe('Transport');

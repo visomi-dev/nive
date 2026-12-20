@@ -11,8 +11,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authReviewLocalAgentWarning" datatype="html">
-        <source> Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes. </source>
-      <target>Aprueba solo si acabas de pedirle a tu agente que se conecte. Podrá leer tus cuentas y proponerte cambios.</target>
+        <source> Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes. </source>
+      <target>Aprueba solo si acabas de pedirle a tu asistente de IA que se conecte. Podrá leer tus cuentas y proponerte cambios.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
           <context context-type="linenumber">9,11</context>
@@ -847,8 +847,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authMethodLocalAgent" datatype="html">
-        <source>Nive local agent</source>
-      <target>Agente local de Nive</target>
+        <source>Nive local runtime</source>
+      <target>Runtime local de Nive</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/sessions/sessions.ts</context>
           <context context-type="linenumber">46</context>
@@ -1011,8 +1011,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authOpenVault" datatype="html">
-        <source>Open your vault</source>
-      <target>Abre tu bóveda</target>
+        <source>Open Nive</source>
+      <target>Abre Nive</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">32,34</context>
@@ -1506,16 +1506,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityAgent" datatype="html">
-        <source>Agent</source>
-      <target>Agente</target>
+        <source>Runtime and MCP</source>
+      <target>Runtime y MCP</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">115</context>
         </context-group>
       </trans-unit>
       <trans-unit id="observabilityAgentFailures" datatype="html">
-        <source>Recent agent failures</source>
-      <target>Fallas recientes del agente</target>
+        <source>Recent runtime and MCP failures</source>
+      <target>Fallas recientes del runtime y MCP</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/observability/dashboard/dashboard.ts</context>
           <context context-type="linenumber">116</context>

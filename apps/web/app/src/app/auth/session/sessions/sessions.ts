@@ -43,7 +43,7 @@ export class Sessions {
       case 'device':
         return $localize`:@@authMethodDevice:Device approval`;
       case 'local-agent':
-        return $localize`:@@authMethodLocalAgent:Nive local agent`;
+        return $localize`:@@authMethodLocalAgent:Nive local runtime`;
       default:
         return this.unknownLabel;
     }

@@ -11,17 +11,17 @@
     </h2>
 
     <p appUI tone="muted" i18n="@@vaultSaveRecoveryHelp">
-      Keep this key somewhere safe outside this device. You’ll need it to recover this vault if you lose access to your
-      devices.
+      Keep these six words to yourself. You’ll need them to recover your vault if you lose your devices. We can’t
+      recover them for you.
     </p>
 
     <div class="grid gap-2">
-      <p appUI i18n="@@vaultRecoveryPhrase">Your recovery passphrase</p>
+      <p appUI i18n="@@vaultRecoveryPhrase">Your recovery key</p>
 
       <code class="break-words" data-vault-recovery-phrase>{{ recovery.passphrase() }}</code>
 
       <p appUI tone="muted" i18n="@@vaultRecoveryPhraseOnce">
-        Write down these six words now. If you lose them, you can’t recover your vault with this file.
+        Write down these six words now. You need them to use the recovery file.
       </p>
 
       <p appUI tone="muted" i18n="@@vaultRecoverySameEmail">
@@ -106,13 +106,15 @@
         @if (enteringPin) {
           <ng-container i18n="@@vaultSetupPinTitle">Set up a PIN</ng-container>
         } @else {
-          <ng-container i18n="@@vaultSetupMethodTitle">Choose how to open your vault</ng-container>
+          <ng-container i18n="@@vaultSetupMethodTitle">Choose how to unlock your vault</ng-container>
         }
       </h2>
     }
 
     @if (workspace.showPrf() && !enteringPin) {
-      <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">Use a passkey just for your vault.</p>
+      <p appUI tone="muted" id="vault-passkey-help" i18n="@@vaultSetupConfirm">
+        Use your fingerprint or face to unlock your vault, the encrypted space that holds your data.
+      </p>
 
       <button
         appUI
@@ -162,7 +164,7 @@
 
       <div appUI="alert" tone="warning" id="vault-pin-warning">
         <ng-container i18n="@@vaultPinWarning">
-          If someone copies the data on this device, a PIN is easier to guess than a passkey.
+          A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.
         </ng-container>
 
         <app-vault-pin-help-link />

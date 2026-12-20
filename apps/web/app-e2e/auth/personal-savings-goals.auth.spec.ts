@@ -83,7 +83,7 @@ test(
 
       await expect(accounts.getByText('Goal created.', { exact: true })).toBeVisible();
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const approval = await page.context().newPage();
 
@@ -210,7 +210,7 @@ test(
 
       await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const budgets = page.getByRole('region', { name: 'Budget plan' });
       const line = budgets
@@ -251,7 +251,7 @@ test(
         'MXN 100.00 of MXN 1,000.00',
       ]);
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
     } finally {
       await local.stop();
     }

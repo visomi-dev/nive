@@ -50,8 +50,8 @@ for (const locale of ['en', 'es']) {
       const path = route(locale);
       const title =
         locale === 'en'
-          ? 'Next month’s budget, built by your agent.'
-          : 'Tu presupuesto del próximo mes, armado por tu agente.';
+          ? 'Decide where your money goes before it runs out.'
+          : 'Decide a dónde va tu dinero antes de que se acabe.';
       const response = await request.get(path);
       const markup = await response.text();
 
@@ -228,7 +228,7 @@ test('serves readable content with JavaScript disabled', { tag: '@shell' }, asyn
     await page.goto(route('es'));
 
     await expect(
-      page.getByRole('heading', { name: 'Tu presupuesto del próximo mes, armado por tu agente.' }),
+      page.getByRole('heading', { name: 'Decide a dónde va tu dinero antes de que se acabe.' }),
     ).toBeVisible();
   } finally {
     await context.close();

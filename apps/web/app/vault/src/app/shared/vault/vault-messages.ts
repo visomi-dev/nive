@@ -17,12 +17,12 @@ const vaultOperationExpired = () =>
 const vaultUnavailable = () =>
   $localize`:@@vaultUnavailable:Private storage is unavailable on this device. Your vault is stored encrypted, and the server doesn’t have the key.`;
 
-const vaultPinRetry = () => $localize`:@@vaultPinRetry:This PIN didn't unlock the vault. Check it and try again.`;
+const vaultPinRetry = () => $localize`:@@vaultPinRetry:This PIN didn’t unlock your vault. Check it and try again.`;
 
 const vaultAlternatePinRetry = () =>
   $localize`:@@vaultAlternatePinRetry:That PIN didn’t unlock the vault. Try again or use your passkey.`;
 
-export const vaultOpenFailed = () => $localize`:@@vaultOpenFailed:Couldn’t open the vault. Try again.`;
+export const vaultOpenFailed = () => $localize`:@@vaultOpenFailed:We couldn’t unlock your vault. Try again.`;
 
 const vaultLocked = () => $localize`:@@vaultLocked:Your vault is locked.`;
 const vaultReady = () => $localize`:@@vaultReady:Unlocked on this device.`;
@@ -97,7 +97,7 @@ const messages = new Map<string, () => string>([
   ],
   [
     'writer-sync-required',
-    () => $localize`:@@vaultWriterSyncRequired:Sync to make changes. You can still read the vault.`,
+    () => $localize`:@@vaultWriterSyncRequired:Sync your data to edit it. You can still view it.`,
   ],
   ['nonce-budget-exhausted', vaultQuota],
   ['device_approval_required', vaultRecovery],

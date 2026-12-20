@@ -118,7 +118,7 @@ it('offers a single setup action before opening the vault ceremony', async () =>
     expect.arrayContaining(buttonStyles.classes({ variant: 'primary', size: 'md' }).split(' ')),
   );
 
-  expect(host.textContent).toContain('Create a vault to save transactions.');
+  expect(host.textContent).toContain('Set up your space to save transactions.');
   expect(host.querySelector('details, app-vault-ceremony')).toBeNull();
 });
 
@@ -130,7 +130,7 @@ it('switches vault setup methods and moves focus to the active control', async (
   const warning = () => card.querySelector('#vault-pin-warning');
 
   expect(card.firstElementChild?.textContent).toBe('Step 1 of 3');
-  expect(card.querySelector('h2')?.textContent?.trim()).toBe('Choose how to open your vault');
+  expect(card.querySelector('h2')?.textContent?.trim()).toBe('Choose how to unlock your vault');
   expect(card.querySelector('[appUI="card"]')).toBeNull();
   expect(warning()).toBeNull();
 
@@ -145,7 +145,7 @@ it('switches vault setup methods and moves focus to the active control', async (
   expect(host.ownerDocument.activeElement).toBe(card.querySelector('#vault-pin'));
   expect(card.querySelector('h2')?.textContent?.trim()).toBe('Set up a PIN');
   expect(warning()?.textContent?.trim().replaceAll(/\s+/g, ' ')).toContain(
-    'If someone copies the data on this device, a PIN is easier to guess than a passkey.',
+    'A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.',
   );
 
   expect(warning()?.querySelector('a')?.getAttribute('href')).toBe('/en/help/#vault-pin');

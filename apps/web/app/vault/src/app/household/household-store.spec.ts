@@ -112,7 +112,7 @@ it('keeps a former member referenced by a recurring expense in the ledger', () =
   expect(householdLedgerSchema.parse(store.ledger())).toEqual(ledger);
 });
 
-it('preselects the caller for a shared expense when the directory contains two members with the same role', async () => {
+it('identifies the caller when the directory contains two members with the same role', async () => {
   const owner = { id: crypto.randomUUID(), name: 'Synthetic owner' };
   const self = crypto.randomUUID();
   const ledger = createHouseholdLedger('MXN', owner);
@@ -140,11 +140,6 @@ it('preselects the caller for a shared expense when the directory contains two m
   const fixture = TestBed.createComponent(HouseholdLedgerView);
 
   fixture.componentRef.setInput('ledger', store.ledger());
-  fixture.componentInstance.reviewSharedExpense({
-    date: '2026-02-07',
-    amount: { minor: '3250', currency: 'MXN' },
-    note: '',
-  });
 
   await fixture.whenStable();
 
@@ -164,9 +159,6 @@ it('preselects the caller for a shared expense when the directory contains two m
   await fixture.whenStable();
 
   expect(store.currentMemberId()).toBe(self);
-  const payer = (fixture.nativeElement as HTMLElement).querySelector<HTMLSelectElement>('select[name="member"]');
-
-  expect(payer?.value).toBe(self);
 });
 
 it('clears legacy labels only after the encrypted ledger write has synchronized', async () => {

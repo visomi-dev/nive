@@ -1,11 +1,11 @@
-export const welcomeGoals = ['spend', 'debt', 'saving', 'household'] as const;
+export const welcomeGoals = ['spend', 'debt', 'saving'] as const;
 export const welcomeMethods = ['web', 'agent', 'import'] as const;
 export type WelcomeGoal = (typeof welcomeGoals)[number];
-export type PersonalWelcomeGoal = Exclude<WelcomeGoal, 'household'>;
 export type WelcomeMethod = (typeof welcomeMethods)[number];
 
 export const welcomeSteps = [
   'goal',
+  'period',
   'method',
   'create',
   'agent',
@@ -16,8 +16,10 @@ export const welcomeSteps = [
   'savings-amount',
   'savings-date',
   'import',
+  'household-question',
   'household',
   'household-invite',
+  'household-bring',
   'done',
 ] as const;
 export type WelcomeStep = (typeof welcomeSteps)[number];
@@ -26,33 +28,63 @@ const goalSteps = {
   spend: ['budget'],
   debt: ['debt-type', 'debt-details'],
   saving: ['savings-amount', 'savings-date'],
-  household: ['create', 'household', 'household-invite'],
 } as const satisfies Record<WelcomeGoal, readonly WelcomeStep[]>;
 
-export function welcomeFlow({ goal, method }: { goal: WelcomeGoal; method: WelcomeMethod }): readonly WelcomeStep[] {
-  if (goal === 'household') {
-    return ['goal', ...goalSteps[goal], 'done'];
+type WelcomeBranch = {
+  goal: WelcomeGoal;
+  method: WelcomeMethod;
+  entry?: 'household';
+  household?: 'yes' | 'later';
+  bringExpenses?: boolean;
+};
+
+export function welcomeFlow(draft: WelcomeBranch): readonly WelcomeStep[] {
+  const { goal, method, entry, household, bringExpenses } = draft;
+  const end: WelcomeStep[] = ['household-question'];
+
+  if (household === 'yes') {
+    end.push('household', 'household-invite');
+
+    if (bringExpenses) {
+      end.push('household-bring');
+    }
+  }
+
+  end.push('done');
+
+  if (entry === 'household') {
+    return ['create', ...end];
   }
 
   switch (method) {
     case 'agent':
-      return ['goal', 'method', 'create', 'agent', 'agent-plan', 'done'];
+      return ['goal', 'period', 'method', 'create', 'agent', 'agent-plan', ...end];
     case 'web':
-      return ['goal', 'method', ...goalSteps[goal], 'create', 'done'];
+      return ['goal', 'period', 'method', ...goalSteps[goal], 'create', ...end];
     case 'import':
-      return ['goal', 'method', 'create', 'import', ...goalSteps[goal], 'done'];
+      return ['goal', 'period', 'method', 'create', 'import', ...goalSteps[goal], ...end];
   }
 }
 
-export function reachesHousehold(draft: {
-  step: WelcomeStep;
-  goal: WelcomeGoal;
-  method: WelcomeMethod;
-  vaultCreated: boolean;
-}): boolean {
-  const steps = welcomeFlow(draft);
+export function householdSetupStep(step: WelcomeStep | undefined) {
+  switch (step) {
+    case 'household':
+    case 'household-invite':
+    case 'household-bring':
+      return step;
+    default:
+      return undefined;
+  }
+}
 
-  return draft.goal === 'household' && draft.vaultCreated && steps.indexOf(draft.step) > steps.indexOf('create');
+export function welcomeProgressSteps(steps: readonly WelcomeStep[], current: WelcomeStep | undefined) {
+  const inHousehold = Boolean(householdSetupStep(current));
+
+  return steps.filter((step) => step !== 'done' && Boolean(householdSetupStep(step)) === inHousehold);
+}
+
+export function reachesHousehold(draft: Pick<WelcomeBranch, 'household'> & { step: WelcomeStep }): boolean {
+  return draft.household === 'yes' && (householdSetupStep(draft.step) !== undefined || draft.step === 'done');
 }
 
 export function adjacentWelcomeStep(
@@ -65,8 +97,22 @@ export function adjacentWelcomeStep(
   return index < 0 ? undefined : steps[index + direction];
 }
 
+export function previousWelcomeStep(
+  draft: (WelcomeBranch & { step: WelcomeStep; vaultCreated: boolean }) | null,
+  imported: boolean,
+): WelcomeStep | undefined {
+  if (!draft || ['done', 'household-question', 'household', 'household-bring'].includes(draft.step)) {
+    return undefined;
+  }
+
+  const completed = (step: WelcomeStep) => (step === 'create' && draft.vaultCreated) || (step === 'import' && imported);
+  const steps = welcomeFlow(draft).filter((step) => step === draft.step || !completed(step));
+
+  return adjacentWelcomeStep(steps, draft.step, -1);
+}
+
 export function resumeWelcomeStep(
-  draft: { step: WelcomeStep; goal: WelcomeGoal; method: WelcomeMethod },
+  draft: WelcomeBranch & { step: WelcomeStep },
   readiness: {
     vaultMissing: boolean;
     vaultEmpty: boolean;
@@ -81,7 +127,7 @@ export function resumeWelcomeStep(
     return 'create';
   }
 
-  if (readiness.vaultEmpty && draft.step === 'done' && draft.goal !== 'household') {
+  if (readiness.vaultEmpty && draft.step === 'done' && !draft.household) {
     return 'method';
   }
 
@@ -89,7 +135,7 @@ export function resumeWelcomeStep(
     return 'savings-amount';
   }
 
-  if (draft.step === 'create' && draft.method === 'web') {
+  if (!draft.entry && draft.step === 'create' && draft.method === 'web') {
     if (draft.goal === 'debt' && !readiness.debt) {
       return 'debt-details';
     }

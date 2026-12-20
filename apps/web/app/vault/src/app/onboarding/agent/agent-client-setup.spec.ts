@@ -12,7 +12,7 @@ it('starts on Claude Code and exposes the four clients as one radio group', asyn
 
   await fixture.whenStable();
 
-  expect(host.querySelector('legend')?.textContent).toBe('Which app do you use for your agent?');
+  expect(host.querySelector('legend')?.textContent).toBe('Which AI assistant do you use?');
   expect(host.querySelectorAll('input[name="agent-client"]')).toHaveLength(4);
   expect(host.querySelector('input:checked')?.closest('label')?.textContent?.trim()).toBe('Claude Code');
   expect(host.querySelector('code')?.textContent).toBe('claude mcp add nive -- npx -y @gonive/mcp');
@@ -21,8 +21,13 @@ it('starts on Claude Code and exposes the four clients as one radio group', asyn
 it.each([
   ['Claude Code', 'claude mcp add nive -- npx -y @gonive/mcp', 'Copy setup command', 'Run this command'],
   ['Codex', 'codex mcp add nive -- npx -y @gonive/mcp', 'Copy setup command', 'Run this command'],
-  ['Claude Desktop', JSON.stringify(config, null, 2), 'Copy MCP configuration', 'Edit Config'],
-  ['Other MCP clients', JSON.stringify(config, null, 2), 'Copy MCP configuration', 'mcpServers configuration'],
+  ['Claude Desktop', JSON.stringify(config, null, 2), 'Copy connection settings', 'Edit Config'],
+  [
+    'Other compatible assistants (MCP)',
+    JSON.stringify(config, null, 2),
+    'Copy connection settings',
+    'If your app has server settings',
+  ],
 ])('shows and copies the exact setup for %s', async (name, command, label, help) => {
   const clipboard = navigator.clipboard;
   const writeText = vi.fn().mockResolvedValue(undefined);

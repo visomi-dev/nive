@@ -56,17 +56,15 @@ const copy = getHelpCopy(locale);
         {copy.description}
       </Text>
 
-      <Text ui-size="sm" tone="inherit" leading="relaxed" class="marketing-copy marketing-muted mt-4 max-w-2xl">
-        {copy.availability}
-      </Text>
-
       <ol class="mt-12 grid gap-4">
         {copy.topics.map((topic, index) => (
           <li id={topic.id} class="flex gap-5 rounded-panel bg-surface p-6 md:p-8">
-            <span class="pt-1 text-sm font-bold text-brand">0{index + 1}</span>
+            <span class="pt-1 text-sm font-bold text-brand" aria-hidden="true">
+              0{index + 1}
+            </span>
 
             <div class="min-w-0">
-              <Heading ui-size="md" tone="inherit" class="marketing-heading md:text-2xl">
+              <Heading as="h2" ui-size="md" tone="inherit" class="marketing-heading md:text-2xl">
                 {topic.title}
               </Heading>
 

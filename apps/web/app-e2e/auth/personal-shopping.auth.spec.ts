@@ -14,7 +14,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await createLedgerAccount(page, 'Synthetic cash');
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 
   const budgets = page.getByRole('region', { name: 'Budget plan' });
   const shopping = page.getByRole('region', { name: 'Shopping lists' });
@@ -29,7 +29,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await budgets.getByRole('button', { name: 'Save budget' }).click();
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 
   await shopping.getByLabel('List name').fill('Synthetic reading list');
 
@@ -84,7 +84,7 @@ test('records a partial shopping purchase as one budget expense', { tag: '@perso
 
   await expect(shopping.getByRole('status')).toHaveText('Purchase recorded.');
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 
   await expect(movements.locator(':scope > li')).toHaveCount(1);
 
