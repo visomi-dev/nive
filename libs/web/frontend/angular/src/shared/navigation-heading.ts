@@ -17,11 +17,17 @@ export class NavigationHeading {
     () => this.element.nativeElement.tagName === 'H1' && this.navigation.headingFocus() !== null,
   );
 
+  readonly appHeadingFocusOnDocumentEntry = input(false);
+
+  private readonly documentHeading = computed(
+    () => this.appHeadingFocusOnDocumentEntry() && this.navigation.documentHeadingFocus(),
+  );
+
   readonly appHeadingFocus = input(false);
   readonly appHeadingFragment = input('');
 
   protected readonly focusable = computed(
-    () => Boolean(this.appHeadingFragment()) || this.appHeadingFocus() || this.routeHeading(),
+    () => Boolean(this.appHeadingFragment()) || this.appHeadingFocus() || this.routeHeading() || this.documentHeading(),
   );
 
   private readonly focusAfterNavigation = afterRenderEffect({
@@ -36,7 +42,11 @@ export class NavigationHeading {
             heading.scrollIntoView({ block: 'start' });
           });
         }
-      } else if (this.routeHeading() || this.appHeadingFocus()) {
+      } else if (
+        this.routeHeading() ||
+        this.appHeadingFocus() ||
+        (this.documentHeading() && heading.ownerDocument.activeElement === heading.ownerDocument.body)
+      ) {
         untracked(() => heading.focus());
       }
     },

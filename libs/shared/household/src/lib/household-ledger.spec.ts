@@ -39,6 +39,17 @@ const postRecurring = {
 } as const;
 
 describe('household ledger', () => {
+  it('preserves an optional Household name independently of the owner name', () => {
+    const ledger = createHouseholdLedger('MXN', owner, ' Sample home ');
+    const renamed = changeHouseholdLedger(ledger, { kind: 'rename-member', id: owner.id, name: 'New display name' });
+
+    expect(householdLedgerSchema.parse(renamed)).toMatchObject({
+      name: 'Sample home',
+      members: [{ id: owner.id, name: 'New display name' }],
+    });
+    expect(createHouseholdLedger('MXN', owner)).not.toHaveProperty('name');
+  });
+
   it('tracks monthly spending and contributions by member with exact minor-unit totals', () => {
     const created = createHouseholdLedger('MXN', owner);
     const ledger = householdLedgerSchema.parse({ ...created, members: [owner, other] });

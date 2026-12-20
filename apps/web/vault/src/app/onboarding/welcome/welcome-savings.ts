@@ -18,6 +18,20 @@ export type SavingsReview = {
   accountId: string | undefined;
 };
 
+export function reviewWelcomeSavings(
+  startDate: string,
+  targetMinor: string,
+  horizon: WelcomeCheckpoint['horizon'],
+  ledger: Ledger | null,
+): SavingsReview {
+  return {
+    startDate,
+    targetMinor,
+    targetDate: savingsTargetDate(startDate, horizon),
+    accountId: savingsDestination(ledger)?.id,
+  };
+}
+
 export function savingsTargetDate(startDate: string, horizon: WelcomeCheckpoint['horizon']): string {
   const date = new Date(`${startDate}T00:00:00Z`);
   const day = date.getUTCDate();

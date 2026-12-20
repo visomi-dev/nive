@@ -3,7 +3,7 @@ import type { IndexedDbReplicaStorage } from '@visomi-stack/web-frontend-db/stor
 import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
-import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, InjectionToken, Service, computed, effect, inject, signal } from '@angular/core';
 import { type SyncReplica, replicaId, type DeviceCustody } from '@visomi-stack/web-frontend-db';
 import { VaultError, wrappingAad, type DataEnvelope, type WrappingContext } from '@visomi-stack/shared-db';
 import { AuthHttp } from '@nive/web-angular/auth/shared/http';
@@ -48,6 +48,7 @@ import {
 } from './example-membership';
 
 export type { VaultTarget } from './vault-contracts';
+export const householdVaultScope = new InjectionToken<boolean>('Household vault scope');
 
 export class PendingUploadError extends Error {
   constructor() {
@@ -73,6 +74,8 @@ export class VaultResource {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   private readonly route = inject(ActivatedRoute, { optional: true });
+  private readonly onlineHousehold =
+    inject(householdVaultScope, { optional: true }) === true || this.route?.snapshot.data['householdVault'] === true;
 
   private readonly objectState = signal<VaultObject | null>(null);
   private readonly pendingState = signal(false);
@@ -85,9 +88,9 @@ export class VaultResource {
   private readonly generationUpdateState = signal(false);
 
   private readonly offlinePersonal = this.route?.snapshot.data['offlinePersonal'] === true;
+
   private readonly vaultOwner = computed(() => localVaultOwner(this.session, this.offlinePersonal));
 
-  private readonly onlineHousehold = this.route?.snapshot.data['householdVault'] === true;
   private readonly backupPage = this.route?.snapshot.data['backedSample'] === true;
 
   readonly vault = inject(VaultSession);

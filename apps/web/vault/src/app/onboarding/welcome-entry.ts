@@ -1,10 +1,11 @@
-import { Service, computed, inject, signal } from '@angular/core';
+import { Service, afterRenderEffect, computed, inject, signal } from '@angular/core';
 import type { Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
 import { VaultWorkspace } from '../db/vault-workspace';
 import { ledgerUpgradeMessage } from '../finance/personal/ledger-changes';
 import { LedgerStore } from '../finance/personal/ledger-store';
+import { vaultErrorCode, vaultMessage } from '../shared/vault/vault-messages';
 
 export function isEmptyOnboardingLedger(ledger: Ledger): boolean {
   return Object.entries(ledger).every(
@@ -17,7 +18,8 @@ export class WelcomeEntry {
   private readonly workspace = inject(VaultWorkspace);
   private readonly store = inject(LedgerStore);
 
-  private readonly discovery = signal<'checking' | 'verified' | 'unavailable' | 'corrupt'>('checking');
+  private readonly discovery = signal<'checking' | 'verified' | 'unavailable' | 'corrupt' | 'household'>('checking');
+  private readonly restorePersonal = signal(false);
 
   readonly state = computed(() => {
     const discovery = this.discovery();
@@ -81,6 +83,40 @@ export class WelcomeEntry {
       this.discovery.set(error instanceof VaultError && error.code === 'corrupt' ? 'corrupt' : 'unavailable');
     }
   }
+
+  async unlock(value: string): Promise<string> {
+    const pin = this.workspace.showPin() ? new TextEncoder().encode(value) : undefined;
+
+    try {
+      await this.store.open(pin);
+
+      return '';
+    } catch (error) {
+      return vaultMessage(vaultErrorCode(error));
+    } finally {
+      pin?.fill(0);
+    }
+  }
+
+  handoffToHousehold(): void {
+    // The two workspaces share custody. Keep only one selected vault view at a time.
+    this.workspace.releaseView();
+    this.discovery.set('household');
+  }
+
+  resumePersonal(): void {
+    this.discovery.set('checking');
+    this.restorePersonal.set(true);
+  }
+
+  private readonly restoreAfterRender = afterRenderEffect(() => {
+    if (!this.restorePersonal()) {
+      return;
+    }
+
+    this.restorePersonal.set(false);
+    void this.detect();
+  });
 }
 
 export function welcomeEntryIssue(state: ReturnType<WelcomeEntry['state']>): string {

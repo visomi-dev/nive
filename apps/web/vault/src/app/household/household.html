@@ -1,38 +1,57 @@
-<div class="mx-auto grid w-full max-w-4xl gap-6 py-6">
-  <header class="flex flex-wrap items-center justify-between gap-3">
-    <h1 appUI appNavigationHeading #heading i18n="@@householdTitle">Household</h1>
+@let step = this.step();
+@let ledger = store.ledger();
 
-    <div class="flex flex-wrap gap-2">
-      @if (ledgerView(); as ledger) {
-        <button
-          appUI
-          type="button"
-          [disabled]="!store.canWrite() || ledger.editing()"
-          (click)="ledger.startEntry('expense')"
-          i18n="@@householdAddExpense"
-        >
-          Add expense
-        </button>
+<div class="mx-auto grid w-full max-w-4xl" [class.gap-4]="step" [class.gap-6]="!step" [class.py-6]="!step">
+  @if (step === 'household') {
+    <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedHouseholdCreate">
+      Create your household
+    </h1>
+  } @else if (step === 'household-invite') {
+    <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedHouseholdInvite">
+      Invite members
+    </h1>
+  } @else {
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <h1 appUI appNavigationHeading #heading>
+        @if (ledger?.name; as name) {
+          {{ name }}
+        } @else {
+          <ng-container i18n="@@householdTitle">Household</ng-container>
+        }
+      </h1>
 
-        <button
-          appUI
-          type="button"
-          variant="secondary"
-          [disabled]="!store.canWrite() || ledger.editing()"
-          (click)="ledger.startEntry('contribution')"
-          i18n="@@householdAddContribution"
-        >
-          Add contribution
-        </button>
-      }
+      <div class="flex flex-wrap gap-2">
+        @if (ledgerView(); as ledger) {
+          <button
+            appUI
+            type="button"
+            [disabled]="!store.canWrite() || ledger.editing()"
+            (click)="ledger.startEntry('expense')"
+            i18n="@@householdAddExpense"
+          >
+            Add expense
+          </button>
 
-      @if (workspace.vaultReady()) {
-        <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@householdLock">
-          Lock household vault
-        </button>
-      }
-    </div>
-  </header>
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            [disabled]="!store.canWrite() || ledger.editing()"
+            (click)="ledger.startEntry('contribution')"
+            i18n="@@householdAddContribution"
+          >
+            Add contribution
+          </button>
+        }
+
+        @if (workspace.vaultReady()) {
+          <button appUI type="button" variant="secondary" (click)="lock()" i18n="@@householdLock">
+            Lock household vault
+          </button>
+        }
+      </div>
+    </header>
+  }
 
   @let recovery = workspace.privateResource.recovery.recoveryDownload();
   @if (!sync.networkOnline()) {
@@ -70,13 +89,55 @@
       }
     }
 
-    @if (store.ledger(); as ledger) {
-      <app-household-ledger-view [ledger]="ledger" />
+    @if (ledger) {
+      @switch (step) {
+        @case ('household') {
+          <button appUI type="button" class="w-fit" (click)="completed.emit()" i18n="@@guidedContinue">Continue</button>
+        }
+        @case ('household-invite') {
+          <p appUI tone="muted" i18n="@@guidedHouseholdInviteLater">
+            You can also invite members later from Household.
+          </p>
+
+          <app-household-members
+            #invitation
+            [guided]="true"
+            [ledgerReady]="true"
+            [ownerLabel]="ledger.members[0].name"
+          />
+
+          <button
+            appUI
+            type="button"
+            variant="secondary"
+            class="w-fit"
+            [disabled]="invitation.busy()"
+            (click)="completed.emit()"
+          >
+            @if (invitation.hasCreatedInvite()) {
+              <ng-container i18n="@@guidedContinue">Continue</ng-container>
+            } @else {
+              <ng-container i18n="@@guidedHouseholdSkipInvite">Skip for now</ng-container>
+            }
+          </button>
+        }
+        @default {
+          <app-household-ledger-view [ledger]="ledger" />
+        }
+      }
     } @else if (store.needsProfile() && store.canRenameOwner()) {
-      <section appUI="card" class="max-w-xl" aria-labelledby="household-profile">
-        <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up your household</h2>
+      <section appUI="card" class="max-w-xl" [attr.aria-labelledby]="step ? 'welcome-title' : 'household-profile'">
+        @if (!step) {
+          <h2 appUI uiSize="sm" id="household-profile" i18n="@@householdProfile">Set up your household</h2>
+        }
 
         <form #profileForm class="grid gap-4" (submit)="saveProfileButton.track(saveProfile($event, profileForm))">
+          @if (step) {
+            <app-field control-id="household-title" label="Household name" i18n-label="@@guidedHouseholdName">
+              <input #householdName appUI id="household-title" name="householdName" maxlength="80" required />
+            </app-field>
+          }
+
           <app-field control-id="household-name" label="Display name" i18n-label="@@householdName">
             <input #profileName appUI id="household-name" name="name" maxlength="80" required />
           </app-field>
@@ -129,10 +190,9 @@
       <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
     }
 
-    <app-household-members
-      [ledgerReady]="!!store.ledger()"
-      [ownerLabel]="store.ledger()?.members?.[0]?.name ?? defaultOwner"
-    />
+    @if (!step) {
+      <app-household-members [ledgerReady]="!!ledger" [ownerLabel]="ledger?.members?.[0]?.name ?? defaultOwner" />
+    }
   } @else if (workspace.awaitingHouseholdVerification()) {
     <div class="grid gap-6"><ng-container [ngTemplateOutlet]="ledgerLoading" /></div>
   } @else if (workspace.enrolled() && workspace.hasBinding()) {
@@ -186,6 +246,8 @@
   @if (workspace.notice() && (!workspace.enrolled() || !workspace.hasBinding() || workspace.vaultReady() || recovery)) {
     <p role="status">{{ workspace.notice() }}</p>
   }
+
+  <ng-content />
 </div>
 
 <ng-template #ledgerLoading>

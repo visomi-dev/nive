@@ -1,161 +1,173 @@
-<section appUI="card" class="grid gap-4" aria-labelledby="household-members-heading">
-  <h2 #membersHeading appUI uiSize="sm" id="household-members-heading" tabindex="-1" i18n="@@householdMembers">
-    Household members
-  </h2>
+<section
+  appUI="card"
+  class="grid gap-4"
+  [attr.aria-labelledby]="guided() ? 'welcome-title' : 'household-members-heading'"
+>
+  @if (!guided()) {
+    <h2 #membersHeading appUI uiSize="sm" id="household-members-heading" tabindex="-1" i18n="@@householdMembers">
+      Household members
+    </h2>
 
-  @if (roster.directory(); as directory) {
-    <ul class="grid gap-2">
-      @for (member of directory.members; track member.id) {
-        <li class="flex flex-wrap items-center gap-3">
-          <span>{{ name(member) }} · {{ roleName(member.role) }}</span>
+    @if (roster.directory(); as directory) {
+      <ul class="grid gap-2">
+        @for (member of directory.members; track member.id) {
+          <li class="flex flex-wrap items-center gap-3">
+            <span>{{ name(member) }} · {{ roleName(member.role) }}</span>
 
-          @if (directory.role === 'owner' && member.role !== 'owner') {
-            @if (member.role === 'member') {
+            @if (directory.role === 'owner' && member.role !== 'owner') {
+              @if (member.role === 'member') {
+                <button
+                  appUI
+                  #changeRoleButton="appButton"
+                  uiBusyDelay="300"
+                  type="button"
+                  variant="secondary"
+                  [disabled]="!changeRoleButton.pending() && busy()"
+                  (click)="changeRoleButton.track(changeRole(member, 'co-admin'))"
+                  i18n="@@householdAppointCoAdmin"
+                >
+                  Appoint co-admin
+                </button>
+              } @else {
+                <button
+                  appUI
+                  #changeRoleButton="appButton"
+                  uiBusyDelay="300"
+                  type="button"
+                  variant="secondary"
+                  [disabled]="!changeRoleButton.pending() && busy()"
+                  (click)="changeRoleButton.track(changeRole(member, 'member'))"
+                  i18n="@@householdDemoteCoAdmin"
+                >
+                  Remove co-admin role
+                </button>
+              }
+            }
+
+            @if (canRemove(directory.role, member)) {
               <button
                 appUI
-                #changeRoleButton="appButton"
-                uiBusyDelay="300"
                 type="button"
                 variant="secondary"
-                [disabled]="!changeRoleButton.pending() && busy()"
-                (click)="changeRoleButton.track(changeRole(member, 'co-admin'))"
-                i18n="@@householdAppointCoAdmin"
+                [disabled]="busy() || workspace.busy()"
+                (click)="confirmRemoval(member)"
+                i18n="@@householdRemoveMember"
               >
-                Appoint co-admin
-              </button>
-            } @else {
-              <button
-                appUI
-                #changeRoleButton="appButton"
-                uiBusyDelay="300"
-                type="button"
-                variant="secondary"
-                [disabled]="!changeRoleButton.pending() && busy()"
-                (click)="changeRoleButton.track(changeRole(member, 'member'))"
-                i18n="@@householdDemoteCoAdmin"
-              >
-                Remove co-admin role
+                Remove member
               </button>
             }
-          }
+          </li>
+        }
+      </ul>
 
-          @if (canRemove(directory.role, member)) {
-            <button
-              appUI
-              type="button"
-              variant="secondary"
-              [disabled]="busy() || workspace.busy()"
-              (click)="confirmRemoval(member)"
-              i18n="@@householdRemoveMember"
-            >
-              Remove member
-            </button>
-          }
-        </li>
+      @if (directory.role === 'owner') {
+        <a appUI="button" variant="secondary" routerLink="/vault" class="w-fit" i18n="@@householdManageDeletion">
+          Manage vault deletion
+        </a>
       }
-    </ul>
-
-    @if (directory.role === 'owner') {
-      <a appUI="button" variant="secondary" routerLink="/vault" class="w-fit" i18n="@@householdManageDeletion">
-        Manage vault deletion
-      </a>
+    } @else if (!roster.failure()) {
+      <app-loading-skeleton shape="rows" />
     }
-  } @else if (!roster.failure()) {
-    <app-loading-skeleton shape="rows" />
   }
 
   @if (roster.failure()) {
     <p role="alert" i18n="@@householdMembersUnavailable">Household members couldn’t be loaded.</p>
   }
 
-  @if (phase() === 'rotating') {
-    <p role="status" i18n="@@householdRotationPending">You can save household changes once the key change finishes.</p>
-
-    @if (roster.canManage()) {
-      <button
-        appUI
-        #rotateButton="appButton"
-        uiBusyDelay="300"
-        type="button"
-        [disabled]="!rotateButton.pending() && workspace.busy()"
-        (click)="rotateButton.track(rotate())"
-        i18n="@@householdFinishRotation"
-      >
-        Finish securing this household
-      </button>
-    }
-  } @else if (needsRecovery()) {
-    <section class="grid gap-2" aria-labelledby="household-recovery-heading">
-      <h3 appUI uiSize="sm" id="household-recovery-heading" i18n="@@householdFreshRecovery">
-        Save your household recovery key
-      </h3>
-
-      <p i18n="@@householdFreshRecoveryHelp">
-        Each owner and co-admin needs their own file. Save a fresh file after the household key changes.
+  @if (!guided()) {
+    @if (phase() === 'rotating') {
+      <p role="status" i18n="@@householdRotationPending">
+        You can save household changes once the key change finishes.
       </p>
 
-      @if (primaryPin()) {
-        <app-field control-id="household-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
-          <app-pin-input [value]="workspace.recoveryPin()" (valueChange)="workspace.recoveryPin.set($event)" />
-        </app-field>
-      }
-
-      <button
-        appUI
-        #enrollRecovery="appButton"
-        uiBusyDelay="300"
-        type="button"
-        class="w-fit"
-        [disabled]="!enrollRecovery.pending() && workspace.interactiveBusy()"
-        (click)="enrollRecovery.track(workspace.enrollRecovery())"
-        i18n="@@householdRecoverySetup"
-      >
-        Set up household recovery
-      </button>
-    </section>
-  }
-
-  @if (removal(); as member) {
-    <section class="grid gap-2" aria-labelledby="household-remove-heading">
-      <h3
-        #confirmationHeading
-        appUI
-        uiSize="sm"
-        id="household-remove-heading"
-        tabindex="-1"
-        i18n="@@householdRemoveConfirm"
-      >
-        Remove {{ name(member) }} from this household?
-      </h3>
-
-      <p i18n="@@householdRemovalDisclosure">
-        The household will rotate its key. This member will lose access to new changes. They may still have copies of
-        data or keys they already received.
-      </p>
-
-      <div class="flex flex-wrap gap-2">
-        <button appUI type="button" variant="secondary" (click)="cancelRemoval()" i18n="@@householdCancel">
-          Cancel
+      @if (roster.canManage()) {
+        <button
+          appUI
+          #rotateButton="appButton"
+          uiBusyDelay="300"
+          type="button"
+          [disabled]="!rotateButton.pending() && workspace.busy()"
+          (click)="rotateButton.track(rotate())"
+          i18n="@@householdFinishRotation"
+        >
+          Finish securing this household
         </button>
+      }
+    } @else if (needsRecovery()) {
+      <section class="grid gap-2" aria-labelledby="household-recovery-heading">
+        <h3 appUI uiSize="sm" id="household-recovery-heading" i18n="@@householdFreshRecovery">
+          Save your household recovery key
+        </h3>
+
+        <p i18n="@@householdFreshRecoveryHelp">
+          Each owner and co-admin needs their own file. Save a fresh file after the household key changes.
+        </p>
+
+        @if (primaryPin()) {
+          <app-field control-id="household-recovery-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+            <app-pin-input [value]="workspace.recoveryPin()" (valueChange)="workspace.recoveryPin.set($event)" />
+          </app-field>
+        }
 
         <button
           appUI
-          #removeMember="appButton"
+          #enrollRecovery="appButton"
           uiBusyDelay="300"
           type="button"
-          [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
-          (click)="removeMember.track(remove())"
-          i18n="@@householdConfirmRemoval"
+          class="w-fit"
+          [disabled]="!enrollRecovery.pending() && workspace.interactiveBusy()"
+          (click)="enrollRecovery.track(workspace.enrollRecovery())"
+          i18n="@@householdRecoverySetup"
         >
-          Remove member and rotate key
+          Set up household recovery
         </button>
-      </div>
-    </section>
+      </section>
+    }
+
+    @if (removal(); as member) {
+      <section class="grid gap-2" aria-labelledby="household-remove-heading">
+        <h3
+          #confirmationHeading
+          appUI
+          uiSize="sm"
+          id="household-remove-heading"
+          tabindex="-1"
+          i18n="@@householdRemoveConfirm"
+        >
+          Remove {{ name(member) }} from this household?
+        </h3>
+
+        <p i18n="@@householdRemovalDisclosure">
+          The household will rotate its key. This member will lose access to new changes. They may still have copies of
+          data or keys they already received.
+        </p>
+
+        <div class="flex flex-wrap gap-2">
+          <button appUI type="button" variant="secondary" (click)="cancelRemoval()" i18n="@@householdCancel">
+            Cancel
+          </button>
+
+          <button
+            appUI
+            #removeMember="appButton"
+            uiBusyDelay="300"
+            type="button"
+            [disabled]="!removeMember.pending() && (busy() || workspace.busy())"
+            (click)="removeMember.track(remove())"
+            i18n="@@householdConfirmRemoval"
+          >
+            Remove member and rotate key
+          </button>
+        </div>
+      </section>
+    }
   }
 
   @if (ledgerReady() && roster.canManage()) {
-    <section class="grid gap-3" aria-labelledby="household-invitations-heading">
-      <h3 appUI uiSize="sm" id="household-invitations-heading" i18n="@@householdInvitations">Invitations</h3>
+    <section class="grid gap-3" [attr.aria-labelledby]="guided() ? null : 'household-invitations-heading'">
+      @if (!guided()) {
+        <h3 appUI uiSize="sm" id="household-invitations-heading" i18n="@@householdInvitations">Invitations</h3>
+      }
 
       @if (newLink(); as link) {
         <p i18n="@@householdInviteCopyOnce">Copy this link now. You can’t retrieve it again after closing it.</p>
@@ -218,131 +230,135 @@
         </form>
       }
 
-      @if (roster.directory()?.invites; as invites) {
-        <ul class="grid gap-2">
-          @for (invite of invites; track invite.id) {
-            <li class="flex flex-wrap items-center gap-2">
-              <span>{{ inviteName(invite) }}</span>
+      @if (!guided()) {
+        @if (roster.directory()?.invites; as invites) {
+          <ul class="grid gap-2">
+            @for (invite of invites; track invite.id) {
+              <li class="flex flex-wrap items-center gap-2">
+                <span>{{ inviteName(invite) }}</span>
 
-              @if (invite.enrollmentReady && phase() === 'ready') {
+                @if (invite.enrollmentReady && phase() === 'ready') {
+                  <button
+                    appUI
+                    #reviewInvite="appButton"
+                    uiBusyDelay="300"
+                    type="button"
+                    variant="secondary"
+                    [disabled]="!reviewInvite.pending() && busy()"
+                    (click)="reviewInvite.track(loadReview(invite))"
+                    i18n="@@householdReviewEnrollment"
+                  >
+                    Review enrollment
+                  </button>
+                } @else if (!invite.enrollmentReady) {
+                  <span i18n="@@householdAwaitingInvitee">Waiting for invitee</span>
+                }
+
                 <button
                   appUI
-                  #reviewInvite="appButton"
+                  #revokeInviteButton="appButton"
                   uiBusyDelay="300"
                   type="button"
                   variant="secondary"
-                  [disabled]="!reviewInvite.pending() && busy()"
-                  (click)="reviewInvite.track(loadReview(invite))"
-                  i18n="@@householdReviewEnrollment"
+                  [disabled]="!revokeInviteButton.pending() && busy()"
+                  (click)="revokeInviteButton.track(revokeInvite(invite.id))"
+                  i18n="@@householdRevokeInvite"
                 >
-                  Review enrollment
+                  Revoke invitation
                 </button>
-              } @else if (!invite.enrollmentReady) {
-                <span i18n="@@householdAwaitingInvitee">Waiting for invitee</span>
-              }
-
-              <button
-                appUI
-                #revokeInviteButton="appButton"
-                uiBusyDelay="300"
-                type="button"
-                variant="secondary"
-                [disabled]="!revokeInviteButton.pending() && busy()"
-                (click)="revokeInviteButton.track(revokeInvite(invite.id))"
-                i18n="@@householdRevokeInvite"
-              >
-                Revoke invitation
-              </button>
-            </li>
-          }
-        </ul>
-      }
-    </section>
-  }
-
-  @if (review(); as selected) {
-    <section class="grid gap-3" aria-labelledby="household-review-heading">
-      <h3
-        #reviewHeading
-        appUI
-        uiSize="sm"
-        id="household-review-heading"
-        tabindex="-1"
-        i18n="@@householdApprovalHeading"
-      >
-        Approve {{ selected.label }}’s device
-      </h3>
-
-      <p i18n="@@householdApprovalInstruction">
-        Enter the code from the invited device. Approving it gives access to the household’s full transaction history.
-      </p>
-
-      <app-pairing-request-details [origin]="selected.origin" />
-
-      <form #reviewForm class="grid gap-3" (submit)="approveInvite.track(approve($event, reviewForm))">
-        <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">
-          <input
-            appUI
-            id="household-pairing-code"
-            name="code"
-            inputmode="numeric"
-            autocomplete="one-time-code"
-            required
-          />
-        </app-field>
-
-        @if (primaryPin()) {
-          <app-field control-id="household-approval-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
-            <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
-          </app-field>
+              </li>
+            }
+          </ul>
         }
-
-        <div class="flex flex-wrap gap-2">
-          <button
-            appUI
-            #approveInvite="appButton"
-            uiBusyDelay="300"
-            type="submit"
-            [disabled]="!approveInvite.pending() && busy()"
-            i18n="@@householdApproveDevice"
-          >
-            Approve device
-          </button>
-
-          <button
-            appUI
-            type="button"
-            variant="secondary"
-            [disabled]="busy()"
-            (click)="closeReview()"
-            i18n="@@householdCancel"
-          >
-            Cancel
-          </button>
-        </div>
-      </form>
-
-      @if (passkeyAction()) {
-        <button appUI type="button" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
-          Use your passkey
-        </button>
       }
     </section>
   }
 
-  <button
-    appUI
-    #refreshMembers="appButton"
-    uiBusyDelay="300"
-    type="button"
-    variant="secondary"
-    class="w-fit"
-    [disabled]="!refreshMembers.pending() && busy()"
-    (click)="refreshMembers.track(roster.refresh())"
-    i18n="@@householdRefreshMembers"
-  >
-    Refresh members and invitations
-  </button>
+  @if (!guided()) {
+    @if (review(); as selected) {
+      <section class="grid gap-3" aria-labelledby="household-review-heading">
+        <h3
+          #reviewHeading
+          appUI
+          uiSize="sm"
+          id="household-review-heading"
+          tabindex="-1"
+          i18n="@@householdApprovalHeading"
+        >
+          Approve {{ selected.label }}’s device
+        </h3>
+
+        <p i18n="@@householdApprovalInstruction">
+          Enter the code from the invited device. Approving it gives access to the household’s full transaction history.
+        </p>
+
+        <app-pairing-request-details [origin]="selected.origin" />
+
+        <form #reviewForm class="grid gap-3" (submit)="approveInvite.track(approve($event, reviewForm))">
+          <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">
+            <input
+              appUI
+              id="household-pairing-code"
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              required
+            />
+          </app-field>
+
+          @if (primaryPin()) {
+            <app-field control-id="household-approval-pin" label="Confirm local PIN" i18n-label="@@vaultRecoveryPin">
+              <app-pin-input [value]="pin()" (valueChange)="pin.set($event)" />
+            </app-field>
+          }
+
+          <div class="flex flex-wrap gap-2">
+            <button
+              appUI
+              #approveInvite="appButton"
+              uiBusyDelay="300"
+              type="submit"
+              [disabled]="!approveInvite.pending() && busy()"
+              i18n="@@householdApproveDevice"
+            >
+              Approve device
+            </button>
+
+            <button
+              appUI
+              type="button"
+              variant="secondary"
+              [disabled]="busy()"
+              (click)="closeReview()"
+              i18n="@@householdCancel"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+
+        @if (passkeyAction()) {
+          <button appUI type="button" (click)="continuePasskey()" i18n="@@householdContinuePasskey">
+            Use your passkey
+          </button>
+        }
+      </section>
+    }
+
+    <button
+      appUI
+      #refreshMembers="appButton"
+      uiBusyDelay="300"
+      type="button"
+      variant="secondary"
+      class="w-fit"
+      [disabled]="!refreshMembers.pending() && busy()"
+      (click)="refreshMembers.track(roster.refresh())"
+      i18n="@@householdRefreshMembers"
+    >
+      Refresh members and invitations
+    </button>
+  }
 
   @if (error()) {
     <p role="alert">{{ error() }}</p>

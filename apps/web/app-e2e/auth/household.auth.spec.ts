@@ -1,10 +1,10 @@
 import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
-import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
+import { createLedgerAccount, vaultSync } from './support/ledger';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
 
 test(
-  'sets up a personal vault before Household and keeps both ledgers separate',
+  'starts with Household onboarding and keeps both ledgers separate',
   { tag: ['@household', '@personal'] },
   async ({ page }) => {
     test.setTimeout(180_000);
@@ -12,6 +12,7 @@ test(
     const contribution = 'Synthetic household transfer';
     const account = 'Synthetic personal cash';
     const movement = 'Synthetic personal purchase';
+    const household = 'Synthetic shared home';
     const familyPin = '048261';
     const personalPin = '072461';
     const recoveryTimeout = 70_000;
@@ -25,39 +26,67 @@ test(
 
     await expect(page).toHaveURL('/en/welcome?returnTo=%2Fhousehold');
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Create your vault', exact: true })).toBeFocused();
 
-    await navigate('Personal');
+    await expect(page.getByText('Step 2 of 4', { exact: true })).toBeVisible();
 
-    await setupPersonalVault(page, 'pin', personalPin);
+    const setUpPin = async (pin: string) => {
+      await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
 
-    await navigate('Household');
+      await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
-    await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
+      await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+
+      await page.getByRole('button', { name: 'Set up with PIN' }).click();
+
+      await saveRecoveryKey(page);
+    };
+
+    await setUpPin(personalPin);
+
+    await expect(page.getByRole('heading', { name: 'Create your household', exact: true })).toBeFocused();
+
+    await expect(page.getByText('Step 3 of 4', { exact: true })).toBeVisible();
 
     await page.getByRole('button', { name: 'Create household vault' }).click();
 
-    await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
+    await setUpPin(familyPin);
 
-    await page.getByLabel('Local unlock PIN', { exact: true }).fill(familyPin);
+    await page.getByLabel('Household name', { exact: true }).fill(household);
 
-    await page.getByLabel('Confirm your new PIN', { exact: true }).fill(familyPin);
-
-    await page.getByRole('button', { name: 'Set up with PIN' }).click();
-
-    await saveRecoveryKey(page);
-
-    await page.getByLabel('Display name').fill('Synthetic owner');
+    await page.getByLabel('Display name', { exact: true }).fill('Synthetic owner');
 
     await page.getByLabel('Household currency').selectOption('MXN');
 
     await page.getByRole('button', { name: 'Save household details' }).click();
 
+    await expect(page.getByRole('heading', { name: 'Invite members', exact: true })).toBeFocused();
+
+    await expect(page.getByText('Step 4 of 4', { exact: true })).toBeVisible();
+
+    await expect(page.getByRole('button', { name: 'Create invitation', exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Create your household', exact: true })).toBeFocused();
+
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Invite members', exact: true })).toBeFocused();
+
+    await page.getByRole('button', { name: 'Skip for now', exact: true }).click();
+
+    await expect(page.getByRole('heading', { name: 'Your household is ready', exact: true })).toBeFocused();
+
+    await page.getByRole('button', { name: 'Open Household', exact: true }).click();
+
+    await expect(page).toHaveURL('/en/household');
+
     await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    const actions = page.getByRole('heading', { name: 'Household', exact: true }).locator('..');
+    const actions = page.getByRole('heading', { name: household, exact: true }).locator('..');
     const addExpense = actions.getByRole('button', { name: 'Add expense', exact: true });
 
     await expect(actions.getByRole('button', { name: 'Add contribution', exact: true })).toBeVisible();
@@ -105,6 +134,8 @@ test(
     await expect(page.getByText(expense, { exact: false })).toBeVisible();
 
     await expect(page.getByText(contribution, { exact: false })).toBeVisible();
+
+    await expect(page.getByRole('heading', { name: household, exact: true })).toBeVisible();
 
     const totals = page.getByRole('region', { name: 'Monthly totals' });
 

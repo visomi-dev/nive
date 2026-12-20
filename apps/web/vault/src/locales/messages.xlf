@@ -297,7 +297,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">72,73</context>
+          <context context-type="linenumber">74,75</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -529,11 +529,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">98</context>
+          <context context-type="linenumber">107</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">295</context>
+          <context context-type="linenumber">310</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>
@@ -734,7 +734,7 @@
         <source>Your recovery key is ready to use.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/db/vault-workspace.ts</context>
-          <context context-type="linenumber">340</context>
+          <context context-type="linenumber">341</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDebtPlanTitle" datatype="html">
@@ -1393,7 +1393,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">300,301</context>
+          <context context-type="linenumber">319,320</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalAccountName" datatype="html">
@@ -3016,7 +3016,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">204,205</context>
+          <context context-type="linenumber">206,207</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementSaved" datatype="html">
@@ -3248,7 +3248,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">35,38</context>
+          <context context-type="linenumber">36,40</context>
         </context-group>
       </trans-unit>
       <trans-unit id="webSetupVault" datatype="html">
@@ -3276,14 +3276,14 @@
         <source> Your vault encrypts your accounts and transactions and syncs them to your linked devices. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">39,43</context>
+          <context context-type="linenumber">41,45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingManual" datatype="html">
         <source> Add transactions without a file </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">47,49</context>
+          <context context-type="linenumber">49,51</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/bring-movements/bring-movements.html</context>
@@ -3294,7 +3294,7 @@
         <source> Import transactions </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">57,61</context>
+          <context context-type="linenumber">59,63</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/bring-movements/bring-movements.html</context>
@@ -3305,21 +3305,21 @@
         <source>Vault</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">62,65</context>
+          <context context-type="linenumber">64,67</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultLock" datatype="html">
         <source> Lock vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">66,68</context>
+          <context context-type="linenumber">68,70</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinLength" datatype="html">
         <source>6 digits</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">74,75</context>
+          <context context-type="linenumber">76,77</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3338,7 +3338,7 @@
         <source> Open with PIN </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">97,99</context>
+          <context context-type="linenumber">99,101</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3349,7 +3349,7 @@
         <source> Open your vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">111,113</context>
+          <context context-type="linenumber">113,115</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3360,11 +3360,11 @@
         <source> Link a device </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">115,117</context>
+          <context context-type="linenumber">117,119</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">148,150</context>
+          <context context-type="linenumber">208,210</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/agent/agent-setup.html</context>
@@ -3383,35 +3383,35 @@
         <source> Check vault again </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">129,133</context>
+          <context context-type="linenumber">131,135</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultSyncConflict" datatype="html">
         <source> Your change conflicts with a newer version. Load the synced version and try again. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">135,139</context>
+          <context context-type="linenumber">137,141</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDiscardPending" datatype="html">
         <source> Discard change and load synced version </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">148,150</context>
+          <context context-type="linenumber">150,152</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackupPending" datatype="html">
         <source>Saved on this device. Waiting for backup.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">151,154</context>
+          <context context-type="linenumber">153,156</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalToday" datatype="html">
         <source>Today</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">163,165</context>
+          <context context-type="linenumber">165,167</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/today/today-summary.html</context>
@@ -3422,21 +3422,21 @@
         <source> Import complete </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">177,180</context>
+          <context context-type="linenumber">179,182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingAccounts" datatype="html">
         <source> Accounts </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">191,192</context>
+          <context context-type="linenumber">193,194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingBudgets" datatype="html">
         <source> Budgets </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">217,218</context>
+          <context context-type="linenumber">219,220</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/today/today-summary.html</context>
@@ -3447,7 +3447,7 @@
         <source>No accounts, movements or budgets changed.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">222,225</context>
+          <context context-type="linenumber">224,227</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingHeading" datatype="html">
@@ -3943,11 +3943,25 @@
           <context context-type="linenumber">126,128</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="guidedHouseholdCreate" datatype="html">
+        <source> Create your household </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">7,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdInvite" datatype="html">
+        <source> Invite members </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">11,14</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="householdTitle" datatype="html">
         <source>Household</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">3,5</context>
+          <context context-type="linenumber">19,21</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/layouts/authenticated-layout/authenticated-layout.ts</context>
@@ -3958,77 +3972,113 @@
         <source> Add expense </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">14,17</context>
+          <context context-type="linenumber">32,35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAddContribution" datatype="html">
         <source> Add contribution </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">25,29</context>
+          <context context-type="linenumber">43,45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdLock" datatype="html">
         <source> Lock household vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">31,33</context>
+          <context context-type="linenumber">49,50</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdOnline" datatype="html">
         <source>Connect to the internet to open your household vault.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">39,40</context>
+          <context context-type="linenumber">58,59</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConflict" datatype="html">
         <source> Your household transactions changed </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">46,49</context>
+          <context context-type="linenumber">65,68</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConflictHelp" datatype="html">
         <source>Load the synced version before editing again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">49,52</context>
+          <context context-type="linenumber">68,71</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdUseSynced" datatype="html">
         <source> Use synced version </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">60,62</context>
+          <context context-type="linenumber">79,81</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPending" datatype="html">
         <source>Waiting for the household backup.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">64,66</context>
+          <context context-type="linenumber">83,85</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRetryBackup" datatype="html">
         <source> Retry backup </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">68,70</context>
+          <context context-type="linenumber">87,89</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedContinue" datatype="html">
+        <source>Continue</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">95,97</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">118,119</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">513,515</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdInviteLater" datatype="html">
+        <source> You can also invite members later from Household. </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">99,102</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdSkipInvite" datatype="html">
+        <source>Skip for now</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">120,122</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdProfile" datatype="html">
         <source>Set up your household</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">77,79</context>
+          <context context-type="linenumber">131,134</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdName" datatype="html">
+        <source>Household name</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">136</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdName" datatype="html">
         <source>Display name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">80</context>
+          <context context-type="linenumber">141</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/ledger/household-ledger-view.html</context>
@@ -4039,49 +4089,49 @@
         <source>Household currency</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">86,87</context>
+          <context context-type="linenumber">147,148</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCurrencyHelp" datatype="html">
         <source>Your household expenses and contributions use this currency.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">88,89</context>
+          <context context-type="linenumber">149,150</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdChooseCurrency" datatype="html">
         <source>Choose a currency</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">99,101</context>
+          <context context-type="linenumber">160,162</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdProfileError" datatype="html">
         <source> We couldn’t save your household details. Check the name and currency. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">109,111</context>
+          <context context-type="linenumber">170,172</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdStartLedger" datatype="html">
         <source> Save household details </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">122,124</context>
+          <context context-type="linenumber">183,185</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdUnreadable" datatype="html">
         <source>We couldn’t read the household transactions.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">127,129</context>
+          <context context-type="linenumber">188,190</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDeviceRestoreOptions" datatype="html">
         <source> Link this browser from a device that can open your vault. You can also use your recovery key under “Vault devices.” </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">143,147</context>
+          <context context-type="linenumber">203,207</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>
@@ -4092,28 +4142,28 @@
         <source> Save shared expenses and contributions in the household vault. Your personal finances stay in your own vault. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">156,159</context>
+          <context context-type="linenumber">216,219</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCreate" datatype="html">
         <source> Create household vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">168,170</context>
+          <context context-type="linenumber">228,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRetry" datatype="html">
         <source> Retry loading household vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">182,186</context>
+          <context context-type="linenumber">242,246</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdTotals" datatype="html">
         <source>Monthly totals</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
-          <context context-type="linenumber">193,195</context>
+          <context context-type="linenumber">255,257</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/ledger/household-ledger-view.html</context>
@@ -4124,7 +4174,7 @@
         <source>Owner</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.ts</context>
-          <context context-type="linenumber">69</context>
+          <context context-type="linenumber">79</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.ts</context>
@@ -4279,7 +4329,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">327,330</context>
+          <context context-type="linenumber">342,344</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdMonth" datatype="html">
@@ -4597,11 +4647,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">138,141</context>
+          <context context-type="linenumber">147,148</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">320,321</context>
+          <context context-type="linenumber">335,336</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdNote" datatype="html">
@@ -4657,210 +4707,210 @@
         <source> Household members </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">3,6</context>
+          <context context-type="linenumber">8,11</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAppointCoAdmin" datatype="html">
         <source> Appoint co-admin </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">24,25</context>
+          <context context-type="linenumber">29,30</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdDemoteCoAdmin" datatype="html">
         <source> Remove co-admin role </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">37,38</context>
+          <context context-type="linenumber">42,43</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemoveMember" datatype="html">
         <source> Remove member </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">51,53</context>
+          <context context-type="linenumber">56,57</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdManageDeletion" datatype="html">
         <source> Manage vault deletion </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">60,63</context>
+          <context context-type="linenumber">65,68</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdMembersUnavailable" datatype="html">
         <source>Household members couldn’t be loaded.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">68,71</context>
+          <context context-type="linenumber">74,78</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRotationPending" datatype="html">
-        <source>You can save household changes once the key change finishes.</source>
+        <source> You can save household changes once the key change finishes. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">72,75</context>
+          <context context-type="linenumber">80,83</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdFinishRotation" datatype="html">
         <source> Finish securing this household </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">84,87</context>
+          <context context-type="linenumber">93,96</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdFreshRecovery" datatype="html">
         <source> Save your household recovery key </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">90,93</context>
+          <context context-type="linenumber">99,102</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdFreshRecoveryHelp" datatype="html">
         <source> Each owner and co-admin needs their own file. Save a fresh file after the household key changes. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">94,97</context>
+          <context context-type="linenumber">103,106</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRecoverySetup" datatype="html">
         <source> Set up household recovery </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">113,115</context>
+          <context context-type="linenumber">122,124</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemoveConfirm" datatype="html">
         <source> Remove <x id="INTERPOLATION" equiv-text="{{ name(member) }}"/> from this household? </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">128,131</context>
+          <context context-type="linenumber">137,140</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRemovalDisclosure" datatype="html">
         <source> The household will rotate its key. This member will lose access to new changes. They may still have copies of data or keys they already received. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">132,136</context>
+          <context context-type="linenumber">141,145</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdConfirmRemoval" datatype="html">
         <source> Remove member and rotate key </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">150,152</context>
+          <context context-type="linenumber">159,161</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInvitations" datatype="html">
         <source>Invitations</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">158,160</context>
+          <context context-type="linenumber">169,172</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteCopyOnce" datatype="html">
         <source>Copy this link now. You can’t retrieve it again after closing it.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">161,163</context>
+          <context context-type="linenumber">173,175</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteLink" datatype="html">
         <source>Invitation link</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">163</context>
+          <context context-type="linenumber">175</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCopyInvite" datatype="html">
         <source> Copy invitation link </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">177,180</context>
+          <context context-type="linenumber">189,192</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCloseInvite" datatype="html">
         <source> Close invitation link </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">181,183</context>
+          <context context-type="linenumber">193,195</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteEmail" datatype="html">
         <source>Invitee email address</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">193,194</context>
+          <context context-type="linenumber">205,206</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteLabel" datatype="html">
         <source>Invitee display name</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">201,202</context>
+          <context context-type="linenumber">213,214</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCreateInvite" datatype="html">
         <source> Create invitation </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">216,218</context>
+          <context context-type="linenumber">228,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdReviewEnrollment" datatype="html">
         <source> Review enrollment </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">238,239</context>
+          <context context-type="linenumber">251,252</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdAwaitingInvitee" datatype="html">
         <source>Waiting for invitee</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">241,244</context>
+          <context context-type="linenumber">254,257</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRevokeInvite" datatype="html">
         <source> Revoke invitation </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">254,255</context>
+          <context context-type="linenumber">267,268</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdApprovalHeading" datatype="html">
         <source> Approve <x id="INTERPOLATION" equiv-text="{{ selected.label }}"/>’s device </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">273,276</context>
+          <context context-type="linenumber">288,291</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdApprovalInstruction" datatype="html">
         <source> Enter the code from the invited device. Approving it gives access to the household’s full transaction history. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">277,280</context>
+          <context context-type="linenumber">292,295</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdPairingCode" datatype="html">
         <source>Pairing code</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">283</context>
+          <context context-type="linenumber">298</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdApproveDevice" datatype="html">
         <source> Approve device </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">309,312</context>
+          <context context-type="linenumber">324,327</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRefreshMembers" datatype="html">
         <source> Refresh members and invitations </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.html</context>
-          <context context-type="linenumber">344,348</context>
+          <context context-type="linenumber">359,363</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRoleCoAdmin" datatype="html">
@@ -4888,28 +4938,28 @@
         <source>Invitation link copied.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.ts</context>
-          <context context-type="linenumber">187</context>
+          <context context-type="linenumber">191</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdInviteCopyError" datatype="html">
         <source>We couldn’t copy the link. Select it and copy it.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.ts</context>
-          <context context-type="linenumber">190</context>
+          <context context-type="linenumber">194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdMemberApproved" datatype="html">
         <source>You approved the device. Ask the invitee to finish linking it.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.ts</context>
-          <context context-type="linenumber">304</context>
+          <context context-type="linenumber">308</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRotated" datatype="html">
         <source>Household secured. Owners and co-admins need fresh recovery files.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/members/household-members.ts</context>
-          <context context-type="linenumber">374</context>
+          <context context-type="linenumber">378</context>
         </context-group>
       </trans-unit>
       <trans-unit id="skip" datatype="html">
@@ -5316,7 +5366,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">196,197</context>
+          <context context-type="linenumber">204,205</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentCheckAgain" datatype="html">
@@ -5327,7 +5377,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">214,215</context>
+          <context context-type="linenumber">222,223</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentBackHome" datatype="html">
@@ -5485,49 +5535,49 @@
         <source>We couldn&apos;t open your data on this device. Try syncing again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome-entry.ts</context>
-          <context context-type="linenumber">91</context>
+          <context context-type="linenumber">127</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedPendingSync" datatype="html">
         <source>Sync your vault to continue.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome-entry.ts</context>
-          <context context-type="linenumber">93</context>
+          <context context-type="linenumber">129</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedUnavailable" datatype="html">
         <source>Your vault is unavailable right now.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome-entry.ts</context>
-          <context context-type="linenumber">95</context>
+          <context context-type="linenumber">131</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuildBudget" datatype="html">
         <source>Help me make next month’s budget from my statements. Review my spending with me and agree on limits. Use nive_bootstrap for an empty ledger or submit set_budget operations with nive_apply_plan.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
-          <context context-type="linenumber">8</context>
+          <context context-type="linenumber">6</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuildDebt" datatype="html">
         <source>Help me make a debt payoff plan from my statements. Review my balances, rates and what I can pay. Use nive_apply_plan to add any missing debt accounts. Run nive_propose_debt_plan and submit the proposed plan with nive_apply_plan.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
-          <context context-type="linenumber">9</context>
+          <context context-type="linenumber">7</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuildSavings" datatype="html">
         <source>Help me make a savings plan from my statements. Review what I can set aside and agree on a target and date. Submit my savings goal and any new savings account with nive_apply_plan.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
-          <context context-type="linenumber">10</context>
+          <context context-type="linenumber">8</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuildReview" datatype="html">
         <source>Ask for the statements you need and check any missing details with me. If we need to import movements, send only structured rows to nive_prepare_import. Show me what will change and wait for my approval in this chat before saving.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
-          <context context-type="linenumber">14</context>
+          <context context-type="linenumber">12</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAccountName" datatype="html">
@@ -5635,74 +5685,88 @@
           <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
+      <trans-unit id="guidedGoalHousehold" datatype="html">
+        <source>Share household expenses</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">40</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedGoalHouseholdHint" datatype="html">
+        <source>Track expenses and contributions together</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">41</context>
+        </context-group>
+      </trans-unit>
       <trans-unit id="guidedMethodWeb" datatype="html">
         <source>Set up on the web</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">42</context>
+          <context context-type="linenumber">48</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodWebHint" datatype="html">
         <source>Set up here</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">43</context>
+          <context context-type="linenumber">49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodAgent" datatype="html">
         <source>Use my agent</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">48</context>
+          <context context-type="linenumber">54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodAgentHint" datatype="html">
         <source>Approve the plan</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">49</context>
+          <context context-type="linenumber">55</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodImport" datatype="html">
         <source>Import a file</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">54</context>
+          <context context-type="linenumber">60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodImportHint" datatype="html">
         <source>Bring transactions from CSV or CFDI</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">55</context>
+          <context context-type="linenumber">61</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMonth" datatype="html">
         <source>Per month</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">62</context>
+          <context context-type="linenumber">68</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSavingsMonths" datatype="html">
         <source><x id="months" equiv-text="months"/> months</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">67</context>
+          <context context-type="linenumber">73</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedDebtCard" datatype="html">
         <source>Credit card</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">71</context>
+          <context context-type="linenumber">77</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedDebtLoan" datatype="html">
         <source>Loan</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">72</context>
+          <context context-type="linenumber">78</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedDebtBalance" datatype="html">
@@ -5758,14 +5822,14 @@
         <source><x id="account" equiv-text="name"/> (MXN, starts at zero) · Target date <x id="date" equiv-text="date"/>.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-savings.ts</context>
-          <context context-type="linenumber">73</context>
+          <context context-type="linenumber">87</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSavingsExistingScope" datatype="html">
         <source><x id="account" equiv-text="name"/> (MXN) · Target date <x id="date" equiv-text="date"/>.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome-savings.ts</context>
-          <context context-type="linenumber">76</context>
+          <context context-type="linenumber">90</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentConnected" datatype="html">
@@ -5811,7 +5875,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">345,346</context>
+          <context context-type="linenumber">364,365</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedFinish" datatype="html">
@@ -5822,11 +5886,11 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">325,326</context>
+          <context context-type="linenumber">344,345</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">350,351</context>
+          <context context-type="linenumber">369,370</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedPendingSetup" datatype="html">
@@ -5840,21 +5904,21 @@
         <source> Enter your debt details </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">147,149</context>
+          <context context-type="linenumber">155,157</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSavingsAmount" datatype="html">
         <source> How much will you save? </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">158,161</context>
+          <context context-type="linenumber">166,169</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedCreate" datatype="html">
         <source>Create your vault</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">172,173</context>
+          <context context-type="linenumber">180,181</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/vault/ceremony/vault-ceremony.html</context>
@@ -5865,98 +5929,105 @@
         <source>Preparing your setup…</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">182,183</context>
+          <context context-type="linenumber">190,191</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuild" datatype="html">
         <source> Your agent builds your plan </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">189,190</context>
+          <context context-type="linenumber">197,198</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentPlanPending" datatype="html">
         <source>Waiting for your plan to sync.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">199,202</context>
+          <context context-type="linenumber">207,210</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedImportTitle" datatype="html">
         <source> Import movements </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">220,222</context>
+          <context context-type="linenumber">228,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedImportSkip" datatype="html">
         <source> Skip import for now </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">236,237</context>
+          <context context-type="linenumber">244,245</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdReady" datatype="html">
+        <source> Your household is ready </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">258,259</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAchievement" datatype="html">
         <source> Your budget is ready </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">244,245</context>
+          <context context-type="linenumber">263,264</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentDebtReady" datatype="html">
         <source> Your payment plan is ready </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">256,257</context>
+          <context context-type="linenumber">275,276</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedDebtAchievement" datatype="html">
         <source> You saved your debt </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">266,267</context>
+          <context context-type="linenumber">285,286</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSavingsAchievement" datatype="html">
         <source> Your savings goal is ready </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">278,279</context>
+          <context context-type="linenumber">297,298</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedDebtSavedScope" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ debt.name }}"/> · <x id="INTERPOLATION_1" equiv-text="{{ debt.openingMinor.slice(1) | ledgerMoney: debt.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ debt.currency }}"/> outstanding </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">287,290</context>
+          <context context-type="linenumber">306,309</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedImportedCount" datatype="html">
         <source> <x id="ICU" equiv-text="{count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}" xid="591765817817055499"/> </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">308,310</context>
+          <context context-type="linenumber">327,329</context>
         </context-group>
       </trans-unit>
       <trans-unit id="1203736690841977044" datatype="html">
         <source>{VAR_PLURAL, plural, =1 {1 movement imported} other {<x id="INTERPOLATION"/> movements imported}}</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">308,310</context>
+          <context context-type="linenumber">327,329</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedOpenHousehold" datatype="html">
         <source>Open Household</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">321,322</context>
+          <context context-type="linenumber">340,341</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpenPersonal" datatype="html">
         <source>Open personal finances</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">323,324</context>
+          <context context-type="linenumber">342,343</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>
@@ -5971,42 +6042,35 @@
         <source> Paste this into your agent’s chat. Review and approve the plan there. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">362,365</context>
+          <context context-type="linenumber">381,384</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentUseWeb" datatype="html">
         <source> Set up on the web </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">378,382</context>
+          <context context-type="linenumber">397,401</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedProgress" datatype="html">
         <source>Step <x id="INTERPOLATION" equiv-text="{{ position() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ numberedSteps().length }}"/></source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">384,386</context>
+          <context context-type="linenumber">403,405</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedBack" datatype="html">
         <source> Back </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">429,432</context>
+          <context context-type="linenumber">448,451</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSavingsTargetLabel" datatype="html">
         <source>Savings target (MXN)</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">438,439</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="guidedContinue" datatype="html">
-        <source> Continue </source>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
-          <context context-type="linenumber">494,496</context>
+          <context context-type="linenumber">457,458</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentCopyPrompt" datatype="html">
@@ -6020,21 +6084,21 @@
         <source>Enter a valid amount greater than zero.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.ts</context>
-          <context context-type="linenumber">418</context>
+          <context context-type="linenumber">410</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSetupFailed" datatype="html">
         <source>Couldn’t start vault setup. Try again.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.ts</context>
-          <context context-type="linenumber">484</context>
+          <context context-type="linenumber">477</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackupUnavailable" datatype="html">
         <source>The Vault backup service is unavailable right now.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.ts</context>
-          <context context-type="linenumber">485</context>
+          <context context-type="linenumber">478</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/vault/vault-page.html</context>

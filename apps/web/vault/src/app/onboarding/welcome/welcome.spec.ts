@@ -98,7 +98,8 @@ it('preselects the spending, web and MXN 12,000 choices and discloses the scope'
   };
 
   expect(host.querySelector('legend')?.textContent).toBe('What do you want to achieve?');
-  expect(host.querySelectorAll('svg[aria-hidden=true]')).toHaveLength(3);
+  expect(host.querySelectorAll('svg[aria-hidden=true]')).toHaveLength(4);
+  expect(host.textContent).toContain('Share household expenses');
   expect(choice()).toBe('spend');
 
   await next();

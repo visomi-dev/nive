@@ -38,9 +38,8 @@ import { LedgerDay } from '../../finance/personal/ledger-day';
 import { LedgerStore } from '../../finance/personal/ledger-store';
 import { debtPlanFragment, LedgerMoney } from '../../finance/personal/ledger-view';
 import { LocalImport } from '../../finance/personal/local-import/local-import';
-import { vaultErrorCode, vaultMessage } from '../../shared/vault/vault-messages';
+import { Household } from '../../household/household';
 import { VaultCeremony } from '../../vault/ceremony/vault-ceremony';
-import { vaultSetupReturn } from '../../vault/vault-navigation';
 import { AgentSetup } from '../agent/agent-setup';
 import { WelcomeEntry, welcomeEntryIssue } from '../welcome-entry';
 
@@ -49,25 +48,27 @@ import { hasWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 import { saveWelcomeBudget, welcomeBudgetScope } from './welcome-budget';
 import {
   chooseWelcomeBranch,
-  defaultCheckpoint,
+  loadWelcomeCheckpoint,
   readCheckpoint,
+  welcomeReturn,
   writeCheckpoint,
   type WelcomeCheckpoint,
 } from './welcome-checkpoint';
 import { guidedChoices, guidedTitles, type ChoiceStep } from './welcome-choices';
 import { savedWelcomeDebt, saveWelcomeDebt, type WelcomeDebtAccount } from './welcome-debt';
 import { WelcomeDebtFields } from './welcome-debt-fields';
-import { adjacentWelcomeStep, resumeWelcomeStep, welcomeFlow, type WelcomeStep } from './welcome-flow';
+import { adjacentWelcomeStep, reachesHousehold, resumeWelcomeStep, welcomeFlow } from './welcome-flow';
 import {
   presetSavingsAmount,
+  reviewWelcomeSavings,
   saveWelcomeSavings,
-  savingsDestination,
-  savingsTargetDate,
   savingsTargetMinor,
   welcomeSavingsScope,
   type SavingsReview,
 } from './welcome-savings';
 import { welcomeImportedCount, welcomeSaveError, welcomeSaveReceipt } from './welcome-save';
+
+type WelcomeStep = WelcomeCheckpoint['step'];
 
 @Component({
   selector: 'app-welcome',
@@ -81,6 +82,7 @@ import { welcomeImportedCount, welcomeSaveError, welcomeSaveReceipt } from './we
     CopyCode,
     Field,
     Heading,
+    Household,
     Input,
     LedgerMoney,
     LinkButton,
@@ -120,8 +122,6 @@ export class Welcome {
   private readonly savingsAmountInput = viewChild<ElementRef<HTMLInputElement>>('savingsAmountInput');
   private readonly ownerId = this.session.user()?.id;
 
-  private started = false;
-
   protected readonly workspace = inject(VaultWorkspace);
 
   protected readonly draft = signal<WelcomeCheckpoint | null>(null);
@@ -156,7 +156,7 @@ export class Welcome {
 
     return adjacentWelcomeStep(steps, draft.step, -1);
   });
-  protected readonly returnTo = computed(() => vaultSetupReturn(this.draft()?.returnTo ?? null));
+  protected readonly returnTo = computed(() => welcomeReturn(this.draft()));
 
   protected readonly state = this.entry.state;
   protected readonly showAgent = computed(
@@ -180,7 +180,7 @@ export class Welcome {
   protected readonly agentPrompt = computed(() => {
     const draft = this.draft();
 
-    return draft?.method === 'agent' ? welcomeAgentPrompt(draft.goal) : '';
+    return draft?.method === 'agent' && draft.goal !== 'household' ? welcomeAgentPrompt(draft.goal) : '';
   });
   protected readonly scope = computed(() => {
     const ledger = this.store.ledger();
@@ -251,7 +251,7 @@ export class Welcome {
 
     if (next === 'done' && draft.method === 'import') {
       void this.save(draft);
-    } else if (next && next !== 'done') {
+    } else if (next && (next !== 'done' || draft.goal === 'household')) {
       this.moveTo(next);
     }
   }
@@ -278,19 +278,14 @@ export class Welcome {
 
   protected async unlock(event?: Event): Promise<void> {
     event?.preventDefault();
-
-    const pin = this.workspace.showPin() ? new TextEncoder().encode(this.unlockPin()) : undefined;
+    const value = this.unlockPin();
 
     this.unlockPin.set('');
     this.unlockError.set('');
 
-    try {
-      await this.store.open(pin);
-    } catch (error) {
-      this.unlockError.set(vaultMessage(vaultErrorCode(error)));
-    } finally {
-      pin?.fill(0);
-    }
+    const error = await this.entry.unlock(value);
+
+    this.unlockError.set(error);
   }
 
   protected finish(): Promise<void> {
@@ -362,6 +357,10 @@ export class Welcome {
     this.agentCheckFailed.set(false);
     this.error.set('');
     this.update({ step });
+
+    if (step === 'goal' && this.state() === 'household') {
+      this.entry.resumePersonal();
+    }
   }
 
   private reviewStep(draft: WelcomeCheckpoint): boolean {
@@ -397,14 +396,7 @@ export class Welcome {
       return false;
     }
 
-    const startDate = this.today();
-
-    this.savingsReview.set({
-      startDate,
-      targetMinor,
-      targetDate: savingsTargetDate(startDate, draft.horizon),
-      accountId: savingsDestination(this.store.ledger())?.id,
-    });
+    this.savingsReview.set(reviewWelcomeSavings(this.today(), targetMinor, draft.horizon, this.store.ledger()));
 
     return true;
   }
@@ -467,11 +459,12 @@ export class Welcome {
   private async secure(): Promise<void> {
     const state = this.state();
 
-    if (state !== 'new' && state !== 'pending-setup') {
-      return;
-    }
-
-    if (this.draft()?.step !== 'create' || this.error() || this.workspace.target()) {
+    if (
+      (state !== 'new' && state !== 'pending-setup') ||
+      this.draft()?.step !== 'create' ||
+      this.error() ||
+      this.workspace.target()
+    ) {
       return;
     }
 
@@ -491,6 +484,10 @@ export class Welcome {
   }
 
   private async save(draft: WelcomeCheckpoint): Promise<void> {
+    if (draft.goal === 'household') {
+      return;
+    }
+
     this.operation.set('save');
     this.error.set('');
     const debt = this.debtReview();
@@ -537,14 +534,14 @@ export class Welcome {
       return;
     }
 
-    if (state === 'existing' && !draft.vaultCreated && draft.step !== 'done') {
+    if (state === 'existing' && !draft.vaultCreated && draft.step !== 'done' && draft.goal !== 'household') {
       void this.finish();
 
       return;
     }
 
     const missing = resumeWelcomeStep(draft, {
-      vaultMissing: state === 'new',
+      vaultMissing: ['new', 'pending-setup'].includes(state),
       vaultEmpty: state === 'empty',
       debt: Boolean(this.debtReview()),
       savingsAmount: Boolean(this.savingsTarget()),
@@ -577,20 +574,17 @@ export class Welcome {
   private readonly initialize = afterNextRender(() => this.rendered.set(true));
 
   private readonly load = effect(() => {
-    if (!this.rendered() || this.started || this.router.currentNavigation() || !this.view || !this.ownerId) {
+    if (!this.rendered() || this.draft() || this.router.currentNavigation() || !this.view || !this.ownerId) {
       return;
     }
 
-    this.started = true;
-    const checkpoint = readCheckpoint(this.view, this.ownerId);
-    const returnTo = vaultSetupReturn(this.route.snapshot.queryParamMap.get('returnTo')) ?? checkpoint?.returnTo;
-    const draft = { ...(checkpoint ?? defaultCheckpoint(crypto.randomUUID())), ...(returnTo && { returnTo }) };
+    const { draft, hasCheckpoint } = loadWelcomeCheckpoint(
+      this.view,
+      this.ownerId,
+      this.route.snapshot.queryParamMap.get('returnTo'),
+    );
 
-    if (checkpoint && returnTo !== checkpoint.returnTo) {
-      writeCheckpoint(this.view, this.ownerId, draft);
-    }
-
-    this.hasCheckpoint.set(Boolean(checkpoint));
+    this.hasCheckpoint.set(hasCheckpoint);
     this.draft.set(draft);
     untracked(() => void this.entry.detect());
   });
@@ -605,10 +599,14 @@ export class Welcome {
     const draft = this.draft();
     const state = this.state();
 
-    if (!draft || this.operation() || this.workspace.busy() || !this.currentAccount()) {
+    if (!draft || state === 'household' || this.operation() || this.workspace.busy() || !this.currentAccount()) {
       return;
     }
 
-    this.reconcileStep(draft, state);
+    if (reachesHousehold(draft) && (state === 'empty' || state === 'existing' || state === 'locked')) {
+      this.entry.handoffToHousehold();
+    } else {
+      this.reconcileStep(draft, state);
+    }
   });
 }

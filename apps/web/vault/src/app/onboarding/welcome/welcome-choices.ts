@@ -35,6 +35,12 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
         hint: $localize`:@@guidedGoalSavingHint:Give your goal a date`,
         art: 'saving',
       },
+      {
+        value: 'household',
+        title: $localize`:@@guidedGoalHousehold:Share household expenses`,
+        hint: $localize`:@@guidedGoalHouseholdHint:Track expenses and contributions together`,
+        art: 'account',
+      },
     ],
     method: [
       {
