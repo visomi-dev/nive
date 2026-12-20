@@ -10,8 +10,10 @@ export function windowsPowerShellCommand(script: string) {
 
   const executable = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const command = Buffer.from(`$ErrorActionPreference = 'Stop'\n${script}`, 'utf16le').toString('base64');
+  // Let Windows PowerShell construct its module path when launched from PowerShell 7.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'psmodulepath'));
 
-  return { executable, args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', command] };
+  return { executable, args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', command], env };
 }
 
 export function runWindowsPowerShell(script: string, input: string, signal?: AbortSignal): Promise<string | undefined> {
@@ -25,7 +27,7 @@ export function runWindowsPowerShell(script: string, input: string, signal?: Abo
     const child = execFile(
       command.executable,
       command.args,
-      { windowsHide: true, signal, timeout: 10_000, maxBuffer: 4096 },
+      { env: command.env, windowsHide: true, signal, timeout: 10_000, maxBuffer: 4096 },
       (error, stdout) => resolve(error ? undefined : stdout.trim()),
     );
 

@@ -66,6 +66,20 @@ describe('Windows private paths', () => {
     ]);
   });
 
+  it.each(['PSModulePath', 'psmodulepath', 'PsMoDuLePaTh'])('omits %s from the spawned environment', async (name) => {
+    const modulePath = String.raw`C:\Program Files\PowerShell\7\Modules`;
+
+    vi.stubEnv(name, modulePath);
+    reply('private');
+
+    await requirePrivateDirectory(directory);
+
+    const { env } = execFile.mock.calls[0][2];
+
+    expect(Object.keys(env).map((key) => key.toLowerCase())).not.toContain('psmodulepath');
+    expect(process.env[name]).toBe(modulePath);
+  });
+
   it('refuses relative paths and missing, invalid or failed ACL verification', async () => {
     await expect(requirePrivateDirectory('runtime')).rejects.toThrow('private_directory_required');
 

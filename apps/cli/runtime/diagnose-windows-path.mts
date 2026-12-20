@@ -13,6 +13,7 @@ function runDiagnostic(label: string, script: string, input: string): void {
   assert.ok(command, 'SystemRoot must be an absolute path.');
 
   const result = spawnSync(command.executable, command.args, {
+    env: command.env,
     input,
     encoding: 'utf8',
     windowsHide: true,

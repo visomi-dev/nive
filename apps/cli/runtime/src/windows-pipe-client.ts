@@ -48,7 +48,11 @@ export function openWindowsPipe(
     return Promise.reject(new Error('agent_unavailable'));
   }
 
-  const child = spawn(command.executable, command.args, { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+  const child = spawn(command.executable, command.args, {
+    env: command.env,
+    windowsHide: true,
+    stdio: ['pipe', 'pipe', 'ignore'],
+  });
 
   return new Promise((resolve, reject) => {
     const abort = () => {

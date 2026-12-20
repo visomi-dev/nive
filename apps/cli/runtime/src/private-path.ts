@@ -19,10 +19,18 @@ $section = [Security.AccessControl.AccessControlSections]'Access,Owner'
 $privateAcl = 'O:{0}D:P(A;;FA;;;{0})(A;;FA;;;{1})' -f $user, $system
 
 function Assert-PrivatePath($path, $directory) {
-  $item = Get-Item -LiteralPath $path -Force
-  if ($item.PSIsContainer -ne $directory -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }
+  $item = if ($directory) { [IO.DirectoryInfo]::new($path) } else { [IO.FileInfo]::new($path) }
+  if (!$item.Exists) { exit 1 }
 
-  $acl = Get-Acl -LiteralPath $path
+  $attributes = $item.Attributes
+  if (([bool]($attributes -band [IO.FileAttributes]::Directory) -ne $directory) -or
+      ($attributes -band [IO.FileAttributes]::ReparsePoint)) { exit 1 }
+
+  $acl = if ($directory) {
+    [IO.Directory]::GetAccessControl($path, $section)
+  } else {
+    [IO.File]::GetAccessControl($path, $section)
+  }
   $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
   if ($descriptor.Owner.Value -ne $user -or !$acl.AreAccessRulesProtected -or $null -eq $descriptor.DiscretionaryAcl) { exit 1 }
   $ownerAllowed = $false
