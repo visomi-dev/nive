@@ -92,6 +92,7 @@ async function setupVault(
     button,
     fill,
     open,
+    ready,
     canWriteObject,
     finishDiscovery,
     unlockMethod,
@@ -213,6 +214,7 @@ it('reopens an existing passkey vault with its passkey', async () => {
 
   expect(open).toHaveBeenCalledWith(undefined);
   expect(button('Lock vault')).toBeDefined();
+  expect(document.activeElement).toBe(button('Lock vault'));
   expect(button('Add account')?.disabled).toBe(true);
 
   canWriteObject.set(true);
@@ -220,6 +222,38 @@ it('reopens an existing passkey vault with its passkey', async () => {
   await fixture.whenStable();
 
   expect(button('Add account')?.disabled).toBe(false);
+});
+
+it('keeps the account name field focused when unlock finishes after the ledger renders', async () => {
+  const { fixture, host, button, fill, open, ready } = await setupVault('pin-argon2id');
+  let finishOpening!: () => void;
+  const opening = new Promise<void>((resolve) => {
+    finishOpening = resolve;
+  });
+
+  open.mockImplementationOnce(() => {
+    ready.set(true);
+
+    return opening;
+  });
+
+  fill('personal-pin', '048261');
+  button('Open with PIN')?.click();
+
+  await fixture.whenStable();
+
+  const name = host.querySelector<HTMLInputElement>('#personal-account-name')!;
+
+  name.focus();
+  expect(document.activeElement).toBe(name);
+
+  finishOpening();
+
+  await opening;
+
+  await fixture.whenStable();
+
+  expect(document.activeElement).toBe(name);
 });
 
 it.each([

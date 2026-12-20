@@ -242,10 +242,17 @@ export class PersonalFinance {
         return;
       }
 
-      const control = this.pinControl() ?? this.vaultButton()?.nativeElement;
+      const pin = this.pinControl();
+      const lockButton = this.vaultButton()?.nativeElement;
 
       this.vaultFocus.set(false);
-      control?.focus();
+
+      // The ledger can render before unlock settles, so the user may already be editing it.
+      if (pin) {
+        pin.focus();
+      } else if (lockButton && lockButton.ownerDocument.activeElement === lockButton.ownerDocument.body) {
+        lockButton.focus();
+      }
     },
   });
 }
