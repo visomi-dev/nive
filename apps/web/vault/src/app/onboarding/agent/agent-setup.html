@@ -6,10 +6,14 @@
   @if (inline()) {
     <ng-content select="[agent-progress]" />
 
-    <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+    @if (step() !== 'install') {
+      <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+    }
   } @else {
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+      @if (step() !== 'install') {
+        <p appUI tone="muted" i18n="@@onboardingConnectAgent">Link your agent</p>
+      }
 
       @if (number(); as current) {
         <p class="text-sm tabular-nums" i18n="@@agentProgress">Step {{ current }} of 5</p>
@@ -40,31 +44,20 @@
         <app-loading-skeleton shape="form" />
       }
       @case ('install') {
-        <p appUI tone="muted" i18n="@@agentInstallHelp">
-          In your Nive checkout, use Node 24 and the repository’s locked dependencies. Replace the absolute paths with
-          paths on your device.
+        <app-agent-client-setup />
+
+        <p appUI tone="muted" i18n="@@agentAfterClientSetup">
+          After setup, get a pairing code to approve this device in Nive.
         </p>
 
-        <app-copy-code [label]="installLabel" [code]="install()" />
-
-        <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">
-          Sign in to your account
-        </a>
-
-        <h2 appUI uiSize="sm" i18n="@@agentMcpTitle">Connect an MCP client</h2>
-
-        <p appUI tone="muted" i18n="@@agentMcpHelp">
-          Add this example to a client that uses stdio and the mcpServers configuration format.
-        </p>
-
-        <app-copy-code [label]="configLabel" [code]="config()" />
+        <a appUI="button" routerLink="." [queryParams]="{ signIn: 1 }" i18n="@@agentContinue">Get a pairing code</a>
       }
       @case ('sign-in') {
         <p appUI tone="muted" i18n="@@agentLoginHelp">
           Run the command in your terminal. Paste the approval link here and enter the 6-digit code from your terminal.
         </p>
 
-        <app-copy-code [label]="loginLabel" [code]="login()" />
+        <app-copy-code [label]="loginLabel" [code]="login()" [wrap]="true" />
 
         <form class="grid min-w-0 gap-3" (submit)="reviewRequest.track(review($event, link))">
           <app-field
@@ -109,15 +102,13 @@
             Review request
           </a>
         }
-
-        <a appUI routerLink="." i18n="@@agentInstallBack">Installation instructions</a>
       }
       @case ('init') {
         <p appUI tone="muted" i18n="@@agentInitHelp">
           Run the command in your terminal. Choose a PIN, save your recovery key and type saved when asked.
         </p>
 
-        <app-copy-code [label]="initLabel" code="nive init" />
+        <app-copy-code [label]="initLabel" [code]="initCommand" [wrap]="true" />
       }
       @case ('join') {
         <p appUI tone="muted" i18n="@@agentJoinHelp">
@@ -125,10 +116,10 @@
           request.” Enter the 8-digit code from the terminal.
         </p>
 
-        <app-copy-code [label]="joinLabel" code="nive join" />
+        <app-copy-code [label]="joinLabel" [code]="joinCommand" [wrap]="true" />
 
         <p appUI tone="muted" i18n="@@agentPreviouslyLinked">
-          If this runtime is already linked, unlock it and run nive accounts list to confirm the connection.
+          If you already linked this agent, unlock the vault on that computer to confirm the connection.
         </p>
 
         @if (!workspace.hasBinding()) {

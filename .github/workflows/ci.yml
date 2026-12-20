@@ -92,8 +92,8 @@ jobs:
             sleep $((attempt * 20))
           done
           exit 1
-      - name: Build applications and run unit and isolated PostgreSQL integration tests
-        run: pnpm nx "$NX_TASK_COMMAND" -t build test --parallel=2
+      - name: Build applications, verify package contents and run tests
+        run: pnpm nx "$NX_TASK_COMMAND" -t build pack test --parallel=2
 
   e2e:
     needs: verify

@@ -2,6 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { z } from 'zod';
 
+export const defaultWebOrigin = 'https://vault.gonive.com';
+
 export function accountOrigin(raw: string): string {
   const url = URL.parse(raw);
   const hostname = url?.hostname ?? '';

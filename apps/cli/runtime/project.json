@@ -12,6 +12,24 @@
         "command": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.spec.json --noEmit"
       }
     },
+    "pack": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "cwd": "apps/cli/runtime",
+        "command": "node package-runtime.mjs npm"
+      },
+      "outputs": ["{workspaceRoot}/dist/apps/cli/runtime-release/*.tgz"]
+    },
+    "mcpb": {
+      "executor": "nx:run-commands",
+      "dependsOn": ["build"],
+      "options": {
+        "cwd": "apps/cli/runtime",
+        "command": "node package-runtime.mjs mcpb"
+      },
+      "outputs": ["{workspaceRoot}/dist/apps/cli/runtime-release/nive.mcpb"]
+    },
     "test": {
       "dependsOn": ["build"],
       "inputs": ["default", "^production"]
