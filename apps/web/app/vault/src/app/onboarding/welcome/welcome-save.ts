@@ -2,9 +2,9 @@ import { applyChangePlan, changePlanDigest, type ChangePlan, type ImportReceipt,
 
 import type { LedgerStore } from '../../finance/personal/ledger-store';
 
-import type { PersonalWelcomeGoal } from './welcome-flow';
+import type { WelcomeGoal } from './welcome-flow';
 
-export function welcomeSaveError(goal: PersonalWelcomeGoal): string {
+export function welcomeSaveError(goal: WelcomeGoal): string {
   switch (goal) {
     case 'debt':
       return $localize`:@@guidedDebtSaveFailed:Couldn’t save your debt account. Try again.`;

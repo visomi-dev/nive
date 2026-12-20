@@ -1,4 +1,4 @@
-import { expect, saveRecoveryKey, signup, test } from './support/fixtures';
+import { expect, saveRecoveryKey, signup, test, waitForRequestWindow } from './support/fixtures';
 import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/ledger';
 
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
@@ -7,7 +7,7 @@ test(
   'records a due recurring expense and reviews a shared personal expense before saving',
   { tag: ['@household', '@personal'] },
   async ({ page }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const householdPin = '048261';
     const personalPin = '072461';
     const owner = 'Synthetic owner';
@@ -119,34 +119,50 @@ test(
       .getByRole('listitem')
       .filter({ hasText: movement });
 
+    await waitForRequestWindow();
+
     await row.getByRole('button', { name: 'Share with household' }).click();
 
     await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible();
 
     expect(new URL(page.url()).search).toBe('');
-    const historyHasDraft = await page.evaluate(() => Boolean(history.state?.sharedExpense));
+    const historyHasMovement = await page.evaluate(() =>
+      JSON.stringify(history.state).includes('Synthetic personal groceries'),
+    );
 
-    expect(historyHasDraft).toBe(false);
+    expect(historyHasMovement).toBe(false);
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(householdPin);
 
-    const entry = activity.getByRole('form', { name: 'New expense' });
+    const share = page.locator('app-household-copy-form');
 
-    await expect(entry.getByLabel('Date')).toHaveValue(date);
+    await expect(share.getByRole('heading', { name: 'Share with household', exact: true })).toBeVisible();
 
-    await expect(entry.getByLabel('Amount')).toHaveValue('16.75');
+    const displayDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(
+      new Date(date),
+    );
 
-    await expect(entry.getByLabel('Description')).toHaveValue(movement);
+    await expect(share.getByText(`${movement} · ${displayDate} · MXN 16.75`, { exact: true })).toBeVisible();
 
-    await expect(entry.getByLabel('Paid by').locator('option:checked')).toHaveText(owner);
+    await expect(share.getByRole('combobox', { name: 'Share as' })).toHaveValue('expense');
 
-    await expect(activity.getByText(movement, { exact: false })).toHaveCount(0);
+    await share.getByRole('combobox', { name: 'Share as' }).selectOption('contribution');
 
     await expect(page.getByText(account, { exact: false })).toHaveCount(0);
 
-    await entry.getByRole('button', { name: 'Save transaction' }).click();
+    await share.getByRole('button', { name: 'Share this expense' }).click();
 
-    await expect(activity.getByText(movement, { exact: false })).toBeVisible();
+    await expect(row).toContainText('Already in your household', { timeout: 20_000 });
+
+    await expect(row).toContainText('Transfer');
+
+    await expect(row.getByRole('button', { name: 'Share with household' })).toHaveCount(0);
+
+    await navigate('Household');
+
+    await expect(activity.getByText(`Contribution · ${movement}`, { exact: true })).toBeVisible();
+
+    await expect(activity.getByRole('listitem').filter({ hasText: movement })).toContainText(owner);
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
   },

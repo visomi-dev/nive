@@ -2,11 +2,12 @@ import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import { Component, afterRenderEffect, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { currency } from '@nive/finance';
+import { currency, type Currency } from '@nive/finance';
 import { createHouseholdLedger } from '@nive/household';
 import { LoadingSkeleton, Button, Card, Field, Heading, Input, LinkButton, Select, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
+import type { VaultTarget } from '../db/vault-contracts';
 import { VaultWorkspace } from '../db/vault-workspace';
 import { householdVaultScope } from '../db/vault-resource';
 import { vaultWorkspaceProviders } from '../db/vault-workspace-providers';
@@ -18,7 +19,8 @@ import { HouseholdApi } from './household-api';
 import { HouseholdStore } from './household-store';
 import { HouseholdDirectoryState } from './household-directory';
 import { HouseholdLedgerView } from './ledger/household-ledger-view';
-import { sharedExpenseDraftSchema } from './ledger/shared-expense-draft';
+import { HouseholdCopyForm } from './ledger/household-copy-form';
+import { shareMovement } from './ledger/household-copy';
 import { HouseholdMembers } from './members/household-members';
 
 @Component({
@@ -37,6 +39,7 @@ import { HouseholdMembers } from './members/household-members';
     Select,
     Text,
     HouseholdLedgerView,
+    HouseholdCopyForm,
     HouseholdMembers,
     VaultCeremony,
     VaultUnlock,
@@ -56,8 +59,6 @@ export class Household {
 
   private readonly members = viewChild(HouseholdMembers);
 
-  private readonly sharedExpense = signal(this.takeSharedExpense());
-
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
   private readonly householdName = viewChild<ElementRef<HTMLInputElement>>('householdName');
   private readonly profileName = viewChild<ElementRef<HTMLInputElement>>('profileName');
@@ -68,6 +69,7 @@ export class Household {
 
   protected readonly ledgerView = viewChild(HouseholdLedgerView);
 
+  protected readonly copyTarget = signal<{ target: VaultTarget; currency: Currency } | null>(null);
   protected readonly discovery = signal<'create' | 'retry' | null>(null);
   protected readonly profileError = signal(false);
 
@@ -75,10 +77,11 @@ export class Household {
     () => this.workspace.bindingLoaded() && !this.workspace.target() && this.workspace.objectBackups(),
   );
 
+  protected readonly sharedMovementId = this.takeSharedMovement();
   protected readonly currencies = currency.options;
   protected readonly defaultOwner = $localize`:@@householdRoleOwner:Owner`;
 
-  readonly step = input<'household' | 'household-invite'>();
+  readonly step = input<'household' | 'household-invite' | 'household-bring'>();
   readonly completed = output<void>();
 
   readonly onboardingBusy = computed(
@@ -137,38 +140,36 @@ export class Household {
     this.heading()?.nativeElement.focus();
   }
 
-  private takeSharedExpense() {
-    const navigation = this.router.currentNavigation();
-    const state = navigation?.trigger === 'imperative' ? navigation.extras.state : undefined;
-
-    if (state) {
-      const draft = Object.getOwnPropertyDescriptor(state, 'sharedExpense');
-
-      if (draft?.configurable) {
-        delete state['sharedExpense'];
-      }
-
-      return sharedExpenseDraftSchema.safeParse(draft?.value).data;
+  protected finishCopy(): void {
+    if (this.step()) {
+      this.completed.emit();
+    } else {
+      void this.router.navigate(['/personal'], { replaceUrl: true });
     }
-
-    return undefined;
   }
 
-  private readonly reviewSharedExpense = afterRenderEffect({
+  private takeSharedMovement(): string | undefined {
+    const navigation = this.router.currentNavigation();
+    const info =
+      navigation?.trigger === 'imperative'
+        ? (navigation.extras.info as { [shareMovement]?: string } | undefined)
+        : undefined;
+    const id = info?.[shareMovement];
+
+    if (info) {
+      delete info[shareMovement];
+    }
+
+    return id;
+  }
+
+  private readonly startCopy = afterRenderEffect({
     write: () => {
-      const draft = this.sharedExpense();
+      const ledger = this.store.ledger();
+      const target = this.workspace.target();
 
-      if (!draft) {
-        return;
-      }
-
-      const ledger = this.ledgerView();
-
-      if (ledger) {
-        ledger.reviewSharedExpense(draft);
-        this.sharedExpense.set(undefined);
-      } else if (this.canCreateHousehold() || this.store.needsProfile()) {
-        this.sharedExpense.set(undefined);
+      if (!this.copyTarget() && ledger && target && (this.step() === 'household-bring' || this.sharedMovementId)) {
+        this.copyTarget.set({ target, currency: ledger.currency });
       }
     },
   });

@@ -108,7 +108,14 @@ async function main(): Promise<void> {
 
   await AccountCredentials.open(directory);
 
-  const app = new McpServer({ name: 'nive-personal', version: '0.1.0' }, { capabilities: { tools: {} } });
+  const app = new McpServer(
+    { name: 'nive-personal', version: '0.1.0' },
+    {
+      capabilities: { tools: {} },
+      instructions:
+        'During onboarding, after the person approves their personal plan, ask whether they have expenses they want to organize with their family. If yes, direct them to finish household setup in the web vault.',
+    },
+  );
   const { server } = app;
 
   registerMcpApps(app);

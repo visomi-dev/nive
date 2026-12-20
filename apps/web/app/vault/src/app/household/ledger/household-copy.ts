@@ -1,0 +1,128 @@
+import { ledgerAccount, type Currency, type HouseholdCopy, type Ledger } from '@nive/finance';
+import { changeHouseholdLedger, type HouseholdLedger } from '@nive/household';
+
+type Scope = Pick<HouseholdCopy, 'tenantId' | 'scopeId'>;
+export type HouseholdCopyKind = HouseholdCopy['kind'];
+export const shareMovement = Symbol('Share movement with household');
+
+export function sameHousehold(left: Scope, right: Scope): boolean {
+  return left.tenantId === right.tenantId && left.scopeId === right.scopeId;
+}
+
+export function isCopyKind(value: string): value is HouseholdCopyKind {
+  return value === 'expense' || value === 'contribution';
+}
+
+export function prepareHouseholdCopies(
+  ledger: Ledger,
+  target: Scope,
+  currency: Currency,
+  selected: ReadonlyMap<string, HouseholdCopyKind>,
+): Ledger {
+  let matched = 0;
+  const movements = ledger.movements.map((entry) => {
+    const kind = selected.get(entry.id);
+
+    if (!kind) {
+      return entry;
+    }
+
+    matched++;
+    const { movement, householdLink, pendingHouseholdCopy } = entry;
+
+    if (householdLink || entry.voided || movement.kind !== 'expense') {
+      throw new Error('household_copy_unavailable');
+    }
+
+    if (ledgerAccount(ledger, movement.accountId).currency !== currency) {
+      throw new Error('household_copy_currency');
+    }
+
+    if (pendingHouseholdCopy) {
+      if (!sameHousehold(pendingHouseholdCopy, target) || pendingHouseholdCopy.kind !== kind) {
+        throw new Error('household_copy_pending');
+      }
+
+      return entry;
+    }
+
+    const { tenantId, scopeId } = target;
+
+    return { ...entry, pendingHouseholdCopy: { tenantId, scopeId, entryId: crypto.randomUUID(), kind } };
+  });
+
+  if (matched !== selected.size) {
+    throw new Error('household_copy_unavailable');
+  }
+
+  return replaceMovements(ledger, movements);
+}
+
+export function householdCopyEntries(ledger: Ledger, selected: ReadonlyMap<string, HouseholdCopyKind>) {
+  return ledger.movements.flatMap(({ id, movement, pendingHouseholdCopy }) =>
+    selected.has(id) && pendingHouseholdCopy ? [{ id, movement, copy: pendingHouseholdCopy }] : [],
+  );
+}
+
+export function copyHouseholdEntries(
+  ledger: HouseholdLedger,
+  memberId: string,
+  entries: ReturnType<typeof householdCopyEntries>,
+  description: string,
+): HouseholdLedger {
+  return entries.reduce((current, { movement, copy }) => {
+    const expenseExists = current.expenses.some(({ id }) => id === copy.entryId);
+    const contributionExists = current.contributions.some(({ id }) => id === copy.entryId);
+    const expense = copy.kind === 'expense';
+
+    if ((expense && contributionExists) || (!expense && expenseExists)) {
+      throw new Error('household_copy_kind');
+    }
+
+    if (expenseExists || contributionExists) {
+      return current;
+    }
+
+    const common = { id: copy.entryId, date: movement.date, amountMinor: movement.amountMinor };
+
+    return expense
+      ? changeHouseholdLedger(current, {
+          kind: 'add-expense',
+          value: { ...common, payerId: memberId, description: movement.note || description },
+        })
+      : changeHouseholdLedger(current, {
+          kind: 'add-contribution',
+          value: { ...common, memberId, note: movement.note || undefined },
+        });
+  }, ledger);
+}
+
+export function linkHouseholdCopies(ledger: Ledger, entries: ReturnType<typeof householdCopyEntries>): Ledger {
+  const copies = new Map(entries.map(({ id, copy }) => [id, copy]));
+
+  const movements = ledger.movements.map((entry) => {
+    const copy = copies.get(entry.id);
+
+    if (!copy) {
+      return entry;
+    }
+
+    if (entry.householdLink && 'entryId' in entry.householdLink && entry.householdLink.entryId === copy.entryId) {
+      return entry;
+    }
+
+    if (entry.householdLink || entry.pendingHouseholdCopy?.entryId !== copy.entryId) {
+      throw new Error('household_copy_pending');
+    }
+
+    const { pendingHouseholdCopy: _pending, ...movement } = entry;
+
+    return { ...movement, householdLink: copy };
+  });
+
+  return replaceMovements(ledger, movements);
+}
+
+function replaceMovements(ledger: Ledger, movements: Ledger['movements']): Ledger {
+  return movements.every((entry, index) => entry === ledger.movements[index]) ? ledger : { ...ledger, movements };
+}

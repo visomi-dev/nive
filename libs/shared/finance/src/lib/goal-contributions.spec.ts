@@ -551,3 +551,28 @@ it.each(['reviewed', 'legacy'])(
     });
   },
 );
+
+it('excludes household transfers from the observed income and spending for goal contributions', async () => {
+  const baseline = observedLedger();
+  let ledger = cashFlow(baseline, 62, '2026-09-12', 'expense', '800');
+
+  ledger = cashFlow(ledger, 63, '2026-09-12', 'income', '400');
+  const scope = { tenantId: id(64), scopeId: id(65), entryId: id(66) };
+
+  ledger.movements = ledger.movements.map((entry) => {
+    if (entry.id === id(62)) {
+      return { ...entry, householdLink: { ...scope, kind: 'contribution' } };
+    }
+
+    if (entry.id === id(63)) {
+      return { ...entry, householdLink: { kind: 'withdrawal' } };
+    }
+
+    return entry;
+  });
+
+  const { estimate } = await proposeGoalContributions(ledger, terms, today);
+  const before = await proposeGoalContributions(baseline, terms, today);
+
+  expect(estimate).toHaveProperty('observation', before.estimate.observation);
+});

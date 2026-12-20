@@ -12,7 +12,7 @@ it('starts on Claude Code and exposes the four clients as one radio group', asyn
 
   await fixture.whenStable();
 
-  expect(host.querySelector('legend')?.textContent).toBe('Which app do you use for your agent?');
+  expect(host.querySelector('legend')?.textContent).toBe('Choose your AI assistant’s app');
   expect(host.querySelectorAll('input[name="agent-client"]')).toHaveLength(4);
   expect(host.querySelector('input:checked')?.closest('label')?.textContent?.trim()).toBe('Claude Code');
   expect(host.querySelector('code')?.textContent).toBe('claude mcp add nive -- npx -y @gonive/mcp');

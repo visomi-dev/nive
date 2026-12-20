@@ -107,7 +107,7 @@
           @let source = accounts().get(movement.accountId);
           <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div>
-              <span class="font-medium">{{ movementName(movement.kind) }}</span>
+              <span class="font-medium">{{ movementName(movementKind(entry)) }}</span>
               ·
               <time [attr.datetime]="movement.date">{{ movement.date | ledgerDate }}</time>
             </div>
@@ -164,6 +164,12 @@
             </p>
           }
 
+          @if (entry.householdLink?.kind === 'withdrawal') {
+            <p appUI tone="muted" i18n="@@personalFromHousehold">From your household</p>
+          } @else if (entry.householdLink) {
+            <p appUI tone="muted" i18n="@@householdCopyAlreadyLinked">Already in your household</p>
+          }
+
           @if (!entry.voided) {
             <div class="flex flex-wrap gap-2">
               <button
@@ -193,16 +199,29 @@
                 Void transaction
               </button>
 
-              @if (movement.kind === 'expense' && source) {
+              @if (movement.kind === 'expense' && source && !entry.householdLink) {
                 <button
                   appUI
                   type="button"
                   size="sm"
                   variant="secondary"
+                  [disabled]="!canWrite() || !!editing()"
                   (click)="shareWithHousehold(entry)"
                   i18n="@@personalShareWithHousehold"
                 >
                   Share with household
+                </button>
+              } @else if (movement.kind === 'income' && !entry.householdLink) {
+                <button
+                  appUI
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  [disabled]="!canWrite() || !!editing()"
+                  (click)="markWithdrawal(entry)"
+                  i18n="@@personalHouseholdWithdrawalAction"
+                >
+                  Mark household withdrawal
                 </button>
               }
             </div>

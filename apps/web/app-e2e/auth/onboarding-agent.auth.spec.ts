@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { expect, register, test } from './support/fixtures';
 import { completeVaultPull, setLedgerDay, vaultSync } from './support/ledger';
 import { runtime, runtimeProcess } from './support/runtime';
-import { completeGuidedPinSetup } from './support/welcome';
+import { completeGuidedPinSetup, finishWithoutHousehold, householdQuestion } from './support/welcome';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
@@ -32,33 +32,33 @@ test(
 
       await setLedgerDay(page, '2026-12-14');
 
-      await expect(page.getByText('Step 1 of 4', { exact: true })).toBeVisible();
+      await expect(page.getByText('Step 1 of 5', { exact: true })).toBeVisible();
 
       await button(page, 'Continue').click();
 
-      await expect(page.getByText('Step 2 of 4', { exact: true })).toBeVisible();
-
-      await page.getByRole('radio', { name: 'Use my agent', exact: true }).check();
-
       await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
+
+      await page.getByRole('radio', { name: 'Use my AI assistant', exact: true }).check();
+
+      await expect(page.getByText('Step 2 of 6', { exact: true })).toBeVisible();
 
       await button(page, 'Continue').click();
 
       await expect(heading(page, 'Create your vault')).toBeFocused();
 
-      await expect(page.getByText('Step 3 of 5', { exact: true })).toBeVisible();
+      await expect(page.getByText('Step 3 of 6', { exact: true })).toBeVisible();
 
       await completeGuidedPinSetup(page);
 
-      await expect(heading(page, 'Link your agent')).toBeFocused();
+      await expect(heading(page, 'Link your AI assistant')).toBeFocused();
 
-      await expect(page.getByText('Step 4 of 5', { exact: true })).toBeVisible();
+      await expect(page.getByText('Step 4 of 6', { exact: true })).toBeVisible();
 
       await expect(heading(page, 'What’s your budget?')).toHaveCount(0);
 
       await expect(page).toHaveURL('/en/welcome');
 
-      const setup = page.getByRole('group', { name: 'Which app do you use for your agent?' });
+      const setup = page.getByRole('group', { name: 'Choose your AI assistant’s app' });
       const command = page.getByRole('region', { name: 'Copy setup command' });
       const config = page.getByRole('region', { name: 'Copy MCP configuration' });
 
@@ -92,7 +92,7 @@ test(
 
       await link(page, 'Get a pairing code').click();
 
-      await expect(heading(page, 'Sign in the agent')).toBeFocused();
+      await expect(heading(page, 'Sign in with your AI assistant')).toBeFocused();
 
       await expect(page.getByRole('region', { name: 'Copy sign-in command' })).toHaveText(
         `npx -y @gonive/mcp login --email '${email}'`,
@@ -125,11 +125,11 @@ test(
         login.child.kill();
       }
 
-      const joinHeading = heading(page, 'Link your agent to your vault');
+      const joinHeading = heading(page, 'Connect your AI assistant to Nive');
 
       await expect(joinHeading).toBeFocused({ timeout: 35_000 });
 
-      await expect(page.getByRole('region', { name: 'Copy command to link your agent' })).toHaveText(
+      await expect(page.getByRole('region', { name: 'Copy command to link your AI assistant' })).toHaveText(
         'npx -y @gonive/mcp join',
       );
 
@@ -167,24 +167,24 @@ test(
 
       await link(page, 'Resume setup').click();
 
-      await expect(heading(page, 'Your agent is connected')).toBeFocused({ timeout: 35_000 });
+      await expect(heading(page, 'Your AI assistant is connected')).toBeFocused({ timeout: 35_000 });
 
-      const connected = page.getByRole('region', { name: 'Your agent is connected', exact: true });
+      const connected = page.getByRole('region', { name: 'Your AI assistant is connected', exact: true });
 
-      await expect(connected.getByText('Step 4 of 5', { exact: true })).toBeVisible();
+      await expect(connected.getByText('Step 4 of 6', { exact: true })).toBeVisible();
 
-      await expect(page.getByRole('region', { name: 'Copy text for your agent', exact: true })).toContainText(
+      await expect(page.getByRole('region', { name: 'Copy text for your AI assistant', exact: true })).toContainText(
         'next month’s budget',
       );
 
       await button(page, 'Check for your plan').click();
 
-      const waiting = heading(page, 'Your agent builds your plan');
-      const prompt = page.getByRole('region', { name: 'Copy text for your agent', exact: true });
+      const waiting = heading(page, 'Plan from your AI assistant');
+      const prompt = page.getByRole('region', { name: 'Copy text for your AI assistant', exact: true });
 
       await expect(waiting).toBeFocused();
 
-      await expect(page.getByText('Step 5 of 5', { exact: true })).toBeVisible();
+      await expect(page.getByText('Step 5 of 6', { exact: true })).toBeVisible();
 
       await expect(vaultSync(page)).toHaveText('Vault synced');
 
@@ -267,9 +267,13 @@ test(
         approve.child.kill();
       }
 
+      await expect(heading(page, householdQuestion)).toBeFocused();
+
+      await finishWithoutHousehold(page);
+
       await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
-      await expect(page.getByText('Step 5 of 5', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Step 5 of 6', { exact: true })).toHaveCount(0);
 
       await button(page, 'Go to Home').click();
 
@@ -296,7 +300,7 @@ test(
 
     await button(page, 'Continue').click();
 
-    await page.getByRole('radio', { name: 'Use my agent', exact: true }).check();
+    await page.getByRole('radio', { name: 'Use my AI assistant', exact: true }).check();
 
     await button(page, 'Continue').click();
 
@@ -306,13 +310,13 @@ test(
 
     await completeGuidedPinSetup(page);
 
-    await expect(heading(page, 'Link your agent')).toBeFocused();
+    await expect(heading(page, 'Link your AI assistant')).toBeFocused();
 
     await button(page, 'Set up on the web').click();
 
     await expect(heading(page, 'How much will you save?')).toBeFocused();
 
-    await expect(page.getByText('Step 3 of 5', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 3 of 6', { exact: true })).toBeVisible();
 
     await page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true }).fill('4321.23');
 
@@ -351,6 +355,8 @@ test(
     }
 
     await completeGuidedPinSetup(page);
+
+    await finishWithoutHousehold(page);
 
     await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
@@ -392,6 +398,6 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    await expect(link(page, 'Link your agent')).toHaveCount(0);
+    await expect(link(page, 'Link your AI assistant')).toHaveCount(0);
   },
 );

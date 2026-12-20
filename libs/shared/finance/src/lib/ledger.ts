@@ -18,6 +18,7 @@ import {
   type BudgetPeriodKind,
 } from './budget-period';
 import { debtPlanRevision } from './debt-plan-schema';
+import { householdCopySchema, householdLinkSchema, movementKind } from './household-movements';
 import { importReceipt, movementImportSource } from './import-evidence';
 import { accountValuation, goalContributionPlan, savingsGoal, savingsWriteReferences } from './savings-goal-schema';
 
@@ -84,6 +85,8 @@ export const movementRecord = z.strictObject({
   movement: movementInput,
   category: ledgerLabel.optional(),
   sources: z.array(movementImportSource).max(32).optional(),
+  householdLink: householdLinkSchema.optional(),
+  pendingHouseholdCopy: householdCopySchema.optional(),
   voided: z.boolean().optional(),
   revision: z.number().int().positive().optional(),
   revisions: z.array(movementRevision).optional(),
@@ -393,6 +396,16 @@ export function categorizeMovement(ledger: Ledger, id: string, category: string 
   return reviseMovement(ledger, id, { category: category ?? undefined });
 }
 
+export function markHouseholdWithdrawal(ledger: Ledger, id: string): Ledger {
+  const entry = ledgerMovement(ledger, id);
+
+  if (entry.movement.kind !== 'income' || entry.householdLink || entry.pendingHouseholdCopy) {
+    throw new Error('household_withdrawal_invalid');
+  }
+
+  return reviseMovement(ledger, id, { householdLink: { kind: 'withdrawal' } });
+}
+
 export const movementFilters = z.strictObject({
   accountId: z.uuid().optional(),
   month: period.optional(),
@@ -414,7 +427,7 @@ export function listMovements(ledger: Ledger, input: z.infer<typeof movementFilt
       matchesAccount &&
       (!month || movement.date.startsWith(month)) &&
       (!category || category === entry.category) &&
-      (!kind || kind === movement.kind)
+      (!kind || kind === movementKind(entry))
     );
   });
 }
@@ -537,8 +550,11 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
   );
   const currencies = new Map(ledger.accounts.map((account) => [account.id, account.currency]));
 
-  for (const { movement, voided } of listMovements(ledger, { month })) {
-    if (voided || movement.kind === 'transfer') {
+  for (const entry of listMovements(ledger, { month })) {
+    const { movement, voided } = entry;
+    const kind = movementKind(entry);
+
+    if (voided || kind === 'transfer') {
       continue;
     }
 
@@ -548,7 +564,7 @@ export function summarize(ledger: Ledger, month: string): z.infer<typeof summary
       throw new Error('account_missing');
     }
 
-    totals.get(code)![movement.kind] += BigInt(movement.amountMinor);
+    totals.get(code)![kind] += BigInt(movement.amountMinor);
   }
 
   return summarySchema.parse({
@@ -568,7 +584,7 @@ export function categoryExpenses(ledger: Ledger, accountId: string, category: st
       !entry.voided &&
       entry.category === category &&
       entry.movement.accountId === accountId &&
-      entry.movement.kind === 'expense',
+      movementKind(entry) === 'expense',
   );
 }
 

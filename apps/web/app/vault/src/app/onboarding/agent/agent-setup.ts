@@ -34,15 +34,15 @@ import { agentStep } from './agent-step';
 type Step = ReturnType<typeof agentStep>;
 
 const titles: Record<Step, string> = {
-  checking: $localize`:@@agentSetupHeading:Set up your agent`,
-  install: $localize`:@@agentInstall:Link your agent`,
-  'sign-in': $localize`:@@agentSignIn:Sign in the agent`,
-  init: $localize`:@@agentInit:Create the vault from the agent`,
-  join: $localize`:@@agentJoin:Link your agent to your vault`,
+  checking: $localize`:@@agentSetupHeading:Set up your AI assistant`,
+  install: $localize`:@@agentInstall:Link your AI assistant`,
+  'sign-in': $localize`:@@agentSignIn:Sign in with your AI assistant`,
+  init: $localize`:@@agentInit:Create your vault in chat`,
+  join: $localize`:@@agentJoin:Connect your AI assistant to Nive`,
   pair: $localize`:@@agentPair:Link this browser`,
   syncing: $localize`:@@agentSync:Sync this browser`,
   locked: $localize`:@@agentUnlock:Open your vault`,
-  done: $localize`:@@agentDone:Your agent and browser are connected`,
+  done: $localize`:@@agentDone:Your AI assistant is connected`,
 };
 
 const progress: Record<Step, number> = {
@@ -123,9 +123,9 @@ export class AgentSetup {
     switch (this.step()) {
       case 'init':
       case 'join':
-        return $localize`:@@agentSignInComplete:Your agent is signed in.`;
+        return $localize`:@@agentSignInComplete:Your AI assistant is signed in.`;
       case 'pair':
-        return $localize`:@@agentVaultComplete:Your agent is linked.`;
+        return $localize`:@@agentVaultComplete:Your AI assistant is linked.`;
       case 'syncing':
         return $localize`:@@agentPairComplete:Browser linked. Syncing the vault.`;
       case 'done':
@@ -146,7 +146,7 @@ export class AgentSetup {
   protected readonly invalidMessage = $localize`:@@agentInvalidLink:Paste the approval link from your terminal for this Nive site.`;
   protected readonly loginLabel = $localize`:@@agentCopyLogin:Copy sign-in command`;
   protected readonly initLabel = $localize`:@@agentCopyInit:Copy vault creation command`;
-  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy command to link your agent`;
+  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy command to link your AI assistant`;
 
   readonly inline = input(false);
   readonly connected = output<boolean>();

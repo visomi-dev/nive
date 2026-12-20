@@ -5,7 +5,15 @@ import type { Page, TestInfo } from '@playwright/test';
 import { expect, test } from './support/fixtures';
 import { openLocalImporter } from './support/import';
 import { setLedgerDay } from './support/ledger';
-import { button, completeGuidedPinSetup, heading, radio, reloadGuidedVault, startHandoff } from './support/welcome';
+import {
+  button,
+  completeGuidedPinSetup,
+  finishWithoutHousehold,
+  heading,
+  radio,
+  reloadGuidedVault,
+  startHandoff,
+} from './support/welcome';
 
 async function startGuidedImport(page: Page, goal = 'Control spending'): Promise<void> {
   await startHandoff(page);
@@ -21,7 +29,7 @@ async function startGuidedImport(page: Page, goal = 'Control spending'): Promise
   await button(page, 'Continue').click();
 
   await expect(
-    page.getByText('Step 3 of 5', { exact: true }).or(page.getByText('Step 3 of 6', { exact: true })),
+    page.getByText('Step 3 of 6', { exact: true }).or(page.getByText('Step 3 of 7', { exact: true })),
   ).toBeVisible();
 
   await completeGuidedPinSetup(page);
@@ -131,11 +139,13 @@ test(
 
     await expect(heading(page, 'What’s your budget?')).toBeFocused();
 
-    await expect(page.getByText('Step 5 of 5', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 5 of 6', { exact: true })).toBeVisible();
 
     await expect(radio(page, '$12,000 MXN')).toBeChecked();
 
     await button(page, 'Continue').click();
+
+    await finishWithoutHousehold(page);
 
     await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
@@ -258,6 +268,8 @@ test(
 
     await button(page, 'Continue').click();
 
+    await finishWithoutHousehold(page);
+
     await expect(heading(page, 'Your savings goal is ready')).toBeFocused();
 
     await expect(page.getByText('1 movement imported', { exact: true })).toBeVisible();
@@ -312,6 +324,8 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
   await expect(heading(page, 'What’s your budget?')).toBeFocused();
 
   await button(page, 'Continue').click();
+
+  await finishWithoutHousehold(page);
 
   await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
