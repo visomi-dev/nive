@@ -1,27 +1,29 @@
 import { z } from 'zod';
 
+import { adjacentWelcomeStep, welcomeFlow, welcomeGoals, welcomeMethods, welcomeSteps } from './welcome-flow';
+
+const legacyStep = z.enum(['goal', 'method', 'shape', 'secure', 'agent', 'agent-plan', 'import', 'achievement']);
 const checkpoint = z
   .object({
-    step: z.enum(['goal', 'method', 'shape', 'agent', 'secure', 'import', 'achievement']),
-    goal: z.enum(['spend', 'debt', 'saving']),
-    method: z.enum(['web', 'agent', 'import']),
+    version: z.literal(2),
+    step: z.enum(welcomeSteps),
+    goal: z.enum(welcomeGoals),
+    method: z.enum(welcomeMethods),
     limit: z.enum(['6000', '12000', '18000']),
     horizon: z.enum(['3', '6', '12']).default('6'),
     debtType: z.enum(['credit_card', 'fixed_loan']).default('credit_card'),
     security: z.enum(['passkey', 'pin']).nullable(),
+    vaultCreated: z.boolean().default(false),
     saveId: z.uuid(),
     importId: z.uuid().default(() => crypto.randomUUID()),
-    agent: z
-      .object({ startDate: z.iso.date(), requestId: z.uuid(), accountId: z.uuid(), presetTarget: z.boolean() })
-      .optional(),
   })
-  .refine(({ saveId, importId }) => saveId !== importId)
-  .refine(({ step, method, agent }) => step !== 'agent' || (method === 'agent' && agent !== undefined));
+  .refine(({ saveId, importId }) => saveId !== importId);
 
 export type WelcomeCheckpoint = z.infer<typeof checkpoint>;
 
 export function defaultCheckpoint(saveId: string): WelcomeCheckpoint {
   return {
+    version: 2,
     step: 'goal',
     goal: 'spend',
     method: 'web',
@@ -29,13 +31,39 @@ export function defaultCheckpoint(saveId: string): WelcomeCheckpoint {
     horizon: '6',
     debtType: 'credit_card',
     security: null,
+    vaultCreated: false,
     saveId,
     importId: crypto.randomUUID(),
   };
 }
 
+export function chooseWelcomeBranch(
+  draft: WelcomeCheckpoint,
+  choice: Pick<WelcomeCheckpoint, 'goal' | 'method'>,
+): WelcomeCheckpoint {
+  if (draft.goal === choice.goal && draft.method === choice.method) {
+    return draft;
+  }
+
+  return { ...defaultCheckpoint(crypto.randomUUID()), ...choice, step: draft.step, vaultCreated: draft.vaultCreated };
+}
+
 function storageKey(accountId: string): string {
   return `nive:welcome:${accountId}`;
+}
+
+function legacyWelcomeStep(draft: WelcomeCheckpoint, step: z.infer<typeof legacyStep>): WelcomeCheckpoint['step'] {
+  switch (step) {
+    case 'shape':
+    case 'agent':
+      return adjacentWelcomeStep(welcomeFlow(draft), 'method', 1) ?? 'method';
+    case 'secure':
+      return draft.method === 'agent' ? 'done' : 'create';
+    case 'achievement':
+      return draft.method === 'agent' && draft.goal === 'debt' ? 'agent-plan' : 'done';
+    default:
+      return step;
+  }
 }
 
 export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoint | null {
@@ -47,9 +75,23 @@ export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoi
     }
 
     const previous = JSON.parse(raw);
-    const draft = checkpoint.parse(previous);
+    let draft: WelcomeCheckpoint;
 
-    if (previous.importId === undefined) {
+    if (previous.version === undefined) {
+      const step = legacyStep.parse(previous.step);
+
+      draft = checkpoint.parse({ ...previous, version: 2, step: 'goal' });
+      draft.step = legacyWelcomeStep(draft, step);
+      draft.vaultCreated = step === 'agent' || ['import', 'agent-plan', 'done'].includes(draft.step);
+    } else {
+      draft = checkpoint.parse(previous);
+    }
+
+    if (!welcomeFlow(draft).includes(draft.step)) {
+      draft.step = 'method';
+    }
+
+    if (previous.version !== draft.version || previous.step !== draft.step || previous.importId === undefined) {
       writeCheckpoint(view, accountId, draft);
     }
 

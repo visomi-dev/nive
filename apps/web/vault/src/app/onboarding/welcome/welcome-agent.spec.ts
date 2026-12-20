@@ -1,93 +1,100 @@
-import {
-  applyBootstrap,
-  applyChangePlan,
-  bootstrapDigest,
-  bootstrapPlanSchema,
-  changePlanDigest,
-  changePlanSchema,
-  emptyLedger,
-} from '@nive/finance';
+import { addAccount, emptyLedger, setBudget, type Ledger } from '@nive/finance';
 
-import { matchesWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
-import { defaultCheckpoint, type WelcomeCheckpoint } from './welcome-checkpoint';
-import { welcomeDebtAccount } from './welcome-debt';
+import { hasWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 
-function setup(goal: WelcomeCheckpoint['goal']): WelcomeCheckpoint {
-  return {
-    ...defaultCheckpoint(crypto.randomUUID()),
-    goal,
-    method: 'agent',
-    step: 'agent',
-    agent: {
-      startDate: '2026-08-31',
-      requestId: crypto.randomUUID(),
-      accountId: crypto.randomUUID(),
-      presetTarget: false,
-    },
-  };
-}
+const today = '2026-12-14';
 
-it('waits for a budget with the selected month, amount, account and category', async () => {
-  const draft = setup('spend');
-  const prompt = welcomeAgentPrompt(draft, 'en', null);
-  const plan = bootstrapPlanSchema.parse(JSON.parse(prompt.slice(prompt.indexOf('{'))));
-  const digest = await bootstrapDigest(plan);
-  const ledger = await applyBootstrap(emptyLedger(), plan, digest, () => crypto.randomUUID());
-  const [budget] = ledger.budgets;
+it.each([
+  ['spend', 'next month’s budget', 'nive_bootstrap'],
+  ['debt', 'debt payoff plan', 'nive_propose_debt_plan'],
+  ['saving', 'savings plan', 'savings goal'],
+] as const)('asks for a %s plan based on statements and gives the agent the approval tools', (goal, purpose, tool) => {
+  const prompt = welcomeAgentPrompt(goal);
 
-  expect(prompt).toContain('August 2026');
-  expect(prompt).toContain('12,000.00');
-  expect(matchesWelcomeAgentPlan(emptyLedger(), draft, null)).toBe(false);
-  expect(matchesWelcomeAgentPlan(ledger, draft, null)).toBe(true);
-  expect(matchesWelcomeAgentPlan(ledger, { ...draft, limit: '18000' }, null)).toBe(false);
-  expect(matchesWelcomeAgentPlan({ ...ledger, budgets: [{ ...budget, category: 'Other' }] }, draft, null)).toBe(false);
-  expect(matchesWelcomeAgentPlan({ ...ledger, budgets: [{ ...budget, month: '2026-09' }] }, draft, null)).toBe(false);
+  expect(prompt).toContain(purpose);
+  expect(prompt).toContain(tool);
+  expect(prompt).toContain('statements');
+  expect(prompt).toContain('nive_prepare_import');
+  expect(prompt).toContain('nive_apply_plan');
+  expect(prompt).toContain('my approval');
+  expect(prompt).not.toMatch(/[0-9$]|nive_approve_import|nive_apply_import/);
+});
+
+it('accepts a monthly budget on an active account for this or next month across year-end', () => {
+  const accountId = crypto.randomUUID();
+  const ledger = addAccount(emptyLedger(), accountId, { name: 'Synthetic bank', currency: 'USD', openingMinor: '42' });
+  const budget = { accountId, category: 'Groceries', limitMinor: '478999', basisMonths: [] };
+
+  expect(hasWelcomeAgentPlan(null, 'spend', today)).toBe(false);
+  expect(hasWelcomeAgentPlan(ledger, 'spend', today)).toBe(false);
+
+  for (const month of ['2026-12', '2027-01']) {
+    expect(hasWelcomeAgentPlan(setBudget(ledger, { ...budget, month }), 'spend', today)).toBe(true);
+  }
+
+  for (const month of ['2026-11', '2027-02']) {
+    expect(hasWelcomeAgentPlan(setBudget(ledger, { ...budget, month }), 'spend', today)).toBe(false);
+  }
+
+  const weekly = setBudget(ledger, { ...budget, periodKind: 'weekly', periodStart: '2026-12-14' });
+  const monthly = setBudget(ledger, { ...budget, month: '2026-12' });
+
+  expect(hasWelcomeAgentPlan(weekly, 'spend', today)).toBe(false);
   expect(
-    matchesWelcomeAgentPlan({ ...ledger, accounts: [{ ...ledger.accounts[0], archived: true }] }, draft, null),
+    hasWelcomeAgentPlan({ ...monthly, accounts: [{ ...ledger.accounts[0], archived: true }] }, 'spend', today),
   ).toBe(false);
 });
 
-it('requires the approved savings receipt and exact target before restoring Achievement', async () => {
-  const draft = setup('saving');
-  const target = '432123';
-  const prompt = welcomeAgentPrompt(draft, 'en', target);
-  const plan = changePlanSchema.parse(JSON.parse(prompt.slice(prompt.indexOf('{'))));
-  const digest = await changePlanDigest(plan);
-  const { ledger } = await applyChangePlan(emptyLedger(), plan, digest, () => crypto.randomUUID(), '2026-08-31');
+it('waits for a savings goal on an active savings destination', () => {
+  const accountId = crypto.randomUUID();
+  const ledger = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic savings',
+    currency: 'USD',
+    openingMinor: '10000',
+    profile: { kind: 'savings' },
+  });
+  const goal = {
+    id: crypto.randomUUID(),
+    accountId,
+    name: 'Synthetic goal',
+    currency: 'USD' as const,
+    targetMinor: '432123',
+    startDate: today,
+    targetDate: '2027-04-12',
+  };
 
-  expect(prompt).toContain('2027-02-28');
-  expect(plan.requestId).toBe(draft.agent?.requestId);
-  expect(plan.requestId).not.toBe(draft.saveId);
-  expect(matchesWelcomeAgentPlan({ ...ledger, history: [] }, draft, target)).toBe(false);
-  expect(matchesWelcomeAgentPlan(ledger, draft, '600000')).toBe(false);
-  expect(matchesWelcomeAgentPlan(ledger, draft, null)).toBe(false);
-  expect(matchesWelcomeAgentPlan(ledger, draft, target)).toBe(true);
-  expect(matchesWelcomeAgentPlan(ledger, { ...draft, step: 'achievement' }, null)).toBe(true);
+  expect(hasWelcomeAgentPlan(ledger, 'saving', today)).toBe(false);
+  expect(hasWelcomeAgentPlan({ ...ledger, goals: [goal] }, 'saving', today)).toBe(true);
+  expect(hasWelcomeAgentPlan({ ...ledger, goals: [goal], accounts: [] }, 'saving', today)).toBe(false);
 });
 
-it('hands debt to the agent as an account write and matches the approved account before a payment plan exists', async () => {
-  const draft = setup('debt');
-  const account = welcomeDebtAccount(
-    {
-      kind: 'debt',
-      subtype: 'credit_card',
-      annualRateBps: 1200,
-      minimumPaymentMinor: '10000',
-      paymentDay: 20,
-      statementCutDay: 10,
-    },
-    draft.debtType,
-    '125000',
-  )!;
-  const prompt = welcomeAgentPrompt(draft, 'en', null, account);
-  const plan = changePlanSchema.parse(JSON.parse(prompt.slice(prompt.indexOf('{'))));
-  const digest = await changePlanDigest(plan);
-  const { ledger } = await applyChangePlan(emptyLedger(), plan, digest, () => crypto.randomUUID(), '2026-08-31');
+it('waits for an approved debt payoff plan and ignores cancelled revisions', () => {
+  const accountId = crypto.randomUUID();
+  const profile = {
+    kind: 'debt',
+    subtype: 'credit_card',
+    annualRateBps: 1200,
+    minimumPaymentMinor: '10000',
+    paymentDay: 20,
+    statementCutDay: 10,
+  } as const;
+  const ledger = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic card',
+    currency: 'MXN',
+    openingMinor: '-125000',
+    profile,
+  });
+  const plan: NonNullable<Ledger['debtPlans']>[number] = {
+    currency: 'MXN',
+    startMonth: '2027-01',
+    strategy: 'avalanche',
+    monthlyCapMinor: '42800',
+    debts: [{ accountId, accountName: 'Synthetic card', owedMinor: '125000', profile }],
+  };
+  const cancellation = { currency: 'MXN', startMonth: '2027-02', cancelled: true } as const;
 
-  expect(prompt).toContain('nive_propose_debt_plan');
-  expect(plan.operations.map(({ kind }) => kind)).toEqual(['add_account']);
-  expect(matchesWelcomeAgentPlan(emptyLedger(), draft, null, account)).toBe(false);
-  expect(matchesWelcomeAgentPlan(ledger, draft, null, { ...account, openingMinor: '-1' })).toBe(false);
-  expect(matchesWelcomeAgentPlan(ledger, draft, null, account)).toBe(true);
-  expect(matchesWelcomeAgentPlan(ledger, draft, null)).toBe(true);
+  expect(hasWelcomeAgentPlan(ledger, 'debt', today)).toBe(false);
+  expect(hasWelcomeAgentPlan({ ...ledger, debtPlans: [cancellation] }, 'debt', today)).toBe(false);
+  expect(hasWelcomeAgentPlan({ ...ledger, debtPlans: [plan, cancellation] }, 'debt', today)).toBe(true);
+  expect(hasWelcomeAgentPlan({ ...ledger, debtPlans: [plan, cancellation] }, 'debt', '2027-02-01')).toBe(false);
 });
