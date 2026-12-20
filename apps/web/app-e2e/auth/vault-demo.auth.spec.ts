@@ -4,6 +4,7 @@ import {
   expectCenteredCard,
   expectLedgerAccount,
   publishLedgerAccount,
+  setupPersonalVault,
   signupWithUnavailableBackup,
 } from './support/ledger';
 import {
@@ -17,37 +18,52 @@ import {
   vaultUnlockUrl,
 } from './support/fixtures';
 
-test('shows how the vault is stored in both languages', { tag: ['@vault-setup', '@i18n'] }, async ({ page }) => {
-  await signup(page);
+test(
+  'offers setup first and shows vault privacy after setup in both languages',
+  { tag: ['@vault-setup', '@i18n'] },
+  async ({ page }) => {
+    await signup(page);
 
-  for (const [path, setup, summary, copy] of [
-    [
-      '/en/vault',
-      'Set up my vault',
-      'Vault privacy',
-      'Your vault is stored encrypted, and the server doesn’t have the key.',
-    ],
-    [
-      '/es/vault',
-      'Configurar mi bóveda',
-      'Privacidad de la bóveda',
-      'Tu bóveda se guarda cifrada y el servidor no tiene la llave.',
-    ],
-  ]) {
-    await page.goto(path);
+    const copies = [
+      [
+        '/en/vault',
+        'Set up my vault',
+        'Vault privacy',
+        'Your vault is stored encrypted, and the server doesn’t have the key.',
+      ],
+      [
+        '/es/vault',
+        'Configurar mi bóveda',
+        'Privacidad de la bóveda',
+        'Tu bóveda se guarda cifrada y el servidor no tiene la llave.',
+      ],
+    ];
 
-    // The loading skeleton can move the summary while a pointer click is in progress.
-    await expect(page.getByRole('button', { name: setup, exact: true })).toBeEnabled();
+    for (const [path, setup, summary] of copies) {
+      await page.goto(path);
 
-    const disclosure = page.locator('details').filter({ has: page.getByText(summary, { exact: true }) });
+      await expect(page.getByRole('button', { name: setup, exact: true })).toBeEnabled();
 
-    await disclosure.locator(':scope > summary').click();
+      await expect(page.getByText(summary, { exact: true })).toHaveCount(0);
+    }
 
-    await expect(disclosure).toHaveJSProperty('open', true);
+    await page.goto('/en/personal');
 
-    await expect(disclosure.getByText(copy, { exact: true })).toBeVisible();
-  }
-});
+    await setupPersonalVault(page, 'pin');
+
+    for (const [path, , summary, copy] of copies) {
+      await page.goto(path);
+
+      const disclosure = page.locator('details').filter({ has: page.getByText(summary, { exact: true }) });
+
+      await disclosure.locator(':scope > summary').click();
+
+      await expect(disclosure).toHaveJSProperty('open', true);
+
+      await expect(disclosure.getByText(copy, { exact: true })).toBeVisible();
+    }
+  },
+);
 
 test(
   'opens the Vault navigation item without offering a separate vault when the API is unavailable',

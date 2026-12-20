@@ -90,7 +90,6 @@ export class PersonalFinance {
     return value === 'choose' || value === 'local' ? value : null;
   });
   protected readonly webSetup = computed(() => this.params().get('setup') === 'web');
-  protected readonly setupDestination = computed(() => (this.webSetup() ? 'web' : this.requested()));
   protected readonly webStep = computed(() => {
     if (!this.webSetup()) {
       return null;
@@ -122,16 +121,14 @@ export class PersonalFinance {
   protected readonly emptyWorkspace = computed(() => {
     const ledger = this.store.ledger();
 
-    return ledger
-      ? !ledger.accounts.length && !ledger.movements.length && !ledger.budgets.length
-      : this.store.configured() === false;
+    return Boolean(ledger && !ledger.accounts.length && !ledger.movements.length && !ledger.budgets.length);
   });
   protected readonly setup = computed(() => {
     const requested = this.requested();
 
     const guidedImport = requested === 'local' && this.params().get('entry') === 'welcome';
 
-    if (this.importResult() || (!this.emptyWorkspace() && !guidedImport)) {
+    if (!this.store.ready() || this.importResult() || (!this.emptyWorkspace() && !guidedImport)) {
       return null;
     }
 

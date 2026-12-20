@@ -1,3 +1,5 @@
 <router-outlet />
 
-<a appUI routerLink="/vault/passkeys" i18n="@@vaultUnlockPasskeys">Vault passkeys</a>
+@if (workspace.enrolled() || workspace.workspaces()?.items?.length) {
+  <a appUI routerLink="/vault/passkeys" i18n="@@vaultUnlockPasskeys">Vault passkeys</a>
+}

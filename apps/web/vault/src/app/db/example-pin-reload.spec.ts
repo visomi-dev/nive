@@ -86,6 +86,7 @@ it.each([
           useValue: {
             deleting: signal(null),
             loadFailure: signal(null),
+            page: signal(null),
             reset: vi.fn(),
             verifiedEnrollment: locallyEnrolled,
             enrollment: locallyEnrolled,

@@ -5,6 +5,34 @@ import type { VaultTarget } from '../db/vault-contracts';
 
 export const chainedVaultUnlock = 'chained-vault-unlock';
 
+export function vaultSetupReturn(value: string | null): string | null {
+  const path = value?.split(/[?#]/, 1)[0];
+
+  if (path === '/home' || path === '/household') {
+    return path;
+  }
+
+  if (path !== '/personal' || !value) {
+    return null;
+  }
+
+  const { searchParams, hash } = new URL(value, 'https://internal.invalid');
+  const query = new URLSearchParams();
+  const setup = searchParams.get('setup');
+
+  if (setup === 'choose' || setup === 'local' || setup === 'web') {
+    query.set('setup', setup);
+
+    if (setup === 'local' && searchParams.get('entry') === 'welcome') {
+      query.set('entry', 'welcome');
+    }
+  }
+
+  const fragment = /^#[\w-]{1,100}$/.test(hash) ? hash : '';
+
+  return `${path}${query.size ? `?${query}` : ''}${fragment}`;
+}
+
 @Service({ autoProvided: false })
 export class VaultNavigation {
   private readonly router = inject(Router);
@@ -13,10 +41,23 @@ export class VaultNavigation {
   private destination: { tree: UrlTree; target: VaultTarget } | undefined;
   private viewNavigationId: number | undefined;
 
+  async redirectToSetup(): Promise<void> {
+    const returnTo = vaultSetupReturn(this.router.url);
+
+    if (this.route.snapshot.data['requiresVault'] === true && returnTo) {
+      await this.router.navigate(['/vault'], { queryParams: { returnTo }, replaceUrl: true });
+    }
+  }
+
   async switchView(locked: boolean, target: VaultTarget): Promise<void> {
     const path = locked ? '/vault/unlock' : '/vault';
+    const params = this.route.snapshot.queryParamMap;
     const tree = this.router.createUrlTree([path], {
-      queryParams: { ...target, personalSetup: this.route.snapshot.queryParamMap.get('personalSetup') },
+      queryParams: {
+        ...target,
+        personalSetup: params.get('personalSetup'),
+        returnTo: vaultSetupReturn(params.get('returnTo')),
+      },
     });
     const destination = { tree, target };
 

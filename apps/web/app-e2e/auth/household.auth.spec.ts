@@ -4,7 +4,7 @@ import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/le
 test.use({ timezoneId: 'UTC', reducedMotion: 'reduce', viewport: { width: 390, height: 844 } });
 
 test(
-  'creates Household first and keeps both encrypted ledgers in their own vaults',
+  'sets up a personal vault before Household and keeps both ledgers separate',
   { tag: ['@household', '@personal'] },
   async ({ page }) => {
     test.setTimeout(180_000);
@@ -20,6 +20,10 @@ test(
       page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name, exact: true }).click();
 
     await signup(page);
+
+    await navigate('Personal');
+
+    await setupPersonalVault(page, 'pin', personalPin);
 
     await navigate('Household');
 
@@ -100,9 +104,11 @@ test(
 
     await expect(totals.locator('dd')).toHaveText(['MXN 16.25', 'MXN 35.00', 'MXN 16.25', 'MXN 35.00']);
 
-    await navigate('Personal finances');
+    await navigate('Personal');
 
-    await setupPersonalVault(page, 'pin', personalPin);
+    await page.getByLabel('Local unlock PIN', { exact: true }).fill(personalPin);
+
+    await page.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 
     await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
 
@@ -176,7 +182,7 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    await navigate('Personal finances');
+    await navigate('Personal');
 
     await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
 

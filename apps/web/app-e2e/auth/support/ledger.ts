@@ -145,7 +145,7 @@ export async function expectLedgerAccount(page: Page, name: string) {
 }
 
 export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', pin = '048261') {
-  await page.getByRole('link', { name: 'Set up or link your vault', exact: true }).click();
+  await expect(page).toHaveURL((url) => /^\/(en|es)\/vault$/.test(url.pathname) && url.searchParams.has('returnTo'));
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -163,7 +163,7 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
 
   await saveRecoveryKey(page);
 
-  await completeVaultPull(page, () => openPersonal(page).click());
+  await expect(page).toHaveURL(/\/(en|es)\/personal(?:[?#]|$)/);
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
 }

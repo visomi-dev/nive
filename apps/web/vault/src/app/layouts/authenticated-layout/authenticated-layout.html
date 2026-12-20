@@ -3,6 +3,7 @@
   skip-label="Skip to content"
   i18n-skip-label="@@skip"
   [sidebar-compact]="sidebarCompact()"
+  class="max-sm:[&:has(app-personal-finance)_[data-slot=page-content]]:py-4"
 >
   <app-sidebar
     label="Primary navigation"
@@ -230,7 +231,7 @@
           <path [attr.d]="item.icon" />
         </svg>
 
-        <span>{{ item.label }}</span>
+        <span>{{ item.mobileLabel ?? item.label }}</span>
       </a>
     }
 
