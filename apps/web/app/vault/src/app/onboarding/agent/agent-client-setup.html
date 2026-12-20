@@ -1,5 +1,5 @@
 <fieldset class="grid min-w-0 grid-cols-2 gap-2">
-  <legend class="mb-2 text-sm font-medium" i18n="@@agentChooseClient">Which app do you use for your agent?</legend>
+  <legend class="mb-2 text-sm font-medium" i18n="@@agentChooseClient">Choose your AI assistant’s app</legend>
 
   @for (client of clients; track client.id) {
     <label appUI="radio-card">
@@ -13,11 +13,13 @@
 <div class="min-w-0 space-y-3">
   @let client = selected();
   <p appUI tone="muted" i18n="@@agentNodeRequirement">
-    You’ll need Node.js 24 or later on the computer running your agent.
+    You’ll need Node.js 24 or later on the computer running your AI assistant.
   </p>
 
   @if (client.id === 'claude-code' || client.id === 'codex') {
-    <p appUI tone="muted" i18n="@@agentTerminalSetup">Run this command in your terminal, then restart your agent.</p>
+    <p appUI tone="muted" i18n="@@agentTerminalSetup">
+      Run this command in your terminal, then restart your AI assistant.
+    </p>
 
     <app-copy-code [label]="commandLabel" [code]="client.command" [wrap]="true" />
   } @else {

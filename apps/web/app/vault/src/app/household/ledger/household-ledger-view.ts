@@ -18,8 +18,6 @@ import { Button, Card, Field, Heading, Input, Select, Text } from '@nive/web-ang
 
 import { HouseholdStore } from '../household-store';
 
-import type { SharedExpenseDraft } from './shared-expense-draft';
-
 type EntryKind = 'expense' | 'contribution';
 type Entry = HouseholdExpense | HouseholdContribution;
 type ListedEntry = { kind: EntryKind; entry: Entry; memberId: string; text: string };
@@ -27,7 +25,6 @@ type Edit = {
   kind: EntryKind;
   date: string;
   entry?: Entry;
-  draft?: Pick<HouseholdExpense, 'amountMinor' | 'description'>;
 };
 type RecurringEdit = { kind: 'recurring'; entry?: HouseholdRecurringExpense };
 type EntrySnapshot = Pick<Edit, 'kind' | 'entry'> | RecurringEdit;
@@ -119,30 +116,6 @@ export class HouseholdLedgerView {
 
   focusHeading(): void {
     this.heading()?.nativeElement.focus();
-  }
-
-  reviewSharedExpense(draft: SharedExpenseDraft): void {
-    this.clearEditor();
-
-    if (draft.amount.currency !== this.ledger().currency) {
-      this.error.set(
-        $localize`:@@householdSharedCurrencyMismatch:This expense uses a different currency. Choose an expense in your household’s currency.`,
-      );
-
-      return;
-    }
-
-    this.setMonth(draft.date.slice(0, 7));
-    this.edit.set({
-      kind: 'expense',
-      date: draft.date,
-      draft: {
-        amountMinor: draft.amount.minor,
-        description: draft.note || $localize`:@@householdSharedExpense:Shared expense`,
-      },
-    });
-
-    this.focus.set('entry');
   }
 
   startEntry(kind: EntryKind, entry?: Entry): void {

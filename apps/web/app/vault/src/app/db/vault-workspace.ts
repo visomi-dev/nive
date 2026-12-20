@@ -84,7 +84,7 @@ export class VaultWorkspace {
   private readonly networkAuthorized = computed(() => this.session.full() && this.syncStatus.networkOnline());
 
   readonly household =
-    inject(householdVaultScope, { optional: true }) === true || this.route.snapshot.data['householdVault'] === true;
+    inject(householdVaultScope, { optional: true }) ?? this.route.snapshot.data['householdVault'] === true;
 
   readonly available = computed(
     () =>
@@ -123,7 +123,9 @@ export class VaultWorkspace {
   );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
-  private readonly personal = !this.household && this.route.snapshot.data['personalVault'] === true;
+  private readonly personal =
+    !this.household &&
+    (this.route.snapshot.data['personalVault'] === true || inject(householdVaultScope, { optional: true }) === false);
   private readonly ownerId = localVaultOwner(this.session, this.offlinePersonal);
   private readonly version = this.session.operationVersion();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());

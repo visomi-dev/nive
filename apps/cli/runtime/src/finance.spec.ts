@@ -97,7 +97,7 @@ it('round-trips a v2 ledger near the encrypted object limit and rejects the next
   await expect(cipher.seal(key, context, encode())).rejects.toMatchObject({ code: 'quota-exceeded' });
 });
 
-it('writes a no-op plan receipt once and rejects a different plan with the same request ID', async () => {
+it('preserves a household link, writes one no-op receipt, and rejects request ID reuse', async () => {
   const head: MembershipHead = {
     ownerId: accountId,
     key: { ...vaultLocalKey({ tenantId: accountId, scopeId: movementId }), generation: 1 },
@@ -111,6 +111,15 @@ it('writes a no-op plan receipt once and rejects a different plan with the same 
   const account = { name: 'Synthetic account', currency: 'MXN' as const, openingMinor: '0' };
   const movement = { kind: 'expense' as const, accountId, amountMinor: '100', date: '2026-12-01', note: 'Synthetic' };
   let stored = postMovement(addAccount(emptyLedger(), accountId, account), movementId, movement);
+
+  const householdLink = {
+    kind: 'expense' as const,
+    tenantId: crypto.randomUUID(),
+    scopeId: crypto.randomUUID(),
+    entryId: crypto.randomUUID(),
+  };
+
+  stored.movements[0] = { ...stored.movements[0], householdLink };
 
   const read = vi.spyOn(vault, 'readObject').mockImplementation(async () => ({ value: stored, revision: 1 }));
 
@@ -129,6 +138,7 @@ it('writes a no-op plan receipt once and rejects a different plan with the same 
 
   expect(stored.history).toEqual([{ requestId, digest, results: [{ movementId }] }]);
   expect(stored.movements).toHaveLength(1);
+  expect(stored.movements[0].householdLink).toEqual(householdLink);
   expect(write).toHaveBeenCalledWith(head, expect.objectContaining({ version: 2 }), 1);
 
   await expect(vault.change(head, noOp, digest)).resolves.toEqual(result);

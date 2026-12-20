@@ -10,6 +10,7 @@ import {
 import type { debtPaymentLine, DebtPlanRevision } from './debt-plan-schema';
 import { approvedDebtPayments, debtDueDate } from './debt-plans';
 import { canonicalFinanceInput, sha256 } from './digest';
+import { movementKind } from './household-movements';
 import {
   carryoverProposal,
   categoryExpenses,
@@ -61,8 +62,10 @@ function budgetSlots(ledger: Ledger, today: string): BudgetSlot[] {
     }
   }
 
-  for (const { movement, category, voided } of ledger.movements) {
-    if (voided || movement.kind !== 'expense' || !category || movement.date > today) {
+  for (const entry of ledger.movements) {
+    const { movement, category, voided } = entry;
+
+    if (voided || movementKind(entry) !== 'expense' || !category || movement.date > today) {
       continue;
     }
 

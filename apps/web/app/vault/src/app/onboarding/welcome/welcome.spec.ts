@@ -67,13 +67,12 @@ function savedBudget(step: WelcomeCheckpoint['step']) {
 }
 
 it.each([
-  ['/household', '/household', 'Open Household'],
   ['/personal?setup=web#personal-budgets', '/personal?setup=web#personal-budgets', 'Open personal finances'],
   ['https://example.test/personal', '/home', 'Go to Home'],
 ])('finishes with the allowlisted destination for %s', async (returnTo, destination, label) => {
   const { draft, ledger } = savedBudget('done');
 
-  writeCheckpoint(window, account, { ...draft, returnTo });
+  writeCheckpoint(window, account, { ...draft, returnTo, household: 'later' });
 
   const { fixture, host } = await welcome('existing', ledger);
   const router = TestBed.inject(Router);
@@ -98,8 +97,8 @@ it('preselects the spending, web and MXN 12,000 choices and discloses the scope'
   };
 
   expect(host.querySelector('legend')?.textContent).toBe('What do you want to achieve?');
-  expect(host.querySelectorAll('svg[aria-hidden=true]')).toHaveLength(4);
-  expect(host.textContent).toContain('Share household expenses');
+  expect(host.querySelectorAll('svg[aria-hidden=true]')).toHaveLength(3);
+  expect(host.textContent).not.toContain('Share household expenses');
   expect(choice()).toBe('spend');
 
   await next();
@@ -149,7 +148,7 @@ it('opens Import in a created vault and skips to the plain goal step', async () 
   const { fixture, host } = await welcome('empty', emptyLedger());
 
   expect(host.querySelector('h1')?.textContent).toContain('Import movements');
-  expect(host.textContent).toContain('Step 4 of 5');
+  expect(host.textContent).toContain('Step 4 of 6');
   expect(host.querySelector('app-local-import input[type=file]')).not.toBeNull();
   expect(host.querySelector('app-local-import details')).toBeNull();
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import', vaultCreated: true });
@@ -167,7 +166,7 @@ it('opens Import in a created vault and skips to the plain goal step', async () 
 
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'budget', vaultCreated: true });
   expect(host.querySelector('h1')?.textContent).toContain('What’s your budget?');
-  expect(host.textContent).toContain('Step 5 of 5');
+  expect(host.textContent).toContain('Step 5 of 6');
   expect(host.querySelector('app-local-import')).toBeNull();
   expect(host.textContent).not.toContain('movements imported');
 });
@@ -190,8 +189,8 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
 
   const { fixture, host, ledger } = await welcome('existing', initial);
 
-  expect(host.querySelector('h1')?.textContent).toContain('Your agent builds your plan');
-  expect(host.textContent).toContain('Step 5 of 5');
+  expect(host.querySelector('h1')?.textContent).toContain('Plan from your AI assistant');
+  expect(host.textContent).toContain('Step 5 of 6');
   expect(host.textContent).toContain('next month’s budget');
   expect(host.querySelector('fieldset')).toBeNull();
   expect(readCheckpoint(window, account)).toEqual(draft);
@@ -202,9 +201,9 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
 
   await fixture.whenStable();
 
-  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
-  expect(host.textContent).not.toContain('Step 5 of 5');
-  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'done' });
+  expect(host.querySelector('h1')?.textContent).toContain('Do you organize expenses with family?');
+  expect(host.textContent).toContain('Step 6 of 6');
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'household-question' });
 });
 
 it.each(['importId', 'saveId'] as const)('resumes Import and recovers an approved receipt under %s', async (key) => {
@@ -234,9 +233,8 @@ it.each(['importId', 'saveId'] as const)('resumes Import and recovers an approve
 
   await fixture.whenStable();
 
-  expect(readCheckpoint(window, account)).toEqual({ ...initial.draft, step: 'done' });
-  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
-  expect(host.textContent).toContain('1 movement imported');
+  expect(readCheckpoint(window, account)).toEqual({ ...initial.draft, step: 'household-question' });
+  expect(host.querySelector('h1')?.textContent).toContain('Do you organize expenses with family?');
 });
 
 it('discards the in-tab savings amount when the method changes after Back', async () => {
@@ -262,7 +260,7 @@ it('discards the in-tab savings amount when the method changes after Back', asyn
 
   await clickButton('Continue');
 
-  expect(host.textContent).toContain('Step 4 of 5');
+  expect(host.textContent).toContain('Step 4 of 6');
 
   await clickButton('Back');
 

@@ -12,12 +12,20 @@ import {
 } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { Router } from '@angular/router';
-import { ledgerMovement, listMovements, movementBalances, type FinanceOperation, type Ledger } from '@nive/finance';
+import {
+  ledgerMovement,
+  listMovements,
+  markHouseholdWithdrawal,
+  movementBalances,
+  movementKind,
+  type FinanceOperation,
+  type Ledger,
+} from '@nive/finance';
 import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 
 import { VaultWorkspace } from '../../../db/vault-workspace';
-import type { SharedExpenseDraft } from '../../../household/ledger/shared-expense-draft';
+import { shareMovement } from '../../../household/ledger/household-copy';
 import { type CommitLedgerChange, LedgerChanges, ledgerChangeError } from '../ledger-changes';
 import { LedgerConfirmation } from '../ledger-confirmation';
 import { LedgerStore } from '../ledger-store';
@@ -96,24 +104,40 @@ export class Movements {
 
   protected readonly movementName = movementName;
   protected readonly sourceText = sourceText;
+  protected readonly movementKind = movementKind;
 
-  protected shareWithHousehold({ movement, voided }: Movement): void {
-    const source = this.accounts().get(movement.accountId);
+  protected shareWithHousehold({ id, movement, voided, householdLink }: Movement): void {
+    if (movement.kind === 'expense' && !voided && !householdLink) {
+      void this.router.navigate(['/household'], { info: { [shareMovement]: id } });
+    }
+  }
 
-    if (movement.kind !== 'expense' || voided || !source) {
+  protected async markWithdrawal(entry: Movement): Promise<void> {
+    if (!this.canWrite()) {
       return;
     }
 
-    const sharedExpense: SharedExpenseDraft = {
-      date: movement.date,
-      amount: { minor: movement.amountMinor, currency: source.currency },
-      note: movement.note,
-    };
+    this.error.set('');
 
-    // Angular copies enumerable navigation state into browser history.
-    const state = Object.defineProperty({}, 'sharedExpense', { value: sharedExpense, configurable: true });
+    try {
+      await this.confirmation().request(
+        {
+          title: $localize`:@@personalHouseholdWithdrawalTitle:Mark as a household transfer?`,
+          description: $localize`:@@personalHouseholdWithdrawalHelp:Your balance stays the same. This movement counts as a transfer.`,
+          lines: [],
+          action: $localize`:@@personalHouseholdWithdrawalAction:Mark household withdrawal`,
+        },
+        async () => {
+          await this.store.update((ledger) => markHouseholdWithdrawal(ledger, entry.id));
 
-    void this.router.navigate(['/household'], { state });
+          return { ledger: this.store.ledger()!, revision: this.store.revision()! };
+        },
+      );
+
+      this.focus.set(entry.id);
+    } catch (error) {
+      this.error.set(ledgerChangeError(error));
+    }
   }
 
   protected clearFilters(): void {

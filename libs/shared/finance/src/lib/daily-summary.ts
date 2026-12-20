@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { budgetPeriodContaining, budgetPeriodKind, budgetPeriodSchema, type BudgetPeriod } from './budget-period';
 import { budgetsForPeriod, proposeCarryovers } from './budgets';
+import { movementKind } from './household-movements';
 import {
   accountBalances,
   currency as currencySchema,
@@ -109,10 +110,15 @@ function recentMovements(ledger: Ledger, today: string): DailySummary['recent'] 
     .reverse()
     .sort((left, right) => right.movement.date.localeCompare(left.movement.date, 'en'))
     .slice(0, 5)
-    .map(({ id, movement: { accountId, date, kind, note, amountMinor }, category }) => {
+    .map((entry) => {
+      const {
+        id,
+        movement: { accountId, date, note, amountMinor },
+        category,
+      } = entry;
       const { name: accountName, currency } = accounts.get(accountId)!;
 
-      return { id, date, kind, note, amountMinor, currency, accountName, category };
+      return { id, date, kind: movementKind(entry), note, amountMinor, currency, accountName, category };
     });
 }
 

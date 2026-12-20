@@ -1,0 +1,117 @@
+<h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+  @if (movementId()) {
+    <ng-container i18n="@@personalShareWithHousehold">Share with household</ng-container>
+  } @else {
+    <ng-container i18n="@@householdBringExpenses">Bring expenses to your household</ng-container>
+  }
+</h1>
+
+@if (busy() || active().busy()) {
+  <p appUI role="status" i18n="@@householdCopyLoading">Opening or saving your transactions…</p>
+} @else if (active().enrolled() && !active().vaultReady() && !active().awaitingHouseholdVerification()) {
+  @if (phase() === 'household') {
+    <ng-content />
+  } @else {
+    <app-vault-unlock [embedded]="true" />
+  }
+} @else if (ready()) {
+  @if (phase() === 'personal') {
+    <ul class="grid gap-3">
+      @for (row of rows(); track row.entry.id) {
+        @let entry = row.entry;
+        @let movement = entry.movement;
+        @let checked = selected().has(entry.id);
+        @let unavailable = !!entry.householdLink || row.currency !== currency() || !!row.reservedElsewhere;
+        <li class="grid gap-2 rounded-lg border border-current/15 p-3">
+          <div class="flex items-start gap-2">
+            @if (!movementId()) {
+              <input
+                type="checkbox"
+                class="mt-1"
+                #include
+                [id]="'bring-' + entry.id"
+                [checked]="checked"
+                [disabled]="unavailable"
+                (change)="toggle(entry.id, include.checked, entry.pendingHouseholdCopy?.kind ?? 'expense')"
+              />
+            }
+
+            @if (movementId()) {
+              <span class="min-w-0 wrap-anywhere"><ng-container *ngTemplateOutlet="description" /></span>
+            } @else {
+              <label class="min-w-0 wrap-anywhere" [for]="'bring-' + entry.id">
+                <ng-container *ngTemplateOutlet="description" />
+              </label>
+            }
+
+            <ng-template #description>
+              @if (movement.note) {
+                {{ movement.note }} ·
+              }
+              {{ movement.date | ledgerDate }}
+              @if (row.currency; as code) {
+                · {{ movement.amountMinor | ledgerMoney: code }}
+              }
+            </ng-template>
+          </div>
+
+          @if (entry.householdLink) {
+            <p appUI tone="muted" i18n="@@householdCopyAlreadyLinked">Already in your household</p>
+          } @else if (row.currency !== currency()) {
+            <p appUI tone="muted" i18n="@@householdCopyCurrency">Your household uses {{ currency() }}.</p>
+          } @else if (row.reservedElsewhere) {
+            <p appUI tone="muted" i18n="@@householdCopyOtherPending">
+              Finish sharing this expense in the other household.
+            </p>
+          } @else if (checked) {
+            <label class="grid gap-1">
+              <span i18n="@@householdCopyAs">Share as</span>
+
+              <select
+                appUI
+                #kind
+                [value]="selected().get(entry.id)"
+                [disabled]="!!entry.pendingHouseholdCopy"
+                (change)="choose(entry.id, kind.value)"
+              >
+                <option value="expense" i18n="@@householdCopyExpense">Household expense</option>
+
+                <option value="contribution" i18n="@@householdCopyContribution">Contribution to the household</option>
+              </select>
+            </label>
+          }
+        </li>
+      } @empty {
+        <p appUI i18n="@@householdCopyEmpty">There are no expenses to bring.</p>
+      }
+    </ul>
+  }
+
+  @if (phase() !== 'personal' || selected().size) {
+    <button appUI type="button" class="w-fit" (click)="save()">
+      @if (movementId()) {
+        <ng-container i18n="@@householdCopySaveOne">Share this expense</ng-container>
+      } @else {
+        <ng-container i18n="@@householdCopySave">Bring expenses to household</ng-container>
+      }
+    </button>
+  }
+} @else {
+  <button appUI type="button" variant="secondary" class="w-fit" (click)="reopen()" i18n="@@householdCopyRetryOpen">
+    Retry opening vault
+  </button>
+}
+
+@if (error()) {
+  <p appUI role="alert" i18n="@@householdCopyFailed">We couldn’t finish sharing. Try again.</p>
+}
+
+@if (!busy()) {
+  <button appUI type="button" variant="ghost" class="w-fit" (click)="skip()">
+    @if (movementId()) {
+      <ng-container i18n="@@householdCopyCancel">Cancel sharing</ng-container>
+    } @else {
+      <ng-container i18n="@@householdCopySkip">Finish without bringing expenses</ng-container>
+    }
+  </button>
+}

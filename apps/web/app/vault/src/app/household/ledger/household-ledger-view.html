@@ -114,8 +114,8 @@
     <h2 appUI uiSize="md" id="household-activity" i18n="@@householdActivity">Expenses and contributions</h2>
 
     @if (edit(); as editor) {
-      @let defaultParticipant = editor.draft ? (store.currentMemberId() ?? owner().id) : participant(editor.entry);
-      @let entryAmount = editor.entry?.amountMinor ?? editor.draft?.amountMinor;
+      @let defaultParticipant = participant(editor.entry);
+      @let entryAmount = editor.entry?.amountMinor;
       @let dateRange = recurringDateRange();
       <form
         #entryForm
@@ -194,7 +194,7 @@
             id="household-description"
             name="description"
             maxlength="140"
-            [value]="editor.draft?.description ?? description(editor.entry)"
+            [value]="description(editor.entry)"
             [required]="editor.kind === 'expense'"
           />
         </app-field>

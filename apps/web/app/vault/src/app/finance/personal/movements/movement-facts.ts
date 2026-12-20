@@ -1,14 +1,15 @@
-import { distinctLedgerLabel, type Ledger } from '@nive/finance';
+import { distinctLedgerLabel, movementKind, type Ledger } from '@nive/finance';
 
 import { formatLedgerDate, formatLedgerMoney, movementName } from '../ledger-view';
 
-type Snapshot = Pick<Ledger['movements'][number], 'movement' | 'category'>;
+type Snapshot = Pick<Ledger['movements'][number], 'movement' | 'category' | 'householdLink'>;
 
 export function movementFacts(
   { accounts, goals = [] }: Pick<Ledger, 'accounts' | 'goals'>,
-  { movement, category }: Snapshot,
+  entry: Snapshot,
   locale: string,
 ): { label: string; value: string; referenceId?: string }[] {
+  const { movement, category } = entry;
   const source = accounts.find(({ id }) => id === movement.accountId)!;
   const destinationId = movement.kind === 'transfer' ? movement.destinationId : undefined;
   const destination = accounts.find(({ id }) => id === destinationId);
@@ -17,7 +18,7 @@ export function movementFacts(
   const goal = goals.find(({ id }) => id === goalId);
 
   return [
-    { label: $localize`:@@personalConfirmKind:Type`, value: movementName(movement.kind) },
+    { label: $localize`:@@personalConfirmKind:Type`, value: movementName(movementKind(entry)) },
     { label: $localize`:@@personalConfirmAccount:Account`, value: source.name },
     { label: $localize`:@@personalConfirmDestination:Destination`, value: destination?.name ?? empty },
     {

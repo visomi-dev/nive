@@ -1,5 +1,11 @@
 import { chooseWelcomeBranch, defaultCheckpoint } from './welcome-checkpoint';
-import { adjacentWelcomeStep, resumeWelcomeStep, welcomeFlow, welcomeMethods, type WelcomeStep } from './welcome-flow';
+import {
+  adjacentWelcomeStep,
+  resumeWelcomeStep,
+  welcomeFlow,
+  welcomeProgressSteps,
+  type WelcomeStep,
+} from './welcome-flow';
 
 it.each([
   ['spend', 'agent', ['create', 'agent', 'agent-plan'], 5],
@@ -14,8 +20,8 @@ it.each([
 ] as const)('defines the %s × %s branch and its total', (goal, method, branch, total) => {
   const steps = welcomeFlow({ goal, method });
 
-  expect(steps).toEqual(['goal', 'method', ...branch, 'done']);
-  expect(steps.slice(0, -1)).toHaveLength(total);
+  expect(steps).toEqual(['goal', 'method', ...branch, 'household-question', 'done']);
+  expect(steps.slice(0, -1)).toHaveLength(total + 1);
   expect(adjacentWelcomeStep(steps, 'goal', -1)).toBeUndefined();
   expect(adjacentWelcomeStep(steps, 'done', 1)).toBeUndefined();
 
@@ -33,13 +39,22 @@ it('offers no next step for a step from an abandoned branch', () => {
   }
 });
 
-it.each(welcomeMethods)('takes four numbered Household steps regardless of the previous %s method', (method) => {
-  const steps = welcomeFlow({ goal: 'household', method });
+it.each([false, true])('adds the creation and invite steps, with expenses available = %s', (bringExpenses) => {
+  const steps = welcomeFlow({ goal: 'spend', method: 'web', household: 'yes', bringExpenses });
 
-  expect(steps).toEqual(['goal', 'create', 'household', 'household-invite', 'done']);
-  expect(steps.slice(0, -1)).toHaveLength(4);
-  expect(adjacentWelcomeStep(steps, 'household-invite', -1)).toBe('household');
-  expect(adjacentWelcomeStep(steps, 'create', -1)).toBe('goal');
+  expect(steps.slice(4)).toEqual([
+    'household-question',
+    'household',
+    'household-invite',
+    ...(bringExpenses ? ['household-bring'] : []),
+    'done',
+  ]);
+});
+
+it('resumes a migrated household draft with the personal branch complete', () => {
+  const steps = welcomeFlow({ goal: 'spend', method: 'web', entry: 'household', household: 'yes' });
+
+  expect(steps).toEqual(['create', 'household-question', 'household', 'household-invite', 'done']);
 });
 
 it.each([
@@ -83,12 +98,24 @@ it.each([
   ['create', 'web', 'debt', {}, 'debt-details'],
   ['create', 'web', 'debt', { debt: true }, undefined],
   ['create', 'import', 'debt', {}, undefined],
-  ['household', 'web', 'household', { vaultEmpty: true }, undefined],
-  ['household-invite', 'web', 'household', { vaultMissing: true }, 'create'],
-  ['household-invite', 'web', 'household', { vaultEmpty: true }, undefined],
-  ['done', 'web', 'household', { vaultEmpty: true }, undefined],
 ] as const)('resumes %s on %s × %s using the available review', (step, method, goal, review, expected) => {
   const readiness = { vaultMissing: false, vaultEmpty: false, debt: false, savingsAmount: false, savingsDate: false };
 
   expect(resumeWelcomeStep({ step, method, goal }, { ...readiness, ...review })).toBe(expected);
 });
+
+it.each([false, true])(
+  'keeps personal progress fixed and counts the household steps with expenses = %s',
+  (bringExpenses) => {
+    const draft = { goal: 'spend', method: 'import' } as const;
+    const personal = welcomeProgressSteps(welcomeFlow(draft), 'household-question');
+    const selected = welcomeFlow({ ...draft, household: 'yes', bringExpenses });
+
+    expect(welcomeProgressSteps(selected, 'household-question')).toEqual(personal);
+    expect(welcomeProgressSteps(selected, 'household')).toEqual([
+      'household',
+      'household-invite',
+      ...(bringExpenses ? ['household-bring'] : []),
+    ]);
+  },
+);

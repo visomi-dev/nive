@@ -1,13 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { createHouseholdLedger, householdLedgerSchema, type HouseholdLedger } from '@nive/household';
+import { createHouseholdLedger, type HouseholdLedger } from '@nive/household';
 
 import { HouseholdStore } from '../household-store';
 
 import { HouseholdLedgerView } from './household-ledger-view';
-import { sharedExpenseDraftSchema } from './shared-expense-draft';
 
 const owner = { id: '11111111-1111-4111-8111-111111111111', name: 'Synthetic owner' };
-const member = { id: '22222222-2222-4222-8222-222222222222', name: 'Synthetic member' };
 
 function setup(initial = createHouseholdLedger('MXN', owner), currentMember?: string) {
   let ledger = initial;
@@ -192,55 +190,4 @@ it('edits, pauses and resumes a recurring expense and records it only after revi
 
   expect(host.querySelector('[role="alert"]')?.textContent).toContain('Choose a date in the original month');
   expect(getLedger().expenses[0].date).toBe('2026-02-08');
-});
-
-it('prefills a shared expense for the current member and waits for save', async () => {
-  const initial = householdLedgerSchema.parse({ ...createHouseholdLedger('MXN', owner), members: [owner, member] });
-  const { fixture, getLedger, input, render, save, submit } = setup(initial, member.id);
-
-  await render();
-
-  fixture.componentInstance.reviewSharedExpense({
-    date: '2026-02-07',
-    amount: { minor: '3250', currency: 'MXN' },
-    note: '',
-  });
-
-  await render();
-
-  expect(input('Date').value).toBe('2026-02-07');
-  expect(input('Amount').value).toBe('32.50');
-  expect(input('Description').value).toBe('Shared expense');
-  expect(input('Paid by').value).toBe(member.id);
-  expect(save).not.toHaveBeenCalled();
-
-  await submit();
-
-  expect(getLedger().expenses).toMatchObject([
-    { date: '2026-02-07', amountMinor: '3250', description: 'Shared expense', payerId: member.id },
-  ]);
-});
-
-it('rejects a different currency and ignores invalid shared draft data', async () => {
-  const { fixture, host, render, save } = setup();
-
-  await render();
-
-  const draft = { date: '2026-02-07', amount: { minor: '2500', currency: 'USD' }, note: 'Synthetic expense' } as const;
-
-  for (const invalid of [
-    { ...draft, accountId: owner.id },
-    { ...draft, date: '2026-02-30' },
-    { ...draft, amount: { minor: '0', currency: 'USD' } },
-  ]) {
-    expect(sharedExpenseDraftSchema.safeParse(invalid).success).toBe(false);
-  }
-
-  fixture.componentInstance.reviewSharedExpense(draft);
-
-  await render();
-
-  expect(host.querySelector('form')).toBeNull();
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain('different currency');
-  expect(save).not.toHaveBeenCalled();
 });

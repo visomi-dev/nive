@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { budgetChainKey, budgetPeriodContaining, budgetPeriodKind } from './budget-period';
 import { budgetsForPeriod } from './budgets';
+import { movementKind } from './household-movements';
 import {
   budgetPeriodLine,
   currency as currencySchema,
@@ -127,7 +128,7 @@ function replaceList(ledger: Ledger, list: ShoppingList): Ledger {
 function confirmedMovements(ledger: Ledger) {
   return new Map(
     ledger.movements
-      .filter(({ voided, movement }) => !voided && movement.kind === 'expense')
+      .filter((entry) => !entry.voided && movementKind(entry) === 'expense')
       .map(({ sources: _sources, ...record }) => [record.id, record]),
   );
 }

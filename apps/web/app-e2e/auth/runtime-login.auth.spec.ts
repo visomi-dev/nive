@@ -46,7 +46,7 @@ test(
 
       await expect(
         page.getByText(
-          'Approve only if you just asked your agent to connect. It will be able to read your accounts and propose changes.',
+          'Approve only if you just asked your AI assistant to connect. It will be able to read your accounts and propose changes.',
           { exact: true },
         ),
       ).toBeVisible();
@@ -66,7 +66,7 @@ test(
       await page.goto(surfacePath('app', '/en/security/sessions'));
 
       const card = page.locator('section:has(> dl)').filter({
-        has: page.getByText('Nive local agent', { exact: true }),
+        has: page.getByText('Nive local runtime', { exact: true }),
       });
 
       await expect(card).toHaveCount(1);
@@ -75,7 +75,7 @@ test(
 
       await card.getByRole('button', { name: 'Confirm', exact: true }).click();
 
-      await expect(page.getByText('Nive local agent', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('Nive local runtime', { exact: true })).toHaveCount(0);
 
       const signedOut = await status();
 

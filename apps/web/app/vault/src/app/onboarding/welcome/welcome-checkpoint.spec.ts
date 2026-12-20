@@ -1,10 +1,4 @@
-import {
-  chooseWelcomeBranch,
-  defaultCheckpoint,
-  openWelcomeCheckpoint,
-  readCheckpoint,
-  writeCheckpoint,
-} from './welcome-checkpoint';
+import { defaultCheckpoint, openWelcomeCheckpoint, readCheckpoint, writeCheckpoint } from './welcome-checkpoint';
 
 const account = 'synthetic-account';
 
@@ -84,12 +78,12 @@ it.each([
   ['shape', 'spend', 'web', 'budget'],
   ['shape', 'spend', 'import', 'create'],
   ['secure', 'saving', 'web', 'create'],
-  ['secure', 'spend', 'agent', 'done'],
+  ['secure', 'spend', 'agent', 'household-question'],
   ['agent', 'saving', 'agent', 'create'],
   ['agent-plan', 'saving', 'agent', 'agent-plan'],
   ['import', 'saving', 'import', 'import'],
-  ['achievement', 'saving', 'web', 'done'],
-  ['achievement', 'saving', 'agent', 'done'],
+  ['achievement', 'saving', 'web', 'household-question'],
+  ['achievement', 'saving', 'agent', 'household-question'],
   ['achievement', 'debt', 'agent', 'agent-plan'],
 ] as const)('migrates %s for %s × %s to %s', (step, goal, method, next) => {
   const { version: _version, vaultCreated: _vaultCreated, ...old } = defaultCheckpoint(crypto.randomUUID());
@@ -110,46 +104,49 @@ it('recovers a checkpoint whose step belongs to another branch', () => {
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'method' });
 });
 
-it('starts the Household branch at its first pending step from the allowlisted destination', () => {
+it('starts at vault creation from the Household menu for a new account', () => {
   expect(openWelcomeCheckpoint(null, '/household')).toMatchObject({
-    goal: 'household',
+    goal: 'spend',
     step: 'create',
+    entry: 'household',
+    household: 'yes',
     returnTo: '/household',
   });
 
   expect(openWelcomeCheckpoint(null, 'https://example.test/household')).toMatchObject({ goal: 'spend', step: 'goal' });
 });
 
-it('preselects Household when an older checkpoint only saved its return destination', () => {
-  const saved = { ...defaultCheckpoint(crypto.randomUUID()), returnTo: '/household' };
+it.each(['goal', 'create', 'household', 'household-invite', 'done'])(
+  'migrates an old Household draft at %s',
+  (step) => {
+    const draft = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'household', step };
+    const key = `nive:welcome:${account}`;
 
-  expect(openWelcomeCheckpoint(saved, '/household')).toMatchObject({ goal: 'household', step: 'create' });
-});
+    localStorage.setItem(key, JSON.stringify(draft));
 
-it('advances a selected goal on the first direct entry and resumes a deliberate Back on reload', () => {
-  const selected = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'household' as const };
-  const started = openWelcomeCheckpoint(selected, '/household');
-  const backed = { ...started, step: 'goal' as const };
+    const migrated = readCheckpoint(window, account);
 
-  expect(started).toMatchObject({ step: 'create', saveId: selected.saveId, entry: 'household' });
-  expect(openWelcomeCheckpoint(backed, '/household')).toBe(backed);
-});
+    expect(migrated).toEqual({
+      ...draft,
+      goal: 'spend',
+      step: 'household-question',
+      entry: 'household',
+      household: 'yes',
+    });
 
-it('resumes the Household invitation step without resetting the checkpoint or storing profile details', () => {
-  const started = openWelcomeCheckpoint(null, '/household');
-  const draft = { ...started, step: 'household-invite' as const, vaultCreated: true };
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(migrated);
+  },
+);
+
+it('resumes the expense step without storing household details', () => {
+  const draft = {
+    ...openWelcomeCheckpoint(null, '/household'),
+    step: 'household-bring' as const,
+    bringExpenses: true,
+    vaultCreated: true,
+  };
 
   writeCheckpoint(window, account, { ...draft, ...{ householdName: 'Synthetic home' } });
 
   expect(openWelcomeCheckpoint(readCheckpoint(window, account), '/household')).toEqual(draft);
-  expect(openWelcomeCheckpoint(readCheckpoint(window, account), null)).toEqual(draft);
-});
-
-it('keeps an explicit change of goal after entering from Household, while discarding the branch IDs', () => {
-  const started = openWelcomeCheckpoint(null, '/household');
-  const choice = chooseWelcomeBranch({ ...started, step: 'goal', vaultCreated: true }, { goal: 'debt', method: 'web' });
-
-  expect(choice.saveId).not.toBe(started.saveId);
-  expect(openWelcomeCheckpoint(choice, '/household')).toEqual(choice);
-  expect(choice).toMatchObject({ goal: 'debt', step: 'goal', vaultCreated: true });
 });

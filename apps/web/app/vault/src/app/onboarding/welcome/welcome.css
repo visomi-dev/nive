@@ -72,6 +72,16 @@
   color: var(--nive-ink);
 }
 
+.options label.without-art {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto;
+  align-items: center;
+}
+
+.options label.without-art input[type='radio'] {
+  position: static;
+}
+
 .options label:hover,
 .options label:has(:checked) {
   background: var(--nive-raised);

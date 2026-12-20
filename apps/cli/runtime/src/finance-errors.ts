@@ -13,7 +13,7 @@ export const financeErrors = new Map([
   ],
   ['ledger_not_empty', 'Bootstrap requires an empty ledger.'],
   ['plan_changed', 'The plan changed after review. Review and approve the updated plan.'],
-  ['busy', 'The vault agent is handling another request. Retry shortly.'],
+  ['busy', 'The vault runtime is handling another request. Retry shortly.'],
   ['rate_limited', 'The server request limit was reached. Retry in a minute.'],
   ['rotation_pending', 'Vault rotation is in progress. Retry when it finishes.'],
   ['sync_conflict', 'The vault changed during sync. Review the current ledger before retrying.'],

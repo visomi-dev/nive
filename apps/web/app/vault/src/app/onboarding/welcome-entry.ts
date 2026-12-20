@@ -1,4 +1,4 @@
-import { Service, afterRenderEffect, computed, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import type { Ledger } from '@nive/finance';
 import { VaultError } from '@visomi-stack/shared-db';
 
@@ -19,7 +19,6 @@ export class WelcomeEntry {
   private readonly store = inject(LedgerStore);
 
   private readonly discovery = signal<'checking' | 'verified' | 'unavailable' | 'corrupt' | 'household'>('checking');
-  private readonly restorePersonal = signal(false);
 
   readonly state = computed(() => {
     const discovery = this.discovery();
@@ -103,20 +102,6 @@ export class WelcomeEntry {
     this.workspace.releaseView();
     this.discovery.set('household');
   }
-
-  resumePersonal(): void {
-    this.discovery.set('checking');
-    this.restorePersonal.set(true);
-  }
-
-  private readonly restoreAfterRender = afterRenderEffect(() => {
-    if (!this.restorePersonal()) {
-      return;
-    }
-
-    this.restorePersonal.set(false);
-    void this.detect();
-  });
 }
 
 export function welcomeEntryIssue(state: ReturnType<WelcomeEntry['state']>): string {

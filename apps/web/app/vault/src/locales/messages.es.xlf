@@ -4447,8 +4447,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingConnectAgent" datatype="html">
-        <source>Link your agent</source>
-        <target>Vincular a tu agente</target>
+        <source>Link your AI assistant</source>
+        <target>Vincula tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
           <context context-type="linenumber">90,94</context>
@@ -4627,8 +4627,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedHouseholdSkipInvite" datatype="html">
-        <source>Skip for now</source>
-        <target>Omitir por ahora</target>
+        <source>Skip invitations</source>
+        <target>Omitir invitaciones</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">120,122</context>
@@ -5316,14 +5316,6 @@
           <context context-type="linenumber">113</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="householdSharedCurrencyMismatch" datatype="html">
-        <source>This expense uses a different currency. Choose an expense in your household’s currency.</source>
-        <target>Este gasto usa otra moneda. Elige un gasto en la moneda de tu hogar.</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-ledger-view.ts</context>
-          <context context-type="linenumber">129</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="householdSharedExpense" datatype="html">
         <source>Shared expense</source>
         <target>Gasto compartido</target>
@@ -5910,24 +5902,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentChooseClient" datatype="html">
-        <source>Which app do you use for your agent?</source>
-        <target>¿En qué app usas tu agente?</target>
+        <source>Choose your AI assistant’s app</source>
+        <target>Elige la app de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">2,4</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentNodeRequirement" datatype="html">
-        <source> You’ll need Node.js 24 or later on the computer running your agent. </source>
-        <target>Necesitas Node.js 24 o posterior en la computadora donde usas tu agente.</target>
+        <source> You’ll need Node.js 24 or later on the computer running your AI assistant. </source>
+        <target>Necesitas Node.js 24 o posterior en la computadora donde usas tu asistente de IA.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">16,19</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentTerminalSetup" datatype="html">
-        <source>Run this command in your terminal, then restart your agent.</source>
-        <target>Ejecuta este comando en tu terminal y reinicia tu agente.</target>
+        <source> Run this command in your terminal, then restart your AI assistant. </source>
+        <target>Ejecuta este comando en tu terminal y reinicia tu asistente de IA.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">20,22</context>
@@ -5999,7 +5991,7 @@
       </trans-unit>
       <trans-unit id="agentAfterClientSetup" datatype="html">
         <source> After setup, get a pairing code to approve this device in Nive. </source>
-        <target>Después de configurar tu agente, obtén un código para aprobar este dispositivo en Nive.</target>
+        <target>Después de configurar tu asistente de IA, obtén un código para aprobar este dispositivo en Nive.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">50,53</context>
@@ -6054,8 +6046,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentPreviouslyLinked" datatype="html">
-        <source> If you already linked this agent, unlock the vault on that computer to confirm the connection. </source>
-        <target>Si ya vinculaste este agente, abre la bóveda en esa computadora para confirmar la conexión.</target>
+        <source> If you already linked your AI assistant, unlock the vault on that computer to confirm the connection. </source>
+        <target>Si ya vinculaste tu asistente de IA, abre la bóveda en esa computadora para confirmar la conexión.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">122,125</context>
@@ -6094,16 +6086,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentFirstPrompt" datatype="html">
-        <source>Try asking your agent “Set up my budget with my accounts.”</source>
-        <target>Prueba decirle a tu agente «Configura mi presupuesto con mis cuentas».</target>
+        <source> Try asking your AI assistant “Set up my budget with my accounts.” </source>
+        <target>Prueba decirle a tu asistente de IA «Configura mi presupuesto con mis cuentas».</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">168,170</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentApprovalRule" datatype="html">
-        <source> Approve plans for changes like your initial accounts, transactions and budgets in the terminal or your MCP client. Your agent can handle day-to-day actions without approval. </source>
-        <target>Aprueba los planes para cambios como tus cuentas, movimientos y presupuestos iniciales en la terminal o el cliente MCP. Tu agente puede hacer cambios diarios sin pedirte aprobación.</target>
+        <source> Approve plans for changes like your initial accounts, transactions and budgets in the terminal or your MCP client. Your AI assistant can handle day-to-day actions without approval. </source>
+        <target>Aprueba los planes en la terminal o el cliente MCP. Tu asistente de IA puede hacer cambios diarios sin pedirte aprobación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">171,173</context>
@@ -6142,40 +6134,40 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentSetupHeading" datatype="html">
-        <source>Set up your agent</source>
-        <target>Configura tu agente</target>
+        <source>Set up your AI assistant</source>
+        <target>Configura tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">37</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentInstall" datatype="html">
-        <source>Link your agent</source>
-        <target>Vincula tu agente</target>
+        <source>Link your AI assistant</source>
+        <target>Vincula tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">38</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentSignIn" datatype="html">
-        <source>Sign in the agent</source>
-        <target>Conecta tu agente a tu cuenta</target>
+        <source>Sign in with your AI assistant</source>
+        <target>Entra con tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">39</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentInit" datatype="html">
-        <source>Create the vault from the agent</source>
-        <target>Crea la bóveda desde tu agente</target>
+        <source>Create your vault in chat</source>
+        <target>Crea tu bóveda en chat</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">40</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentJoin" datatype="html">
-        <source>Link your agent to your vault</source>
-        <target>Vincula tu agente a tu bóveda</target>
+        <source>Connect your AI assistant to Nive</source>
+        <target>Conecta tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">41</context>
@@ -6198,24 +6190,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentDone" datatype="html">
-        <source>Your agent and browser are connected</source>
-        <target>Tu agente y navegador están conectados</target>
+        <source>Your AI assistant is connected</source>
+        <target>Asistente de IA vinculado</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentSignInComplete" datatype="html">
-        <source>Your agent is signed in.</source>
-        <target>Tu agente ya entró a tu cuenta.</target>
+        <source>Your AI assistant is signed in.</source>
+        <target>Tu asistente de IA ya entró a tu cuenta.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">126</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentVaultComplete" datatype="html">
-        <source>Your agent is linked.</source>
-        <target>Tu agente ya está vinculado.</target>
+        <source>Your AI assistant is linked.</source>
+        <target>Tu asistente de IA ya está vinculado.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">128</context>
@@ -6262,8 +6254,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentCopyJoin" datatype="html">
-        <source>Copy command to link your agent</source>
-        <target>Copiar comando para vincular tu agente</target>
+        <source>Copy command to link your AI assistant</source>
+        <target>Copiar comando para vincular tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">149</context>
@@ -6482,22 +6474,6 @@
           <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
-      <trans-unit id="guidedGoalHousehold" datatype="html">
-        <source>Share household expenses</source>
-        <target>Compartir gastos del hogar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">40</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="guidedGoalHouseholdHint" datatype="html">
-        <source>Track expenses and contributions together</source>
-        <target>Registra gastos y aportaciones en conjunto</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
-          <context context-type="linenumber">41</context>
-        </context-group>
-      </trans-unit>
       <trans-unit id="guidedMethodWeb" datatype="html">
         <source>Set up on the web</source>
         <target>Configurar en la web</target>
@@ -6515,8 +6491,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodAgent" datatype="html">
-        <source>Use my agent</source>
-        <target>Usar mi agente</target>
+        <source>Use my AI assistant</source>
+        <target>Usar mi asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">54</context>
@@ -6654,8 +6630,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentConnected" datatype="html">
-        <source> Your agent is connected </source>
-        <target>Tu agente está vinculado</target>
+        <source> Your AI assistant is connected </source>
+        <target>Asistente de IA vinculado</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">22,25</context>
@@ -6766,8 +6742,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuild" datatype="html">
-        <source> Your agent builds your plan </source>
-        <target>Tu agente prepara el plan</target>
+        <source> Plan from your AI assistant </source>
+        <target>Plan con asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">197,198</context>
@@ -6890,8 +6866,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentPaste" datatype="html">
-        <source> Paste this into your agent’s chat. Review and approve the plan there. </source>
-        <target>Pega este texto en el chat de tu agente. Revisa y aprueba el plan ahí.</target>
+        <source> Paste this into your AI assistant’s chat. Review and approve the plan there. </source>
+        <target>Pega este texto en el chat de tu asistente de IA. Revisa y aprueba el plan ahí.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">381,384</context>
@@ -6931,8 +6907,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentCopyPrompt" datatype="html">
-        <source>Copy text for your agent</source>
-        <target>Copiar texto para tu agente</target>
+        <source>Copy text for your AI assistant</source>
+        <target>Copiar texto para tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.ts</context>
           <context context-type="linenumber">195</context>
@@ -8350,6 +8326,246 @@
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/ui/layout/page-loader/page-loader.html</context>
           <context context-type="linenumber">3,7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalFromHousehold" datatype="html">
+        <source>From your household</source>
+        <target>De tu hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">168,169</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyAlreadyLinked" datatype="html">
+        <source>Already in your household</source>
+        <target>Ya está en tu hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">170,173</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">46,47</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalHouseholdWithdrawalAction" datatype="html">
+        <source> Mark household withdrawal </source>
+        <target>Marcar retiro del hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.html</context>
+          <context context-type="linenumber">224,226</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
+          <context context-type="linenumber">121</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalHouseholdWithdrawalTitle" datatype="html">
+        <source>Mark as a household transfer?</source>
+        <target>¿Marcar como transferencia del hogar?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
+          <context context-type="linenumber">118</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="personalHouseholdWithdrawalHelp" datatype="html">
+        <source>Your balance stays the same. This movement counts as a transfer.</source>
+        <target>Tu saldo queda igual. Este movimiento cuenta como transferencia.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/movements/movements.ts</context>
+          <context context-type="linenumber">119</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdBringExpenses" datatype="html">
+        <source>Bring expenses to your household</source>
+        <target>Lleva gastos a tu hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">5,9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyLoading" datatype="html">
+        <source>Opening or saving your transactions…</source>
+        <target>Abriendo o guardando tus movimientos…</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">10,11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyCurrency" datatype="html">
+        <source>Your household uses <x id="INTERPOLATION" equiv-text="{{ currency() }}"/>.</source>
+        <target>Tu hogar usa <x id="INTERPOLATION" equiv-text="{{ currency() }}"/>.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">48,49</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyOtherPending" datatype="html">
+        <source>Finish sharing this expense in the other household.</source>
+        <target>Termina de compartir este gasto en el otro hogar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">50,52</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyAs" datatype="html">
+        <source>Share as</source>
+        <target>Compartir como</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">53,55</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyExpense" datatype="html">
+        <source>Household expense</source>
+        <target>Gasto del hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">61,62</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyContribution" datatype="html">
+        <source>Contribution to the household</source>
+        <target>Aportación al hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">62,64</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyEmpty" datatype="html">
+        <source>There are no expenses to bring.</source>
+        <target>No hay gastos para llevar.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">68,73</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopySave" datatype="html">
+        <source>Bring expenses to household</source>
+        <target>Pasar gastos al hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">74,77</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyFailed" datatype="html">
+        <source>We couldn’t finish sharing. Try again.</source>
+        <target>No pudimos terminar de compartir los gastos. Inténtalo de nuevo.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">81,85</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopySkip" datatype="html">
+        <source>Finish without bringing expenses</source>
+        <target>Terminar sin pasar gastos</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">89,91</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentHousehold" datatype="html">
+        <source>After I approve my plan, ask whether there are expenses I want to organize with my family. If I say yes, tell me to create my household in the web vault.</source>
+        <target>Después de que apruebe mi plan, pregúntame si hay gastos que quiera organizar con mi familia. Si digo que sí, dime que cree mi hogar en la bóveda web.</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdQuestion" datatype="html">
+        <source>Do you organize expenses with family?</source>
+        <target>¿Organizas gastos con tu familia?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdYes" datatype="html">
+        <source>Yes</source>
+        <target>Sí</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">41</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdLater" datatype="html">
+        <source>Not now</source>
+        <target>Ahora no</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">42</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedVaultReady" datatype="html">
+        <source> Your vault is ready </source>
+        <target>Tu bóveda está lista</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">264,265</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdReviewInvites" datatype="html">
+        <source> Review invitations </source>
+        <target>Revisar invitaciones</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">108,110</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdFinishInvites" datatype="html">
+        <source>Finish inviting members</source>
+        <target>Terminar de invitar personas</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
+          <context context-type="linenumber">132,134</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopySaveOne" datatype="html">
+        <source>Share this expense</source>
+        <target>Compartir este gasto</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">93,95</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdProgress" datatype="html">
+        <source> Household · step <x id="INTERPOLATION" equiv-text="{{ position() }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ numberedSteps().length }}"/> </source>
+        <target>Hogar · paso <x id="INTERPOLATION" equiv-text="{{ position() }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ numberedSteps().length }}"/></target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">414,416</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdFinishSetup" datatype="html">
+        <source>Finish setup</source>
+        <target>Terminar configuración</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">537,539</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHouseholdStartSetup" datatype="html">
+        <source>Set up your household</source>
+        <target>Configurar mi hogar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
+          <context context-type="linenumber">539,542</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyRetryOpen" datatype="html">
+        <source> Retry opening vault </source>
+        <target>Volver a abrir la bóveda</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">101,106</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="householdCopyCancel" datatype="html">
+        <source>Cancel sharing</source>
+        <target>Cancelar el envío</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
+          <context context-type="linenumber">112,114</context>
         </context-group>
       </trans-unit>
     </body>

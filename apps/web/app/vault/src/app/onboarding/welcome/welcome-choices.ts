@@ -1,12 +1,13 @@
 import type { WelcomeArtKind } from './welcome-art/welcome-art';
 
-export type ChoiceStep = 'goal' | 'method' | 'budget' | 'savings-date' | 'debt-type';
+export type ChoiceStep = 'goal' | 'method' | 'budget' | 'savings-date' | 'debt-type' | 'household-question';
 
-type Choice = { value: string; title: string; hint?: string; art: WelcomeArtKind };
+type Choice = { value: string; title: string; hint?: string; art?: WelcomeArtKind };
 
 export const guidedTitles = {
   goal: $localize`:@@guidedGoalTitle:What do you want to achieve?`,
   method: $localize`:@@guidedMethodTitle:How do you want to start?`,
+  'household-question': $localize`:@@guidedHouseholdQuestion:Do you organize expenses with family?`,
   budget: $localize`:@@guidedShapeTitle:What’s your budget?`,
   'savings-date': $localize`:@@guidedSavingsHorizon:When do you want to reach your goal?`,
   'debt-type': $localize`:@@guidedDebtTitle:What type of debt do you have?`,
@@ -35,12 +36,10 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
         hint: $localize`:@@guidedGoalSavingHint:Give your goal a date`,
         art: 'saving',
       },
-      {
-        value: 'household',
-        title: $localize`:@@guidedGoalHousehold:Share household expenses`,
-        hint: $localize`:@@guidedGoalHouseholdHint:Track expenses and contributions together`,
-        art: 'account',
-      },
+    ],
+    'household-question': [
+      { value: 'yes', title: $localize`:@@guidedHouseholdYes:Yes` },
+      { value: 'later', title: $localize`:@@guidedHouseholdLater:Not now` },
     ],
     method: [
       {
@@ -51,7 +50,7 @@ export function guidedChoices(locale: string): Record<ChoiceStep, Choice[]> {
       },
       {
         value: 'agent',
-        title: $localize`:@@guidedMethodAgent:Use my agent`,
+        title: $localize`:@@guidedMethodAgent:Use my AI assistant`,
         hint: $localize`:@@guidedMethodAgentHint:Approve the plan`,
         art: 'agent',
       },

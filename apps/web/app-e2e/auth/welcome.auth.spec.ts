@@ -17,6 +17,7 @@ import { createLedgerAccount, setupPersonalVault, vaultSync } from './support/le
 import {
   button,
   completeGuidedPinSetup,
+  finishWithoutHousehold,
   heading,
   pin,
   radio,
@@ -32,7 +33,6 @@ const locales = [
     spending: 'Control spending',
     debt: 'Pay off debt',
     saving: 'Save money',
-    household: 'Share household expenses',
     spendingHint: 'Make a monthly budget',
     method: 'How do you want to start?',
     web: 'Set up on the web',
@@ -64,7 +64,6 @@ const locales = [
     spending: 'Controlar gastos',
     debt: 'Pagar deudas',
     saving: 'Ahorrar',
-    household: 'Compartir gastos del hogar',
     spendingHint: 'Arma tu presupuesto mensual',
     method: '¿Cómo quieres empezar?',
     web: 'Configurar en la web',
@@ -142,11 +141,11 @@ for (const copy of locales) {
 
       await expect(radio(page, copy.saving)).toBeVisible();
 
-      await expect(radio(page, copy.household)).toBeVisible();
+      await expect(page.getByRole('group', { name: copy.goal }).getByRole('radio')).toHaveCount(3);
 
       const illustrations = page.locator('app-welcome svg[aria-hidden="true"]');
 
-      await expect(illustrations).toHaveCount(4);
+      await expect(illustrations).toHaveCount(3);
 
       await expect(illustrations.locator('.ill').first()).toHaveCSS('animation-name', 'none');
 
@@ -221,6 +220,8 @@ for (const copy of locales) {
       await recoveryFile.delete();
 
       await button(page, copy.acknowledge).click();
+
+      await finishWithoutHousehold(page, copy.locale);
 
       await expect(heading(page, copy.achievement)).toBeFocused();
 
@@ -341,6 +342,8 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await button(page, 'Continue').click();
 
+  await finishWithoutHousehold(page);
+
   await expect(heading(page, 'Your budget is ready')).toBeVisible();
 
   await expect(heading(page, 'Create your vault')).toHaveCount(0);
@@ -395,6 +398,8 @@ test(
     await button(page, 'Continue').click();
 
     await completeGuidedPinSetup(page);
+
+    await finishWithoutHousehold(page);
 
     const achievement = heading(page, 'Your savings goal is ready');
 
@@ -478,6 +483,8 @@ test(
 
     await completeGuidedPinSetup(page);
 
+    await finishWithoutHousehold(page);
+
     await expect(heading(page, 'You saved your debt')).toBeFocused();
 
     await reloadGuidedVault(page);
@@ -551,7 +558,7 @@ test(
 
     await expect(heading(page, 'Create your vault')).toBeFocused();
 
-    await expect(page.getByText('Step 4 of 4', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 4 of 5', { exact: true })).toBeVisible();
 
     await expect(button(page, 'Use a PIN instead')).toBeVisible();
 
@@ -560,6 +567,8 @@ test(
     const recovery = await saveRecoveryKey(page);
 
     await recovery.delete();
+
+    await finishWithoutHousehold(page);
 
     await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
