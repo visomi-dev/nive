@@ -99,7 +99,6 @@ export class HouseholdMembers {
     );
   });
 
-  protected readonly busy = stateSignal(false);
   protected readonly error = stateSignal('');
   protected readonly status = stateSignal('');
   protected readonly newLink = stateSignal('');
@@ -110,6 +109,10 @@ export class HouseholdMembers {
 
   readonly ownerLabel = input.required<string>();
   readonly ledgerReady = input.required<boolean>();
+  readonly guided = input(false);
+
+  readonly busy = stateSignal(false);
+  readonly hasCreatedInvite = stateSignal(false);
 
   protected roleName(role: HouseholdRole): string {
     return roleLabel[role]();
@@ -173,6 +176,7 @@ export class HouseholdMembers {
 
       link.hash = new URLSearchParams({ tenantId: target.tenantId, scopeId: target.scopeId, ...result }).toString();
       this.newLink.set(link.href);
+      this.hasCreatedInvite.set(true);
       this.focus.set('copy');
       form.reset();
 

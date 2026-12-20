@@ -14,7 +14,7 @@ import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
 import { VaultNavigation } from '../vault/vault-navigation';
 import { BrowserRealtimeSession } from '../shared/realtime/browser-realtime-session';
 
-import { PendingUploadError, VaultResource } from './vault-resource';
+import { PendingUploadError, VaultResource, householdVaultScope } from './vault-resource';
 import type { AccessDecision } from './example-membership';
 import { openVaultBinding, readVaultBinding, openWithVaultPin } from './vault-enrollment';
 import { VaultWorkspaces } from './vault-workspaces';
@@ -83,7 +83,8 @@ export class VaultWorkspace {
   private readonly retainedPin = computed(() => this.enrolled() && this.hasBinding() && this.showPin());
   private readonly networkAuthorized = computed(() => this.session.full() && this.syncStatus.networkOnline());
 
-  readonly household = this.route.snapshot.data['householdVault'] === true;
+  readonly household =
+    inject(householdVaultScope, { optional: true }) === true || this.route.snapshot.data['householdVault'] === true;
 
   readonly available = computed(
     () =>
@@ -122,7 +123,7 @@ export class VaultWorkspace {
   );
 
   private readonly offlinePersonal = this.route.snapshot.data['offlinePersonal'] === true;
-  private readonly personal = this.route.snapshot.data['personalVault'] === true;
+  private readonly personal = !this.household && this.route.snapshot.data['personalVault'] === true;
   private readonly ownerId = localVaultOwner(this.session, this.offlinePersonal);
   private readonly version = this.session.operationVersion();
   private readonly cleanup = this.destroyRef.onDestroy(() => this.reset());
@@ -394,6 +395,10 @@ export class VaultWorkspace {
       this.vault.lock();
       this.privateResource.close();
     }
+  }
+
+  releaseView(): void {
+    this.reset();
   }
 
   private readonly rpId = () => (this.offlinePersonal ? this.policy.rpId() : (this.policy.current()?.rpId ?? ''));

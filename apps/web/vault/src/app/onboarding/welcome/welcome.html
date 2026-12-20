@@ -129,6 +129,14 @@
           <ng-container *ngTemplateOutlet="progress" />
         }
 
+        @if (state === 'household') {
+          @if (draft.step === 'household' || draft.step === 'household-invite') {
+            <app-household #household [step]="draft.step" (completed)="advance()">
+              <ng-container *ngTemplateOutlet="backAction; context: { busy: !!household.onboardingBusy() }" />
+            </app-household>
+          }
+        }
+
         @switch (draft.step) {
           @case ('goal') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'goal', selected: draft.goal }" />
@@ -239,6 +247,17 @@
           }
           @case ('done') {
             @switch (draft.goal) {
+              @case ('household') {
+                <h1
+                  appUI
+                  appNavigationHeading
+                  [appHeadingFocus]="true"
+                  id="welcome-title"
+                  i18n="@@guidedHouseholdReady"
+                >
+                  Your household is ready
+                </h1>
+              }
               @case ('spend') {
                 <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
                   Your budget is ready
@@ -299,7 +318,7 @@
               >
                 Build your payment plan
               </button>
-            } @else if (draft.method !== 'agent') {
+            } @else if (draft.method !== 'agent' && draft.goal !== 'household') {
               <p appUI tone="muted">{{ scope() }}</p>
             }
 
@@ -457,7 +476,7 @@
 </ng-template>
 
 <ng-template #options let-step="step" let-selected="selected">
-  <fieldset class="options" [class.two-options]="step === 'debt-type'">
+  <fieldset class="options" [class.two-options]="step === 'debt-type' || step === 'goal'">
     <legend class="sr-only">{{ titleFor(step) }}</legend>
 
     @for (choice of choicesFor(step); track choice.value) {

@@ -1,5 +1,5 @@
 import { chooseWelcomeBranch, defaultCheckpoint } from './welcome-checkpoint';
-import { adjacentWelcomeStep, resumeWelcomeStep, welcomeFlow, type WelcomeStep } from './welcome-flow';
+import { adjacentWelcomeStep, resumeWelcomeStep, welcomeFlow, welcomeMethods, type WelcomeStep } from './welcome-flow';
 
 it.each([
   ['spend', 'agent', ['create', 'agent', 'agent-plan'], 5],
@@ -31,6 +31,15 @@ it('offers no next step for a step from an abandoned branch', () => {
   for (const amount of ['budget', 'debt-details', 'savings-amount'] satisfies WelcomeStep[]) {
     expect(adjacentWelcomeStep(steps, amount, 1)).toBeUndefined();
   }
+});
+
+it.each(welcomeMethods)('takes four numbered Household steps regardless of the previous %s method', (method) => {
+  const steps = welcomeFlow({ goal: 'household', method });
+
+  expect(steps).toEqual(['goal', 'create', 'household', 'household-invite', 'done']);
+  expect(steps.slice(0, -1)).toHaveLength(4);
+  expect(adjacentWelcomeStep(steps, 'household-invite', -1)).toBe('household');
+  expect(adjacentWelcomeStep(steps, 'create', -1)).toBe('goal');
 });
 
 it.each([
@@ -74,6 +83,10 @@ it.each([
   ['create', 'web', 'debt', {}, 'debt-details'],
   ['create', 'web', 'debt', { debt: true }, undefined],
   ['create', 'import', 'debt', {}, undefined],
+  ['household', 'web', 'household', { vaultEmpty: true }, undefined],
+  ['household-invite', 'web', 'household', { vaultMissing: true }, 'create'],
+  ['household-invite', 'web', 'household', { vaultEmpty: true }, undefined],
+  ['done', 'web', 'household', { vaultEmpty: true }, undefined],
 ] as const)('resumes %s on %s × %s using the available review', (step, method, goal, review, expected) => {
   const readiness = { vaultMissing: false, vaultEmpty: false, debt: false, savingsAmount: false, savingsDate: false };
 

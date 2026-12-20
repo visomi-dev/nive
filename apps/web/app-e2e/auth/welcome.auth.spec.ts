@@ -32,6 +32,7 @@ const locales = [
     spending: 'Control spending',
     debt: 'Pay off debt',
     saving: 'Save money',
+    household: 'Share household expenses',
     spendingHint: 'Make a monthly budget',
     method: 'How do you want to start?',
     web: 'Set up on the web',
@@ -63,6 +64,7 @@ const locales = [
     spending: 'Controlar gastos',
     debt: 'Pagar deudas',
     saving: 'Ahorrar',
+    household: 'Compartir gastos del hogar',
     spendingHint: 'Arma tu presupuesto mensual',
     method: '¿Cómo quieres empezar?',
     web: 'Configurar en la web',
@@ -140,9 +142,11 @@ for (const copy of locales) {
 
       await expect(radio(page, copy.saving)).toBeVisible();
 
+      await expect(radio(page, copy.household)).toBeVisible();
+
       const illustrations = page.locator('app-welcome svg[aria-hidden="true"]');
 
-      await expect(illustrations).toHaveCount(3);
+      await expect(illustrations).toHaveCount(4);
 
       await expect(illustrations.locator('.ill').first()).toHaveCSS('animation-name', 'none');
 

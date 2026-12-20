@@ -1,4 +1,10 @@
-import { defaultCheckpoint, readCheckpoint, writeCheckpoint } from './welcome-checkpoint';
+import {
+  chooseWelcomeBranch,
+  defaultCheckpoint,
+  openWelcomeCheckpoint,
+  readCheckpoint,
+  writeCheckpoint,
+} from './welcome-checkpoint';
 
 const account = 'synthetic-account';
 
@@ -102,4 +108,48 @@ it('recovers a checkpoint whose step belongs to another branch', () => {
   writeCheckpoint(window, account, draft);
 
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'method' });
+});
+
+it('starts the Household branch at its first pending step from the allowlisted destination', () => {
+  expect(openWelcomeCheckpoint(null, '/household')).toMatchObject({
+    goal: 'household',
+    step: 'create',
+    returnTo: '/household',
+  });
+
+  expect(openWelcomeCheckpoint(null, 'https://example.test/household')).toMatchObject({ goal: 'spend', step: 'goal' });
+});
+
+it('preselects Household when an older checkpoint only saved its return destination', () => {
+  const saved = { ...defaultCheckpoint(crypto.randomUUID()), returnTo: '/household' };
+
+  expect(openWelcomeCheckpoint(saved, '/household')).toMatchObject({ goal: 'household', step: 'create' });
+});
+
+it('advances a selected goal on the first direct entry and resumes a deliberate Back on reload', () => {
+  const selected = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'household' as const };
+  const started = openWelcomeCheckpoint(selected, '/household');
+  const backed = { ...started, step: 'goal' as const };
+
+  expect(started).toMatchObject({ step: 'create', saveId: selected.saveId, entry: 'household' });
+  expect(openWelcomeCheckpoint(backed, '/household')).toBe(backed);
+});
+
+it('resumes the Household invitation step without resetting the checkpoint or storing profile details', () => {
+  const started = openWelcomeCheckpoint(null, '/household');
+  const draft = { ...started, step: 'household-invite' as const, vaultCreated: true };
+
+  writeCheckpoint(window, account, { ...draft, ...{ householdName: 'Synthetic home' } });
+
+  expect(openWelcomeCheckpoint(readCheckpoint(window, account), '/household')).toEqual(draft);
+  expect(openWelcomeCheckpoint(readCheckpoint(window, account), null)).toEqual(draft);
+});
+
+it('keeps an explicit change of goal after entering from Household, while discarding the branch IDs', () => {
+  const started = openWelcomeCheckpoint(null, '/household');
+  const choice = chooseWelcomeBranch({ ...started, step: 'goal', vaultCreated: true }, { goal: 'debt', method: 'web' });
+
+  expect(choice.saveId).not.toBe(started.saveId);
+  expect(openWelcomeCheckpoint(choice, '/household')).toEqual(choice);
+  expect(choice).toMatchObject({ goal: 'debt', step: 'goal', vaultCreated: true });
 });

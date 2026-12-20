@@ -1,8 +1,6 @@
 import { budgetLinePeriod, calendarMonthIndex, isSavingsDestination, type Ledger } from '@nive/finance';
 
-import type { WelcomeCheckpoint } from './welcome-checkpoint';
-
-type Goal = WelcomeCheckpoint['goal'];
+import type { PersonalWelcomeGoal as Goal, WelcomeGoal } from './welcome-flow';
 
 const prompts: Record<Goal, string> = {
   spend: $localize`:@@guidedAgentBuildBudget:Help me make next month’s budget from my statements. Review my spending with me and agree on limits. Use nive_bootstrap for an empty ledger or submit set_budget operations with nive_apply_plan.`,
@@ -16,8 +14,8 @@ export function welcomeAgentPrompt(goal: Goal): string {
   return `${prompts[goal]}\n\n${review}`;
 }
 
-export function hasWelcomeAgentPlan(ledger: Ledger | null, goal: Goal, today: string): boolean {
-  if (!ledger) {
+export function hasWelcomeAgentPlan(ledger: Ledger | null, goal: WelcomeGoal, today: string): boolean {
+  if (!ledger || goal === 'household') {
     return false;
   }
 

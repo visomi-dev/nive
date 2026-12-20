@@ -42,6 +42,7 @@ export const householdLedgerSchema = z
   .strictObject({
     version: z.union([z.literal(1), z.literal(2)]),
     currency,
+    name: householdLabelSchema.optional(),
     // One distinct participant per entry or recurring expense plus the currently enrolled household.
     members: z.array(memberSchema).min(1).max(915).refine(uniqueIds),
     expenses: z.array(householdExpenseSchema).max(400).refine(uniqueIds),
@@ -104,8 +105,19 @@ export function mergeHouseholdParticipants(
   return { ...ledger, members: [owner, ...active, ...former] };
 }
 
-export function createHouseholdLedger(code: Currency, owner: z.infer<typeof memberSchema>): HouseholdLedger {
-  return householdLedgerSchema.parse({ version: 1, currency: code, members: [owner], expenses: [], contributions: [] });
+export function createHouseholdLedger(
+  code: Currency,
+  owner: z.infer<typeof memberSchema>,
+  name?: string,
+): HouseholdLedger {
+  return householdLedgerSchema.parse({
+    version: 1,
+    currency: code,
+    ...(name !== undefined && { name }),
+    members: [owner],
+    expenses: [],
+    contributions: [],
+  });
 }
 
 type RecurringChange =

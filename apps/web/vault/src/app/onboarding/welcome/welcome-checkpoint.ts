@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { vaultSetupReturn } from '../../vault/vault-navigation';
+
 import { adjacentWelcomeStep, welcomeFlow, welcomeGoals, welcomeMethods, welcomeSteps } from './welcome-flow';
 
 const legacyStep = z.enum(['goal', 'method', 'shape', 'secure', 'agent', 'agent-plan', 'import', 'achievement']);
@@ -15,12 +17,17 @@ const checkpoint = z
     security: z.enum(['passkey', 'pin']).nullable(),
     vaultCreated: z.boolean().default(false),
     returnTo: z.string().optional(),
+    entry: z.literal('household').optional(),
     saveId: z.uuid(),
     importId: z.uuid().default(() => crypto.randomUUID()),
   })
   .refine(({ saveId, importId }) => saveId !== importId);
 
 export type WelcomeCheckpoint = z.infer<typeof checkpoint>;
+
+export function welcomeReturn(draft: WelcomeCheckpoint | null): string | null {
+  return draft?.goal === 'household' ? '/household' : vaultSetupReturn(draft?.returnTo ?? null);
+}
 
 export function defaultCheckpoint(saveId: string): WelcomeCheckpoint {
   return {
@@ -40,19 +47,54 @@ export function defaultCheckpoint(saveId: string): WelcomeCheckpoint {
 
 export function chooseWelcomeBranch(
   draft: WelcomeCheckpoint,
-  choice: Pick<WelcomeCheckpoint, 'goal' | 'method'>,
+  { goal, method }: Pick<WelcomeCheckpoint, 'goal' | 'method'>,
 ): WelcomeCheckpoint {
-  if (draft.goal === choice.goal && draft.method === choice.method) {
+  const start = goal === 'household' ? 'web' : method;
+
+  if (draft.goal === goal && draft.method === start) {
     return draft;
   }
 
   return {
     ...defaultCheckpoint(crypto.randomUUID()),
-    ...choice,
+    goal,
+    method: start,
     step: draft.step,
     vaultCreated: draft.vaultCreated,
     ...(draft.returnTo && { returnTo: draft.returnTo }),
+    ...(draft.entry && { entry: draft.entry }),
   };
+}
+
+export function openWelcomeCheckpoint(saved: WelcomeCheckpoint | null, requested: string | null): WelcomeCheckpoint {
+  const draft = saved ?? defaultCheckpoint(crypto.randomUUID());
+  const entry = vaultSetupReturn(requested);
+  const returnTo = entry ?? draft.returnTo;
+
+  if (entry === '/household' && draft.entry !== 'household' && (draft.goal !== 'household' || draft.step === 'goal')) {
+    const household = chooseWelcomeBranch(draft, { goal: 'household', method: 'web' });
+
+    return {
+      ...household,
+      step: adjacentWelcomeStep(welcomeFlow(household), 'goal', 1) ?? 'goal',
+      returnTo: entry,
+      entry: 'household',
+    };
+  }
+
+  return returnTo && returnTo !== draft.returnTo ? { ...draft, returnTo } : draft;
+}
+
+export function loadWelcomeCheckpoint(view: Window, accountId: string, requested: string | null) {
+  const saved = readCheckpoint(view, accountId);
+  const draft = openWelcomeCheckpoint(saved, requested);
+  const hasCheckpoint = Boolean(saved) || draft.step !== 'goal';
+
+  if (hasCheckpoint && draft !== saved) {
+    writeCheckpoint(view, accountId, draft);
+  }
+
+  return { draft, hasCheckpoint };
 }
 
 function storageKey(accountId: string): string {
@@ -95,7 +137,7 @@ export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoi
     }
 
     if (!welcomeFlow(draft).includes(draft.step)) {
-      draft.step = 'method';
+      draft.step = adjacentWelcomeStep(welcomeFlow(draft), 'goal', 1) ?? 'goal';
     }
 
     if (previous.version !== draft.version || previous.step !== draft.step || previous.importId === undefined) {
