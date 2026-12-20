@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +18,7 @@ import { reviewInTerminal } from './terminal';
 import type { RuntimeKeychain } from './vault-keychain';
 import { RuntimeCustody } from './vault-custody';
 import { AccountCredentials } from './account-credential';
+import { ipcIdentityFile, pipePath, readIpcIdentity } from './ipc-identity';
 import { agentAvailable, callVault, socketPath, startVaultSocket } from './vault-socket';
 import { FileVaultStorage } from './vault-storage';
 
@@ -234,6 +235,43 @@ it('owns a private socket and accepts lock from a separate client', async () => 
     const credentials = await AccountCredentials.open(directory);
 
     await expect(credentials.read()).resolves.toBeUndefined();
+  } finally {
+    stop();
+
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('fails closed on a wrong IPC secret or nonprivate identity file', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'nive-vault-ipc-'));
+  const stop = await startVaultSocket(directory, origin);
+  const identity = join(directory, ipcIdentityFile);
+
+  try {
+    const stored = await readFile(identity);
+    const parsed = await readIpcIdentity(directory);
+    const mode = await stat(identity);
+
+    expect(parsed?.name).toMatch(/^[a-f0-9]{32}$/);
+    expect(parsed?.secret).toHaveLength(32);
+    expect(pipePath(parsed!)).toBe(String.raw`\\.\pipe\nive-${parsed!.name}`);
+    expect(mode.mode & 0o777).toBe(0o600);
+
+    const wrong = Buffer.from(stored);
+
+    wrong[wrong.length - 1] ^= 1;
+
+    await writeFile(identity, wrong);
+
+    await expect(callVault(directory, { kind: 'lock' }, AbortSignal.timeout(2500))).rejects.toThrow(
+      'agent_unavailable',
+    );
+
+    await writeFile(identity, stored);
+
+    await chmod(identity, 0o644);
+
+    await expect(agentAvailable(directory)).rejects.toThrow('private_ipc_required');
   } finally {
     stop();
 

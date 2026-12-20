@@ -16,7 +16,15 @@ restart your client.
 ```
 
 In Claude Desktop, open Settings → Developer → Edit Config to add the entry.
-Make sure your client can find `npx` from your Node.js installation.
+Make sure your client can find `npx` from your Node.js installation. If you
+install Nive from an MCPB bundle, Claude Desktop supplies Node. Use a Claude
+Desktop version with Node 24 or later.
+
+The Windows runtime uses an authenticated named pipe and stores its private
+connection identity in `%LOCALAPPDATA%\Nive\runtime`. Use a dedicated directory
+below Local AppData if you override it with `NIVE_RUNTIME_DIR`. macOS and Linux
+use an authenticated Unix socket. If you upgrade from a version without local
+IPC authentication, stop the old agent and restart your CLI and MCP client.
 
 On the computer running your client, run `npx -y @gonive/mcp login`. Follow the
 approval link and enter the pairing code from your terminal. Then run
@@ -27,4 +35,4 @@ Run `npx -y @gonive/mcp --help` to see the available commands. Where help shows
 `nive`, use `npx -y @gonive/mcp` or the `nive` executable from a global install.
 The default web origin is `https://vault.gonive.com`. Set `NIVE_WEB_ORIGIN` to use
 a different origin. The CLI and MCP share the same local runtime directory
-(`~/.nive-runtime` by default, configurable with `NIVE_RUNTIME_DIR`).
+(`~/.nive-runtime` by default on macOS and Linux, configurable with `NIVE_RUNTIME_DIR`).

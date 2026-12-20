@@ -4,7 +4,7 @@ import { basename, dirname, resolve } from 'node:path';
 
 import { z } from 'zod';
 
-import { writePrivateFile } from './vault-storage';
+import { writePrivateFile } from './private-path';
 
 const exportedPlan = z.strictObject({ niveExportedPlan: z.literal(1), plan: z.json() });
 const legacyExport = /^(?:bootstrap|change|import)-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.json$/i;

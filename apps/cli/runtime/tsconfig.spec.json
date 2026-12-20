@@ -5,6 +5,8 @@
     "types": ["vitest/globals", "vitest/importMeta", "vite/client", "node", "vitest"]
   },
   "include": [
+    "diagnose-windows-path.mts",
+    "smoke-runtime.mts",
     "vite.config.ts",
     "vite.config.mts",
     "vitest.config.ts",

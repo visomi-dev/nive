@@ -60,11 +60,15 @@ try {
     assert.equal(manifest.compatibility.runtimes.node, pkg.engines.node);
     assert(scripts.includes(manifest.server.entry_point.replace(/^bundle\//, '')));
 
-    const archive = join(temporary, 'nive.mcpb');
+    const archive = join(temporary, 'nive.zip');
+    const entries = [...documents, ...files.map((file) => `bundle/${file}`)];
 
-    execFileSync('zip', ['-q', '-X', archive, ...documents, ...files.map((file) => `bundle/${file}`)], {
-      cwd: staging,
-    });
+    if (process.platform === 'win32') {
+      execFileSync('tar.exe', ['-a', '-cf', archive, ...entries], { cwd: staging, windowsHide: true });
+    } else {
+      execFileSync('zip', ['-q', '-X', archive, ...entries], { cwd: staging });
+    }
+
     const destination = join(release, 'nive.mcpb');
 
     copyFileSync(archive, destination);

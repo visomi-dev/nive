@@ -10,6 +10,9 @@ import { promisify } from 'node:util';
 import { Server } from 'socket.io';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { readIpcIdentity } from './ipc-identity';
+import { agentAvailable, startVaultSocket } from './vault-socket';
+
 const cli = resolve(import.meta.dirname, '../../../../dist/apps/cli/runtime/cli.mjs');
 const execute = promisify(execFile);
 const email = 'member@example.test';
@@ -178,6 +181,27 @@ it.each(['--help', '-h'])('prints the bare invocation usage to stdout and succee
   await expect(run()).rejects.toMatchObject({ code: 1, stdout: '', stderr: stdout });
 
   await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('rotates the IPC identity and retires the agent on logout', async () => {
+  const stop = await startVaultSocket(directory, origin);
+
+  try {
+    const before = await readIpcIdentity(directory);
+
+    await expect(run('logout')).resolves.toMatchObject({ stdout: 'Signed out.\n' });
+
+    const after = await readIpcIdentity(directory);
+
+    expect(before?.name).toMatch(/^[a-f0-9]{32}$/);
+    expect(after?.name).toMatch(/^[a-f0-9]{32}$/);
+    expect(after?.name).not.toBe(before?.name);
+    expect(after?.secret.equals(before!.secret)).toBe(false);
+
+    await expect.poll(() => agentAvailable(directory).catch(() => true)).toBe(false);
+  } finally {
+    stop();
+  }
 });
 
 it('logs in through the polling fallback, persists only private session data and revokes on logout', async () => {

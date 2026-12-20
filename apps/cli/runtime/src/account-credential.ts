@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { constants, type Stats } from 'node:fs';
-import { link, lstat, mkdir, open, rm } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { link, lstat, open, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { z } from 'zod';
 
 import { validCredential } from './account-client';
+import { isPrivateFile, openNewPrivateFile, requirePrivateDirectory } from './private-path';
 
 const credentialSchema = z.strictObject({
   credential: z.string(),
@@ -24,17 +25,7 @@ export class AccountCredentials {
   ) {}
 
   static async open(directory: string): Promise<AccountCredentials> {
-    if (!isAbsolute(directory)) {
-      throw new Error('private_directory_required');
-    }
-
-    await mkdir(directory, { mode: 0o700, recursive: true });
-
-    const info = await lstat(directory);
-
-    if (!info.isDirectory() || !privateMode(info, 0o700)) {
-      throw new Error('private_directory_required');
-    }
+    await requirePrivateDirectory(directory);
 
     return new AccountCredentials(directory);
   }
@@ -57,7 +48,9 @@ export class AccountCredentials {
     try {
       const info = await file.stat();
 
-      if (!info.isFile() || !privateMode(info, 0o600) || info.size > 4096) {
+      const privateFile = await isPrivateFile(this.path, info);
+
+      if (!privateFile || info.size > 4096) {
         throw new Error('private_credential_required');
       }
 
@@ -76,7 +69,7 @@ export class AccountCredentials {
 
   async save(credential: Credential): Promise<void> {
     const temporary = join(this.directory, `.${randomUUID()}.session`);
-    const file = await open(temporary, 'wx', 0o600);
+    const file = await openNewPrivateFile(temporary);
 
     try {
       await file.writeFile(JSON.stringify(credential)).finally(() => file.close());
@@ -101,8 +94,4 @@ export class AccountCredentials {
       await rm(this.path, { force: true });
     }
   }
-}
-
-function privateMode(info: Stats, mode: number): boolean {
-  return info.uid === process.getuid?.() && (info.mode & 0o7777) === mode;
 }

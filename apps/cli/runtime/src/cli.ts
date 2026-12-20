@@ -1,5 +1,3 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 
@@ -11,6 +9,8 @@ import {
   type AccountSession,
 } from './account-client';
 import { AccountCredentials } from './account-credential';
+import { runtimeDirectory } from './private-path';
+import { retireAgent } from './start-agent';
 import { financeCommands, financeUsage, runFinanceCommand } from './finance-cli';
 import { householdLedgerGroups, householdUsage, runHouseholdLedgerCommand } from './household-cli';
 import { commandActivity, runtimeErrorOutcome } from './runtime-telemetry';
@@ -178,12 +178,20 @@ async function useStoredSession(origin: string, store: AccountCredentials, logou
   return false;
 }
 
-async function lockAgent(directory: string, signal: AbortSignal) {
+async function logoutRuntime(directory: string, origin: string, store: AccountCredentials, signal: AbortSignal) {
   const running = await agentAvailable(directory);
 
   if (running) {
     await callVault(directory, { kind: 'lock-all' }, signal);
   }
+
+  await useStoredSession(origin, store, true, signal);
+
+  await retireAgent(directory, origin, signal);
+
+  output('Signed out.');
+
+  return 0;
 }
 
 async function run(cancel: AbortController): Promise<number> {
@@ -195,7 +203,7 @@ async function run(cancel: AbortController): Promise<number> {
     return 0;
   }
 
-  const directory = process.env['NIVE_RUNTIME_DIR'] ?? join(homedir(), '.nive-runtime');
+  const directory = runtimeDirectory();
 
   if (args[0] === 'telemetry') {
     return runTelemetryCommand(args.slice(1), directory);
@@ -271,10 +279,10 @@ async function runAccountOrVault(cancel: AbortController, directory: string): Pr
   }
 
   if (command === 'logout') {
-    await lockAgent(directory, signal);
+    return logoutRuntime(directory, origin, store, signal);
   }
 
-  const signedIn = await useStoredSession(origin, store, command === 'logout', signal);
+  const signedIn = await useStoredSession(origin, store, false, signal);
 
   if (signedIn) {
     return 0;
@@ -318,7 +326,8 @@ const messages = new Map([
     'account_mismatch',
     'This vault belongs to another account or origin. Use the original account and runtime directory.',
   ],
-  ['agent_unavailable', 'The vault runtime could not start. Check the runtime directory and socket.'],
+  ['agent_unavailable', 'The vault runtime is unavailable. Check the runtime directory and try again.'],
+  ['private_ipc_required', 'The vault runtime requires a private IPC identity file. Check the runtime directory.'],
   ['busy', 'The vault runtime is handling another request. Retry shortly.'],
   ['cancelled', 'Operation cancelled.'],
   ['household_missing', 'No accessible Household vault matches this selection.'],
@@ -354,7 +363,12 @@ const messages = new Map([
   ['email_required', 'Enter an account email in a terminal or pass --email <address>.'],
   ['invalid_origin', 'Set NIVE_WEB_ORIGIN to an HTTPS origin or a loopback HTTP origin.'],
   ['origin_mismatch', 'Set NIVE_WEB_ORIGIN to the origin used to sign in to this runtime.'],
-  ['private_directory_required', 'The runtime directory must be owned by you with permissions 0700.'],
+  [
+    'private_directory_required',
+    process.platform === 'win32'
+      ? 'Use a private runtime directory under Local AppData.'
+      : 'The runtime directory must be owned by you with permissions 0700.',
+  ],
   ['private_telemetry_required', 'The runtime telemetry preference must be a private file owned by you.'],
   ['private_credential_required', 'The runtime credential must be a regular file owned by you with permissions 0600.'],
 ]);
