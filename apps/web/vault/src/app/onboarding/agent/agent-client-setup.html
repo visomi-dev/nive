@@ -1,0 +1,45 @@
+<fieldset class="grid min-w-0 grid-cols-2 gap-2">
+  <legend class="mb-2 text-sm font-medium" i18n="@@agentChooseClient">Which app do you use for your agent?</legend>
+
+  @for (client of clients; track client.id) {
+    <label appUI="radio-card">
+      <input appUI type="radio" name="agent-client" [checked]="client === selected()" (change)="selected.set(client)" />
+
+      <span>{{ client.name }}</span>
+    </label>
+  }
+</fieldset>
+
+<div class="min-w-0 space-y-3">
+  @let client = selected();
+  <p appUI tone="muted" i18n="@@agentNodeRequirement">
+    You’ll need Node.js 24 or later on the computer running your agent.
+  </p>
+
+  @if (client.id === 'claude-code' || client.id === 'codex') {
+    <p appUI tone="muted" i18n="@@agentTerminalSetup">Run this command in your terminal, then restart your agent.</p>
+
+    <app-copy-code [label]="commandLabel" [code]="client.command" [wrap]="true" />
+  } @else {
+    @if (client.id === 'claude-desktop') {
+      @if (desktopDownload; as url) {
+        <p appUI tone="muted" i18n="@@agentDesktopInstall">
+          Open the downloaded file in Claude Desktop to install Nive.
+        </p>
+
+        <a appUI="button" [href]="url" download i18n="@@agentDesktopDownload">Download the Nive extension</a>
+      }
+
+      <p appUI tone="muted" i18n="@@agentDesktopConfig">
+        In Claude Desktop, open Settings, then Developer, then Edit Config. Add the Nive entry, save the file and
+        restart Claude Desktop.
+      </p>
+    } @else {
+      <p appUI tone="muted" i18n="@@agentMcpHelp">
+        If your app uses an mcpServers configuration, add the Nive entry and restart the app.
+      </p>
+    }
+
+    <app-copy-code [label]="configLabel" [code]="config" />
+  }
+</div>

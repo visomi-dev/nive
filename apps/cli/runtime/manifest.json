@@ -1,0 +1,24 @@
+{
+  "manifest_version": "0.3",
+  "name": "nive",
+  "display_name": "Nive",
+  "version": "0.1.0",
+  "description": "Connect Claude Desktop to your Nive vault from this device.",
+  "author": {
+    "name": "Nive"
+  },
+  "license": "MIT",
+  "server": {
+    "type": "node",
+    "entry_point": "bundle/main.mjs",
+    "mcp_config": {
+      "command": "node",
+      "args": ["${__dirname}/bundle/main.mjs"]
+    }
+  },
+  "compatibility": {
+    "runtimes": {
+      "node": ">=24"
+    }
+  }
+}

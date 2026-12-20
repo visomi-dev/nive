@@ -50,23 +50,53 @@ test(
 
       await completeGuidedPinSetup(page);
 
-      await expect(heading(page, 'Install the runtime')).toBeFocused();
+      await expect(heading(page, 'Link your agent')).toBeFocused();
 
       await expect(page.getByText('Step 4 of 5', { exact: true })).toBeVisible();
 
       await expect(heading(page, 'What’s your budget?')).toHaveCount(0);
 
-      await expect(page.getByRole('radio')).toHaveCount(0);
-
       await expect(page).toHaveURL('/en/welcome');
 
-      await expect(page.getByRole('region', { name: 'Copy MCP configuration' })).toContainText(baseURL!);
+      const setup = page.getByRole('group', { name: 'Which app do you use for your agent?' });
+      const command = page.getByRole('region', { name: 'Copy setup command' });
+      const config = page.getByRole('region', { name: 'Copy MCP configuration' });
 
-      await link(page, 'Sign in to your account').click();
+      await expect(setup.getByRole('radio', { name: 'Claude Code' })).toBeChecked();
+
+      await expect(command).toHaveText('claude mcp add nive -- npx -y @gonive/mcp');
+
+      await setup.getByRole('radio', { name: 'Claude Code' }).focus();
+
+      await page.keyboard.press('ArrowRight');
+
+      await expect(setup.getByRole('radio', { name: 'Codex' })).toBeChecked();
+
+      await expect(command).toHaveText('codex mcp add nive -- npx -y @gonive/mcp');
+
+      await setup.getByRole('radio', { name: 'Claude Desktop' }).check();
+
+      await expect(page.getByText(/In Claude Desktop, open Settings/)).toBeVisible();
+
+      await expect(page.getByRole('link', { name: 'Download the Nive extension' })).toHaveCount(0);
+
+      await expect(config).toBeVisible();
+
+      await setup.getByRole('radio', { name: 'Other MCP clients' }).check();
+
+      const configText = await config.innerText();
+
+      expect(JSON.parse(configText)).toEqual({
+        mcpServers: { nive: { command: 'npx', args: ['-y', '@gonive/mcp'] } },
+      });
+
+      await link(page, 'Get a pairing code').click();
 
       await expect(heading(page, 'Sign in the agent')).toBeFocused();
 
-      await expect(page.getByRole('region', { name: 'Copy sign-in command' })).toContainText(email);
+      await expect(page.getByRole('region', { name: 'Copy sign-in command' })).toHaveText(
+        `npx -y @gonive/mcp login --email '${email}'`,
+      );
 
       const login = runtimeProcess(local.env, ['login', '--email', email]);
 
@@ -98,6 +128,10 @@ test(
       const joinHeading = heading(page, 'Link your agent to your vault');
 
       await expect(joinHeading).toBeFocused({ timeout: 35_000 });
+
+      await expect(page.getByRole('region', { name: 'Copy command to link your agent' })).toHaveText(
+        'npx -y @gonive/mcp join',
+      );
 
       const joinVault = local.command(['join']);
 
@@ -272,7 +306,7 @@ test(
 
     await completeGuidedPinSetup(page);
 
-    await expect(heading(page, 'Install the runtime')).toBeFocused();
+    await expect(heading(page, 'Link your agent')).toBeFocused();
 
     await button(page, 'Set up on the web').click();
 
