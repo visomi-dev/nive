@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, afterNextRender, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationSkipped, NavigationSkippedCode, NavigationStart, Router } from '@angular/router';
@@ -5,6 +6,7 @@ import { filter, map, pairwise, skip, startWith } from 'rxjs';
 
 @Service()
 export class Navigation {
+  private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -54,6 +56,16 @@ export class Navigation {
 
   readonly active = computed(() => this.router.currentNavigation() !== null);
   readonly loading = computed(() => this.rendered() && this.active());
+  readonly documentHeadingFocus = computed(() => {
+    if (!this.rendered() || this.active() || this.routeTransition()) {
+      return false;
+    }
+
+    // A link activated before hydration can arrive as a new document with no router transition.
+    const activation = this.document.defaultView?.navigation?.activation;
+
+    return activation?.navigationType === 'push' && Boolean(activation.from);
+  });
   readonly headingFocus = computed(() => {
     const transition = this.routeTransition();
 

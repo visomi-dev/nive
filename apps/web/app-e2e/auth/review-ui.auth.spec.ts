@@ -468,6 +468,56 @@ test(
 );
 
 test(
+  'focuses Personal finances after the Home link is activated before hydration',
+  { tag: '@devices' },
+  async ({ page }) => {
+    await signup(page);
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin');
+
+    let release!: () => void;
+    const hydration = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    await page.route('**/es/main-*.js', async (route) => {
+      await hydration;
+
+      await route.continue();
+    });
+
+    try {
+      await page.setViewportSize({ width: 320, height: 750 });
+
+      await page.emulateMedia({ colorScheme: 'dark' });
+
+      await page.goto('/es/home', { waitUntil: 'commit' });
+
+      const theme = page.locator('header [data-theme-switcher]');
+      const main = page.getByRole('main');
+
+      await expect(theme).toBeDisabled();
+
+      await main.getByRole('link', { name: 'Finanzas personales', exact: true }).press('Enter');
+
+      await expect(page).toHaveURL('/es/personal');
+
+      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeVisible();
+
+      release();
+
+      await expect(main.getByRole('button', { name: 'Abrir con PIN', exact: true })).toBeVisible();
+
+      await expect(main.getByRole('heading', { level: 1, name: 'Finanzas personales' })).toBeFocused();
+    } finally {
+      release();
+    }
+  },
+);
+
+test(
   'switches the marketing website language with compact localized links',
   { tag: '@devices' },
   async ({ page, baseURL }) => {
