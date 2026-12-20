@@ -1,6 +1,8 @@
 import { spanishMarketingCopy } from './marketing-copy.es';
 import type { SiteLocale } from './site';
 
+type Section = { eyebrow: string; title: string; body: string; points: string[] };
+
 export type MarketingCopy = {
   skip: string;
   home: string;
@@ -8,143 +10,164 @@ export type MarketingCopy = {
   navigation: string[];
   signIn: string;
   start: string;
-  explore: string;
-  agentPrivacy: string;
+  heroAction: string;
   heroNote: string;
-  preview: {
-    label: string;
-    space: string;
-    period: string;
-    remaining: string;
-    planned: string;
-    spent: string;
-    categories: string[];
-  };
-  product: { eyebrow: string; title: string; body: string; cards: { title: string; body: string; tag: string }[] };
-  steps: { eyebrow: string; title: string; items: { title: string; body: string }[] };
-  privacy: { eyebrow: string; title: string; body: string; recovery: string; recoveryBody: string; link: string };
-  family: { eyebrow: string; title: string; body: string; points: string[] };
+  preview: { label: string; period: string; categories: string[] };
+  product: { title: string; body: string; cards: { title: string; body: string; tag: string }[] };
+  steps: { title: string; items: { title: string; body: string }[] };
+  assistant: Section & { note: string; link: string };
+  family: Section;
+  privacy: Section & { link: string };
   faq: { title: string; items: { question: string; answer: string }[] };
   closing: { title: string; body: string };
-  footer: { line: string; help: string; note: string };
+  footer: { line: string; help: string; developers: string; privacy: string; terms: string; note: string };
+  consent: { invitation: string; accept: string; reject: string; purposeLink: string };
 };
 
 const englishMarketingCopy: MarketingCopy = {
   skip: 'Skip to content',
   home: 'Home',
   navigationLabel: 'Main navigation',
-  navigation: ['Budget and plans', 'How it works', 'Privacy'],
+  navigation: ['How it helps', 'How to start', 'Your data'],
   signIn: 'Sign in',
-  start: 'Create my vault',
-  explore: 'See how it works',
-  agentPrivacy: 'Your agent sees the data you share. Its provider processes that data under its own rules.',
-  heroNote: 'Works with MCP-compatible agents such as Claude or Codex. We never ask for your bank password.',
+  start: 'Create my account',
+  heroAction: 'Start my free plan',
+  heroNote: 'We never ask for your bank password.',
   preview: {
-    label: 'Illustrative example · MXN',
-    space: 'My space',
-    period: 'This budget period',
-    remaining: 'Left in the plan',
-    planned: 'Planned',
-    spent: 'Spent',
-    categories: ['Groceries', 'Home', 'A little for you'],
+    label: 'Illustrative example',
+    period: 'Your paycheck',
+    categories: ['Spending', 'Debt', 'Savings'],
   },
   product: {
-    eyebrow: 'Personal finances',
-    title: 'Plan for next month',
-    body: 'Build on your recorded spending and income to set a budget and see what’s left for debt payments and savings.',
+    title: 'Know where you stand before spending',
+    body: 'Start with what you’ve spent in past months. Decide how much to spend, which debt to pay first and what to set aside.',
     cards: [
       {
-        title: 'Next month’s budget',
-        body: 'Start with what you’ve spent. See which months the suggested amounts are based on and adjust them before you approve.',
-        tag: 'Limits by category',
+        tag: 'What’s left',
+        title: 'A budget for each paycheck',
+        body: 'Adjust your amounts, approve the budget and see what’s left in each category. If you go over, Nive shows you by how much.',
       },
       {
-        title: 'Debt payoff plan',
-        body: 'Set a monthly payment limit. See which cards or loans to pay first and when you could be debt-free.',
-        tag: 'Payment schedule',
+        tag: 'Debt',
+        title: 'A plan to pay off debt',
+        body: 'Set a monthly payment amount. See which card or loan to pay first and when you could finish.',
       },
       {
-        title: 'Savings plan',
-        body: 'See what you could set aside for each goal after expenses and scheduled debt payments.',
-        tag: 'Contributions by goal',
+        tag: 'Savings',
+        title: 'Give your savings a date',
+        body: 'Pick a goal and a date. Nive works out how much to set aside each month after expenses and debt payments.',
       },
     ],
   },
   steps: {
-    eyebrow: 'Vault setup',
-    title: 'How it works',
+    title: 'Your first budget in three steps',
     items: [
       {
-        title: 'Create your vault',
-        body: 'Set up a vault in Nive and store your recovery key somewhere safe before adding your accounts.',
+        title: 'Create your account',
+        body: 'Sign in with your fingerprint or face and save your recovery key. Those six words are yours to keep.',
       },
       {
-        title: 'Connect your agent',
-        body: 'Set up the nive command in your terminal and approve the device in Nive. Add the Nive MCP server to your agent.',
+        title: 'Bring in your transactions',
+        body: 'Download your bank statement and upload it or share it with your AI assistant. You can also start by entering your own amounts.',
       },
       {
-        title: 'Review a file import',
-        body: 'Share your bank CSVs and CFDI XML invoices with your agent. Check the transactions it proposes before you approve the import.',
+        title: 'Approve your plan',
+        body: 'Review the budget Nive suggests, adjust the amounts and approve it when you’re ready.',
       },
+    ],
+  },
+  assistant: {
+    eyebrow: 'Optional',
+    title: 'Let your AI assistant do the work',
+    body: 'Connect your AI assistant to Nive. It can read your statements and invoices and draft a budget or plan for you to approve.',
+    points: [
+      'You choose which files to share.',
+      'You approve plans and major changes.',
+      'You can remove access on the web at any time.',
+    ],
+    note: 'Your assistant can see what you share. Its provider handles that data under its own rules. Your assistant can record everyday expenses without asking.',
+    link: 'How to connect your assistant',
+  },
+  family: {
+    eyebrow: 'Household',
+    title: 'Keep track of expenses at home',
+    body: 'Make a space for shared expenses and invite the people you live with. Everyone can see what they paid and contributed. Your personal finances stay private.',
+    points: [
+      'Shared expenses and contributions by person',
+      'Recurring bills such as rent or internet',
+      'Your personal accounts stay private',
     ],
   },
   privacy: {
-    eyebrow: 'Agent access',
-    title: 'Approve plans before they’re saved',
-    body: 'Your agent can read your accounts and draft imports and plans. If you decline a proposal, your transactions and plans stay as they were. Some individual changes take effect immediately. To cut off agent access, lock its vault in the terminal or revoke its device in Nive on the web.',
-    recovery: 'Save your recovery key',
-    recoveryBody:
-      'Keep a copy somewhere safe. If you lose it and can’t open the vault on any device, resetting your account password won’t restore access to your financial data.',
-    link: 'Read the getting started guide',
-  },
-  family: {
-    eyebrow: 'Household finances',
-    title: 'Manage shared expenses',
-    body: 'Create a household space for the expenses you share. The people you invite get access to that space.',
+    eyebrow: 'Your data',
+    title: 'Your numbers are yours alone',
+    body: 'Your data lives in an encrypted vault that only you can unlock. We can’t see it.',
     points: [
-      'Separate vaults for personal and household finances',
-      'Expenses tracked by household member',
-      'Contributions visible to household members',
+      'We never ask for your bank password.',
+      'Nive doesn’t hold or move your money.',
+      'Save your recovery key. If you lose it along with your devices, nobody can recover your data, including us.',
     ],
+    link: 'Read how we protect your data',
   },
   faq: {
     title: 'Frequently asked questions',
     items: [
       {
+        question: 'How much does Nive cost?',
+        answer: 'Nive is free.',
+      },
+      {
         question: 'Does Nive connect to my bank?',
         answer:
-          'No. Export a CSV statement from your bank and share it with your agent. Nive never asks for your bank password. The web importer takes CSV files and CFDI 4.0 XML invoices. It doesn’t open PDFs.',
+          'No. Download a CSV statement from your bank and upload it to Nive or give it to your AI assistant. We never ask for your bank password. PDFs aren’t supported yet.',
+      },
+      {
+        question: 'Do I need an AI assistant?',
+        answer:
+          'No. You can build your budget and upload statements on the web. An assistant is optional and can save you work.',
       },
       {
         question: 'Do I need to know how to code?',
         answer:
-          'No. Set up the nive command from a terminal and add the Nive MCP server to your agent. Review plans in your client if it supports approval, or use the terminal.',
+          'You can use Nive on the web without coding. To connect an AI assistant, install Nive on your computer. The guide walks you through it.',
       },
       {
-        question: 'Can a plan change my account balances?',
+        question: 'Can I budget twice a month?',
+        answer: 'Yes. Choose a weekly, twice-monthly or monthly budget.',
+      },
+      {
+        question: 'Does Nive move my money?',
         answer:
-          'A budget, debt payoff plan or savings plan sets out what you intend to do. Your balances change when you record transactions, including when you approve an import that records them.',
+          'No. A budget or plan helps you decide what to do with your money. Your balances in Nive change when you record a transaction or approve an import.',
       },
       {
         question: 'What if I lose my recovery key?',
         answer:
-          'If you can still open the vault on a device, use it to create a new key. If you’ve also lost access on all your devices, a password reset won’t get you back into the vault.',
+          'If you can still sign in on a device, create a new key there. If you lose the key and your devices, even a password reset won’t recover your data.',
       },
       {
-        question: 'Do I need a household space?',
-        answer:
-          'You can start with just your personal vault and add a household space when you want to share expenses.',
+        question: 'Can I share expenses with my partner or family?',
+        answer: 'Yes. Set up a Household if you want to share expenses. Your personal accounts stay private.',
       },
     ],
   },
   closing: {
-    title: 'Build your first budget with your agent',
-    body: 'Start with a CSV statement from your bank.',
+    title: 'Start with your next paycheck',
+    body: 'Have a bank statement handy, or start by entering your own amounts.',
   },
   footer: {
-    line: 'Personal and household finances',
+    line: 'Budgeting, debt and savings for everyday life.',
     help: 'Getting started',
-    note: 'Nive helps you track and plan your money. It doesn’t hold or move it.',
+    developers: 'For developers',
+    privacy: 'Privacy',
+    terms: 'Terms',
+    note: 'Nive helps you track your accounts and plan ahead. It doesn’t hold or move your money.',
+  },
+  consent: {
+    invitation: 'Will you share visit and error data to help improve this site?',
+    accept: 'Yes, share',
+    reject: 'No thanks',
+    purposeLink: 'What data we use',
   },
 };
 

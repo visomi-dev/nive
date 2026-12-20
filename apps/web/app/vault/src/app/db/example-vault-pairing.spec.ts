@@ -148,7 +148,7 @@ it.each([
 
   await pairing.request(true);
 
-  expect(pairing.message()).toContain('Check the file and its passphrase.');
+  expect(pairing.message()).toContain('We couldn’t open the file. Check the file and your recovery key.');
   expect(roster).not.toHaveBeenCalled();
   expect(api.vault).toHaveBeenCalledExactlyOnceWith('/recovery-authentication', undefined, expect.any(AbortSignal));
 });

@@ -89,9 +89,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Vault', level: 1 })).toBeVisible();
 
-    await expect(
-      page.getByRole('status').filter({ hasText: 'The Vault backup service is unavailable right now.' }),
-    ).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Data backups are unavailable right now.' })).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toHaveCount(0);
 
@@ -123,7 +121,7 @@ test(
     await expect(heading).toBeVisible();
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'Por ahora no se pueden guardar respaldos de la bóveda.' }),
+      page.getByRole('status').filter({ hasText: 'Por ahora no podemos respaldar tus datos.' }),
     ).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Configurar mi bóveda', exact: true })).toHaveCount(0);
@@ -188,7 +186,7 @@ test(
 
     await expect(page.getByRole('button', { name: /save encrypted|upload encrypted/i })).toHaveCount(0);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
     const workspace = page.url();
 
@@ -198,7 +196,7 @@ test(
 
     await expect(page).toHaveURL(vaultUnlockUrl(workspace));
 
-    const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
+    const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
 
     await expectCenteredCard(locked);
 
@@ -252,7 +250,7 @@ test(
 
     await primary.getByRole('link', { name: 'Vault', exact: true }).click();
 
-    await page.getByRole('button', { name: /Open your vault/ }).click();
+    await page.getByRole('button', { name: /Unlock your vault/ }).click();
 
     await expect(page).toHaveURL(workspace);
 

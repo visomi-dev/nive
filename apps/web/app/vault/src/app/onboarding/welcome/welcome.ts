@@ -54,7 +54,7 @@ import {
   writeCheckpoint,
   type WelcomeCheckpoint,
 } from './welcome-checkpoint';
-import { guidedChoices, guidedTitles, type ChoiceStep } from './welcome-choices';
+import { guidedChoices, guidedTitle, type ChoiceStep } from './welcome-choices';
 import { savedWelcomeDebt, saveWelcomeDebt, type WelcomeDebtAccount } from './welcome-debt';
 import { WelcomeDebtFields } from './welcome-debt-fields';
 import {
@@ -177,7 +177,7 @@ export class Welcome {
   protected readonly agentPrompt = computed(() => {
     const draft = this.draft();
 
-    return draft?.method === 'agent' ? welcomeAgentPrompt(draft.goal) : '';
+    return draft?.method === 'agent' ? welcomeAgentPrompt(draft.goal, draft.period) : '';
   });
   protected readonly scope = computed(() => {
     const ledger = this.store.ledger();
@@ -185,15 +185,15 @@ export class Welcome {
 
     return draft?.goal === 'saving'
       ? welcomeSavingsScope(this.locale, this.today(), draft, ledger)
-      : welcomeBudgetScope(this.locale, this.today(), ledger, draft?.saveId);
+      : welcomeBudgetScope(this.locale, this.today(), ledger, draft?.saveId, draft?.period);
   });
+  protected readonly choices = computed(() => guidedChoices(this.locale, this.draft()?.period ?? 'monthly'));
 
   protected readonly homeState = { returningFromVaultSetup: true };
-  protected readonly choices = guidedChoices(this.locale);
 
-  protected readonly titleFor = (step: ChoiceStep) => guidedTitles[step];
+  protected readonly titleFor = (step: ChoiceStep) => guidedTitle(step, this.draft()?.period ?? 'monthly');
 
-  protected readonly choicesFor = (step: ChoiceStep) => this.choices[step];
+  protected readonly choicesFor = (step: ChoiceStep) => this.choices()[step];
 
   protected select(step: ChoiceStep, option: string): void {
     const draft = this.draft();
@@ -204,20 +204,17 @@ export class Welcome {
 
     switch (step) {
       case 'goal':
-        this.selectBranch(draft, { goal: option as WelcomeCheckpoint['goal'], method: draft.method });
-        break;
+        return this.selectBranch(draft, { goal: option as WelcomeCheckpoint['goal'], method: draft.method });
+      case 'period':
+        return this.update({ period: option as WelcomeCheckpoint['period'] });
       case 'method':
-        this.selectBranch(draft, { goal: draft.goal, method: option as WelcomeCheckpoint['method'] });
-        break;
+        return this.selectBranch(draft, { goal: draft.goal, method: option as WelcomeCheckpoint['method'] });
       case 'household-question':
-        this.update({ household: option as WelcomeCheckpoint['household'] });
-        break;
+        return this.update({ household: option as WelcomeCheckpoint['household'] });
       case 'budget':
-        this.update({ limit: option as WelcomeCheckpoint['limit'] });
-        break;
+        return this.update({ limit: option as WelcomeCheckpoint['limit'] });
       case 'savings-date':
-        this.update({ horizon: option as WelcomeCheckpoint['horizon'] });
-        break;
+        return this.update({ horizon: option as WelcomeCheckpoint['horizon'] });
       case 'debt-type':
         if (option !== draft.debtType) {
           this.debtReview.set(null);
@@ -473,8 +470,8 @@ export class Welcome {
       await this.workspace.startPersonalSetup();
     } catch {
       const message = this.workspace.objectBackups()
-        ? $localize`:@@guidedSetupFailed:Couldn’t start vault setup. Try again.`
-        : $localize`:@@vaultBackupUnavailable:The Vault backup service is unavailable right now.`;
+        ? $localize`:@@guidedSetupFailed:We couldn’t start setting up your space. Try again.`
+        : $localize`:@@vaultBackupUnavailable:Data backups are unavailable right now.`;
 
       this.error.set(message);
     } finally {
@@ -565,7 +562,10 @@ export class Welcome {
       this.finishCreation(draft);
     } else if (draft.step === 'import' && this.importCount() !== null) {
       this.continueImport(draft);
-    } else if (draft.step === 'agent-plan' && hasWelcomeAgentPlan(this.store.ledger(), draft.goal, this.today())) {
+    } else if (
+      draft.step === 'agent-plan' &&
+      hasWelcomeAgentPlan(this.store.ledger(), draft.goal, this.today(), draft.period)
+    ) {
       this.moveTo('household-question');
     }
   }

@@ -64,7 +64,7 @@ async function autofill(input: Locator, code: string) {
 }
 
 async function expectWelcome(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
 }
 
 for (const [label, endpoint, start, retry, finish] of [

@@ -13,9 +13,9 @@ import {
 } from './support/fixtures';
 
 const pin = '048261';
-const sectionTitle = 'Ways to open your vault';
+const sectionTitle = 'Ways to unlock your vault';
 const localPin = 'Local unlock PIN';
-const synced = 'Vault synced';
+const synced = 'Your data is synced';
 
 async function fillPin(page: Page) {
   await page.getByLabel(localPin, { exact: true }).fill(pin);
@@ -26,9 +26,9 @@ async function fillPin(page: Page) {
 async function lockAndReload(page: Page) {
   const account = await openAccount(page);
 
-  await account.getByRole('button', { name: 'Lock vault now', exact: true }).click();
+  await account.getByRole('button', { name: 'Lock vault', exact: true }).click();
 
-  const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
+  const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
 
   await expect(locked).toBeVisible();
 
@@ -51,7 +51,7 @@ async function selectPin(page: Page) {
   }
 
   await expect(
-    page.getByText('If someone copies the data on this device, a PIN is easier to guess than a passkey.'),
+    page.getByText('A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.'),
   ).toBeVisible();
 }
 

@@ -96,7 +96,7 @@ export async function expectPairedImportReplay(
 
   await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 
   await writeFile(batch, JSON.stringify(input), { mode: 0o600 });
 

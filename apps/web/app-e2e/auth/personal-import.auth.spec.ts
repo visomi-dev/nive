@@ -115,7 +115,7 @@ test(
 
       await completeVaultPull(page, () => vault.getByRole('button', { name: 'Open with PIN', exact: true }).click());
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       await setLedgerDay(page, next.start);
 
@@ -173,7 +173,7 @@ test(
 
         await completeVaultPull(page, () => review.getByRole('button', { name: 'Approve and save import' }).click());
 
-        await expect(vaultSync(page)).toHaveText('Vault synced');
+        await expect(vaultSync(page)).toHaveText('Your data is synced');
       };
 
       const disclosure = importer.locator('details');
@@ -310,7 +310,7 @@ async function signUpForImport(page: Page, method: 'passkey' | 'pin') {
 
 const unlockButton = (page: Page, method: 'passkey' | 'pin') =>
   page.getByRole('button', {
-    name: method === 'passkey' ? 'Open your vault' : 'Open with PIN',
+    name: method === 'passkey' ? 'Unlock your vault' : 'Open with PIN',
     exact: true,
   });
 
@@ -551,7 +551,7 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-    const welcome = page.getByRole('heading', { name: 'What do you want to achieve?', exact: true });
+    const welcome = page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true });
     const locked = unlockButton(page, method);
     const open = page.getByRole('button', { name: 'Lock vault', exact: true });
 

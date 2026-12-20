@@ -81,7 +81,7 @@ async function setupVault(
       return;
     }
 
-    const name = method === 'pin-argon2id' ? 'Open with PIN' : 'Open your vault';
+    const name = method === 'pin-argon2id' ? 'Open with PIN' : 'Unlock your vault';
 
     expect(button(name)?.disabled).toBe(false);
   });
@@ -111,7 +111,7 @@ it('leaves setup to the vault page when no vault has been configured', async () 
 it('makes unlock primary while locked and import primary when an empty vault opens', async () => {
   const { fixture, host, button } = await setupVault('passkey-prf');
   const importLink = () => host.querySelector('a[href="/personal?setup=choose"]');
-  const unlock = button('Open your vault')!;
+  const unlock = button('Unlock your vault')!;
 
   expect(importLink()).toBeNull();
   expect([...unlock.classList]).toEqual(
@@ -146,7 +146,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   const { fixture, host, button, fill, open, getPin } = await setupVault('pin-argon2id');
 
   expect(host.querySelector('#personal-pin-confirm')).toBeNull();
-  expect(button('Open your vault')).toBeUndefined();
+  expect(button('Unlock your vault')).toBeUndefined();
   open.mockRejectedValueOnce(new VaultError('pin-retry'));
 
   fill('personal-pin', '999999');
@@ -159,7 +159,7 @@ it('asks for the existing PIN even with PRF available and allows retry after a w
   expect(pin?.getAttribute('aria-invalid')).toBe('true');
   expect(pin?.getAttribute('aria-describedby')).toBe('personal-pin-help personal-pin-error');
   expect(host.querySelector('#personal-pin-error')?.textContent).toBe(
-    "This PIN didn't unlock the vault. Check it and try again.",
+    'This PIN didn’t unlock your vault. Check it and try again.',
   );
 
   expect(host.querySelector('section[aria-labelledby="personal-vault"]')?.textContent).not.toContain('trusted backup');
@@ -208,7 +208,7 @@ it('reopens an existing passkey vault with its passkey', async () => {
   const { fixture, host, button, open, canWriteObject } = await setupVault('passkey-prf');
 
   expect(host.querySelector('#personal-pin')).toBeNull();
-  button('Open your vault')?.click();
+  button('Unlock your vault')?.click();
 
   await fixture.whenStable();
 
@@ -258,7 +258,7 @@ it('keeps the account name field focused when unlock finishes after the ledger r
 
 it.each([
   [new CryptoContractError('integrity-failure'), vaultMessage('integrity-failure')],
-  [new Error('Synthetic service failure'), 'Couldn’t open the vault. Try again.'],
+  [new Error('Synthetic service failure'), 'We couldn’t unlock your vault. Try again.'],
 ])('shows %s as a section-level unlock error', async (error, message) => {
   const { fixture, host, button, fill, open } = await setupVault('pin-argon2id');
 

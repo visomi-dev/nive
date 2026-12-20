@@ -51,7 +51,9 @@ test(
 
     await expect(pin).toHaveAttribute('aria-invalid', 'true');
 
-    await expect(pin).toHaveAccessibleDescription("6 digits This PIN didn't unlock the vault. Check it and try again.");
+    await expect(pin).toHaveAccessibleDescription(
+      '6 digits This PIN didn’t unlock your vault. Check it and try again.',
+    );
 
     await expect(vault.getByText(/restore from a trusted backup/)).toHaveCount(0);
 

@@ -133,7 +133,7 @@ test(
 
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
   },
 );
 
@@ -257,7 +257,9 @@ test(
 
       await other.getByLabel('Verification code', { exact: true }).fill(factor);
 
-      await expect(other.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+      await expect(
+        other.getByRole('heading', { name: 'What do you want to tackle first?', exact: true }),
+      ).toBeVisible();
 
       await expect.poll(() => subscribed).toBe(true);
 

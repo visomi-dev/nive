@@ -26,7 +26,7 @@ test(
 
     await navigate('Household');
 
-    await page.getByRole('button', { name: 'Create household vault' }).click();
+    await page.getByRole('button', { name: 'Create Household' }).click();
 
     await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
 
@@ -44,7 +44,7 @@ test(
 
     await page.getByRole('button', { name: 'Save household details' }).click();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.getByLabel('Month', { exact: true }).fill(month);
 
@@ -67,7 +67,7 @@ test(
 
     await expect(due.getByText(recurring, { exact: false })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await due.getByRole('button', { name: 'Review expense' }).click();
 
@@ -87,7 +87,7 @@ test(
 
     await expect(activity.getByText(recurring, { exact: false })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.getByRole('button', { name: 'Lock household vault' }).click();
 
@@ -95,7 +95,7 @@ test(
 
     await createLedgerAccount(page, account);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const movements = page.getByRole('region', { name: 'Movements' });
     const date = new Date().toISOString().slice(0, 10);
@@ -112,7 +112,7 @@ test(
 
     await movements.getByRole('button', { name: 'Save movement' }).click();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const row = movements
       .getByRole('list', { name: 'Movement list' })
@@ -164,6 +164,6 @@ test(
 
     await expect(activity.getByRole('listitem').filter({ hasText: movement })).toContainText(owner);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
   },
 );

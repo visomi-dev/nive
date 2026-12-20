@@ -62,13 +62,13 @@ async function makeVault(page: Page, label: string, account?: string) {
   const passphrase = await recoveryPassphrase(page);
   const download = await saveRecoveryKey(page);
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
   if (account) {
     await publishLedgerAccount(page, account);
   }
 
-  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+  await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
   const stream = await download.createReadStream();
   const buffer = await readStream(stream);
@@ -164,7 +164,7 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
 
-      const open = peer.getByRole('link', { name: 'Open your vault', exact: true });
+      const open = peer.getByRole('link', { name: 'Unlock your vault', exact: true });
 
       await expect(open).toBeVisible({ timeout: 45_000 });
 
@@ -181,7 +181,7 @@ test(
     const selectRecover = async (peer: Page, file: typeof owner.file, phrase: string, peerPin: string) => {
       await peer.getByLabel('Vault recovery key file', { exact: true }).setInputFiles(file);
 
-      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
+      await peer.getByLabel('Recovery key', { exact: true }).fill(phrase);
 
       await localPin(peer).fill(peerPin);
 
@@ -311,7 +311,7 @@ test(
 
       await selectRecover(recovered, freshFile, freshPhrase, '371054');
 
-      await recovered.getByRole('link', { name: 'Open your vault', exact: true }).click();
+      await recovered.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 
       await expectLedgerAccount(recovered, oldNote);
 
@@ -408,13 +408,17 @@ test(
 
       await recover.click();
 
-      await expect(peer.getByRole('status').filter({ hasText: 'Check the file and its passphrase.' })).toBeVisible({
+      await expect(
+        peer
+          .getByRole('status')
+          .filter({ hasText: 'We couldn’t open the file. Check the file and your recovery key.' }),
+      ).toBeVisible({
         timeout: 30_000,
       });
 
       await file.setInputFiles(other.file);
 
-      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(other.passphrase);
+      await peer.getByLabel('Recovery key', { exact: true }).fill(other.passphrase);
 
       await localPin(peer).fill(pin);
 
@@ -422,13 +426,17 @@ test(
 
       await recover.click();
 
-      await expect(peer.getByRole('status').filter({ hasText: 'Check the file and its passphrase.' })).toBeVisible({
+      await expect(
+        peer
+          .getByRole('status')
+          .filter({ hasText: 'We couldn’t open the file. Check the file and your recovery key.' }),
+      ).toBeVisible({
         timeout: 30_000,
       });
 
       await file.setInputFiles(first.file);
 
-      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(first.passphrase);
+      await peer.getByLabel('Recovery key', { exact: true }).fill(first.passphrase);
 
       // The server commits the approval, but the recipient never gets its reply.
       let approvalInterrupted!: () => void;
@@ -478,7 +486,7 @@ test(
         }),
       ).toBeVisible({ timeout: 30_000 });
 
-      await expect(peer.getByRole('link', { name: 'Open your vault', exact: true })).toHaveCount(0, {
+      await expect(peer.getByRole('link', { name: 'Unlock your vault', exact: true })).toHaveCount(0, {
         timeout: 30_000,
       });
 
@@ -489,7 +497,7 @@ test(
 
         await recover.click();
 
-        const open = peer.getByRole('link', { name: 'Open your vault', exact: true });
+        const open = peer.getByRole('link', { name: 'Unlock your vault', exact: true });
 
         await expect(open).toBeVisible({ timeout: 30_000 });
 
@@ -522,7 +530,7 @@ test(
 
       await otherRow.getByRole('button', { name: 'Cancel', exact: true }).click();
 
-      await expect(otherRow.getByRole('button', { name: /Open your vault/ })).toBeVisible();
+      await expect(otherRow.getByRole('button', { name: /Unlock your vault/ })).toBeVisible();
 
       await otherRow.getByRole('button', { name: 'Delete vault', exact: true }).click();
 
@@ -540,7 +548,7 @@ test(
       await peer
         .getByRole('listitem')
         .filter({ hasText: firstId })
-        .getByRole('button', { name: /Open your vault/ })
+        .getByRole('button', { name: /Unlock your vault/ })
         .click();
 
       await expect(peer).toHaveURL(vaultUnlockUrl(first.url));
@@ -600,7 +608,7 @@ test(
 
     await publishLedgerAccount(page, updated);
 
-    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+    await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
     const stream = await saved.createReadStream();
     const buffer = await readStream(stream);
@@ -640,11 +648,11 @@ test(
         .getByLabel('Vault recovery key file', { exact: true })
         .setInputFiles({ name: 'synthetic-recovery.txt', mimeType: 'text/plain', buffer });
 
-      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
+      await peer.getByLabel('Recovery key', { exact: true }).fill(phrase);
 
       await peer.getByRole('button', { name: 'Recover with a passkey', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, updated);
 
@@ -692,13 +700,13 @@ test(
       const phrase = await recoveryPassphrase(page);
       const winner = await completeVaultPull(page, () => saveRecoveryKey(page));
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
       const note = 'Synthetic winning setup';
 
       await publishLedgerAccount(page, note);
 
-      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Vault synced');
+      await expect(page.locator('app-vault-sync-indicator').getByRole('status')).toHaveText('Your data is synced');
 
       const [loser] = await Promise.all([
         peer.waitForResponse((response) => response.url().endsWith('/devices/bootstrap')),
@@ -724,7 +732,7 @@ test(
         buffer: recoveryBytes,
       });
 
-      await peer.getByLabel('Recovery passphrase', { exact: true }).fill(phrase);
+      await peer.getByLabel('Recovery key', { exact: true }).fill(phrase);
 
       await peer.getByText('Other passkey options', { exact: true }).click();
 
@@ -759,7 +767,7 @@ test(
 
       await peer.getByRole('button', { name: 'Link with a passkey', exact: true }).click();
 
-      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click();
+      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 
       await expectLedgerAccount(peer, note);
 

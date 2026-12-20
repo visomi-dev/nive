@@ -116,7 +116,7 @@ it('hashes the original file bytes and requires a new review when the vault revi
   await vi.waitFor(() => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('[role=alert]')?.textContent).toContain(
-      'The vault changed. Review the rows again before saving.',
+      'Your data changed. Review the rows again before saving.',
     );
   });
 

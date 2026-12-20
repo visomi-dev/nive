@@ -40,7 +40,10 @@ it('updates from the unlocked ledger and shows budget, movement and backup detai
 
   expect(host.querySelector('h2')!.textContent?.trim()).toBe('Today');
   expect(section('today-accounts')).toBeNull();
-  expect(section('today-available')!.textContent).toContain('No budget for today’s period.');
+  expect(section('today-available')!.textContent).toContain(
+    'You don’t have a budget for these days yet. Create one to see what’s left to spend.',
+  );
+
   expect(section('today-available')!.querySelector('a')!.getAttribute('href')).toBe('/personal#personal-budgets');
   expect(section('today-pending')).toBeNull();
 
@@ -73,14 +76,18 @@ it('updates from the unlocked ledger and shows budget, movement and backup detai
 
   expect(section('today-accounts')!.textContent).toContain('Net recorded balance');
   expect(section('today-accounts')!.textContent).toContain(`As of ${formatDate(date)}`);
-  expect(available.textContent).toContain('Remaining category budget');
-  expect(available.textContent).toContain('Planned debt payments and savings contributions aren’t subtracted.');
+  expect(available.textContent).toContain('What’s left by category');
+
+  expect(available.textContent).toContain(
+    'These amounts don’t subtract debt payments or money you set aside for savings.',
+  );
+
   expect(section('today-accounts')!.textContent).toContain('MXN\u00a075.00');
   expect(available.textContent).toMatch(/Over budget by\s+MXN\s5\.00/);
   expect(available.textContent).toContain(`${formatDate(period.start)} to ${formatDate(period.end)}`);
   expect([...available.querySelectorAll('dt')].map((term) => term.textContent?.trim())).toEqual([
     'Planned',
-    'Carryover',
+    'Carried over from last time',
     'Spent',
   ]);
 

@@ -24,7 +24,7 @@ it('only suggests a passkey after a rejected PIN when the vault already has a pr
   const error = new VaultError('pin-retry');
 
   expect(vaultWorkspaceNotice(error, true, false, 'pin-argon2id')).toBe(
-    "This PIN didn't unlock the vault. Check it and try again.",
+    'This PIN didn’t unlock your vault. Check it and try again.',
   );
 
   expect(vaultWorkspaceNotice(error, true, false, 'passkey-prf')).toBe(

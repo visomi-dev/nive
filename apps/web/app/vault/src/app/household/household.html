@@ -67,7 +67,7 @@
 
     @let recovery = workspace.privateResource.recovery.recoveryDownload();
     @if (!sync.networkOnline()) {
-      <p role="status" i18n="@@householdOnline">Connect to the internet to open your household vault.</p>
+      <p role="status" i18n="@@householdOnline">Connect to the internet to open your Household.</p>
     } @else if (recovery || workspace.canInitialize()) {
       <app-vault-ceremony class="block max-w-xl" />
     } @else if (workspace.vaultReady()) {
@@ -233,7 +233,7 @@
     } @else if (discovery() === 'create' || (!discovery() && canCreateHousehold())) {
       <section appUI="card" class="max-w-xl">
         <p appUI i18n="@@householdSeparate">
-          Save shared expenses and contributions in the household vault. Your personal finances stay in your own vault.
+          Shared expenses have their own vault here. Your personal finances stay private.
         </p>
 
         <button
@@ -245,7 +245,7 @@
           [uiBusy]="discovery() === 'create'"
           i18n="@@householdCreate"
         >
-          Create household vault
+          Create Household
         </button>
       </section>
     } @else {
@@ -259,7 +259,7 @@
         [uiBusy]="discovery() === 'retry'"
         i18n="@@householdRetry"
       >
-        Retry loading household vault
+        Try loading Household again
       </button>
     }
 

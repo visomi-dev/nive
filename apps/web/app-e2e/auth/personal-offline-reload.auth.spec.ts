@@ -185,7 +185,7 @@ test(
 
     await createLedgerAccount(page, account);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const endpoints = ['/api/auth/session'];
     const requests = endpoints.map((path) =>
@@ -293,7 +293,7 @@ test(
 
     await movements.getByRole('button', { name: 'Save changes', exact: true }).click();
 
-    await expect(movements.getByRole('status')).toHaveText('Saved in your personal vault.');
+    await expect(movements.getByRole('status')).toHaveText('Saved to your data.');
 
     await expect(expense).toContainText('25.31');
 
@@ -318,7 +318,7 @@ test(
 
     await backup;
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const rendered = await page.reload();
 
@@ -334,7 +334,7 @@ test(
 
     await expect(expense).toContainText('25.31');
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await logout(page);
 
@@ -382,7 +382,7 @@ test(
 
     await createLedgerAccount(page, account);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.goBack();
 
@@ -431,11 +431,11 @@ test(
 
       await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible();
 
-      await peer.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
+      await peer.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(peer, () => openPersonal(peer).click());
 
-      await expect(vaultSync(peer)).toHaveText('Vault synced');
+      await expect(vaultSync(peer)).toHaveText('Your data is synced');
 
       await page.bringToFront();
 
@@ -445,7 +445,7 @@ test(
 
       await completeVaultPull(page, () => openPersonal(page).click());
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       await setOffline(true);
 

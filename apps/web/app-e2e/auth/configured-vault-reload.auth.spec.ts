@@ -158,7 +158,7 @@ test(
     const url = page.url();
     const unlockUrl = vaultUnlockUrl(url);
     const personal = openPersonal(page);
-    const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
+    const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
     const unlock = locked.getByRole('button', { name: 'Use a passkey', exact: true });
 
     await expectLedgerAccount(page, note);
@@ -188,7 +188,7 @@ test(
 
     await expect(unlock).toBeEnabled();
 
-    await expect(locked.getByText('Open your vault to see your money.', { exact: true })).toBeVisible();
+    await expect(locked.getByText('Unlock your vault to see your money.', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeVisible();
 
@@ -405,7 +405,7 @@ test(
 
     const url = page.url().replace('/en/', '/es/');
     const unlockUrl = vaultUnlockUrl(url);
-    const locked = page.getByRole('region', { name: 'Abrir tu bóveda', exact: true });
+    const locked = page.getByRole('region', { name: 'Desbloquea tu bóveda', exact: true });
     const pin = locked.getByLabel('PIN de desbloqueo local', { exact: true });
     const unlock = locked.getByRole('button', { name: 'Abrir con PIN', exact: true });
     const personal = openPersonal(page);
@@ -491,7 +491,7 @@ test(
 
     await expectAuthenticatedDocument(page, info, unlockUrl, note, () => page.goto(unlockUrl));
 
-    await expect(page.getByRole('heading', { name: 'Abrir tu bóveda', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Desbloquea tu bóveda', exact: true })).toBeVisible();
 
     const pairing = page.getByRole('link', { name: 'Vincular otro dispositivo', exact: true });
 
@@ -515,7 +515,7 @@ test(
     }
 
     await expect(
-      page.getByText('Abre la bóveda en este dispositivo antes de aprobar otro.', { exact: true }),
+      page.getByText('Desbloquea tu bóveda en este dispositivo antes de aprobar otro.', { exact: true }),
     ).toBeVisible();
   },
 );
@@ -534,7 +534,7 @@ test(
 
     await expect(page.getByRole('button', { name: 'Set up my vault', exact: true })).toBeVisible();
 
-    await expect(page.getByRole('region', { name: 'Open your vault', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
 
     const unsafe = new URL(vaultUnlockUrl(url));
 
@@ -555,9 +555,9 @@ test(
 
     await expect(page).toHaveURL('/en/welcome');
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
 
-    await expect(page.getByRole('region', { name: 'Open your vault', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
   },
 );
 

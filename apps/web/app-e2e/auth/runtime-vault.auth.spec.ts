@@ -115,7 +115,7 @@ test(
 
       await page.goto('/en/vault');
 
-      await page.getByRole('button', { name: 'Open your vault', exact: true }).click();
+      await page.getByRole('button', { name: 'Unlock your vault', exact: true }).click();
 
       await page.getByRole('link', { name: 'Link a device', exact: true }).click();
 
@@ -147,7 +147,7 @@ test(
         pair.child.kill();
       }
 
-      await page.getByRole('link', { name: 'Open your vault', exact: true }).click({ timeout: 45_000 });
+      await page.getByRole('link', { name: 'Unlock your vault', exact: true }).click({ timeout: 45_000 });
 
       await completeVaultPull(page, () => openPersonal(page).click());
 
@@ -158,7 +158,7 @@ test(
 
       await expect(movements.getByRole('listitem').filter({ hasText: movement })).toHaveCount(1);
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       await waitForRequestWindow();
 
@@ -458,7 +458,7 @@ test(
 
       await waitForRequestWindow();
 
-      await expect(vaultSync(owner)).toHaveText('Vault synced', householdSync);
+      await expect(vaultSync(owner)).toHaveText('Your data is synced', householdSync);
 
       await joinHousehold(owner, guest, guestEmail, 'Synthetic temporary member');
 
@@ -475,7 +475,7 @@ test(
 
       await Promise.all([rotatedPull, removeHouseholdMember(owner, 'Synthetic temporary member')]);
 
-      await expect(vaultSync(owner)).toHaveText('Vault synced', householdSync);
+      await expect(vaultSync(owner)).toHaveText('Your data is synced', householdSync);
 
       await addExpense(owner, 'Synthetic expense after rotation');
 
@@ -529,9 +529,9 @@ test(
 
         await expect(member.getByRole('heading', { name: 'Link a device', exact: true })).toBeVisible();
 
-        await expect(member.getByText('Open the vault on this device before approving another one.')).toBeVisible();
+        await expect(member.getByText('Unlock your vault on this device before approving another.')).toBeVisible();
 
-        await member.getByRole('link', { name: 'Open your vault', exact: true }).click();
+        await member.getByRole('link', { name: 'Unlock your vault', exact: true }).click();
 
         await openHousehold(member, localPin);
 

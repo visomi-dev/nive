@@ -259,11 +259,11 @@ export class Budgets {
   protected kindLabel(kind: BudgetPeriod['kind']): string {
     switch (kind) {
       case 'weekly':
-        return $localize`:@@budgetWeekly:Weekly`;
+        return $localize`:@@budgetWeekly:Every week`;
       case 'biweekly':
-        return $localize`:@@budgetBiweekly:Biweekly`;
+        return $localize`:@@budgetBiweekly:Twice a month`;
       case 'monthly':
-        return $localize`:@@budgetMonthly:Monthly`;
+        return $localize`:@@budgetMonthly:Every month`;
     }
   }
 
@@ -293,7 +293,7 @@ export class Budgets {
 
     if (existingKind && existingKind !== period.kind) {
       this.categoryError.set(
-        $localize`:@@budgetPeriodConflict:This account and category already use a ${this.kindLabel(existingKind)}:periodKind: budget. Select that period kind to continue.`,
+        $localize`:@@budgetPeriodConflict:To edit this account and category, set the budget schedule to “${this.kindLabel(existingKind)}:periodKind:”.`,
       );
 
       return;

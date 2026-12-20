@@ -18,7 +18,7 @@
               <ng-container i18n="@@personalPageTitle">Personal finances</ng-container>
             }
             @default {
-              <ng-container i18n="@@webSetupVault">Set up or open your vault</ng-container>
+              <ng-container i18n="@@webSetupVault">Set up or unlock your vault</ng-container>
             }
           }
         </h1>
@@ -28,7 +28,7 @@
         @if (step === 'movement') {
           <ng-container i18n="@@webSetupAccountComplete">First account added.</ng-container>
         } @else if (step === 'account') {
-          <ng-container i18n="@@webSetupVaultComplete">Vault ready.</ng-container>
+          <ng-container i18n="@@webSetupVaultComplete">Your space is ready.</ng-container>
         }
       </p>
     } @else {
@@ -110,7 +110,7 @@
         (click)="unlockPasskey.track(open())"
         i18n="@@personalVaultUnlock"
       >
-        Open your vault
+        Unlock your vault
       </button>
     } @else if (workspace.canPair()) {
       <a appUI="button" routerLink="/vault/pairing" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">

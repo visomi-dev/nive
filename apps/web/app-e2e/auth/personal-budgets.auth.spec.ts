@@ -37,13 +37,13 @@ test(
 
     await createLedgerAccount(page, 'Synthetic cash');
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const budgets = page.getByRole('region', { name: 'Budget plan' });
     const movements = page.getByRole('region', { name: 'Movements' });
     const movementList = movements.getByRole('list', { name: 'Movement list' });
     const amounts = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem').locator('dd');
-    const pending = budgets.getByRole('region', { name: 'Pending carryover' });
+    const pending = budgets.getByRole('region', { name: 'Review what to carry over' });
     const saveBudget = async (amount: string) => {
       await budgets.getByLabel('Budget account', { exact: true }).selectOption({ label: 'Synthetic cash (MXN)' });
 
@@ -55,7 +55,7 @@ test(
 
       await expect(budgets.getByRole('status')).toHaveText('Budget saved.');
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
     };
 
     // Freeze near the fixture server's clock so signed vault operations stay within their validity window.
@@ -64,7 +64,7 @@ test(
 
     await page.clock.setFixedTime(now);
 
-    await budgets.getByLabel('Period kind').selectOption('biweekly');
+    await budgets.getByLabel('How often').selectOption('biweekly');
 
     await expect(budgets.getByText(current, { exact: true })).toBeVisible();
 
@@ -102,7 +102,7 @@ test(
 
     await expect(movementList.getByText('Synthetic book expense')).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await expect(amounts).toHaveText(['MXN 100.00', 'MXN 40.00', 'MXN 0.00', 'MXN 60.00']);
 
@@ -147,7 +147,7 @@ test(
 
     await expect(budgets.getByRole('heading', { name: 'Budget plan', exact: true })).toBeFocused();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await expect(pending).toHaveCount(0);
 
@@ -157,7 +157,7 @@ test(
 
     await expect(today.getByRole('region', { name: 'Net recorded balance' }).getByText('-MXN 40.00')).toBeVisible();
 
-    await expect(today.getByRole('region', { name: 'Remaining category budget' }).getByText('MXN 85.00')).toBeVisible();
+    await expect(today.getByRole('region', { name: 'What’s left by category' }).getByText('MXN 85.00')).toBeVisible();
 
     await expect(
       today.getByRole('region', { name: 'Recent movements' }).getByText('Synthetic book expense'),
@@ -183,7 +183,7 @@ test(
 
     await expect(amounts).toHaveText(['MXN 30.00', 'MXN 0.00', 'MXN 60.00', 'MXN 90.00']);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await test.step('Reopen the vault and verify the saved budgets and movement', async () => {
       await page.reload();
@@ -201,7 +201,7 @@ test(
 
       await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const budgetLine = budgets.getByRole('list', { name: 'Budget lines' }).getByRole('listitem');
 

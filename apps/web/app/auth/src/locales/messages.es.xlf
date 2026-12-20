@@ -395,16 +395,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authSignUpHeading" datatype="html">
-        <source>Create an account</source>
-      <target>Crea una cuenta</target>
+        <source>Create your account</source>
+      <target>Crea tu cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">8,10</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignUpDescription" datatype="html">
-        <source> No password to remember. Your phone or computer is your key. </source>
-      <target>Sin contraseña que recordar. Tu teléfono o tu computadora son tu llave.</target>
+        <source> Sign in with your fingerprint or face. There’s no password to remember. </source>
+      <target>Entra con tu huella o tu rostro. Sin contraseña que recordar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">11,15</context>

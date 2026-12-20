@@ -108,7 +108,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       const signIn = await credentialIds(signInRp);
       const directory = '/en/vault';
       const resume = page.getByRole('button', { name: 'Continue vault setup', exact: true });
-      const open = page.getByRole('button', { name: /^Open your vault/ });
+      const open = page.getByRole('button', { name: /^Unlock your vault/ });
       const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
       const personal = openPersonal(page);
 
@@ -163,7 +163,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(personal).toHaveCount(0);
 
-      await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
 
       await page.reload();
 
@@ -195,7 +195,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await saveRecoveryKey(page);
 
-      await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toBeVisible();
 
       await expectSeparatePasskeys(credentialIds, signIn, unlock);
 
@@ -213,7 +213,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page).toHaveURL(vaultUnlockUrl(workspace));
 
-      await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toBeVisible();
 
       const [firstPull] = await Promise.all([
         page.waitForResponse((response) => response.url().endsWith('/sync/pull')),
@@ -270,7 +270,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
         await expect(page.getByRole('heading', { name: 'Vault', exact: true })).toBeVisible();
 
-        await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toHaveCount(0);
 
         const session = await page.request.get('/api/auth/session');
         const state: unknown = await session.json();
@@ -528,7 +528,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
-      const method = page.getByRole('region', { name: 'Choose how to open your vault', exact: true });
+      const method = page.getByRole('region', { name: 'Choose how to unlock your vault', exact: true });
       const pinSetup = page.getByRole('region', { name: 'Set up a PIN', exact: true });
       const passkey = page.getByRole('button', { name: 'Set up with a passkey', exact: true });
       const choosePin = method.getByRole('button', { name: 'Use a PIN instead', exact: true });
@@ -545,7 +545,7 @@ test.describe('Vault passkey setup in Chromium', () => {
       await expect(pin).toBeFocused();
 
       await expect(warning).toContainText(
-        'If someone copies the data on this device, a PIN is easier to guess than a passkey.',
+        'A PIN is easier to guess than a fingerprint. Use one only if your device has no other option.',
       );
 
       await expect(warning.getByRole('link', { name: 'Read about PIN risks' })).toHaveAttribute(
@@ -590,7 +590,7 @@ test.describe('Vault passkey setup in Chromium', () => {
 
       await expect(page).toHaveURL(vaultUnlockUrl(workspace));
 
-      const locked = page.getByRole('region', { name: 'Open your vault', exact: true });
+      const locked = page.getByRole('region', { name: 'Unlock your vault', exact: true });
       const usePasskey = locked.getByRole('button', { name: 'Use a passkey', exact: true });
 
       await expectCenteredCard(locked);

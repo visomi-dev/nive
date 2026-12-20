@@ -111,9 +111,9 @@ export function welcomeEntryIssue(state: ReturnType<WelcomeEntry['state']>): str
     case 'corrupt':
       return $localize`:@@guidedLedgerCorrupt:We couldn't open your data on this device. Try syncing again.`;
     case 'pending-sync':
-      return $localize`:@@guidedPendingSync:Sync your vault to continue.`;
+      return $localize`:@@guidedPendingSync:Sync your data to continue.`;
     case 'unavailable':
-      return $localize`:@@guidedUnavailable:Your vault is unavailable right now.`;
+      return $localize`:@@guidedUnavailable:Your data is unavailable right now.`;
     default:
       return '';
   }

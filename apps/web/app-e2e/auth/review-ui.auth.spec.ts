@@ -49,13 +49,13 @@ test(
 
     await main.getByRole('button', { name: 'Continue', exact: true }).click();
 
-    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+    await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
     await brand.click();
 
     await expect(page).toHaveURL('/en/welcome');
 
-    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+    await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
     await vault.click();
 
@@ -263,11 +263,11 @@ test(
 
     await page.setViewportSize({ width: 1680, height: 900 });
 
-    await page.getByRole('link', { name: 'Abre tu bóveda', exact: true }).click();
+    await page.getByRole('link', { name: 'Abre Nive', exact: true }).click();
 
     await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'));
 
-    await expect(main.getByRole('heading', { name: '¿Cómo quieres empezar?', exact: true })).toBeFocused();
+    await expect(main.getByRole('heading', { name: '¿Cada cuándo recibes tu dinero?', exact: true })).toBeFocused();
 
     await page.setViewportSize({ width: 390, height: 844 });
 
@@ -423,7 +423,7 @@ test(
 
     await main.getByRole('button', { name: 'Continue', exact: true }).click();
 
-    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+    await expect(main.getByRole('heading', { name: 'How often do you get paid?' })).toBeFocused();
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
@@ -435,7 +435,7 @@ test(
 
     await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
 
-    await expect(main.getByText('Use Nive to organize your personal finances.')).toBeVisible();
+    await expect(main.getByText('Here’s where your money stands today.')).toBeVisible();
 
     await capture(page, info, 'home-desktop-en.png');
 
@@ -601,9 +601,9 @@ test(
 
     const footer = mobile.getByRole('contentinfo');
 
-    await expect(footer.getByRole('link', { name: browserPrivacyCopy.es.privacyPolicy, exact: true })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'Privacidad', exact: true })).toBeVisible();
 
-    await expect(footer.getByRole('link', { name: 'Términos y Condiciones', exact: true })).toBeVisible();
+    await expect(footer.getByRole('link', { name: 'Términos', exact: true })).toBeVisible();
 
     const scrollWidth = await mobile.evaluate(() => document.documentElement.scrollWidth);
 

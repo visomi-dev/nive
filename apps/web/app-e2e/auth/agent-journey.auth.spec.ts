@@ -187,11 +187,11 @@ test(
 
         await seedMovement(movements, { ...seed, date, kind: 'income' });
 
-        await expect(vaultSync(page)).toHaveText('Vault synced');
+        await expect(vaultSync(page)).toHaveText('Your data is synced');
 
         await seedMovement(movements, { ...history, date: previous, kind: 'expense' });
 
-        await expect(vaultSync(page)).toHaveText('Vault synced');
+        await expect(vaultSync(page)).toHaveText('Your data is synced');
 
         const approval = await page.context().newPage();
 
@@ -546,7 +546,7 @@ test(
 
         await expect(budgetRows.locator('dd')).toHaveText(['MXN 895.27', 'MXN 598.61', 'MXN 0.00', 'MXN 296.66']);
 
-        await expect(vaultSync(page)).toHaveText('Vault synced');
+        await expect(vaultSync(page)).toHaveText('Your data is synced');
       });
 
       await test.step('Inspect runtime diagnostics and the API telemetry exported by the auth fixture', async () => {

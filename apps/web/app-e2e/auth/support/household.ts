@@ -25,7 +25,7 @@ export async function openHousehold(page: Page, pin: string) {
 
   await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible(householdSync);
 
-  await expect(vaultSync(page)).toHaveText('Vault synced', householdSync);
+  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 }
 
 export async function addExpense(page: Page, description: string, participant?: string) {
@@ -52,7 +52,7 @@ export async function addExpense(page: Page, description: string, participant?: 
   // The expense can render from the local outbox before this save finishes.
   await expect(save).toBeHidden(householdSync);
 
-  await expect(vaultSync(page)).toHaveText('Vault synced', householdSync);
+  await expect(vaultSync(page)).toHaveText('Your data is synced', householdSync);
 
   await expect(page.getByText(description)).toBeVisible();
 }
@@ -123,7 +123,7 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 }
 
 export async function createHousehold(owner: Page) {
-  await owner.getByRole('button', { name: 'Create household vault' }).click();
+  await owner.getByRole('button', { name: 'Create Household' }).click();
 
   await owner.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
 
@@ -143,7 +143,7 @@ export async function createHousehold(owner: Page) {
 
   await expect(owner.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
 
-  await expect(vaultSync(owner)).toHaveText('Vault synced');
+  await expect(vaultSync(owner)).toHaveText('Your data is synced');
 }
 
 export async function removeHouseholdMember(owner: Page, name: string) {

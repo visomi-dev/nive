@@ -1,7 +1,4 @@
 ---
-import { privacyPageCopy } from '../../content/privacy';
-import { termsPageCopy } from '../../content/terms';
-
 import MarketingLayout from '../../layouts/marketing.astro';
 import Disclosure from '../disclosure.astro';
 import Heading from '../heading.astro';
@@ -9,7 +6,7 @@ import Link from '../link.astro';
 import LinkButton from '../link-button.astro';
 import Text from '../text.astro';
 import ThemeSwitcher from '../theme-switcher.astro';
-import { applicationPath, siteCopy, sitePath, type SiteLocale } from '../../content/site';
+import { applicationPath, repositoryUrl, siteCopy, sitePath, type SiteLocale } from '../../content/site';
 import { getMarketingCopy } from '../../content/marketing-copy';
 import { getSiteContent } from '../../content/site-content';
 import BrandMark from './marketing-mark.astro';
@@ -41,7 +38,7 @@ const helpUrl = sitePath(locale, 'help');
       <Link
         href={sitePath(locale, 'home')}
         underline="none"
-        class="marketing-link flex min-h-11 min-w-11 shrink-0 items-center gap-2 rounded-lg font-heading text-xl font-bold tracking-tight sm:text-2xl"
+        class="marketing-link flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 rounded-lg font-heading text-lg font-bold tracking-tight sm:text-2xl"
         aria-label={'Nive — ' + copy.home}
       >
         <BrandMark />
@@ -75,7 +72,7 @@ const helpUrl = sitePath(locale, 'help');
         <LinkButton
           href={startUrl}
           size="sm"
-          class="marketing-cta py-3 transition hover:opacity-80 max-sm:px-2 sm:px-5"
+          class="marketing-cta py-3 transition hover:opacity-80 max-sm:px-2 max-sm:text-xs! sm:px-5"
         >
           {copy.start}
 
@@ -86,69 +83,62 @@ const helpUrl = sitePath(locale, 'help');
       </div>
     </div>
 
-    <nav
-      class="mx-auto flex gap-4 px-5 pb-2 text-xs font-semibold text-muted sm:gap-6 md:px-10 lg:hidden"
-      aria-label={copy.navigationLabel}
-    >
-      {copy.navigation.map((label, index) => (
-        <Link
-          href={`#${sectionIds[index]}`}
-          underline="none"
-          class="marketing-muted inline-flex min-h-11 min-w-11 items-center"
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
+    <div class="mx-auto flex flex-wrap items-center justify-between gap-x-2 px-5 pb-2 md:px-10 lg:hidden">
+      <nav class="flex flex-wrap gap-x-3 text-xs font-semibold text-muted sm:gap-x-6" aria-label={copy.navigationLabel}>
+        {copy.navigation.map((label, index) => (
+          <Link
+            href={`#${sectionIds[index]}`}
+            underline="none"
+            class="marketing-muted inline-flex min-h-11 min-w-11 items-center"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      <Link
+        href={appUrl}
+        underline="none"
+        class="marketing-link inline-flex min-h-11 min-w-11 items-center justify-center text-xs font-semibold sm:hidden"
+      >
+        {copy.signIn}
+      </Link>
+    </div>
   </header>
 
   <main id="main" tabindex="-1" class="overflow-hidden text-ink focus:outline-none">
-    <section class="mx-auto grid max-w-7xl items-center gap-12 px-5 pt-9 pb-14 md:px-10 md:pt-12 md:pb-20 lg:min-h-[min(620px,calc(100svh-92px))] lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:py-10">
-      <div class="reveal-up">
+    <section class="mx-auto grid max-w-7xl items-center gap-8 px-5 pt-5 pb-14 md:px-10 md:pt-12 md:pb-20 lg:min-h-[min(620px,calc(100svh-92px))] lg:grid-cols-[1.1fr_0.9fr] lg:gap-16 lg:py-10">
+      <div class="min-w-0">
         <Text ui-size="xs" tone="inherit" class="marketing-eyebrow tracking-[0.13em]">
           {hero.eyebrow}
         </Text>
 
-        <Heading as="h1" ui-size="hero" tone="inherit" class="marketing-hero-title mt-5 max-w-2xl">
+        <Heading as="h1" ui-size="hero" tone="inherit" class="marketing-hero-title mt-4 max-w-2xl">
           {hero.headline}
         </Heading>
 
-        <Text ui-size="md" tone="inherit" class="marketing-copy marketing-muted mt-6 max-w-lg md:text-lg md:leading-8">
+        <Text ui-size="md" tone="inherit" class="marketing-copy marketing-muted mt-4 max-w-lg md:text-lg md:leading-8">
           {hero.hero}
         </Text>
 
-        <Text ui-size="sm" tone="inherit" class="marketing-copy marketing-muted mt-3 max-w-lg">
-          {copy.agentPrivacy}
-        </Text>
-
-        <div class="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6" data-cta-group>
+        <div class="mt-5 sm:mt-7" data-cta-group>
           <LinkButton
             href={startUrl}
             size="sm"
             class="marketing-cta min-h-12 gap-5 px-7 py-4 font-bold! transition hover:opacity-85 motion-safe:hover:-translate-y-0.5"
           >
-            {copy.start}
+            {copy.heroAction}
 
             <span aria-hidden="true">↗</span>
           </LinkButton>
-
-          <Link
-            href="#how-it-works"
-            underline="none"
-            class="marketing-link inline-flex min-h-11 items-center justify-center gap-2 rounded-full py-3 text-sm font-semibold"
-          >
-            {copy.explore}
-
-            <span aria-hidden="true">↓</span>
-          </Link>
         </div>
 
-        <Text ui-size="xs" tone="inherit" class="marketing-copy marketing-muted mt-5">
+        <Text ui-size="xs" tone="inherit" class="marketing-copy marketing-muted mt-3">
           {copy.heroNote}
         </Text>
       </div>
 
-      <div class="reveal-up relative isolate px-2 sm:px-5 lg:px-0">
+      <div class="relative isolate sm:px-5 lg:px-0">
         <BudgetPreview copy={copy.preview} />
       </div>
     </section>
@@ -156,20 +146,9 @@ const helpUrl = sitePath(locale, 'help');
     <section id="your-money" class="scroll-mt-8 bg-surface px-5 py-16 md:px-10 md:py-24">
       <div class="mx-auto max-w-7xl">
         <div class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
-          <div>
-            <Text ui-size="xs" tone="inherit" class="marketing-eyebrow tracking-widest">
-              {copy.product.eyebrow}
-            </Text>
-
-            <Heading
-              as="h2"
-              ui-size="section"
-              tone="inherit"
-              class="marketing-heading marketing-section-title mt-4 max-w-xl"
-            >
-              {copy.product.title}
-            </Heading>
-          </div>
+          <Heading as="h2" ui-size="section" tone="inherit" class="marketing-heading marketing-section-title max-w-xl">
+            {copy.product.title}
+          </Heading>
 
           <Text ui-size="md" tone="inherit" class="marketing-copy marketing-muted max-w-md">
             {copy.product.body}
@@ -177,44 +156,8 @@ const helpUrl = sitePath(locale, 'help');
         </div>
 
         <div class="mt-10 grid gap-5 md:grid-cols-3">
-          {copy.product.cards.map((card, index) => (
+          {copy.product.cards.map((card) => (
             <article class="flex flex-col rounded-[1.75rem] bg-canvas p-6 lg:p-8">
-              <div class="mb-8 flex h-40 items-center justify-center rounded-2xl bg-raised" aria-hidden="true">
-                {index === 0 ? (
-                  <div class="relative w-36 rotate-[-6deg] rounded-xl bg-surface p-5 shadow-sm">
-                    <Text ui-size="xs" tone="inherit" class="marketing-short-text marketing-brand font-bold">
-                      CSV + CFDI
-                    </Text>
-
-                    <div class="mt-4 h-2 w-20 rounded-full bg-raised"></div>
-
-                    <div class="mt-2 h-2 w-24 rounded-full bg-raised"></div>
-
-                    <div class="mt-2 h-2 w-16 rounded-full bg-raised"></div>
-
-                    <span class="absolute -right-3 -bottom-3 flex size-10 items-center justify-center rounded-full bg-accent text-zinc-950">
-                      ✓
-                    </span>
-                  </div>
-                ) : index === 1 ? (
-                  <div class="flex size-28 items-center justify-center rounded-full border-[14px] border-feature border-r-accent bg-surface font-heading text-3xl font-semibold text-ink">
-                    ↗
-                  </div>
-                ) : (
-                  <div class="grid w-40 gap-3 rounded-2xl bg-surface p-5 shadow-sm">
-                    {['w-[72px]', 'w-[52px]', 'w-[88px]'].map((width) => (
-                      <div class="flex items-center gap-3">
-                        <span class="flex size-5 items-center justify-center rounded-full bg-accent text-xs text-zinc-950">
-                          ✓
-                        </span>
-
-                        <span class:list={['h-2 rounded-full bg-raised', width]}></span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <Text ui-size="xs" tone="inherit" weight="semibold" class="marketing-short-text marketing-brand">
                 {card.tag}
               </Text>
@@ -234,15 +177,9 @@ const helpUrl = sitePath(locale, 'help');
 
     <section id="how-it-works" class="mx-auto max-w-7xl scroll-mt-8 px-5 py-16 md:px-10 md:py-24">
       <div class="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-24">
-        <div>
-          <Text ui-size="xs" tone="inherit" class="marketing-eyebrow tracking-widest">
-            {copy.steps.eyebrow}
-          </Text>
-
-          <Heading as="h2" ui-size="section" tone="inherit" class="marketing-heading marketing-section-title mt-4">
-            {copy.steps.title}
-          </Heading>
-        </div>
+        <Heading as="h2" ui-size="section" tone="inherit" class="marketing-heading marketing-section-title">
+          {copy.steps.title}
+        </Heading>
 
         <ol class="grid gap-8">
           {copy.steps.items.map((step, index) => (
@@ -266,61 +203,38 @@ const helpUrl = sitePath(locale, 'help');
       </div>
     </section>
 
-    <section
-      id="privacy"
-      aria-labelledby="privacy-title"
-      class="marketing-privacy scroll-mt-8 bg-feature px-5 py-16 text-white md:px-10 md:py-24"
-    >
-      <div class="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-2 lg:gap-24">
+    <section class="bg-surface px-5 py-16 md:px-10 md:py-24">
+      <div class="mx-auto grid max-w-7xl gap-8 lg:grid-cols-2 lg:gap-24">
         <div>
-          <Text ui-size="xs" tone="inherit" class="marketing-eyebrow marketing-accent tracking-widest">
-            {copy.privacy.eyebrow}
+          <Text ui-size="xs" tone="inherit" class="marketing-eyebrow tracking-widest">
+            {copy.assistant.eyebrow}
           </Text>
 
-          <Heading
-            as="h2"
-            ui-size="display"
-            tone="inherit"
-            id="privacy-title"
-            class="marketing-heading marketing-privacy-title mt-5 whitespace-pre-line"
-          >
-            {copy.privacy.title}
+          <Heading as="h2" ui-size="section" tone="inherit" class="marketing-heading marketing-section-title mt-4">
+            {copy.assistant.title}
           </Heading>
 
-          <Text
-            ui-size="md"
-            tone="inherit"
-            leading="relaxed"
-            class="marketing-copy marketing-feature-copy mt-6 max-w-lg"
-          >
-            {copy.privacy.body}
+          <Text ui-size="md" tone="inherit" class="marketing-copy marketing-muted mt-5">
+            {copy.assistant.body}
           </Text>
         </div>
 
-        <div class="rounded-[1.75rem] bg-white/10 p-7 md:p-10">
-          <span
-            class="flex size-14 items-center justify-center rounded-2xl bg-accent text-2xl text-zinc-950"
-            aria-hidden="true"
-          >
-            ⌘
-          </span>
+        <div>
+          <ul class="grid list-disc gap-4 pl-5">
+            {copy.assistant.points.map((point) => (
+              <li>{point}</li>
+            ))}
+          </ul>
 
-          <Heading as="h3" ui-size="lg" tone="inherit" class="marketing-heading mt-7 sm:text-2xl!">
-            {copy.privacy.recovery}
-          </Heading>
-
-          <Text ui-size="md" tone="inherit" class="marketing-copy marketing-feature-copy mt-4">
-            {copy.privacy.recoveryBody}
+          <Text ui-size="sm" tone="inherit" class="marketing-copy marketing-muted mt-5">
+            {copy.assistant.note}
           </Text>
 
           <Link
-            href={helpUrl}
-            variant="inverse"
-            class="marketing-accent mt-7 inline-flex items-center gap-3 text-sm font-semibold"
+            href={`${repositoryUrl}/blob/main/docs/runtime.md`}
+            class="marketing-brand mt-5 inline-flex min-h-11 items-center"
           >
-            {copy.privacy.link}
-
-            <span aria-hidden="true">↗</span>
+            {copy.assistant.link}
           </Link>
         </div>
       </div>
@@ -377,6 +291,57 @@ const helpUrl = sitePath(locale, 'help');
       </div>
     </section>
 
+    <section
+      id="privacy"
+      aria-labelledby="privacy-title"
+      class="marketing-privacy scroll-mt-8 bg-feature px-5 py-16 text-white md:px-10 md:py-24"
+    >
+      <div class="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-2 lg:gap-24">
+        <div>
+          <Text ui-size="xs" tone="inherit" class="marketing-eyebrow marketing-accent tracking-widest">
+            {copy.privacy.eyebrow}
+          </Text>
+
+          <Heading
+            as="h2"
+            ui-size="display"
+            tone="inherit"
+            id="privacy-title"
+            class="marketing-heading marketing-privacy-title mt-5 whitespace-pre-line"
+          >
+            {copy.privacy.title}
+          </Heading>
+
+          <Text
+            ui-size="md"
+            tone="inherit"
+            leading="relaxed"
+            class="marketing-copy marketing-feature-copy mt-6 max-w-lg"
+          >
+            {copy.privacy.body}
+          </Text>
+        </div>
+
+        <div class="rounded-[1.75rem] bg-white/10 p-7 md:p-10">
+          <ul class="grid list-disc gap-4 pl-5">
+            {copy.privacy.points.map((point) => (
+              <li class="marketing-feature-copy">{point}</li>
+            ))}
+          </ul>
+
+          <Link
+            href={sitePath(locale, 'privacy')}
+            variant="inverse"
+            class="marketing-accent mt-7 inline-flex items-center gap-3 text-sm font-semibold"
+          >
+            {copy.privacy.link}
+
+            <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+      </div>
+    </section>
+
     <section class="bg-surface px-5 py-16 md:px-10 md:py-24">
       <div class="mx-auto max-w-3xl">
         <Heading as="h2" ui-size="section" tone="inherit" class="marketing-heading marketing-faq-title">
@@ -415,7 +380,7 @@ const helpUrl = sitePath(locale, 'help');
           size="sm"
           class="marketing-cta marketing-cta-accent mt-7 min-h-12 gap-6 px-7 py-4 font-bold! transition"
         >
-          {copy.start}
+          {copy.heroAction}
 
           <span aria-hidden="true">↗</span>
         </LinkButton>
@@ -441,15 +406,15 @@ const helpUrl = sitePath(locale, 'help');
         </Link>
 
         <Link href={sitePath(locale, 'docs')} class="marketing-link">
-          {labels.nav.docs}
+          {copy.footer.developers}
         </Link>
 
         <Link href={sitePath(locale, 'privacy')} class="marketing-link">
-          {privacyPageCopy[locale].title}
+          {copy.footer.privacy}
         </Link>
 
         <Link href={sitePath(locale, 'terms')} class="marketing-link">
-          {termsPageCopy[locale].title}
+          {copy.footer.terms}
         </Link>
       </nav>
     </div>

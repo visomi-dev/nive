@@ -26,27 +26,30 @@ import {
 } from './support/welcome';
 import { enterWelcomeDebtCard } from './support/welcome-debt';
 
-const locales = [
+const monthlyPlans = [
   {
     locale: 'en',
-    goal: 'What do you want to achieve?',
-    spending: 'Control spending',
-    debt: 'Pay off debt',
-    saving: 'Save money',
-    spendingHint: 'Make a monthly budget',
+    goal: 'What do you want to tackle first?',
+    spending: 'Make it to payday',
+    debt: 'Get out of debt',
+    saving: 'Save for something',
+    spendingHint: 'See what’s left to spend',
     method: 'How do you want to start?',
-    web: 'Set up on the web',
-    shape: 'What’s your budget?',
+    period: 'How often do you get paid?',
+    periodOption: 'Every month',
+    scheduleLabel: 'How often',
+    web: 'I’ll build it myself',
+    shape: 'How much do you want to spend each month?',
     secure: 'Create your vault',
     usePin: 'Use a PIN on this device',
     advance: 'Continue',
     back: 'Back',
     account: 'Main account',
-    category: 'Monthly spending',
+    category: 'My spending',
     pin: 'Local unlock PIN',
     confirmPin: 'Confirm your new PIN',
     setPin: 'Set up with PIN',
-    locked: 'Open your vault',
+    locked: 'Unlock your vault',
     unlock: 'Open with PIN',
     recovery: 'Download recovery key (.txt)',
     acknowledge: 'I saved my recovery key',
@@ -60,24 +63,27 @@ const locales = [
   },
   {
     locale: 'es',
-    goal: '¿Qué quieres lograr?',
-    spending: 'Controlar gastos',
-    debt: 'Pagar deudas',
-    saving: 'Ahorrar',
-    spendingHint: 'Arma tu presupuesto mensual',
+    goal: '¿Qué quieres resolver primero?',
+    spending: 'Llegar al siguiente pago',
+    debt: 'Salir de deudas',
+    saving: 'Ahorrar para algo',
+    spendingHint: 'Ve cuánto te queda para gastar',
     method: '¿Cómo quieres empezar?',
-    web: 'Configurar en la web',
-    shape: '¿Cuál es tu presupuesto?',
+    period: '¿Cada cuándo recibes tu dinero?',
+    periodOption: 'Cada mes',
+    scheduleLabel: 'Cada cuándo',
+    web: 'Yo lo armo',
+    shape: '¿Cuánto quieres gastar al mes?',
     secure: 'Crea tu bóveda',
     usePin: 'Usar un PIN en este dispositivo',
     advance: 'Continuar',
     back: 'Atrás',
     account: 'Cuenta principal',
-    category: 'Gastos del mes',
+    category: 'Mis gastos',
     pin: 'PIN de desbloqueo local',
     confirmPin: 'Confirma tu nuevo PIN',
     setPin: 'Configurar con PIN',
-    locked: 'Abrir tu bóveda',
+    locked: 'Desbloquea tu bóveda',
     unlock: 'Abrir con PIN',
     recovery: 'Descargar clave de recuperación (.txt)',
     acknowledge: 'Ya guardé mi clave de recuperación',
@@ -91,9 +97,20 @@ const locales = [
   },
 ];
 
-for (const copy of locales) {
+const plans = [
+  ...monthlyPlans.map((copy) => ({ ...copy, cadence: 'monthly' })),
+  {
+    ...monthlyPlans[1],
+    cadence: 'biweekly',
+    periodOption: 'Cada quincena',
+    shape: '¿Cuánto quieres gastar por quincena?',
+    progress: '$0.00 de $12,000.00 MXN gastados esta quincena',
+  },
+];
+
+for (const copy of plans) {
   test(
-    `continues through the default MXN 12,000 budget in ${copy.locale} and resumes across reloads`,
+    `continues through a ${copy.cadence} MXN 12,000 budget in ${copy.locale} and resumes across reloads`,
     { tag: '@welcome' },
     async ({ page }) => {
       test.slow();
@@ -167,6 +184,12 @@ for (const copy of locales) {
 
       await page.keyboard.press('Enter');
 
+      await expect(heading(page, copy.period)).toBeFocused();
+
+      await radio(page, copy.periodOption).check();
+
+      await button(page, copy.advance).click();
+
       await expect(heading(page, copy.method)).toBeFocused();
 
       await expect(radio(page, copy.web)).toBeChecked();
@@ -235,7 +258,7 @@ for (const copy of locales) {
 
       await button(page, copy.unlock).click();
 
-      await expect(heading(page, copy.achievement)).toBeVisible();
+      await expect(heading(page, copy.achievement)).toBeVisible({ timeout: 20_000 });
 
       await button(page, copy.finish).click();
 
@@ -258,6 +281,8 @@ for (const copy of locales) {
       await expect(page).toHaveURL(`/${copy.locale}/personal#personal-budgets`);
 
       await expect(page.locator('#personal-budgets')).toBeFocused();
+
+      await expect(page.getByRole('combobox', { name: copy.scheduleLabel })).toHaveValue(copy.cadence);
 
       const account = page
         .locator('#personal-accounts')
@@ -297,7 +322,7 @@ test(
 
     await createLedgerAccount(page, 'Synthetic existing account');
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.reload();
 
@@ -305,11 +330,11 @@ test(
 
     await page.goto('/en/welcome');
 
-    await expect(heading(page, 'Open your vault')).toBeFocused();
+    await expect(heading(page, 'Unlock your vault')).toBeFocused();
 
     await expect(page.getByLabel('Confirm your new PIN', { exact: true })).toHaveCount(0);
 
-    await expect(radio(page, 'Control spending')).toHaveCount(0);
+    await expect(radio(page, 'Make it to payday')).toHaveCount(0);
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
@@ -334,7 +359,9 @@ test('skips Secure for a synchronized and open empty vault', { tag: '@welcome' }
 
   await page.getByRole('link', { name: 'Home', exact: true }).first().click();
 
-  await expect(heading(page, 'What do you want to achieve?')).toBeFocused();
+  await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
+
+  await button(page, 'Continue').click();
 
   await button(page, 'Continue').click();
 
@@ -357,7 +384,9 @@ test(
 
     await startHandoff(page);
 
-    await radio(page, 'Save money').check();
+    await radio(page, 'Save for something').check();
+
+    await button(page, 'Continue').click();
 
     await button(page, 'Continue').click();
 
@@ -407,7 +436,7 @@ test(
 
     await page.reload();
 
-    await expect(heading(page, 'Open your vault')).toBeVisible();
+    await expect(heading(page, 'Unlock your vault')).toBeVisible();
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 
@@ -451,7 +480,9 @@ test(
 
     await startHandoff(page);
 
-    await radio(page, 'Pay off debt').check();
+    await radio(page, 'Get out of debt').check();
+
+    await button(page, 'Continue').click();
 
     await button(page, 'Continue').click();
 
@@ -556,9 +587,11 @@ test(
 
     await button(page, 'Continue').click();
 
+    await button(page, 'Continue').click();
+
     await expect(heading(page, 'Create your vault')).toBeFocused();
 
-    await expect(page.getByText('Step 4 of 5', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 5 of 6', { exact: true })).toBeVisible();
 
     await expect(button(page, 'Use a PIN instead')).toBeVisible();
 

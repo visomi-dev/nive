@@ -5,7 +5,7 @@ import { hasWelcomeAgentPlan, welcomeAgentPrompt } from './welcome-agent';
 const today = '2026-12-14';
 
 it.each([
-  ['spend', 'next month’s budget', 'nive_bootstrap'],
+  ['spend', 'a budget from my statements', 'nive_bootstrap'],
   ['debt', 'debt payoff plan', 'nive_propose_debt_plan'],
   ['saving', 'savings plan', 'savings goal'],
 ] as const)('asks for a %s plan based on statements and gives the agent the approval tools', (goal, purpose, tool) => {
@@ -40,6 +40,8 @@ it('accepts a monthly budget on an active account for this or next month across 
   const monthly = setBudget(ledger, { ...budget, month: '2026-12' });
 
   expect(hasWelcomeAgentPlan(weekly, 'spend', today)).toBe(false);
+  expect(hasWelcomeAgentPlan(weekly, 'spend', today, 'weekly')).toBe(true);
+  expect(welcomeAgentPrompt('spend', 'biweekly')).toContain('Set periodKind to biweekly');
   expect(
     hasWelcomeAgentPlan({ ...monthly, accounts: [{ ...ledger.accounts[0], archived: true }] }, 'spend', today),
   ).toBe(false);

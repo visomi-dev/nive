@@ -131,8 +131,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesOpen" datatype="html">
-        <source>Open your vault</source>
-        <target>Abrir tu bóveda</target>
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">91,93</context>
@@ -223,8 +223,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultDevicesUnlockFirst" datatype="html">
-        <source>Open the vault on this device before approving another one.</source>
-        <target>Abre la bóveda en este dispositivo antes de aprobar otro.</target>
+        <source>Unlock your vault on this device before approving another.</source>
+        <target>Desbloquea tu bóveda en este dispositivo antes de aprobar otro.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">202,205</context>
@@ -351,8 +351,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPairingUnlockToFinish" datatype="html">
-        <source>Open your vault</source>
-        <target>Abrir tu bóveda</target>
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">338,340</context>
@@ -435,16 +435,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPhraseLabel" datatype="html">
-        <source>Recovery passphrase</source>
-        <target>Frase de recuperación</target>
+        <source>Recovery key</source>
+        <target>Clave de recuperación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">470,471</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPhraseHelp" datatype="html">
-        <source>Enter the six words for an encrypted recovery file.</source>
-        <target>Escribe las seis palabras si tu archivo está cifrado.</target>
+        <source>Enter the six words if your file is encrypted.</source>
+        <target>Escribe las 6 palabras si tu archivo está cifrado.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">472,473</context>
@@ -459,8 +459,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLocalMethodsHeading" datatype="html">
-        <source>Ways to open your vault</source>
-        <target>Formas de abrir tu bóveda</target>
+        <source>Ways to unlock your vault</source>
+        <target>Formas de desbloquear tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">516,518</context>
@@ -507,8 +507,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockBeforeAdding" datatype="html">
-        <source>Open this vault to add another method.</source>
-        <target>Abre esta bóveda para agregar otro método.</target>
+        <source>Unlock this vault to add another method.</source>
+        <target>Desbloquea esta bóveda para agregar otro método.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-devices/example-vault-devices.html</context>
           <context context-type="linenumber">538,539</context>
@@ -816,8 +816,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryFileRetry" datatype="html">
-        <source>We couldn’t open this recovery file. Check the file and its passphrase.</source>
-        <target>No pudimos abrir el archivo de recuperación. Revisa el archivo y su frase de recuperación.</target>
+        <source>We couldn’t open the file. Check the file and your recovery key.</source>
+        <target>No pudimos abrir el archivo. Revisa el archivo y tu clave de recuperación.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/db/example-vault-pairing.ts</context>
           <context context-type="linenumber">661</context>
@@ -1729,8 +1729,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalSaved" datatype="html">
-        <source>Saved in your personal vault.</source>
-        <target>Guardado en tu bóveda personal.</target>
+        <source>Saved to your data.</source>
+        <target>Guardado en tus datos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/accounts/accounts.html</context>
           <context context-type="linenumber">309,311</context>
@@ -1937,8 +1937,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetKind" datatype="html">
-        <source>Period kind</source>
-        <target>Tipo de periodo</target>
+        <source>How often</source>
+        <target>Cada cuándo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
           <context context-type="linenumber">16</context>
@@ -2089,8 +2089,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetCarryover" datatype="html">
-        <source>Carryover</source>
-        <target>Saldo trasladado</target>
+        <source>Carried over from last time</source>
+        <target>Lo que pasa del periodo anterior</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
           <context context-type="linenumber">126,128</context>
@@ -2237,8 +2237,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetPendingCarryover" datatype="html">
-        <source>Pending carryover</source>
-        <target>Traslados pendientes</target>
+        <source>Review what to carry over</source>
+        <target>Por decidir del periodo anterior</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.html</context>
           <context context-type="linenumber">303,306</context>
@@ -2326,24 +2326,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetWeekly" datatype="html">
-        <source>Weekly</source>
-        <target>Semanal</target>
+        <source>Every week</source>
+        <target>Cada semana</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.ts</context>
           <context context-type="linenumber">262</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetBiweekly" datatype="html">
-        <source>Biweekly</source>
-        <target>Quincenal</target>
+        <source>Twice a month</source>
+        <target>Cada quincena</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.ts</context>
           <context context-type="linenumber">264</context>
         </context-group>
       </trans-unit>
       <trans-unit id="budgetMonthly" datatype="html">
-        <source>Monthly</source>
-        <target>Mensual</target>
+        <source>Every month</source>
+        <target>Cada mes</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.ts</context>
           <context context-type="linenumber">266</context>
@@ -2376,8 +2376,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="budgetPeriodConflict" datatype="html">
-        <source>This account and category already use a <x id="periodKind" equiv-text="this.kindLabel(existingKind)"/> budget. Select that period kind to continue.</source>
-        <target>Esta cuenta y categoría ya tienen un presupuesto con el tipo de periodo <x id="periodKind" equiv-text="this.kindLabel(existingKind)" />. Selecciónalo para continuar.</target>
+        <source>To edit this account and category, set the budget schedule to “<x id="periodKind" equiv-text="this.kindLabel(existingKind)"/>”.</source>
+        <target>Para editar esta cuenta y categoría, elige «<x id="periodKind" equiv-text="this.kindLabel(existingKind)"/>» en Cada cuándo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/budgets/budgets.ts</context>
           <context context-type="linenumber">296</context>
@@ -2960,8 +2960,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalActionVaultLocked" datatype="html">
-        <source>Open your vault to save this.</source>
-        <target>Abre tu bóveda para guardar esto.</target>
+        <source>Unlock your vault to save this.</source>
+        <target>Desbloquea tu bóveda para guardar esto.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
           <context context-type="linenumber">45</context>
@@ -3020,8 +3020,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingListLimit" datatype="html">
-        <source>The vault can hold up to <x id="limit" equiv-text="maxShoppingLists"/> shopping lists, including archived lists.</source>
-        <target>La bóveda admite hasta <x id="limit" equiv-text="maxShoppingLists" /> listas de compras, incluidas las archivadas.</target>
+        <source>Your space can hold up to <x id="limit" equiv-text="maxShoppingLists"/> shopping lists, including archived lists.</source>
+        <target>En tu espacio puedes tener hasta <x id="limit" equiv-text="maxShoppingLists"/> listas de compras, incluidas las archivadas.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/ledger-changes.ts</context>
           <context context-type="linenumber">64</context>
@@ -3140,24 +3140,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="importLocalError" datatype="html">
-        <source>Check the file format, the 50-row limit and your open vault.</source>
-        <target>Revisa el formato del archivo, el límite de 50 filas y que la bóveda esté abierta.</target>
+        <source> Check the format and the 50-row limit. Unlock your vault before trying again. </source>
+        <target>Revisa el formato y el límite de 50 filas. Desbloquea tu bóveda antes de intentarlo de nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
           <context context-type="linenumber">113,116</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importReviewChanged" datatype="html">
-        <source>The vault changed. Review the rows again before saving.</source>
-        <target>La bóveda cambió. Vuelve a revisar las filas antes de guardar.</target>
+        <source>Your data changed. Review the rows again before saving.</source>
+        <target>Tus datos cambiaron. Vuelve a revisar las filas antes de guardar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
           <context context-type="linenumber">117,120</context>
         </context-group>
       </trans-unit>
       <trans-unit id="importAlreadyApplied" datatype="html">
-        <source>This batch is already in the vault.</source>
-        <target>Este lote ya está en la bóveda.</target>
+        <source>These transactions are already in your data.</source>
+        <target>Estos movimientos ya están en tus datos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/local-import/local-import.ts</context>
           <context context-type="linenumber">121,124</context>
@@ -3706,8 +3706,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="webSetupVault" datatype="html">
-        <source>Set up or open your vault</source>
-        <target>Configura o abre tu bóveda</target>
+        <source>Set up or unlock your vault</source>
+        <target>Configura o desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">21,22</context>
@@ -3722,8 +3722,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="webSetupVaultComplete" datatype="html">
-        <source>Vault ready.</source>
-        <target>La bóveda está lista.</target>
+        <source>Your space is ready.</source>
+        <target>Tu espacio está listo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">31,33</context>
@@ -3810,8 +3810,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultUnlock" datatype="html">
-        <source> Open your vault </source>
-        <target>Abrir tu bóveda</target>
+        <source> Unlock your vault </source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/personal.html</context>
           <context context-type="linenumber">111,113</context>
@@ -4248,16 +4248,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="todayRemainingCategoryBudget" datatype="html">
-        <source>Remaining category budget</source>
-        <target>Presupuesto restante por categoría</target>
+        <source>What’s left by category</source>
+        <target>Te queda por categoría</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/today/today-summary.html</context>
           <context context-type="linenumber">25,27</context>
         </context-group>
       </trans-unit>
       <trans-unit id="todayBudgetExclusions" datatype="html">
-        <source> Planned debt payments and savings contributions aren’t subtracted. </source>
-        <target>No se descuentan los pagos de deuda ni las aportaciones al ahorro que planeaste.</target>
+        <source> These amounts don’t subtract debt payments or money you set aside for savings. </source>
+        <target>Aquí no se restan tus pagos de deuda ni lo que apartas para ahorrar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/today/today-summary.html</context>
           <context context-type="linenumber">29,31</context>
@@ -4285,8 +4285,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="todayNoBudget" datatype="html">
-        <source>No budget for today’s period.</source>
-        <target>No hay presupuesto para el periodo de hoy.</target>
+        <source> You don’t have a budget for these days yet. Create one to see what’s left to spend. </source>
+        <target>Aún no tienes presupuesto para estos días. Crea uno para ver cuánto te queda.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/finance/personal/today/today-summary.html</context>
           <context context-type="linenumber">75,78</context>
@@ -4359,8 +4359,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="homeIntroduction" datatype="html">
-        <source>Use Nive to organize your personal finances.</source>
-        <target>Usa Nive para organizar tus finanzas personales.</target>
+        <source>Here’s where your money stands today.</source>
+        <target>Así va tu dinero hoy.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
           <context context-type="linenumber">4,6</context>
@@ -4384,9 +4384,7 @@
       </trans-unit>
       <trans-unit id="guidedHomeBudgetProgress" datatype="html">
         <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this month </source>
-        <target>
-          <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }}" /> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }}" />
-          <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}" /> gastados este mes</target>
+        <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados este mes</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
           <context context-type="linenumber">15,19</context>
@@ -4467,8 +4465,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentUnlock" datatype="html">
-        <source>Open your vault</source>
-        <target>Abrir tu bóveda</target>
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
           <context context-type="linenumber">95,96</context>
@@ -4555,8 +4553,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdOnline" datatype="html">
-        <source>Connect to the internet to open your household vault.</source>
-        <target>Conéctate a internet para abrir la bóveda de tu hogar.</target>
+        <source>Connect to the internet to open your Household.</source>
+        <target>Conéctate a internet para abrir tu Hogar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">58,59</context>
@@ -4723,24 +4721,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdSeparate" datatype="html">
-        <source> Save shared expenses and contributions in the household vault. Your personal finances stay in your own vault. </source>
-        <target>Guarda gastos y aportaciones en la bóveda del hogar. Tus finanzas personales se quedan en tu bóveda.</target>
+        <source> Shared expenses have their own vault here. Your personal finances stay private. </source>
+        <target>Los gastos de casa van aquí, en su propia bóveda. Tus finanzas personales siguen siendo solo tuyas.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">216,219</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdCreate" datatype="html">
-        <source> Create household vault </source>
-        <target>Crear la bóveda del hogar</target>
+        <source> Create Household </source>
+        <target>Crear el Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">228,230</context>
         </context-group>
       </trans-unit>
       <trans-unit id="householdRetry" datatype="html">
-        <source> Retry loading household vault </source>
-        <target>Reintentar la carga de la bóveda del hogar</target>
+        <source> Try loading Household again </source>
+        <target>Volver a cargar el Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/household.html</context>
           <context context-type="linenumber">242,246</context>
@@ -5389,8 +5387,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="householdManageDeletion" datatype="html">
-        <source> Manage vault deletion </source>
-        <target>Administrar la eliminación de la bóveda</target>
+        <source> Manage Household deletion </source>
+        <target>Administrar la eliminación del Hogar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/members/household-members.html</context>
           <context context-type="linenumber">65,68</context>
@@ -5810,8 +5808,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLockNow" datatype="html">
-        <source> Lock vault now </source>
-        <target>Bloquear bóveda ahora</target>
+        <source> Lock vault </source>
+        <target>Bloquear bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">500,502</context>
@@ -5902,24 +5900,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentChooseClient" datatype="html">
-        <source>Choose your AI assistant’s app</source>
-        <target>Elige la app de IA</target>
+        <source>Which AI assistant do you use?</source>
+        <target>¿Qué asistente de IA usas?</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">2,4</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentNodeRequirement" datatype="html">
-        <source> You’ll need Node.js 24 or later on the computer running your AI assistant. </source>
-        <target>Necesitas Node.js 24 o posterior en la computadora donde usas tu asistente de IA.</target>
+        <source> You’ll need Node.js 24 or later on the computer where you use your assistant. </source>
+        <target>Necesitas Node.js 24 o posterior en la computadora donde usas tu asistente.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">16,19</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentTerminalSetup" datatype="html">
-        <source> Run this command in your terminal, then restart your AI assistant. </source>
-        <target>Ejecuta este comando en tu terminal y reinicia tu asistente de IA.</target>
+        <source> Run this command in your terminal, then restart your assistant. </source>
+        <target>Ejecuta este comando en tu terminal y reinicia tu asistente.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">20,22</context>
@@ -5950,16 +5948,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentMcpHelp" datatype="html">
-        <source> If your app uses an mcpServers configuration, add the Nive entry and restart the app. </source>
-        <target>Si tu app usa una configuración mcpServers, agrega la entrada de Nive y reinicia la app.</target>
+        <source> If your app has server settings, add the Nive entry and restart it. </source>
+        <target>Si tu app tiene una configuración de servidores, agrega la entrada de Nive y reiníciala.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.html</context>
           <context context-type="linenumber">39,43</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentOtherClients" datatype="html">
-        <source>Other MCP clients</source>
-        <target>Otros clientes MCP</target>
+        <source>Other compatible assistants (MCP)</source>
+        <target>Otros asistentes compatibles (MCP)</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.ts</context>
           <context context-type="linenumber">14</context>
@@ -5974,8 +5972,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentCopyConfig" datatype="html">
-        <source>Copy MCP configuration</source>
-        <target>Copiar la configuración de MCP</target>
+        <source>Copy connection settings</source>
+        <target>Copiar la configuración de conexión</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-client-setup.ts</context>
           <context context-type="linenumber">29</context>
@@ -5990,8 +5988,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentAfterClientSetup" datatype="html">
-        <source> After setup, get a pairing code to approve this device in Nive. </source>
-        <target>Después de configurar tu asistente de IA, obtén un código para aprobar este dispositivo en Nive.</target>
+        <source> Once your assistant is set up, get a code to approve this device in Nive. </source>
+        <target>Después de configurar tu asistente, obtén un código para aprobar este dispositivo en Nive.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">50,53</context>
@@ -6046,16 +6044,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentPreviouslyLinked" datatype="html">
-        <source> If you already linked your AI assistant, unlock the vault on that computer to confirm the connection. </source>
-        <target>Si ya vinculaste tu asistente de IA, abre la bóveda en esa computadora para confirmar la conexión.</target>
+        <source> If you already connected your assistant, unlock the vault on that computer to confirm the connection. </source>
+        <target>Si ya vinculaste tu asistente, desbloquea la bóveda en esa computadora para confirmar la conexión.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">122,125</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentOpenVault" datatype="html">
-        <source>Open your vault</source>
-        <target>Abrir tu bóveda</target>
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">126,127</context>
@@ -6070,32 +6068,32 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentFirstPull" datatype="html">
-        <source> This browser is linked. Waiting for the first vault sync… </source>
-        <target>El navegador está vinculado. Esperando la primera sincronización de la bóveda…</target>
+        <source> This browser is linked. Waiting for your data to sync… </source>
+        <target>Este navegador ya está vinculado. Estamos sincronizando tus datos…</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">157,159</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentUnlockHelp" datatype="html">
-        <source>Open your vault in this browser to see where you left off.</source>
-        <target>Abre tu bóveda en este navegador para ver dónde te quedaste.</target>
+        <source> Unlock your vault in this browser to pick up where you left off. </source>
+        <target>Desbloquea tu bóveda en este navegador para ver dónde te quedaste.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">161,163</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentFirstPrompt" datatype="html">
-        <source> Try asking your AI assistant “Set up my budget with my accounts.” </source>
-        <target>Prueba decirle a tu asistente de IA «Configura mi presupuesto con mis cuentas».</target>
+        <source> Try asking your assistant to build a budget from your bank statements. </source>
+        <target>Prueba pedirle a tu asistente: «Arma mi presupuesto con mis estados de cuenta».</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">168,170</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentApprovalRule" datatype="html">
-        <source> Approve plans for changes like your initial accounts, transactions and budgets in the terminal or your MCP client. Your AI assistant can handle day-to-day actions without approval. </source>
-        <target>Aprueba los planes en la terminal o el cliente MCP. Tu asistente de IA puede hacer cambios diarios sin pedirte aprobación.</target>
+        <source> You approve plans and major changes, such as updates to your accounts or your first budget. Your assistant can record everyday expenses without asking. </source>
+        <target>Los planes y los cambios grandes, como tus cuentas o tu primer presupuesto, los apruebas tú. Los gastos del día a día tu asistente los puede registrar sin preguntarte.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.html</context>
           <context context-type="linenumber">171,173</context>
@@ -6134,16 +6132,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentSetupHeading" datatype="html">
-        <source>Set up your AI assistant</source>
-        <target>Configura tu asistente de IA</target>
+        <source>Connect your AI assistant</source>
+        <target>Conecta tu asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">37</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentInstall" datatype="html">
-        <source>Link your AI assistant</source>
-        <target>Vincula tu asistente de IA</target>
+        <source>Connect your assistant</source>
+        <target>Conecta tu asistente</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">38</context>
@@ -6158,8 +6156,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentInit" datatype="html">
-        <source>Create your vault in chat</source>
-        <target>Crea tu bóveda en chat</target>
+        <source>Create your vault from your assistant</source>
+        <target>Crea tu bóveda desde tu asistente</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">40</context>
@@ -6190,40 +6188,40 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentDone" datatype="html">
-        <source>Your AI assistant is connected</source>
-        <target>Asistente de IA vinculado</target>
+        <source>Your assistant and this browser are connected</source>
+        <target>Tu asistente y este navegador ya están conectados</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentSignInComplete" datatype="html">
-        <source>Your AI assistant is signed in.</source>
-        <target>Tu asistente de IA ya entró a tu cuenta.</target>
+        <source>Your assistant is signed in to your account.</source>
+        <target>Tu asistente ya entró a tu cuenta.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">126</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentVaultComplete" datatype="html">
-        <source>Your AI assistant is linked.</source>
-        <target>Tu asistente de IA ya está vinculado.</target>
+        <source>Your assistant is linked.</source>
+        <target>Tu asistente ya está vinculado.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">128</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentPairComplete" datatype="html">
-        <source>Browser linked. Syncing the vault.</source>
-        <target>Navegador vinculado. Sincronizando la bóveda.</target>
+        <source>Browser linked. Syncing your data.</source>
+        <target>Navegador vinculado. Estamos sincronizando tus datos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">130</context>
         </context-group>
       </trans-unit>
       <trans-unit id="agentSyncComplete" datatype="html">
-        <source>You linked the browser and synced your vault.</source>
-        <target>Ya vinculaste el navegador y sincronizaste tu bóveda.</target>
+        <source>Your browser is linked and your data has synced.</source>
+        <target>Ya vinculaste el navegador y sincronizaste tus datos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">132</context>
@@ -6254,8 +6252,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="agentCopyJoin" datatype="html">
-        <source>Copy command to link your AI assistant</source>
-        <target>Copiar comando para vincular tu asistente de IA</target>
+        <source>Copy the command to connect your assistant</source>
+        <target>Copiar el comando para conectar tu asistente</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/agent/agent-setup.ts</context>
           <context context-type="linenumber">149</context>
@@ -6282,8 +6280,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingLocalFiles" datatype="html">
-        <source> Choose a CSV of transactions or a CFDI 4.0 XML file after opening your vault. Nive reads it on this device. </source>
-        <target>Abre tu bóveda y elige un CSV de movimientos o un archivo XML CFDI 4.0. Nive lo lee en este dispositivo.</target>
+        <source> Unlock your vault and choose a bank statement in CSV or an invoice in XML. Nive reads it on this device. </source>
+        <target>Desbloquea tu bóveda y elige un estado de cuenta en CSV o una factura en XML. Nive lo lee en este dispositivo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/bring-movements/bring-movements.html</context>
           <context context-type="linenumber">28,33</context>
@@ -6306,24 +6304,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedPendingSync" datatype="html">
-        <source>Sync your vault to continue.</source>
-        <target>Sincroniza tu bóveda para continuar.</target>
+        <source>Sync your data to continue.</source>
+        <target>Sincroniza tus datos para continuar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome-entry.ts</context>
           <context context-type="linenumber">129</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedUnavailable" datatype="html">
-        <source>Your vault is unavailable right now.</source>
-        <target>Tu bóveda no está disponible en este momento.</target>
+        <source>Your data is unavailable right now.</source>
+        <target>Tus datos no están disponibles en este momento.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome-entry.ts</context>
           <context context-type="linenumber">131</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuildBudget" datatype="html">
-        <source>Help me make next month’s budget from my statements. Review my spending with me and agree on limits. Use nive_bootstrap for an empty ledger or submit set_budget operations with nive_apply_plan.</source>
-        <target>Ayúdame a preparar el presupuesto del próximo mes con mis estados de cuenta. Revisa mis gastos conmigo y acordemos los límites. Usa nive_bootstrap si la bóveda está vacía o envía las operaciones set_budget con nive_apply_plan.</target>
+        <source>Help me make a budget from my statements. My budget runs <x id="period" equiv-text="period"/>. Review my spending and agree on limits for the current or next budget window. Use nive_bootstrap for an empty ledger or submit set_budget operations with nive_apply_plan. Set periodKind to <x id="kind" equiv-text="kind"/> and use the matching periodStart date.</source>
+        <target>Ayúdame a armar un presupuesto con mis estados de cuenta. Mi presupuesto es <x id="period" equiv-text="period"/>. Revisa mis gastos conmigo y acuerda los montos para el presupuesto actual o el siguiente. Usa nive_bootstrap si todavía no tengo datos o envía operaciones set_budget con nive_apply_plan. Usa <x id="kind" equiv-text="kind"/> en periodKind y pon la fecha de inicio correspondiente en periodStart.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
           <context context-type="linenumber">6</context>
@@ -6362,8 +6360,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedBudgetCategory" datatype="html">
-        <source>Monthly spending</source>
-        <target>Gastos del mes</target>
+        <source>My spending</source>
+        <target>Mis gastos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-budget.ts</context>
           <context context-type="linenumber">10</context>
@@ -6387,8 +6385,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedGoalTitle" datatype="html">
-        <source>What do you want to achieve?</source>
-        <target>¿Qué quieres lograr?</target>
+        <source>What do you want to tackle first?</source>
+        <target>¿Qué quieres resolver primero?</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">8</context>
@@ -6403,8 +6401,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedShapeTitle" datatype="html">
-        <source>What’s your budget?</source>
-        <target>¿Cuál es tu presupuesto?</target>
+        <source>How much do you want to spend each month?</source>
+        <target>¿Cuánto quieres gastar al mes?</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">10</context>
@@ -6427,40 +6425,40 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedGoalSpend" datatype="html">
-        <source>Control spending</source>
-        <target>Controlar gastos</target>
+        <source>Make it to payday</source>
+        <target>Llegar al siguiente pago</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">22</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedGoalSpendHint" datatype="html">
-        <source>Make a monthly budget</source>
-        <target>Arma tu presupuesto mensual</target>
+        <source>See what’s left to spend</source>
+        <target>Ve cuánto te queda para gastar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">23</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedGoalDebt" datatype="html">
-        <source>Pay off debt</source>
-        <target>Pagar deudas</target>
+        <source>Get out of debt</source>
+        <target>Salir de deudas</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">28</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedGoalDebtHint" datatype="html">
-        <source>Make a payment plan</source>
-        <target>Haz un plan de pago</target>
+        <source>See what to pay off first</source>
+        <target>Sabe qué pagar primero</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">29</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedGoalSaving" datatype="html">
-        <source>Save money</source>
-        <target>Ahorrar</target>
+        <source>Save for something</source>
+        <target>Ahorrar para algo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">34</context>
@@ -6475,48 +6473,48 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodWeb" datatype="html">
-        <source>Set up on the web</source>
-        <target>Configurar en la web</target>
+        <source>I’ll build it myself</source>
+        <target>Yo lo armo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">48</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodWebHint" datatype="html">
-        <source>Set up here</source>
-        <target>Configúralo aquí</target>
+        <source>Enter your amounts here</source>
+        <target>Escribe tus montos aquí</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodAgent" datatype="html">
-        <source>Use my AI assistant</source>
-        <target>Usar mi asistente de IA</target>
+        <source>With my AI assistant</source>
+        <target>Con mi asistente de IA</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">54</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodAgentHint" datatype="html">
-        <source>Approve the plan</source>
-        <target>Aprueba el plan</target>
+        <source>Your assistant drafts the plan and you approve it</source>
+        <target>Tu asistente lo arma y tú lo apruebas</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">55</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodImport" datatype="html">
-        <source>Import a file</source>
-        <target>Importar archivo</target>
+        <source>Upload my bank statement</source>
+        <target>Subir mi estado de cuenta</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="guidedMethodImportHint" datatype="html">
-        <source>Bring transactions from CSV or CFDI</source>
-        <target>Trae movimientos de un CSV o CFDI</target>
+        <source>A bank statement in CSV or an invoice in XML</source>
+        <target>CSV de tu banco o factura en XML</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
           <context context-type="linenumber">61</context>
@@ -6646,8 +6644,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="welcomeSetupHeading" datatype="html">
-        <source>Set up Nive</source>
-        <target>Configura Nive</target>
+        <source>Let’s make your first plan</source>
+        <target>Hagamos tu primer plan</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">37,39</context>
@@ -6662,8 +6660,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedVaultStatus" datatype="html">
-        <source> Your vault </source>
-        <target>Tu bóveda</target>
+        <source> Your data </source>
+        <target>Tus datos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">99,102</context>
@@ -6698,8 +6696,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedPendingSetup" datatype="html">
-        <source> Setting up your vault </source>
-        <target>Tu bóveda se está configurando</target>
+        <source> We’re setting up your vault </source>
+        <target>Estamos preparando tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">123,126</context>
@@ -6742,8 +6740,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentBuild" datatype="html">
-        <source> Plan from your AI assistant </source>
-        <target>Plan con asistente de IA</target>
+        <source> Your assistant is putting your plan together </source>
+        <target>Tu asistente está armando tu plan</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">197,198</context>
@@ -6907,8 +6905,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentCopyPrompt" datatype="html">
-        <source>Copy text for your AI assistant</source>
-        <target>Copiar texto para tu asistente de IA</target>
+        <source>Copy text for your assistant</source>
+        <target>Copiar texto para tu asistente</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.ts</context>
           <context context-type="linenumber">195</context>
@@ -6923,16 +6921,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedSetupFailed" datatype="html">
-        <source>Couldn’t start vault setup. Try again.</source>
-        <target>No pudimos iniciar la configuración de tu bóveda. Intenta de nuevo.</target>
+        <source>We couldn’t start setting up your space. Try again.</source>
+        <target>No pudimos empezar a preparar tu espacio. Intenta de nuevo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.ts</context>
           <context context-type="linenumber">477</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackupUnavailable" datatype="html">
-        <source>The Vault backup service is unavailable right now.</source>
-        <target>El servicio de respaldo de la bóveda no está disponible en este momento.</target>
+        <source>Data backups are unavailable right now.</source>
+        <target>El respaldo de tus datos no está disponible en este momento.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.ts</context>
           <context context-type="linenumber">478</context>
@@ -7104,8 +7102,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinRetry" datatype="html">
-        <source>This PIN didn&apos;t unlock the vault. Check it and try again.</source>
-        <target>Este PIN no abrió la bóveda. Revísalo y vuelve a intentarlo.</target>
+        <source>This PIN didn’t unlock your vault. Check it and try again.</source>
+        <target>Este PIN no desbloqueó tu bóveda. Revísalo y vuelve a intentarlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">20</context>
@@ -7120,8 +7118,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpenFailed" datatype="html">
-        <source>Couldn’t open the vault. Try again.</source>
-        <target>No pudimos abrir la bóveda. Vuelve a intentarlo.</target>
+        <source>We couldn’t unlock your vault. Try again.</source>
+        <target>No pudimos desbloquear tu bóveda. Vuelve a intentarlo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">25</context>
@@ -7129,7 +7127,7 @@
       </trans-unit>
       <trans-unit id="vaultLocked" datatype="html">
         <source>Your vault is locked.</source>
-        <target>Tu bóveda está cerrada.</target>
+        <target>Tu bóveda está bloqueada.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">27</context>
@@ -7280,8 +7278,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultWriterSyncRequired" datatype="html">
-        <source>Sync to make changes. You can still read the vault.</source>
-        <target>Sincroniza para editar. Puedes seguir consultando la bóveda.</target>
+        <source>Sync your data to edit it. You can still view it.</source>
+        <target>Sincroniza tus datos para editarlos. Puedes seguir consultándolos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-messages.ts</context>
           <context context-type="linenumber">100</context>
@@ -7320,32 +7318,32 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSyncRetry" datatype="html">
-        <source>Sync vault again</source>
-        <target>Sincronizar bóveda de nuevo</target>
+        <source>Sync data again</source>
+        <target>Volver a sincronizar tus datos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.html</context>
           <context context-type="linenumber">64,65</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSyncInProgress" datatype="html">
-        <source>Syncing Vault…</source>
-        <target>Sincronizando bóveda…</target>
+        <source>Syncing your data…</source>
+        <target>Sincronizando tus datos…</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.ts</context>
           <context context-type="linenumber">33</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSyncComplete" datatype="html">
-        <source>Vault synced</source>
-        <target>Bóveda sincronizada</target>
+        <source>Your data is synced</source>
+        <target>Tus datos están sincronizados</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.ts</context>
           <context context-type="linenumber">35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSyncFailed" datatype="html">
-        <source>Vault sync failed</source>
-        <target>No se pudo sincronizar la bóveda</target>
+        <source>We couldn’t sync your data</source>
+        <target>No pudimos sincronizar tus datos</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.ts</context>
           <context context-type="linenumber">37</context>
@@ -7360,8 +7358,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSyncOffline" datatype="html">
-        <source>Vault offline</source>
-        <target>Bóveda sin conexión</target>
+        <source>Your data is offline</source>
+        <target>Tus datos están sin conexión</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/shared/vault/vault-sync-indicator/vault-sync-indicator.ts</context>
           <context context-type="linenumber">41</context>
@@ -7384,24 +7382,24 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSaveRecoveryHelp" datatype="html">
-        <source> Keep this key somewhere safe outside this device. You’ll need it to recover this vault if you lose access to your devices. </source>
-        <target>Guarda esta clave en un lugar seguro fuera de este dispositivo. La necesitarás para recuperar esta bóveda si pierdes el acceso a tus dispositivos.</target>
+        <source> Keep these six words to yourself. You’ll need them to recover your vault if you lose your devices. We can’t recover them for you. </source>
+        <target>Son 6 palabras que solo tú tienes. Si pierdes tus dispositivos, las necesitas para recuperar tu bóveda. Nosotros no podemos recuperarlas por ti.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">14,18</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPhrase" datatype="html">
-        <source>Your recovery passphrase</source>
-        <target>Tu frase de recuperación</target>
+        <source>Your recovery key</source>
+        <target>Tu clave de recuperación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">19,21</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultRecoveryPhraseOnce" datatype="html">
-        <source> Write down these six words now. If you lose them, you can’t recover your vault with this file. </source>
-        <target>Anota estas seis palabras ahora. Si las pierdes, ya no podrás recuperar tu bóveda con este archivo.</target>
+        <source> Write down these six words now. You need them to use the recovery file. </source>
+        <target>Anota estas 6 palabras ahora. Sin ellas, el archivo de recuperación no sirve.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">24,27</context>
@@ -7504,16 +7502,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSetupMethodTitle" datatype="html">
-        <source>Choose how to open your vault</source>
-        <target>Elige cómo abrir tu bóveda</target>
+        <source>Choose how to unlock your vault</source>
+        <target>Elige cómo desbloquear tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">109,111</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSetupConfirm" datatype="html">
-        <source>Use a passkey just for your vault.</source>
-        <target>Usa una llave de acceso solo para tu bóveda.</target>
+        <source> Use your fingerprint or face to unlock your vault, the encrypted space that holds your data. </source>
+        <target>Usa tu huella o tu rostro para desbloquear tu bóveda: el espacio cifrado donde viven tus datos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">115,118</context>
@@ -7544,8 +7542,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinWarning" datatype="html">
-        <source> If someone copies the data on this device, a PIN is easier to guess than a passkey. </source>
-        <target>Si alguien copia los datos del dispositivo, puede adivinar tu PIN con más facilidad que tu llave de acceso.</target>
+        <source> A PIN is easier to guess than a fingerprint. Use one only if your device has no other option. </source>
+        <target>Un PIN es más fácil de adivinar que tu huella. Úsalo solo si tu dispositivo no tiene otra opción.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/ceremony/vault-ceremony.html</context>
           <context context-type="linenumber">165,166</context>
@@ -7748,8 +7746,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultLockedHeading" datatype="html">
-        <source>Open your vault</source>
-        <target>Abrir tu bóveda</target>
+        <source>Unlock your vault</source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
           <context context-type="linenumber">23,25</context>
@@ -7760,16 +7758,16 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockBothMethods" datatype="html">
-        <source>Use your passkey or PIN to open your vault.</source>
-        <target>Usa tu llave de acceso o tu PIN para abrir tu bóveda.</target>
+        <source>Use your passkey or PIN to unlock your vault.</source>
+        <target>Usa tu llave de acceso o tu PIN para desbloquear tu bóveda.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
           <context context-type="linenumber">30,31</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultUnlockPasskeySession" datatype="html">
-        <source>Open your vault to see your money.</source>
-        <target>Abre tu bóveda para ver tu dinero.</target>
+        <source>Unlock your vault to see your money.</source>
+        <target>Desbloquea tu bóveda para ver tu dinero.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
           <context context-type="linenumber">32,33</context>
@@ -7792,8 +7790,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpening" datatype="html">
-        <source>Opening your vault…</source>
-        <target>Abriendo tu bóveda…</target>
+        <source>Unlocking your vault…</source>
+        <target>Desbloqueando tu bóveda…</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/unlock/vault-unlock.html</context>
           <context context-type="linenumber">91,92</context>
@@ -7859,8 +7857,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultOpenWorkspace" datatype="html">
-        <source> Open your vault </source>
-        <target>Abrir tu bóveda</target>
+        <source> Unlock your vault </source>
+        <target>Desbloquea tu bóveda</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">72,73</context>
@@ -7932,8 +7930,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultSetupRequired" datatype="html">
-        <source>Create a vault to save transactions.</source>
-        <target>Crea tu bóveda para guardar movimientos.</target>
+        <source>Set up your space to save transactions.</source>
+        <target>Configura tu espacio para guardar movimientos.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">161,165</context>
@@ -7964,8 +7962,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackupStorageDisabled" datatype="html">
-        <source> Vault backups are unavailable right now. Try again later. </source>
-        <target>Por ahora no se pueden guardar respaldos de la bóveda. Inténtalo más tarde.</target>
+        <source>We can’t back up your data right now. Try again later.</source>
+        <target>Por ahora no podemos respaldar tus datos. Inténtalo más tarde.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/vault/vault-page.html</context>
           <context context-type="linenumber">183,186</context>
@@ -8465,8 +8463,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedAgentHousehold" datatype="html">
-        <source>After I approve my plan, ask whether there are expenses I want to organize with my family. If I say yes, tell me to create my household in the web vault.</source>
-        <target>Después de que apruebe mi plan, pregúntame si hay gastos que quiera organizar con mi familia. Si digo que sí, dime que cree mi hogar en la bóveda web.</target>
+        <source>After I approve my plan, ask whether there are expenses I want to organize with my family. If I say yes, tell me to set up a Household in Nive on the web.</source>
+        <target>Después de que apruebe mi plan, pregúntame si hay gastos que quiera organizar con mi familia. Si digo que sí, dime que cree un Hogar en Nive en la web.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
           <context context-type="linenumber">14</context>
@@ -8497,8 +8495,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="guidedVaultReady" datatype="html">
-        <source> Your vault is ready </source>
-        <target>Tu bóveda está lista</target>
+        <source> Your space is ready </source>
+        <target>Tu espacio está listo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome.html</context>
           <context context-type="linenumber">264,265</context>
@@ -8566,6 +8564,126 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/vault/src/app/household/ledger/household-copy-form.html</context>
           <context context-type="linenumber">112,114</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHomeBudgetProgressWeekly" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this week </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados esta semana</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
+          <context context-type="linenumber">17,20</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedHomeBudgetProgressBiweekly" datatype="html">
+        <source> <x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> of <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> spent this half-month </source>
+        <target><x id="INTERPOLATION" equiv-text="{{ budget.spentMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> de <x id="INTERPOLATION_1" equiv-text="{{ budget.plannedMinor | ledgerMoney: budget.currency : &apos;narrowSymbol&apos; }}"/> <x id="INTERPOLATION_2" equiv-text="{{ budget.currency }}"/> gastados esta quincena</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/home/home.html</context>
+          <context context-type="linenumber">23,26</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentPeriodWeekly" datatype="html">
+        <source>weekly (Monday through Sunday)</source>
+        <target>por semana (de lunes a domingo)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentPeriodBiweekly" datatype="html">
+        <source>twice a month (the first through the fifteenth, then the sixteenth through the end of the month)</source>
+        <target>por quincena (del primero al quince y del dieciséis al fin de mes)</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedAgentPeriodMonthly" datatype="html">
+        <source>monthly</source>
+        <target>por mes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-agent.ts</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedThisMonthWeekly" datatype="html">
+        <source>This week only</source>
+        <target>Solo esta semana</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-budget.ts</context>
+          <context context-type="linenumber">13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedThisMonthBiweekly" datatype="html">
+        <source>This half-month only</source>
+        <target>Solo esta quincena</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-budget.ts</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedShapeTitleWeekly" datatype="html">
+        <source>How much do you want to spend each week?</source>
+        <target>¿Cuánto quieres gastar por semana?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedShapeTitleBiweekly" datatype="html">
+        <source>How much do you want to spend each half-month?</source>
+        <target>¿Cuánto quieres gastar por quincena?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedPeriodWeekly" datatype="html">
+        <source>Every week</source>
+        <target>Cada semana</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">16</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedPeriodBiweekly" datatype="html">
+        <source>Twice a month</source>
+        <target>Cada quincena</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">17</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedPeriodMonthly" datatype="html">
+        <source>Every month</source>
+        <target>Cada mes</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedMonthWeekly" datatype="html">
+        <source>Per week</source>
+        <target>Por semana</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">22</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedMonthBiweekly" datatype="html">
+        <source>Per half-month</source>
+        <target>Por quincena</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">23</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="guidedPeriodTitle" datatype="html">
+        <source>How often do you get paid?</source>
+        <target>¿Cada cuándo recibes tu dinero?</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/vault/src/app/onboarding/welcome/welcome-choices.ts</context>
+          <context context-type="linenumber">31</context>
         </context-group>
       </trans-unit>
     </body>

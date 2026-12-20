@@ -41,7 +41,7 @@ test(
 
       await createLedgerAccount(owner, ownerPersonal);
 
-      await expect(vaultSync(owner)).toHaveText('Vault synced');
+      await expect(vaultSync(owner)).toHaveText('Your data is synced');
 
       const ownerWorkspaces = await owner.request.get('/api/vault/workspaces');
       const ownerWorkspacePage: unknown = await ownerWorkspaces.json();
@@ -112,7 +112,7 @@ test(
 
       await expect(survivor.getByText('Synthetic shared expense')).toBeVisible(householdSync);
 
-      await expect(vaultSync(survivor)).toHaveText('Vault synced', householdSync);
+      await expect(vaultSync(survivor)).toHaveText('Your data is synced', householdSync);
 
       await addExpense(survivor, 'Synthetic expense after removal', 'Synthetic survivor');
 

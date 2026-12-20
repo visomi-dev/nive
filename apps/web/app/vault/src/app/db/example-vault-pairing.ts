@@ -658,7 +658,7 @@ export class ExampleVaultPairing {
 
     if (code === 'recovery-file-invalid') {
       this.message.set(
-        $localize`:@@vaultRecoveryFileRetry:We couldn’t open this recovery file. Check the file and its passphrase.`,
+        $localize`:@@vaultRecoveryFileRetry:We couldn’t open the file. Check the file and your recovery key.`,
       );
 
       return;

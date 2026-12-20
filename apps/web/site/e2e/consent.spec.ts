@@ -11,6 +11,11 @@ const appearances = [
   { name: 'mobile-dark-es', locale: 'es', colorScheme: 'dark', viewport: mobile },
 ] as const;
 
+const noticeCopy = {
+  en: { accept: 'Yes, share', reject: 'No thanks', purposeLink: 'What data we use' },
+  es: { accept: 'Sí, compartir', reject: 'No, gracias', purposeLink: 'Qué datos usamos' },
+};
+
 const acknowledgments = { en: 'Thanks for sharing.', es: 'Gracias' };
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -60,9 +65,9 @@ test('places the localized consent card on website', area, async ({ page }, info
     const main = page.getByRole('main');
     const copy = browserPrivacyCopy[appearance.locale];
     const card = page.getByRole('region', { name: copy.title });
-    const left = card.getByRole('button', { name: copy.reject, exact: true });
-    const right = card.getByRole('button', { name: copy.accept, exact: true });
-    const purpose = card.getByRole('link', { name: copy.purposeLink });
+    const left = card.getByRole('button', { name: noticeCopy[appearance.locale].reject, exact: true });
+    const right = card.getByRole('button', { name: noticeCopy[appearance.locale].accept, exact: true });
+    const purpose = card.getByRole('link', { name: noticeCopy[appearance.locale].purposeLink });
     const captureName = `website-${appearance.name}`;
 
     await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
@@ -104,7 +109,7 @@ test('lets desktop keyboard focus reach the page behind the card', area, async (
 
   const copy = browserPrivacyCopy.en;
   const card = page.getByRole('region', { name: copy.title });
-  const privacy = page.getByRole('contentinfo').getByRole('link', { name: copy.privacyPolicy, exact: true });
+  const privacy = page.getByRole('contentinfo').getByRole('link', { name: copy.privacy, exact: true });
 
   await expect(card).toHaveCSS('position', 'fixed');
 
@@ -136,7 +141,7 @@ for (const appearance of appearances) {
     const copy = browserPrivacyCopy[appearance.locale];
     const acknowledgment = acknowledgments[appearance.locale];
     const choice = page.getByRole('region', { name: copy.title });
-    const share = choice.getByRole('button', { name: copy.accept, exact: true });
+    const share = choice.getByRole('button', { name: noticeCopy[appearance.locale].accept, exact: true });
     const confirmation = page.locator('[data-consent-confirmation]');
     const seconds = confirmation.locator('[data-consent-seconds]');
     const announcement = page.locator('[data-consent-announcement]');
@@ -220,7 +225,7 @@ for (const appearance of appearances) {
 
     await expect(choice).toBeHidden();
 
-    await page.getByRole('contentinfo').getByRole('link', { name: copy.privacyPolicy, exact: true }).click();
+    await page.getByRole('contentinfo').getByRole('link', { name: copy.privacy, exact: true }).click();
 
     await expect(page).toHaveURL(`/${appearance.locale}/privacy/`);
 
@@ -236,18 +241,20 @@ for (const appearance of appearances) {
 
 const marker = 'SYNTHETIC_PRIVATE_CONSENT_CONTENT';
 
-function controls(page: Page, locale: 'en' | 'es' = 'en') {
+function controls(page: Page, locale: 'en' | 'es' = 'en', settings = false) {
   const copy = browserPrivacyCopy[locale];
+  const buttons = settings ? copy : noticeCopy[locale];
   const notice = page.getByRole('region', { name: copy.title });
 
   return {
     copy,
     notice,
+    purposeLink: noticeCopy[locale].purposeLink,
     confirmation: page.locator('[data-consent-confirmation]'),
     opener: page.getByRole('button', { name: copy.pending }),
     dialog: page.getByRole('dialog', { name: copy.reportsTitle }),
-    accept: notice.getByRole('button', { name: copy.accept, exact: true }),
-    reject: notice.getByRole('button', { name: copy.reject, exact: true }),
+    accept: notice.getByRole('button', { name: buttons.accept, exact: true }),
+    reject: notice.getByRole('button', { name: buttons.reject, exact: true }),
   };
 }
 
@@ -299,7 +306,7 @@ test('keeps the public card non-modal and separates manual reports from automati
 
   await page.keyboard.press('Tab');
 
-  await expect(policy.notice.getByRole('link', { name: policy.copy.purposeLink })).toBeFocused();
+  await expect(policy.notice.getByRole('link', { name: policy.purposeLink })).toBeFocused();
 
   await page.keyboard.press('Enter');
 
@@ -413,9 +420,9 @@ test('web-site measures only a new opted-in document and stops after revocation'
 
   await settings.goto('/en/privacy/');
 
-  await controls(settings).reject.click();
+  await controls(settings, 'en', true).reject.click();
 
-  await expect(controls(settings).notice.getByText(policy.copy.off)).toBeVisible();
+  await expect(controls(settings, 'en', true).notice.getByText(policy.copy.off)).toBeVisible();
 
   const revoked = paths.length;
 
@@ -443,7 +450,7 @@ for (const signal of ['globalPrivacyControl', 'doNotTrack'] as const) {
     );
 
     const paths = diagnosticRequests(page);
-    const policy = controls(page, 'es');
+    const policy = controls(page, 'es', true);
 
     await page.goto('/es/privacy/');
 
@@ -463,8 +470,8 @@ for (const signal of ['globalPrivacyControl', 'doNotTrack'] as const) {
 
 test('shares and revokes public consent across already-open tabs', area, async ({ page, context }) => {
   const other = await context.newPage();
-  const policy = controls(page);
-  const peer = controls(other, 'es');
+  const policy = controls(page, 'en', true);
+  const peer = controls(other, 'es', true);
   const paths = diagnosticRequests(page);
   const peerPaths = diagnosticRequests(other);
 
@@ -553,7 +560,7 @@ test('keeps a public rejection across keyboard navigation and reload', area, asy
 
   await page.keyboard.press('Tab');
 
-  await expect(policy.notice.getByRole('link', { name: policy.copy.purposeLink })).toBeFocused();
+  await expect(policy.notice.getByRole('link', { name: policy.purposeLink })).toBeFocused();
 
   await page.keyboard.press('Enter');
 

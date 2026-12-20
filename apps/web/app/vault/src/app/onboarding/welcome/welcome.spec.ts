@@ -96,10 +96,14 @@ it('preselects the spending, web and MXN 12,000 choices and discloses the scope'
     await fixture.whenStable();
   };
 
-  expect(host.querySelector('legend')?.textContent).toBe('What do you want to achieve?');
+  expect(host.querySelector('legend')?.textContent).toBe('What do you want to tackle first?');
   expect(host.querySelectorAll('svg[aria-hidden=true]')).toHaveLength(3);
   expect(host.textContent).not.toContain('Share household expenses');
   expect(choice()).toBe('spend');
+
+  await next();
+
+  expect(choice()).toBe('monthly');
 
   await next();
 
@@ -108,7 +112,7 @@ it('preselects the spending, web and MXN 12,000 choices and discloses the scope'
   await next();
 
   expect(choice()).toBe('12000');
-  expect(host.textContent).toContain('Main account (MXN, starts at zero) · Monthly spending');
+  expect(host.textContent).toContain('Main account (MXN, starts at zero) · My spending');
 });
 
 it('resumes a saved choice and hides the decision cards while the vault is locked', async () => {
@@ -123,7 +127,7 @@ it('resumes a saved choice and hides the decision cards while the vault is locke
 
   await fixture.whenStable();
 
-  expect(host.querySelector('h1')?.textContent).toContain('Open your vault');
+  expect(host.querySelector('h1')?.textContent).toContain('Unlock your vault');
   expect(host.querySelector('fieldset')).toBeNull();
 });
 
@@ -134,7 +138,7 @@ it('offers retry and Home if vault setup cannot be verified', async () => {
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="status"]')?.textContent).toContain('Your vault is unavailable right now.');
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('Your data is unavailable right now.');
   expect(host.querySelector('button')?.textContent?.trim()).toBe('Try again');
   expect(host.querySelector('a[href="/home"]')?.textContent?.trim()).toBe('Go to Home');
   expect(host.querySelector('fieldset')).toBeNull();
@@ -148,7 +152,7 @@ it('opens Import in a created vault and skips to the plain goal step', async () 
   const { fixture, host } = await welcome('empty', emptyLedger());
 
   expect(host.querySelector('h1')?.textContent).toContain('Import movements');
-  expect(host.textContent).toContain('Step 4 of 6');
+  expect(host.textContent).toContain('Step 5 of 7');
   expect(host.querySelector('app-local-import input[type=file]')).not.toBeNull();
   expect(host.querySelector('app-local-import details')).toBeNull();
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import', vaultCreated: true });
@@ -165,8 +169,8 @@ it('opens Import in a created vault and skips to the plain goal step', async () 
   await fixture.whenStable();
 
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'budget', vaultCreated: true });
-  expect(host.querySelector('h1')?.textContent).toContain('What’s your budget?');
-  expect(host.textContent).toContain('Step 5 of 6');
+  expect(host.querySelector('h1')?.textContent).toContain('How much do you want to spend each month?');
+  expect(host.textContent).toContain('Step 6 of 7');
   expect(host.querySelector('app-local-import')).toBeNull();
   expect(host.textContent).not.toContain('movements imported');
 });
@@ -189,9 +193,9 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
 
   const { fixture, host, ledger } = await welcome('existing', initial);
 
-  expect(host.querySelector('h1')?.textContent).toContain('Plan from your AI assistant');
-  expect(host.textContent).toContain('Step 5 of 6');
-  expect(host.textContent).toContain('next month’s budget');
+  expect(host.querySelector('h1')?.textContent).toContain('Your assistant is putting your plan together');
+  expect(host.textContent).toContain('Step 6 of 7');
+  expect(host.textContent).toContain('a budget from my statements');
   expect(host.querySelector('fieldset')).toBeNull();
   expect(readCheckpoint(window, account)).toEqual(draft);
 
@@ -202,7 +206,7 @@ it('resumes the agent prompt and completes after an arbitrary budget appears in 
   await fixture.whenStable();
 
   expect(host.querySelector('h1')?.textContent).toContain('Do you organize expenses with family?');
-  expect(host.textContent).toContain('Step 6 of 6');
+  expect(host.textContent).toContain('Step 7 of 7');
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'household-question' });
 });
 
@@ -260,7 +264,7 @@ it('discards the in-tab savings amount when the method changes after Back', asyn
 
   await clickButton('Continue');
 
-  expect(host.textContent).toContain('Step 4 of 6');
+  expect(host.textContent).toContain('Step 5 of 7');
 
   await clickButton('Back');
 
@@ -284,4 +288,28 @@ it('continues to import when an older checkpoint has saved its goal during vault
 
   expect(host.querySelector('h1')?.textContent).toContain('Import movements');
   expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import' });
+});
+
+it('persists a biweekly choice and shows the matching budget labels after resuming', async () => {
+  const { fixture, host } = await welcome();
+  const next = async () => {
+    host.querySelector<HTMLButtonElement>('button[type=submit]')!.click();
+
+    await fixture.whenStable();
+  };
+
+  await next();
+
+  expect(host.querySelector('legend')?.textContent).toBe('How often do you get paid?');
+
+  host.querySelector<HTMLInputElement>('input[value=biweekly]')!.click();
+
+  await next();
+
+  await next();
+
+  expect(readCheckpoint(window, account)).toMatchObject({ period: 'biweekly', step: 'budget' });
+  expect(host.querySelector('h1')?.textContent).toContain('How much do you want to spend each half-month?');
+  expect(host.textContent).toContain('Per half-month');
+  expect(host.textContent).toContain('This half-month only');
 });
