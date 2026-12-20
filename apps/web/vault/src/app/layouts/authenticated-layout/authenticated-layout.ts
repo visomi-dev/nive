@@ -105,24 +105,25 @@ export class AuthenticatedLayout {
     this.vault.knownBindings().some((binding) => this.vault.canResume(binding)),
   );
 
-  protected readonly primaryItems = [
+  protected readonly primaryItems: readonly { path: string; label: string; mobileLabel?: string; icon: string }[] = [
     { path: '/home', label: $localize`:@@authHome:Home`, icon: 'M3 10 12 3l9 7v11h-6v-7H9v7H3Z' },
     {
       path: '/personal',
       label: $localize`:@@personalFinanceTitle:Personal finances`,
+      mobileLabel: $localize`:@@personalNavLabel:Personal`,
       icon: 'M3 4v16h18M7 16v-4m5 4V8m5 8V5',
     },
     {
       path: '/household',
       label: $localize`:@@householdTitle:Household`,
-      icon: 'M3 11l9-7 9 7v9H3zM9 20v-5h6v5',
+      icon: 'M2 21v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m6 0v-2a4 4 0 0 0-3-3.9M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm4-4a4 4 0 0 1 0 8',
     },
     {
       path: '/vault',
       label: $localize`:@@vaultDemoTitle:Vault`,
       icon: 'M4 5h16v14H4zM8 5v14m8-7h.01M12 12h.01',
     },
-  ] as const;
+  ];
   protected readonly workspaceItems = this.primaryItems;
   protected readonly vaultReviewParams = vaultReviewParams;
   protected readonly signOutLabel = $localize`:@@authSignOut:Sign out`;

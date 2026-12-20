@@ -16,6 +16,7 @@ import { ClientDatabase } from '../shared/db/database';
 import { DatabaseHttp } from '../shared/db/http';
 import { VaultSession } from '../shared/vault/vault-session';
 import { retryVaultRequest } from '../shared/db/vault-retry';
+import { vaultSetupReturn } from '../vault/vault-navigation';
 
 import {
   vaultLocalKey,
@@ -190,21 +191,23 @@ export class VaultWorkspaces {
     abortSignal: AbortSignal,
     setup = false,
     selected?: Pick<VaultTarget, 'tenantId' | 'scopeId'>,
-  ): Promise<VaultTarget | null> {
+  ): Promise<{ target: VaultTarget | null; hasPersonal: boolean }> {
     const reservation = await (setup ? this.startSetup(abortSignal, false, 'family') : null);
     let workspace = reservation;
+    let hasPersonal = false;
 
     if (!workspace) {
       const directory = await this.findWorkspace('family', abortSignal, selected);
 
       workspace = directory.workspace;
+      hasPersonal = directory.hasPersonal;
     }
 
     if (selected && !workspace) {
       throw Object.assign(new Error('scope_access_denied'), { code: 'scope_access_denied' });
     }
 
-    return workspace ? { ...workspace, objectId: householdLedgerObjectId } : null;
+    return { target: workspace ? { ...workspace, objectId: householdLedgerObjectId } : null, hasPersonal };
   }
 
   async localAgentEnrolled(target: VaultTarget, abortSignal: AbortSignal): Promise<boolean> {
@@ -328,6 +331,7 @@ export class VaultWorkspaces {
     let primary: VaultWorkspacePage['items'][number] | undefined;
     let after: string | null = null;
     let pendingSetup = false;
+    let hasPersonal = false;
 
     do {
       const query = new URLSearchParams({ includeDeleting: 'true' });
@@ -345,6 +349,8 @@ export class VaultWorkspaces {
       pendingSetup ||= page.pendingSetup === true;
 
       for (const item of page.items) {
+        hasPersonal ||= preferWorkspace(item, undefined, 'personal');
+
         if (preferWorkspace(item, primary, kind, selected)) {
           primary = item;
         }
@@ -357,7 +363,11 @@ export class VaultWorkspaces {
       throw new VaultError('unavailable');
     }
 
-    return { workspace: primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null, pendingSetup };
+    return {
+      workspace: primary ? { tenantId: primary.tenantId, scopeId: primary.scopeId } : null,
+      pendingSetup,
+      hasPersonal,
+    };
   }
 
   private rememberWorkspace(cacheKey: string, workspace: ReturnType<typeof scopeSchema.parse> | null): void {
@@ -379,7 +389,9 @@ export class VaultWorkspaces {
   }
 
   private returnParams() {
-    return { personalSetup: this.route.snapshot.queryParamMap.get('personalSetup') };
+    const params = this.route.snapshot.queryParamMap;
+
+    return { personalSetup: params.get('personalSetup'), returnTo: vaultSetupReturn(params.get('returnTo')) };
   }
 
   private revokedDevice(binding: WrappingContext): boolean {

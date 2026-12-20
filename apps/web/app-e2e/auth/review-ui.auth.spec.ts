@@ -1,6 +1,7 @@
 import type { Page, TestInfo } from '@playwright/test';
 
 import { expect, openAccount, signup, test, surfacePath } from './support/fixtures';
+import { setupPersonalVault } from './support/ledger';
 
 import { browserConsentKey, browserPrivacyCopy } from '@visomi-stack/web-shared-observability';
 
@@ -52,9 +53,17 @@ test(
 
     await brand.click();
 
-    await expect(main.getByRole('link', { name: 'Resume setup', exact: true })).toBeVisible();
+    await expect(page).toHaveURL('/en/welcome');
 
-    await expect(navigation.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await vault.click();
+
+    await expect(page).toHaveURL('/en/vault');
+
+    await expect(main.getByRole('button', { name: 'Set up my vault' })).toBeVisible();
+
+    await expect(vault).toHaveAttribute('aria-current', 'page');
 
     await expect(panel).toHaveCSS('border-radius', '0px');
 
@@ -256,7 +265,9 @@ test(
 
     await page.getByRole('link', { name: 'Abre tu bóveda', exact: true }).click();
 
-    await expect(page).toHaveURL(surfacePath('vault', '/es/home'));
+    await expect(page).toHaveURL(surfacePath('vault', '/es/welcome'));
+
+    await expect(main.getByRole('heading', { name: '¿Cómo quieres empezar?', exact: true })).toBeFocused();
 
     await page.setViewportSize({ width: 390, height: 844 });
 
@@ -413,6 +424,10 @@ test(
     await main.getByRole('button', { name: 'Continue', exact: true }).click();
 
     await expect(main.getByRole('heading', { name: 'How do you want to start?' })).toBeFocused();
+
+    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+
+    await setupPersonalVault(page, 'pin');
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Home', exact: true }).click();
 

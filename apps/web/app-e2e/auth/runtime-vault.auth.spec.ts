@@ -421,7 +421,8 @@ test(
   'a Household member links their own runtime, pulls pre-rotation history and loses access on removal',
   { tag: ['@runtime', '@household'] },
   async ({ page: owner, browser, baseURL }) => {
-    test.setTimeout(220_000);
+    // Setup, enrollment and rotation can consume separate gateway request windows.
+    test.setTimeout(280_000);
     const local = await runtime(baseURL!);
     const memberContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
     const guestContext = await browser.newContext({ baseURL, extraHTTPHeaders: authClientHeaders() });
@@ -437,6 +438,13 @@ test(
 
       await owner
         .getByRole('navigation', { name: 'Primary navigation' })
+        .getByRole('link', { name: 'Personal finances', exact: true })
+        .click();
+
+      await setupPersonalVault(owner, 'pin');
+
+      await owner
+        .getByRole('navigation', { name: 'Primary navigation' })
         .getByRole('link', { name: 'Household' })
         .click();
 
@@ -444,9 +452,13 @@ test(
 
       await addExpense(owner, 'Synthetic expense before rotation');
 
+      await waitForRequestWindow();
+
       await joinHousehold(owner, member, email, 'Synthetic runtime member');
 
       await waitForRequestWindow();
+
+      await expect(vaultSync(owner)).toHaveText('Vault synced', householdSync);
 
       await joinHousehold(owner, guest, guestEmail, 'Synthetic temporary member');
 
@@ -468,6 +480,8 @@ test(
       await addExpense(owner, 'Synthetic expense after rotation');
 
       await expect(member.getByText('Synthetic expense after rotation')).toBeVisible(householdSync);
+
+      await waitForRequestWindow();
 
       const listing = await member.request.get('/api/vault/workspaces');
       const workspaces: unknown = await listing.json();

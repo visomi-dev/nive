@@ -1,9 +1,7 @@
-import { parseMoney, positiveMinor, type AccountProfile, type Ledger } from '@nive/finance';
-import { VaultError } from '@visomi-stack/shared-db';
+import { distinctLedgerLabel, parseMoney, positiveMinor, type AccountProfile, type Ledger } from '@nive/finance';
 
 import { accountTypeLabel } from '../../finance/personal/accounts/account-profile-fields';
 import type { LedgerStore } from '../../finance/personal/ledger-store';
-import { isEmptyOnboardingLedger } from '../welcome-entry';
 
 import type { WelcomeCheckpoint } from './welcome-checkpoint';
 import { saveWelcomePlan, welcomeSaveReceipt } from './welcome-save';
@@ -43,23 +41,21 @@ export function saveWelcomeDebt(
     draft.saveId,
     today,
     (ledger) => {
-      if (!isEmptyOnboardingLedger(ledger)) {
-        throw new VaultError('revision-conflict');
-      }
+      const accountId = crypto.randomUUID();
+      const name = distinctLedgerLabel(ledger.accounts, { id: accountId, name: account.name });
 
-      return [{ kind: 'add_account', accountId: crypto.randomUUID(), account }];
+      return [{ kind: 'add_account', accountId, account: { ...account, name } }];
     },
     authorize,
   );
 }
 
 export function savedWelcomeDebt(ledger: Ledger | null, draft: WelcomeCheckpoint | null) {
-  if (!ledger || draft?.goal !== 'debt') {
+  if (!ledger || draft?.goal !== 'debt' || draft.method === 'agent') {
     return undefined;
   }
 
-  const requestId = draft.method === 'agent' ? draft.agent?.requestId : draft.saveId;
-  const reference = welcomeSaveReceipt(ledger, requestId)?.results.find((item) => 'accountId' in item);
+  const reference = welcomeSaveReceipt(ledger, draft.saveId)?.results.find((item) => 'accountId' in item);
   const account = ledger.accounts.find(({ id }) => id === reference?.accountId);
 
   return account?.profile?.kind === 'debt' &&

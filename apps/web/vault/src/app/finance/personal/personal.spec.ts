@@ -13,6 +13,8 @@ import { LedgerStore } from './ledger-store';
 import { localDate } from './ledger-view';
 import { PersonalFinance } from './personal';
 
+import { button as buttonStyles, linkButton as linkButtonStyles } from '@visomi-stack/web-frontend-ui';
+
 async function setupVault(
   method: WrappingContext['method'] | null | undefined,
   ledger: Ledger = emptyLedger(),
@@ -40,6 +42,7 @@ async function setupVault(
           provide: VaultWorkspace,
           useValue: {
             canWriteObject,
+            canPair: () => false,
             notice: () => '',
             privateResource: { conflict: () => false, pending: () => false },
           },
@@ -96,16 +99,36 @@ async function setupVault(
   };
 }
 
-it('links to shared vault setup when the browser has no binding', async () => {
+it('leaves setup to the vault page when no vault has been configured', async () => {
   const { host, open } = await setupVault(null);
 
-  const link = [...host.querySelectorAll<HTMLAnchorElement>('a')].find(
-    (control) => control.textContent?.trim() === 'Set up or link your vault',
-  );
-
-  expect(link?.getAttribute('href')).toBe('/vault');
+  expect(host.querySelector('a[appUI="button"]')).toBeNull();
   expect(host.querySelector('#personal-pin')).toBeNull();
   expect(open).not.toHaveBeenCalled();
+});
+
+it('makes unlock primary while locked and import primary when an empty vault opens', async () => {
+  const { fixture, host, button } = await setupVault('passkey-prf');
+  const importLink = () => host.querySelector('a[href="/personal?setup=choose"]');
+  const unlock = button('Open your vault')!;
+
+  expect(importLink()).toBeNull();
+  expect([...unlock.classList]).toEqual(
+    expect.arrayContaining(buttonStyles.classes({ variant: 'primary', size: 'md' }).split(' ')),
+  );
+
+  unlock.click();
+
+  await fixture.whenStable();
+
+  expect(importLink()?.textContent?.trim()).toBe('Import transactions');
+  expect([...importLink()!.classList]).toEqual(
+    expect.arrayContaining(linkButtonStyles.classes({ variant: 'primary', size: 'md' }).split(' ')),
+  );
+
+  expect([...button('Lock vault')!.classList]).toEqual(
+    expect.arrayContaining(buttonStyles.classes({ variant: 'secondary', size: 'md' }).split(' ')),
+  );
 });
 
 it('shows one connection error when vault discovery cannot reach the server', async () => {

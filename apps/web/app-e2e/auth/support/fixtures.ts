@@ -61,6 +61,30 @@ export function address(): string {
   return `${randomUUID()}@example.test`;
 }
 
+export async function expectOneTimeCode(input: Locator, inputMode: 'numeric' | 'text' = 'numeric'): Promise<void> {
+  await expect(input).toHaveJSProperty('type', 'text');
+
+  await expect(input).toHaveAttribute('autocomplete', 'one-time-code');
+
+  await expect(input).toHaveAttribute('inputmode', inputMode);
+
+  await expect(input).toHaveAttribute('id', /\S/);
+
+  await expect(input).toHaveAttribute('name', /\S/);
+
+  await expect(input).not.toHaveAttribute('maxlength');
+
+  await expect(input).not.toHaveAttribute('pattern');
+
+  const hasForm = await input.evaluate((control: HTMLInputElement) => control.form instanceof HTMLFormElement);
+
+  expect(hasForm).toBe(true);
+
+  const field = input.page().locator('app-field').filter({ has: input });
+
+  await expect(field.locator('input')).toHaveCount(1);
+}
+
 export async function completeAuthRequest(
   page: Page,
   endpoint: 'password/sign-up' | 'password/sign-in' | 'password/verify' | 'email/verify',

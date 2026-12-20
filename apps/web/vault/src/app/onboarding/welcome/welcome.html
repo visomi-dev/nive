@@ -3,99 +3,32 @@
 
 @if (showAgent()) {
   <app-agent-setup [inline]="true" (connected)="agentConnected.set($event)">
-    @if (canFallBack()) {
-      <button
-        appUI
-        #useWebButton="appButton"
-        uiBusyDelay="300"
-        type="button"
-        variant="secondary"
-        (click)="useWebButton.track(useWeb())"
-        i18n="@@guidedAgentUseWeb"
-      >
-        Set up on the web
-      </button>
-    }
+    <ng-container ngProjectAs="[agent-progress]">
+      <ng-container *ngTemplateOutlet="progress" />
+    </ng-container>
+
+    <div class="decision-actions">
+      <ng-container *ngTemplateOutlet="backAction" />
+
+      <ng-container *ngTemplateOutlet="webFallback" />
+    </div>
   </app-agent-setup>
 
   @if (agentConnected()) {
     <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
-      <ng-container *ngTemplateOutlet="progress; context: { current: number.agent }" />
+      <ng-container *ngTemplateOutlet="progress" />
 
-      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentWaiting">
-        Wait for your agent’s plan
+      <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentConnected">
+        Your agent is connected
       </h1>
 
-      @if (agentPrompt(); as prompt) {
-        <p appUI tone="muted" i18n="@@guidedAgentApprove">
-          Paste this into Claude or Codex. Approve the plan when it asks.
-        </p>
+      <ng-container *ngTemplateOutlet="agentInstructions" />
 
-        <app-copy-code [wrap]="true" [label]="agentPromptLabel" [code]="prompt" />
+      <div class="decision-actions">
+        <ng-container *ngTemplateOutlet="backAction" />
 
-        @if (state === 'existing' && !agentMatch()) {
-          <p appUI role="status" i18n="@@guidedAgentMismatch">The saved plan doesn’t match your choices yet.</p>
-        } @else {
-          <p appUI tone="muted" i18n="@@guidedAgentRetryPlan">
-            If you declined the plan, ask your agent to prepare it again.
-          </p>
-        }
-
-        <button
-          appUI
-          #checkPlan="appButton"
-          uiBusyDelay="300"
-          type="button"
-          variant="secondary"
-          (click)="checkPlan.track(checkAgentPlan())"
-          i18n="@@agentCheckAgain"
-        >
-          Check progress
-        </button>
-      } @else if (guidedSavings()) {
-        <p appUI tone="muted" i18n="@@guidedAgentConfirmAmount">
-          Confirm your savings amount to see the text for your agent again.
-        </p>
-
-        <form class="decision" novalidate (submit)="advance($event)">
-          <ng-container *ngTemplateOutlet="savingsTarget" />
-
-          <ng-container *ngTemplateOutlet="continueAction" />
-        </form>
-      } @else if (draft; as active) {
-        <p appUI tone="muted" i18n="@@guidedAgentConfirmDebt">
-          Enter the debt balance and details again to see the text for your agent.
-        </p>
-
-        <form class="decision" novalidate (submit)="advance($event)">
-          <app-welcome-debt-fields [subtype]="active.debtType" [review]="debtReview()" />
-
-          <ng-container *ngTemplateOutlet="continueAction" />
-        </form>
-      }
-
-      @if (agentCheckFailed()) {
-        <p appUI role="status" i18n="@@agentCheckError">Couldn’t check setup. Check your connection and try again.</p>
-      } @else if (vaultIssue(); as message) {
-        <p appUI role="status">{{ message }}</p>
-      }
-
-      @if (canFallBack()) {
-        <button
-          appUI
-          #useWebButton="appButton"
-          uiBusyDelay="300"
-          type="button"
-          variant="ghost"
-          class="back"
-          (click)="useWebButton.track(useWeb())"
-          i18n="@@guidedAgentUseWeb"
-        >
-          Set up on the web
-        </button>
-      } @else {
-        <a appUI routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
-      }
+        <button appUI type="button" (click)="advance()" i18n="@@guidedAgentReviewPlan">Check for your plan</button>
+      </div>
     </section>
   }
 } @else {
@@ -182,20 +115,18 @@
       </button>
 
       @if (state === 'unavailable') {
-        <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
+        <a appUI="button" variant="ghost" routerLink="/home" [state]="homeState" i18n="@@guidedFinish">Go to Home</a>
       }
     } @else {
-      @if (state === 'pending-setup' && (!hasCheckpoint() || afterSecure())) {
+      @if (state === 'pending-setup' && !hasCheckpoint()) {
         <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
           Setting up your vault
         </h1>
 
         <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
-      } @else if (canShowStep()) {
-        @if (draft.step !== 'secure' || state !== 'empty') {
-          @let currentStep = draft.step === 'achievement' ? totalSteps() : number[draft.step];
-
-          <ng-container *ngTemplateOutlet="progress; context: { current: currentStep }" />
+      } @else {
+        @if (draft.step !== 'done') {
+          <ng-container *ngTemplateOutlet="progress" />
         }
 
         @switch (draft.step) {
@@ -205,85 +136,148 @@
           @case ('method') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'method', selected: draft.method }" />
           }
-          @case ('shape') {
-            @if (draft.goal === 'spend') {
-              <ng-container *ngTemplateOutlet="decision; context: { step: 'shape', selected: draft.limit }" />
-            } @else if (guidedSavings()) {
-              <ng-container *ngTemplateOutlet="decision; context: { step: 'horizon', selected: draft.horizon }" />
-            } @else {
-              <ng-container *ngTemplateOutlet="decision; context: { step: 'debtType', selected: draft.debtType }" />
-            }
+          @case ('budget') {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'budget', selected: draft.limit }" />
           }
-          @case ('secure') {
-            @if (state === 'empty') {
-              <h1 appUI appNavigationHeading id="welcome-title">{{ titles.secure }}</h1>
+          @case ('debt-type') {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'debt-type', selected: draft.debtType }" />
+          }
+          @case ('debt-details') {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedDebtDetails">
+              Enter your debt details
+            </h1>
 
+            <form class="decision" novalidate (submit)="advance($event)">
+              <app-welcome-debt-fields [subtype]="draft.debtType" [review]="debtReview()" />
+
+              <ng-container *ngTemplateOutlet="decisionActions" />
+            </form>
+          }
+          @case ('savings-amount') {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedSavingsAmount">
+              How much will you save?
+            </h1>
+
+            <form class="decision" novalidate (submit)="advance($event)">
+              <ng-container *ngTemplateOutlet="savingsTarget" />
+
+              <ng-container *ngTemplateOutlet="decisionActions" />
+            </form>
+          }
+          @case ('savings-date') {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'savings-date', selected: draft.horizon }" />
+          }
+          @case ('create') {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">
+              <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
+            </h1>
+
+            @if (workspace.canInitialize() || workspace.privateResource.recovery.recoveryDownload()) {
+              <app-vault-ceremony [guided]="true" />
+
+              @if (workspace.notice()) {
+                <p appUI role="status">{{ workspace.notice() }}</p>
+              }
+            } @else if (!error()) {
               <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
-            } @else {
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title">{{ titles.secure }}</h1>
-
-              @let recovery = workspace.privateResource.recovery.recoveryDownload();
-              @if (workspace.canInitialize() && !workspace.hasBinding() && workspace.showPrf() && !recovery) {
-                <ng-container
-                  *ngTemplateOutlet="options; context: { step: 'secure', selected: setupPin() ? 'pin' : 'passkey' }"
-                />
-              } @else if (workspace.canInitialize() || recovery) {
-                <app-welcome-art [kind]="setupPin() ? 'pin' : 'passkey'" class="feature-art security-art" />
-              }
-
-              @if (workspace.canInitialize() || recovery) {
-                <app-vault-ceremony [guided]="true" />
-
-                @if (workspace.notice()) {
-                  <p appUI role="status">{{ workspace.notice() }}</p>
-                }
-              } @else if (!error()) {
-                <app-centered-loader i18n="@@guidedPreparing">Preparing your setup…</app-centered-loader>
-              }
             }
+
+            <ng-container *ngTemplateOutlet="backAction" />
+          }
+          @case ('agent-plan') {
+            <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentBuild">
+              Your agent builds your plan
+            </h1>
+
+            <ng-container *ngTemplateOutlet="agentInstructions" />
+
+            @if (agentCheckFailed()) {
+              <p appUI role="status" i18n="@@agentCheckError">
+                Couldn’t check setup. Check your connection and try again.
+              </p>
+            } @else {
+              <p appUI role="status" i18n="@@guidedAgentPlanPending">Waiting for your plan to sync.</p>
+            }
+
+            <div class="decision-actions">
+              <ng-container *ngTemplateOutlet="backAction" />
+
+              <button
+                appUI
+                #checkPlan="appButton"
+                uiBusyDelay="300"
+                type="button"
+                variant="secondary"
+                (click)="checkPlan.track(checkAgentPlan())"
+                i18n="@@agentCheckAgain"
+              >
+                Check progress
+              </button>
+            </div>
           }
           @case ('import') {
             <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedImportTitle">
               Import movements
             </h1>
 
-            <app-welcome-art kind="movement" class="feature-art" />
+            <app-local-import #importer [request]="draft.importId" />
 
-            @if (importCount() === null) {
-              <app-local-import #importer [request]="draft.importId" />
+            <div class="decision-actions">
+              <ng-container *ngTemplateOutlet="backAction; context: { busy: importer.busy() }" />
 
               <button
                 appUI
                 type="button"
                 variant="ghost"
-                class="back"
                 [disabled]="importer.busy()"
                 (click)="skipImport()"
                 i18n="@@guidedImportSkip"
               >
                 Skip import for now
               </button>
-            }
+            </div>
           }
-          @case ('achievement') {
-            @if (guidedSavings()) {
-              <h1
-                appUI
-                appNavigationHeading
-                [appHeadingFocus]="true"
-                id="welcome-title"
-                i18n="@@guidedSavingsAchievement"
-              >
-                Your savings goal is ready
-              </h1>
-            } @else if (draft.goal === 'debt') {
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedDebtAchievement">
-                You saved your debt
-              </h1>
-            } @else {
-              <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
-                Your budget is ready
-              </h1>
+          @case ('done') {
+            @switch (draft.goal) {
+              @case ('spend') {
+                <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAchievement">
+                  Your budget is ready
+                </h1>
+              }
+              @case ('debt') {
+                @if (draft.method === 'agent') {
+                  <h1
+                    appUI
+                    appNavigationHeading
+                    [appHeadingFocus]="true"
+                    id="welcome-title"
+                    i18n="@@guidedAgentDebtReady"
+                  >
+                    Your payment plan is ready
+                  </h1>
+                } @else {
+                  <h1
+                    appUI
+                    appNavigationHeading
+                    [appHeadingFocus]="true"
+                    id="welcome-title"
+                    i18n="@@guidedDebtAchievement"
+                  >
+                    You saved your debt
+                  </h1>
+                }
+              }
+              @case ('saving') {
+                <h1
+                  appUI
+                  appNavigationHeading
+                  [appHeadingFocus]="true"
+                  id="welcome-title"
+                  i18n="@@guidedSavingsAchievement"
+                >
+                  Your savings goal is ready
+                </h1>
+              }
             }
 
             <app-welcome-art kind="achievement" class="feature-art" />
@@ -293,17 +287,7 @@
                 {{ debt.name }} · {{ debt.openingMinor.slice(1) | ledgerMoney: debt.currency : 'narrowSymbol' }}
                 {{ debt.currency }} outstanding
               </p>
-            } @else {
-              <p appUI tone="muted">{{ scope() }}</p>
-            }
 
-            @if (importCount(); as count) {
-              <p appUI i18n="@@guidedImportedCount">
-                {count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}
-              </p>
-            }
-
-            @if (debtAccount(); as debt) {
               <button
                 appUI
                 #openPlan="appButton"
@@ -315,80 +299,93 @@
               >
                 Build your payment plan
               </button>
-
-              <button
-                appUI
-                #finishButton="appButton"
-                uiBusyDelay="300"
-                type="button"
-                variant="ghost"
-                (click)="finishButton.track(finish())"
-                i18n="@@guidedFinish"
-              >
-                Go to Home
-              </button>
-            } @else {
-              <button
-                appUI
-                #finishButton="appButton"
-                uiBusyDelay="300"
-                type="button"
-                class="primary-action"
-                (click)="finishButton.track(finish())"
-                i18n="@@guidedFinish"
-              >
-                Go to Home
-              </button>
+            } @else if (draft.method !== 'agent') {
+              <p appUI tone="muted">{{ scope() }}</p>
             }
+
+            @if (importCount(); as count) {
+              <p appUI i18n="@@guidedImportedCount">
+                {count, plural, =1 {1 movement imported} other {{{ count }} movements imported}}
+              </p>
+            }
+
+            <button
+              appUI
+              #finishButton="appButton"
+              uiBusyDelay="300"
+              type="button"
+              [variant]="debtAccount() ? 'ghost' : 'primary'"
+              (click)="finishButton.track(finish())"
+            >
+              @if (returnTo() === '/household') {
+                <ng-container i18n="@@guidedOpenHousehold">Open Household</ng-container>
+              } @else if (returnTo()?.startsWith('/personal')) {
+                <ng-container i18n="@@vaultOpenPersonal">Open personal finances</ng-container>
+              } @else {
+                <ng-container i18n="@@guidedFinish">Go to Home</ng-container>
+              }
+            </button>
           }
         }
 
         @if (error()) {
           <div appUI="alert" tone="warning" role="alert">{{ error() }}</div>
 
-          <button
-            appUI
-            #retryVault="appButton"
-            uiBusyDelay="300"
-            type="button"
-            variant="secondary"
-            [disabled]="!retryVault.pending() && workspace.busy()"
-            (click)="retryVault.track(retry())"
-            i18n="@@guidedRetry"
-          >
-            Try again
-          </button>
+          @if (draft.step === 'create') {
+            <button
+              appUI
+              #retryVault="appButton"
+              uiBusyDelay="300"
+              type="button"
+              variant="secondary"
+              [disabled]="!retryVault.pending() && workspace.busy()"
+              (click)="retryVault.track(retry())"
+              i18n="@@guidedRetry"
+            >
+              Try again
+            </button>
 
-          @if (draft.step === 'secure' && !workspace.objectBackups()) {
-            <a appUI="button" variant="ghost" routerLink="/home" i18n="@@guidedFinish">Go to Home</a>
+            @if (!workspace.objectBackups()) {
+              <a appUI="button" variant="ghost" routerLink="/home" [state]="homeState" i18n="@@guidedFinish">
+                Go to Home
+              </a>
+            }
           }
-        }
-
-        @if (draft.step === 'secure' && state !== 'empty') {
-          <button
-            appUI
-            type="button"
-            variant="ghost"
-            class="back"
-            [disabled]="workspace.busy() || !!operation()"
-            (click)="back('shape')"
-            i18n="@@guidedBack"
-          >
-            Back
-          </button>
         }
       }
     }
   </section>
 }
 
-<ng-template #progress let-current="current">
+<ng-template #agentInstructions>
+  <p appUI tone="muted" i18n="@@guidedAgentPaste">
+    Paste this into your agent’s chat. Review and approve the plan there.
+  </p>
+
+  <app-copy-code [wrap]="true" [label]="agentPromptLabel" [code]="agentPrompt()" />
+</ng-template>
+
+<ng-template #webFallback>
+  <button
+    appUI
+    #useWebButton="appButton"
+    uiBusyDelay="300"
+    type="button"
+    variant="secondary"
+    (click)="useWebButton.track(useWeb())"
+    i18n="@@guidedAgentUseWeb"
+  >
+    Set up on the web
+  </button>
+</ng-template>
+
+<ng-template #progress>
   <div class="step-progress">
-    <p appUI tone="muted" i18n="@@guidedProgress">Step {{ current }} of {{ totalSteps() }}</p>
+    <p appUI tone="muted" i18n="@@guidedProgress">Step {{ position() }} of {{ numberedSteps().length }}</p>
 
     <div class="step-dots" aria-hidden="true">
-      @for (position of positions.slice(0, totalSteps()); track position) {
-        <span [class.reached]="position <= current" [class.current]="position === current"></span>
+      @for (step of numberedSteps(); track step; let index = $index) {
+        <span [class.reached]="index < position()" [class.current]="index + 1 === position()"></span>
       }
     </div>
   </div>
@@ -402,32 +399,36 @@
   <form class="decision" novalidate (submit)="advance($event)">
     <ng-container *ngTemplateOutlet="options; context: { step, selected }" />
 
-    @if (step === 'shape') {
+    @if (step === 'budget' || step === 'savings-date') {
       <p appUI tone="muted">{{ scope() }}</p>
-    } @else if (step === 'horizon') {
-      <ng-container *ngTemplateOutlet="savingsTarget" />
-
-      <p appUI tone="muted">{{ scope() }}</p>
-    } @else if (step === 'debtType') {
-      @if (draft; as active) {
-        <app-welcome-debt-fields [subtype]="active.debtType" [review]="debtReview()" />
-      }
     }
 
-    <div class="decision-actions">
-      @if (step === 'method') {
-        <button appUI type="button" variant="ghost" class="back" (click)="back('goal')" i18n="@@guidedBack">
-          Back
-        </button>
-      } @else if (step !== 'goal') {
-        <button appUI type="button" variant="ghost" class="back" (click)="back('method')" i18n="@@guidedBack">
-          Back
-        </button>
-      }
-
-      <ng-container *ngTemplateOutlet="continueAction" />
-    </div>
+    <ng-container *ngTemplateOutlet="decisionActions" />
   </form>
+</ng-template>
+
+<ng-template #decisionActions>
+  <div class="decision-actions">
+    <ng-container *ngTemplateOutlet="backAction" />
+
+    <ng-container *ngTemplateOutlet="continueAction" />
+  </div>
+</ng-template>
+
+<ng-template #backAction let-busy="busy">
+  @if (previousStep()) {
+    <button
+      appUI
+      type="button"
+      variant="ghost"
+      class="back"
+      [disabled]="busy || workspace.busy() || !!operation()"
+      (click)="back()"
+      i18n="@@guidedBack"
+    >
+      Back
+    </button>
+  }
 </ng-template>
 
 <ng-template #savingsTarget>
@@ -456,7 +457,7 @@
 </ng-template>
 
 <ng-template #options let-step="step" let-selected="selected">
-  <fieldset class="options" [class.two-options]="step === 'secure' || step === 'debtType'">
+  <fieldset class="options" [class.two-options]="step === 'debt-type'">
     <legend class="sr-only">{{ titleFor(step) }}</legend>
 
     @for (choice of choicesFor(step); track choice.value) {
@@ -481,7 +482,6 @@
           [attr.aria-labelledby]="id + '-label'"
           [attr.aria-describedby]="choice.hint ? id + '-hint' : null"
           [checked]="choice.value === selected"
-          [disabled]="step === 'secure' && workspace.busy()"
           (change)="select(step, choice.value)"
         />
       </label>

@@ -136,8 +136,7 @@
                 type="text"
                 autocomplete="one-time-code"
                 required
-                accept-spaces
-                accept-formatted-paste
+                name="pairing-code"
                 [digits]="8"
                 [value]="reviewCode()"
                 [disabled]="pairing.busy()"

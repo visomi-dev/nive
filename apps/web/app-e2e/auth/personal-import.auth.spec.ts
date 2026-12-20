@@ -331,11 +331,13 @@ test(
 
     await signUpForImport(page, method);
 
-    await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
+    await page.goto('/en/personal?setup=local');
 
-    await page.getByRole('link', { name: 'Import transactions', exact: true }).click();
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=local',
+    );
 
-    await page.getByRole('link', { name: 'Import in Nive', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
 
     await setupPersonalVault(page, method, pin);
 
@@ -549,11 +551,19 @@ test(
 
     await page.locator('app-sidebar').getByRole('link', { name: 'Personal finances', exact: true }).click();
 
-    const create = page.getByRole('link', { name: 'Set up or link your vault', exact: true });
+    const welcome = page.getByRole('heading', { name: 'What do you want to achieve?', exact: true });
     const locked = unlockButton(page, method);
     const open = page.getByRole('button', { name: 'Lock vault', exact: true });
 
-    await expect(create).toBeVisible();
+    await expect(welcome).toBeVisible();
+
+    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fpersonal');
+
+    await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
+
+    await expect(page.getByText('Vault privacy', { exact: true })).toHaveCount(0);
+
+    await expect(page.getByRole('link', { name: 'Vault passkeys' })).toHaveCount(0);
 
     await expect(locked).toHaveCount(0);
 
@@ -562,6 +572,8 @@ test(
     await setupPersonalVault(page, method, pin);
 
     await expect(open).toBeVisible();
+
+    await expect(page.getByRole('link', { name: 'Import transactions', exact: true })).toBeVisible();
 
     // Measure from the hidden transition after setup, without running scheduled timeout callbacks.
     const hiddenAt = await page.evaluate(() => {
@@ -585,6 +597,8 @@ test(
     });
 
     await expect(locked).toBeVisible();
+
+    await expect(page.getByRole('link', { name: 'Import transactions' })).toHaveCount(0);
 
     await expect(page).toHaveURL(/\/en\/personal$/);
 

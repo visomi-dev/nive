@@ -55,6 +55,8 @@ test('animates an open mobile menu when the system theme changes', area, async (
 
   await page.goto('/en/home');
 
+  await expect(page).toHaveURL('/en/welcome');
+
   await page.locator('nav[appUI="navbar"]').getByRole('button', { name: 'Menu', exact: true }).click();
 
   const dialog = page.getByRole('dialog').and(page.locator('#mobile-navigation'));
@@ -159,17 +161,36 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
   if (width < 1024) {
     const labels =
-      locale === 'en'
-        ? ['Home', 'Personal finances', 'Household', 'Vault']
-        : ['Inicio', 'Finanzas personales', 'Hogar', 'Bóveda'];
+      locale === 'en' ? ['Home', 'Personal', 'Household', 'Vault'] : ['Inicio', 'Personal', 'Hogar', 'Bóveda'];
 
     await expect(navbar.getByRole('link')).toHaveText(labels);
 
     await expect(navbar.getByRole('button')).toHaveText(locale === 'en' ? 'Menu' : 'Menú');
 
-    await expect(navbar.locator('[aria-current="page"]')).toHaveCount(1);
+    await expect(navbar.locator('[aria-current="page"]')).toHaveCount(0);
 
     await expect(navbar.locator('svg[aria-hidden="true"]')).toHaveCount(5);
+
+    await page.evaluate(() => document.fonts.ready);
+
+    const usable = await navbar.locator('a, button').evaluateAll((items) =>
+      items.every((item) => {
+        const bounds = item.getBoundingClientRect();
+        const label = item.querySelector('span')!;
+        const range = document.createRange();
+
+        range.selectNodeContents(label);
+
+        return (
+          bounds.width >= 44 &&
+          bounds.height >= 44 &&
+          range.getClientRects().length === 1 &&
+          label.offsetWidth <= bounds.width
+        );
+      }),
+    );
+
+    expect(usable).toBe(true);
 
     const menu = navbar.getByRole('button');
 
@@ -209,6 +230,8 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 
     await page.goto(surfacePath('vault', `/${locale}/home`));
 
+    await expect(page).toHaveURL(surfacePath('vault', `/${locale}/welcome`));
+
     await menu.click();
 
     await expect(dialog).toBeVisible();
@@ -236,7 +259,7 @@ async function checkNavigation(page: Page, locale: string, width: number, info: 
 }
 
 for (const locale of ['en', 'es']) {
-  for (const width of [320, 390, 844, 1280]) {
+  for (const width of [320, 390, 430, 844, 1280]) {
     test(
       `${locale} shell at ${width}px keeps its header visible and navigation reachable`,
       area,
@@ -253,6 +276,12 @@ for (const locale of ['en', 'es']) {
 
         for (const route of ['home', 'personal', 'household', 'home']) {
           await page.goto(`/${locale}/${route}`);
+
+          await expect(page).toHaveURL(
+            (url) =>
+              url.pathname === `/${locale}/welcome` &&
+              url.searchParams.get('returnTo') === (route === 'home' ? null : `/${route}`),
+          );
 
           const main = page.getByRole('main');
           const header = page.locator('header[app-topbar]');
@@ -336,12 +365,22 @@ test('keeps the language link focused when Personal hydrates', area, async ({ pa
   await signup(page);
 
   let release!: () => void;
+  let finishDiscovery!: () => void;
   const hydration = new Promise<void>((resolve) => {
     release = resolve;
+  });
+  const discovery = new Promise<void>((resolve) => {
+    finishDiscovery = resolve;
   });
 
   await page.route('**/main-*.js', async (route) => {
     await hydration;
+
+    await route.continue();
+  });
+
+  await page.route('**/api/vault/workspaces?*', async (route) => {
+    await discovery;
 
     await route.continue();
   });
@@ -363,7 +402,12 @@ test('keeps the language link focused when Personal hydrates', area, async ({ pa
     await expect(theme).toBeEnabled();
 
     await expect(language).toBeFocused();
+
+    finishDiscovery();
+
+    await expect(page).toHaveURL('/en/welcome?returnTo=%2Fpersonal');
   } finally {
     release();
+    finishDiscovery();
   }
 });

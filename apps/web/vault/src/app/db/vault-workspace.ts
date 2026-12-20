@@ -188,14 +188,21 @@ export class VaultWorkspace {
           ? this.discoverPersonal(abortSignal)
           : this.workspaceDirectory.personalTarget(abortSignal, localOnly);
         const target = await discovery;
-        // A verified empty directory is enough to choose a setup path. Check backup availability before provisioning.
-        const existingPolicy = verifyDirectory && target ? this.policy.hydrate() : undefined;
+        // Guided onboarding checks backup availability before provisioning. A setup redirect checks it on entry.
+        const checkPolicy = target !== null || this.route.snapshot.data['requiresVault'] === true;
+        const existingPolicy = verifyDirectory && checkPolicy ? this.policy.hydrate() : undefined;
 
         if (existingPolicy) {
           await existingPolicy;
         }
 
         await this.loadTarget(target, abortSignal, existingPolicy ?? policy);
+
+        await this.redirectToSetup(
+          !target && !localOnly,
+          abortSignal,
+          verifyDirectory ? this.pendingPersonalSetup() : undefined,
+        );
 
         this.methodLoaded.set(this.bindingLoaded() || target === null);
       },
@@ -630,11 +637,27 @@ export class VaultWorkspace {
     const selected = params.has('tenantId')
       ? scopeSchema.parse({ tenantId: params.get('tenantId'), scopeId: params.get('scopeId') })
       : undefined;
-    const target = await this.workspaceDirectory.householdTarget(abortSignal, setup, selected);
+    const { target, hasPersonal } = await this.workspaceDirectory.householdTarget(abortSignal, setup, selected);
 
     await this.loadTarget(target, abortSignal, policy);
 
+    await this.redirectToSetup(!target && !hasPersonal && !setup, abortSignal);
+
     this.methodLoaded.set(this.bindingLoaded() || target === null);
+  }
+
+  private async redirectToSetup(
+    missingVault: boolean,
+    abortSignal: AbortSignal,
+    pendingSetup?: boolean,
+  ): Promise<void> {
+    if (!missingVault || !this.rendered() || !this.networkAuthorized()) {
+      return;
+    }
+
+    this.current(abortSignal);
+
+    await this.vaultView.redirectToSetup(pendingSetup);
   }
 
   private async loadTarget(target: VaultTarget | null, abortSignal: AbortSignal, policy?: Promise<unknown>) {
@@ -667,7 +690,10 @@ export class VaultWorkspace {
   }
 
   private async discoverPersonal(abortSignal: AbortSignal): Promise<VaultTarget | null> {
-    const { target, pendingSetup } = await this.workspaceDirectory.discoverPersonal(abortSignal);
+    const redirected = this.vaultView.takeSetupDiscovery();
+    const { target, pendingSetup } = await (this.networkAuthorized() && redirected
+      ? redirected
+      : this.workspaceDirectory.discoverPersonal(abortSignal));
 
     this.current(abortSignal);
     this.pendingPersonalSetupState.set(pendingSetup);

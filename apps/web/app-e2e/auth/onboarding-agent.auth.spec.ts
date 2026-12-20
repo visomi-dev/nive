@@ -4,15 +4,16 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 
 import { expect, register, test } from './support/fixtures';
-import { completeVaultPull, setLedgerDay, setupPersonalVault, vaultSync } from './support/ledger';
+import { completeVaultPull, setLedgerDay, vaultSync } from './support/ledger';
 import { runtime, runtimeProcess } from './support/runtime';
+import { completeGuidedPinSetup } from './support/welcome';
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 
 test(
-  'connects an agent in Welcome and waits for approval of the matching budget',
+  'links an agent in Welcome and detects the budget it builds',
   { tag: '@onboarding-agent' },
   async ({ page, baseURL }) => {
     test.slow();
@@ -23,19 +24,39 @@ test(
 
       const email = await register(page);
 
+      await page.goto('/en/home');
+
+      await expect(page).toHaveURL('/en/welcome');
+
+      await expect(heading(page, 'What do you want to achieve?')).toBeFocused();
+
       await setLedgerDay(page, '2026-12-14');
 
+      await expect(page.getByText('Step 1 of 4', { exact: true })).toBeVisible();
+
       await button(page, 'Continue').click();
+
+      await expect(page.getByText('Step 2 of 4', { exact: true })).toBeVisible();
 
       await page.getByRole('radio', { name: 'Use my agent', exact: true }).check();
 
-      await button(page, 'Continue').click();
-
-      await expect(heading(page, 'What’s your budget?')).toBeFocused();
+      await expect(page.getByText('Step 2 of 5', { exact: true })).toBeVisible();
 
       await button(page, 'Continue').click();
+
+      await expect(heading(page, 'Create your vault')).toBeFocused();
+
+      await expect(page.getByText('Step 3 of 5', { exact: true })).toBeVisible();
+
+      await completeGuidedPinSetup(page);
 
       await expect(heading(page, 'Install the runtime')).toBeFocused();
+
+      await expect(page.getByText('Step 4 of 5', { exact: true })).toBeVisible();
+
+      await expect(heading(page, 'What’s your budget?')).toHaveCount(0);
+
+      await expect(page.getByRole('radio')).toHaveCount(0);
 
       await expect(page).toHaveURL('/en/welcome');
 
@@ -74,96 +95,99 @@ test(
         login.child.kill();
       }
 
-      await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+      const joinHeading = heading(page, 'Link your agent to your vault');
 
-      await page.reload();
+      await expect(joinHeading).toBeFocused({ timeout: 35_000 });
 
-      await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+      const joinVault = local.command(['join']);
 
-      await page.goto('/en/home');
+      try {
+        await joinVault.respond('New vault PIN: ', '208146');
 
-      await expect(link(page, 'Resume setup').locator('app-welcome-art')).toBeVisible();
+        await joinVault.respond('Confirm new vault PIN: ', '208146');
 
-      await link(page, 'Link your agent').click();
+        await expect.poll(() => /^Approve at: .+$/m.test(joinVault.output())).toBe(true);
 
-      await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+        const code = /^Vault pairing code: (\d{8})$/m.exec(joinVault.output())![1];
 
-      await expect(page).toHaveURL('/en/welcome/agent');
+        await link(page, 'Link a device').click();
 
-      await page.goto('/en/home');
+        await link(page, 'Review request').click();
+
+        await page.getByLabel('Pairing code', { exact: true }).fill(code);
+
+        await page.getByLabel('Confirm local PIN', { exact: true }).fill('048261');
+
+        await button(page, 'Approve this device').click();
+
+        await expect(page.getByRole('status').filter({ hasText: 'Device approved.' })).toBeVisible({ timeout: 45_000 });
+
+        await joinVault.success();
+      } finally {
+        joinVault.child.kill();
+      }
+
+      await link(page, 'Home').first().click();
+
+      await expect(page).toHaveURL('/en/home');
 
       await link(page, 'Resume setup').click();
 
-      await expect(page).toHaveURL('/en/welcome');
+      await expect(heading(page, 'Your agent is connected')).toBeFocused({ timeout: 35_000 });
 
-      await expect(heading(page, 'Create the vault from the agent')).toBeFocused({ timeout: 35_000 });
+      const connected = page.getByRole('region', { name: 'Your agent is connected', exact: true });
 
-      const init = local.command(['init', '--recovery', `${local.directory}/recovery.txt`]);
+      await expect(connected.getByText('Step 4 of 5', { exact: true })).toBeVisible();
 
-      try {
-        await init.respond('New vault PIN: ', '208146');
+      await expect(page.getByRole('region', { name: 'Copy text for your agent', exact: true })).toContainText(
+        'next month’s budget',
+      );
 
-        await init.respond('Confirm new vault PIN: ', '208146');
+      await button(page, 'Check for your plan').click();
 
-        await init.respond('Type saved once the recovery key is safe: ', 'saved');
-
-        await init.success();
-      } finally {
-        init.child.kill();
-      }
-
-      await expect(heading(page, 'Link this browser')).toBeFocused({ timeout: 35_000 });
-
-      await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
-
-      await page.getByLabel('Confirm your new PIN', { exact: true }).fill('048261');
-
-      await button(page, 'Request to link with a PIN').click();
-
-      const code = page.getByRole('status', { name: /^Pairing code, / });
-      const command = page.getByRole('region', { name: 'Copy browser pairing command' });
-
-      await expect(code).toHaveText(/^\d{4} \d{4}$/);
-
-      await expect(command).toHaveText(/^nive pair --request [a-f0-9-]{36}$/);
-
-      const commandText = await command.innerText();
-      const requestId = commandText.trim().split(' ').at(-1)!;
-      const pair = local.command(['pair', '--request', requestId]);
-
-      try {
-        const pairingCode = await code.innerText();
-
-        await pair.respond('Browser pairing code: ', pairingCode);
-
-        await completeVaultPull(page, async () => {
-          await pair.respond('Approve browser pairing request', 'y');
-
-          await pair.success();
-        });
-      } finally {
-        pair.child.kill();
-      }
-
-      const waiting = heading(page, 'Wait for your agent’s plan');
+      const waiting = heading(page, 'Your agent builds your plan');
       const prompt = page.getByRole('region', { name: 'Copy text for your agent', exact: true });
 
       await expect(waiting).toBeFocused();
 
+      await expect(page.getByText('Step 5 of 5', { exact: true })).toBeVisible();
+
       await expect(vaultSync(page)).toHaveText('Vault synced');
+
+      await expect(prompt).toContainText('next month’s budget');
+
+      await expect(prompt).toContainText('from my statements');
 
       await expect(prompt).toContainText('nive_bootstrap');
 
-      await expect(prompt).toContainText('Main account');
+      await expect(prompt).toContainText('nive_prepare_import');
 
-      await expect(prompt).toContainText('Monthly spending');
+      await expect(prompt).toContainText('nive_apply_plan');
 
-      await expect(prompt).toContainText('2026-12');
+      await expect(prompt).toContainText('wait for my approval');
+
+      await expect(prompt).not.toContainText(/[0-9$]/);
 
       const plan = join(local.directory, 'guided-plan.json');
       const promptText = await prompt.innerText();
 
-      await writeFile(plan, promptText.slice(promptText.indexOf('{')), { mode: 0o600 });
+      await writeFile(
+        plan,
+        JSON.stringify({
+          accounts: [{ name: 'Synthetic checking', currency: 'MXN', openingMinor: '42500' }],
+          transactions: [],
+          budgets: [
+            {
+              account: 'Synthetic checking',
+              month: '2026-12',
+              category: 'Groceries',
+              limitMinor: '743250',
+              basisMonths: [],
+            },
+          ],
+        }),
+        { mode: 0o600 },
+      );
 
       const decline = local.command(['bootstrap', '--plan', plan]);
 
@@ -179,13 +203,13 @@ test(
 
       await expect(waiting).toBeVisible();
 
-      await expect(page.getByText('If you declined the plan, ask your agent to prepare it again.')).toBeVisible();
+      await expect(page.getByRole('status').filter({ hasText: 'Waiting for your plan to sync.' })).toBeVisible();
 
       await expect(button(page, 'Check progress')).toBeEnabled();
 
       await page.reload();
 
-      await expect(heading(page, 'Open your vault')).toBeFocused();
+      await expect(heading(page, 'Open your vault')).toBeFocused({ timeout: 35_000 });
 
       await page.getByLabel('Local unlock PIN', { exact: true }).fill('048261');
 
@@ -211,13 +235,15 @@ test(
 
       await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
+      await expect(page.getByText('Step 5 of 5', { exact: true })).toHaveCount(0);
+
       await button(page, 'Go to Home').click();
 
       await expect(page).toHaveURL('/en/home');
 
-      await expect(heading(page, 'Monthly spending')).toHaveCount(1);
+      await expect(heading(page, 'Groceries')).toHaveCount(1);
 
-      await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
+      await expect(page.getByRole('progressbar', { name: '$0.00 of $7,432.50 MXN spent this month' })).toBeVisible();
     } finally {
       await local.stop();
     }
@@ -225,7 +251,7 @@ test(
 );
 
 test(
-  'keeps the chosen savings terms when falling back from agent setup to the web',
+  'asks for savings terms after switching from the agent to the web',
   { tag: '@onboarding-agent' },
   async ({ page }) => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'credentials', { value: undefined }));
@@ -240,28 +266,34 @@ test(
 
     await button(page, 'Continue').click();
 
-    await page.getByRole('radio', { name: '3 months', exact: true }).check();
+    await expect(heading(page, 'Create your vault')).toBeFocused();
 
-    await page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true }).fill('4321.23');
+    await expect(page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true })).toHaveCount(0);
 
-    await button(page, 'Continue').click();
+    await completeGuidedPinSetup(page);
 
     await expect(heading(page, 'Install the runtime')).toBeFocused();
 
     await button(page, 'Set up on the web').click();
 
-    await expect(heading(page, 'How do you want to open your vault?')).toBeFocused();
+    await expect(heading(page, 'How much will you save?')).toBeFocused();
+
+    await expect(page.getByText('Step 3 of 5', { exact: true })).toBeVisible();
+
+    await page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true }).fill('4321.23');
+
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, 'When do you want to reach your goal?')).toBeFocused();
 
     await button(page, 'Back').click();
-
-    await expect(page.getByRole('radio', { name: '3 months', exact: true })).toBeChecked();
 
     await expect(page.getByRole('textbox', { name: 'Savings target (MXN)', exact: true })).toHaveValue('4321.23');
   },
 );
 
 test(
-  'sets up a PIN vault, the first account and the first movement on the web',
+  'creates a PIN vault and returns to Personal to add the first movement on the web',
   { tag: '@onboarding-agent' },
   async ({ page }) => {
     test.slow();
@@ -270,29 +302,39 @@ test(
 
     await register(page);
 
-    // Exercise the legacy Personal entry directly.
     await page.goto('/en/personal?setup=web');
 
-    await expect(heading(page, 'Set up or open your vault')).toBeFocused();
+    await expect(page).toHaveURL(
+      (url) => url.pathname === '/en/welcome' && url.searchParams.get('returnTo') === '/personal?setup=web',
+    );
 
-    await setupPersonalVault(page, 'pin');
+    await expect(heading(page, 'What do you want to achieve?')).toBeFocused();
 
-    await expect(heading(page, 'Add your first account')).toBeFocused();
+    for (const step of ['How do you want to start?', 'What’s your budget?', 'Create your vault']) {
+      await button(page, 'Continue').click();
 
-    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+      await expect(heading(page, step)).toBeFocused();
+    }
 
-    await accounts.getByRole('textbox', { name: 'Account name', exact: true }).fill('Synthetic checking');
+    await completeGuidedPinSetup(page);
 
-    await accounts.getByRole('button', { name: 'Add account', exact: true }).click();
+    await expect(heading(page, 'Your budget is ready')).toBeFocused();
+
+    await button(page, 'Open personal finances').click();
+
+    await expect(page).toHaveURL('/en/personal?setup=web');
 
     await expect(heading(page, 'Add your first movement')).toBeFocused();
 
     const movements = page.getByRole('region', { name: 'Movements', exact: true });
     const editor = movements.locator('app-movement-editor');
+    const source = editor.getByLabel('Source account', { exact: true });
+
+    await expect(source.getByRole('option', { name: 'Main account (MXN)', exact: true })).toHaveCount(1);
 
     await editor.getByLabel('Movement type', { exact: true }).selectOption('income');
 
-    await editor.getByLabel('Source account', { exact: true }).selectOption({ label: 'Synthetic checking (MXN)' });
+    await source.selectOption({ label: 'Main account (MXN)' });
 
     await editor.getByLabel('Amount', { exact: true }).fill('25');
 
@@ -306,7 +348,9 @@ test(
 
     await expect(vaultSync(page)).toHaveText('Vault synced');
 
-    await expect(accounts.getByText('Synthetic checking · MXN 25.00', { exact: true })).toBeVisible();
+    const accounts = page.getByRole('region', { name: 'Accounts and balances', exact: true });
+
+    await expect(accounts.getByText('Main account · MXN 25.00', { exact: true })).toBeVisible();
 
     await completeVaultPull(page, () => page.getByRole('link', { name: 'Home', exact: true }).first().click());
 

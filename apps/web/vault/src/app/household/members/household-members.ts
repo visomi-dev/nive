@@ -240,7 +240,7 @@ export class HouseholdMembers {
   protected async approve(event: Event, form: HTMLFormElement): Promise<void> {
     event.preventDefault();
     const review = this.review();
-    const code = String(new FormData(form).get('code') ?? '').replaceAll(' ', '');
+    const code = String(new FormData(form).get('code') ?? '').replaceAll(/[\s-]/g, '');
 
     if (!review || !/^[0-9]{8}$/.test(code)) {
       return;

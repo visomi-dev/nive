@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-import { expect, saveRecoveryKey } from './fixtures';
+import { expect, expectOneTimeCode, saveRecoveryKey } from './fixtures';
 import { vaultSync } from './ledger';
 
 const householdPin = '048261';
@@ -98,9 +98,11 @@ export async function joinHousehold(owner: Page, recipient: Page, email: string,
 
   const expectedCode = await code.innerText();
 
-  await expect(owner.getByLabel('Pairing code')).toBeVisible();
+  const pairing = owner.getByLabel('Pairing code');
 
-  await owner.getByLabel('Pairing code').fill(expectedCode);
+  await expectOneTimeCode(pairing);
+
+  await pairing.fill(`${expectedCode.slice(0, 4)} - ${expectedCode.slice(4)}`);
 
   await owner
     .getByRole('region', { name: `Approve ${name}’s device` })

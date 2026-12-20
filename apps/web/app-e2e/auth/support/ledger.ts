@@ -25,7 +25,7 @@ export async function signupWithUnavailableBackup(page: Page): Promise<void> {
 
   await next.click();
 
-  const secure = page.getByRole('region', { name: 'How do you want to open your vault?', exact: true });
+  const secure = page.getByRole('region', { name: 'Create your vault', exact: true });
 
   await expect(secure.getByRole('alert')).toHaveText('The Vault backup service is unavailable right now.');
 
@@ -145,7 +145,17 @@ export async function expectLedgerAccount(page: Page, name: string) {
 }
 
 export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', pin = '048261') {
-  await page.getByRole('link', { name: 'Set up or link your vault', exact: true }).click();
+  await expect(page).toHaveURL(
+    (url) =>
+      /^\/(en|es)\/welcome$/.test(url.pathname) && /^\/personal(?:[?#]|$)/.test(url.searchParams.get('returnTo') ?? ''),
+  );
+
+  // Use the direct vault setup screen when the test needs an empty ledger.
+  const setup = new URL(page.url());
+
+  setup.pathname = setup.pathname.replace(/\/welcome$/, '/vault');
+
+  await page.goto(setup.href);
 
   await page.getByRole('button', { name: 'Set up my vault', exact: true }).click();
 
@@ -163,7 +173,7 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
 
   await saveRecoveryKey(page);
 
-  await completeVaultPull(page, () => openPersonal(page).click());
+  await expect(page).toHaveURL(/\/(en|es)\/personal(?:[?#]|$)/);
 
   await expect(vaultSync(page)).toHaveText('Vault synced');
 }

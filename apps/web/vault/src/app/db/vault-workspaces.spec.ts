@@ -128,9 +128,12 @@ it('selects legacy Personal and Household independently across directory pages',
   });
 
   await expect(directory.householdTarget(signal)).resolves.toEqual({
-    tenantId: family.tenantId,
-    scopeId: family.scopeId,
-    objectId: householdLedgerObjectId,
+    target: {
+      tenantId: family.tenantId,
+      scopeId: family.scopeId,
+      objectId: householdLedgerObjectId,
+    },
+    hasPersonal: true,
   });
 
   localStorage.removeItem('nive:personal-workspace:synthetic-resolution-owner');

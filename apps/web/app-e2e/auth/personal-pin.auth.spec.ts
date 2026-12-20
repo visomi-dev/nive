@@ -17,8 +17,6 @@ test(
     const accountName = 'Synthetic PIN account';
     const account = accounts.getByRole('listitem').filter({ hasText: accountName });
 
-    await expect(vault).toBeVisible();
-
     await setupPersonalVault(page, 'pin');
 
     await expect(accounts).toBeVisible();

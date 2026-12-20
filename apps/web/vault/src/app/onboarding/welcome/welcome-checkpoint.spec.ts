@@ -70,3 +70,36 @@ it('adds an import ID once when resuming a checkpoint from before import IDs wer
   expect(migrated?.importId).not.toBe(older.saveId);
   expect(readCheckpoint(window, account)).toEqual(migrated);
 });
+
+it.each([
+  ['shape', 'saving', 'agent', 'create'],
+  ['shape', 'saving', 'web', 'savings-amount'],
+  ['shape', 'debt', 'web', 'debt-type'],
+  ['shape', 'spend', 'web', 'budget'],
+  ['shape', 'spend', 'import', 'create'],
+  ['secure', 'saving', 'web', 'create'],
+  ['secure', 'spend', 'agent', 'done'],
+  ['agent', 'saving', 'agent', 'create'],
+  ['agent-plan', 'saving', 'agent', 'agent-plan'],
+  ['import', 'saving', 'import', 'import'],
+  ['achievement', 'saving', 'web', 'done'],
+  ['achievement', 'saving', 'agent', 'done'],
+  ['achievement', 'debt', 'agent', 'agent-plan'],
+] as const)('migrates %s for %s × %s to %s', (step, goal, method, next) => {
+  const { version: _version, vaultCreated: _vaultCreated, ...old } = defaultCheckpoint(crypto.randomUUID());
+  const older = { ...old, step, method, goal, horizon: '3', security: 'pin' };
+  const key = `nive:welcome:${account}`;
+
+  localStorage.setItem(key, JSON.stringify(older));
+
+  expect(readCheckpoint(window, account)).toMatchObject({ ...older, version: 2, step: next });
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(readCheckpoint(window, account));
+});
+
+it('recovers a checkpoint whose step belongs to another branch', () => {
+  const draft = { ...defaultCheckpoint(crypto.randomUUID()), step: 'agent-plan' as const };
+
+  writeCheckpoint(window, account, draft);
+
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'method' });
+});

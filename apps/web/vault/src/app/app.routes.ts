@@ -28,17 +28,22 @@ export const appRoutes: Routes = [
     loadComponent: () =>
       import('./layouts/authenticated-layout/authenticated-layout').then((m) => m.AuthenticatedLayout),
     children: [
-      { path: 'home', data: { personalVault: true }, loadComponent: () => import('./home/home').then((m) => m.Home) },
+      {
+        path: 'home',
+        data: { personalVault: true, requiresVault: true },
+        loadComponent: () => import('./home/home').then((m) => m.Home),
+      },
       {
         path: 'personal',
-        data: { personalVault: true, offlinePersonal: true, backedSample: true },
+        data: { personalVault: true, offlinePersonal: true, backedSample: true, requiresVault: true },
         loadComponent: () => import('./finance/personal/personal').then((m) => m.PersonalFinance),
       },
       {
         path: 'household',
-        data: { householdVault: true, backedSample: true },
+        data: { householdVault: true, backedSample: true, requiresVault: true },
         loadComponent: () => import('./household/household').then((m) => m.Household),
       },
+      // Both welcome routes can create a vault through guided setup.
       {
         path: 'welcome',
         pathMatch: 'full',

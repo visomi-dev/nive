@@ -1,7 +1,7 @@
 import type { ElementRef } from '@angular/core';
 import { afterRenderEffect, Component, computed, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { DatePipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import {
@@ -21,6 +21,7 @@ import {
 import { VaultWorkspace } from '../db/vault-workspace';
 
 import { VaultCeremony } from './ceremony/vault-ceremony';
+import { vaultSetupReturn } from './vault-navigation';
 
 @Component({
   selector: 'app-vault-page',
@@ -47,6 +48,7 @@ import { VaultCeremony } from './ceremony/vault-ceremony';
 })
 export class VaultPage {
   private readonly document = inject(DOCUMENT);
+  private readonly router = inject(Router);
 
   private readonly accessDialog = viewChild<Dialog>('accessDialog');
 
@@ -69,6 +71,12 @@ export class VaultPage {
     return step === 'choose' || step === 'local' || step === 'agent' || step === 'web' ? step : null;
   });
   protected readonly returnToAgent = computed(() => this.params()?.get('personalSetup') === 'connect-agent');
+  protected readonly setupReturnPath = computed(() => vaultSetupReturn(this.params()?.get('returnTo') ?? null));
+  protected readonly setupReturn = computed(() => {
+    const path = this.setupReturnPath();
+
+    return path ? this.router.parseUrl(path) : null;
+  });
 
   readonly workspace = inject(VaultWorkspace);
 
@@ -108,6 +116,8 @@ export class VaultPage {
       [...head.members.values()].every(({ memberKind }) => !(memberKind === 'recovery')),
     );
   });
+
+  protected readonly setupReturnState = { returningFromVaultSetup: true };
 
   protected reviewAccess(invoker: HTMLButtonElement, deviceId?: string): void {
     const access = this.workspace.privateResource.membership();
@@ -192,6 +202,14 @@ export class VaultPage {
       }
 
       this.focusRecoveryResult.set(false);
+
+      const destination = this.setupReturn();
+
+      if (this.workspace.vaultReady() && destination) {
+        void this.router.navigateByUrl(destination, { state: this.setupReturnState });
+
+        return;
+      }
 
       if (this.workspace.vaultReady() && this.document.activeElement === this.document.body) {
         this.accessHeading()?.nativeElement.focus();

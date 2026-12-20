@@ -1,0 +1,211 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Session } from '@nive/web-angular/auth/session/session';
+
+import { appRoutes } from '../app.routes';
+import { VaultProfile } from '../db/vault-profile';
+import { VaultResource } from '../db/vault-resource';
+import { VaultWorkspace } from '../db/vault-workspace';
+import { VaultWorkspaces } from '../db/vault-workspaces';
+import { VaultSyncStatus } from '../shared/vault/vault-sync-status';
+
+import { VaultNavigation, vaultSetupReturn } from './vault-navigation';
+
+@Component({
+  selector: 'app-setup-redirect-fixture',
+  template: '',
+  providers: [VaultWorkspace, VaultNavigation],
+})
+class WorkspaceFixture {
+  readonly workspace = inject(VaultWorkspace);
+}
+
+const target = { tenantId: 'tenant', scopeId: 'scope', objectId: 'ledger' };
+const binding = { method: 'passkey-prf' };
+
+async function setup(url: string, { online = true, open = false } = {}) {
+  const discover = vi.fn<() => Promise<typeof target | null>>().mockResolvedValue(null);
+  const discoverHousehold = vi.fn(async () => ({ target: null, hasPersonal: false }));
+  const routerRoutes = appRoutes
+    .find((route) => route.children)!
+    .children!.map(({ path, data }) => ({
+      path,
+      data,
+      component: WorkspaceFixture,
+    }));
+
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter(routerRoutes),
+      {
+        provide: Session,
+        useValue: {
+          full: () => online,
+          user: () => ({ id: 'synthetic-owner' }),
+          offlineOwnerId: () => 'synthetic-owner',
+          operationVersion: () => 0,
+          cancellation: signal(new AbortController().signal),
+        },
+      },
+      {
+        provide: VaultWorkspaces,
+        useValue: {
+          page: signal(null),
+          deleting: signal(null),
+          loadFailure: signal(null),
+          personalTarget: discover,
+          discoverPersonal: async () => {
+            const workspace = await discover();
+
+            return { target: workspace, pendingSetup: false };
+          },
+          householdTarget: discoverHousehold,
+          load: vi.fn(),
+          verifiedEnrollment: async () => ({ phase: 'enrolled', binding }),
+          reset: vi.fn(),
+        },
+      },
+      {
+        provide: VaultProfile,
+        useValue: {
+          hydrate: async () => undefined,
+          current: () => ({}),
+          rpId: () => window.location.hostname,
+          resumeBackup: vi.fn(),
+          reset: vi.fn(),
+        },
+      },
+      {
+        provide: VaultSyncStatus,
+        useValue: {
+          networkOnline: () => online,
+          reset: vi.fn(),
+          setPending: vi.fn(),
+          track: (work: () => Promise<void>) => work(),
+        },
+      },
+      {
+        provide: VaultResource,
+        useValue: {
+          recovery: { pin: signal('') },
+          vault: {
+            release: vi.fn(),
+            localLatestBinding: async () => binding,
+            localAlternate: async () => undefined,
+            canResume: () => open,
+          },
+          ready: () => open,
+          membership: () => null,
+          pending: () => false,
+          conflict: () => false,
+          verifiedCursor: () => null,
+          resume: vi.fn(),
+          close: vi.fn(),
+        },
+      },
+    ],
+  });
+
+  const harness = await RouterTestingHarness.create();
+  const { workspace } = await harness.navigateByUrl(url, WorkspaceFixture);
+
+  await harness.fixture.whenStable();
+
+  return { workspace, discover, discoverHousehold, harness, router: TestBed.inject(Router) };
+}
+
+it.each([
+  [
+    '/personal?setup=local&entry=welcome#movements',
+    '/welcome?returnTo=%2Fpersonal%3Fsetup%3Dlocal%26entry%3Dwelcome%23movements',
+  ],
+  ['/home', '/welcome'],
+])('redirects from %s only after successful empty discovery', async (path, destination) => {
+  const { workspace, discover, router } = await setup(path);
+  let finish!: (value: null) => void;
+
+  discover.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const discovery = workspace.detectPersonal(true);
+
+  expect(router.url).toBe(path);
+  finish(null);
+
+  await discovery;
+
+  expect(router.url).toBe(destination);
+});
+
+it('redirects a fresh account from Household', async () => {
+  const { router } = await setup('/household');
+
+  await vi.waitFor(() => expect(router.url).toBe('/welcome?returnTo=%2Fhousehold'));
+});
+
+it('uses verified Home discovery once when entering Welcome and discovers again on retry', async () => {
+  const { workspace, discover, harness } = await setup('/home');
+
+  await workspace.detectPersonal(true);
+
+  const welcomeWorkspace = harness.routeDebugElement!.injector.get(VaultWorkspace);
+
+  await welcomeWorkspace.detectPersonal(true);
+
+  expect(discover).toHaveBeenCalledTimes(1);
+  expect(welcomeWorkspace.bindingLoaded()).toBe(true);
+
+  await welcomeWorkspace.detectPersonal(true);
+
+  expect(discover).toHaveBeenCalledTimes(2);
+});
+
+it.each([false, true])('keeps a configured personal vault on the requested page when open = %s', async (open) => {
+  const { workspace, discover, router } = await setup('/personal', { open });
+
+  discover.mockResolvedValueOnce(target);
+
+  await workspace.detectPersonal(true);
+
+  expect(workspace.enrolled()).toBe(true);
+  expect(router.url).toBe('/personal');
+});
+
+it('keeps Personal available after failed online discovery', async () => {
+  const { workspace, discover, router } = await setup('/personal');
+  const failure = new HttpErrorResponse({ status: 0 });
+
+  discover.mockRejectedValueOnce(failure);
+
+  await expect(workspace.detectPersonal()).rejects.toBe(failure);
+
+  expect(router.url).toBe('/personal');
+});
+
+it('does not redirect Personal when the offline profile has no retained vault', async () => {
+  const { workspace, router } = await setup('/personal', { online: false });
+
+  await workspace.detectPersonal();
+
+  expect(router.url).toBe('/personal');
+});
+
+it.each(['/vault', '/welcome', '/welcome/agent'])('allows setup itself at %s without a redirect loop', async (path) => {
+  const { router, workspace } = await setup(path);
+
+  if (path !== '/vault') {
+    await workspace.detectPersonal(true);
+  }
+
+  expect(router.url).toBe(path);
+});
+
+it.each(['/vault', '/vault/onboarding', '//external.example', 'https://external.example/personal'])(
+  'rejects %s as a setup return target',
+  (path) => expect(vaultSetupReturn(path)).toBeNull(),
+);

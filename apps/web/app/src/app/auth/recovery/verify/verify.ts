@@ -45,13 +45,17 @@ export class RecoveryVerify {
   readonly model = signal({ code: '', kind: 'none', factor: '' });
   readonly attempted = signal(false);
 
-  readonly fields = form(this.model, (path) => {
-    required(path.code, { message: requiredMessage });
-    pattern(path.code, /^\d{6}$/, { message: codeMessage });
-    required(path.factor, { when: () => this.model().kind !== 'none', message: requiredMessage });
-    pattern(path.factor, /^\d{6}$/, { when: () => this.model().kind === 'totp', message: codeMessage });
-    disabled(path, { when: () => this.action.busy() });
-  });
+  readonly fields = form(
+    this.model,
+    (path) => {
+      required(path.code, { message: requiredMessage });
+      pattern(path.code, /^\d{6}$/, { message: codeMessage });
+      required(path.factor, { when: () => this.model().kind !== 'none', message: requiredMessage });
+      pattern(path.factor, /^\d{6}$/, { when: () => this.model().kind === 'totp', message: codeMessage });
+      disabled(path, { when: () => this.action.busy() });
+    },
+    { name: 'recovery' },
+  );
 
   readonly codeLength = codeLength;
   readonly emailLabel = $localize`:@@authEmailCode:Email verification code`;
@@ -59,6 +63,7 @@ export class RecoveryVerify {
 
   verify(event: Event): void {
     event.preventDefault();
+    this.fields.factor().value.update((value) => value.replaceAll(/\s/g, ''));
     this.attempted.set(true);
     void submit(this.fields, {
       action: async () =>

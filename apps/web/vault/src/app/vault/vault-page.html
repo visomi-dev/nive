@@ -3,7 +3,7 @@
 <h1 appUI appNavigationHeading class="mx-auto w-full max-w-xl" i18n="@@vaultDemoTitle">Vault</h1>
 
 <section
-  class="mx-auto max-w-xl space-y-8 py-6"
+  class="mx-auto max-w-xl space-y-4 sm:space-y-8 sm:py-6"
   [attr.aria-busy]="workspace.busy() && !recoveryUrl && !workspace.vaultReady()"
 >
   @let configuredVaultLocked = workspace.enrolled() && workspace.hasBinding() && !workspace.vaultReady();
@@ -33,7 +33,12 @@
     }
 
     @if (workspace.workspaces(); as workspaces) {
-      @if (workspaces.items.length) {
+      @let setupOnly =
+        !workspace.discoveryFailure() &&
+        !hasPersonalWorkspaces() &&
+        !workspaces.next &&
+        (!workspaces.items.length || setupReturn());
+      @if (workspaces.items.length && !setupOnly) {
         <section class="grid gap-3" aria-labelledby="existing-vaults">
           <h2 appUI id="existing-vaults" i18n="@@vaultExistingWorkspaces">Your vaults</h2>
 
@@ -152,6 +157,10 @@
       }
 
       @if (workspace.objectBackups()) {
+        @if (setupOnly) {
+          <p appUI tone="muted" i18n="@@vaultSetupRequired">Create a vault to save transactions.</p>
+        }
+
         <button
           appUI
           #createVault="appButton"
@@ -169,7 +178,7 @@
             <span i18n="@@vaultDemoSetup">Set up my vault</span>
           }
         </button>
-      } @else if (!workspaces.items.length) {
+      } @else if (!workspaces.items.length || setupOnly) {
         <p role="status" i18n="@@vaultBackupStorageDisabled">
           Vault backups are unavailable right now. Try again later.
         </p>
@@ -182,7 +191,15 @@
   } @else if (configuredVaultLocked) {
     <app-loading-skeleton shape="rows" />
   } @else {
-    @if (workspace.vaultReady() && returnToAgent()) {
+    @if (workspace.vaultReady() && setupReturn(); as destination) {
+      <a appUI="button" [routerLink]="destination" [state]="setupReturnState">
+        @if (setupReturnPath()?.startsWith('/personal')) {
+          <ng-container i18n="@@vaultOpenPersonal">Open personal finances</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultSetupReturn">Continue to your workspace</ng-container>
+        }
+      </a>
+    } @else if (workspace.vaultReady() && returnToAgent()) {
       <a appUI="button" routerLink="/welcome/agent" i18n="@@agentBackSetup">Back to setup</a>
     } @else if (workspace.vaultReady()) {
       <a appUI="button" routerLink="/personal" [queryParams]="{ setup: personalSetup() }" i18n="@@vaultOpenPersonal">
@@ -359,13 +376,15 @@
     }
   }
 
-  <details appUI appearance="subtle">
-    <summary i18n="@@vaultPrivacyDetails">Vault privacy</summary>
+  @if (workspace.enrolled() || workspace.workspaces()?.items?.length) {
+    <details appUI appearance="subtle">
+      <summary i18n="@@vaultPrivacyDetails">Vault privacy</summary>
 
-    <p appUI tone="muted" i18n="@@vaultServerPrivacy">
-      Your vault is stored encrypted, and the server doesn’t have the key.
-    </p>
-  </details>
+      <p appUI tone="muted" i18n="@@vaultServerPrivacy">
+        Your vault is stored encrypted, and the server doesn’t have the key.
+      </p>
+    </details>
+  }
 
   @if (workspace.notice()) {
     <p role="status" aria-live="polite">{{ workspace.notice() }}</p>

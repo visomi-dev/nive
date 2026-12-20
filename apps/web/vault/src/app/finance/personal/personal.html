@@ -1,4 +1,4 @@
-<section class="grid min-w-0 gap-6">
+<section class="grid min-w-0 gap-4 sm:gap-6">
   <header class="space-y-2">
     @if (webStep(); as step) {
       <p appUI tone="muted" i18n="@@onboardingSetUpWeb">Set up on the web</p>
@@ -42,12 +42,18 @@
 
   @if (setup(); as step) {
     <app-bring-movements [step]="step" />
-  } @else if (requested() && !store.ledger()) {
+  } @else if (store.ready() && requested() && !store.ledger()) {
     <a appUI="button" variant="secondary" routerLink="/personal" i18n="@@onboardingManual">
       Add transactions without a file
     </a>
-  } @else if (!webSetup() && emptyWorkspace() && !importResult()) {
-    <a appUI="button" routerLink="/personal" [queryParams]="{ setup: 'choose' }" i18n="@@onboardingBring">
+  } @else if (store.ready() && !webSetup() && emptyWorkspace() && !importResult()) {
+    <a
+      appUI="button"
+      class="justify-self-start"
+      routerLink="/personal"
+      [queryParams]="{ setup: 'choose' }"
+      i18n="@@onboardingBring"
+    >
       Import transactions
     </a>
   }
@@ -104,14 +110,9 @@
       >
         Open your vault
       </button>
-    } @else if (store.configured() === false) {
-      <a
-        appUI="button"
-        routerLink="/vault"
-        [queryParams]="{ personalSetup: setupDestination() }"
-        i18n="@@personalOpenVault"
-      >
-        Set up or link your vault
+    } @else if (workspace.canPair()) {
+      <a appUI="button" routerLink="/vault/pairing" [queryParams]="workspace.pairingParams()" i18n="@@vaultLinkDevice">
+        Link a device
       </a>
     } @else if (store.configured() === null && !checkedVault()) {
       <app-loading-skeleton shape="form" />

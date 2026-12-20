@@ -20,13 +20,27 @@ async function startGuidedImport(page: Page, goal = 'Control spending'): Promise
 
   await button(page, 'Continue').click();
 
-  await button(page, 'Continue').click();
+  await expect(
+    page.getByText('Step 3 of 5', { exact: true }).or(page.getByText('Step 3 of 6', { exact: true })),
+  ).toBeVisible();
 
   await completeGuidedPinSetup(page);
 
   await expect(page).toHaveURL('/en/welcome');
 
   await expect(heading(page, 'Import movements')).toBeFocused();
+}
+
+async function newStatementAccount(page: Page, name: string): Promise<void> {
+  const review = page.locator('app-import-review');
+
+  await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption('new');
+
+  await review.getByRole('textbox', { name: 'Account name', exact: true }).fill(name);
+
+  await review.getByRole('combobox', { name: 'Currency', exact: true }).first().selectOption('MXN');
+
+  await review.getByRole('textbox', { name: 'Opening amount', exact: true }).fill('0');
 }
 
 async function writeImportFixture(info: TestInfo, name: string, contents: string): Promise<string> {
@@ -97,9 +111,7 @@ test(
 
     await expect(approve).toBeDisabled();
 
-    await expect(review.getByRole('option', { name: 'Main account (MXN)', exact: true })).toHaveCount(1);
-
-    await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: 'Main account (MXN)' });
+    await newStatementAccount(page, 'Synthetic checking');
 
     const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
@@ -116,6 +128,14 @@ test(
     expect(writes).toHaveLength(0);
 
     await approve.click();
+
+    await expect(heading(page, 'What’s your budget?')).toBeFocused();
+
+    await expect(page.getByText('Step 5 of 5', { exact: true })).toBeVisible();
+
+    await expect(radio(page, '$12,000 MXN')).toBeChecked();
+
+    await button(page, 'Continue').click();
 
     await expect(heading(page, 'Your budget is ready')).toBeFocused();
 
@@ -135,7 +155,7 @@ test(
 
     await button(page, 'Go to Home').click();
 
-    await expect(page.getByRole('progressbar', { name: '$26.50 of $12,000.00 MXN spent this month' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: '$0.00 of $12,000.00 MXN spent this month' })).toBeVisible();
 
     await page.getByRole('link', { name: 'Edit budget', exact: true }).click();
 
@@ -210,7 +230,7 @@ test(
     const review = page.locator('app-import-review');
     const approve = button(page, 'Approve and save import');
 
-    await review.getByRole('combobox', { name: 'Account', exact: true }).selectOption({ label: 'Savings (MXN)' });
+    await newStatementAccount(page, 'Synthetic statement');
 
     await review.getByRole('combobox', { name: 'Movement type', exact: true }).selectOption('income');
 
@@ -229,6 +249,14 @@ test(
     await expect(review.getByText(/Confirm payment and add transaction.*Synthetic settled invoice/)).toBeVisible();
 
     await approve.click();
+
+    await expect(heading(page, 'How much will you save?')).toBeFocused();
+
+    await button(page, 'Continue').click();
+
+    await expect(heading(page, 'When do you want to reach your goal?')).toBeFocused();
+
+    await button(page, 'Continue').click();
 
     await expect(heading(page, 'Your savings goal is ready')).toBeFocused();
 
@@ -280,6 +308,10 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
   await expect(heading(page, 'Review import and budget')).toHaveCount(0);
 
   await button(page, 'Skip import for now').click();
+
+  await expect(heading(page, 'What’s your budget?')).toBeFocused();
+
+  await button(page, 'Continue').click();
 
   await expect(heading(page, 'Your budget is ready')).toBeFocused();
 

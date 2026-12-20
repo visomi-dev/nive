@@ -124,25 +124,31 @@
         aria-describedby="vault-passkey-help"
         [disabled]="!setupPasskey.pending() && workspace.busy()"
         (click)="setupPasskey.track(workspace.unlock(true))"
-        i18n="@@vaultPrfSetup"
       >
-        Set up with a passkey
+        @if (guided()) {
+          <ng-container i18n="@@guidedCreate">Create your vault</ng-container>
+        } @else {
+          <ng-container i18n="@@vaultPrfSetup">Set up with a passkey</ng-container>
+        }
       </button>
 
       @if (!workspace.hasBinding()) {
-        <div class="flex items-center gap-3">
-          <hr appUI class="flex-1" aria-hidden="true" />
+        @if (!guided()) {
+          <div class="flex items-center gap-3">
+            <hr appUI class="flex-1" aria-hidden="true" />
 
-          <span appUI tone="muted" i18n="@@vaultSetupOr">or</span>
+            <span appUI tone="muted" i18n="@@vaultSetupOr">or</span>
 
-          <hr appUI class="flex-1" aria-hidden="true" />
-        </div>
+            <hr appUI class="flex-1" aria-hidden="true" />
+          </div>
+        }
 
         <button
           appUI
           type="button"
-          variant="secondary"
+          [variant]="guided() ? 'ghost' : 'secondary'"
           class="w-full sm:w-fit"
+          [class.underline]="guided()"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"
         >
@@ -212,6 +218,8 @@
           appUI
           type="button"
           class="w-full sm:w-fit"
+          [variant]="guided() ? 'ghost' : 'primary'"
+          [class.underline]="guided()"
           aria-describedby="vault-pin-warning"
           [disabled]="workspace.busy()"
           (click)="choosePinSetup()"

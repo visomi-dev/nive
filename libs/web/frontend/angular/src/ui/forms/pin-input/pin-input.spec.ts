@@ -10,8 +10,8 @@ import { Field, PinInput } from '../..';
       <app-pin-input
         required
         [digits]="grouped() ? 8 : 5"
-        [accept-spaces]="grouped()"
-        [accept-formatted-paste]="grouped()"
+        [autocomplete]="grouped() ? 'one-time-code' : 'off'"
+        [type]="grouped() ? 'text' : 'password'"
         [value]="code()"
         (valueChange)="changeCode($event)"
       />
@@ -113,12 +113,15 @@ it('accepts an eight-digit code with a space, including on paste', () => {
   view.detectChanges();
   const control = (view.nativeElement as HTMLElement).querySelector('input')!;
 
-  expect(control.maxLength).toBe(9);
-  control.value = '0123 4567';
+  expect(control.hasAttribute('maxlength')).toBe(false);
+  expect(control.hasAttribute('pattern')).toBe(false);
+  control.value = '01-23 4567';
+  control.setSelectionRange(8, 8);
   control.dispatchEvent(new Event('input'));
   expect(control.checkValidity()).toBe(true);
   expect(control.value).toBe('01234567');
   expect(view.componentInstance.code()).toBe('01234567');
+  expect(control.selectionStart).toBe(6);
   control.select();
   const paste = new Event('paste', { cancelable: true });
 
@@ -126,4 +129,32 @@ it('accepts an eight-digit code with a space, including on paste', () => {
   control.dispatchEvent(paste);
   expect(paste.defaultPrevented).toBe(true);
   expect(view.componentInstance.code()).toBe('87654321');
+});
+
+it('lets native paste handle plain text and preserves a completed code when nothing is selected', () => {
+  const view = TestBed.createComponent(ApprovalForm);
+
+  view.componentInstance.grouped.set(true);
+  view.componentInstance.code.set('01234567');
+  view.detectChanges();
+
+  const control = (view.nativeElement as HTMLElement).querySelector('input')!;
+  const paste = (text?: string) => {
+    const event = new Event('paste', { cancelable: true });
+
+    if (text !== undefined) {
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+    }
+
+    control.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  };
+
+  control.setSelectionRange(8, 8);
+  expect(paste()).toBe(false);
+  expect(paste('12')).toBe(false);
+  expect(paste('a-b')).toBe(false);
+  expect(paste('1-2')).toBe(true);
+  expect(control.value).toBe('01234567');
 });

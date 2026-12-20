@@ -45,6 +45,7 @@ const url = (target: VaultTarget) => `/vault?${new URLSearchParams(target)}`;
 
 function fixture(guard: () => boolean | Promise<boolean> = () => true, support = 'available', enrolled = true) {
   const owner = { id: '77777777-7777-4777-8777-777777777777' };
+  const cancellation = new AbortController();
   const prf = signal(support);
   const capabilities = { prf, unavailable: vi.fn(() => prf.set('unavailable')) };
   const state = signal<VaultState>('locked');
@@ -144,7 +145,13 @@ function fixture(guard: () => boolean | Promise<boolean> = () => true, support =
       ]),
       {
         provide: Session,
-        useValue: { user: () => owner, full: () => true, operationVersion: () => 0, load: async () => undefined },
+        useValue: {
+          user: () => owner,
+          full: () => true,
+          operationVersion: () => 0,
+          cancellation: () => cancellation.signal,
+          load: async () => undefined,
+        },
       },
     ],
   });

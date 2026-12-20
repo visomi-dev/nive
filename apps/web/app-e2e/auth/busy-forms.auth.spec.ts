@@ -6,6 +6,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
   expect,
+  expectOneTimeCode,
   test,
   address,
   password,
@@ -322,16 +323,14 @@ for (const locale of ['en', 'es']) {
 
           await expect(input).toBeEnabled();
 
-          await expect(input).toHaveAttribute('autocomplete', 'one-time-code');
+          await expectOneTimeCode(input);
 
           const factorKind = page.locator('select');
           const factor = page.locator(flow === 'reset' ? '#reset-factor' : '#recovery-factor');
 
           await factorKind.selectOption('totp');
 
-          await expect(factor).toHaveAttribute('maxlength', '6');
-
-          await expect(factor).toHaveAttribute('autocomplete', 'off');
+          await expectOneTimeCode(factor);
 
           await factor.fill('001');
 
@@ -339,7 +338,7 @@ for (const locale of ['en', 'es']) {
 
           await expect(factor).toHaveValue('');
 
-          await expect(factor).not.toHaveAttribute('maxlength');
+          await expectOneTimeCode(factor, 'text');
 
           await factor.fill('SYNTHETIC-BACKUP');
 

@@ -1,13 +1,14 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
-import { emptyLedger } from '@nive/finance';
+import { provideRouter, Router } from '@angular/router';
+import { addAccount, emptyLedger, setBudget } from '@nive/finance';
 import { Session } from '@nive/web-angular/auth/session/session';
 
 import { VaultWorkspace } from '../../db/vault-workspace';
 import { LedgerStore } from '../../finance/personal/ledger-store';
 import { LocalImport } from '../../finance/personal/local-import/local-import';
+import { LedgerDay } from '../../finance/personal/ledger-day';
 import { WelcomeEntry } from '../welcome-entry';
 
 import { defaultCheckpoint, readCheckpoint, writeCheckpoint, type WelcomeCheckpoint } from './welcome-checkpoint';
@@ -23,6 +24,8 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
   const ledger = signal(initialLedger);
   const workspace = {
     busy: () => false,
+    pinDraft: signal(''),
+    pinConfirmation: signal(''),
     target: () => null,
     canWriteObject: () => false,
     canInitialize: () => false,
@@ -39,6 +42,7 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
         { provide: Session, useValue: { full: () => true, user: () => ({ id: account }) } },
         { provide: VaultWorkspace, useValue: workspace },
         { provide: LedgerStore, useValue: { ledger } },
+        { provide: LedgerDay, useValue: { today: () => '2026-12-14' } },
         { provide: WelcomeEntry, useValue: { state, detect: async () => undefined } },
       ],
     },
@@ -51,7 +55,7 @@ async function welcome(initialState = 'new', initialLedger: ReturnType<typeof em
 }
 
 function savedBudget(step: WelcomeCheckpoint['step']) {
-  const draft = { ...defaultCheckpoint(crypto.randomUUID()), step, method: 'import' as const };
+  const draft = { ...defaultCheckpoint(crypto.randomUUID()), step, method: 'import' as const, vaultCreated: true };
   const ledger = {
     ...emptyLedger(),
     history: [{ requestId: draft.saveId, digest: '1'.repeat(64), results: [{ accountId: crypto.randomUUID() }] }],
@@ -61,6 +65,28 @@ function savedBudget(step: WelcomeCheckpoint['step']) {
 
   return { draft, ledger };
 }
+
+it.each([
+  ['/household', '/household', 'Open Household'],
+  ['/personal?setup=web#personal-budgets', '/personal?setup=web#personal-budgets', 'Open personal finances'],
+  ['https://example.test/personal', '/home', 'Go to Home'],
+])('finishes with the allowlisted destination for %s', async (returnTo, destination, label) => {
+  const { draft, ledger } = savedBudget('done');
+
+  writeCheckpoint(window, account, { ...draft, returnTo });
+
+  const { fixture, host } = await welcome('existing', ledger);
+  const router = TestBed.inject(Router);
+  const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+  const finish = [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === label);
+
+  finish!.click();
+
+  await fixture.whenStable();
+
+  expect(navigate.mock.calls[0][0].toString()).toBe(destination);
+  expect(readCheckpoint(window, account)).toBeNull();
+});
 
 it('preselects the spending, web and MXN 12,000 choices and discloses the scope', async () => {
   const { fixture, host } = await welcome();
@@ -114,15 +140,18 @@ it('offers retry and Home if vault setup cannot be verified', async () => {
   expect(host.querySelector('fieldset')).toBeNull();
 });
 
-it('opens Import after the goal save, and Skip advances to Achievement', async () => {
-  const { draft, ledger } = savedBudget('secure');
-  const { fixture, host } = await welcome('existing', ledger);
+it('opens Import in a created vault and skips to the plain goal step', async () => {
+  const draft = { ...defaultCheckpoint(crypto.randomUUID()), step: 'create' as const, method: 'import' as const };
+
+  writeCheckpoint(window, account, draft);
+
+  const { fixture, host } = await welcome('empty', emptyLedger());
 
   expect(host.querySelector('h1')?.textContent).toContain('Import movements');
-  expect(host.textContent).toContain('Step 5 of 6');
+  expect(host.textContent).toContain('Step 4 of 5');
   expect(host.querySelector('app-local-import input[type=file]')).not.toBeNull();
   expect(host.querySelector('app-local-import details')).toBeNull();
-  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import' });
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import', vaultCreated: true });
   const importer = fixture.debugElement.query(By.directive(LocalImport)).injector.get(LocalImport);
 
   expect(importer.request()).toBe(draft.importId);
@@ -135,11 +164,46 @@ it('opens Import after the goal save, and Skip advances to Achievement', async (
 
   await fixture.whenStable();
 
-  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'achievement' });
-  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
-  expect(host.textContent).toContain('Step 6 of 6');
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'budget', vaultCreated: true });
+  expect(host.querySelector('h1')?.textContent).toContain('What’s your budget?');
+  expect(host.textContent).toContain('Step 5 of 5');
   expect(host.querySelector('app-local-import')).toBeNull();
   expect(host.textContent).not.toContain('movements imported');
+});
+
+it('resumes the agent prompt and completes after an arbitrary budget appears in the synced ledger', async () => {
+  const draft = {
+    ...defaultCheckpoint(crypto.randomUUID()),
+    step: 'agent-plan' as const,
+    method: 'agent' as const,
+    vaultCreated: true,
+  };
+  const accountId = crypto.randomUUID();
+  const initial = addAccount(emptyLedger(), accountId, {
+    name: 'Synthetic checking',
+    currency: 'MXN',
+    openingMinor: '42500',
+  });
+
+  writeCheckpoint(window, account, draft);
+
+  const { fixture, host, ledger } = await welcome('existing', initial);
+
+  expect(host.querySelector('h1')?.textContent).toContain('Your agent builds your plan');
+  expect(host.textContent).toContain('Step 5 of 5');
+  expect(host.textContent).toContain('next month’s budget');
+  expect(host.querySelector('fieldset')).toBeNull();
+  expect(readCheckpoint(window, account)).toEqual(draft);
+
+  ledger.set(
+    setBudget(initial, { accountId, category: 'Groceries', month: '2027-01', limitMinor: '743250', basisMonths: [] }),
+  );
+
+  await fixture.whenStable();
+
+  expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
+  expect(host.textContent).not.toContain('Step 5 of 5');
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'done' });
 });
 
 it.each(['importId', 'saveId'] as const)('resumes Import and recovers an approved receipt under %s', async (key) => {
@@ -169,7 +233,56 @@ it.each(['importId', 'saveId'] as const)('resumes Import and recovers an approve
 
   await fixture.whenStable();
 
-  expect(readCheckpoint(window, account)).toEqual({ ...initial.draft, step: 'achievement' });
+  expect(readCheckpoint(window, account)).toEqual({ ...initial.draft, step: 'done' });
   expect(host.querySelector('h1')?.textContent).toContain('Your budget is ready');
   expect(host.textContent).toContain('1 movement imported');
+});
+
+it('discards the in-tab savings amount when the method changes after Back', async () => {
+  const draft = { ...defaultCheckpoint(crypto.randomUUID()), goal: 'saving' as const, step: 'savings-amount' as const };
+
+  writeCheckpoint(window, account, draft);
+
+  const { fixture, host } = await welcome();
+  const amount = () => host.querySelector<HTMLInputElement>('#welcome-savings-target')!;
+  const clickButton = async (text: string) => {
+    [...host.querySelectorAll('button')].find((button) => button.textContent?.trim() === text)!.click();
+
+    await fixture.whenStable();
+  };
+  const choose = async (value: string) => {
+    host.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click();
+
+    await fixture.whenStable();
+  };
+
+  amount().value = '4321.23';
+  amount().dispatchEvent(new Event('input'));
+
+  await clickButton('Continue');
+
+  expect(host.textContent).toContain('Step 4 of 5');
+
+  await clickButton('Back');
+
+  expect(amount().value).toBe('4321.23');
+
+  await clickButton('Back');
+
+  await choose('import');
+
+  await choose('web');
+
+  await clickButton('Continue');
+
+  expect(amount().value).toBe('6000.00');
+  expect(readCheckpoint(window, account)?.saveId).not.toBe(draft.saveId);
+});
+
+it('continues to import when an older checkpoint has saved its goal during vault creation', async () => {
+  const { draft, ledger } = savedBudget('create');
+  const { host } = await welcome('existing', ledger);
+
+  expect(host.querySelector('h1')?.textContent).toContain('Import movements');
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'import' });
 });

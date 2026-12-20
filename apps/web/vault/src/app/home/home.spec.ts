@@ -88,15 +88,13 @@ function setup() {
   return { detectPersonal, fixture, host, ledger, loaded, navigate, owner, ready, synchronized, target };
 }
 
-it.each(['new', 'empty'])('opens Welcome for a verified %s ledger without a checkpoint', async (state) => {
+it('opens Welcome for a verified empty ledger without a checkpoint', async () => {
   const { fixture, host, ledger, loaded, navigate, ready, synchronized, target } = setup();
 
-  if (state === 'empty') {
-    target.set({});
-    ready.set(true);
-    synchronized.set(true);
-    ledger.set(emptyLedger());
-  }
+  target.set({});
+  ready.set(true);
+  synchronized.set(true);
+  ledger.set(emptyLedger());
 
   await fixture.whenStable();
 
