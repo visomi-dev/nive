@@ -5,6 +5,7 @@ import { expectLedgerAccount, openPersonal, publishLedgerAccount } from './suppo
 import {
   authClientHeaders,
   expect,
+  expectOneTimeCode,
   test,
   signup,
   passwordStart,
@@ -147,7 +148,11 @@ test(
         return { code, url };
       };
       const approve = async (code: string) => {
-        await page.getByLabel('Pairing code', { exact: true }).fill(code);
+        const input = page.getByLabel('Pairing code', { exact: true });
+
+        await expectOneTimeCode(input);
+
+        await input.fill(code.replace(' ', ' - '));
 
         await page.getByLabel('Confirm local PIN', { exact: true }).fill(approverPin);
 

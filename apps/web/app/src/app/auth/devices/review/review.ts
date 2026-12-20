@@ -39,11 +39,15 @@ export class DeviceReview {
   readonly attempted = signal(false);
   readonly model = signal({ code: '' });
 
-  readonly fields = form(this.model, (path) => {
-    required(path.code, { message: requiredMessage });
-    pattern(path.code, /^\d{6}$/, { message: codeMessage });
-    disabled(path, { when: () => this.action.busy() });
-  });
+  readonly fields = form(
+    this.model,
+    (path) => {
+      required(path.code, { message: requiredMessage });
+      pattern(path.code, /^\d{6}$/, { message: codeMessage });
+      disabled(path, { when: () => this.action.busy() });
+    },
+    { name: 'device-pairing' },
+  );
 
   readonly requestId = computed(() => validRequestId(this.query().get('requestId')));
 

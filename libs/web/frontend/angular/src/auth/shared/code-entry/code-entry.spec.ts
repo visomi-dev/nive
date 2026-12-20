@@ -24,6 +24,10 @@ it('keeps a code as text, accepts leading zeroes and submits only explicitly', a
 
   expect(received).toHaveBeenCalledWith('001234');
   expect(input.type).toBe('text');
+  expect(input.name).toBe('verification.code');
+  expect(input.form).not.toBeNull();
+  expect(input.hasAttribute('maxlength')).toBe(false);
+  expect(input.hasAttribute('pattern')).toBe(false);
   expect(input.autocomplete).toBe('one-time-code');
   expect(input.inputMode).toBe('numeric');
   expect(input.labels?.[0].textContent).toBe('Verification code');
@@ -40,6 +44,7 @@ it('accepts backup codes without imposing a numeric code format', async () => {
   await fixture.whenStable();
 
   fixture.componentInstance.fields.code().value.set('001');
+  fixture.componentRef.setInput('auto-submit', true);
   fixture.componentRef.setInput('backup', true);
 
   await fixture.whenStable();
@@ -47,10 +52,12 @@ it('accepts backup codes without imposing a numeric code format', async () => {
   const input = fixture.nativeElement.querySelector('input') as HTMLInputElement;
 
   expect(input.value).toBe('');
-  expect(input.autocomplete).toBe('off');
+  expect(input.autocomplete).toBe('one-time-code');
+  expect(input.inputMode).toBe('text');
+  expect(input.name).toBe('verification.code');
   expect(input.getAttribute('maxlength')).toBeNull();
 
-  input.value = 'SYNTHETIC-BACKUP';
+  input.value = ' SYNTHETIC- BACKUP ';
   input.dispatchEvent(new Event('input', { bubbles: true }));
 
   await fixture.whenStable();
@@ -170,9 +177,14 @@ it('submits complete numeric input once when opted in and allows a deliberate re
   expect(fixture.nativeElement.querySelector('button[type=submit]')).toBeNull();
 
   enter('00123');
+  fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  enter('00 12-345');
+
+  await fixture.whenStable();
+
   expect(received).not.toHaveBeenCalled();
 
-  enter('001234');
+  enter('00 12-34');
   enter('001234');
 
   await fixture.whenStable();

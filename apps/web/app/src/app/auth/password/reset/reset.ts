@@ -47,15 +47,19 @@ export class PasswordReset {
   readonly done = signal(false);
   readonly visible = signal(false);
 
-  readonly fields = form(this.model, (path) => {
-    required(path.code, { message: requiredMessage });
-    pattern(path.code, /^\d{6}$/, { message: codeMessage });
-    required(path.password, { message: requiredMessage });
-    passwordPolicy(path.password);
-    required(path.factor, { when: () => this.model().kind !== 'none', message: requiredMessage });
-    pattern(path.factor, /^\d{6}$/, { when: () => this.model().kind === 'totp', message: codeMessage });
-    disabled(path, { when: () => this.action.busy() });
-  });
+  readonly fields = form(
+    this.model,
+    (path) => {
+      required(path.code, { message: requiredMessage });
+      pattern(path.code, /^\d{6}$/, { message: codeMessage });
+      required(path.password, { message: requiredMessage });
+      passwordPolicy(path.password);
+      required(path.factor, { when: () => this.model().kind !== 'none', message: requiredMessage });
+      pattern(path.factor, /^\d{6}$/, { when: () => this.model().kind === 'totp', message: codeMessage });
+      disabled(path, { when: () => this.action.busy() });
+    },
+    { name: 'password-reset' },
+  );
 
   readonly codeLength = codeLength;
   readonly codeLabel = $localize`:@@authEmailCode:Email verification code`;
@@ -67,6 +71,7 @@ export class PasswordReset {
 
   save(event: Event): void {
     event.preventDefault();
+    this.fields.factor().value.update((value) => value.replaceAll(/\s/g, ''));
     this.attempted.set(true);
     void submit(this.fields, {
       action: async () =>

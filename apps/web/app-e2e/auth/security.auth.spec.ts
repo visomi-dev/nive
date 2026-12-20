@@ -4,6 +4,7 @@ import { readMailCode } from '@visomi-stack/dev-testing';
 import {
   authClientHeaders,
   expect,
+  expectOneTimeCode,
   test,
   address,
   signup,
@@ -44,11 +45,7 @@ test(
 
     const pairing = page.getByLabel('Pairing code', { exact: true });
 
-    await expect(pairing).toBeVisible();
-
-    await expect(pairing).toHaveAttribute('maxlength', '6');
-
-    await expect(pairing).toHaveAttribute('autocomplete', 'off');
+    await expectOneTimeCode(pairing);
   },
 );
 
@@ -72,7 +69,11 @@ test(
 
     const code = await generate({ secret });
 
-    await page.getByLabel('Verification code', { exact: true }).fill(code);
+    const setupCode = page.getByLabel('Verification code', { exact: true });
+
+    await expectOneTimeCode(setupCode);
+
+    await setupCode.fill(code);
 
     await page.getByRole('button', { name: 'Verify', exact: true }).click();
 
@@ -102,7 +103,7 @@ test(
 
     const verification = page.getByLabel('Verification code', { exact: true });
 
-    await expect(verification).toHaveAttribute('maxlength', '6');
+    await expectOneTimeCode(verification);
 
     await verification.fill('001');
 
@@ -112,7 +113,7 @@ test(
 
     await expect(verification).toHaveValue('');
 
-    await expect(verification).not.toHaveAttribute('maxlength');
+    await expectOneTimeCode(verification, 'text');
 
     await verification.fill(backup);
 
@@ -120,11 +121,11 @@ test(
 
     await expect(verification).toHaveValue('');
 
-    await expect(verification).toHaveAttribute('maxlength', '6');
+    await expectOneTimeCode(verification);
 
     await useBackup.click();
 
-    await expect(verification).not.toHaveAttribute('maxlength');
+    await expectOneTimeCode(verification, 'text');
 
     await verification.fill(backup);
 

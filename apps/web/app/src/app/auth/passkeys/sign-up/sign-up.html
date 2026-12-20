@@ -1,13 +1,13 @@
 @let googlePending = action.pending() === 'provider';
 @let showContinue = action.pending() === null && session.snapshot().access !== 'anonymous';
 
-<section class="flex min-w-0 flex-col gap-6">
+<section data-signup-step class="flex min-w-0 flex-col gap-6">
   <header class="space-y-3">
     <p appUI tone="muted" i18n="@@passkeySignupProgressAccount">Step 1 of 3</p>
 
     <h1 appUI appNavigationHeading [appHeadingFocus]="googlePending" i18n="@@authSignUpHeading">Create an account</h1>
 
-    <p appUI tone="muted" i18n="@@authSignUpDescription">
+    <p appUI tone="muted" uiSize="sm" i18n="@@authSignUpDescription">
       No password to remember. Your phone or computer is your key.
     </p>
   </header>

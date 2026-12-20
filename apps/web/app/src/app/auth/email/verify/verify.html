@@ -1,4 +1,7 @@
-<section class="flex min-w-0 flex-col gap-6">
+<section
+  [attr.data-signup-step]="session.snapshot().method === 'passkey' ? '' : null"
+  class="flex min-w-0 flex-col gap-6"
+>
   <header class="space-y-3">
     @if (session.snapshot().method === 'passkey') {
       <p appUI tone="muted" i18n="@@passkeySignupProgressEmail">Step 2 of 3</p>
@@ -6,7 +9,7 @@
 
     <h1 appUI appNavigationHeading i18n="@@authVerifyEmailTitle">Verify your email</h1>
 
-    <p appUI tone="muted" i18n="@@authVerifyEmailDescription">
+    <p appUI tone="muted" uiSize="sm" i18n="@@authVerifyEmailDescription">
       We created your account. Verify your email to finish signing in.
     </p>
   </header>
