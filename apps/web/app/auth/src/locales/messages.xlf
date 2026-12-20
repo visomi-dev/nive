@@ -357,14 +357,14 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authSignUpHeading" datatype="html">
-        <source>Create an account</source>
+        <source>Create your account</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">8,10</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignUpDescription" datatype="html">
-        <source> No password to remember. Your phone or computer is your key. </source>
+        <source> Sign in with your fingerprint or face. There’s no password to remember. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/auth/src/app/auth/passkeys/sign-up/sign-up.html</context>
           <context context-type="linenumber">11,15</context>

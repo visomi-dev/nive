@@ -50,7 +50,7 @@ test(
 
     await page.reload();
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
 
     for (const [width, personal] of [
       [360, 'Personal'],
@@ -127,7 +127,7 @@ test(
 
     await page.getByLabel('Verification code', { exact: true }).fill(code);
 
-    await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
   },
 );
 
@@ -220,7 +220,7 @@ test('resets a password without signing in', { tag: '@pwd-reset' }, async ({ pag
 
   await page.getByLabel('Verification code', { exact: true }).fill(factor);
 
-  await expect(page.getByRole('heading', { name: 'What do you want to achieve?', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What do you want to tackle first?', exact: true })).toBeVisible();
 });
 
 const publicAuthResumeCases = [

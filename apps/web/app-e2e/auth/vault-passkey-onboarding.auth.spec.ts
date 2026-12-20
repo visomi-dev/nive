@@ -299,7 +299,7 @@ test(
 
     await expect(page).toHaveURL(/\/en\/vault\/unlock\?/, { timeout: 15_000 });
 
-    await expect(page.getByRole('heading', { name: 'Open your vault', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Unlock your vault', exact: true })).toBeVisible();
 
     await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
 

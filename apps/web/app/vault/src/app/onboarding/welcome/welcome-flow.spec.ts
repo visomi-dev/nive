@@ -20,8 +20,8 @@ it.each([
 ] as const)('defines the %s × %s branch and its total', (goal, method, branch, total) => {
   const steps = welcomeFlow({ goal, method });
 
-  expect(steps).toEqual(['goal', 'method', ...branch, 'household-question', 'done']);
-  expect(steps.slice(0, -1)).toHaveLength(total + 1);
+  expect(steps).toEqual(['goal', 'period', 'method', ...branch, 'household-question', 'done']);
+  expect(steps.slice(0, -1)).toHaveLength(total + 2);
   expect(adjacentWelcomeStep(steps, 'goal', -1)).toBeUndefined();
   expect(adjacentWelcomeStep(steps, 'done', 1)).toBeUndefined();
 
@@ -42,7 +42,7 @@ it('offers no next step for a step from an abandoned branch', () => {
 it.each([false, true])('adds the creation and invite steps, with expenses available = %s', (bringExpenses) => {
   const steps = welcomeFlow({ goal: 'spend', method: 'web', household: 'yes', bringExpenses });
 
-  expect(steps.slice(4)).toEqual([
+  expect(steps.slice(5)).toEqual([
     'household-question',
     'household',
     'household-invite',
@@ -65,6 +65,7 @@ it.each([
     ...defaultCheckpoint(crypto.randomUUID()),
     goal: 'debt' as const,
     step: 'method' as const,
+    period: 'biweekly' as const,
     limit: '18000' as const,
     debtType: 'fixed_loan' as const,
     horizon: '3' as const,
@@ -79,6 +80,7 @@ it.each([
   expect(next).toMatchObject({
     ...choice,
     step: 'method',
+    period: 'biweekly',
     limit: '12000',
     debtType: 'credit_card',
     horizon: '6',

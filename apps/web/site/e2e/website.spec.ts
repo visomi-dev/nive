@@ -18,7 +18,7 @@ for (const locale of ['en', 'es']) {
         await page.goto(`/${locale}/`);
 
         const header = page.locator('[data-site-header]');
-        const label = locale === 'en' ? 'Create my vault' : 'Crear mi bóveda';
+        const label = locale === 'en' ? 'Create my account' : 'Crear mi cuenta';
         const link = header.getByRole('link', { name: label, exact: true });
 
         await expect(link).toHaveAttribute('href', new URL(`/${locale}/auth/sign-up`, auth).href);
@@ -62,14 +62,15 @@ for (const locale of ['en', 'es']) {
 
     const agentNotice =
       locale === 'es'
-        ? 'Tu agente ve los datos que le compartes. Su proveedor los procesa con sus propias reglas.'
-        : 'Your agent sees the data you share. Its provider processes that data under its own rules.';
+        ? 'Tu asistente ve lo que le compartes, y su proveedor lo trata con sus propias reglas. Los gastos del día a día los puede registrar sin preguntarte.'
+        : 'Your assistant can see what you share. Its provider handles that data under its own rules. Your assistant can record everyday expenses without asking.';
 
     await expect(page.getByText(agentNotice, { exact: true })).toHaveCount(1);
 
     const documents = [
       {
         path: 'privacy',
+        label: locale === 'es' ? 'Privacidad' : 'Privacy',
         title: locale === 'es' ? 'Política de Privacidad' : 'Privacy Policy',
         content:
           locale === 'es'
@@ -78,6 +79,7 @@ for (const locale of ['en', 'es']) {
       },
       {
         path: 'terms',
+        label: locale === 'es' ? 'Términos' : 'Terms',
         title: locale === 'es' ? 'Términos y Condiciones' : 'Terms and Conditions',
         content:
           locale === 'es'
@@ -86,9 +88,11 @@ for (const locale of ['en', 'es']) {
       },
     ];
 
-    for (const { path, title, content } of documents) {
+    for (const { path, label, title, content } of documents) {
+      await page.goto(`/${locale}/`);
+
       const footer = page.getByRole('contentinfo');
-      const link = footer.getByRole('link', { name: title, exact: true });
+      const link = footer.getByRole('link', { name: label, exact: true });
 
       await expect(link).toHaveAttribute('href', `/${locale}/${path}/`);
 
@@ -217,7 +221,7 @@ test(
       await expect(page.getByRole('main')).toBeFocused();
 
       const navigation = page.getByRole('navigation', { name: 'Navegación principal' });
-      const howItWorks = navigation.getByRole('link', { name: 'Cómo funciona' });
+      const howItWorks = navigation.getByRole('link', { name: 'Cómo empiezas' });
 
       await howItWorks.focus();
 
@@ -248,7 +252,9 @@ test(
           .getByRole('link', { name: 'Español', exact: true }),
       ).toHaveAttribute('hreflang', 'es');
 
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Next month’s budget, built by your agent.');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+        'Decide where your money goes before it runs out.',
+      );
 
       await page.goto('/es/');
 
@@ -258,9 +264,7 @@ test(
 
       await expect(question.locator('..')).toHaveAttribute('open', '');
 
-      await expect(question.locator('..')).toContainText(
-        'El importador web acepta CSV y XML de CFDI 4.0 y no admite PDF.',
-      );
+      await expect(question.locator('..')).toContainText('Por ahora no leemos PDF.');
     } finally {
       await context.close();
     }
@@ -343,7 +347,7 @@ for (const locale of ['en', 'es']) {
             expect(tracking).toBeCloseTo(-0.055, 3);
           }
 
-          await expect(controls).toHaveCount(width < 1280 ? 7 : 8);
+          await expect(controls).toHaveCount(8);
 
           const boxes = await controls.evaluateAll((elements) =>
             elements.map((element) => {
@@ -498,7 +502,7 @@ test(
 
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('A good place to start.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get started with Nive');
 
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${publicOrigin}/en/help/`);
 
@@ -516,17 +520,17 @@ test(
     for (const { locale, title, description, alt } of [
       {
         locale: 'es',
-        title: 'Presupuesto y plan de deudas con tu agente de IA · Nive',
+        title: 'Nive: presupuesto por quincena, semana o mes',
         description:
-          'Dale a tu agente tus estados de cuenta y facturas CFDI. Te propone un presupuesto, un plan de deudas y uno de ahorro para que los revises y apruebes.',
-        alt: 'Nive: Tu presupuesto del próximo mes, armado por tu agente. A la derecha, un presupuesto de ejemplo para el próximo mes en pesos mexicanos.',
+          'Arma gratis tu presupuesto por quincena, semana o mes, ve cuánto te queda en cada categoría y haz un plan para tus deudas y tu ahorro. Sin dar la contraseña de tu banco.',
+        alt: 'Nive: Decide a dónde va tu dinero antes de que se acabe. Una quincena de ejemplo en pesos mexicanos se reparte entre gastos, deudas y ahorro.',
       },
       {
         locale: 'en',
-        title: 'Budget and debt planning with your AI agent · Nive',
+        title: 'Nive: budget by paycheck, week or month',
         description:
-          'Share bank statements and CFDI invoices with your agent to draft a budget, a debt payoff plan or a savings plan. Review each plan before it’s saved.',
-        alt: 'Nive: Next month’s budget, built by your agent. A sample budget card on the right shows what’s left to spend next month in Mexican pesos.',
+          'Make a free weekly, twice-monthly or monthly budget. See what’s left in each category and make a plan for debt and savings without sharing your bank password.',
+        alt: 'Nive: Decide where your money goes before it runs out. An example paycheck in Mexican pesos is split between spending, debt and savings.',
       },
     ]) {
       await page.goto(`/${locale}/`);
@@ -558,5 +562,41 @@ test(
 
       expect(dimensions).toEqual([1200, 630]);
     }
+  },
+);
+
+test(
+  'the Spanish hero fits on the first mobile screen and the guide has eight steps',
+  { tag: '@site-pages' },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
+
+    await page.goto('/es/');
+
+    const main = page.getByRole('main');
+
+    await expect(main.getByText('Gastos, deudas y ahorro en un plan')).toBeInViewport({ ratio: 1 });
+
+    await expect(main.getByRole('heading', { level: 1 })).toBeInViewport({ ratio: 1 });
+
+    await expect(main.getByText(/^Reparte tu quincena/)).toBeInViewport({ ratio: 1 });
+
+    await expect(main.getByRole('link', { name: 'Hacer mi plan gratis' }).first()).toBeInViewport({ ratio: 1 });
+
+    const example = main.getByRole('figure', { name: /Ejemplo ilustrativo/ });
+
+    await expect(example).toBeInViewport();
+
+    await expect(example).toContainText(/Gastos\s*\$14,000/);
+
+    await expect(example).toContainText(/Deudas\s*\$6,500/);
+
+    await expect(example).toContainText(/Ahorro\s*\$3,500/);
+
+    await page.getByRole('link', { name: 'Guía para empezar' }).click();
+
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(8);
   },
 );

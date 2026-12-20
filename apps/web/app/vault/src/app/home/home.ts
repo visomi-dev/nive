@@ -1,7 +1,14 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, afterNextRender, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { budgetPeriodContaining, budgetsForPeriod, debtPaymentsForPeriod, listDebts, listGoals } from '@nive/finance';
+import {
+  budgetPeriodContaining,
+  budgetPeriodKind,
+  budgetsForPeriod,
+  debtPaymentsForPeriod,
+  listDebts,
+  listGoals,
+} from '@nive/finance';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
 import { Card, Heading, LinkButton, Text } from '@nive/web-angular/ui';
@@ -38,14 +45,14 @@ export class Home {
   protected readonly state = this.entry.state;
   protected readonly eligibleForSetup = computed(() => this.state() === 'new' || this.state() === 'empty');
   protected readonly vaultIssue = computed(() => welcomeEntryIssue(this.state()));
-  protected readonly monthlyBudgets = computed(() => {
+  protected readonly currentBudgets = computed(() => {
     const ledger = this.store.ledger();
     const today = this.today();
 
     return ledger
-      ? budgetsForPeriod(ledger, budgetPeriodContaining('monthly', today), today).filter(
-          ({ budget, archived }) => budget && !archived,
-        )
+      ? budgetPeriodKind.options
+          .flatMap((kind) => budgetsForPeriod(ledger, budgetPeriodContaining(kind, today), today))
+          .filter(({ budget, archived }) => budget && !archived)
       : [];
   });
   protected readonly savingsGoals = computed(() => {

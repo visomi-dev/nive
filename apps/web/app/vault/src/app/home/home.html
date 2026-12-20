@@ -1,20 +1,39 @@
 <section class="space-y-4">
   <h1 appUI appNavigationHeading i18n="@@authWelcome">Home</h1>
 
-  <p appUI tone="muted" i18n="@@homeIntroduction">Use Nive to organize your personal finances.</p>
+  <p appUI tone="muted" i18n="@@homeIntroduction">Here’s where your money stands today.</p>
 
   <a appUI="button" routerLink="/personal" i18n="@@personalFinanceTitle">Personal finances</a>
 </section>
 
-@for (budget of monthlyBudgets(); track [budget.accountId, budget.category].join(':')) {
+@for (budget of currentBudgets(); track [budget.accountId, budget.category].join(':')) {
   <article appUI layout="plain" class="mt-5 max-w-lg space-y-3">
     <h2 appUI uiSize="sm">{{ budget.category }}</h2>
 
     <label class="grid gap-2">
-      <span appUI i18n="@@guidedHomeBudgetProgress">
-        {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
-        {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this month
-      </span>
+      @switch (budget.period.kind) {
+        @case ('weekly') {
+          <span appUI i18n="@@guidedHomeBudgetProgressWeekly">
+            {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
+            {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this
+            week
+          </span>
+        }
+        @case ('biweekly') {
+          <span appUI i18n="@@guidedHomeBudgetProgressBiweekly">
+            {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
+            {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this
+            half-month
+          </span>
+        }
+        @case ('monthly') {
+          <span appUI i18n="@@guidedHomeBudgetProgress">
+            {{ budget.spentMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} of
+            {{ budget.plannedMinor | ledgerMoney: budget.currency : 'narrowSymbol' }} {{ budget.currency }} spent this
+            month
+          </span>
+        }
+      }
 
       <progress class="ledger-progress" [attr.max]="budget.plannedMinor" [attr.value]="budget.spentMinor"></progress>
     </label>
@@ -92,7 +111,7 @@
     }
   </div>
 } @else if (state() === 'locked') {
-  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Open your vault</a>
+  <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@agentUnlock">Unlock your vault</a>
 } @else if (state() === 'pending-setup') {
   <a appUI="button" variant="secondary" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
 } @else if (vaultIssue(); as message) {

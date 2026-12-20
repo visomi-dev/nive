@@ -5,6 +5,7 @@ export type WelcomeMethod = (typeof welcomeMethods)[number];
 
 export const welcomeSteps = [
   'goal',
+  'period',
   'method',
   'create',
   'agent',
@@ -57,11 +58,11 @@ export function welcomeFlow(draft: WelcomeBranch): readonly WelcomeStep[] {
 
   switch (method) {
     case 'agent':
-      return ['goal', 'method', 'create', 'agent', 'agent-plan', ...end];
+      return ['goal', 'period', 'method', 'create', 'agent', 'agent-plan', ...end];
     case 'web':
-      return ['goal', 'method', ...goalSteps[goal], 'create', ...end];
+      return ['goal', 'period', 'method', ...goalSteps[goal], 'create', ...end];
     case 'import':
-      return ['goal', 'method', 'create', 'import', ...goalSteps[goal], ...end];
+      return ['goal', 'period', 'method', 'create', 'import', ...goalSteps[goal], ...end];
   }
 }
 

@@ -15,7 +15,7 @@ import {
   startHandoff,
 } from './support/welcome';
 
-async function startGuidedImport(page: Page, goal = 'Control spending'): Promise<void> {
+async function startGuidedImport(page: Page, goal = 'Make it to payday'): Promise<void> {
   await startHandoff(page);
 
   await setLedgerDay(page, '2026-12-14');
@@ -24,12 +24,14 @@ async function startGuidedImport(page: Page, goal = 'Control spending'): Promise
 
   await button(page, 'Continue').click();
 
-  await radio(page, 'Import a file').check();
+  await button(page, 'Continue').click();
+
+  await radio(page, 'Upload my bank statement').check();
 
   await button(page, 'Continue').click();
 
   await expect(
-    page.getByText('Step 3 of 6', { exact: true }).or(page.getByText('Step 3 of 7', { exact: true })),
+    page.getByText('Step 4 of 7', { exact: true }).or(page.getByText('Step 4 of 8', { exact: true })),
   ).toBeVisible();
 
   await completeGuidedPinSetup(page);
@@ -124,7 +126,7 @@ test(
     const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
     for (const category of categories) {
-      await category.fill('Monthly spending');
+      await category.fill('My spending');
     }
 
     await button(page, 'Review exact values').click();
@@ -137,9 +139,9 @@ test(
 
     await approve.click();
 
-    await expect(heading(page, 'What’s your budget?')).toBeFocused();
+    await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 
-    await expect(page.getByText('Step 5 of 6', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 6 of 7', { exact: true })).toBeVisible();
 
     await expect(radio(page, '$12,000 MXN')).toBeChecked();
 
@@ -187,9 +189,7 @@ test(
 
     await expect(movements.getByRole('listitem')).toHaveCount(2);
 
-    await expect(
-      page.locator('app-personal-budgets li').filter({ has: heading(page, 'Monthly spending') }),
-    ).toHaveCount(1);
+    await expect(page.locator('app-personal-budgets li').filter({ has: heading(page, 'My spending') })).toHaveCount(1);
 
     await expect(
       page.locator('app-personal-accounts li').filter({ has: page.getByText('Main account', { exact: true }) }),
@@ -203,7 +203,7 @@ test(
   async ({ page }, info) => {
     test.slow();
 
-    await startGuidedImport(page, 'Save money');
+    await startGuidedImport(page, 'Save for something');
 
     const requestIds = await welcomeRequestIds(page);
     const abandoned = await writeImportFixture(
@@ -321,7 +321,7 @@ test('asks for the file again on reload and can skip the import', { tag: '@welco
 
   await button(page, 'Skip import for now').click();
 
-  await expect(heading(page, 'What’s your budget?')).toBeFocused();
+  await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 
   await button(page, 'Continue').click();
 

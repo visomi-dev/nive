@@ -16,6 +16,17 @@ for (const locale of ['en', 'es']) {
           groups.map((group) => {
             const [first, second] = [...group.children].map((element) => element.getBoundingClientRect());
             const parent = group.getBoundingClientRect();
+
+            if (!second) {
+              return {
+                usableTargets: first.height >= 44,
+                fits: first.left >= parent.left && first.right <= parent.right + 1,
+                equalWidths: true,
+                fillsGroup: true,
+                sameRow: true,
+              };
+            }
+
             const sameRow = Math.abs(first.top + first.height / 2 - (second.top + second.height / 2)) < 1;
 
             return {

@@ -170,7 +170,7 @@ it('saves pending items and a backdated purchase, then restores pending items wh
 });
 
 it.each([
-  ['shopping_list_limit', 'The vault can hold up to 100 shopping lists, including archived lists.'],
+  ['shopping_list_limit', 'Your space can hold up to 100 shopping lists, including archived lists.'],
   ['shopping_item_limit', 'A shopping list can hold up to 200 items, including purchased items.'],
 ])('shows a specific message for %s', (code, message) => {
   expect(ledgerChangeError(new Error(code))).toBe(message);

@@ -12,12 +12,13 @@ const origin =
   'siteOrigin' in Astro.locals && typeof Astro.locals.siteOrigin === 'string'
     ? Astro.locals.siteOrigin
     : (Astro.site ?? Astro.url.origin);
+const pageTitle = page === 'home' ? title : `${title} · Nive`;
 const canonical = new URL(sitePath(locale, page), origin);
 const image = new URL(`/images/seo/${locale}/home.png`, origin);
 const imageAlt = getSiteContent(locale).socialImageAlt;
 ---
 
-<BaseLayout locale={locale} title={title} description={description}>
+<BaseLayout locale={locale} title={title} description={description} pageTitle={pageTitle}>
   <Fragment slot="head">
     <link rel="canonical" href={canonical} />
 
@@ -33,7 +34,7 @@ const imageAlt = getSiteContent(locale).socialImageAlt;
 
     <meta name="twitter:card" content="summary_large_image" />
 
-    <meta name="twitter:title" content={`${title} · Nive`} />
+    <meta name="twitter:title" content={pageTitle} />
 
     <meta name="twitter:description" content={description} />
 

@@ -11,7 +11,7 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authReviewLocalAgentWarning" datatype="html">
-        <source> Approve only if you just asked your AI assistant to connect. It will be able to read your accounts and propose changes. </source>
+        <source> Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes. </source>
       <target>Aprueba solo si acabas de pedirle a tu asistente de IA que se conecte. Podrá leer tus cuentas y proponerte cambios.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.html</context>
@@ -1011,8 +1011,8 @@
         </context-group>
       </trans-unit>
       <trans-unit id="authOpenVault" datatype="html">
-        <source>Open your vault</source>
-      <target>Abre tu bóveda</target>
+        <source>Open Nive</source>
+      <target>Abre Nive</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
           <context context-type="linenumber">32,34</context>

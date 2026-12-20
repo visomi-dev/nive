@@ -51,6 +51,15 @@ it('ignores damaged or unrecognized data', () => {
   expect(readCheckpoint(window, account)).toBeNull();
 });
 
+it('defaults a checkpoint without a pay schedule to monthly and preserves its current step', () => {
+  const { period: _period, ...older } = defaultCheckpoint(crypto.randomUUID());
+  const draft = { ...older, step: 'budget' };
+
+  localStorage.setItem(`nive:welcome:${account}`, JSON.stringify(draft));
+
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, period: 'monthly' });
+});
+
 it('restores older checkpoints with the default six-month horizon', () => {
   const { horizon: _horizon, ...older } = defaultCheckpoint(crypto.randomUUID());
 
@@ -101,7 +110,7 @@ it('recovers a checkpoint whose step belongs to another branch', () => {
 
   writeCheckpoint(window, account, draft);
 
-  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'method' });
+  expect(readCheckpoint(window, account)).toEqual({ ...draft, step: 'period' });
 });
 
 it('starts at vault creation from the Household menu for a new account', () => {

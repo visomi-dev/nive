@@ -73,7 +73,7 @@ it('offers to lock an open vault in the account menu', async () => {
   const { harness, resumable, vault } = await setupLayout();
   const lockButtons = () =>
     [...(harness.routeNativeElement?.querySelectorAll('button') ?? [])].filter(
-      (button) => button.textContent?.trim() === 'Lock vault now',
+      (button) => button.textContent?.trim() === 'Lock vault',
     );
 
   expect(lockButtons()).toHaveLength(0);

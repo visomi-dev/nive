@@ -9,9 +9,10 @@ type Props = {
   title: string;
   description?: string;
   telemetry?: boolean;
+  pageTitle?: string;
 };
 
-const { locale, title, description, telemetry = true } = Astro.props;
+const { locale, title, description, telemetry = true, pageTitle = `${title} · Nive` } = Astro.props;
 ---
 
 <!doctype html>
@@ -23,13 +24,13 @@ const { locale, title, description, telemetry = true } = Astro.props;
 
     {description && <meta name="description" content={description} />}
 
-    <title>{title} · Nive</title>
+    <title>{pageTitle}</title>
 
     <meta property="og:site_name" content="Nive" />
 
     <meta property="og:type" content="website" />
 
-    <meta property="og:title" content={`${title} · Nive`} />
+    <meta property="og:title" content={pageTitle} />
 
     {description && <meta property="og:description" content={description} />}
 

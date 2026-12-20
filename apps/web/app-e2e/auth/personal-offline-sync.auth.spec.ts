@@ -65,7 +65,7 @@ test(
       page.getByRole('region', { name: 'Accounts and balances', exact: true }).getByRole('status'),
     ).toHaveText('Account added.');
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const budgets = page.getByRole('region', { name: 'Budget plan' });
     const movements = page.getByRole('region', { name: 'Movements' });
@@ -107,7 +107,7 @@ test(
     await context.setOffline(true);
 
     try {
-      await expect(vaultSync(page)).toHaveText('Vault offline');
+      await expect(vaultSync(page)).toHaveText('Your data is offline');
 
       await budgets.getByLabel('Budget account', { exact: true }).selectOption({ label: `${account} (MXN)` });
 
@@ -160,7 +160,7 @@ test(
       expect(protocols).toEqual([combined.protocol]);
       expect(write).toEqual(combined);
 
-      await expect(vaultSync(page)).toHaveText('Vault synced');
+      await expect(vaultSync(page)).toHaveText('Your data is synced');
 
       const stored = await encryptedLedger(page);
 
@@ -184,7 +184,7 @@ test(
 
     await vault.getByRole('button', { name: 'Open with PIN', exact: true }).click();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await expect(line).toContainText('1,578.63');
 

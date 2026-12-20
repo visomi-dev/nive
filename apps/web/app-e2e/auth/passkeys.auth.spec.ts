@@ -255,7 +255,7 @@ test('uses separate virtual sign-in and vault unlock credentials', area, async (
 
   const account = await openAccount(page);
 
-  await account.getByRole('button', { name: 'Lock vault now', exact: true }).click();
+  await account.getByRole('button', { name: 'Lock vault', exact: true }).click();
 
   const signInId = Buffer.from(signIn.credentials[0].credentialId, 'base64').toString('base64url');
 

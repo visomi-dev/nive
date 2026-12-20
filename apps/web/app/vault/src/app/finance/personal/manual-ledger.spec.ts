@@ -186,8 +186,8 @@ it('validates and reviews card terms and edits installment schedules without cha
 });
 
 it.each([
-  { error: new VaultError('locked'), message: 'Open your vault to save this.' },
-  { error: new VaultError('stale-operation'), message: 'Open your vault to save this.' },
+  { error: new VaultError('locked'), message: 'Unlock your vault to save this.' },
+  { error: new VaultError('stale-operation'), message: 'Unlock your vault to save this.' },
   {
     error: new HttpErrorResponse({ status: 0 }),
     message: "Couldn't connect. Try again when the connection is back.",
@@ -357,7 +357,7 @@ it('keeps movement entry when validation or an unavailable vault prevents the sa
 
   await fixture.whenStable();
 
-  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Open your vault to save this.');
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe('Unlock your vault to save this.');
   expect(value('personal-add-account')).toBe(accountId);
   expect(value('personal-add-amount')).toBe(' 3.14 ');
   expect(value('personal-add-category')).toBe('Transport');

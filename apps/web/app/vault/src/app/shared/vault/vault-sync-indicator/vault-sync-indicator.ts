@@ -30,15 +30,15 @@ export class VaultSyncIndicator {
   protected readonly label = computed(() => {
     switch (this.sync.displayPhase()) {
       case 'syncing':
-        return $localize`:@@vaultSyncInProgress:Syncing Vault…`;
+        return $localize`:@@vaultSyncInProgress:Syncing your data…`;
       case 'synced':
-        return $localize`:@@vaultSyncComplete:Vault synced`;
+        return $localize`:@@vaultSyncComplete:Your data is synced`;
       case 'retry':
-        return $localize`:@@vaultSyncFailed:Vault sync failed`;
+        return $localize`:@@vaultSyncFailed:We couldn’t sync your data`;
       case 'waiting':
         return $localize`:@@vaultSyncWaiting:Waiting for backup`;
       case 'offline':
-        return $localize`:@@vaultSyncOffline:Vault offline`;
+        return $localize`:@@vaultSyncOffline:Your data is offline`;
       default:
         return '';
     }

@@ -1,3 +1,4 @@
+import { budgetPeriodKind } from '@nive/finance';
 import { z } from 'zod';
 
 import { vaultSetupReturn } from '../../vault/vault-navigation';
@@ -11,6 +12,7 @@ const checkpoint = z
     step: z.enum(welcomeSteps),
     goal: z.enum(welcomeGoals),
     method: z.enum(welcomeMethods),
+    period: budgetPeriodKind.default('monthly'),
     limit: z.enum(['6000', '12000', '18000']),
     horizon: z.enum(['3', '6', '12']).default('6'),
     debtType: z.enum(['credit_card', 'fixed_loan']).default('credit_card'),
@@ -43,6 +45,7 @@ export function defaultCheckpoint(saveId: string): WelcomeCheckpoint {
     step: 'goal',
     goal: 'spend',
     method: 'web',
+    period: 'monthly',
     limit: '12000',
     horizon: '6',
     debtType: 'credit_card',
@@ -65,6 +68,7 @@ export function chooseWelcomeBranch(
     ...defaultCheckpoint(crypto.randomUUID()),
     goal,
     method,
+    period: draft.period,
     step: draft.step,
     vaultCreated: draft.vaultCreated,
     ...(draft.returnTo && { returnTo: draft.returnTo }),
@@ -130,6 +134,7 @@ export function readCheckpoint(view: Window, accountId: string): WelcomeCheckpoi
         version: 2,
         goal: 'spend',
         method: 'web',
+        period: 'monthly',
         step: 'household-question',
         entry: 'household',
         household: 'yes',

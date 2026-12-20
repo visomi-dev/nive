@@ -46,7 +46,7 @@ test(
 
       await expect(
         page.getByText(
-          'Approve only if you just asked your AI assistant to connect. It will be able to read your accounts and propose changes.',
+          'Approve only if you just asked your AI assistant to connect. It can read your accounts and propose changes.',
           { exact: true },
         ),
       ).toBeVisible();

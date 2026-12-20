@@ -9,19 +9,30 @@
   </g>
   <path fill="#14201b" transform="translate(119.34 90) scale(0.019)" d="M140 0L140 -1440L384 -1440L1052 -425L1052 -1440L1296 -1440L1296 0L1052 0L384 -1015L384 0L140 0ZM1596 -1244L1596 -1465L1837 -1465L1837 -1244L1596 -1244ZM1596 0L1596 -1080L1837 -1080L1837 0L1596 0ZM2429 0L2037 -1080L2278 -1080L2550 -297L2821 -1080L3063 -1080L2671 0L2429 0ZM3734 30Q3570 30 3446 -41Q3322 -112 3252 -238Q3183 -364 3183 -528Q3183 -705 3251 -835Q3319 -966 3440 -1038Q3561 -1110 3720 -1110Q3888 -1110 4005 -1031Q4123 -953 4180 -810Q4237 -667 4223 -473L3441 -473Q3453 -357 3510 -286Q3582 -196 3720 -196Q3809 -196 3873 -235Q3938 -275 3973 -350L4211 -278Q4149 -132 4019 -51Q3890 30 3734 30ZM3978 -655Q3965 -760 3922 -818Q3861 -899 3730 -899Q3582 -899 3510 -808Q3464 -749 3447 -655L3978 -655Z"/>
   <g font-family="DejaVu Sans, sans-serif" fill="#14201b">
-    <text x="56" y="252" font-size="58" font-weight="700">Tu presupuesto</text>
-    <text x="56" y="334" font-size="58" font-weight="700">del próximo mes,</text>
-    <text x="56" y="416" font-size="58" font-weight="700">armado por tu agente.</text>
-    <text x="56" y="506" font-size="21" fill="#52665b">Revisa el plan antes de guardarlo.</text>
+    <text x="56" y="167" font-size="21" font-weight="700" fill="#173f30">Gastos, deudas y ahorro en un plan</text>
+    <text x="56" y="251" font-size="60" font-weight="700">Decide a dónde va</text>
+    <text x="56" y="326" font-size="60" font-weight="700">tu dinero antes</text>
+    <text x="56" y="401" font-size="60" font-weight="700">de que se acabe.</text>
   </g>
-  <rect x="792" y="96" width="348" height="438" rx="38" fill="#d6f5a0" transform="rotate(4 966 315)" />
-  <rect x="776" y="110" width="348" height="410" rx="32" fill="#173f30" />
-  <g font-family="DejaVu Sans, sans-serif" fill="#ffffff">
-    <text x="812" y="173" font-size="20">Próximo mes</text>
-    <text x="812" y="260" font-size="18">Por gastar del presupuesto</text>
-    <text x="812" y="320" font-size="40" font-weight="700">$8,450.00</text>
-    <text x="812" y="468" font-size="14">Ejemplo ilustrativo · MXN</text>
+  <rect x="760" y="171" width="374" height="295" rx="34" fill="#d6f5a0" transform="rotate(4 947 318)" />
+  <rect x="746" y="179" width="374" height="278" rx="32" fill="#ffffff" />
+  <g font-family="DejaVu Sans, sans-serif" fill="#14201b">
+    <text x="774" y="226" font-size="19" font-weight="700">Tu quincena</text>
+    <text x="774" y="285" font-size="43" font-weight="700">$24,000</text>
+    <text x="980" y="285" font-size="18">MXN</text>
+    <rect x="774" y="311" width="182" height="19" rx="5" fill="#173f30" />
+    <rect x="960" y="311" width="85" height="19" rx="5" fill="#abd76c" />
+    <rect x="1049" y="311" width="43" height="19" rx="5" fill="#14201b" />
+    <g font-size="16" font-weight="700">
+      <text x="774" y="364">Gastos</text>
+      <text x="886" y="364">Deudas</text>
+      <text x="990" y="364">Ahorro</text>
+    </g>
+    <g font-size="15" fill="#52665b">
+      <text x="774" y="390">$14,000</text>
+      <text x="886" y="390">$6,500</text>
+      <text x="990" y="390">$3,500</text>
+      <text x="774" y="432">Ejemplo ilustrativo</text>
+    </g>
   </g>
-  <rect x="812" y="358" width="276" height="8" rx="4" fill="#52665b" />
-  <rect x="812" y="358" width="180" height="8" rx="4" fill="#d6f5a0" />
 </svg>

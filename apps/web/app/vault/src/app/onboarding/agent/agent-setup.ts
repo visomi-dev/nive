@@ -34,15 +34,15 @@ import { agentStep } from './agent-step';
 type Step = ReturnType<typeof agentStep>;
 
 const titles: Record<Step, string> = {
-  checking: $localize`:@@agentSetupHeading:Set up your AI assistant`,
-  install: $localize`:@@agentInstall:Link your AI assistant`,
+  checking: $localize`:@@agentSetupHeading:Connect your AI assistant`,
+  install: $localize`:@@agentInstall:Connect your assistant`,
   'sign-in': $localize`:@@agentSignIn:Sign in with your AI assistant`,
-  init: $localize`:@@agentInit:Create your vault in chat`,
+  init: $localize`:@@agentInit:Create your vault from your assistant`,
   join: $localize`:@@agentJoin:Connect your AI assistant to Nive`,
   pair: $localize`:@@agentPair:Link this browser`,
   syncing: $localize`:@@agentSync:Sync this browser`,
-  locked: $localize`:@@agentUnlock:Open your vault`,
-  done: $localize`:@@agentDone:Your AI assistant is connected`,
+  locked: $localize`:@@agentUnlock:Unlock your vault`,
+  done: $localize`:@@agentDone:Your assistant and this browser are connected`,
 };
 
 const progress: Record<Step, number> = {
@@ -123,13 +123,13 @@ export class AgentSetup {
     switch (this.step()) {
       case 'init':
       case 'join':
-        return $localize`:@@agentSignInComplete:Your AI assistant is signed in.`;
+        return $localize`:@@agentSignInComplete:Your assistant is signed in to your account.`;
       case 'pair':
-        return $localize`:@@agentVaultComplete:Your AI assistant is linked.`;
+        return $localize`:@@agentVaultComplete:Your assistant is linked.`;
       case 'syncing':
-        return $localize`:@@agentPairComplete:Browser linked. Syncing the vault.`;
+        return $localize`:@@agentPairComplete:Browser linked. Syncing your data.`;
       case 'done':
-        return $localize`:@@agentSyncComplete:You linked the browser and synced your vault.`;
+        return $localize`:@@agentSyncComplete:Your browser is linked and your data has synced.`;
       default:
         return '';
     }
@@ -146,7 +146,7 @@ export class AgentSetup {
   protected readonly invalidMessage = $localize`:@@agentInvalidLink:Paste the approval link from your terminal for this Nive site.`;
   protected readonly loginLabel = $localize`:@@agentCopyLogin:Copy sign-in command`;
   protected readonly initLabel = $localize`:@@agentCopyInit:Copy vault creation command`;
-  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy command to link your AI assistant`;
+  protected readonly joinLabel = $localize`:@@agentCopyJoin:Copy the command to connect your assistant`;
 
   readonly inline = input(false);
   readonly connected = output<boolean>();

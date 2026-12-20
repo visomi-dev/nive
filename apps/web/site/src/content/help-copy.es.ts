@@ -1,50 +1,44 @@
 import type { HelpCopy } from './help-copy';
 
 export const spanishHelpCopy: HelpCopy = {
-  title: 'Empieza a usar Nive.',
-  description:
-    'Agrega tus movimientos, crea un presupuesto y mantén tus finanzas personales separadas de las del hogar.',
-  availability: 'Abre Finanzas personales para agregar una cuenta o preparar una importación.',
+  title: 'Empieza a usar Nive',
+  description: 'Tu primer presupuesto, paso a paso.',
   back: 'Volver a Nive',
   home: 'Inicio',
-  open: 'Abrir la aplicación',
+  open: 'Entrar a Nive',
   topics: [
     {
-      title: 'Crea tu espacio privado',
-      body: 'Abre Nive y crea tu bóveda: un espacio privado para tus cuentas, presupuestos y movimientos. Puedes empezar sin crear una familia.',
+      title: 'Crea tu cuenta',
+      body: 'Entra con tu huella, tu rostro o el PIN de tu teléfono. También puedes usar una contraseña.',
     },
     {
       title: 'Guarda tu clave de recuperación',
-      body: 'Guarda una copia en un lugar seguro antes de continuar. Si pierdes la clave y ya no puedes abrir tu bóveda en ningún dispositivo, restablecer tu contraseña no te devolverá el acceso a tus datos financieros.',
+      body: 'Son 6 palabras. Guárdalas fuera de tu teléfono, en un gestor de contraseñas o en papel. Si pierdes la clave y tus dispositivos, nadie puede recuperar tus datos.',
     },
     {
+      title: 'Elige cómo desbloquear tu bóveda',
+      body: 'Tu bóveda es el espacio cifrado donde viven tus datos. Desbloquéala con tu huella o tu rostro; si tu dispositivo no lo permite, usa un PIN de 6 dígitos. La huella es más segura, porque un PIN es más fácil de adivinar.',
       id: 'vault-pin',
-      title: 'PIN para abrir tu bóveda',
-      body: 'Con una copia de tu bóveda cifrada, alguien puede probar todos los PIN de seis dígitos sin conexión.',
     },
     {
       title: 'Agrega tus cuentas',
-      body: 'Agrega efectivo, cuentas bancarias y tarjetas de crédito. Indica el saldo inicial y su fecha para que tu historial empiece con el monto correcto.',
+      body: 'Agrega tu efectivo, tus cuentas de banco y tus tarjetas. Escribe cuánto tenía cada una en una fecha para que tus saldos empiecen bien.',
     },
     {
-      title: 'Carga tus documentos',
-      body: 'Importa un CSV bancario o una factura XML CFDI 4.0. Revisa los movimientos que necesiten tu atención. Nive no se conecta a tu banco. El importador web no admite PDF.',
+      title: 'Trae tus movimientos',
+      body: 'Descarga tu estado de cuenta en CSV desde tu banco, o tus facturas en XML, y súbelos. Revisa lo que Nive marque antes de guardar. Por ahora no leemos PDF.',
     },
     {
-      title: 'Planea tus gastos',
-      body: 'Revisa un presupuesto sugerido o crea el tuyo. Ajusta los montos y aprueba el plan cuando esté listo. Un presupuesto no mueve dinero ni cambia los saldos de tus cuentas.',
+      title: 'Arma tu presupuesto',
+      body: 'Elige si es por semana, quincena o mes. Revisa el presupuesto que te sugerimos o crea el tuyo, y apruébalo. Un presupuesto no mueve dinero.',
     },
     {
-      title: 'Guarda un borrador o registra un movimiento',
-      body: 'Guarda un borrador para terminarlo después, sin cambiar tus saldos. Cuando esté listo, registra el movimiento para actualizar los saldos de tus cuentas y tu historial de gastos.',
+      title: 'Registra y corrige',
+      body: 'Registra un gasto cuando pase o guárdalo como borrador. Si te equivocas, corrígelo: Nive guarda el original para que veas qué cambió.',
     },
     {
-      title: 'Corrige un error',
-      body: 'Abre un movimiento en el registro para corregirlo, revertirlo o registrar un reembolso. Nive conserva el original para que puedas ver qué cambió.',
-    },
-    {
-      title: 'Separa las finanzas familiares',
-      body: 'Crea un espacio separado para los gastos y las listas de compras del hogar. Pertenecer a una familia no da acceso a tus cuentas personales. Tú decides qué información compartir y cuándo.',
+      title: 'Comparte los gastos de casa',
+      body: 'Crea un Hogar para los gastos compartidos. Quien se una no ve tus cuentas personales.',
     },
   ],
 };

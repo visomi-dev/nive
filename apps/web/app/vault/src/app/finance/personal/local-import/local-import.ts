@@ -110,15 +110,17 @@ type Proposal = {
         }
 
         @if (error()) {
-          <p role="alert" i18n="@@importLocalError">Check the file format, the 50-row limit and your open vault.</p>
+          <p role="alert" i18n="@@importLocalError">
+            Check the format and the 50-row limit. Unlock your vault before trying again.
+          </p>
         }
 
         @if (stale()) {
-          <p role="alert" i18n="@@importReviewChanged">The vault changed. Review the rows again before saving.</p>
+          <p role="alert" i18n="@@importReviewChanged">Your data changed. Review the rows again before saving.</p>
         }
 
         @if (duplicate()) {
-          <p role="status" i18n="@@importAlreadyApplied">This batch is already in the vault.</p>
+          <p role="status" i18n="@@importAlreadyApplied">These transactions are already in your data.</p>
         }
 
         @if (saved()) {

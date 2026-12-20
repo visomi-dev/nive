@@ -10,7 +10,7 @@
   @if (workspace.loading() && !workspace.canUnlockPin()) {
     <app-loading-skeleton shape="rows" />
   } @else if (!workspace.canUnlockPin()) {
-    <p role="status" i18n="@@vaultBackupUnavailable">The Vault backup service is unavailable right now.</p>
+    <p role="status" i18n="@@vaultBackupUnavailable">Data backups are unavailable right now.</p>
   } @else if (!workspace.target()) {
     @if (workspace.discoveryFailure(); as failure) {
       <div class="grid gap-3">
@@ -69,7 +69,7 @@
                     (click)="openVault.track(workspace.openWorkspace(item))"
                     i18n="@@vaultOpenWorkspace"
                   >
-                    Open your vault
+                    Unlock your vault
                   </button>
 
                   <details appUI appearance="subtle">
@@ -158,7 +158,7 @@
 
       @if (workspace.objectBackups()) {
         @if (setupOnly) {
-          <p appUI tone="muted" i18n="@@vaultSetupRequired">Create a vault to save transactions.</p>
+          <p appUI tone="muted" i18n="@@vaultSetupRequired">Set up your space to save transactions.</p>
         }
 
         <button
@@ -179,9 +179,7 @@
           }
         </button>
       } @else if (!workspaces.items.length || setupOnly) {
-        <p role="status" i18n="@@vaultBackupStorageDisabled">
-          Vault backups are unavailable right now. Try again later.
-        </p>
+        <p role="status" i18n="@@vaultBackupStorageDisabled">We can’t back up your data right now. Try again later.</p>
       }
     } @else if (!workspace.discoveryFailure() && !workspace.notice()) {
       <app-loading-skeleton shape="rows" />

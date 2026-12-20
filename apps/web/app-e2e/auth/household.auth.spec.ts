@@ -71,7 +71,7 @@ test(
 
     await expect(page.getByText('Household · step 1 of 2', { exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Create household vault' }).click();
+    await page.getByRole('button', { name: 'Create Household' }).click();
 
     await setUpPin(familyPin);
 
@@ -107,7 +107,7 @@ test(
 
     await expect(page.getByRole('heading', { name: 'Monthly totals' })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const actions = page.getByRole('heading', { name: household, exact: true }).locator('..');
     const addExpense = actions.getByRole('button', { name: 'Add expense', exact: true });
@@ -136,7 +136,7 @@ test(
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.getByRole('button', { name: 'Add contribution' }).click();
 
@@ -148,7 +148,7 @@ test(
 
     await expect(page.getByText(contribution, { exact: false })).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await page.reload();
 
@@ -178,7 +178,7 @@ test(
 
     await createLedgerAccount(page, account);
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const movements = page.getByRole('region', { name: 'Movements' });
 
@@ -196,7 +196,7 @@ test(
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const directory = await page.request.get('/api/vault/workspaces');
 
@@ -228,7 +228,7 @@ test(
     await page.context().setOffline(true);
 
     try {
-      await expect(page.getByText('Connect to the internet to open your household vault.')).toBeVisible();
+      await expect(page.getByText('Connect to the internet to open your Household.')).toBeVisible();
 
       await expect(page.getByText(expense, { exact: false })).toHaveCount(0);
     } finally {
@@ -242,7 +242,7 @@ test(
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await navigate('Personal');
 
@@ -250,7 +250,7 @@ test(
 
     await expect(movements.getByRole('list', { name: 'Movement list' }).getByText(movement)).toBeVisible();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const membership = '**/api/vault/tenants/*/scopes/*/domains/private-resources/devices';
 
@@ -298,13 +298,13 @@ test(
 
     expect(response.headers()['retry-after']).toBe('60');
 
-    await expect(vaultSync(page)).toHaveText('Syncing Vault…');
+    await expect(vaultSync(page)).toHaveText('Syncing your data…');
 
     await expect(page.getByLabel('Local unlock PIN', { exact: true })).toHaveCount(0);
 
     await expect(page.getByText(expense, { exact: false })).toBeVisible({ timeout: recoveryTimeout });
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     const pin = await pinObserver.jsonValue();
 
@@ -325,15 +325,19 @@ test(
 
     await setLedgerDay(page, '2026-12-14');
 
-    await expect(heading(page, 'What do you want to achieve?')).toBeFocused();
+    await expect(heading(page, 'What do you want to tackle first?')).toBeFocused();
 
-    await expect(page.getByRole('group', { name: 'What do you want to achieve?' }).getByRole('radio')).toHaveCount(3);
+    await expect(page.getByRole('group', { name: 'What do you want to tackle first?' }).getByRole('radio')).toHaveCount(
+      3,
+    );
 
     await screenshot(page, '01-goals');
 
     await button(page, 'Continue').click();
 
-    await radio(page, 'Import a file').check();
+    await button(page, 'Continue').click();
+
+    await radio(page, 'Upload my bank statement').check();
 
     await button(page, 'Continue').click();
 
@@ -358,7 +362,7 @@ test(
 
     await expect(heading(page, 'Import movements')).toBeFocused();
 
-    await expect(vaultSync(page)).toHaveText('Vault synced');
+    await expect(vaultSync(page)).toHaveText('Your data is synced');
 
     await importer.getByLabel('Local file', { exact: true }).setInputFiles(file);
 
@@ -388,14 +392,14 @@ test(
     const categories = await review.getByRole('textbox', { name: 'Budget category' }).all();
 
     for (const category of categories) {
-      await category.fill('Monthly spending');
+      await category.fill('My spending');
     }
 
     await button(page, 'Review exact values').click();
 
     await button(page, 'Approve and save import').click();
 
-    await expect(heading(page, 'What’s your budget?')).toBeFocused();
+    await expect(heading(page, 'How much do you want to spend each month?')).toBeFocused();
 
     await button(page, 'Continue').click();
 
@@ -405,7 +409,7 @@ test(
 
     await radio(page, 'Yes').check();
 
-    await expect(page.getByText('Step 6 of 6', { exact: true })).toBeVisible();
+    await expect(page.getByText('Step 7 of 7', { exact: true })).toBeVisible();
 
     await button(page, 'Set up your household').click();
 
@@ -413,7 +417,7 @@ test(
 
     await expect(page.getByText('Household · step 1 of 3', { exact: true })).toBeVisible();
 
-    await button(page, 'Create household vault').click();
+    await button(page, 'Create Household').click();
 
     await completeGuidedPinSetup(page);
 

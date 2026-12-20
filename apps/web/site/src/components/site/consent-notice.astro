@@ -3,11 +3,13 @@ import { card } from '@visomi-stack/web-frontend-ui';
 import { browserPrivacyCopy, consentConfirmationSeconds } from '@visomi-stack/web-shared-observability';
 import Button from '../button.astro';
 import Link from '../link.astro';
+import { getMarketingCopy } from '../../content/marketing-copy';
 import type { SiteLocale } from '../../content/site';
 
 type Props = { locale: SiteLocale; settings?: boolean };
 const { locale, settings } = Astro.props;
 const copy = browserPrivacyCopy[locale];
+const notice = getMarketingCopy(locale).consent;
 ---
 
 <div>
@@ -22,7 +24,7 @@ const copy = browserPrivacyCopy[locale];
         : ['ui-consent-card', card.classes({ tone: 'raised', padding: 'sm', layout: 'plain' })],
     ]}
   >
-    {!settings && <p>{copy.invitation}</p>}
+    {!settings && <p>{notice.invitation}</p>}
 
     <div
       class={
@@ -30,17 +32,17 @@ const copy = browserPrivacyCopy[locale];
       }
     >
       <Button variant="secondary" size="sm" data-choice="reject">
-        {copy.reject}
+        {settings ? copy.reject : notice.reject}
       </Button>
 
       <Button variant="secondary" size="sm" data-choice="accept">
-        {copy.accept}
+        {settings ? copy.accept : notice.accept}
       </Button>
     </div>
 
     {!settings && (
       <Link class="justify-self-start" href={`/${locale}/privacy/`}>
-        {copy.purposeLink}
+        {notice.purposeLink}
       </Link>
     )}
 

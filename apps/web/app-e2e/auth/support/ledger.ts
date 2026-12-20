@@ -19,15 +19,20 @@ export async function signupWithUnavailableBackup(page: Page): Promise<void> {
     }
   });
 
-  await next.click();
+  for (const heading of [
+    'What do you want to tackle first?',
+    'How often do you get paid?',
+    'How do you want to start?',
+    'How much do you want to spend each month?',
+  ]) {
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
 
-  await next.click();
-
-  await next.click();
+    await next.click();
+  }
 
   const secure = page.getByRole('region', { name: 'Create your vault', exact: true });
 
-  await expect(secure.getByRole('alert')).toHaveText('The Vault backup service is unavailable right now.');
+  await expect(secure.getByRole('alert')).toHaveText('Data backups are unavailable right now.');
 
   await expect(secure.getByRole('button', { name: 'Try again', exact: true })).toBeEnabled();
 
@@ -102,7 +107,7 @@ export async function publishLedgerAccount(page: Page, name: string) {
     await completeVaultPull(page, () => openPersonal(page).click());
   }
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 
   const [response] = await completeVaultPull(page, () =>
     Promise.all([
@@ -115,7 +120,7 @@ export async function publishLedgerAccount(page: Page, name: string) {
 
   await expect(ledgerAccount(page, name)).toBeVisible();
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 
   if (!inVault) {
     return;
@@ -175,7 +180,7 @@ export async function setupPersonalVault(page: Page, method: 'pin' | 'passkey', 
 
   await expect(page).toHaveURL(/\/(en|es)\/personal(?:[?#]|$)/);
 
-  await expect(vaultSync(page)).toHaveText('Vault synced');
+  await expect(vaultSync(page)).toHaveText('Your data is synced');
 }
 
 export async function compactBrowserLedger(page: Page) {

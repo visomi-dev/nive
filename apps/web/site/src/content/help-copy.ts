@@ -4,7 +4,6 @@ import type { SiteLocale } from './site';
 export type HelpCopy = {
   title: string;
   description: string;
-  availability: string;
   back: string;
   home: string;
   open: string;
@@ -12,49 +11,44 @@ export type HelpCopy = {
 };
 
 const englishHelpCopy: HelpCopy = {
-  title: 'A good place to start.',
-  description: 'Bring your history together, make a plan and keep your personal space your own.',
-  availability: 'Open Personal finances to add an account or prepare an import.',
+  title: 'Get started with Nive',
+  description: 'Your first budget, step by step.',
   back: 'Back to Nive',
   home: 'Home',
-  open: 'Open the app',
+  open: 'Sign in to Nive',
   topics: [
     {
-      title: 'Create your private space',
-      body: 'Open Nive and create your vault: a private space for your accounts, budgets and transactions. You can start without creating a family.',
+      title: 'Create your account',
+      body: 'Sign in with your fingerprint, face or phone PIN. You can also use a password.',
     },
     {
-      title: 'Keep your recovery key safe',
-      body: 'Save a copy somewhere safe. If you lose the key and can’t open the vault on any device, resetting your account password won’t restore access to your financial data.',
+      title: 'Save your recovery key',
+      body: 'Keep all six words somewhere outside your phone, such as a password manager or on paper. If you lose the key and your devices, nobody can recover your data.',
     },
     {
+      title: 'Choose how to unlock your vault',
+      body: 'Your vault is the encrypted space that holds your data. Use your fingerprint or face to unlock it. If your device doesn’t support either, use a six-digit PIN. A PIN is easier to guess than a fingerprint.',
       id: 'vault-pin',
-      title: 'Using a vault PIN',
-      body: 'Someone with a copy of your encrypted vault can try every six-digit PIN offline.',
     },
     {
       title: 'Add your accounts',
-      body: 'Add your cash, bank accounts and credit cards. Enter each starting balance and its date so your history begins with the right amount.',
+      body: 'Include your cash, bank accounts and cards. Enter the balance of each on a date you choose so you start with the right amounts.',
     },
     {
-      title: 'Bring in your documents',
-      body: 'Import a bank CSV or CFDI 4.0 XML invoice. Review entries that need your attention. Nive doesn’t connect to your bank. The web importer doesn’t open PDFs.',
+      title: 'Bring in your transactions',
+      body: 'Download a CSV statement from your bank or get your invoices in XML and upload them. Review anything Nive flags before saving. PDFs aren’t supported yet.',
     },
     {
-      title: 'Plan your spending',
-      body: 'Review a suggested budget or create your own. Adjust the amounts and approve the plan when you are ready. A budget does not move money or change account balances.',
+      title: 'Make your budget',
+      body: 'Choose a weekly, twice-monthly or monthly budget. Review the suggested budget or create your own, then approve it. A budget doesn’t move money.',
     },
     {
-      title: 'Save a draft or record a transaction',
-      body: 'Save a draft when you want to finish later. Drafts do not change balances. Record the transaction when it is ready to update your accounts and spending history.',
+      title: 'Record and correct transactions',
+      body: 'Record an expense when it happens or save it as a draft. If you make a mistake, correct it. Nive keeps the original so you can see what changed.',
     },
     {
-      title: 'Correct a mistake',
-      body: 'Open a transaction in the ledger to correct it, reverse it or record a refund. Nive keeps the original entry so you can see what changed.',
-    },
-    {
-      title: 'Keep family finances separate',
-      body: 'Create a separate space for household bills and shopping lists. Family membership does not grant access to your personal accounts. Share selected information only when you choose.',
+      title: 'Share household expenses',
+      body: 'Create a Household for shared bills and expenses. People who join can’t see your personal accounts.',
     },
   ],
 };

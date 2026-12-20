@@ -34,12 +34,12 @@
 } @else {
   <section appUI="card" layout="plain" class="welcome" aria-labelledby="welcome-title">
     @if (!draft || state === 'checking') {
-      <h1 appUI appNavigationHeading id="welcome-title" i18n="@@welcomeSetupHeading">Set up Nive</h1>
+      <h1 appUI appNavigationHeading id="welcome-title" i18n="@@welcomeSetupHeading">Let’s make your first plan</h1>
 
       <app-loading-skeleton shape="form" />
     } @else if (state === 'locked') {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@agentUnlock">
-        Open your vault
+        Unlock your vault
       </h1>
 
       @if (workspace.showPin()) {
@@ -83,7 +83,7 @@
           (click)="unlockPasskey.track(unlock())"
           i18n="@@personalVaultUnlock"
         >
-          Open your vault
+          Unlock your vault
         </button>
 
         @if (unlockError()) {
@@ -96,7 +96,7 @@
       }
     } @else if (vaultIssue(); as message) {
       <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedVaultStatus">
-        Your vault
+        Your data
       </h1>
 
       <p appUI role="status">{{ message }}</p>
@@ -120,7 +120,7 @@
     } @else {
       @if (state === 'pending-setup' && !hasCheckpoint()) {
         <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedPendingSetup">
-          Setting up your vault
+          We’re setting up your vault
         </h1>
 
         <a appUI="button" routerLink="/vault" i18n="@@guidedOpenVault">Open vault settings</a>
@@ -145,6 +145,9 @@
             <ng-container
               *ngTemplateOutlet="decision; context: { step: 'household-question', selected: draft.household }"
             />
+          }
+          @case ('period') {
+            <ng-container *ngTemplateOutlet="decision; context: { step: 'period', selected: draft.period }" />
           }
           @case ('method') {
             <ng-container *ngTemplateOutlet="decision; context: { step: 'method', selected: draft.method }" />
@@ -199,7 +202,7 @@
           }
           @case ('agent-plan') {
             <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedAgentBuild">
-              Plan from your AI assistant
+              Your assistant is putting your plan together
             </h1>
 
             <ng-container *ngTemplateOutlet="agentInstructions" />
@@ -257,7 +260,7 @@
               </h1>
             } @else if (draft.entry) {
               <h1 appUI appNavigationHeading [appHeadingFocus]="true" id="welcome-title" i18n="@@guidedVaultReady">
-                Your vault is ready
+                Your space is ready
               </h1>
             } @else {
               @switch (draft.goal) {
@@ -387,7 +390,7 @@
 
   <app-copy-code
     [wrap]="true"
-    label="Copy text for your AI assistant"
+    label="Copy text for your assistant"
     i18n-label="@@guidedAgentCopyPrompt"
     [code]="agentPrompt()"
   />
