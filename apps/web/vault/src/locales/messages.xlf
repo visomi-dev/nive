@@ -297,7 +297,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">72,73</context>
+          <context context-type="linenumber">74,75</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3016,7 +3016,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">204,205</context>
+          <context context-type="linenumber">206,207</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalMovementSaved" datatype="html">
@@ -3248,7 +3248,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">35,38</context>
+          <context context-type="linenumber">36,40</context>
         </context-group>
       </trans-unit>
       <trans-unit id="webSetupVault" datatype="html">
@@ -3276,14 +3276,14 @@
         <source> Your vault encrypts your accounts and transactions and syncs them to your linked devices. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">39,43</context>
+          <context context-type="linenumber">41,45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingManual" datatype="html">
         <source> Add transactions without a file </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">47,49</context>
+          <context context-type="linenumber">49,51</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/bring-movements/bring-movements.html</context>
@@ -3294,7 +3294,7 @@
         <source> Import transactions </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">57,61</context>
+          <context context-type="linenumber">59,63</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/bring-movements/bring-movements.html</context>
@@ -3305,21 +3305,21 @@
         <source>Vault</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">62,65</context>
+          <context context-type="linenumber">64,67</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultLock" datatype="html">
         <source> Lock vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">66,68</context>
+          <context context-type="linenumber">68,70</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultPinLength" datatype="html">
         <source>6 digits</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">74,75</context>
+          <context context-type="linenumber">76,77</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3338,7 +3338,7 @@
         <source> Open with PIN </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">97,99</context>
+          <context context-type="linenumber">99,101</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3349,7 +3349,7 @@
         <source> Open your vault </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">111,113</context>
+          <context context-type="linenumber">113,115</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/onboarding/welcome/welcome.html</context>
@@ -3360,7 +3360,7 @@
         <source> Link a device </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">115,117</context>
+          <context context-type="linenumber">117,119</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/household/household.html</context>
@@ -3383,35 +3383,35 @@
         <source> Check vault again </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">129,133</context>
+          <context context-type="linenumber">131,135</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalVaultSyncConflict" datatype="html">
         <source> Your change conflicts with a newer version. Load the synced version and try again. </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">135,139</context>
+          <context context-type="linenumber">137,141</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalDiscardPending" datatype="html">
         <source> Discard change and load synced version </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">148,150</context>
+          <context context-type="linenumber">150,152</context>
         </context-group>
       </trans-unit>
       <trans-unit id="vaultBackupPending" datatype="html">
         <source>Saved on this device. Waiting for backup.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">151,154</context>
+          <context context-type="linenumber">153,156</context>
         </context-group>
       </trans-unit>
       <trans-unit id="personalToday" datatype="html">
         <source>Today</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">163,165</context>
+          <context context-type="linenumber">165,167</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/today/today-summary.html</context>
@@ -3422,21 +3422,21 @@
         <source> Import complete </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">177,180</context>
+          <context context-type="linenumber">179,182</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingAccounts" datatype="html">
         <source> Accounts </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">191,192</context>
+          <context context-type="linenumber">193,194</context>
         </context-group>
       </trans-unit>
       <trans-unit id="onboardingBudgets" datatype="html">
         <source> Budgets </source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">217,218</context>
+          <context context-type="linenumber">219,220</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/today/today-summary.html</context>
@@ -3447,7 +3447,7 @@
         <source>No accounts, movements or budgets changed.</source>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/vault/src/app/finance/personal/personal.html</context>
-          <context context-type="linenumber">222,225</context>
+          <context context-type="linenumber">224,227</context>
         </context-group>
       </trans-unit>
       <trans-unit id="shoppingHeading" datatype="html">
