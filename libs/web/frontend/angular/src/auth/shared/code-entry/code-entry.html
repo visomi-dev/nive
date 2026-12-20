@@ -22,17 +22,15 @@
         [id]="field.controlId()"
         [attr.aria-describedby]="field.describedBy()"
         [attr.aria-invalid]="field.invalid()"
-        autocomplete="off"
+        autocomplete="one-time-code"
+        type="text"
+        inputmode="text"
+        autocapitalize="off"
+        [spellcheck]="false"
         placeholder=" "
       />
     } @else {
-      <app-pin-input
-        [formField]="fields.code"
-        type="text"
-        autocomplete="one-time-code"
-        accept-formatted-paste
-        (completed)="complete()"
-      />
+      <app-pin-input [formField]="fields.code" type="text" autocomplete="one-time-code" (completed)="complete()" />
     }
   </app-field>
 

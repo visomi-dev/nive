@@ -27,7 +27,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/devices/review/review.ts</context>
-          <context context-type="linenumber">52</context>
+          <context context-type="linenumber">55</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authContinueRecovery" datatype="html">
@@ -55,7 +55,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">128,131</context>
+          <context context-type="linenumber">132,135</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/verify/verify.html</context>
@@ -67,7 +67,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">85,88</context>
+          <context context-type="linenumber">89,92</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authDeviceApprovalDescription" datatype="html">
@@ -355,35 +355,35 @@
         <target>Se guardó, pero no pudimos mandarte el correo de aviso.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/account/account.ts</context>
-          <context context-type="linenumber">72</context>
+          <context context-type="linenumber">71</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/google/manage/manage.ts</context>
-          <context context-type="linenumber">101</context>
+          <context context-type="linenumber">100</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/layouts/auth-layout/auth-layout.html</context>
-          <context context-type="linenumber">31,34</context>
+          <context context-type="linenumber">7,10</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
-          <context context-type="linenumber">129</context>
+          <context context-type="linenumber">128</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
-          <context context-type="linenumber">174</context>
+          <context context-type="linenumber">173</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">94</context>
+          <context context-type="linenumber">98</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.ts</context>
-          <context context-type="linenumber">83</context>
+          <context context-type="linenumber">82</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/totp/manage/manage.ts</context>
-          <context context-type="linenumber">100</context>
+          <context context-type="linenumber">99</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/layouts/not-found-layout/not-found-layout.html</context>
@@ -403,7 +403,7 @@
         <target>Verifica tu correo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">3,5</context>
+          <context context-type="linenumber">10,12</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authVerifyEmailDescription" datatype="html">
@@ -411,7 +411,7 @@
         <target>Tu cuenta ya está creada. Verifica tu correo para terminar de entrar.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">6,10</context>
+          <context context-type="linenumber">13,17</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmailRestart" datatype="html">
@@ -419,7 +419,7 @@
         <target>Pide otro código para verificar tu correo.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">25,28</context>
+          <context context-type="linenumber">32,35</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRequestCode" datatype="html">
@@ -427,7 +427,7 @@
         <target>Pedir un código</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">35,38</context>
+          <context context-type="linenumber">42,45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authSignOut" datatype="html">
@@ -435,7 +435,7 @@
         <target>Cerrar sesión</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">51,53</context>
+          <context context-type="linenumber">58,60</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/enroll/enroll.html</context>
@@ -443,7 +443,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
-          <context context-type="linenumber">22,24</context>
+          <context context-type="linenumber">38,40</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authGoogleRetry" datatype="html">
@@ -583,7 +583,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">115,119</context>
+          <context context-type="linenumber">119,123</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/verify/verify.html</context>
@@ -591,7 +591,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">72,76</context>
+          <context context-type="linenumber">76,80</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authBackSignIn" datatype="html">
@@ -614,11 +614,11 @@
         <source>Dark theme</source>
         <target>Tema oscuro</target>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/layouts/auth-layout/auth-layout.html</context>
-          <context context-type="linenumber">20</context>
+          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="linenumber">36</context>
         </context-group>
         <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/layouts/authenticated-layout/authenticated-layout.html</context>
+          <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/auth-shell/auth-shell.html</context>
           <context context-type="linenumber">20</context>
         </context-group>
         <context-group purpose="location">
@@ -1068,15 +1068,15 @@
         <target>Usa entre 12 y 128 caracteres. Puedes incluir espacios y frases.</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">60</context>
+          <context context-type="linenumber">59</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
-          <context context-type="linenumber">74</context>
+          <context context-type="linenumber">73</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">67</context>
+          <context context-type="linenumber">70</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/validation.ts</context>
@@ -1084,12 +1084,36 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/enroll/enroll.ts</context>
-          <context context-type="linenumber">59</context>
+          <context context-type="linenumber">58</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authShowPassword" datatype="html">
         <source>Show</source>
         <target>Mostrar</target>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/credentials/credentials.ts</context>
+          <context context-type="linenumber">60</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
+          <context context-type="linenumber">70</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
+          <context context-type="linenumber">66</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/enroll/enroll.ts</context>
+          <context context-type="linenumber">55</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">apps/web/app/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
+          <context context-type="linenumber">87</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="authHidePassword" datatype="html">
+        <source>Hide</source>
+        <target>Ocultar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/credentials/credentials.ts</context>
           <context context-type="linenumber">61</context>
@@ -1100,7 +1124,7 @@
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">63</context>
+          <context context-type="linenumber">67</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/enroll/enroll.ts</context>
@@ -1109,30 +1133,6 @@
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
           <context context-type="linenumber">88</context>
-        </context-group>
-      </trans-unit>
-      <trans-unit id="authHidePassword" datatype="html">
-        <source>Hide</source>
-        <target>Ocultar</target>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/password/credentials/credentials.ts</context>
-          <context context-type="linenumber">62</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
-          <context context-type="linenumber">72</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">64</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/enroll/enroll.ts</context>
-          <context context-type="linenumber">57</context>
-        </context-group>
-        <context-group purpose="location">
-          <context context-type="sourcefile">apps/web/app/src/app/auth/session/reauthenticate/reauthenticate.ts</context>
-          <context context-type="linenumber">89</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authReauthTitle" datatype="html">
@@ -1224,15 +1224,15 @@
         <target>Nueva contraseña</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/manage/manage.ts</context>
-          <context context-type="linenumber">73</context>
+          <context context-type="linenumber">72</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">65</context>
+          <context context-type="linenumber">68</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/enroll/enroll.ts</context>
-          <context context-type="linenumber">58</context>
+          <context context-type="linenumber">57</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authPasswordConfirmTitle" datatype="html">
@@ -1352,7 +1352,7 @@
         <target>Restablecer contraseña</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.html</context>
-          <context context-type="linenumber">108,110</context>
+          <context context-type="linenumber">112,114</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authEmailCode" datatype="html">
@@ -1360,11 +1360,11 @@
         <target>Código de verificación del correo</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">62</context>
+          <context context-type="linenumber">65</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/verify/verify.ts</context>
-          <context context-type="linenumber">58</context>
+          <context context-type="linenumber">61</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authAdditionalCode" datatype="html">
@@ -1372,11 +1372,11 @@
         <target>Verificación adicional</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/password/reset/reset.ts</context>
-          <context context-type="linenumber">66</context>
+          <context context-type="linenumber">69</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/verify/verify.ts</context>
-          <context context-type="linenumber">59</context>
+          <context context-type="linenumber">62</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConfirmSignIn" datatype="html">
@@ -1540,11 +1540,11 @@
         <target>Verificar</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/recovery/verify/verify.html</context>
-          <context context-type="linenumber">65,67</context>
+          <context context-type="linenumber">69,71</context>
         </context-group>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
-          <context context-type="linenumber">48,51</context>
+          <context context-type="linenumber">46,49</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authConfirmPasskey" datatype="html">
@@ -2874,7 +2874,7 @@
         <target>Verificando el código…</target>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.html</context>
-          <context context-type="linenumber">58,62</context>
+          <context context-type="linenumber">56,60</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authVerificationCode" datatype="html">
@@ -2882,7 +2882,7 @@
         <target>Código de verificación</target>
         <context-group purpose="location">
           <context context-type="sourcefile">libs/web/frontend/angular/src/auth/shared/code-entry/code-entry.ts</context>
-          <context context-type="linenumber">41</context>
+          <context context-type="linenumber">45</context>
         </context-group>
       </trans-unit>
       <trans-unit id="authRequired" datatype="html">
@@ -2970,7 +2970,7 @@
         <target>Paso 2 de 3</target>
         <context-group purpose="location">
           <context context-type="sourcefile">apps/web/app/src/app/auth/email/verify/verify.html</context>
-          <context context-type="linenumber">4,7</context>
+          <context context-type="linenumber">7,10</context>
         </context-group>
       </trans-unit>
     </body>

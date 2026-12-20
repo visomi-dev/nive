@@ -30,12 +30,12 @@ export class PinInput {
   protected readonly minDigits = computed(() => this.minlength() ?? this.digits());
   protected readonly pattern = computed(() => `[0-9]{${this.minDigits()},${this.digits()}}`);
 
+  readonly autocomplete = input<'off' | 'one-time-code'>('off');
+  protected readonly oneTimeCode = computed(() => this.autocomplete() === 'one-time-code');
+
   readonly disabled = input(false);
   readonly required = input(false, { transform: booleanAttribute });
-  readonly acceptFormattedPaste = input(false, { alias: 'accept-formatted-paste', transform: booleanAttribute });
-  readonly acceptSpaces = input(false, { alias: 'accept-spaces', transform: booleanAttribute });
   readonly type = input<'password' | 'text'>('password');
-  readonly autocomplete = input<'off' | 'one-time-code'>('off');
   readonly name = input<string>();
   readonly value = input('');
   readonly touch = output<void>();
@@ -52,10 +52,10 @@ export class PinInput {
     }
 
     const raw = control.value;
-    const value = this.acceptSpaces() ? raw.replaceAll(' ', '').slice(0, this.digits()) : raw;
+    const value = this.oneTimeCode() ? raw.replaceAll(/[\s-]/g, '') : raw;
 
     if (raw !== value) {
-      const caret = raw.slice(0, control.selectionStart ?? raw.length).replaceAll(' ', '').length;
+      const caret = raw.slice(0, control.selectionStart ?? raw.length).replaceAll(/[\s-]/g, '').length;
 
       control.value = value;
       control.setSelectionRange(caret, caret);
@@ -69,7 +69,7 @@ export class PinInput {
   }
 
   protected paste(event: ClipboardEvent): void {
-    if (!this.acceptFormattedPaste() || event.defaultPrevented) {
+    if (!this.oneTimeCode() || event.defaultPrevented) {
       return;
     }
 
@@ -80,7 +80,7 @@ export class PinInput {
       return;
     }
 
-    // Remove formatting before native maxlength can discard trailing digits.
+    // Normalize before replacing the selection, keeping the remaining digits in place.
     event.preventDefault();
     const control = this.control().nativeElement;
     const start = control.selectionStart ?? control.value.length;

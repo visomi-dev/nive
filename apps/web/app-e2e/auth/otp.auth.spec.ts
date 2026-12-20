@@ -1,6 +1,6 @@
 import type { Locator } from '@playwright/test';
 
-import { expect, test, address, signup, submitEmailEntry, surfacePath } from './support/fixtures';
+import { expect, expectOneTimeCode, test, address, signup, submitEmailEntry, surfacePath } from './support/fixtures';
 import { expectCenteredDigits } from './support/pin-layout';
 
 async function expectPinLayout(widget: Locator): Promise<void> {
@@ -69,9 +69,7 @@ for (const locale of ['en', 'es']) {
 
       await expect(code).toHaveAccessibleDescription(spanish ? '6 dígitos' : '6 digits');
 
-      await expect(code).toHaveAttribute('inputmode', 'numeric');
-
-      await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+      await expectOneTimeCode(code);
 
       await expect(slots).toHaveCount(6);
 

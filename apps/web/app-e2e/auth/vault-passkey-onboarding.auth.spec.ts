@@ -1,11 +1,16 @@
 import type { Page } from '@playwright/test';
+import { readMailCode } from '@visomi-stack/dev-testing';
 
 import {
+  address,
+  completeAuthRequest,
   continueAfterSignup,
   expect,
+  expectOneTimeCode,
   logout,
   passkeySignup,
   saveRecoveryKey,
+  surfacePath,
   test,
   verifyPasskeySignup,
   virtualPasskey,
@@ -15,6 +20,79 @@ import { openPersonal } from './support/ledger';
 const offer = 'One more tap to protect your data';
 const pin = '468012';
 
+async function signupLayout(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+
+  return page.locator('#auth-main > section').evaluate((card) => {
+    const banner = document.querySelector('app-auth-shell > div > header')!;
+    const description = card.querySelector('[data-signup-step] header p:last-child')!;
+    const style = getComputedStyle(card);
+    const bounds = card.getBoundingClientRect();
+
+    return {
+      gap: bounds.top - banner.getBoundingClientRect().bottom,
+      lineHeight: getComputedStyle(description).lineHeight,
+      contentWidth: card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight),
+      overflowing: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  });
+}
+
+test('keeps the three sign-up steps aligned at 393px', { tag: '@sign-up' }, async ({ page, context }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+
+  await context.credentials.install();
+
+  const email = address();
+
+  await page.goto(surfacePath('auth', '/en/auth/sign-up'));
+
+  await expect(page.getByText('Step 1 of 3', { exact: true })).toBeVisible();
+
+  const first = await signupLayout(page);
+
+  await page.getByLabel('Email address', { exact: true }).fill(email);
+
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+
+  await expect(page.getByText('Step 2 of 3', { exact: true })).toBeVisible();
+
+  const second = await signupLayout(page);
+  const input = page.getByLabel('Verification code', { exact: true });
+
+  await expectOneTimeCode(input);
+
+  const code = await readMailCode(email);
+
+  await completeAuthRequest(page, 'email/verify', () => input.fill(`${code.slice(0, 3)} - ${code.slice(3)}`));
+
+  await expect(page).toHaveURL(surfacePath('vault', '/en/vault/onboarding'));
+
+  await expect(page.getByText('Step 3 of 3', { exact: true })).toBeVisible();
+
+  const third = await signupLayout(page);
+  const description = page.locator('[data-signup-step] header p').last();
+  const create = page.getByRole('button', { name: 'Create vault passkey', exact: true });
+  const skip = page.getByRole('button', { name: 'Skip for now', exact: true });
+  const [body, primary, secondary] = await Promise.all([
+    description.boundingBox(),
+    create.boundingBox(),
+    skip.boundingBox(),
+  ]);
+
+  expect(third.gap).toBeGreaterThan(0);
+  expect(third.gap).toBeCloseTo(first.gap, 0);
+  expect(third.gap).toBeCloseTo(second.gap, 0);
+  expect(third.lineHeight).toBe(first.lineHeight);
+  expect(third.lineHeight).toBe(second.lineHeight);
+  expect(third.overflowing).toBe(false);
+  expect(primary!.y - (body!.y + body!.height)).toBeGreaterThan(0);
+  expect(secondary!.y - (primary!.y + primary!.height)).toBeGreaterThan(0);
+  expect(primary!.width).toBeCloseTo(third.contentWidth, 0);
+  expect(secondary!.width).toBeCloseTo(third.contentWidth, 0);
+  expect(primary!.x).toBeCloseTo(secondary!.x, 0);
+});
+
 async function setUpPin(page: Page) {
   await page.goto('/en/vault');
 
@@ -22,9 +100,16 @@ async function setUpPin(page: Page) {
 
   await page.getByRole('button', { name: /^Use a PIN (on this device|instead)$/ }).click();
 
-  await page.getByLabel('Local unlock PIN', { exact: true }).fill(pin);
+  const localPin = page.getByLabel('Local unlock PIN', { exact: true });
+  const confirmation = page.getByLabel('Confirm your new PIN', { exact: true });
 
-  await page.getByLabel('Confirm your new PIN', { exact: true }).fill(pin);
+  await expect(localPin).toHaveAttribute('autocomplete', 'off');
+
+  await expect(confirmation).toHaveAttribute('autocomplete', 'off');
+
+  await localPin.fill(pin);
+
+  await confirmation.fill(pin);
 
   await page.getByRole('button', { name: 'Set up with PIN', exact: true }).click();
 

@@ -1,15 +1,16 @@
 import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, inject } from '@angular/core';
 import { Router } from '@angular/router';
+import { AuthShell } from '@nive/web-angular/auth/shared/auth-shell/auth-shell';
 import { Session } from '@nive/web-angular/auth/session/session';
 import { NavigationHeading } from '@nive/web-angular/shared/navigation-heading';
-import { Button, Card, Heading, Text } from '@nive/web-angular/ui';
+import { Button, Heading, Text } from '@nive/web-angular/ui';
 
 import { enrollVaultPasskey } from '../../shared/vault/unlock-passkeys';
 
 @Component({
   selector: 'app-vault-passkey-step',
-  imports: [Button, Card, Heading, NavigationHeading, Text],
+  imports: [AuthShell, Button, Heading, NavigationHeading, Text],
   templateUrl: './passkey-step.html',
 })
 export class VaultPasskeyStep {

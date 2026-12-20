@@ -31,11 +31,15 @@ export class CodeEntry implements OnChanges {
   readonly model = signal({ code: '' });
   readonly attempted = signal(false);
 
-  readonly fields = form(this.model, (path) => {
-    required(path.code, { message: requiredMessage });
-    pattern(path.code, /^\d{6}$/, { when: () => !this.backup(), message: codeMessage });
-    disabled(path, { when: () => this.busy() });
-  });
+  readonly fields = form(
+    this.model,
+    (path) => {
+      required(path.code, { message: requiredMessage });
+      pattern(path.code, /^\d{6}$/, { when: () => !this.backup(), message: codeMessage });
+      disabled(path, { when: () => this.busy() });
+    },
+    { name: 'verification' },
+  );
 
   readonly codeLength = codeLength;
   readonly label = $localize`:@@authVerificationCode:Verification code`;
@@ -68,6 +72,7 @@ export class CodeEntry implements OnChanges {
       return;
     }
 
+    this.fields.code().value.update((value) => value.replaceAll(/\s/g, ''));
     this.attempted.set(true);
     void submit(this.fields, {
       action: async () => {

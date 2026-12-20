@@ -5,6 +5,7 @@ import {
   address,
   continueAfterSignup,
   expect,
+  expectOneTimeCode,
   logout,
   password,
   passwordStart,
@@ -53,10 +54,13 @@ async function paste(input: Locator, code: string) {
 
 async function autofill(input: Locator, code: string) {
   // Model the native replacement event produced when a browser supplies the whole code.
-  await input.evaluate((element, value) => {
-    (element as HTMLInputElement).value = value;
-    element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
-  }, code);
+  await input.evaluate(
+    (element, value) => {
+      (element as HTMLInputElement).value = value;
+      element.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }));
+    },
+    `${code.slice(0, 2)} ${code.slice(2, 4)}-${code.slice(4)}`,
+  );
 }
 
 async function expectWelcome(page: Page): Promise<void> {
@@ -97,7 +101,7 @@ for (const [label, endpoint, start, retry, finish] of [
 
       await expect(tiles).toHaveCount(6);
 
-      await expect(input).toHaveAttribute('autocomplete', 'one-time-code');
+      await expectOneTimeCode(input);
 
       await expect(input).toHaveAttribute('aria-describedby', 'verification-code-help');
 

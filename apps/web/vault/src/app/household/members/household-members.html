@@ -281,7 +281,14 @@
 
       <form #reviewForm class="grid gap-3" (submit)="approveInvite.track(approve($event, reviewForm))">
         <app-field control-id="household-pairing-code" label="Pairing code" i18n-label="@@householdPairingCode">
-          <input appUI id="household-pairing-code" name="code" inputmode="numeric" pattern="[0-9 ]{8,9}" required />
+          <input
+            appUI
+            id="household-pairing-code"
+            name="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            required
+          />
         </app-field>
 
         @if (primaryPin()) {

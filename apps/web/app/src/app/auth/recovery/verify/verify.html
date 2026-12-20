@@ -15,7 +15,7 @@
         [invalid]="attempted() && fields.code().invalid()"
         [error]="attempted() ? (fields.code().errors()[0]?.message ?? '') : ''"
       >
-        <app-pin-input [formField]="fields.code" type="text" autocomplete="one-time-code" accept-formatted-paste />
+        <app-pin-input [formField]="fields.code" type="text" autocomplete="one-time-code" />
       </app-field>
 
       <app-field control-id="recovery-factor-kind" [label]="factorLabel">
@@ -39,13 +39,17 @@
           [error]="attempted() ? (fields.factor().errors()[0]?.message ?? '') : ''"
         >
           @if (model().kind === 'totp') {
-            <app-pin-input [formField]="fields.factor" type="text" accept-formatted-paste />
+            <app-pin-input [formField]="fields.factor" type="text" autocomplete="one-time-code" />
           } @else {
             <input
               appUI
               id="recovery-factor"
               [formField]="fields.factor"
-              autocomplete="off"
+              autocomplete="one-time-code"
+              type="text"
+              inputmode="text"
+              autocapitalize="off"
+              [spellcheck]="false"
               placeholder=" "
               [attr.aria-describedby]="factorField.describedBy()"
               [attr.aria-invalid]="factorField.invalid()"
