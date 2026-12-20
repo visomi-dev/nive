@@ -1,6 +1,6 @@
 # Local MCP agent journey
 
-The [authenticated browser spec](../apps/web/app-e2e/auth/agent-journey.auth.spec.ts)
+The [authenticated browser spec](../apps/web/app/e2e/auth/agent-journey.auth.spec.ts)
 uses the official MCP SDK over stdio against the compiled Nive runtime and
 its local vault agent. Playwright creates a synthetic personal vault, deposits
 a synthetic opening deposit and a prior-month grocery expense, and pairs the

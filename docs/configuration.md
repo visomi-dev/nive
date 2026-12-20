@@ -52,8 +52,8 @@ restart or rebuild the relevant executable.
 | `CLOUDFLARE_ZONE_ID`                                                                                            | No                                                                           | Identifies the zone for the manual Worker Routes API update that sets the route's quota behavior.                                                                                                                                                                                                                                                         |
 
 The [API entry](../apps/web/api/src/main.ts), [gateway entry](../apps/web/gateway/src/main.ts),
-[realtime entry](../apps/web/realtime/src/main.ts), [Angular entry](../apps/web/app/src/standalone.ts)
-and [SSR policy](../apps/web/app/src/ssr-proxy-policy.ts) own runtime inputs.
+[realtime entry](../apps/web/realtime/src/main.ts), [Angular entry](../apps/web/app/account/src/standalone.ts)
+and [SSR policy](../apps/web/app/account/src/ssr-proxy-policy.ts) own runtime inputs.
 The [SMTP adapter](../libs/backend/shared/src/lib/mail/smtp.ts),
 [bucket adapter](../apps/web/api/src/db/s3-backup.ts) and
 [OTLP adapter](../libs/web/backend/shared/src/lib/observability/lib/otlp.ts)

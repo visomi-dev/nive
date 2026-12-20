@@ -129,7 +129,7 @@ export const en = {
     stepThree: 'Find files in the repository',
     stepThreeBody: 'Each app has its own entry point. The shared libraries contain code used by more than one app.',
     structure:
-      'apps/web/site/        Astro website\napps/web/app/         Angular application\napps/web/api/         Express API\napps/web/gateway/     HTTP composition\nlibs/web/frontend/ui/ Shared visual recipes',
+      'apps/web/site/        Astro website\napps/web/app/account/ Angular application\napps/web/api/         Express API\napps/web/gateway/     HTTP composition\nlibs/web/frontend/ui/ Shared visual recipes',
     checksTitle: 'Run the checks',
     checksBody:
       'Run the Nx checks for the part you changed. The website browser tests use the compiled site through Express.',

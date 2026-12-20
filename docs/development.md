@@ -597,7 +597,7 @@ pnpm nx e2e web-app-e2e --configuration=auth
 It includes Chromium virtual passkeys and password/recovery workflows in Firefox
 and WebKit. Select the installed Compose provider through `TEST_COMPOSE_CLI`
 when necessary. No real Google account, customer records or developer database is
-used. See the [application guide](../apps/web/app/README.md) for route, SSR and
+used. See the [application guide](../apps/web/app/account/README.md) for route, SSR and
 challenge-restart behavior and the remaining manual device/provider checks.
 
 ## Affected end-to-end specs

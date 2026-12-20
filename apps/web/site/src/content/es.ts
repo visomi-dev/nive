@@ -131,7 +131,7 @@ export const es = {
     stepThreeBody:
       'Cada app tiene su propio punto de entrada. Las bibliotecas compartidas reúnen el código que usa más de una app.',
     structure:
-      'apps/web/site/        Sitio web Astro\napps/web/app/         Aplicación Angular\napps/web/api/         API Express\napps/web/gateway/     Composición HTTP\nlibs/web/frontend/ui/ Clases visuales compartidas',
+      'apps/web/site/        Sitio web Astro\napps/web/app/account/ Aplicación Angular\napps/web/api/         API Express\napps/web/gateway/     Composición HTTP\nlibs/web/frontend/ui/ Clases visuales compartidas',
     checksTitle: 'Ejecuta las pruebas',
     checksBody:
       'Usa los comandos de Nx para revisar la parte que cambiaste. Las pruebas de navegador usan el sitio compilado a través de Express.',

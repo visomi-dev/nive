@@ -28,7 +28,7 @@ const cases = [
   ['assets/brand/bimi/v1/nive.svg', 'container-check', ['web-gateway']],
   ['assets/brand/public.json', 'container-check', ['web-gateway']],
   ['tools/branding/check.mjs', 'container-check', ['web-gateway']],
-  ['apps/web/app/src/app/app.ts', 'container-check', ['web-gateway']],
+  ['apps/web/app/account/src/app/app.ts', 'container-check', ['web-gateway']],
   ['README.md', 'e2e', []],
   ['README.md', 'test', []],
   ['.github/workflows/ci.yml', 'e2e', []],

@@ -10,7 +10,7 @@ that can handle plaintext. The review also covers the gateway, API, and realtime
 that routes vault requests and enforces the session and origin boundaries.
 
 ```vault-review-paths
-apps/web/vault/**
+apps/web/app/vault/**
 libs/web/frontend/angular/**
 libs/web/frontend/db/**
 libs/shared/db/**

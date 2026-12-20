@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import {
   frontendErrorAttributes,
   frontendPerformanceAttributes,
-} from '../../apps/web/app-e2e/auth/support/browser-span-attributes';
+} from '../../apps/web/app/e2e/auth/support/browser-span-attributes';
 
 const performanceSpan = {
   operation: 'frontend.performance',

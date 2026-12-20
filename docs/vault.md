@@ -135,7 +135,7 @@ The gateway resolves the session before SSR. After hydration, a configured vault
 that needs unlocking opens the localized unlock page inside the authenticated
 shell. Cancel stays there, and unlock returns to the same workspace. An expired
 or absent session redirects to sign-in with the original safe return path.
-[Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/vault/src/app/vault/vault-routes.ts).
+[Gateway](../apps/web/gateway/src/app.ts), [Vault routes](../apps/web/app/vault/src/app/vault/vault-routes.ts).
 
 ## Household
 

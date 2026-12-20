@@ -162,7 +162,7 @@ test('editor and CLI configurations classify toSignal as state before computed p
 test('actual root and project configs enforce the same template rule', async () => {
   for (const [path, directory] of [
     ['tools/development/fixture.html', '.'],
-    ['apps/web/app/src/app/fixture.html', 'apps/web/app'],
+    ['apps/web/app/account/src/app/fixture.html', 'apps/web/app/account'],
     ['apps/web/site/src/pages/fixture.astro', 'apps/web/site'],
   ]) {
     const filename = resolve(root, path);

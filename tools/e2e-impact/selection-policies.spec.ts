@@ -28,7 +28,7 @@ describe('selection rules for startup specs and lint configuration', () => {
   test.each([
     'apps/web/realtime/src/app.spec.ts',
     'apps/web/realtime/src/devices/approval.spec.ts',
-    'apps/web/app/src/main.spec.ts',
+    'apps/web/app/account/src/main.spec.ts',
     'apps/web/playwright.config.spec.ts',
   ])('omits a colocated unit spec without runtime importers at %s', (file) => {
     const plan = select(file, { [file]: 'export {};' });
@@ -49,7 +49,7 @@ describe('selection rules for startup specs and lint configuration', () => {
     expect(plan.reasons).toEqual([`spec ${smoke} via import graph ${unit} -> ${smoke}`]);
   });
 
-  test.each(['apps/web/app/eslint.config.mjs', 'libs/backend/db/eslint.config.mjs', 'eslint.config.mjs'])(
+  test.each(['apps/web/app/account/eslint.config.mjs', 'libs/backend/db/eslint.config.mjs', 'eslint.config.mjs'])(
     'omits flat lint configuration at %s',
     (file) => {
       const plan = planSelection([file]);
@@ -88,8 +88,8 @@ describe('compiled API import in the inherited authentication spec', () => {
 
 describe('Nive auth suite inputs', () => {
   test('follows the runtime fixture into its two importing specs', () => {
-    const fixture = 'apps/web/app-e2e/auth/support/runtime.ts';
-    const auth = 'apps/web/app-e2e/auth/';
+    const fixture = 'apps/web/app/e2e/auth/support/runtime.ts';
+    const auth = 'apps/web/app/e2e/auth/';
     const onboarding = `${auth}onboarding-agent.auth.spec.ts`;
     const vault = `${auth}runtime-vault.auth.spec.ts`;
     const plan = select(fixture, {

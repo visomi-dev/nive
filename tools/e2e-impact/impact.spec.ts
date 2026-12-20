@@ -4,14 +4,14 @@ import { buildImportGraph, type Snapshot } from './import-graph';
 import { coverageErrors, type Inventory, planSelection, select, selectionJobs } from './impact';
 import { suites } from './map';
 
-const authLinks = 'apps/web/app-e2e/src/auth-links.spec.ts';
-const access = 'apps/web/app-e2e/auth/access.auth.spec.ts';
-const runtime = 'apps/web/app-e2e/auth/runtime-vault.auth.spec.ts';
-const onboarding = 'apps/web/app-e2e/auth/onboarding-agent.auth.spec.ts';
-const pairing = 'apps/web/app-e2e/auth/vault-pairing.auth.spec.ts';
-const passkeys = 'apps/web/app-e2e/auth/passkeys.auth.spec.ts';
-const password = 'apps/web/app-e2e/auth/password-confirmation.auth.spec.ts';
-const vault = 'apps/web/app-e2e/auth/vault-demo.auth.spec.ts';
+const authLinks = 'apps/web/app/e2e/src/auth-links.spec.ts';
+const access = 'apps/web/app/e2e/auth/access.auth.spec.ts';
+const runtime = 'apps/web/app/e2e/auth/runtime-vault.auth.spec.ts';
+const onboarding = 'apps/web/app/e2e/auth/onboarding-agent.auth.spec.ts';
+const pairing = 'apps/web/app/e2e/auth/vault-pairing.auth.spec.ts';
+const passkeys = 'apps/web/app/e2e/auth/passkeys.auth.spec.ts';
+const password = 'apps/web/app/e2e/auth/password-confirmation.auth.spec.ts';
+const vault = 'apps/web/app/e2e/auth/vault-demo.auth.spec.ts';
 const api = 'apps/web/api/e2e/authentication.e2e.spec.ts';
 const site = 'apps/web/site/e2e/website.spec.ts';
 const browserNames = ['auth-chromium', 'auth-firefox', 'auth-webkit'];
@@ -50,7 +50,7 @@ function filesFor(changed: string[]): string[][] {
 
 describe('E2E selection', () => {
   test('selects and deduplicates sign-in specs only on browsers that discover them', () => {
-    expect(filesFor(['apps/web/app/src/app/auth/passkeys/sign-in/sign-in.ts'])).toEqual([
+    expect(filesFor(['apps/web/app/account/src/app/auth/passkeys/sign-in/sign-in.ts'])).toEqual([
       ['none'],
       [authLinks],
       [passkeys],
@@ -72,7 +72,7 @@ describe('E2E selection', () => {
   });
 
   test.each([
-    'apps/web/app/src/app/db/example-membership.ts',
+    'apps/web/app/account/src/app/db/example-membership.ts',
     'apps/web/api/src/db/membership.ts',
     'libs/backend/db/src/lib/policy-hash.ts',
     'libs/web/frontend/db/src/lib/crypto/cipher.ts',
@@ -113,7 +113,7 @@ describe('E2E selection', () => {
   });
 
   test('selects password reset specs across the auth browser suites', () => {
-    expect(filesFor(['apps/web/app/src/app/auth/password/reset/reset.ts'])).toEqual([
+    expect(filesFor(['apps/web/app/account/src/app/auth/password/reset/reset.ts'])).toEqual([
       ['none'],
       ['none'],
       [access],
@@ -142,13 +142,13 @@ describe('E2E selection', () => {
   });
 
   test.each([
-    'apps/web/app/src/app/ui/button/button.ts',
+    'apps/web/app/account/src/app/ui/button/button.ts',
     'pnpm-lock.yaml',
     'libs/web/frontend/db/tsconfig.json',
-    'apps/web/app-e2e/auth/support/fixtures.ts',
+    'apps/web/app/e2e/auth/support/fixtures.ts',
     'apps/web/site/playwright.config.mts',
-    'apps/web/app/src/app/auth/new-area/new-feature.ts',
-    'apps/web/app/src/app/db/new-area/new-feature.ts',
+    'apps/web/app/account/src/app/auth/new-area/new-feature.ts',
+    'apps/web/app/account/src/app/db/new-area/new-feature.ts',
     'libs/web/frontend/db/src/lib/new-area/new-feature.ts',
   ])('runs every eligible suite when %s changes', (file) => {
     expect(filesFor([passkeys, file]).flat()).toEqual(Array<string>(6).fill('all'));
@@ -177,14 +177,14 @@ function snapshot(contents: Record<string, string>): Snapshot {
   return { files: Object.keys(contents), read: (file) => contents[file] };
 }
 
-const ui = 'apps/web/app/src/app/ui/field.ts';
-const html = 'apps/web/app/src/app/ui/field.html';
-const css = 'apps/web/app/src/app/ui/field.css';
-const feature = 'apps/web/app/src/app/db/example-pairing-code.ts';
-const appRoutes = 'apps/web/app/src/app/app.routes.ts';
-const helper = 'apps/web/app-e2e/auth/support/pairing.ts';
+const ui = 'apps/web/app/account/src/app/ui/field.ts';
+const html = 'apps/web/app/account/src/app/ui/field.html';
+const css = 'apps/web/app/account/src/app/ui/field.css';
+const feature = 'apps/web/app/account/src/app/db/example-pairing-code.ts';
+const appRoutes = 'apps/web/app/account/src/app/app.routes.ts';
+const helper = 'apps/web/app/e2e/auth/support/pairing.ts';
 const libraryBarrel = 'libs/backend/shared/src/index.ts';
-const uiBarrel = 'apps/web/app/src/app/ui/index.ts';
+const uiBarrel = 'apps/web/app/account/src/app/ui/index.ts';
 const config = JSON.stringify({
   compilerOptions: {
     module: 'esnext',
@@ -209,11 +209,11 @@ describe('static import impact', () => {
     const contents = {
       [ui]: 'export class Field {}',
       [uiBarrel]: 'export { Leaf as Control } from "@fixture/shared"; export { Shell } from "./shell";',
-      'apps/web/app/src/app/ui/shell.ts': 'export const Shell = 1;',
-      [libraryBarrel]: `import { Control } from "../../../../apps/web/app/src/app/ui"; export { Control as Input };
-        export { Field as Leaf } from "../../../../apps/web/app/src/app/ui/field";`,
+      'apps/web/app/account/src/app/ui/shell.ts': 'export const Shell = 1;',
+      [libraryBarrel]: `import { Control } from "../../../../apps/web/app/account/src/app/ui"; export { Control as Input };
+        export { Field as Leaf } from "../../../../apps/web/app/account/src/app/ui/field";`,
       [feature]: 'import { Input as PairingInput } from "@fixture/shared";',
-      'apps/web/app/src/app/layout-barrel.ts': 'export { Shell } from "./ui";',
+      'apps/web/app/account/src/app/layout-barrel.ts': 'export { Shell } from "./ui";',
       [appRoutes]: 'import * as layout from "./layout-barrel";',
     };
     const plan = graphSelection(ui, contents);
@@ -246,7 +246,7 @@ describe('static import impact', () => {
     const plan = graphSelection(ui, {
       [ui]: 'export class Field {}',
       [uiBarrel]: 'export type { Field } from "./field"; export const Shell = 1;',
-      [libraryBarrel]: 'export { type Field } from "../../../../apps/web/app/src/app/ui/field";',
+      [libraryBarrel]: 'export { type Field } from "../../../../apps/web/app/account/src/app/ui/field";',
       [feature]: 'import { Field } from "@fixture/ui";',
       [appRoutes]: `import type * as UI from './ui/field'; import { type Field } from './ui/field';
         import { Shell, type Field as FieldType } from './ui'; import '@fixture/shared'; import './ui';`,
@@ -257,7 +257,7 @@ describe('static import impact', () => {
   });
 
   test('selects only importing specs via a fixture barrel, including removed edges from the base', () => {
-    const barrel = 'apps/web/app-e2e/auth/support/index.ts';
+    const barrel = 'apps/web/app/e2e/auth/support/index.ts';
     const plan = graphSelection(
       helper,
       {
@@ -322,7 +322,7 @@ describe('static import impact', () => {
   });
 
   test('limits app E2E tsconfig changes to that project', () => {
-    const plan = planSelection(['apps/web/app-e2e/tsconfig.json']);
+    const plan = planSelection(['apps/web/app/e2e/tsconfig.json']);
 
     expect(plan.full).toBe(false);
     expect(selectionJobs(plan, inventories).map(({ specs }) => specs)).toEqual([
@@ -365,8 +365,8 @@ describe('changes that select no E2E specs', () => {
     integrationSpec,
     integrationHelper,
     'libs/web/frontend/db/tests/vault.spec.ts',
-    'apps/web/app/src/app/app.spec.ts',
-    'apps/web/app/src/app/db/example-pairing-code.spec.ts',
+    'apps/web/app/account/src/app/app.spec.ts',
+    'apps/web/app/account/src/app/db/example-pairing-code.spec.ts',
   ])('classifies isolated Vitest files without inheriting source tags or global source rules for %s', (file) => {
     const plan = graphSelection(file, {
       [file]: 'export {};',
@@ -386,7 +386,7 @@ describe('changes that select no E2E specs', () => {
     };
     const plan = graphSelection(
       integrationHelper,
-      { ...tree, [pairing]: 'import "../../api/tests/integration/vault.integration.spec.ts";' },
+      { ...tree, [pairing]: 'import "../../../api/tests/integration/vault.integration.spec.ts";' },
       { ...tree, [pairing]: 'export {};' },
     );
 
@@ -414,7 +414,7 @@ describe('changes that select no E2E specs', () => {
     const plan = graphSelection(integrationHelper, {
       [integrationHelper]: 'export const device = "synthetic";',
       [relay]: 'export * from "../apps/web/api/tests/integration/support/vault";',
-      [pairing]: 'import "../../../../tools/e2e-relay";',
+      [pairing]: 'import "../../../../../tools/e2e-relay";',
     });
 
     expect(plan.full).toBe(false);
@@ -423,7 +423,7 @@ describe('changes that select no E2E specs', () => {
   });
 
   test('keeps Playwright support files under a nested tests directory on the existing fallback', () => {
-    const e2eSupport = 'apps/web/app-e2e/auth/support/tests/helper.ts';
+    const e2eSupport = 'apps/web/app/e2e/auth/support/tests/helper.ts';
     const plan = graphSelection(e2eSupport, { [e2eSupport]: 'export {};' });
 
     expect(plan.full).toBe(true);
@@ -463,7 +463,10 @@ describe('changes that select no E2E specs', () => {
 describe('E2E impact coverage', () => {
   test('accepts covered source and discovered specs', () => {
     expect(
-      coverageErrors([passkeys, 'apps/web/app/src/app/ui/element.ts', 'libs/shared/db/src/index.ts'], inventories),
+      coverageErrors(
+        [passkeys, 'apps/web/app/account/src/app/ui/element.ts', 'libs/shared/db/src/index.ts'],
+        inventories,
+      ),
     ).toEqual([]);
   });
 

@@ -92,7 +92,7 @@ link. Icon-only buttons need an accessible name. Input groups use
 
 ## Angular adapters
 
-Import individual primitives from `apps/web/app/src/app/ui`, or import the
+Import individual primitives from `apps/web/app/account/src/app/ui`, or import the
 `UI_IMPORTS` tuple in a component's `imports` for the complete set. Directives
 extend existing elements when they only need appearance or behavior. Components
 own required internal markup. Both use the same portable class recipes.

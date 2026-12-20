@@ -10,7 +10,7 @@ models are not copied.
 
 References inspected:
 
-- Nive: `apps/web/app/src/app/shared/ui/`.
+- Nive: `apps/web/app/account/src/app/shared/ui/`.
 - Catalyst: `typescript/` components, including their variants and named parts.
 
 The shared library owns typed `component.classes(options)` recipes. Angular and

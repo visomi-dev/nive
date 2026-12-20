@@ -30,7 +30,7 @@ function authInventory(): Inventory {
 
 describe('PR auth stress selection', () => {
   test('selects directly changed specs on each browser that discovers them', () => {
-    const changed = [passkeys, access, authSpec('deleted'), 'apps/web/app/src/app/db/example-pairing-code.ts'];
+    const changed = [passkeys, access, authSpec('deleted'), 'apps/web/app/account/src/app/db/example-pairing-code.ts'];
 
     expect(authStressJobs('pull_request', () => changed, authInventory)).toEqual([
       { project: 'web-app-e2e', browser: 'auth-chromium', specs: [access, passkeys] },
@@ -40,7 +40,7 @@ describe('PR auth stress selection', () => {
   });
 
   test('adds no jobs for a PR without directly changed auth specs', () => {
-    const changed = ['apps/web/app-e2e/src/auth-links.spec.ts', 'apps/web/app-e2e/auth/support/fixtures.ts'];
+    const changed = ['apps/web/app/e2e/src/auth-links.spec.ts', 'apps/web/app/e2e/auth/support/fixtures.ts'];
 
     expect(authStressJobs('pull_request', () => changed, authInventory)).toEqual([]);
   });

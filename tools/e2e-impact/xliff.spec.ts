@@ -3,10 +3,10 @@ import { describe, expect, test } from 'vitest';
 import type { Snapshot } from './import-graph';
 import { planSelection } from './impact';
 
-const sourceCatalog = 'apps/web/app/src/locales/messages.xlf';
-const localized = 'apps/web/app/src/locales/messages.es.xlf';
-const signInSource = 'apps/web/app/src/app/auth/passkeys/sign-in/sign-in.html';
-const financeSource = 'apps/web/app/src/app/finance/personal/import-review/import-review.html';
+const sourceCatalog = 'apps/web/app/account/src/locales/messages.xlf';
+const localized = 'apps/web/app/account/src/locales/messages.es.xlf';
+const signInSource = 'apps/web/app/account/src/app/auth/passkeys/sign-in/sign-in.html';
+const financeSource = 'apps/web/app/account/src/app/finance/personal/import-review/import-review.html';
 
 function snapshot(contents: Record<string, string>): Snapshot {
   return { files: Object.keys(contents), read: (file) => contents[file] };

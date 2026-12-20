@@ -213,14 +213,14 @@ five seconds); failures cannot rewrite application results or expose raw errors.
 
 ## Runtime boundaries
 
-| Boundary    | Location            | Responsibility                                                                        |
-| ----------- | ------------------- | ------------------------------------------------------------------------------------- |
-| Public site | `apps/web/site`     | Localized Astro public pages served at the root.                                      |
-| Application | `apps/web/app`      | Localized Angular SSR and browser app under `/app`.                                   |
-| API         | `apps/web/api`      | Express endpoints mounted at `/api` by the gateway.                                   |
-| Gateway     | `apps/web/gateway`  | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
-| Realtime    | `apps/web/realtime` | Connection auth, subscriptions and authorized notification delivery.                  |
-| Local agent | `apps/cli/runtime`  | CLI, stdio MCP host and custody process for signed client Vault operations.           |
+| Boundary    | Location               | Responsibility                                                                        |
+| ----------- | ---------------------- | ------------------------------------------------------------------------------------- |
+| Public site | `apps/web/site`        | Localized Astro public pages served at the root.                                      |
+| Application | `apps/web/app/account` | Localized Angular SSR and browser app under `/app`.                                   |
+| API         | `apps/web/api`         | Express endpoints mounted at `/api` by the gateway.                                   |
+| Gateway     | `apps/web/gateway`     | Public HTTP entry point composing the site, app, API and embedded realtime transport. |
+| Realtime    | `apps/web/realtime`    | Connection auth, subscriptions and authorized notification delivery.                  |
+| Local agent | `apps/cli/runtime`     | CLI, stdio MCP host and custody process for signed client Vault operations.           |
 
 As shared code is introduced, keep browser utilities free of backend dependencies
 and browser-only operations out of SSR execution. Platform-neutral contracts
