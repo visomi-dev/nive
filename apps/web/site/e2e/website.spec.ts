@@ -299,6 +299,115 @@ test(
   },
 );
 
+for (const locale of ['en', 'es']) {
+  for (const width of [320, 375, 393, 430, 1280]) {
+    for (const theme of ['light', 'dark'] as const) {
+      test(
+        `the ${locale} homepage header fits and follows keyboard order at ${width}px in ${theme}`,
+        { tag: '@site-pages' },
+        async ({ page }) => {
+          await page.setViewportSize({ width, height: 900 });
+
+          await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+
+          await page.goto(`/${locale}/`);
+
+          const header = page.getByRole('banner');
+          const controls = header.getByRole('link').or(header.getByRole('button'));
+          const heading = page.getByRole('heading', { level: 1 });
+
+          await expect(header.getByRole('button')).toHaveAttribute('aria-pressed', String(theme === 'dark'));
+
+          await expect(header.getByRole('button')).toBeEnabled();
+
+          await page.evaluate(() => document.fonts.ready);
+
+          const { left, tracking, viewportWidth, scrollWidth } = await heading.evaluate((element) => {
+            const { letterSpacing, fontSize } = getComputedStyle(element);
+
+            return {
+              left: element.getBoundingClientRect().left,
+              tracking: parseFloat(letterSpacing) / parseFloat(fontSize),
+              viewportWidth: innerWidth,
+              scrollWidth: document.documentElement.scrollWidth,
+            };
+          });
+
+          expect(viewportWidth).toBe(width);
+          expect(scrollWidth).toBe(viewportWidth);
+
+          if (width < 1280) {
+            expect(tracking).toBeGreaterThanOrEqual(-0.03);
+            expect(tracking).toBeLessThanOrEqual(-0.02);
+          } else {
+            expect(tracking).toBeCloseTo(-0.055, 3);
+          }
+
+          await expect(controls).toHaveCount(width < 1280 ? 7 : 8);
+
+          const boxes = await controls.evaluateAll((elements) =>
+            elements.map((element) => {
+              const { x, right, top, width: targetWidth, height } = element.getBoundingClientRect();
+
+              return { x, right, centerY: top + height / 2, width: targetWidth, height };
+            }),
+          );
+
+          let rowCount = 0;
+          let rowCenter = -Infinity;
+          let previousRight = 0;
+
+          for (const box of boxes) {
+            expect(box.right).toBeLessThanOrEqual(viewportWidth - left + 1);
+
+            if (box.centerY > rowCenter + 1) {
+              expect(Math.abs(box.x - left)).toBeLessThanOrEqual(1);
+              rowCenter = box.centerY;
+              rowCount += 1;
+            } else {
+              expect(box.centerY).toBeGreaterThanOrEqual(rowCenter - 1);
+              expect(box.x).toBeGreaterThanOrEqual(previousRight - 1);
+            }
+
+            previousRight = box.right;
+
+            if (width < 1280) {
+              expect(box.width).toBeGreaterThanOrEqual(44);
+              expect(box.height).toBeGreaterThanOrEqual(44);
+            }
+          }
+
+          if (width >= 375 && width <= 430) {
+            expect(rowCount).toBe(2);
+          }
+
+          await page.keyboard.press('Tab');
+
+          await expect(
+            page.getByRole('link', { name: locale === 'es' ? 'Ir al contenido' : 'Skip to content' }),
+          ).toBeFocused();
+
+          const targets = await controls.all();
+
+          for (const control of targets) {
+            const unfocusedOutline = await control.evaluate((element) => getComputedStyle(element).outlineColor);
+
+            await page.keyboard.press('Tab');
+
+            await expect(control).toBeFocused();
+
+            await expect(control).toHaveCSS('outline-style', 'solid');
+
+            await expect(control).toHaveCSS('outline-width', '2px');
+
+            await expect(control).not.toHaveCSS('outline-color', unfocusedOutline);
+          }
+        },
+      );
+    }
+  }
+}
+
 for (const width of [320, 360, 768, 1440]) {
   for (const theme of ['light', 'dark']) {
     test(`public website at ${width}px in ${theme}`, { tag: '@site-pages' }, async ({ page }, info) => {

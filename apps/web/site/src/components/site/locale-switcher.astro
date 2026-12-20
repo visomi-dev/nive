@@ -8,10 +8,10 @@ const options = [
   { code: 'en', name: 'English' },
   { code: 'es', name: 'Español' },
 ] as const;
-const optionClasses = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg';
+const optionClasses = 'inline-flex min-h-11 items-center justify-center rounded-lg';
 ---
 
-<nav class="flex items-center text-xs font-bold text-muted" aria-label={siteCopy[locale].language}>
+<nav class="flex items-center text-xs font-bold text-muted max-sm:gap-0.5" aria-label={siteCopy[locale].language}>
   {options.map(({ code, name }, index) => (
     <>
       {index > 0 && (
@@ -21,7 +21,12 @@ const optionClasses = 'inline-flex min-h-11 min-w-11 items-center justify-center
       )}
 
       {code === locale ? (
-        <span class:list={[optionClasses, 'text-ink']} lang={code} aria-current="true" data-current-language>
+        <span
+          class:list={[optionClasses, 'text-ink sm:min-w-11']}
+          lang={code}
+          aria-current="true"
+          data-current-language
+        >
           <span aria-hidden="true">{code.toUpperCase()}</span>
 
           <span class="sr-only">{name}</span>
@@ -30,7 +35,10 @@ const optionClasses = 'inline-flex min-h-11 min-w-11 items-center justify-center
         <Link
           href={sitePath(code, 'home') + Astro.url.search}
           underline="none"
-          class={optionClasses + ' marketing-muted marketing-language-link'}
+          class={
+            optionClasses +
+            ' marketing-muted marketing-language-link min-w-11 max-sm:first:justify-end max-sm:last:justify-start'
+          }
           hreflang={code}
           lang={code}
           rel="alternate"

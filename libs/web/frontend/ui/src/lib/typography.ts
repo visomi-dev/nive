@@ -42,8 +42,8 @@ const headingSizes = {
   lg: 'font-heading text-2xl tracking-tight sm:text-3xl',
   xl: 'font-heading text-4xl tracking-tight sm:text-5xl',
   section: 'font-heading text-3xl leading-tight tracking-tight sm:text-4xl lg:text-5xl',
-  display: 'font-heading text-4xl leading-tight tracking-[-0.045em] sm:text-6xl',
-  hero: 'font-heading text-5xl leading-[1.08] tracking-[-0.055em] sm:text-6xl lg:text-7xl',
+  display: 'font-heading text-4xl leading-tight tracking-tight sm:text-6xl sm:tracking-[-0.045em]',
+  hero: 'font-heading text-5xl leading-[1.08] tracking-tight sm:text-6xl lg:text-7xl lg:tracking-[-0.055em]',
 } as const;
 const headingTones = {
   default: textTones.default,

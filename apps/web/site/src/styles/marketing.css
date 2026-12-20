@@ -81,7 +81,13 @@
 .marketing-section-title,
 .marketing-help-title {
   font-size: var(--text-4xl);
-  letter-spacing: -0.04em;
+}
+
+.marketing-section-title,
+.marketing-help-title,
+.marketing-privacy-title,
+.marketing-faq-title {
+  letter-spacing: var(--tracking-tight);
 }
 
 .marketing-help-title {
@@ -91,12 +97,10 @@
 .marketing-privacy-title {
   font-size: var(--text-5xl);
   line-height: 1.08;
-  letter-spacing: -0.04em;
 }
 
 .marketing-faq-title {
   font-size: var(--text-3xl);
-  letter-spacing: -0.04em;
 }
 
 .marketing-closing-title {
@@ -106,6 +110,13 @@
 }
 
 @media (width >= 48rem) {
+  .marketing-section-title,
+  .marketing-help-title,
+  .marketing-privacy-title,
+  .marketing-faq-title {
+    letter-spacing: -0.04em;
+  }
+
   .marketing-section-title {
     font-size: var(--text-5xl);
   }
